@@ -33,6 +33,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $dampak_sistem
  * @property string|null $dampak_pembangkit
  * @property string|null $eviden photo on the public disk, under operasi-abnormal/{unit_id}
+ * @property string|null $source_key deterministic key linking patrol check findings
  * @property string|null $jam_mulai gangguan only, "HH:MM"
  * @property string|null $jam_selesai gangguan only, "HH:MM"
  * @property int|null $machine_id the mesin that had the gangguan
@@ -69,6 +70,7 @@ use Illuminate\Support\Carbon;
     'dampak_sistem',
     'dampak_pembangkit',
     'eviden',
+    'source_key',
     'input_by',
 ])]
 class KondisiAbnormal extends Model

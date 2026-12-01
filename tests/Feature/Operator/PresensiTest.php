@@ -3,6 +3,7 @@
 namespace Tests\Feature\Operator;
 
 use App\Enums\RoleName;
+use App\Enums\RoleScope;
 use App\Models\AttendanceCode;
 use App\Models\Employee;
 use App\Models\EmployeePresence;
@@ -96,9 +97,77 @@ class PresensiTest extends TestCase
 
     public function test_a_role_without_presensi_permission_is_forbidden(): void
     {
-        $this->actingAs($this->userWithRole(RoleName::KoordinatorK3, Unit::factory()->create()))
-            ->get(route('operator.presensi.index'))
-            ->assertForbidden();
+        $unit = Unit::factory()->create(self::OFFICE);
+
+        foreach (RoleName::teamLeaders() as $tlRole) {
+            $scope = $tlRole->scope() === RoleScope::Global ? null : $unit;
+            $user = $this->userWithRole($tlRole, $scope);
+            Employee::factory()->create(['unit_id' => $scope?->id, 'user_id' => $user->id, 'is_active' => true, 'position' => $tlRole->label()]);
+
+            $this->actingAs($user)->get(route('operator.presensi.index'))->assertForbidden();
+            $this->actingAs($user)->post(route('operator.presensi.check-in'), $this->metresNorth(10))->assertForbidden();
+            $this->actingAs($user)->post(route('operator.presensi.check-out'), $this->metresNorth(10))->assertForbidden();
+        }
+    }
+
+    public function test_non_shift_roles_can_open_presensi_and_check_in_and_out(): void
+    {
+        Carbon::setTestNow('2026-09-25 00:05:00'); // 08:05 WITA (Friday, check-in open 07:00–12:00)
+        $unit = Unit::factory()->create([...self::OFFICE, 'attendance_radius_m' => 300]);
+        $nonShiftSchedule = WorkSchedule::query()->create(['unit_id' => $unit->id, 'year' => 2026, 'month' => 9, 'group_type' => 'non_shift']);
+        $codeP = AttendanceCode::query()->where('code', 'P')->value('id');
+
+        $roles = [
+            RoleName::ProjectLeaderOperasi,
+            RoleName::KoordinatorOperasi,
+            RoleName::KoordinatorPemeliharaan,
+            RoleName::KoordinatorK3,
+            RoleName::KoordinatorLogistik,
+            RoleName::KoordinatorPdm,
+            RoleName::StafOperasi,
+            RoleName::StafPemeliharaan,
+            RoleName::StafK3,
+        ];
+
+        $accounts = [];
+        foreach ($roles as $index => $role) {
+            $user = $this->userWithRole($role, $unit);
+            $employee = Employee::factory()->create([
+                'unit_id' => $unit->id,
+                'user_id' => $user->id,
+                'is_active' => true,
+                'regu' => null,
+                'position' => $role === RoleName::KoordinatorLogistik && $index > 0 ? 'Koordinator Logistik' : $role->label(),
+            ]);
+            $nonShiftSchedule->entries()->create(['employee_id' => $employee->id, 'work_date' => '2026-09-25', 'attendance_code_id' => $codeP, 'regu' => null]);
+
+            $this->actingAs($user)->get(route('operator.presensi.index'))
+                ->assertOk()
+                ->assertInertia(fn ($page) => $page
+                    ->where('shift.check_in_open', '07:00')
+                    ->where('shift.check_in_close', '12:00')
+                    ->where('shift.check_out_open', '12:00')
+                    ->where('shift.check_out_close', '17:00'));
+
+            $this->actingAs($user)->post(route('operator.presensi.check-in'), $this->metresNorth(50, note: null))
+                ->assertRedirect()->assertSessionHasNoErrors();
+            // Too early to check out before half duration (12:00 WITA).
+            $this->actingAs($user)->post(route('operator.presensi.check-out'), $this->metresNorth(50))
+                ->assertSessionHasErrors('presence');
+
+            $accounts[] = [$user, $employee];
+        }
+
+        // Check-out inside the [12:00, 17:00] WITA window succeeds for all non-shift roles.
+        Carbon::setTestNow('2026-09-25 08:05:00'); // 16:05 WITA
+        foreach ($accounts as [$user, $employee]) {
+            $this->actingAs($user)->post(route('operator.presensi.check-out'), $this->metresNorth(50))
+                ->assertRedirect()->assertSessionHasNoErrors();
+
+            $presence = EmployeePresence::query()->where('employee_id', $employee->id)->sole();
+            $this->assertSame('P', $presence->shift_code);
+            $this->assertNotNull($presence->check_out_at);
+        }
     }
 
     public function test_the_page_shows_the_office_and_todays_state(): void
@@ -313,5 +382,135 @@ class PresensiTest extends TestCase
 
         $this->actingAs($user)->post(route('operator.presensi.check-in'), ['latitude' => 120, 'longitude' => 'x'])
             ->assertSessionHasErrors(['latitude', 'longitude']);
+    }
+
+    public function test_pagi_shift_enforces_exact_check_in_and_check_out_windows(): void
+    {
+        // Pagi (08:00–16:00 WITA): check-in 07:00–12:00, check-out 12:00–17:00.
+        $wita = fn (string $dt): Carbon => Carbon::parse($dt, PresenceRecorder::TIMEZONE)->utc();
+        [$user, $employee] = $this->operator();
+        $this->schedule($employee, '2026-09-25', 'P');
+
+        // Too early (06:59 WITA) -> rejected.
+        Carbon::setTestNow($wita('2026-09-25 06:59:00'));
+        $this->actingAs($user)->post(route('operator.presensi.check-in'), $this->metresNorth(10, note: null))
+            ->assertSessionHasErrors('presence');
+
+        // Past midpoint (12:01 WITA) -> rejected.
+        Carbon::setTestNow($wita('2026-09-25 12:01:00'));
+        $this->actingAs($user)->post(route('operator.presensi.check-in'), $this->metresNorth(10, note: null))
+            ->assertSessionHasErrors('presence');
+
+        // Exactly 1 hour before start (07:00 WITA) -> accepted, 0 late minutes.
+        Carbon::setTestNow($wita('2026-09-25 07:00:00'));
+        $this->actingAs($user)->post(route('operator.presensi.check-in'), $this->metresNorth(10, note: null))
+            ->assertSessionHasNoErrors();
+        $this->assertSame(0, EmployeePresence::query()->where('employee_id', $employee->id)->sole()->late_minutes);
+
+        // Before midpoint check-out (11:59 WITA) -> rejected.
+        Carbon::setTestNow($wita('2026-09-25 11:59:00'));
+        $this->actingAs($user)->post(route('operator.presensi.check-out'), $this->metresNorth(10))
+            ->assertSessionHasErrors('presence');
+
+        // Past end + 1 hour (17:01 WITA) -> rejected.
+        Carbon::setTestNow($wita('2026-09-25 17:01:00'));
+        $this->actingAs($user)->post(route('operator.presensi.check-out'), $this->metresNorth(10))
+            ->assertSessionHasErrors('presence');
+
+        // Exactly at end + 1 hour (17:00 WITA) -> accepted.
+        Carbon::setTestNow($wita('2026-09-25 17:00:00'));
+        $this->actingAs($user)->post(route('operator.presensi.check-out'), $this->metresNorth(10))
+            ->assertSessionHasNoErrors();
+        $this->assertNotNull(EmployeePresence::query()->where('employee_id', $employee->id)->sole()->check_out_at);
+
+        // Another operator checking in right on midpoint boundary (12:00 WITA) -> accepted with 240 late minutes, and can check out at 12:00.
+        [$user2, $emp2] = $this->operator();
+        $this->schedule($emp2, '2026-09-25', 'P');
+        Carbon::setTestNow($wita('2026-09-25 12:00:00'));
+        $this->actingAs($user2)->post(route('operator.presensi.check-in'), $this->metresNorth(10, note: null))
+            ->assertSessionHasNoErrors();
+        $this->assertSame(240, EmployeePresence::query()->where('employee_id', $emp2->id)->sole()->late_minutes);
+        $this->actingAs($user2)->post(route('operator.presensi.check-out'), $this->metresNorth(10))
+            ->assertSessionHasNoErrors();
+    }
+
+    public function test_sore_and_malam_shifts_enforce_midpoint_and_one_hour_buffers(): void
+    {
+        $wita = fn (string $dt): Carbon => Carbon::parse($dt, PresenceRecorder::TIMEZONE)->utc();
+
+        // Sore (16:00–24:00 WITA): check-in 15:00–20:00, check-out 20:00–01:00 (+1d).
+        [$soreUser, $soreEmp] = $this->operator();
+        $this->schedule($soreEmp, '2026-09-25', 'S');
+
+        Carbon::setTestNow($wita('2026-09-25 14:59:00'));
+        $this->actingAs($soreUser)->post(route('operator.presensi.check-in'), $this->metresNorth(10, note: null))
+            ->assertSessionHasErrors('presence');
+
+        Carbon::setTestNow($wita('2026-09-25 20:01:00'));
+        $this->actingAs($soreUser)->post(route('operator.presensi.check-in'), $this->metresNorth(10, note: null))
+            ->assertSessionHasErrors('presence');
+
+        Carbon::setTestNow($wita('2026-09-25 15:00:00'));
+        $this->actingAs($soreUser)->post(route('operator.presensi.check-in'), $this->metresNorth(10, note: null))
+            ->assertSessionHasNoErrors();
+
+        Carbon::setTestNow($wita('2026-09-25 19:59:00'));
+        $this->actingAs($soreUser)->post(route('operator.presensi.check-out'), $this->metresNorth(10))
+            ->assertSessionHasErrors('presence');
+
+        Carbon::setTestNow($wita('2026-09-26 01:01:00'));
+        $this->actingAs($soreUser)->post(route('operator.presensi.check-out'), $this->metresNorth(10))
+            ->assertSessionHasErrors('presence');
+
+        Carbon::setTestNow($wita('2026-09-26 00:45:00'));
+        $this->actingAs($soreUser)->post(route('operator.presensi.check-out'), $this->metresNorth(10))
+            ->assertSessionHasNoErrors();
+
+        // Malam (00:00–08:00 WITA): check-in 23:00 (H-1)–04:00, check-out 04:00–09:00.
+        [$malamUser, $malamEmp] = $this->operator();
+        $this->schedule($malamEmp, '2026-09-26', 'M');
+
+        Carbon::setTestNow($wita('2026-09-25 22:59:00'));
+        $this->actingAs($malamUser)->post(route('operator.presensi.check-in'), $this->metresNorth(10, note: null))
+            ->assertSessionHasErrors('presence');
+
+        Carbon::setTestNow($wita('2026-09-26 04:01:00'));
+        $this->actingAs($malamUser)->post(route('operator.presensi.check-in'), $this->metresNorth(10, note: null))
+            ->assertSessionHasErrors('presence');
+
+        Carbon::setTestNow($wita('2026-09-25 23:00:00'));
+        $this->actingAs($malamUser)->post(route('operator.presensi.check-in'), $this->metresNorth(10, note: null))
+            ->assertSessionHasNoErrors();
+
+        Carbon::setTestNow($wita('2026-09-26 03:59:00'));
+        $this->actingAs($malamUser)->post(route('operator.presensi.check-out'), $this->metresNorth(10))
+            ->assertSessionHasErrors('presence');
+
+        Carbon::setTestNow($wita('2026-09-26 09:01:00'));
+        $this->actingAs($malamUser)->post(route('operator.presensi.check-out'), $this->metresNorth(10))
+            ->assertSessionHasErrors('presence');
+
+        Carbon::setTestNow($wita('2026-09-26 09:00:00'));
+        $this->actingAs($malamUser)->post(route('operator.presensi.check-out'), $this->metresNorth(10))
+            ->assertSessionHasNoErrors();
+    }
+
+    public function test_expired_unclosed_check_in_does_not_block_the_next_shift(): void
+    {
+        $wita = fn (string $dt): Carbon => Carbon::parse($dt, PresenceRecorder::TIMEZONE)->utc();
+        [$user, $employee] = $this->operator();
+        $this->schedule($employee, '2026-09-25', 'S'); // ends 24:00 -> check-out closes 01:00 (+1d)
+        $this->schedule($employee, '2026-09-26', 'P'); // check-in opens 07:00
+
+        Carbon::setTestNow($wita('2026-09-25 15:50:00'));
+        $this->actingAs($user)->post(route('operator.presensi.check-in'), $this->metresNorth(10, note: null))
+            ->assertSessionHasNoErrors();
+
+        // Next morning at 07:30 WITA: yesterday's Sore check-out window expired at 01:00, so today's Pagi check-in is open!
+        Carbon::setTestNow($wita('2026-09-26 07:30:00'));
+        $this->actingAs($user)->post(route('operator.presensi.check-in'), $this->metresNorth(10, note: null))
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(2, EmployeePresence::query()->where('employee_id', $employee->id)->count());
     }
 }

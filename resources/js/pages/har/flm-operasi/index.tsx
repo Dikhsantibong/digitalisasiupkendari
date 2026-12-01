@@ -24,6 +24,8 @@ type Row = {
     kondisi_akhir: string | null;
     catatan: string | null;
     status: 'open' | 'close';
+    kategori?: 'rutin' | 'non_rutin';
+    from_patrol?: boolean;
     reporter_name: string | null;
     reporter_shift: string | null;
     closed_by_name: string | null;
@@ -190,6 +192,12 @@ export default function FlmOperasiPage({
                                         <div className="min-w-0">
                                             <p className="font-semibold">
                                                 {row.mesin || '—'}
+                                                {row.kategori ===
+                                                    'non_rutin' && (
+                                                    <span className="ml-1.5 rounded bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700 dark:text-sky-300">
+                                                        Non Rutin
+                                                    </span>
+                                                )}
                                             </p>
                                             <p className="text-[13px]">
                                                 {row.masalah || '—'}
@@ -267,6 +275,12 @@ export default function FlmOperasiPage({
                                             </td>
                                             <td className="px-3 py-2 font-medium">
                                                 {row.mesin || '—'}
+                                                {row.kategori ===
+                                                    'non_rutin' && (
+                                                    <span className="mt-0.5 block w-fit rounded bg-sky-500/10 px-1.5 py-0.5 text-[10.5px] font-semibold text-sky-700 dark:text-sky-300">
+                                                        Non Rutin
+                                                    </span>
+                                                )}
                                             </td>
                                             <td className="px-3 py-2">
                                                 {row.masalah || '—'}

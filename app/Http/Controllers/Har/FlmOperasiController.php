@@ -63,6 +63,8 @@ class FlmOperasiController extends Controller
                 'kondisi_akhir' => $r->kondisi_akhir,
                 'catatan' => $r->catatan,
                 'status' => $r->status,
+                'kategori' => $r->kategori ?? OperasiFlmMonitoring::KATEGORI_RUTIN,
+                'from_patrol' => $r->source_key !== null,
                 'reporter_name' => $r->reporter_name,
                 'reporter_shift' => $r->reporter_shift,
                 'closed_by_name' => $r->closed_by_name,

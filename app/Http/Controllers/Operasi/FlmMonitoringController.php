@@ -83,6 +83,7 @@ class FlmMonitoringController extends Controller
             'rows.*.kondisi_akhir' => ['nullable', 'string', 'max:255'],
             'rows.*.catatan' => ['nullable', 'string', 'max:255'],
             'rows.*.status' => ['required', Rule::in(['open', 'close'])],
+            'rows.*.kategori' => ['nullable', Rule::in([OperasiFlmMonitoring::KATEGORI_RUTIN, OperasiFlmMonitoring::KATEGORI_NON_RUTIN])],
             // The finding's key: its reporter (name & shift) and closure survive the save-all.
             'rows.*.uid' => ['nullable', 'string', 'max:36'],
             // A kept photo is its stored path; a new one is uploaded as {column}_file.
@@ -149,6 +150,8 @@ class FlmMonitoringController extends Controller
                     'foto_akhir' => $photos['foto_akhir'],
                     'catatan' => $text('catatan'),
                     'status' => $row['status'],
+                    'kategori' => $row['kategori'] ?? $old?->kategori ?? OperasiFlmMonitoring::KATEGORI_RUTIN,
+                    'source_key' => $old?->source_key,
                     'input_by' => $user->id,
                 ]);
             }
@@ -211,6 +214,8 @@ class FlmMonitoringController extends Controller
             'foto_akhir_url' => $this->photoUrl($r->foto_akhir, $embedPhotos),
             'catatan' => (string) ($r->catatan ?? ''),
             'status' => $r->status,
+            'kategori' => $r->kategori ?? OperasiFlmMonitoring::KATEGORI_RUTIN,
+            'from_patrol' => $r->source_key !== null,
             'uid' => $r->uid,
             'reporter_name' => $r->reporter_name,
             'reporter_shift' => $r->reporter_shift,

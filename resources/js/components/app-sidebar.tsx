@@ -11,6 +11,7 @@ import {
     Cog,
     Database,
     FileCog,
+    FileSpreadsheet,
     Factory,
     FileBarChart,
     FileCheck2,
@@ -72,6 +73,7 @@ import activityLogs from '@/routes/admin/activity-logs';
 import attendanceLocations from '@/routes/admin/attendance-locations';
 import employees from '@/routes/admin/employees';
 import machines from '@/routes/admin/machines';
+import masterImport from '@/routes/admin/master-import';
 import reportSigners from '@/routes/admin/report-signers';
 import roles from '@/routes/admin/roles';
 import serviceUnits from '@/routes/admin/service-units';
@@ -287,6 +289,11 @@ export function AppSidebar() {
                     href: k3Master.index('activity-types'),
                     icon: HardHat,
                 },
+                isSuperAdmin && {
+                    title: 'Import Master Excel',
+                    href: masterImport.index(),
+                    icon: FileSpreadsheet,
+                },
             ].filter(Boolean) as NavGroup['items'],
         },
         {
@@ -431,13 +438,21 @@ export function AppSidebar() {
                     },
                 ...pengusahaanItems('har'),
                 // The operators' FLM findings, closed by Pemeliharaan (user, 2026-11-24).
-                can(['har.input.view', 'har.pengusahaan.view', 'har.laporan.view']) && {
+                can([
+                    'har.input.view',
+                    'har.pengusahaan.view',
+                    'har.laporan.view',
+                ]) && {
                     title: 'FLM dari Operator',
                     href: harFlmOperasi.index(),
                     icon: Wrench,
                 },
                 // PTW lintas bidang: the Operasi PTW, read-only for Pemeliharaan (user, 2026-11-24).
-                can(['har.input.view', 'har.pengusahaan.view', 'har.laporan.view']) && {
+                can([
+                    'har.input.view',
+                    'har.pengusahaan.view',
+                    'har.laporan.view',
+                ]) && {
                     title: 'PTW Operasi',
                     href: operasiPtw.index(),
                     icon: ClipboardCheck,

@@ -165,6 +165,47 @@ enum RoleName: string
     }
 
     /**
+     * All Team Leader system roles (unit-level and UP-level), which never
+     * hold `operator.presensi` and never sit on Jadwal Shift.
+     *
+     * @return list<self>
+     */
+    public static function teamLeaders(): array
+    {
+        return [
+            self::TeamLeaderOperasi,
+            self::TeamLeaderPemeliharaan,
+            self::TeamLeaderK3,
+            self::TeamLeaderOphar,
+            self::TeamLeaderOperasiUp,
+            self::TeamLeaderPemeliharaanUp,
+            self::TeamLeaderK3Up,
+        ];
+    }
+
+    /**
+     * All unit non-shift roles granted `operator.presensi` by default.
+     *
+     * @return list<self>
+     */
+    public static function nonShiftPresensiRoles(): array
+    {
+        return [
+            self::ProjectLeaderOperasi,
+            self::KoordinatorOperasi,
+            self::KoordinatorPemeliharaan,
+            self::KoordinatorK3,
+            self::KoordinatorLogistik,
+            self::KoordinatorPdm,
+            self::StafOperasi,
+            self::StafPemeliharaan,
+            self::StafK3,
+            self::Harmes,
+            self::Harlist,
+        ];
+    }
+
+    /**
      * The permissions granted to this role when the catalogue is seeded.
      *
      * Super Admin is intentionally absent: it receives every permission through
@@ -234,7 +275,8 @@ enum RoleName: string
             ],
 
             // Akses 1 — Laporan Project: the Koordinator (and Office) of the
-            // divisi prepare the Laporan Pembangkit.
+            // divisi prepare the Laporan Pembangkit. All unit-level coordinators,
+            // offices, and PICs work on-site on non-shift office hours and take absen.
             self::KoordinatorPemeliharaan => [
                 ...$this->teamLeaderBasePermissions(),
                 PermissionName::HarInputView,
@@ -243,6 +285,7 @@ enum RoleName: string
                 PermissionName::HarExecutiveView,
                 PermissionName::HarMasterViewAny,
                 PermissionName::HarMasterManage,
+                PermissionName::OperatorPresensi,
             ],
 
             self::KoordinatorOperasi => [
@@ -258,6 +301,7 @@ enum RoleName: string
                 PermissionName::OperatorMutasiView,
                 PermissionName::OperatorAbsensiView,
                 PermissionName::OperatorAbsensiWrite,
+                PermissionName::OperatorPresensi,
                 PermissionName::OperatorPengajuanApproveOperasi,
             ],
 
@@ -269,6 +313,7 @@ enum RoleName: string
                 PermissionName::K3MonitoringView,
                 PermissionName::K3MasterViewAny,
                 PermissionName::K3MasterManage,
+                PermissionName::OperatorPresensi,
             ],
 
             // Akses 2 — Pengusahaan. The Team Leader keeps read access to the
@@ -317,18 +362,21 @@ enum RoleName: string
                 ...$this->stafBasePermissions(),
                 PermissionName::HarPengusahaanView,
                 PermissionName::HarPengusahaanWrite,
+                PermissionName::OperatorPresensi,
             ],
 
             self::StafOperasi => [
                 ...$this->stafBasePermissions(),
                 PermissionName::OperasiPengusahaanView,
                 PermissionName::OperasiPengusahaanWrite,
+                PermissionName::OperatorPresensi,
             ],
 
             self::StafK3 => [
                 ...$this->stafBasePermissions(),
                 PermissionName::K3PengusahaanView,
                 PermissionName::K3PengusahaanWrite,
+                PermissionName::OperatorPresensi,
             ],
 
             self::KoordinatorLogistik => [
@@ -339,6 +387,7 @@ enum RoleName: string
                 PermissionName::LogistikLaporanView,
                 PermissionName::LogistikMasterViewAny,
                 PermissionName::LogistikMasterManage,
+                PermissionName::OperatorPresensi,
             ],
 
             self::KoordinatorPdm => [
@@ -349,6 +398,7 @@ enum RoleName: string
                 PermissionName::PdmLaporanView,
                 PermissionName::PdmMasterViewAny,
                 PermissionName::PdmMasterManage,
+                PermissionName::OperatorPresensi,
             ],
 
             self::SiteLeader => [

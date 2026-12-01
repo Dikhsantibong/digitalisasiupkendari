@@ -86,6 +86,7 @@ type Entry = {
     /** The saved photo's path (sent back to keep it) and URL. */
     eviden: string | null;
     eviden_url: string | null;
+    from_patrol?: boolean;
     input_by: string | null;
     can_edit: boolean;
 } & Record<TindakKey, number> &
@@ -371,7 +372,11 @@ export function KondisiAbnormalInputView({
                         <MobileEntryCard
                             key={entry.id}
                             title={entry.uraian_kondisi}
-                            subtitle={entry.tl_panjang || entry.dampak_pembangkit || undefined}
+                            subtitle={
+                                entry.tl_panjang ||
+                                entry.dampak_pembangkit ||
+                                undefined
+                            }
                             badge={
                                 <span
                                     className={cn(
@@ -385,25 +390,46 @@ export function KondisiAbnormalInputView({
                             meta={[
                                 ['Tanggal', formatDate(entry.tanggal)],
                                 ['Durasi', hours(entry.durasi)],
-                                ['Tindak lanjut', tindak.filter(([key]) => entry[key] === 1).map(([, label]) => label).join(', ')],
+                                [
+                                    'Tindak lanjut',
+                                    tindak
+                                        .filter(([key]) => entry[key] === 1)
+                                        .map(([, label]) => label)
+                                        .join(', '),
+                                ],
                                 ['Oleh', entry.input_by ?? ''],
                             ]}
                             footer={
-                                entry.eviden_url ? (
-                                    <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
-                                        <Camera className="size-3" />
-                                        Ada eviden foto
-                                    </span>
+                                entry.eviden_url || entry.from_patrol ? (
+                                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                                        {entry.from_patrol && (
+                                            <span className="rounded bg-sky-500/10 px-1.5 py-0.5 text-[10.5px] font-semibold text-sky-700 dark:text-sky-300">
+                                                Dari Patrol Check
+                                            </span>
+                                        )}
+                                        {entry.eviden_url && (
+                                            <span className="flex items-center gap-1">
+                                                <Camera className="size-3" />
+                                                Ada eviden foto
+                                            </span>
+                                        )}
+                                    </div>
                                 ) : undefined
                             }
-                            onClick={entry.can_edit ? () => setEditing(entry) : undefined}
+                            onClick={
+                                entry.can_edit
+                                    ? () => setEditing(entry)
+                                    : undefined
+                            }
                         />
                     ))}
                 </MobileEntryList>
 
                 {editing !== null && (
                     <EntryDialog
-                        key={editing === 'new' ? `new-${newFormKey}` : editing.id}
+                        key={
+                            editing === 'new' ? `new-${newFormKey}` : editing.id
+                        }
                         screen
                         entry={editing === 'new' ? null : editing}
                         unitId={filters.unit_id}
@@ -414,7 +440,11 @@ export function KondisiAbnormalInputView({
                             setEditing(null);
                             setNewFormKey((key) => key + 1);
                         }}
-                        onDelete={editing === 'new' ? undefined : () => remove(editing)}
+                        onDelete={
+                            editing === 'new'
+                                ? undefined
+                                : () => remove(editing)
+                        }
                     />
                 )}
             </>
@@ -557,6 +587,7 @@ type SheetRow = {
     kronologi: string;
     eviden: string | null;
     eviden_url: string | null;
+    from_patrol?: boolean;
     /** A newly chosen photo, uploaded on Simpan. */
     eviden_file: File | null;
 } & Record<TindakKey, boolean> &
@@ -580,6 +611,7 @@ const toSheetRow = (entry: Entry): SheetRow => ({
     kronologi: entry.kronologi,
     eviden: entry.eviden,
     eviden_url: entry.eviden_url,
+    from_patrol: entry.from_patrol,
     eviden_file: null,
     tl_pendek_sr: entry.tl_pendek_sr === 1,
     tl_pendek_flm: entry.tl_pendek_flm === 1,
@@ -657,6 +689,7 @@ function AbnormalSheet({
                 kronologi: '',
                 eviden: null,
                 eviden_url: null,
+                from_patrol: false,
                 eviden_file: null,
                 tl_pendek_sr: false,
                 tl_pendek_flm: false,
@@ -1265,8 +1298,17 @@ function AbnormalSheet({
                                             'px-1.5 py-1.5 text-muted-foreground',
                                         )}
                                     >
-                                        {row.input_by ??
-                                            (row.id === null ? 'Baru' : '–')}
+                                        <div>
+                                            {row.input_by ??
+                                                (row.id === null
+                                                    ? 'Baru'
+                                                    : '–')}
+                                        </div>
+                                        {row.from_patrol && (
+                                            <span className="mt-0.5 inline-block rounded bg-sky-500/10 px-1 py-0.5 text-[10px] font-semibold text-sky-700 dark:text-sky-300">
+                                                Patrol Check
+                                            </span>
+                                        )}
                                     </td>
                                     {canWrite && (
                                         <td
@@ -1398,7 +1440,11 @@ function EntryDialog({
 
     const formId = `kondisi-abnormal-${entry?.id ?? 'new'}`;
     const body = (
-        <form id={formId} onSubmit={submit} className="flex min-w-0 flex-col gap-3">
+        <form
+            id={formId}
+            onSubmit={submit}
+            className="flex min-w-0 flex-col gap-3"
+        >
             <div className="grid grid-cols-2 gap-3">
                 <Field label="Tanggal" error={form.errors.tanggal}>
                     <Input
@@ -1610,43 +1656,43 @@ function EntryDialog({
             </Field>
 
             {!screen && (
-            <DialogFooter className="gap-2 sm:justify-between">
-                {onDelete ? (
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        className="text-destructive"
-                        onClick={onDelete}
-                    >
-                        <Trash2 className="size-4" />
-                        Hapus
-                    </Button>
-                ) : (
-                    <span />
-                )}
-                <div className={cn('flex gap-2', inline && 'w-full')}>
-                    {!inline && (
+                <DialogFooter className="gap-2 sm:justify-between">
+                    {onDelete ? (
                         <Button
                             type="button"
-                            variant="secondary"
-                            onClick={onClose}
+                            variant="ghost"
+                            className="text-destructive"
+                            onClick={onDelete}
                         >
-                            Batal
+                            <Trash2 className="size-4" />
+                            Hapus
                         </Button>
+                    ) : (
+                        <span />
                     )}
-                    <Button
-                        type="submit"
-                        size={inline ? 'lg' : 'default'}
-                        className={cn(inline && 'w-full')}
-                        disabled={
-                            form.processing ||
-                            form.data.uraian_kondisi.trim() === ''
-                        }
-                    >
-                        {form.processing ? 'Menyimpan…' : 'Simpan'}
-                    </Button>
-                </div>
-            </DialogFooter>
+                    <div className={cn('flex gap-2', inline && 'w-full')}>
+                        {!inline && (
+                            <Button
+                                type="button"
+                                variant="secondary"
+                                onClick={onClose}
+                            >
+                                Batal
+                            </Button>
+                        )}
+                        <Button
+                            type="submit"
+                            size={inline ? 'lg' : 'default'}
+                            className={cn(inline && 'w-full')}
+                            disabled={
+                                form.processing ||
+                                form.data.uraian_kondisi.trim() === ''
+                            }
+                        >
+                            {form.processing ? 'Menyimpan…' : 'Simpan'}
+                        </Button>
+                    </div>
+                </DialogFooter>
             )}
         </form>
     );

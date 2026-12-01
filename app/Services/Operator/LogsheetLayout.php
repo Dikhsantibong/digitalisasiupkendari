@@ -31,23 +31,24 @@ class LogsheetLayout
         foreach (range(0, $depth - 1) as $level) {
             $previousKey = null;
             foreach ($paths as $path) {
-                // The first label takes the rows the path lacks; the rest one row each.
-                $extra = $depth - count($path);
-                $index = $level === 0 ? 0 : $level - $extra;
-                if ($index < 0 || $index >= count($path) || ($level > 0 && $index === 0)) {
+                $len = count($path);
+                if ($level >= $len) {
                     $previousKey = null;
 
                     continue;
                 }
 
-                $key = json_encode(array_slice($path, 0, $index + 1));
-                if ($key === $previousKey) {
+                $isLeaf = $level === $len - 1;
+                $rowspan = $isLeaf ? $depth - $len + 1 : 1;
+                $key = $isLeaf ? null : json_encode(array_slice($path, 0, $level + 1));
+
+                if ($key !== null && $key === $previousKey) {
                     $rows[$level][count($rows[$level]) - 1]['colspan']++;
 
                     continue;
                 }
 
-                $rows[$level][] = ['label' => $path[$index], 'colspan' => 1, 'rowspan' => $index === 0 ? $extra + 1 : 1];
+                $rows[$level][] = ['label' => $path[$level], 'colspan' => 1, 'rowspan' => $rowspan];
                 $previousKey = $key;
             }
         }

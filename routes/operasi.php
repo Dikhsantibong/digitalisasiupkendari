@@ -70,9 +70,11 @@ Route::middleware(['auth', 'verified'])
         Route::get('jadwal/kegiatan/pdf', [JadwalKegiatanController::class, 'pdf'])->name('jadwal.kegiatan.pdf');
         Route::get('jadwal/flm', [FlmController::class, 'index'])->name('jadwal.flm.index');
         Route::post('jadwal/flm', [FlmController::class, 'store'])->name('jadwal.flm.store');
+        Route::post('jadwal/flm/auto-fill', [FlmController::class, 'autoFill'])->name('jadwal.flm.auto-fill');
         Route::get('jadwal/flm/pdf', [FlmController::class, 'pdf'])->name('jadwal.flm.pdf');
         Route::get('jadwal/program-5s-5r', [Program5s5rController::class, 'index'])->name('jadwal.program-5s-5r.index');
         Route::post('jadwal/program-5s-5r', [Program5s5rController::class, 'store'])->name('jadwal.program-5s-5r.store');
+        Route::post('jadwal/program-5s-5r/auto-fill', [Program5s5rController::class, 'autoFill'])->name('jadwal.program-5s-5r.auto-fill');
         Route::get('jadwal/program-5s-5r/pdf', [Program5s5rController::class, 'pdf'])->name('jadwal.program-5s-5r.pdf');
         Route::get('jadwal/meeting-shift', [MeetingShiftController::class, 'index'])->name('jadwal.meeting-shift.index');
         Route::post('jadwal/meeting-shift', [MeetingShiftController::class, 'store'])->name('jadwal.meeting-shift.store');

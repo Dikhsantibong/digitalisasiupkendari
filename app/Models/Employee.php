@@ -77,6 +77,36 @@ class Employee extends Model
         ], true);
     }
 
+    /**
+     * Whether a canonical or free-text jabatan belongs to a Team Leader, who
+     * must stay off the absensi / Jadwal Shift roster.
+     */
+    public static function isTeamLeaderPosition(?string $position): bool
+    {
+        $trimmed = trim((string) $position);
+        if ($trimmed === '') {
+            return false;
+        }
+
+        if (EmployeePosition::tryFrom($trimmed)?->isTeamLeader() === true) {
+            return true;
+        }
+
+        return preg_match('/^(?:team\s+leader|tl)\b/i', $trimmed) === 1;
+    }
+
+    /**
+     * Whether this employee represents a Team Leader (either by jabatan or linked TL role).
+     */
+    public function isTeamLeader(): bool
+    {
+        if (self::isTeamLeaderPosition($this->position)) {
+            return true;
+        }
+
+        return $this->user !== null && $this->user->isTeamLeaderAccount();
+    }
+
     protected static function booted(): void
     {
         static::saving(function (Employee $employee): void {

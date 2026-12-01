@@ -3,9 +3,17 @@ import { Download, FileSpreadsheet, Plus, Save, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { ChoiceChips } from '@/components/mobile/choice-chips';
-import { EntryBadge, MobileEntryCard, MobileEntryList, MobileFormScreen } from '@/components/mobile/entry-flow';
+import {
+    EntryBadge,
+    MobileEntryCard,
+    MobileEntryList,
+    MobileFormScreen,
+} from '@/components/mobile/entry-flow';
 import { EvidencePhotoField } from '@/components/operasi/evidence-photo-field';
-import { OPERASI_MONTHS, OperasiSelect } from '@/components/operasi/filter-select';
+import {
+    OPERASI_MONTHS,
+    OperasiSelect,
+} from '@/components/operasi/filter-select';
 import { PageHeader } from '@/components/page-header';
 import { PdmCellSelect } from '@/components/pdm/cell-select';
 import { Button } from '@/components/ui/button';
@@ -14,7 +22,10 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { usePermissions } from '@/hooks/use-permissions';
-import { downloadFlmMonitoringWorkbook, FLM_PHOTOS } from '@/lib/operasi-flm-excel';
+import {
+    downloadFlmMonitoringWorkbook,
+    FLM_PHOTOS,
+} from '@/lib/operasi-flm-excel';
 import type { FlmMonitoringRow } from '@/lib/operasi-flm-excel';
 import { dashboard } from '@/routes';
 import operasiInput from '@/routes/operasi/input';
@@ -26,15 +37,21 @@ type Filters = { unit_id: number; month: number; year: number };
 type Props = {
     unit: IdName;
     filters: Filters;
-    options: { units: IdName[]; years: number[]; kondisi_awal: Record<string, string> };
+    options: {
+        units: IdName[];
+        years: number[];
+        kondisi_awal: Record<string, string>;
+    };
     rows: FlmMonitoringRow[];
     has_saved: boolean;
     can_write: boolean;
 };
 
-const cellInput = 'h-8 rounded-none border-0 bg-transparent px-1 text-xs shadow-none focus-visible:border-0 focus-visible:ring-0 focus:bg-yellow-50 dark:focus:bg-yellow-950/40';
+const cellInput =
+    'h-8 rounded-none border-0 bg-transparent px-1 text-xs shadow-none focus-visible:border-0 focus-visible:ring-0 focus:bg-yellow-50 dark:focus:bg-yellow-950/40';
 /** Sentences in a cell: a textarea that grows with its text. */
-const cellText = 'min-h-8 resize-none rounded-none border-0 bg-transparent px-1.5 py-1.5 text-xs leading-snug shadow-none [field-sizing:content] focus-visible:border-0 focus-visible:ring-0 focus:bg-yellow-50 md:text-xs dark:focus:bg-yellow-950/40';
+const cellText =
+    'min-h-8 resize-none rounded-none border-0 bg-transparent px-1.5 py-1.5 text-xs leading-snug shadow-none [field-sizing:content] focus-visible:border-0 focus-visible:ring-0 focus:bg-yellow-50 md:text-xs dark:focus:bg-yellow-950/40';
 const th = 'border border-slate-400 p-1';
 const td = 'border border-border';
 
@@ -67,7 +84,14 @@ const formatDate = (date: string) => {
  * month with the kondisi awal actions, kondisi akhir, catatan, status and an
  * eviden photo of the kondisi awal and of the kondisi akhir.
  */
-export default function OperasiFlmMonitoringInput({ unit, filters, options, rows: initialRows, has_saved, can_write }: Props) {
+export default function OperasiFlmMonitoringInput({
+    unit,
+    filters,
+    options,
+    rows: initialRows,
+    has_saved,
+    can_write,
+}: Props) {
     const [rows, setRows] = useState<FlmMonitoringRow[]>(initialRows);
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
@@ -78,31 +102,55 @@ export default function OperasiFlmMonitoringInput({ unit, filters, options, rows
 
     const kondisi = Object.entries(options.kondisi_awal);
     const periodLabel = `${OPERASI_MONTHS[filters.month - 1]} ${filters.year}`;
-    const query = { unit_id: filters.unit_id, month: filters.month, year: filters.year };
+    const query = {
+        unit_id: filters.unit_id,
+        month: filters.month,
+        year: filters.year,
+    };
 
     const visit = (patch: Partial<Filters>) => {
-        if (dirty && !window.confirm('Perubahan belum disimpan akan hilang. Lanjutkan?')) {
+        if (
+            dirty &&
+            !window.confirm('Perubahan belum disimpan akan hilang. Lanjutkan?')
+        ) {
             return;
         }
 
-        router.get(flmMonitoring.index().url, { ...filters, ...patch }, { preserveScroll: true });
+        router.get(
+            flmMonitoring.index().url,
+            { ...filters, ...patch },
+            { preserveScroll: true },
+        );
     };
 
     const update = (index: number, patch: Partial<FlmMonitoringRow>) => {
-        setRows((current) => current.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+        setRows((current) =>
+            current.map((row, i) => (i === index ? { ...row, ...patch } : row)),
+        );
         setDirty(true);
     };
 
     /** A new photo replaces the saved one; removing clears both. */
-    const pickPhoto = (index: number, column: PhotoColumn, file: File) => update(index, { [`${column}_file`]: file });
-    const removePhoto = (index: number, column: PhotoColumn) => update(index, { [column]: null, [`${column}_url`]: null, [`${column}_file`]: null });
+    const pickPhoto = (index: number, column: PhotoColumn, file: File) =>
+        update(index, { [`${column}_file`]: file });
+    const removePhoto = (index: number, column: PhotoColumn) =>
+        update(index, {
+            [column]: null,
+            [`${column}_url`]: null,
+            [`${column}_file`]: null,
+        });
 
     const toggleKondisi = (index: number, key: string, checked: boolean) => {
         const list = rows[index].kondisi_awal;
-        update(index, { kondisi_awal: checked ? [...list, key] : list.filter((k) => k !== key) });
+        update(index, {
+            kondisi_awal: checked
+                ? [...list, key]
+                : list.filter((k) => k !== key),
+        });
     };
 
-    const renumber = (list: FlmMonitoringRow[]) => list.map((row, i) => ({ ...row, no_urut: i + 1 }));
+    const renumber = (list: FlmMonitoringRow[]) =>
+        list.map((row, i) => ({ ...row, no_urut: i + 1 }));
 
     const save = (onSaved?: () => void) => {
         setSaving(true);
@@ -110,21 +158,38 @@ export default function OperasiFlmMonitoringInput({ unit, filters, options, rows
             flmMonitoring.store().url,
             {
                 ...query,
-                rows: rows.map(({ uid, mesin, tanggal, masalah, kondisi_awal, kondisi_akhir, catatan, status, foto_awal, foto_akhir, foto_awal_file, foto_akhir_file }) => ({
-                    uid: uid ?? null,
-                    mesin,
-                    tanggal,
-                    masalah,
-                    kondisi_awal,
-                    kondisi_akhir,
-                    catatan,
-                    status,
-                    // The saved photo path is kept; a chosen file is uploaded (the request becomes multipart).
-                    foto_awal: foto_awal ?? null,
-                    foto_akhir: foto_akhir ?? null,
-                    ...(foto_awal_file ? { foto_awal_file } : {}),
-                    ...(foto_akhir_file ? { foto_akhir_file } : {}),
-                })),
+                rows: rows.map(
+                    ({
+                        uid,
+                        mesin,
+                        tanggal,
+                        masalah,
+                        kondisi_awal,
+                        kondisi_akhir,
+                        catatan,
+                        status,
+                        kategori,
+                        foto_awal,
+                        foto_akhir,
+                        foto_awal_file,
+                        foto_akhir_file,
+                    }) => ({
+                        uid: uid ?? null,
+                        mesin,
+                        tanggal,
+                        masalah,
+                        kondisi_awal,
+                        kondisi_akhir,
+                        catatan,
+                        status,
+                        kategori: kategori ?? 'rutin',
+                        // The saved photo path is kept; a chosen file is uploaded (the request becomes multipart).
+                        foto_awal: foto_awal ?? null,
+                        foto_akhir: foto_akhir ?? null,
+                        ...(foto_awal_file ? { foto_awal_file } : {}),
+                        ...(foto_akhir_file ? { foto_akhir_file } : {}),
+                    }),
+                ),
             },
             {
                 preserveScroll: true,
@@ -143,7 +208,14 @@ export default function OperasiFlmMonitoringInput({ unit, filters, options, rows
         setExporting(true);
 
         try {
-            await downloadFlmMonitoringWorkbook(unit.name, periodLabel, options.kondisi_awal, rows, formatDate, `Monitoring_FLM_${unit.name.replace(/\s+/g, '_')}_${filters.month}_${filters.year}.xlsx`);
+            await downloadFlmMonitoringWorkbook(
+                unit.name,
+                periodLabel,
+                options.kondisi_awal,
+                rows,
+                formatDate,
+                `Monitoring_FLM_${unit.name.replace(/\s+/g, '_')}_${filters.month}_${filters.year}.xlsx`,
+            );
         } catch {
             toast.error('Gagal membuat file Excel.');
         } finally {
@@ -153,14 +225,26 @@ export default function OperasiFlmMonitoringInput({ unit, filters, options, rows
 
     if (compact) {
         // Phone (user, 2026-11-26): the month's findings as cards; Tambah or a card opens its form on its own screen.
-        const isBlank = (row: FlmMonitoringRow) => row.mesin.trim() === '' && !row.tanggal && row.masalah.trim() === '';
-        const listed = rows.map((row, index) => ({ row, index })).filter(({ row, index }) => !isBlank(row) || index === openRow);
+        const isBlank = (row: FlmMonitoringRow) =>
+            row.mesin.trim() === '' &&
+            !row.tanggal &&
+            row.masalah.trim() === '';
+        const listed = rows
+            .map((row, index) => ({ row, index }))
+            .filter(({ row, index }) => !isBlank(row) || index === openRow);
         const index = openRow;
         const row = index === null ? null : rows[index];
         const closeForm = () => {
             // A new finding left empty is not kept.
-            if (index !== null && rows[index] && isBlank(rows[index]) && !rows[index].uid) {
-                setRows((current) => renumber(current.filter((_, i) => i !== index)));
+            if (
+                index !== null &&
+                rows[index] &&
+                isBlank(rows[index]) &&
+                !rows[index].uid
+            ) {
+                setRows((current) =>
+                    renumber(current.filter((_, i) => i !== index)),
+                );
             }
 
             setOpenRow(null);
@@ -175,12 +259,17 @@ export default function OperasiFlmMonitoringInput({ unit, filters, options, rows
                     empty={`Belum ada temuan FLM ${periodLabel}. Tekan Tambah untuk mengisi.`}
                     canWrite={can_write}
                     onAdd={() => {
-                        const blank = rows.findIndex((r) => isBlank(r) && !r.uid);
+                        const blank = rows.findIndex(
+                            (r) => isBlank(r) && !r.uid,
+                        );
 
                         if (blank >= 0) {
                             setOpenRow(blank);
                         } else {
-                            setRows((current) => [...current, blankRow(current.length + 1)]);
+                            setRows((current) => [
+                                ...current,
+                                blankRow(current.length + 1),
+                            ]);
                             setOpenRow(rows.length);
                         }
                     }}
@@ -196,9 +285,31 @@ export default function OperasiFlmMonitoringInput({ unit, filters, options, rows
                                 leading={row.no_urut}
                                 title={row.mesin || 'Temuan FLM'}
                                 subtitle={row.masalah || undefined}
-                                badge={<EntryBadge tone={row.status === 'close' ? 'done' : 'open'}>{row.status}</EntryBadge>}
+                                badge={
+                                    <div className="flex items-center gap-1">
+                                        {row.kategori === 'non_rutin' && (
+                                            <EntryBadge tone="open">
+                                                Non Rutin
+                                            </EntryBadge>
+                                        )}
+                                        <EntryBadge
+                                            tone={
+                                                row.status === 'close'
+                                                    ? 'done'
+                                                    : 'open'
+                                            }
+                                        >
+                                            {row.status}
+                                        </EntryBadge>
+                                    </div>
+                                }
                                 meta={[
-                                    ['Tanggal', row.tanggal ? formatDate(row.tanggal) : ''],
+                                    [
+                                        'Tanggal',
+                                        row.tanggal
+                                            ? formatDate(row.tanggal)
+                                            : '',
+                                    ],
                                     ['Kondisi akhir', row.kondisi_akhir],
                                 ]}
                                 onClick={() => setOpenRow(index)}
@@ -208,7 +319,11 @@ export default function OperasiFlmMonitoringInput({ unit, filters, options, rows
 
                 {index !== null && row && (
                     <MobileFormScreen
-                        title={row.uid || !isBlank(row) ? `Temuan #${row.no_urut}` : 'Temuan FLM baru'}
+                        title={
+                            row.uid || !isBlank(row)
+                                ? `Temuan #${row.no_urut}`
+                                : 'Temuan FLM baru'
+                        }
                         subtitle={`Monitoring FLM · ${periodLabel}`}
                         onBack={closeForm}
                         canWrite={can_write}
@@ -216,11 +331,17 @@ export default function OperasiFlmMonitoringInput({ unit, filters, options, rows
                         saving={saving}
                         saveDisabled={isBlank(row)}
                         onDelete={() => {
-                            if (!window.confirm('Hapus temuan ini? Tekan Simpan untuk menyimpan perubahan.')) {
+                            if (
+                                !window.confirm(
+                                    'Hapus temuan ini? Tekan Simpan untuk menyimpan perubahan.',
+                                )
+                            ) {
                                 return;
                             }
 
-                            setRows((current) => renumber(current.filter((_, i) => i !== index)));
+                            setRows((current) =>
+                                renumber(current.filter((_, i) => i !== index)),
+                            );
                             setOpenRow(null);
                             setDirty(true);
                         }}
@@ -228,21 +349,45 @@ export default function OperasiFlmMonitoringInput({ unit, filters, options, rows
                     >
                         <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
                             Mesin / Peralatan
-                            <Input value={row.mesin} onChange={(e) => update(index, { mesin: e.target.value })} placeholder="Fuel Transfer Pump" disabled={!can_write} />
+                            <Input
+                                value={row.mesin}
+                                onChange={(e) =>
+                                    update(index, { mesin: e.target.value })
+                                }
+                                placeholder="Fuel Transfer Pump"
+                                disabled={!can_write}
+                            />
                         </label>
                         <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
                             Tanggal
-                            <Input type="date" value={row.tanggal ?? ''} onChange={(e) => update(index, { tanggal: e.target.value || null })} disabled={!can_write} />
+                            <Input
+                                type="date"
+                                value={row.tanggal ?? ''}
+                                onChange={(e) =>
+                                    update(index, {
+                                        tanggal: e.target.value || null,
+                                    })
+                                }
+                                disabled={!can_write}
+                            />
                         </label>
                         <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
                             Masalah awal yang ditemukan
-                            <Textarea value={row.masalah} onChange={(e) => update(index, { masalah: e.target.value })} rows={2} disabled={!can_write} />
+                            <Textarea
+                                value={row.masalah}
+                                onChange={(e) =>
+                                    update(index, { masalah: e.target.value })
+                                }
+                                rows={2}
+                                disabled={!can_write}
+                            />
                         </label>
                         <div className="flex flex-col gap-1 text-[12px] text-muted-foreground">
                             Tindakan
                             <div className="flex flex-wrap gap-1.5">
                                 {kondisi.map(([key, label]) => {
-                                    const active = row.kondisi_awal.includes(key);
+                                    const active =
+                                        row.kondisi_awal.includes(key);
 
                                     return (
                                         <button
@@ -250,10 +395,18 @@ export default function OperasiFlmMonitoringInput({ unit, filters, options, rows
                                             type="button"
                                             role="checkbox"
                                             aria-checked={active}
-                                            onClick={() => toggleKondisi(index, key, !active)}
+                                            onClick={() =>
+                                                toggleKondisi(
+                                                    index,
+                                                    key,
+                                                    !active,
+                                                )
+                                            }
                                             disabled={!can_write}
                                             className={`min-h-9 rounded-lg border px-3 text-[13px] font-medium transition active:scale-95 disabled:opacity-60 ${
-                                                active ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background text-foreground'
+                                                active
+                                                    ? 'border-primary bg-primary text-primary-foreground'
+                                                    : 'border-border bg-background text-foreground'
                                             }`}
                                         >
                                             {label}
@@ -264,18 +417,34 @@ export default function OperasiFlmMonitoringInput({ unit, filters, options, rows
                         </div>
                         <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
                             Kondisi akhir
-                            <Input value={row.kondisi_akhir} onChange={(e) => update(index, { kondisi_akhir: e.target.value })} placeholder="Ditadah / Backlog" disabled={!can_write} />
+                            <Input
+                                value={row.kondisi_akhir}
+                                onChange={(e) =>
+                                    update(index, {
+                                        kondisi_akhir: e.target.value,
+                                    })
+                                }
+                                placeholder="Ditadah / Backlog"
+                                disabled={!can_write}
+                            />
                         </label>
                         <div className="grid grid-cols-2 gap-3">
                             {FLM_PHOTOS.map(([column, label]) => (
-                                <div key={column} className="flex flex-col gap-1 text-[12px] text-muted-foreground">
+                                <div
+                                    key={column}
+                                    className="flex flex-col gap-1 text-[12px] text-muted-foreground"
+                                >
                                     Foto {label.toLowerCase()}
                                     <EvidencePhotoField
                                         label={label}
                                         url={row[`${column}_url`] ?? null}
                                         file={row[`${column}_file`] ?? null}
-                                        onPick={(file) => pickPhoto(index, column, file)}
-                                        onRemove={() => removePhoto(index, column)}
+                                        onPick={(file) =>
+                                            pickPhoto(index, column, file)
+                                        }
+                                        onRemove={() =>
+                                            removePhoto(index, column)
+                                        }
                                         disabled={!can_write}
                                     />
                                 </div>
@@ -283,16 +452,35 @@ export default function OperasiFlmMonitoringInput({ unit, filters, options, rows
                         </div>
                         <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
                             Catatan FLM
-                            <Textarea value={row.catatan} onChange={(e) => update(index, { catatan: e.target.value })} rows={2} disabled={!can_write} />
+                            <Textarea
+                                value={row.catatan}
+                                onChange={(e) =>
+                                    update(index, { catatan: e.target.value })
+                                }
+                                rows={2}
+                                disabled={!can_write}
+                            />
                         </label>
                         <div className="flex flex-col gap-1 text-[12px] text-muted-foreground">
                             Status
                             <ChoiceChips
                                 options={['OPEN', 'CLOSE']}
                                 value={row.status.toUpperCase()}
-                                onChange={(value) => value && update(index, { status: value === 'CLOSE' ? 'close' : 'open' })}
+                                onChange={(value) =>
+                                    value &&
+                                    update(index, {
+                                        status:
+                                            value === 'CLOSE'
+                                                ? 'close'
+                                                : 'open',
+                                    })
+                                }
                                 disabled={!can_write}
-                                tone={(value) => (value === 'CLOSE' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-amber-500 bg-amber-500 text-white')}
+                                tone={(value) =>
+                                    value === 'CLOSE'
+                                        ? 'border-emerald-600 bg-emerald-600 text-white'
+                                        : 'border-amber-500 bg-amber-500 text-white'
+                                }
                             />
                         </div>
                     </MobileFormScreen>
@@ -310,17 +498,44 @@ export default function OperasiFlmMonitoringInput({ unit, filters, options, rows
                     description={`Temuan first line maintenance mesin & peralatan, tindakan awal, kondisi akhir dan status — ${unit.name} · ${periodLabel}.`}
                     actions={
                         <div className="flex flex-wrap gap-2">
-                            {can('operasi.input.view') && <Button variant="outline" onClick={() => router.get(operasiInput.index().url)}>Kembali</Button>}
-                            <Button variant="outline" onClick={exportExcel} disabled={exporting} className="gap-1.5">
+                            {can('operasi.input.view') && (
+                                <Button
+                                    variant="outline"
+                                    onClick={() =>
+                                        router.get(operasiInput.index().url)
+                                    }
+                                >
+                                    Kembali
+                                </Button>
+                            )}
+                            <Button
+                                variant="outline"
+                                onClick={exportExcel}
+                                disabled={exporting}
+                                className="gap-1.5"
+                            >
                                 <FileSpreadsheet className="size-4 text-emerald-600" />
                                 {exporting ? 'Menyiapkan…' : 'Excel'}
                             </Button>
-                            <Button variant="outline" onClick={() => window.open(flmMonitoring.pdf({ query }).url, '_blank')} className="gap-1.5">
+                            <Button
+                                variant="outline"
+                                onClick={() =>
+                                    window.open(
+                                        flmMonitoring.pdf({ query }).url,
+                                        '_blank',
+                                    )
+                                }
+                                className="gap-1.5"
+                            >
                                 <Download className="size-4 text-rose-600" />
                                 PDF
                             </Button>
                             {can_write && (
-                                <Button onClick={() => save()} disabled={saving || !dirty} className="gap-1.5">
+                                <Button
+                                    onClick={() => save()}
+                                    disabled={saving || !dirty}
+                                    className="gap-1.5"
+                                >
                                     <Save className="size-4" />
                                     {saving ? 'Menyimpan…' : 'Simpan'}
                                 </Button>
@@ -330,13 +545,48 @@ export default function OperasiFlmMonitoringInput({ unit, filters, options, rows
                 />
 
                 <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3">
-                    <OperasiSelect label="Unit" value={String(filters.unit_id)} onChange={(value) => visit({ unit_id: Number(value) })} options={options.units.map((u) => ({ value: String(u.id), label: u.name }))} className="w-56" />
-                    <OperasiSelect label="Bulan" value={String(filters.month)} onChange={(value) => visit({ month: Number(value) })} options={OPERASI_MONTHS.map((label, index) => ({ value: String(index + 1), label }))} />
-                    <OperasiSelect label="Tahun" value={String(filters.year)} onChange={(value) => visit({ year: Number(value) })} options={options.years.map((y) => ({ value: String(y), label: String(y) }))} className="w-28" />
-                    {dirty && <span className="pb-2 text-[13px] text-amber-600">Ada perubahan belum disimpan.</span>}
+                    <OperasiSelect
+                        label="Unit"
+                        value={String(filters.unit_id)}
+                        onChange={(value) => visit({ unit_id: Number(value) })}
+                        options={options.units.map((u) => ({
+                            value: String(u.id),
+                            label: u.name,
+                        }))}
+                        className="w-56"
+                    />
+                    <OperasiSelect
+                        label="Bulan"
+                        value={String(filters.month)}
+                        onChange={(value) => visit({ month: Number(value) })}
+                        options={OPERASI_MONTHS.map((label, index) => ({
+                            value: String(index + 1),
+                            label,
+                        }))}
+                    />
+                    <OperasiSelect
+                        label="Tahun"
+                        value={String(filters.year)}
+                        onChange={(value) => visit({ year: Number(value) })}
+                        options={options.years.map((y) => ({
+                            value: String(y),
+                            label: String(y),
+                        }))}
+                        className="w-28"
+                    />
+                    {dirty && (
+                        <span className="pb-2 text-[13px] text-amber-600">
+                            Ada perubahan belum disimpan.
+                        </span>
+                    )}
                 </div>
 
-                {!has_saved && <p className="text-[13px] text-muted-foreground">Belum ada temuan FLM tersimpan untuk periode ini. Baris tanpa mesin, tanggal &amp; masalah tidak ikut disimpan.</p>}
+                {!has_saved && (
+                    <p className="text-[13px] text-muted-foreground">
+                        Belum ada temuan FLM tersimpan untuk periode ini. Baris
+                        tanpa mesin, tanggal &amp; masalah tidak ikut disimpan.
+                    </p>
+                )}
 
                 <div className="grid grid-cols-[64px_1fr_64px] items-center gap-3 rounded-md border border-border bg-muted/10 p-4 sm:grid-cols-[140px_1fr_140px]">
                     <img
@@ -344,14 +594,20 @@ export default function OperasiFlmMonitoringInput({ unit, filters, options, rows
                         alt="PLN Nusantara Power"
                         className="h-8 w-auto rounded-sm bg-white object-contain p-0.5 sm:h-11"
                         onError={(e) => {
- (e.target as HTMLElement).style.display = 'none'; 
-}}
+                            (e.target as HTMLElement).style.display = 'none';
+                        }}
                     />
                     <div className="text-center">
-                        <div className="text-xs font-semibold uppercase text-muted-foreground">Jasa Pendukung Teknis 6 SITE</div>
-                        <div className="text-xs font-semibold uppercase text-muted-foreground">Laporan Project {unit.name}</div>
-                        <div className="text-base font-bold uppercase text-foreground">Monitoring FLM</div>
-                        <div className="mt-1 text-xs font-semibold uppercase text-primary">
+                        <div className="text-xs font-semibold text-muted-foreground uppercase">
+                            Jasa Pendukung Teknis 6 SITE
+                        </div>
+                        <div className="text-xs font-semibold text-muted-foreground uppercase">
+                            Laporan Project {unit.name}
+                        </div>
+                        <div className="text-base font-bold text-foreground uppercase">
+                            Monitoring FLM
+                        </div>
+                        <div className="mt-1 text-xs font-semibold text-primary uppercase">
                             Periode : {periodLabel}
                         </div>
                     </div>
@@ -360,8 +616,8 @@ export default function OperasiFlmMonitoringInput({ unit, filters, options, rows
                         alt="Mitra Karya Prima"
                         className="ml-auto h-8 w-auto rounded-sm bg-white object-contain p-0.5 sm:h-11"
                         onError={(e) => {
- (e.target as HTMLElement).style.display = 'none'; 
-}}
+                            (e.target as HTMLElement).style.display = 'none';
+                        }}
                     />
                 </div>
 
@@ -369,73 +625,206 @@ export default function OperasiFlmMonitoringInput({ unit, filters, options, rows
                     <table className="excel-sheet w-full min-w-[1400px] border-collapse text-xs">
                         <thead className="bg-[#9dd9f3] text-center text-[11px] font-semibold text-slate-900">
                             <tr>
-                                <th rowSpan={2} className={`${th} w-10`}>No</th>
-                                <th rowSpan={2} className={`${th} min-w-40`}>Mesin / Peralatan</th>
-                                <th rowSpan={2} className={`${th} w-36`}>Tanggal</th>
-                                <th rowSpan={2} className={`${th} min-w-52`}>Masalah Awal yg ditemukan</th>
-                                <th colSpan={kondisi.length} className={th}>Tindakan</th>
-                                <th rowSpan={2} className={`${th} min-w-28`}>Kondisi Akhir</th>
-                                <th rowSpan={2} className={`${th} min-w-48`}>Catatan FLM</th>
-                                <th rowSpan={2} className={`${th} w-24`}>Status</th>
-                                <th colSpan={FLM_PHOTOS.length} className={th}>Eviden</th>
-                                {can_write && <th rowSpan={2} className={`${th} w-9`} />}
+                                <th rowSpan={2} className={`${th} w-10`}>
+                                    No
+                                </th>
+                                <th rowSpan={2} className={`${th} min-w-40`}>
+                                    Mesin / Peralatan
+                                </th>
+                                <th rowSpan={2} className={`${th} w-36`}>
+                                    Tanggal
+                                </th>
+                                <th rowSpan={2} className={`${th} min-w-52`}>
+                                    Masalah Awal yg ditemukan
+                                </th>
+                                <th colSpan={kondisi.length} className={th}>
+                                    Tindakan
+                                </th>
+                                <th rowSpan={2} className={`${th} min-w-28`}>
+                                    Kondisi Akhir
+                                </th>
+                                <th rowSpan={2} className={`${th} min-w-48`}>
+                                    Catatan FLM
+                                </th>
+                                <th rowSpan={2} className={`${th} w-24`}>
+                                    Status
+                                </th>
+                                <th colSpan={FLM_PHOTOS.length} className={th}>
+                                    Eviden
+                                </th>
+                                {can_write && (
+                                    <th rowSpan={2} className={`${th} w-9`} />
+                                )}
                             </tr>
                             <tr>
                                 {kondisi.map(([key, label]) => (
-                                    <th key={key} className={`${th} w-20 text-[10px]`}>{label}</th>
+                                    <th
+                                        key={key}
+                                        className={`${th} w-20 text-[10px]`}
+                                    >
+                                        {label}
+                                    </th>
                                 ))}
                                 {FLM_PHOTOS.map(([column, label]) => (
-                                    <th key={column} className={`${th} w-24 text-[10px]`}>{label}</th>
+                                    <th
+                                        key={column}
+                                        className={`${th} w-24 text-[10px]`}
+                                    >
+                                        {label}
+                                    </th>
                                 ))}
                             </tr>
                         </thead>
                         <tbody>
                             {rows.map((row, index) => (
                                 <tr key={index} className="hover:bg-muted/30">
-                                    <td className={`${td} p-1 text-center`}>{row.no_urut}</td>
-                                    <td className={`${td} p-0`}>
-                                        <Textarea value={row.mesin} onChange={(e) => update(index, { mesin: e.target.value })} rows={1} className={cellText} placeholder="Fuel Transfer Pump" disabled={!can_write} />
+                                    <td className={`${td} p-1 text-center`}>
+                                        <div className="flex flex-col items-center gap-0.5">
+                                            <span>{row.no_urut}</span>
+                                            {row.kategori === 'non_rutin' && (
+                                                <span className="rounded bg-sky-500/10 px-1 py-0.5 text-[9.5px] font-semibold text-sky-700 dark:text-sky-300">
+                                                    Non Rutin
+                                                </span>
+                                            )}
+                                        </div>
                                     </td>
                                     <td className={`${td} p-0`}>
-                                        <Input type="date" value={row.tanggal ?? ''} onChange={(e) => update(index, { tanggal: e.target.value || null })} className={`${cellInput} text-center`} disabled={!can_write} />
+                                        <Textarea
+                                            value={row.mesin}
+                                            onChange={(e) =>
+                                                update(index, {
+                                                    mesin: e.target.value,
+                                                })
+                                            }
+                                            rows={1}
+                                            className={cellText}
+                                            placeholder="Fuel Transfer Pump"
+                                            disabled={!can_write}
+                                        />
                                     </td>
                                     <td className={`${td} p-0`}>
-                                        <Textarea value={row.masalah} onChange={(e) => update(index, { masalah: e.target.value })} rows={1} className={cellText} placeholder="Masalah yang ditemukan…" disabled={!can_write} />
+                                        <Input
+                                            type="date"
+                                            value={row.tanggal ?? ''}
+                                            onChange={(e) =>
+                                                update(index, {
+                                                    tanggal:
+                                                        e.target.value || null,
+                                                })
+                                            }
+                                            className={`${cellInput} text-center`}
+                                            disabled={!can_write}
+                                        />
+                                    </td>
+                                    <td className={`${td} p-0`}>
+                                        <Textarea
+                                            value={row.masalah}
+                                            onChange={(e) =>
+                                                update(index, {
+                                                    masalah: e.target.value,
+                                                })
+                                            }
+                                            rows={1}
+                                            className={cellText}
+                                            placeholder="Masalah yang ditemukan…"
+                                            disabled={!can_write}
+                                        />
                                     </td>
                                     {kondisi.map(([key, label]) => (
-                                        <td key={key} className={`${td} p-1 text-center`}>
+                                        <td
+                                            key={key}
+                                            className={`${td} p-1 text-center`}
+                                        >
                                             <Checkbox
-                                                checked={row.kondisi_awal.includes(key)}
-                                                onCheckedChange={(checked) => toggleKondisi(index, key, checked === true)}
+                                                checked={row.kondisi_awal.includes(
+                                                    key,
+                                                )}
+                                                onCheckedChange={(checked) =>
+                                                    toggleKondisi(
+                                                        index,
+                                                        key,
+                                                        checked === true,
+                                                    )
+                                                }
                                                 disabled={!can_write}
                                                 aria-label={`${label} baris ${row.no_urut}`}
                                             />
                                         </td>
                                     ))}
                                     <td className={`${td} p-0`}>
-                                        <Textarea value={row.kondisi_akhir} onChange={(e) => update(index, { kondisi_akhir: e.target.value })} rows={1} className={cellText} placeholder="Ditadah / Backlog" disabled={!can_write} />
+                                        <Textarea
+                                            value={row.kondisi_akhir}
+                                            onChange={(e) =>
+                                                update(index, {
+                                                    kondisi_akhir:
+                                                        e.target.value,
+                                                })
+                                            }
+                                            rows={1}
+                                            className={cellText}
+                                            placeholder="Ditadah / Backlog"
+                                            disabled={!can_write}
+                                        />
                                     </td>
                                     <td className={`${td} p-0`}>
-                                        <Textarea value={row.catatan} onChange={(e) => update(index, { catatan: e.target.value })} rows={1} className={cellText} placeholder="Catatan FLM…" disabled={!can_write} />
+                                        <Textarea
+                                            value={row.catatan}
+                                            onChange={(e) =>
+                                                update(index, {
+                                                    catatan: e.target.value,
+                                                })
+                                            }
+                                            rows={1}
+                                            className={cellText}
+                                            placeholder="Catatan FLM…"
+                                            disabled={!can_write}
+                                        />
                                     </td>
                                     <td className={`${td} p-0`}>
                                         <PdmCellSelect
                                             value={row.status.toUpperCase()}
-                                            onChange={(value) => update(index, { status: value === 'CLOSE' ? 'close' : 'open' })}
+                                            onChange={(value) =>
+                                                update(index, {
+                                                    status:
+                                                        value === 'CLOSE'
+                                                            ? 'close'
+                                                            : 'open',
+                                                })
+                                            }
                                             options={['OPEN', 'CLOSE']}
                                             className="h-8 justify-center font-semibold"
                                             disabled={!can_write}
                                         />
                                     </td>
                                     {FLM_PHOTOS.map(([column, label]) => (
-                                        <td key={column} className={`${td} p-1`}>
+                                        <td
+                                            key={column}
+                                            className={`${td} p-1`}
+                                        >
                                             <div className="flex justify-center">
                                                 <EvidencePhotoField
                                                     label={label}
-                                                    url={row[`${column}_url`] ?? null}
-                                                    file={row[`${column}_file`] ?? null}
-                                                    onPick={(file) => pickPhoto(index, column, file)}
-                                                    onRemove={() => removePhoto(index, column)}
+                                                    url={
+                                                        row[`${column}_url`] ??
+                                                        null
+                                                    }
+                                                    file={
+                                                        row[`${column}_file`] ??
+                                                        null
+                                                    }
+                                                    onPick={(file) =>
+                                                        pickPhoto(
+                                                            index,
+                                                            column,
+                                                            file,
+                                                        )
+                                                    }
+                                                    onRemove={() =>
+                                                        removePhoto(
+                                                            index,
+                                                            column,
+                                                        )
+                                                    }
                                                     disabled={!can_write}
                                                     size="sm"
                                                 />
@@ -449,7 +838,14 @@ export default function OperasiFlmMonitoringInput({ unit, filters, options, rows
                                                 size="icon"
                                                 className="size-7 text-muted-foreground hover:text-destructive"
                                                 onClick={() => {
-                                                    setRows((current) => renumber(current.filter((_, i) => i !== index)));
+                                                    setRows((current) =>
+                                                        renumber(
+                                                            current.filter(
+                                                                (_, i) =>
+                                                                    i !== index,
+                                                            ),
+                                                        ),
+                                                    );
                                                     setDirty(true);
                                                 }}
                                                 title="Hapus baris"
@@ -471,7 +867,10 @@ export default function OperasiFlmMonitoringInput({ unit, filters, options, rows
                             size="sm"
                             className="gap-1.5"
                             onClick={() => {
-                                setRows((current) => [...current, blankRow(current.length + 1)]);
+                                setRows((current) => [
+                                    ...current,
+                                    blankRow(current.length + 1),
+                                ]);
                                 setDirty(true);
                             }}
                         >

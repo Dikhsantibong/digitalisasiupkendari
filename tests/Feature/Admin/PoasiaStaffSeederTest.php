@@ -62,7 +62,15 @@ class PoasiaStaffSeederTest extends TestCase
             $this->assertTrue($employee($suffix)->user->hasRole(RoleName::Harmes));
         }
         $nonShift = app(AttendanceRoster::class)->employees($poasia, ScheduleGroupType::NonShift)->pluck('name');
+        $shift = app(AttendanceRoster::class)->employees($poasia, ScheduleGroupType::Shift)->pluck('name');
         $this->assertContains('Ismail', $nonShift);
+        foreach (['Firman', 'Avan Libransio Silambi', 'La Hamza', 'Mahnan', 'Sartono', 'Laode Irsad', 'La Aka', 'Riski Ardiansyah'] as $staffName) {
+            $this->assertContains($staffName, $nonShift);
+        }
+        foreach ([$employee(7)->name, $employee(8)->name, $employee(9)->name] as $tlName) {
+            $this->assertNotContains($tlName, $nonShift);
+            $this->assertNotContains($tlName, $shift);
+        }
 
         // Fuel facility technicians in Operasi as Staf Operasi.
         $this->assertSame('operasi', $employee(36)->division);

@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\AttendanceLocationController;
 use App\Http\Controllers\Admin\EmployeeController;
 use App\Http\Controllers\Admin\ImpersonationController;
 use App\Http\Controllers\Admin\MachineController;
+use App\Http\Controllers\Admin\MasterImportController;
 use App\Http\Controllers\Admin\ReportSignerController;
 use App\Http\Controllers\Admin\RoleAssignmentController;
 use App\Http\Controllers\Admin\RoleController;
@@ -58,6 +59,11 @@ Route::middleware(['auth', 'verified'])
 
         Route::get('lokasi-absensi', [AttendanceLocationController::class, 'index'])->name('attendance-locations.index');
         Route::put('lokasi-absensi/{unit}', [AttendanceLocationController::class, 'update'])->name('attendance-locations.update');
+
+        Route::get('import-master', [MasterImportController::class, 'index'])->name('master-import.index');
+        Route::get('import-master/unit/{unit}', [MasterImportController::class, 'unitData'])->name('master-import.unit-data');
+        Route::post('import-master/preview', [MasterImportController::class, 'preview'])->name('master-import.preview');
+        Route::post('import-master/execute', [MasterImportController::class, 'execute'])->name('master-import.execute');
     });
 
 // Back to the Super Admin from a "masuk sebagai" session (any signed-in user holding one).

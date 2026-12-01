@@ -22,9 +22,12 @@ use Illuminate\Validation\ValidationException;
  * shift that ends after midnight still closes the right day.
  *
  * Each absen masuk records the account's scheduled shift from Jadwal Shift
- * (P/S/M/OFF…) and the minutes late against its start. Outside a working
- * shift (OFF, cuti, or not scheduled) the absen is still allowed but needs a
- * note, e.g. "ganti shift". There is no time window.
+ * (P/S/M/OFF…) and the minutes late against its start. For a scheduled working
+ * shift (`hitung_hadir = true` with `jam_mulai`), absen masuk opens 1 hour
+ * before `jam_mulai` until half the shift duration, and absen pulang opens from
+ * half the shift duration until 1 hour after `jam_selesai`. Outside a working
+ * shift (OFF, cuti, or not scheduled) the absen is still allowed anytime with
+ * a mandatory note, e.g. "ganti shift".
  */
 class PresenceRecorder
 {
@@ -32,6 +35,12 @@ class PresenceRecorder
     public const TIMEZONE = 'Asia/Makassar';
 
     public const OPEN_HOURS = 20;
+
+    /** Minutes before `jam_mulai` when check-in opens for a working shift. */
+    public const CHECK_IN_BEFORE_MINUTES = 60;
+
+    /** Minutes after `jam_selesai` when check-out closes for a working shift. */
+    public const CHECK_OUT_AFTER_MINUTES = 60;
 
     /** From this hour (WITA) an absen belongs to tomorrow's Malam shift, which starts at 00:00. */
     public const NIGHT_SHIFT_FROM_HOUR = 20;
@@ -44,6 +53,62 @@ class PresenceRecorder
     public function employeeOf(User $user): ?Employee
     {
         return Employee::query()->where('user_id', $user->id)->where('is_active', true)->with('unit')->first();
+    }
+
+    /**
+     * Scheduled check-in and check-out windows (WITA) for a working shift:
+     * check-in `[start - 1h, midpoint]`, check-out `[midpoint, end + 1h]`.
+     * Returns null when the code is not a working shift or lacks `jam_mulai`.
+     *
+     * @return array{start: Carbon, end: Carbon, midpoint: Carbon, check_in_open: Carbon, check_in_close: Carbon, check_out_open: Carbon, check_out_close: Carbon}|null
+     */
+    public function shiftWindows(string $workDate, ?AttendanceCode $code): ?array
+    {
+        if (! $this->isWorkingShift($code) || $code?->jam_mulai === null) {
+            return null;
+        }
+
+        $at = function (?string $time) use ($workDate): Carbon {
+            [$hour, $minute] = array_map('intval', array_pad(explode(':', (string) $time), 2, '0'));
+
+            return Carbon::parse($workDate, self::TIMEZONE)->startOfDay()->addHours($hour)->addMinutes($minute);
+        };
+
+        $start = $at($code->jam_mulai);
+        $end = $code->jam_selesai === null ? $start->copy()->addHours(8) : $at($code->jam_selesai);
+
+        if ($end->lessThanOrEqualTo($start)) {
+            $end->addDay();
+        }
+
+        $halfSeconds = intdiv((int) $start->diffInSeconds($end), 2);
+        $midpoint = $start->copy()->addSeconds($halfSeconds);
+
+        return [
+            'start' => $start,
+            'end' => $end,
+            'midpoint' => $midpoint,
+            'check_in_open' => $start->copy()->subMinutes(self::CHECK_IN_BEFORE_MINUTES),
+            'check_in_close' => $midpoint,
+            'check_out_open' => $midpoint->copy(),
+            'check_out_close' => $end->copy()->addMinutes(self::CHECK_OUT_AFTER_MINUTES),
+        ];
+    }
+
+    /**
+     * Scheduled windows for an existing presence record (null if unscheduled / OFF).
+     *
+     * @return array{start: Carbon, end: Carbon, midpoint: Carbon, check_in_open: Carbon, check_in_close: Carbon, check_out_open: Carbon, check_out_close: Carbon}|null
+     */
+    public function checkOutWindowFor(EmployeePresence $presence): ?array
+    {
+        if ($presence->shift_code === null) {
+            return null;
+        }
+
+        $code = AttendanceCode::query()->where('code', $presence->shift_code)->first();
+
+        return $this->shiftWindows($presence->work_date->toDateString(), $code);
     }
 
     /**
@@ -90,6 +155,21 @@ class PresenceRecorder
 
     public function openPresence(Employee $employee): ?EmployeePresence
     {
+        $presence = $this->latestOpenPresence($employee);
+        if ($presence === null) {
+            return null;
+        }
+
+        $windows = $this->checkOutWindowFor($presence);
+        if ($windows !== null && Carbon::now(self::TIMEZONE)->greaterThan($windows['check_out_close'])) {
+            return null;
+        }
+
+        return $presence;
+    }
+
+    private function latestOpenPresence(Employee $employee): ?EmployeePresence
+    {
         return EmployeePresence::query()
             ->where('employee_id', $employee->id)
             ->whereNull('check_out_at')
@@ -118,6 +198,21 @@ class PresenceRecorder
 
         if ($this->presenceOn($employee, $workDate) !== null) {
             throw ValidationException::withMessages(['presence' => 'Anda sudah absen masuk untuk shift ini.']);
+        }
+
+        $windows = $this->shiftWindows($workDate, $code);
+        if ($windows !== null) {
+            $nowLocal = Carbon::now(self::TIMEZONE);
+            if ($nowLocal->lessThan($windows['check_in_open'])) {
+                throw ValidationException::withMessages([
+                    'presence' => "Absen masuk belum dibuka. Dibuka pukul {$windows['check_in_open']->format('H:i')}–{$windows['check_in_close']->format('H:i')} WITA.",
+                ]);
+            }
+            if ($nowLocal->greaterThan($windows['check_in_close'])) {
+                throw ValidationException::withMessages([
+                    'presence' => "Waktu absen masuk sudah ditutup (batas pukul {$windows['check_in_close']->format('H:i')} WITA).",
+                ]);
+            }
         }
 
         $note = trim((string) $note);
@@ -152,7 +247,30 @@ class PresenceRecorder
 
         $presence = $this->openPresence($employee);
         if ($presence === null) {
+            $expired = $this->latestOpenPresence($employee);
+            $expiredWindows = $expired !== null ? $this->checkOutWindowFor($expired) : null;
+            if ($expiredWindows !== null) {
+                throw ValidationException::withMessages([
+                    'presence' => "Waktu absen pulang sudah ditutup (batas pukul {$expiredWindows['check_out_close']->format('H:i')} WITA).",
+                ]);
+            }
+
             throw ValidationException::withMessages(['presence' => 'Belum ada absen masuk yang bisa ditutup. Lakukan absen masuk terlebih dahulu.']);
+        }
+
+        $windows = $this->checkOutWindowFor($presence);
+        if ($windows !== null) {
+            $nowLocal = Carbon::now(self::TIMEZONE);
+            if ($nowLocal->lessThan($windows['check_out_open'])) {
+                throw ValidationException::withMessages([
+                    'presence' => "Absen pulang belum dibuka. Dibuka pukul {$windows['check_out_open']->format('H:i')}–{$windows['check_out_close']->format('H:i')} WITA.",
+                ]);
+            }
+            if ($nowLocal->greaterThan($windows['check_out_close'])) {
+                throw ValidationException::withMessages([
+                    'presence' => "Waktu absen pulang sudah ditutup (batas pukul {$windows['check_out_close']->format('H:i')} WITA).",
+                ]);
+            }
         }
 
         $distance = $this->assertWithinRadius($unit, $latitude, $longitude);

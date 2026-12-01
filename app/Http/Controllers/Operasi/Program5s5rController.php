@@ -10,6 +10,7 @@ use App\Models\Operasi5s5rJadwal;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\Notifications\EventNotifier;
+use App\Services\Operasi\ShiftScheduleLookup;
 use App\Services\Operator\AttendanceRoster;
 use App\Support\JadwalPdf;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -41,6 +42,7 @@ class Program5s5rController extends Controller
     public function __construct(
         private readonly ActivityLogger $activityLogger,
         private readonly EventNotifier $notifier,
+        private readonly ShiftScheduleLookup $shiftLookup,
     ) {}
 
     public function index(Request $request): Response
@@ -164,6 +166,120 @@ class Program5s5rController extends Controller
         $this->activityLogger->log(ActivityEvent::Updated, "Menyimpan Jadwal 5S5R {$unit->name} {$month}/{$year}", $unit, unit: $unit->id);
 
         return back()->with('toast', ['type' => 'success', 'message' => 'Jadwal Pelaksanaan 5S5R berhasil disimpan.']);
+    }
+
+    /**
+     * Auto-fill only `rencana` (and `target` = planned days) for shift operator rows
+     * from the unit's Shift WorkSchedule working days (`hitung_hadir = true`), keeping
+     * `realisasi` and custom non-shift rows untouched.
+     */
+    public function autoFill(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->hasPermissionTo(PermissionName::OperasiInputWrite), 403);
+        $unit = Unit::query()->findOrFail($request->integer('unit_id'));
+        abort_unless($user->canAccessUnit($unit), 403);
+
+        $validated = $request->validate([
+            'unit_id' => ['required', 'integer', 'exists:units,id'],
+            'month' => ['required', 'integer', 'between:1,12'],
+            'year' => ['required', 'integer', 'between:2000,2100'],
+            'rows' => ['nullable', 'array'],
+            'rows.*.employee_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('employees', 'id')->where('unit_id', $unit->id),
+            ],
+            'rows.*.shift' => ['nullable', 'string', 'max:20'],
+            'rows.*.pelaksana' => ['nullable', 'string', 'max:255'],
+            'rows.*.rencana' => ['nullable', 'array'],
+            'rows.*.realisasi' => ['nullable', 'array'],
+            'rows.*.target' => ['nullable', 'integer', 'min:0'],
+        ]);
+
+        $month = (int) $validated['month'];
+        $year = (int) $validated['year'];
+        $shiftData = $this->shiftLookup->workingShiftDays($unit->id, $year, $month);
+
+        if (! $shiftData['has_schedule']) {
+            return back()->with('toast', [
+                'type' => 'warning',
+                'message' => "Jadwal Shift unit {$unit->name} untuk periode {$month}/{$year} belum diisi.",
+            ]);
+        }
+
+        $postedRows = collect($validated['rows'] ?? [])
+            ->filter(fn (array $r): bool => trim((string) ($r['pelaksana'] ?? '')) !== '')
+            ->values()
+            ->all();
+
+        if ($postedRows !== []) {
+            $sourceRows = $postedRows;
+        } else {
+            $saved = Operasi5s5rJadwal::query()
+                ->where('unit_id', $unit->id)
+                ->where('year', $year)
+                ->where('month', $month)
+                ->orderBy('sort_order')
+                ->orderBy('id')
+                ->get();
+
+            $sourceRows = $saved->isEmpty()
+                ? self::defaultRowsFor($unit->id)
+                : $saved->map(fn (Operasi5s5rJadwal $r): array => [
+                    'employee_id' => $r->employee_id,
+                    'shift' => $r->shift,
+                    'pelaksana' => $r->pelaksana,
+                    'rencana' => $r->rencana ?? [],
+                    'realisasi' => $r->realisasi ?? [],
+                    'target' => $r->target,
+                ])->all();
+        }
+
+        $daysInMonth = (int) Carbon::create($year, $month, 1)->daysInMonth;
+        $clean = fn ($d): array => collect($d ?? [])->map(fn ($x): int => (int) $x)->filter(fn (int $x): bool => $x >= 1 && $x <= $daysInMonth)->unique()->sort()->values()->all();
+        $before = $this->notifier->todayScheduleRecipientKeys('operasi:5s-5r', $unit->id, $month, $year);
+
+        DB::transaction(function () use ($sourceRows, $shiftData, $unit, $year, $month, $user, $clean): void {
+            Operasi5s5rJadwal::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->delete();
+
+            foreach ($sourceRows as $i => $row) {
+                $empId = ! empty($row['employee_id']) ? (int) $row['employee_id'] : null;
+                $shift = trim((string) ($row['shift'] ?? ''));
+                $regu = strtoupper($shift);
+
+                if ($empId !== null && isset($shiftData['employees_in_schedule'][$empId])) {
+                    $rencana = $clean($shiftData['by_employee'][$empId] ?? []);
+                    $target = count($rencana);
+                } elseif ($regu !== '' && isset($shiftData['by_regu'][$regu])) {
+                    $rencana = $clean($shiftData['by_regu'][$regu]);
+                    $target = count($rencana);
+                } else {
+                    $rencana = $clean($row['rencana'] ?? []);
+                    $target = (int) ($row['target'] ?? 0);
+                }
+
+                Operasi5s5rJadwal::query()->create([
+                    'unit_id' => $unit->id,
+                    'year' => $year,
+                    'month' => $month,
+                    'no_urut' => $i + 1,
+                    'employee_id' => $empId,
+                    'shift' => $shift !== '' ? $shift : null,
+                    'pelaksana' => trim((string) $row['pelaksana']),
+                    'rencana' => $rencana,
+                    'realisasi' => $clean($row['realisasi'] ?? []),
+                    'target' => $target,
+                    'sort_order' => $i,
+                    'input_by' => $user->id,
+                ]);
+            }
+        });
+
+        $this->notifier->scheduleUpdated($unit, 'operasi:5s-5r', $month, $year, $user, $before);
+        $this->activityLogger->log(ActivityEvent::Updated, "Isi otomatis Jadwal 5S5R {$unit->name} {$month}/{$year}", $unit, unit: $unit->id);
+
+        return back()->with('toast', ['type' => 'success', 'message' => 'Rencana jadwal 5S5R berhasil diisi otomatis sesuai Jadwal Shift.']);
     }
 
     public function pdf(Request $request): HttpResponse

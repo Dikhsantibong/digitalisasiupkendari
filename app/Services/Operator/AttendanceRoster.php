@@ -3,6 +3,7 @@
 namespace App\Services\Operator;
 
 use App\Enums\EmployeePosition;
+use App\Enums\PermissionName;
 use App\Enums\ScheduleGroupType;
 use App\Models\Employee;
 use App\Models\ShiftPattern;
@@ -17,10 +18,12 @@ use Illuminate\Support\Collection;
  * - Kerja Shift: operators, i.e. active employees with a regu (A–D, set in the
  *   Pegawai form, one of them the regu's Leader Shift) rotating
  *   through the per-regu {@see ShiftPattern} (default OFF,OFF,S,S,P,P,M,M).
- * - Non Shift: the unit's Project Leader and Koordinator/Office jabatan in
- *   {@see self::NON_SHIFT_POSITIONS}, then the Harmes / Harlist maintenance
- *   staff, on office hours (P on weekdays, OFF on weekends and national
- *   holidays).
+ * - Non Shift: the unit's Project Leader, Koordinator/Office/PIC jabatan in
+ *   {@see self::NON_SHIFT_POSITIONS}, Harmes/Harlist/ASME maintenance staff,
+ *   and linked non-shift staff with `operator.presensi`, on office hours (P on
+ *   weekdays, OFF on weekends and national holidays).
+ *
+ * Team Leaders are always excluded from both Kerja Shift and Non Shift.
  *
  * Shared by the absensi page and the absensi report so both list the same rows.
  */
@@ -35,7 +38,14 @@ class AttendanceRoster
         EmployeePosition::KoordinatorOperasi,
         EmployeePosition::KoordinatorPemeliharaan,
         EmployeePosition::KoordinatorK3,
+        EmployeePosition::KoordinatorLogistik,
+        EmployeePosition::KoordinatorPdm,
+        EmployeePosition::OfficeOperasi,
+        EmployeePosition::OfficePemeliharaan,
         EmployeePosition::OfficeK3,
+        EmployeePosition::OfficeLogistik,
+        EmployeePosition::OfficePdm,
+        EmployeePosition::PicPdm,
     ];
 
     private const DEFAULT_CYCLE = ['OFF', 'OFF', 'S', 'S', 'P', 'P', 'M', 'M'];
@@ -51,8 +61,14 @@ class AttendanceRoster
         $query = Employee::query()->where('unit_id', $unit->id)->where('is_active', true);
 
         if ($group === ScheduleGroupType::Shift) {
-            return $query->whereNotNull('regu')->orderBy('regu')->orderByDesc('is_shift_leader')->orderBy('name')
-                ->get(['id', 'name', 'nip', 'position', 'regu', 'is_shift_leader']);
+            return $query->with('user')
+                ->whereNotNull('regu')
+                ->orderBy('regu')
+                ->orderByDesc('is_shift_leader')
+                ->orderBy('name')
+                ->get(['id', 'name', 'nip', 'position', 'regu', 'is_shift_leader', 'user_id'])
+                ->reject(fn (Employee $e): bool => $e->isTeamLeader())
+                ->values();
         }
 
         $order = array_flip([
@@ -67,9 +83,10 @@ class AttendanceRoster
             ->with('user')
             ->orderBy('name')
             ->get(['id', 'name', 'nip', 'position', 'regu', 'is_shift_leader', 'user_id', 'division'])
+            ->reject(fn (Employee $e): bool => $e->isTeamLeader() || $e->canonicalPosition()?->isServiceUnitLevel() === true)
             ->filter(fn (Employee $e): bool => isset($order[(string) $e->position])
                 || Employee::isHarFieldPosition($e->position)
-                || ($e->user !== null && $e->user->isHarFieldAccount()))
+                || ($e->user !== null && ($e->user->isHarFieldAccount() || (! $e->user->isSuperAdmin() && $e->user->hasPermissionTo(PermissionName::OperatorPresensi)))))
             ->sortBy(fn (Employee $e): int => $order[(string) $e->position] ?? $fallbackOrder)
             ->values();
     }

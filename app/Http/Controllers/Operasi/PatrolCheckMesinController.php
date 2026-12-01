@@ -19,6 +19,7 @@ use App\Models\User;
 use App\Models\WorkScheduleEntry;
 use App\Services\ActivityLogger;
 use App\Services\Operasi\OperasiReportTables;
+use App\Services\Operasi\PatrolCheckFollowUpSync;
 use App\Services\Operator\PresenceRecorder;
 use App\Support\Indonesian;
 use App\Support\JadwalPdf;
@@ -39,7 +40,10 @@ class PatrolCheckMesinController extends Controller
     use AuthorizesFieldInput;
     use RendersReportPdf;
 
-    public function __construct(private readonly ActivityLogger $activityLogger) {}
+    public function __construct(
+        private readonly ActivityLogger $activityLogger,
+        private readonly PatrolCheckFollowUpSync $followUpSync,
+    ) {}
 
     public function index(Request $request): Response
     {
@@ -190,7 +194,7 @@ class PatrolCheckMesinController extends Controller
             return $this->storeChecklist($request, $user);
         }
 
-        $validated = $request->validate([
+        $validator = Validator::make($request->all(), [
             'unit_id' => ['required', 'integer', 'exists:units,id'],
             'machine_id' => ['nullable', 'integer'],
             'nama_mesin' => ['required', 'string', 'max:255'],
@@ -203,6 +207,7 @@ class PatrolCheckMesinController extends Controller
             'items.*.checks' => ['nullable', 'array'],
             'items.*.findings' => ['nullable', 'array'],
             'items.*.findings.*.catatan' => ['nullable', 'string', 'max:500'],
+            'items.*.findings.*.tindak_lanjut' => ['nullable', 'string', Rule::in(['', 'flm', 'cm'])],
             'items.*.findings.*.eviden' => ['nullable', 'string', 'max:255'],
             'items.*.findings.*.eviden_file' => ['nullable', 'image', 'max:10240'],
             'shift_pagi' => ['nullable', 'array'],
@@ -213,6 +218,30 @@ class PatrolCheckMesinController extends Controller
             'items.*.findings.*.eviden_file.image' => 'Eviden harus berupa foto.',
             'items.*.findings.*.eviden_file.max' => 'Ukuran foto eviden paling besar 10 MB.',
         ]);
+
+        $validator->after(function ($v) use ($request): void {
+            foreach ((array) $request->input('items', []) as $idx => $item) {
+                $checks = is_array($item['checks'] ?? null) ? $item['checks'] : [];
+                $findings = is_array($item['findings'] ?? null) ? $item['findings'] : [];
+                $name = $item['peralatan'] ?? ('komponen #'.($idx + 1));
+
+                foreach ($checks as $day => $status) {
+                    if ($status !== 'T') {
+                        continue;
+                    }
+                    $dayKey = (string) $day;
+                    $followUp = strtolower(trim((string) ($findings[$dayKey]['tindak_lanjut'] ?? '')));
+                    if (! in_array($followUp, ['flm', 'cm'], true)) {
+                        $v->errors()->add(
+                            "items.{$idx}.findings.{$dayKey}.tindak_lanjut",
+                            "Pilihan tindak lanjut (FLM atau CM) wajib dipilih untuk {$name} tanggal {$dayKey}.",
+                        );
+                    }
+                }
+            }
+        });
+
+        $validated = $validator->validate();
 
         $unit = Unit::query()->findOrFail($validated['unit_id']);
         abort_unless($user->canAccessUnit($unit), 403);
@@ -262,9 +291,14 @@ class PatrolCheckMesinController extends Controller
                 }
 
                 $catatan = trim((string) ($dayInput['catatan'] ?? ($prevFindings[$dayKey]['catatan'] ?? '')));
-                if ($catatan !== '' || $eviden !== null) {
+                $followUp = strtolower(trim((string) ($dayInput['tindak_lanjut'] ?? ($prevFindings[$dayKey]['tindak_lanjut'] ?? ''))));
+                if (! in_array($followUp, ['flm', 'cm'], true)) {
+                    $followUp = '';
+                }
+                if ($catatan !== '' || $eviden !== null || $followUp !== '') {
                     $findings[$dayKey] = [
                         'catatan' => $catatan,
+                        'tindak_lanjut' => $followUp,
                         'eviden' => $eviden,
                     ];
                 }
@@ -289,28 +323,27 @@ class PatrolCheckMesinController extends Controller
             return $row;
         }, $validated['items'], array_keys($validated['items'])));
 
-        DB::transaction(function () use ($unit, $year, $month, $namaMesin, $machineId, $validated, $normalizedMonthlyItems, $user): void {
-            OperasiPatrolCheckMesin::updateOrCreate(
-                [
-                    'unit_id' => $unit->id,
-                    'year' => $year,
-                    'month' => $month,
-                    'nama_mesin' => $namaMesin,
-                ],
-                [
-                    'machine_id' => $machineId,
-                    'format' => OperasiPatrolCheckMesin::FORMAT_MONTHLY,
-                    'items' => $normalizedMonthlyItems,
-                    'shift_pagi' => $validated['shift_pagi'] ?? [],
-                    'shift_sore' => $validated['shift_sore'] ?? [],
-                    'shift_malam' => $validated['shift_malam'] ?? [],
-                    'catatan' => $validated['catatan'] ?? null,
-                    'input_by' => $user->id,
-                ]
-            );
-        });
+        $savedRecord = DB::transaction(fn (): OperasiPatrolCheckMesin => OperasiPatrolCheckMesin::updateOrCreate(
+            [
+                'unit_id' => $unit->id,
+                'year' => $year,
+                'month' => $month,
+                'nama_mesin' => $namaMesin,
+            ],
+            [
+                'machine_id' => $machineId,
+                'format' => OperasiPatrolCheckMesin::FORMAT_MONTHLY,
+                'items' => $normalizedMonthlyItems,
+                'shift_pagi' => $validated['shift_pagi'] ?? [],
+                'shift_sore' => $validated['shift_sore'] ?? [],
+                'shift_malam' => $validated['shift_malam'] ?? [],
+                'catatan' => $validated['catatan'] ?? null,
+                'input_by' => $user->id,
+            ]
+        ));
 
         $this->deleteEviden($removedEviden);
+        $sync = $this->followUpSync->syncMonthlyRecord($savedRecord, $unit, $user, $this->resolveUserEmployee($user, $unit->id));
         $this->syncLaporanProjectSection($unit, $year, $month);
 
         $monthName = Indonesian::monthName($month);
@@ -323,7 +356,7 @@ class PatrolCheckMesinController extends Controller
 
         return back()->with('toast', [
             'type' => 'success',
-            'message' => 'Patrol Check Mesin berhasil disimpan.',
+            'message' => 'Patrol Check Mesin berhasil disimpan.'.$this->followUpToastSuffix($sync),
         ]);
     }
 
@@ -345,6 +378,7 @@ class PatrolCheckMesinController extends Controller
             'items.*.applicable' => ['required', 'array'],
             'items.*.checked' => ['nullable', 'array'],
             'items.*.status' => ['nullable', 'string', Rule::in(['', 'N', 'TN'])],
+            'items.*.tindak_lanjut' => ['nullable', 'string', Rule::in(['', 'flm', 'cm'])],
             'items.*.catatan' => ['nullable', 'string', 'max:500'],
             'items.*.eviden' => ['nullable', 'string', 'max:255'],
             'items.*.eviden_file' => ['nullable', 'image', 'max:10240'],
@@ -361,9 +395,16 @@ class PatrolCheckMesinController extends Controller
 
         $validator->after(function ($v) use ($request): void {
             foreach ((array) $request->input('items', []) as $idx => $item) {
-                if (($item['status'] ?? '') === 'TN' && trim((string) ($item['catatan'] ?? '')) === '') {
-                    $name = $item['peralatan'] ?? ('komponen #'.($idx + 1));
+                if (($item['status'] ?? '') !== 'TN') {
+                    continue;
+                }
+                $name = $item['peralatan'] ?? ('komponen #'.($idx + 1));
+                if (trim((string) ($item['catatan'] ?? '')) === '') {
                     $v->errors()->add("items.{$idx}.catatan", "Kolom TN wajib diberi uraian alasan / tindakan awal ({$name}).");
+                }
+                $followUp = strtolower(trim((string) ($item['tindak_lanjut'] ?? '')));
+                if (! in_array($followUp, ['flm', 'cm'], true)) {
+                    $v->errors()->add("items.{$idx}.tindak_lanjut", "Pilihan tindak lanjut (FLM atau CM) wajib dipilih ({$name}).");
                 }
             }
         });
@@ -408,6 +449,7 @@ class PatrolCheckMesinController extends Controller
             // Normal (N) or unselected rows carry NO follow-up note or eviden photo.
             if ($status === 'TN') {
                 $catatan = trim((string) ($item['catatan'] ?? ''));
+                $tindakLanjut = strtolower(trim((string) ($item['tindak_lanjut'] ?? '')));
                 $upload = $request->file("items.{$idx}.eviden_file");
                 $eviden = $this->evidenAfterSave(
                     $item,
@@ -420,6 +462,7 @@ class PatrolCheckMesinController extends Controller
                 }
             } else {
                 $catatan = '';
+                $tindakLanjut = '';
                 $eviden = null;
                 if ($prevEviden !== null) {
                     $removedEviden[] = $prevEviden;
@@ -433,6 +476,7 @@ class PatrolCheckMesinController extends Controller
                 'applicable' => $applicable,
                 'checked' => $checked,
                 'status' => $status,
+                'tindak_lanjut' => $tindakLanjut,
                 'catatan' => $catatan,
                 'eviden' => $eviden,
             ];
@@ -492,6 +536,7 @@ class PatrolCheckMesinController extends Controller
         });
 
         $this->deleteEviden($removedEviden);
+        $sync = $this->followUpSync->syncChecklistEntry($savedEntry, $savedEntry->patrolCheckMesin, $unit, $user, $employee);
         $this->syncLaporanProjectSection($unit, $year, $month);
         if ($oldParent !== null && ($oldParent->year !== $year || $oldParent->month !== $month)) {
             $this->syncLaporanProjectSection($unit, $oldParent->year, $oldParent->month);
@@ -513,7 +558,7 @@ class PatrolCheckMesinController extends Controller
             'entry_id' => $savedEntry->id,
         ])->with('toast', [
             'type' => 'success',
-            'message' => "Patrol Check ({$tanggal->format('d/m/Y')} · {$resolvedShift} · {$jam}) berhasil disimpan.",
+            'message' => "Patrol Check ({$tanggal->format('d/m/Y')} · {$resolvedShift} · {$jam}) berhasil disimpan.".$this->followUpToastSuffix($sync),
         ]);
     }
 
@@ -547,6 +592,7 @@ class PatrolCheckMesinController extends Controller
         });
 
         $this->deleteEviden($removedEviden);
+        $this->followUpSync->deleteForChecklistEntry($entry, $parent->unit);
         $this->syncLaporanProjectSection($parent->unit, $parent->year, $parent->month);
 
         $this->activityLogger->log(
@@ -756,6 +802,7 @@ class PatrolCheckMesinController extends Controller
                     $eviden = ($f['eviden'] ?? null) ?: null;
                     $findings[(string) $day] = [
                         'catatan' => (string) ($f['catatan'] ?? ''),
+                        'tindak_lanjut' => (string) ($f['tindak_lanjut'] ?? ''),
                         'eviden' => $eviden,
                         'eviden_url' => $this->evidenUrl($eviden, $embedEviden),
                     ];
@@ -1024,6 +1071,7 @@ class PatrolCheckMesinController extends Controller
                 'applicable' => $applicable,
                 'checked' => $checked,
                 'status' => '',
+                'tindak_lanjut' => '',
                 'catatan' => '',
                 'eviden' => null,
                 'eviden_url' => null,
@@ -1063,6 +1111,7 @@ class PatrolCheckMesinController extends Controller
                 'applicable' => $applicable,
                 'checked' => $checked,
                 'status' => $status,
+                'tindak_lanjut' => $status === 'TN' ? strtolower(trim((string) ($item['tindak_lanjut'] ?? ''))) : '',
                 'catatan' => $status === 'TN' ? (string) ($item['catatan'] ?? '') : '',
                 'eviden' => $eviden,
                 'eviden_url' => $this->evidenUrl($eviden, $embedEviden),
@@ -1162,5 +1211,21 @@ class PatrolCheckMesinController extends Controller
         }
 
         return $html;
+    }
+
+    /**
+     * @param  array{flm: int, cm: int}  $sync
+     */
+    private function followUpToastSuffix(array $sync): string
+    {
+        $parts = [];
+        if ($sync['flm'] > 0) {
+            $parts[] = "{$sync['flm']} FLM Non Rutin";
+        }
+        if ($sync['cm'] > 0) {
+            $parts[] = "{$sync['cm']} Abnormal/CM";
+        }
+
+        return $parts === [] ? '' : ' Diteruskan ke '.implode(' & ', $parts).'.';
     }
 }

@@ -136,3 +136,8 @@ export const UMUM_MENUS: MobileMenu[] = [
         permission: ['operator.presensi', 'operator.absensi.view'],
     },
 ];
+
+/** Attendance subset of Umum menus for non-shift unit accounts (Koordinator, Office, PIC PdM, Staf). */
+export const NON_SHIFT_ATTENDANCE_MENUS: MobileMenu[] = UMUM_MENUS.filter(
+    (menu) => ['presensi', 'pengajuan', 'resume'].includes(menu.key),
+);

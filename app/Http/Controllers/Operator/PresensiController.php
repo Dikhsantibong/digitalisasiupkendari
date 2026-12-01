@@ -34,6 +34,7 @@ class PresensiController extends Controller
         $employee = $this->recorder->employeeOf($user);
         $unit = $employee?->unit;
         $shift = $employee !== null ? $this->recorder->currentShift($employee) : null;
+        $shiftWindows = $shift !== null ? $this->recorder->shiftWindows($shift['work_date'], $shift['code']) : null;
         $today = $shift !== null ? $this->recorder->presenceOn($employee, $shift['work_date']) : null;
         $open = $employee !== null ? $this->recorder->openPresence($employee) : null;
 
@@ -51,6 +52,14 @@ class PresensiController extends Controller
                 'jam_mulai' => $shift['code']?->jam_mulai,
                 'jam_selesai' => $shift['code']?->jam_selesai,
                 'is_working' => $this->recorder->isWorkingShift($shift['code']),
+                'check_in_open' => $shiftWindows === null ? null : $shiftWindows['check_in_open']->format('H:i'),
+                'check_in_close' => $shiftWindows === null ? null : $shiftWindows['check_in_close']->format('H:i'),
+                'check_out_open' => $shiftWindows === null ? null : $shiftWindows['check_out_open']->format('H:i'),
+                'check_out_close' => $shiftWindows === null ? null : $shiftWindows['check_out_close']->format('H:i'),
+                'check_in_open_at' => $shiftWindows === null ? null : $shiftWindows['check_in_open']->toIso8601String(),
+                'check_in_close_at' => $shiftWindows === null ? null : $shiftWindows['check_in_close']->toIso8601String(),
+                'check_out_open_at' => $shiftWindows === null ? null : $shiftWindows['check_out_open']->toIso8601String(),
+                'check_out_close_at' => $shiftWindows === null ? null : $shiftWindows['check_out_close']->toIso8601String(),
             ],
             'office' => $unit === null ? null : [
                 'unit' => $unit->name,
@@ -110,10 +119,12 @@ class PresensiController extends Controller
     }
 
     /**
-     * @return array{work_date: string, shift_code: string|null, late_minutes: int|null, check_in_note: string|null, check_in_at: string, check_in_distance_m: int, check_out_at: string|null, check_out_distance_m: int|null}
+     * @return array{work_date: string, shift_code: string|null, late_minutes: int|null, check_in_note: string|null, check_in_at: string, check_in_distance_m: int, check_out_at: string|null, check_out_distance_m: int|null, check_out_open: string|null, check_out_close: string|null, check_out_open_at: string|null, check_out_close_at: string|null}
      */
     private function present(EmployeePresence $presence): array
     {
+        $windows = $this->recorder->checkOutWindowFor($presence);
+
         return [
             'work_date' => $presence->work_date->toDateString(),
             'shift_code' => $presence->shift_code,
@@ -123,6 +134,10 @@ class PresensiController extends Controller
             'check_in_distance_m' => $presence->check_in_distance_m,
             'check_out_at' => $presence->check_out_at?->toIso8601String(),
             'check_out_distance_m' => $presence->check_out_distance_m,
+            'check_out_open' => $windows === null ? null : $windows['check_out_open']->format('H:i'),
+            'check_out_close' => $windows === null ? null : $windows['check_out_close']->format('H:i'),
+            'check_out_open_at' => $windows === null ? null : $windows['check_out_open']->toIso8601String(),
+            'check_out_close_at' => $windows === null ? null : $windows['check_out_close']->toIso8601String(),
         ];
     }
 }

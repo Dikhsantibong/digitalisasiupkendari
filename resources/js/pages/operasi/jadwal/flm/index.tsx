@@ -1,22 +1,59 @@
 import { Head, router } from '@inertiajs/react';
-import { ArrowLeft, Download, Eraser, FileSpreadsheet, Plus, Printer, RotateCcw, Save, Trash2 } from 'lucide-react';
+import {
+    ArrowLeft,
+    CalendarCheck,
+    Download,
+    Eraser,
+    FileSpreadsheet,
+    Plus,
+    Printer,
+    RotateCcw,
+    Save,
+    Trash2,
+} from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { MobileDayValuesForm } from '@/components/mobile/day-values-form';
 import type { DayValueField } from '@/components/mobile/day-values-form';
-import { monthTimelineDays, TimelineField } from '@/components/mobile/timeline-form';
-import { OPERASI_MONTHS, OperasiSelect } from '@/components/operasi/filter-select';
+import {
+    monthTimelineDays,
+    TimelineField,
+} from '@/components/mobile/timeline-form';
+import {
+    OPERASI_MONTHS,
+    OperasiSelect,
+} from '@/components/operasi/filter-select';
 import { AutoWrapCellInput } from '@/components/ui/auto-wrap-input';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
-    Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import type { StyleSpec } from '@/lib/jadwal-excel';
-import { buildDocumentHeader, createSheet, downloadWorkbook, mergeCells, paintSheet, setColWidths, SPECS, XLSX_COLORS } from '@/lib/jadwal-excel';
+import {
+    buildDocumentHeader,
+    createSheet,
+    downloadWorkbook,
+    mergeCells,
+    paintSheet,
+    setColWidths,
+    SPECS,
+    XLSX_COLORS,
+} from '@/lib/jadwal-excel';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import jadwal from '@/routes/operasi/jadwal';
@@ -88,24 +125,44 @@ const PRINT_CSS = `
 
 /** Phone fields of a row: a tick, a duration or a shift letter per date. */
 const FIELDS: Record<RowType, DayValueField[]> = {
-    mark: [{ key: 'v', label: 'Realisasi', options: ['1'], labels: { '1': '✓ Terlaksana' }, tone: () => 'border-slate-500 bg-slate-300 text-black' }],
+    mark: [
+        {
+            key: 'v',
+            label: 'Realisasi',
+            options: ['1'],
+            labels: { '1': '✓ Terlaksana' },
+            tone: () => 'border-slate-500 bg-slate-300 text-black',
+        },
+    ],
     minutes: [{ key: 'v', label: 'Waktu (menit)', numeric: true }],
-    shift: [{
-        key: 'v',
-        label: 'Kode shift tanggal ini',
-        options: [...SHIFT_CODES],
-        labels: { A: 'Shift A', B: 'Shift B', C: 'Shift C', D: 'Shift D' },
-        tone: (v) => SHIFT_STYLE[v] ?? 'border-border bg-muted text-foreground',
-    }],
+    shift: [
+        {
+            key: 'v',
+            label: 'Kode shift tanggal ini',
+            options: [...SHIFT_CODES],
+            labels: { A: 'Shift A', B: 'Shift B', C: 'Shift C', D: 'Shift D' },
+            tone: (v) =>
+                SHIFT_STYLE[v] ?? 'border-border bg-muted text-foreground',
+        },
+    ],
 };
 
-const hydrate = (rows: ServerRow[]): Row[] => rows.map((r, i) => ({ ...r, _key: i, days: { ...r.days } }));
+const hydrate = (rows: ServerRow[]): Row[] =>
+    rows.map((r, i) => ({ ...r, _key: i, days: { ...r.days } }));
 
-export default function OperasiFlmPage({ unit, filters, options, days_in_month, rows: initialRows, can_write }: Props) {
+export default function OperasiFlmPage({
+    unit,
+    filters,
+    options,
+    days_in_month,
+    rows: initialRows,
+    can_write,
+}: Props) {
     const [rows, setRows] = useState<Row[]>(() => hydrate(initialRows));
     const [nextKey, setNextKey] = useState(initialRows.length);
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
+    const [autoFilling, setAutoFilling] = useState(false);
 
     const [shiftBrush, setShiftBrush] = useState<string>('A');
     const painting = useRef(false);
@@ -113,7 +170,19 @@ export default function OperasiFlmPage({ unit, filters, options, days_in_month, 
     const compact = useCompactLayout();
     const [mobileEditing, setMobileEditing] = useState(false);
     const [isAddOpen, setIsAddOpen] = useState(false);
-    const [form, setForm] = useState<{ section: Section; shift: string; label: string; row_type: RowType; target: number }>({ section: 'non_rutin', shift: 'A', label: 'REALISASI', row_type: 'mark', target: 15 });
+    const [form, setForm] = useState<{
+        section: Section;
+        shift: string;
+        label: string;
+        row_type: RowType;
+        target: number;
+    }>({
+        section: 'non_rutin',
+        shift: 'A',
+        label: 'REALISASI',
+        row_type: 'mark',
+        target: 15,
+    });
 
     const signature = `${filters.unit_id}-${filters.month}-${filters.year}`;
     const [sig, setSig] = useState(signature);
@@ -165,30 +234,52 @@ export default function OperasiFlmPage({ unit, filters, options, days_in_month, 
         return () => window.removeEventListener('keydown', onKey);
     }, [can_write]);
 
-    const monthName = useMemo(() => OPERASI_MONTHS[filters.month - 1] ?? '', [filters.month]);
-    const days = useMemo(() => Array.from({ length: days_in_month }, (_, i) => i + 1), [days_in_month]);
-    const timelineDays = useMemo(() => monthTimelineDays(filters.year, filters.month, days_in_month), [filters.year, filters.month, days_in_month]);
-    const orderedRows = useMemo(() => SECTIONS.flatMap((s) => rows.filter((r) => r.section === s.key)), [rows]);
-    const hasShiftRows = useMemo(() => rows.some((r) => r.row_type === 'shift'), [rows]);
+    const monthName = useMemo(
+        () => OPERASI_MONTHS[filters.month - 1] ?? '',
+        [filters.month],
+    );
+    const days = useMemo(
+        () => Array.from({ length: days_in_month }, (_, i) => i + 1),
+        [days_in_month],
+    );
+    const timelineDays = useMemo(
+        () => monthTimelineDays(filters.year, filters.month, days_in_month),
+        [filters.year, filters.month, days_in_month],
+    );
+    const orderedRows = useMemo(
+        () => SECTIONS.flatMap((s) => rows.filter((r) => r.section === s.key)),
+        [rows],
+    );
+    const hasShiftRows = useMemo(
+        () => rows.some((r) => r.row_type === 'shift'),
+        [rows],
+    );
 
-    const visit = (patch: Partial<Props['filters']>) => router.get(flm.index().url, { ...filters, ...patch }, { preserveState: true, preserveScroll: true, replace: true });
+    const visit = (patch: Partial<Props['filters']>) =>
+        router.get(
+            flm.index().url,
+            { ...filters, ...patch },
+            { preserveState: true, preserveScroll: true, replace: true },
+        );
 
     const setDay = (key: number, day: number, value: string) => {
-        setRows((p) => p.map((r) => {
-            if (r._key !== key) {
-                return r;
-            }
+        setRows((p) =>
+            p.map((r) => {
+                if (r._key !== key) {
+                    return r;
+                }
 
-            const d = { ...r.days };
+                const d = { ...r.days };
 
-            if (value.trim() === '') {
-                delete d[String(day)];
-            } else {
-                d[String(day)] = value;
-            }
+                if (value.trim() === '') {
+                    delete d[String(day)];
+                } else {
+                    d[String(day)] = value;
+                }
 
-            return { ...r, days: d };
-        }));
+                return { ...r, days: d };
+            }),
+        );
         setDirty(true);
     };
 
@@ -235,26 +326,44 @@ export default function OperasiFlmPage({ unit, filters, options, days_in_month, 
             return;
         }
 
-        setRows((p) => p.map((r) => {
-            if (r._key !== key) {
-                return r;
-            }
+        setRows((p) =>
+            p.map((r) => {
+                if (r._key !== key) {
+                    return r;
+                }
 
-            const d = { ...r.days };
+                const d = { ...r.days };
 
-            if (d[String(day)]) {
-                delete d[String(day)];
-            } else {
-                d[String(day)] = '1';
-            }
+                if (d[String(day)]) {
+                    delete d[String(day)];
+                } else {
+                    d[String(day)] = '1';
+                }
 
-            return { ...r, days: d };
-        }));
+                return { ...r, days: d };
+            }),
+        );
         setDirty(true);
     };
 
-    const updateMeta = (key: number, field: 'label' | 'shift' | 'target', value: string) => {
-        setRows((p) => p.map((r) => (r._key === key ? { ...r, [field]: field === 'target' ? Math.max(0, parseInt(value, 10) || 0) : value } : r)));
+    const updateMeta = (
+        key: number,
+        field: 'label' | 'shift' | 'target',
+        value: string,
+    ) => {
+        setRows((p) =>
+            p.map((r) =>
+                r._key === key
+                    ? {
+                          ...r,
+                          [field]:
+                              field === 'target'
+                                  ? Math.max(0, parseInt(value, 10) || 0)
+                                  : value,
+                      }
+                    : r,
+            ),
+        );
         setDirty(true);
     };
 
@@ -264,7 +373,19 @@ export default function OperasiFlmPage({ unit, filters, options, days_in_month, 
     };
 
     const addRow = () => {
-        setRows((p) => [...p, { _key: nextKey, id: null, section: form.section, shift: form.shift, label: form.label, row_type: form.row_type, days: {}, target: Number(form.target) || 0 }]);
+        setRows((p) => [
+            ...p,
+            {
+                _key: nextKey,
+                id: null,
+                section: form.section,
+                shift: form.shift,
+                label: form.label,
+                row_type: form.row_type,
+                days: {},
+                target: Number(form.target) || 0,
+            },
+        ]);
         setNextKey((k) => k + 1);
         setDirty(true);
         setIsAddOpen(false);
@@ -275,7 +396,9 @@ export default function OperasiFlmPage({ unit, filters, options, days_in_month, 
             return null;
         }
 
-        const vals = Object.values(r.days).filter((v) => String(v).trim() !== '');
+        const vals = Object.values(r.days).filter(
+            (v) => String(v).trim() !== '',
+        );
 
         if (r.row_type === 'minutes') {
             return vals.reduce((s, v) => s + (parseInt(v, 10) || 0), 0);
@@ -295,44 +418,129 @@ export default function OperasiFlmPage({ unit, filters, options, days_in_month, 
         }
 
         setSaving(true);
-        const ordered = SECTIONS.flatMap((s) => rows.filter((r) => r.section === s.key));
+        const ordered = SECTIONS.flatMap((s) =>
+            rows.filter((r) => r.section === s.key),
+        );
         router.post(
             flm.store().url,
             {
-                unit_id: filters.unit_id, month: filters.month, year: filters.year,
-                rows: ordered.map((r) => ({ section: r.section, shift: r.shift, label: r.label, row_type: r.row_type, days: r.days, target: r.target })),
+                unit_id: filters.unit_id,
+                month: filters.month,
+                year: filters.year,
+                rows: ordered.map((r) => ({
+                    section: r.section,
+                    shift: r.shift,
+                    label: r.label,
+                    row_type: r.row_type,
+                    days: r.days,
+                    target: r.target,
+                })),
             },
-            { preserveScroll: true, onSuccess: () => setDirty(false), onFinish: () => setSaving(false) },
+            {
+                preserveScroll: true,
+                onSuccess: () => setDirty(false),
+                onFinish: () => setSaving(false),
+            },
         );
     };
 
-    const thBase = 'flm-th border border-black bg-[#ea7315] p-1 text-center text-[10px] font-bold text-white';
+    const handleAutoFill = () => {
+        if (!can_write) {
+            return;
+        }
+
+        setAutoFilling(true);
+        const ordered = SECTIONS.flatMap((s) =>
+            rows.filter((r) => r.section === s.key),
+        );
+        router.post(
+            flm.autoFill().url,
+            {
+                unit_id: filters.unit_id,
+                month: filters.month,
+                year: filters.year,
+                rows: ordered.map((r) => ({
+                    section: r.section,
+                    shift: r.shift,
+                    label: r.label,
+                    row_type: r.row_type,
+                    days: r.days,
+                    target: r.target,
+                })),
+            },
+            {
+                preserveScroll: true,
+                onSuccess: (page) => {
+                    const next = (page.props as unknown as Props).rows;
+                    setRows(hydrate(next));
+                    setNextKey(next.length);
+                    setDirty(false);
+                },
+                onFinish: () => setAutoFilling(false),
+            },
+        );
+    };
+
+    const thBase =
+        'flm-th border border-black bg-[#ea7315] p-1 text-center text-[10px] font-bold text-white';
 
     const handleExcel = async () => {
-        const ordered = SECTIONS.flatMap((s) => rows.filter((r) => r.section === s.key));
+        const ordered = SECTIONS.flatMap((s) =>
+            rows.filter((r) => r.section === s.key),
+        );
         const H: (string | number)[][] = [[], [], [], []];
-        H.push(['KATEGORI', 'URAIAN', 'SHIFT', ...days.map(String), 'REALISASI', 'TARGET', '%']);
+        H.push([
+            'KATEGORI',
+            'URAIAN',
+            'SHIFT',
+            ...days.map(String),
+            'REALISASI',
+            'TARGET',
+            '%',
+        ]);
         ordered.forEach((r) => {
             const realisasi = realisasiOf(r) ?? '';
-            const pct = r.row_type === 'shift' ? '' : (r.target > 0 ? `${Math.round(((realisasiOf(r) ?? 0) / r.target) * 100)}%` : '0%');
-            const label = SECTIONS.find((s) => s.key === r.section)?.label ?? '';
-            H.push([label, r.label, r.shift, ...days.map((d) => {
-                const v = r.days[String(d)] ?? '';
+            const pct =
+                r.row_type === 'shift'
+                    ? ''
+                    : r.target > 0
+                      ? `${Math.round(((realisasiOf(r) ?? 0) / r.target) * 100)}%`
+                      : '0%';
+            const label =
+                SECTIONS.find((s) => s.key === r.section)?.label ?? '';
+            H.push([
+                label,
+                r.label,
+                r.shift,
+                ...days.map((d) => {
+                    const v = r.days[String(d)] ?? '';
 
-                if (r.row_type === 'mark') {
-                    return v !== '' ? 1 : '';
-                }
+                    if (r.row_type === 'mark') {
+                        return v !== '' ? 1 : '';
+                    }
 
-                if (r.row_type === 'minutes') {
-                    return v !== '' ? Number(v) : '';
-                }
+                    if (r.row_type === 'minutes') {
+                        return v !== '' ? Number(v) : '';
+                    }
 
-                return v;
-            }), r.row_type === 'shift' ? '' : realisasi, r.row_type === 'shift' ? '' : r.target, pct]);
+                    return v;
+                }),
+                r.row_type === 'shift' ? '' : realisasi,
+                r.row_type === 'shift' ? '' : r.target,
+                pct,
+            ]);
         });
         const { workbook, worksheet: ws } = createSheet('FLM', H);
-        const dayStart = 3; const dayEnd = dayStart + days.length - 1; const totalCols = 3 + days.length + 3;
-        const done: StyleSpec = { fill: XLSX_COLORS.slate, bold: true, align: 'center', valign: 'center', border: true };
+        const dayStart = 3;
+        const dayEnd = dayStart + days.length - 1;
+        const totalCols = 3 + days.length + 3;
+        const done: StyleSpec = {
+            fill: XLSX_COLORS.slate,
+            bold: true,
+            align: 'center',
+            valign: 'center',
+            border: true,
+        };
         paintSheet(ws, H.length, totalCols, (r, c) => {
             if (r < 4) {
                 return null;
@@ -368,8 +576,23 @@ export default function OperasiFlmPage({ unit, filters, options, days_in_month, 
         });
         const colWidths = [16, 26, 8, ...Array(days.length).fill(3.2), 9, 8, 7];
         setColWidths(ws, colWidths);
-        await buildDocumentHeader({ workbook, worksheet: ws }, { totalCols, colWidths, titleLines: ['JASA PENDUKUNG TEKNIS 11 SITE KIT', `LAPORAN PROJECT — ${unit.name.toUpperCase()}`, 'JADWAL FIRST LINE MAINTENANCE (FLM) OPERATOR'], barTitle: `JADWAL FLM OPERATOR — ${monthName.toUpperCase()} ${filters.year}` });
-        await downloadWorkbook(workbook, `Jadwal_FLM_${unit.name.replace(/\s+/g, '_')}_${filters.month}_${filters.year}.xlsx`);
+        await buildDocumentHeader(
+            { workbook, worksheet: ws },
+            {
+                totalCols,
+                colWidths,
+                titleLines: [
+                    'JASA PENDUKUNG TEKNIS 11 SITE KIT',
+                    `LAPORAN PROJECT — ${unit.name.toUpperCase()}`,
+                    'JADWAL FIRST LINE MAINTENANCE (FLM) OPERATOR',
+                ],
+                barTitle: `JADWAL FLM OPERATOR — ${monthName.toUpperCase()} ${filters.year}`,
+            },
+        );
+        await downloadWorkbook(
+            workbook,
+            `Jadwal_FLM_${unit.name.replace(/\s+/g, '_')}_${filters.month}_${filters.year}.xlsx`,
+        );
     };
 
     const dayCell = (r: Row, day: number) => {
@@ -379,7 +602,11 @@ export default function OperasiFlmPage({ unit, filters, options, days_in_month, 
             const on = val !== '';
 
             return (
-                <td key={day} onClick={() => toggleMark(r._key, day)} className={`border border-black text-center text-[11px] font-bold select-none ${on ? 'flm-done bg-slate-300 dark:bg-slate-600' : 'hover:bg-muted/40'} ${can_write ? 'cursor-pointer' : ''}`}>
+                <td
+                    key={day}
+                    onClick={() => toggleMark(r._key, day)}
+                    className={`border border-black text-center text-[11px] font-bold select-none ${on ? 'flm-done bg-slate-300 dark:bg-slate-600' : 'hover:bg-muted/40'} ${can_write ? 'cursor-pointer' : ''}`}
+                >
                     {on ? '1' : ''}
                 </td>
             );
@@ -388,7 +615,19 @@ export default function OperasiFlmPage({ unit, filters, options, days_in_month, 
         if (r.row_type === 'minutes') {
             return (
                 <td key={day} className="border border-black p-0 text-center">
-                    {can_write ? <input type="number" min="0" value={val} onChange={(e) => setDay(r._key, day, e.target.value)} className="h-6 w-9 bg-transparent text-center text-[10px] focus:bg-background focus:outline-none focus:ring-1 focus:ring-primary" /> : <span className="text-[10px]">{val}</span>}
+                    {can_write ? (
+                        <input
+                            type="number"
+                            min="0"
+                            value={val}
+                            onChange={(e) =>
+                                setDay(r._key, day, e.target.value)
+                            }
+                            className="h-6 w-9 bg-transparent text-center text-[10px] focus:bg-background focus:ring-1 focus:ring-primary focus:outline-none"
+                        />
+                    ) : (
+                        <span className="text-[10px]">{val}</span>
+                    )}
                 </td>
             );
         }
@@ -420,8 +659,12 @@ export default function OperasiFlmPage({ unit, filters, options, days_in_month, 
                         : undefined
                 }
                 className={cn(
-                    'flm-shift-cell h-6 w-7 border border-black p-0 text-center text-[11px] font-bold uppercase select-none transition-colors',
-                    upperVal ? shiftTone(upperVal) : can_write ? 'hover:bg-muted/40' : '',
+                    'flm-shift-cell h-6 w-7 border border-black p-0 text-center text-[11px] font-bold uppercase transition-colors select-none',
+                    upperVal
+                        ? shiftTone(upperVal)
+                        : can_write
+                          ? 'hover:bg-muted/40'
+                          : '',
                     can_write ? 'cursor-pointer' : '',
                 )}
             >
@@ -437,36 +680,149 @@ export default function OperasiFlmPage({ unit, filters, options, days_in_month, 
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 <div className="no-print flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex items-center gap-3">
-                        <Button variant="outline" size="icon" onClick={() => router.get(jadwal.index().url)} title="Kembali"><ArrowLeft className="size-4" /></Button>
+                        <Button
+                            variant="outline"
+                            size="icon"
+                            onClick={() => router.get(jadwal.index().url)}
+                            title="Kembali"
+                        >
+                            <ArrowLeft className="size-4" />
+                        </Button>
                         <div>
                             <div className="flex items-center gap-2">
-                                <h1 className="text-xl font-bold text-foreground">Jadwal First Line Maintenance (FLM) Operator</h1>
-                                <Badge variant="outline" className="border-primary/30 bg-primary/10 text-primary">{unit.name}</Badge>
+                                <h1 className="text-xl font-bold text-foreground">
+                                    Jadwal First Line Maintenance (FLM) Operator
+                                </h1>
+                                <Badge
+                                    variant="outline"
+                                    className="border-primary/30 bg-primary/10 text-primary"
+                                >
+                                    {unit.name}
+                                </Badge>
                             </div>
-                            <p className="text-xs text-muted-foreground">Pilih kuas Shift A–D lalu klik/geser pada sel jadwal; klik sel REALISASI untuk mengisi 1; baris &quot;Waktu tentatif&quot; diisi menit. Realisasi &amp; persentase otomatis.</p>
+                            <p className="text-xs text-muted-foreground">
+                                Pilih kuas Shift A–D lalu klik/geser pada sel
+                                jadwal; klik sel REALISASI untuk mengisi 1;
+                                baris &quot;Waktu tentatif&quot; diisi menit.
+                                Realisasi &amp; persentase otomatis.
+                            </p>
                         </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                        {dirty && <Button variant="outline" size="sm" onClick={handleReset} disabled={saving} className="gap-1.5 text-xs text-muted-foreground"><RotateCcw className="size-3.5" />Reset</Button>}
+                        {dirty && (
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={handleReset}
+                                disabled={saving || autoFilling}
+                                className="gap-1.5 text-xs text-muted-foreground"
+                            >
+                                <RotateCcw className="size-3.5" />
+                                Reset
+                            </Button>
+                        )}
                         {can_write && (
                             <>
-                                <Button variant="outline" size="sm" onClick={() => setIsAddOpen(true)} className="gap-1.5 text-xs"><Plus className="size-3.5" />Tambah Baris</Button>
-                                <Button size="sm" onClick={handleSave} disabled={saving || !dirty} className="gap-1.5 text-xs"><Save className="size-3.5" />{saving ? 'Menyimpan…' : 'Simpan'}</Button>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={handleAutoFill}
+                                    disabled={saving || autoFilling}
+                                    className="gap-1.5 text-xs"
+                                    title="Isi otomatis jadwal shift Pagi dari Jadwal Shift unit ini"
+                                >
+                                    <CalendarCheck className="size-3.5 text-primary" />
+                                    {autoFilling ? 'Mengisi…' : 'Isi Otomatis'}
+                                </Button>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => setIsAddOpen(true)}
+                                    className="gap-1.5 text-xs"
+                                >
+                                    <Plus className="size-3.5" />
+                                    Tambah Baris
+                                </Button>
+                                <Button
+                                    size="sm"
+                                    onClick={handleSave}
+                                    disabled={saving || autoFilling || !dirty}
+                                    className="gap-1.5 text-xs"
+                                >
+                                    <Save className="size-3.5" />
+                                    {saving ? 'Menyimpan…' : 'Simpan'}
+                                </Button>
                             </>
                         )}
-                        <Button variant="outline" size="sm" onClick={handleExcel} className="gap-1.5 text-xs"><FileSpreadsheet className="size-3.5 text-emerald-600" />Excel</Button>
-                        <a href={`${flm.pdf().url}?unit_id=${filters.unit_id}&month=${filters.month}&year=${filters.year}`} target="_blank" rel="noreferrer">
-                            <Button variant="outline" size="sm" className="gap-1.5 text-xs"><Download className="size-3.5 text-rose-600" />PDF</Button>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={handleExcel}
+                            className="gap-1.5 text-xs"
+                        >
+                            <FileSpreadsheet className="size-3.5 text-emerald-600" />
+                            Excel
+                        </Button>
+                        <a
+                            href={`${flm.pdf().url}?unit_id=${filters.unit_id}&month=${filters.month}&year=${filters.year}`}
+                            target="_blank"
+                            rel="noreferrer"
+                        >
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                className="gap-1.5 text-xs"
+                            >
+                                <Download className="size-3.5 text-rose-600" />
+                                PDF
+                            </Button>
                         </a>
-                        <Button variant="outline" size="sm" onClick={() => window.print()} className="gap-1.5 text-xs"><Printer className="size-3.5" />Cetak</Button>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => window.print()}
+                            className="gap-1.5 text-xs"
+                        >
+                            <Printer className="size-3.5" />
+                            Cetak
+                        </Button>
                     </div>
                 </div>
 
                 <div className="no-print flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3 shadow-xs">
-                    <OperasiSelect label="Unit Pembangkit" value={String(filters.unit_id)} onChange={(v) => visit({ unit_id: Number(v) })} options={options.units.map((u) => ({ value: String(u.id), label: u.name }))} />
-                    <OperasiSelect label="Bulan" value={String(filters.month)} onChange={(v) => visit({ month: Number(v) })} options={OPERASI_MONTHS.map((l, i) => ({ value: String(i + 1), label: l }))} />
-                    <OperasiSelect label="Tahun" value={String(filters.year)} onChange={(v) => visit({ year: Number(v) })} options={options.years.map((y) => ({ value: String(y), label: String(y) }))} />
-                    {dirty && <div className="flex items-center gap-1.5 pb-1 text-xs font-medium text-amber-600 dark:text-amber-400"><span className="size-2 animate-pulse rounded-full bg-amber-500" />Belum disimpan</div>}
+                    <OperasiSelect
+                        label="Unit Pembangkit"
+                        value={String(filters.unit_id)}
+                        onChange={(v) => visit({ unit_id: Number(v) })}
+                        options={options.units.map((u) => ({
+                            value: String(u.id),
+                            label: u.name,
+                        }))}
+                    />
+                    <OperasiSelect
+                        label="Bulan"
+                        value={String(filters.month)}
+                        onChange={(v) => visit({ month: Number(v) })}
+                        options={OPERASI_MONTHS.map((l, i) => ({
+                            value: String(i + 1),
+                            label: l,
+                        }))}
+                    />
+                    <OperasiSelect
+                        label="Tahun"
+                        value={String(filters.year)}
+                        onChange={(v) => visit({ year: Number(v) })}
+                        options={options.years.map((y) => ({
+                            value: String(y),
+                            label: String(y),
+                        }))}
+                    />
+                    {dirty && (
+                        <div className="flex items-center gap-1.5 pb-1 text-xs font-medium text-amber-600 dark:text-amber-400">
+                            <span className="size-2 animate-pulse rounded-full bg-amber-500" />
+                            Belum disimpan
+                        </div>
+                    )}
                 </div>
 
                 {can_write && !compact && hasShiftRows && (
@@ -513,7 +869,8 @@ export default function OperasiFlmPage({ unit, filters, options, days_in_month, 
                             Hapus
                         </button>
                         <span className="ml-auto hidden px-1.5 text-[11px] text-muted-foreground lg:inline">
-                            Tip: klik atau geser sel jadwal; tekan A/B/C/D atau Backspace untuk hapus
+                            Tip: klik atau geser sel jadwal; tekan A/B/C/D atau
+                            Backspace untuk hapus
                         </span>
                     </div>
                 )}
@@ -521,17 +878,42 @@ export default function OperasiFlmPage({ unit, filters, options, days_in_month, 
                 <div className="print-container overflow-hidden rounded-md border border-border bg-card shadow-xs">
                     <div className="border-b border-border p-4">
                         <div className="grid grid-cols-12 items-stretch border border-black dark:border-border">
-                            <div className="col-span-3 flex items-center justify-center border-r border-black p-2 dark:border-border"><img src="/logo/sidebar-logo.png" alt="PLN" className="max-h-12 object-contain" onError={(e) => {
-                                (e.target as HTMLElement).style.display = 'none';
-                            }} /></div>
-                            <div className="col-span-6 flex flex-col justify-center p-2 text-center">
-                                <div className="text-xs font-bold text-foreground uppercase">JASA PENDUKUNG TEKNIS 11 SITE KIT</div>
-                                <div className="text-[11px] font-semibold text-foreground uppercase">LAPORAN PROJECT — {unit.name.toUpperCase()}</div>
-                                <div className="text-[11px] font-bold text-foreground uppercase">JADWAL FIRST LINE MAINTENANCE (FLM) OPERATOR — {monthName.toUpperCase()} {filters.year}</div>
+                            <div className="col-span-3 flex items-center justify-center border-r border-black p-2 dark:border-border">
+                                <img
+                                    src="/logo/sidebar-logo.png"
+                                    alt="PLN"
+                                    className="max-h-12 object-contain"
+                                    onError={(e) => {
+                                        (
+                                            e.target as HTMLElement
+                                        ).style.display = 'none';
+                                    }}
+                                />
                             </div>
-                            <div className="col-span-3 flex items-center justify-center border-l border-black p-2 dark:border-border"><img src="/logo/mkp.jpg" alt="MKP" className="max-h-12 object-contain" onError={(e) => {
-                                (e.target as HTMLElement).style.display = 'none';
-                            }} /></div>
+                            <div className="col-span-6 flex flex-col justify-center p-2 text-center">
+                                <div className="text-xs font-bold text-foreground uppercase">
+                                    JASA PENDUKUNG TEKNIS 11 SITE KIT
+                                </div>
+                                <div className="text-[11px] font-semibold text-foreground uppercase">
+                                    LAPORAN PROJECT — {unit.name.toUpperCase()}
+                                </div>
+                                <div className="text-[11px] font-bold text-foreground uppercase">
+                                    JADWAL FIRST LINE MAINTENANCE (FLM) OPERATOR
+                                    — {monthName.toUpperCase()} {filters.year}
+                                </div>
+                            </div>
+                            <div className="col-span-3 flex items-center justify-center border-l border-black p-2 dark:border-border">
+                                <img
+                                    src="/logo/mkp.jpg"
+                                    alt="MKP"
+                                    className="max-h-12 object-contain"
+                                    onError={(e) => {
+                                        (
+                                            e.target as HTMLElement
+                                        ).style.display = 'none';
+                                    }}
+                                />
+                            </div>
                         </div>
                     </div>
 
@@ -541,18 +923,66 @@ export default function OperasiFlmPage({ unit, filters, options, days_in_month, 
                                 days={timelineDays}
                                 rows={orderedRows}
                                 rowKey={(row) => row._key}
-                                title={(row) => `${SECTIONS.find((s) => s.key === row.section)?.label ?? ''} · ${row.label}${row.shift ? ` (${row.shift})` : ''}`}
+                                title={(row) =>
+                                    `${SECTIONS.find((s) => s.key === row.section)?.label ?? ''} · ${row.label}${row.shift ? ` (${row.shift})` : ''}`
+                                }
                                 fields={FIELDS.mark}
                                 fieldsOf={(row) => FIELDS[row.row_type]}
-                                value={(row, _field, day) => row.days[String(day)] ?? ''}
-                                onChange={(row, _field, day, value) => setDay(row._key, day, row.row_type === 'shift' ? value.toUpperCase() : value)}
+                                value={(row, _field, day) =>
+                                    row.days[String(day)] ?? ''
+                                }
+                                onChange={(row, _field, day, value) =>
+                                    setDay(
+                                        row._key,
+                                        day,
+                                        row.row_type === 'shift'
+                                            ? value.toUpperCase()
+                                            : value,
+                                    )
+                                }
                                 details={(row) => (
                                     <>
-                                        <TimelineField label="Uraian" value={row.label} onChange={(v) => updateMeta(row._key, 'label', v)} readOnly={!can_write} />
-                                        <TimelineField label="Shift" value={row.shift} onChange={(v) => updateMeta(row._key, 'shift', v)} readOnly={!can_write} />
-                                        {row.row_type !== 'shift' && <TimelineField label="Target" type="number" value={row.target} onChange={(v) => updateMeta(row._key, 'target', v)} readOnly={!can_write} />}
+                                        <TimelineField
+                                            label="Uraian"
+                                            value={row.label}
+                                            onChange={(v) =>
+                                                updateMeta(row._key, 'label', v)
+                                            }
+                                            readOnly={!can_write}
+                                        />
+                                        <TimelineField
+                                            label="Shift"
+                                            value={row.shift}
+                                            onChange={(v) =>
+                                                updateMeta(row._key, 'shift', v)
+                                            }
+                                            readOnly={!can_write}
+                                        />
+                                        {row.row_type !== 'shift' && (
+                                            <TimelineField
+                                                label="Target"
+                                                type="number"
+                                                value={row.target}
+                                                onChange={(v) =>
+                                                    updateMeta(
+                                                        row._key,
+                                                        'target',
+                                                        v,
+                                                    )
+                                                }
+                                                readOnly={!can_write}
+                                            />
+                                        )}
                                         {can_write && (
-                                            <Button variant="outline" size="sm" onClick={() => remove(row._key)} className="gap-1.5 text-destructive"><Trash2 className="size-3.5" />Hapus baris</Button>
+                                            <Button
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={() => remove(row._key)}
+                                                className="gap-1.5 text-destructive"
+                                            >
+                                                <Trash2 className="size-3.5" />
+                                                Hapus baris
+                                            </Button>
                                         )}
                                     </>
                                 )}
@@ -572,76 +1002,225 @@ export default function OperasiFlmPage({ unit, filters, options, days_in_month, 
                             />
                         </div>
                     ) : (
-                    <div className="overflow-x-auto">
-                        <table className="excel-sheet flm-table w-full border-collapse text-xs">
-                            <thead>
-                                <tr>
-                                    <th rowSpan={2} className={`${thBase} w-24`}>Kategori</th>
-                                    <th rowSpan={2} className={`${thBase} min-w-48 whitespace-normal text-left`}>Uraian</th>
-                                    <th rowSpan={2} className={`${thBase} w-16`}>Shift</th>
-                                    <th colSpan={days.length} className={thBase}>Bulan {monthName}</th>
-                                    <th colSpan={3} className={thBase}>Analisa Kinerja</th>
-                                    {can_write && <th rowSpan={2} className={`${thBase} no-print w-10`}>Aksi</th>}
-                                </tr>
-                                <tr>
-                                    {days.map((d) => <th key={d} className={`${thBase} w-6`}>{d}</th>)}
-                                    <th className={thBase}>Realisasi</th>
-                                    <th className={thBase}>Target</th>
-                                    <th className={thBase}>%</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {SECTIONS.map((section) => {
-                                    const items = rows.filter((r) => r.section === section.key);
+                        <div className="overflow-x-auto">
+                            <table className="excel-sheet flm-table w-full border-collapse text-xs">
+                                <thead>
+                                    <tr>
+                                        <th
+                                            rowSpan={2}
+                                            className={`${thBase} w-24`}
+                                        >
+                                            Kategori
+                                        </th>
+                                        <th
+                                            rowSpan={2}
+                                            className={`${thBase} min-w-48 text-left whitespace-normal`}
+                                        >
+                                            Uraian
+                                        </th>
+                                        <th
+                                            rowSpan={2}
+                                            className={`${thBase} w-16`}
+                                        >
+                                            Shift
+                                        </th>
+                                        <th
+                                            colSpan={days.length}
+                                            className={thBase}
+                                        >
+                                            Bulan {monthName}
+                                        </th>
+                                        <th colSpan={3} className={thBase}>
+                                            Analisa Kinerja
+                                        </th>
+                                        {can_write && (
+                                            <th
+                                                rowSpan={2}
+                                                className={`${thBase} no-print w-10`}
+                                            >
+                                                Aksi
+                                            </th>
+                                        )}
+                                    </tr>
+                                    <tr>
+                                        {days.map((d) => (
+                                            <th
+                                                key={d}
+                                                className={`${thBase} w-6`}
+                                            >
+                                                {d}
+                                            </th>
+                                        ))}
+                                        <th className={thBase}>Realisasi</th>
+                                        <th className={thBase}>Target</th>
+                                        <th className={thBase}>%</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {SECTIONS.map((section) => {
+                                        const items = rows.filter(
+                                            (r) => r.section === section.key,
+                                        );
 
-                                    if (items.length === 0) {
-                                        return null;
-                                    }
+                                        if (items.length === 0) {
+                                            return null;
+                                        }
 
-                                    return (
-                                        <Fragment key={section.key}>
-                                            {items.map((row, li) => {
-                                                const realisasi = realisasiOf(row);
-                                                const pct = row.row_type === 'shift' ? null : (row.target > 0 ? Math.round(((realisasi ?? 0) / row.target) * 100) : 0);
+                                        return (
+                                            <Fragment key={section.key}>
+                                                {items.map((row, li) => {
+                                                    const realisasi =
+                                                        realisasiOf(row);
+                                                    const pct =
+                                                        row.row_type === 'shift'
+                                                            ? null
+                                                            : row.target > 0
+                                                              ? Math.round(
+                                                                    ((realisasi ??
+                                                                        0) /
+                                                                        row.target) *
+                                                                        100,
+                                                                )
+                                                              : 0;
 
-                                                return (
-                                                    <tr key={row._key} className="hover:bg-muted/10">
-                                                        {li === 0 && (
-                                                            <td rowSpan={items.length} className="border border-black bg-[#ea7315]/10 p-1 text-center align-middle text-xs font-bold text-foreground uppercase">
-                                                                {section.label}
+                                                    return (
+                                                        <tr
+                                                            key={row._key}
+                                                            className="hover:bg-muted/10"
+                                                        >
+                                                            {li === 0 && (
+                                                                <td
+                                                                    rowSpan={
+                                                                        items.length
+                                                                    }
+                                                                    className="border border-black bg-[#ea7315]/10 p-1 text-center align-middle text-xs font-bold text-foreground uppercase"
+                                                                >
+                                                                    {
+                                                                        section.label
+                                                                    }
+                                                                </td>
+                                                            )}
+                                                            <td className="min-w-48 border border-black p-1 text-left align-middle whitespace-normal">
+                                                                <AutoWrapCellInput
+                                                                    value={
+                                                                        row.label
+                                                                    }
+                                                                    onChange={(
+                                                                        val,
+                                                                    ) =>
+                                                                        updateMeta(
+                                                                            row._key,
+                                                                            'label',
+                                                                            val,
+                                                                        )
+                                                                    }
+                                                                    className={
+                                                                        row.row_type ===
+                                                                        'minutes'
+                                                                            ? 'text-rose-600 dark:text-rose-400'
+                                                                            : ''
+                                                                    }
+                                                                    readOnly={
+                                                                        !can_write
+                                                                    }
+                                                                />
                                                             </td>
-                                                        )}
-                                                        <td className="min-w-48 border border-black p-1 text-left align-middle whitespace-normal">
-                                                            <AutoWrapCellInput
-                                                                value={row.label}
-                                                                onChange={(val) => updateMeta(row._key, 'label', val)}
-                                                                className={row.row_type === 'minutes' ? 'text-rose-600 dark:text-rose-400' : ''}
-                                                                readOnly={!can_write}
-                                                            />
-                                                        </td>
-                                                        <td className="border border-black p-0 text-center">
-                                                            {can_write ? <input value={row.shift} onChange={(e) => updateMeta(row._key, 'shift', e.target.value)} className="h-7 w-14 bg-transparent text-center text-xs font-semibold focus:bg-background focus:outline-none focus:ring-1 focus:ring-primary" /> : <span className="text-xs font-semibold">{row.shift}</span>}
-                                                        </td>
-                                                        {days.map((d) => dayCell(row, d))}
-                                                        <td className="border border-black p-1 text-center font-bold text-foreground">{realisasi ?? ''}</td>
-                                                        <td className="border border-black p-0 text-center">
-                                                            {row.row_type === 'shift' ? '' : (can_write ? <input type="number" min="0" value={row.target || ''} onChange={(e) => updateMeta(row._key, 'target', e.target.value)} className="h-7 w-14 bg-transparent text-center text-xs font-bold focus:bg-background focus:outline-none focus:ring-1 focus:ring-primary" placeholder="0" /> : row.target)}
-                                                        </td>
-                                                        <td className={`border border-black p-1 text-center font-bold ${pct === null ? '' : pct >= 100 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>{pct === null ? '' : `${pct}%`}</td>
-                                                        {can_write && (
-                                                            <td className="no-print border border-black p-0 text-center">
-                                                                <Button variant="ghost" size="icon" className="size-6 text-muted-foreground hover:text-destructive" onClick={() => remove(row._key)}><Trash2 className="size-3.5" /></Button>
+                                                            <td className="border border-black p-0 text-center">
+                                                                {can_write ? (
+                                                                    <input
+                                                                        value={
+                                                                            row.shift
+                                                                        }
+                                                                        onChange={(
+                                                                            e,
+                                                                        ) =>
+                                                                            updateMeta(
+                                                                                row._key,
+                                                                                'shift',
+                                                                                e
+                                                                                    .target
+                                                                                    .value,
+                                                                            )
+                                                                        }
+                                                                        className="h-7 w-14 bg-transparent text-center text-xs font-semibold focus:bg-background focus:ring-1 focus:ring-primary focus:outline-none"
+                                                                    />
+                                                                ) : (
+                                                                    <span className="text-xs font-semibold">
+                                                                        {
+                                                                            row.shift
+                                                                        }
+                                                                    </span>
+                                                                )}
                                                             </td>
-                                                        )}
-                                                    </tr>
-                                                );
-                                            })}
-                                        </Fragment>
-                                    );
-                                })}
-                            </tbody>
-                        </table>
-                    </div>
+                                                            {days.map((d) =>
+                                                                dayCell(row, d),
+                                                            )}
+                                                            <td className="border border-black p-1 text-center font-bold text-foreground">
+                                                                {realisasi ??
+                                                                    ''}
+                                                            </td>
+                                                            <td className="border border-black p-0 text-center">
+                                                                {row.row_type ===
+                                                                'shift' ? (
+                                                                    ''
+                                                                ) : can_write ? (
+                                                                    <input
+                                                                        type="number"
+                                                                        min="0"
+                                                                        value={
+                                                                            row.target ||
+                                                                            ''
+                                                                        }
+                                                                        onChange={(
+                                                                            e,
+                                                                        ) =>
+                                                                            updateMeta(
+                                                                                row._key,
+                                                                                'target',
+                                                                                e
+                                                                                    .target
+                                                                                    .value,
+                                                                            )
+                                                                        }
+                                                                        className="h-7 w-14 bg-transparent text-center text-xs font-bold focus:bg-background focus:ring-1 focus:ring-primary focus:outline-none"
+                                                                        placeholder="0"
+                                                                    />
+                                                                ) : (
+                                                                    row.target
+                                                                )}
+                                                            </td>
+                                                            <td
+                                                                className={`border border-black p-1 text-center font-bold ${pct === null ? '' : pct >= 100 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}
+                                                            >
+                                                                {pct === null
+                                                                    ? ''
+                                                                    : `${pct}%`}
+                                                            </td>
+                                                            {can_write && (
+                                                                <td className="no-print border border-black p-0 text-center">
+                                                                    <Button
+                                                                        variant="ghost"
+                                                                        size="icon"
+                                                                        className="size-6 text-muted-foreground hover:text-destructive"
+                                                                        onClick={() =>
+                                                                            remove(
+                                                                                row._key,
+                                                                            )
+                                                                        }
+                                                                    >
+                                                                        <Trash2 className="size-3.5" />
+                                                                    </Button>
+                                                                </td>
+                                                            )}
+                                                        </tr>
+                                                    );
+                                                })}
+                                            </Fragment>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        </div>
                     )}
                 </div>
             </div>
@@ -650,40 +1229,109 @@ export default function OperasiFlmPage({ unit, filters, options, days_in_month, 
                 <DialogContent className="sm:max-w-md">
                     <DialogHeader>
                         <DialogTitle>Tambah Baris FLM</DialogTitle>
-                        <DialogDescription>Tambahkan baris jadwal FLM untuk unit {unit.name}.</DialogDescription>
+                        <DialogDescription>
+                            Tambahkan baris jadwal FLM untuk unit {unit.name}.
+                        </DialogDescription>
                     </DialogHeader>
                     <div className="grid gap-3 py-2 text-sm">
                         <div className="grid gap-1.5">
                             <Label>Kategori</Label>
-                            <Select value={form.section} onValueChange={(value) => setForm((f) => ({ ...f, section: value as Section }))}>
+                            <Select
+                                value={form.section}
+                                onValueChange={(value) =>
+                                    setForm((f) => ({
+                                        ...f,
+                                        section: value as Section,
+                                    }))
+                                }
+                            >
                                 <SelectTrigger className="h-9 w-full text-sm">
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="rutin">FLM Rutin</SelectItem>
-                                    <SelectItem value="non_rutin">FLM Non Rutin</SelectItem>
+                                    <SelectItem value="rutin">
+                                        FLM Rutin
+                                    </SelectItem>
+                                    <SelectItem value="non_rutin">
+                                        FLM Non Rutin
+                                    </SelectItem>
                                 </SelectContent>
                             </Select>
                         </div>
                         <div className="grid gap-1.5">
                             <Label>Tipe Baris</Label>
-                            <Select value={form.row_type} onValueChange={(value) => setForm((f) => ({ ...f, row_type: value as RowType }))}>
+                            <Select
+                                value={form.row_type}
+                                onValueChange={(value) =>
+                                    setForm((f) => ({
+                                        ...f,
+                                        row_type: value as RowType,
+                                    }))
+                                }
+                            >
                                 <SelectTrigger className="h-9 w-full text-sm">
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="mark">Realisasi (klik isi 1)</SelectItem>
-                                    <SelectItem value="minutes">Waktu tentatif (menit)</SelectItem>
-                                    <SelectItem value="shift">Jadwal shift (huruf A–D)</SelectItem>
+                                    <SelectItem value="mark">
+                                        Realisasi (klik isi 1)
+                                    </SelectItem>
+                                    <SelectItem value="minutes">
+                                        Waktu tentatif (menit)
+                                    </SelectItem>
+                                    <SelectItem value="shift">
+                                        Jadwal shift (huruf A–D)
+                                    </SelectItem>
                                 </SelectContent>
                             </Select>
                         </div>
-                        <div className="grid gap-1.5"><Label>Uraian</Label><Input value={form.label} onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))} /></div>
-                        <div className="grid gap-1.5"><Label>Shift</Label><Input value={form.shift} onChange={(e) => setForm((f) => ({ ...f, shift: e.target.value }))} placeholder="A / B / C / D / JADWAL" /></div>
-                        <div className="grid gap-1.5"><Label>Target</Label><Input type="number" min="0" value={form.target} onChange={(e) => setForm((f) => ({ ...f, target: Number(e.target.value) }))} /></div>
+                        <div className="grid gap-1.5">
+                            <Label>Uraian</Label>
+                            <Input
+                                value={form.label}
+                                onChange={(e) =>
+                                    setForm((f) => ({
+                                        ...f,
+                                        label: e.target.value,
+                                    }))
+                                }
+                            />
+                        </div>
+                        <div className="grid gap-1.5">
+                            <Label>Shift</Label>
+                            <Input
+                                value={form.shift}
+                                onChange={(e) =>
+                                    setForm((f) => ({
+                                        ...f,
+                                        shift: e.target.value,
+                                    }))
+                                }
+                                placeholder="A / B / C / D / JADWAL"
+                            />
+                        </div>
+                        <div className="grid gap-1.5">
+                            <Label>Target</Label>
+                            <Input
+                                type="number"
+                                min="0"
+                                value={form.target}
+                                onChange={(e) =>
+                                    setForm((f) => ({
+                                        ...f,
+                                        target: Number(e.target.value),
+                                    }))
+                                }
+                            />
+                        </div>
                     </div>
                     <DialogFooter>
-                        <Button variant="outline" onClick={() => setIsAddOpen(false)}>Batal</Button>
+                        <Button
+                            variant="outline"
+                            onClick={() => setIsAddOpen(false)}
+                        >
+                            Batal
+                        </Button>
                         <Button onClick={addRow}>Tambahkan</Button>
                     </DialogFooter>
                 </DialogContent>

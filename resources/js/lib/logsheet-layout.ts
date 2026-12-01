@@ -30,31 +30,29 @@ export function headerRows(parameters: LayoutParameter[]): HeadCell[][] {
         let previousKey: string | null = null;
 
         for (const path of paths) {
-            // The first label takes the rows the path lacks; the rest one row each.
-            const extra = depth - path.length;
-            const index = level === 0 ? 0 : level - extra;
+            const len = path.length;
 
-            if (
-                index < 0 ||
-                index >= path.length ||
-                (level > 0 && index === 0)
-            ) {
+            if (level >= len) {
                 previousKey = null;
                 continue;
             }
 
-            const key = JSON.stringify(path.slice(0, index + 1));
+            const isLeaf = level === len - 1;
+            const rowspan = isLeaf ? depth - len + 1 : 1;
+            const key = isLeaf
+                ? null
+                : JSON.stringify(path.slice(0, level + 1));
             const row = rows[level];
 
-            if (key === previousKey) {
+            if (key !== null && key === previousKey) {
                 row[row.length - 1].colspan++;
                 continue;
             }
 
             row.push({
-                label: path[index],
+                label: path[level],
                 colspan: 1,
-                rowspan: index === 0 ? extra + 1 : 1,
+                rowspan,
             });
             previousKey = key;
         }

@@ -191,4 +191,46 @@ class FlmMonitoringInputTest extends TestCase
             ->post(route('operasi.input.flm-monitoring.store'), ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026, 'rows' => []])
             ->assertForbidden();
     }
+
+    public function test_non_rutin_kategori_and_source_key_survive_resave(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $user = $this->userWithRole(RoleName::KoordinatorOperasi, $unit);
+
+        $finding = OperasiFlmMonitoring::query()->create([
+            'uid' => '11111111-1111-1111-1111-111111111111',
+            'unit_id' => $unit->id,
+            'year' => 2026,
+            'month' => 8,
+            'no_urut' => 1,
+            'mesin' => 'MIRRLEES #1 — Block Cam',
+            'tanggal' => '2026-08-15',
+            'masalah' => 'Rembesan oli',
+            'kondisi_awal' => [],
+            'status' => 'open',
+            'kategori' => OperasiFlmMonitoring::KATEGORI_NON_RUTIN,
+            'source_key' => 'patrol_entry:99:item:1',
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('operasi.input.flm-monitoring.store'), [
+                'unit_id' => $unit->id,
+                'month' => 8,
+                'year' => 2026,
+                'rows' => [[
+                    'uid' => $finding->uid,
+                    'mesin' => $finding->mesin,
+                    'tanggal' => '2026-08-15',
+                    'masalah' => $finding->masalah,
+                    'kondisi_awal' => ['kencangkan'],
+                    'status' => 'open',
+                    'kategori' => OperasiFlmMonitoring::KATEGORI_NON_RUTIN,
+                ]],
+            ])
+            ->assertSessionHasNoErrors();
+
+        $fresh = OperasiFlmMonitoring::query()->sole();
+        $this->assertSame(OperasiFlmMonitoring::KATEGORI_NON_RUTIN, $fresh->kategori);
+        $this->assertSame('patrol_entry:99:item:1', $fresh->source_key);
+    }
 }

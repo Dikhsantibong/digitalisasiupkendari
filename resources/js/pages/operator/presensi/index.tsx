@@ -25,6 +25,10 @@ type Presence = {
     check_in_distance_m: number;
     check_out_at: string | null;
     check_out_distance_m: number | null;
+    check_out_open: string | null;
+    check_out_close: string | null;
+    check_out_open_at: string | null;
+    check_out_close_at: string | null;
 };
 
 type Props = {
@@ -41,6 +45,14 @@ type Props = {
         jam_mulai: string | null;
         jam_selesai: string | null;
         is_working: boolean;
+        check_in_open: string | null;
+        check_in_close: string | null;
+        check_out_open: string | null;
+        check_out_close: string | null;
+        check_in_open_at: string | null;
+        check_in_close_at: string | null;
+        check_out_open_at: string | null;
+        check_out_close_at: string | null;
     } | null;
     office: {
         unit: string;
@@ -154,10 +166,35 @@ export default function Presensi({
               )
             : null;
     const withinRadius = distance !== null && distance <= office.radius_m;
-    const mode: 'in' | 'out' | 'done' = open ? 'out' : today ? 'done' : 'in';
+    const mode: 'in' | 'out' | 'done' | 'missed_out' = open
+        ? 'out'
+        : today?.check_out_at
+          ? 'done'
+          : today
+            ? 'missed_out'
+            : 'in';
     const serverError =
         errors.location ?? errors.presence ?? errors.note ?? errors.latitude;
     const needsNote = mode === 'in' && !(shift?.is_working ?? false);
+    const nowMs = now.getTime();
+    const openAt =
+        mode === 'in'
+            ? (shift?.check_in_open_at ?? null)
+            : mode === 'out'
+              ? (open?.check_out_open_at ?? null)
+              : null;
+    const closeAt =
+        mode === 'in'
+            ? (shift?.check_in_close_at ?? null)
+            : mode === 'out'
+              ? (open?.check_out_close_at ?? null)
+              : null;
+    const windowState: 'before' | 'open' | 'after' =
+        openAt !== null && nowMs < Date.parse(openAt)
+            ? 'before'
+            : closeAt !== null && nowMs > Date.parse(closeAt)
+              ? 'after'
+              : 'open';
     const record = open ?? today;
     const hours = (value: string | null) => value?.slice(0, 5) ?? '';
     const workDateLabel = shift
@@ -215,7 +252,11 @@ export default function Presensi({
                     </p>
                     <p className="text-[12px] text-white/75">
                         {employee.name}
-                        {employee.regu ? ` · Regu ${employee.regu}` : ''}
+                        {employee.regu
+                            ? ` · Regu ${employee.regu}`
+                            : employee.position
+                              ? ` · ${employee.position} (Non Shift)`
+                              : ' · Non Shift'}
                         {employee.is_shift_leader ? ' (Leader Shift)' : ''}
                     </p>
                 </div>
@@ -245,14 +286,28 @@ export default function Presensi({
                         </span>
                         <div className="min-w-0 text-[13px]">
                             <p className="text-[11.5px] text-muted-foreground">
-                                Jadwal shift · {workDateLabel}
+                                Jadwal {employee.regu ? 'shift' : 'kerja'} ·{' '}
+                                {workDateLabel}
                             </p>
                             {shift.is_working ? (
-                                <p className="font-semibold text-foreground">
-                                    Shift {shift.label} ·{' '}
-                                    {hours(shift.jam_mulai)}–
-                                    {hours(shift.jam_selesai)} WITA
-                                </p>
+                                <>
+                                    <p className="font-semibold text-foreground">
+                                        Shift {shift.label} ·{' '}
+                                        {hours(shift.jam_mulai)}–
+                                        {hours(shift.jam_selesai)} WITA
+                                    </p>
+                                    {shift.check_in_open &&
+                                        shift.check_in_close &&
+                                        shift.check_out_open &&
+                                        shift.check_out_close && (
+                                            <p className="text-[11.5px] text-muted-foreground tabular-nums">
+                                                Masuk {shift.check_in_open}–
+                                                {shift.check_in_close} · Pulang{' '}
+                                                {shift.check_out_open}–
+                                                {shift.check_out_close} WITA
+                                            </p>
+                                        )}
+                                </>
                             ) : (
                                 <p className="font-semibold text-amber-800 dark:text-amber-300">
                                     {shift.code === null
@@ -313,6 +368,18 @@ export default function Presensi({
                     <div className="flex items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-[14px] font-medium text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300">
                         <CheckCircle2 className="size-5 shrink-0" />
                         Absensi hari ini sudah lengkap. Terima kasih!
+                    </div>
+                ) : mode === 'missed_out' ? (
+                    <div className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-4 text-[13px] text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+                        <TriangleAlert className="mt-0.5 size-5 shrink-0" />
+                        <p>
+                            Absen masuk sudah tercatat, namun batas waktu absen
+                            pulang
+                            {today?.check_out_close
+                                ? ` (pukul ${today.check_out_close} WITA)`
+                                : ''}{' '}
+                            telah berakhir.
+                        </p>
                     </div>
                 ) : (
                     <>
@@ -407,12 +474,25 @@ export default function Presensi({
                             </p>
                         )}
 
+                        {windowState !== 'open' && (
+                            <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[13px] text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+                                {mode === 'in'
+                                    ? windowState === 'before'
+                                        ? `Absen masuk dibuka pukul ${shift?.check_in_open}–${shift?.check_in_close} WITA.`
+                                        : `Waktu absen masuk sudah ditutup (batas pukul ${shift?.check_in_close} WITA).`
+                                    : windowState === 'before'
+                                      ? `Absen pulang dibuka pukul ${open?.check_out_open}–${open?.check_out_close} WITA.`
+                                      : `Waktu absen pulang sudah ditutup (batas pukul ${open?.check_out_close} WITA).`}
+                            </p>
+                        )}
+
                         <Button
                             size="lg"
                             onClick={submit}
                             disabled={
                                 !withinRadius ||
                                 submitting ||
+                                windowState !== 'open' ||
                                 (needsNote && note.trim() === '')
                             }
                             className={cn(

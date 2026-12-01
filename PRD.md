@@ -235,16 +235,16 @@ satu pintu: menu **Laporan** modul.
 |---|---|---|
 | Super Admin (`super_admin`) | Global | Semua permission (bypass gate, termasuk permission baru) |
 | Manager UL (`manager_ul`) | Unit Layanan | Lihat unit/mesin/pegawai di UL-nya, kelola mesin & pegawai, ubah unit, lihat user & log aktivitas, lihat semua laporan modul & Pengusahaan, lihat Operator, Portal & Monitoring, **mengesahkan** laporan |
-| TL Operasi (`tl_operasi`) | Unit | Akses 2 Operasi (tulis), menyetujui Laporan Operasi, lihat logsheet/mutasi/jadwal shift operator, **menyetujui pengajuan absensi operator** (izin/sakit/cuti/tukar shift) |
-| TL Pemeliharaan (`tl_pemeliharaan`) | Unit | Akses 2 Pemeliharaan (tulis), menyetujui Laporan Pemeliharaan (juga Logistik & PdM), lihat Executive Summary, **menyetujui pengajuan absensi staf HAR** (Harmes/Harlist/ASME) |
-| TL Ophar (`tl_ophar`) | Unit | **TL Operasi + TL Pemeliharaan digabung** (unit berstruktur TL Ophar): seluruh izin kedua role itu — Akses 2 Operasi **dan** Pemeliharaan (tulis), menyetujui Laporan Operasi, Pemeliharaan, Logistik & PdM, menyetujui pengajuan absensi operator & HAR, lihat logsheet/mutasi/jadwal shift, Executive Summary |
-| TL K3 & Keamanan (`tl_k3`) | Unit | Akses 2 K3 (tulis), menyetujui Laporan K3, Monitoring K3 |
-| Staf Operasi / Pemeliharaan / K3 (`staf_*`) | Unit | Akses 2 divisi (tulis), mengajukan Laporan Pengusahaan |
-| Koordinator Operasi (`koordinator_operasi`) | Unit | Akses 1 Operasi penuh + master Operasi; awasi logsheet/mutasi; **kelola Jadwal Shift & absensi** |
-| Koordinator Pemeliharaan (`koordinator_pemeliharaan`) | Unit | Akses 1 Pemeliharaan penuh + master HAR + Executive Summary |
-| Koordinator K3 (`koordinator_k3`) | Unit | Akses 1 K3 penuh + master K3 + Monitoring K3 |
-| Koordinator Logistik & Gudang (`koordinator_logistik`) | Unit | Modul Logistik penuh (akun Koordinator/Office Logistik); Koordinator Logistik **memverifikasi** Laporan Logistik, disetujui **TL Pemeliharaan** |
-| Koordinator PdM & Maturity Level (`koordinator_pdm`) | Unit | Modul PdM penuh (akun Koordinator/PIC PdM); Koordinator PDM **memverifikasi** Laporan PdM, disetujui **TL Pemeliharaan** |
+| TL Operasi (`tl_operasi`) | Unit | Akses 2 Operasi (tulis), menyetujui Laporan Operasi, lihat logsheet/mutasi/jadwal shift operator, **menyetujui pengajuan absensi operator** (izin/sakit/cuti/tukar shift); **tanpa fitur absen (`operator.presensi`) & tidak masuk daftar Jadwal Shift** |
+| TL Pemeliharaan (`tl_pemeliharaan`) | Unit | Akses 2 Pemeliharaan (tulis), menyetujui Laporan Pemeliharaan (juga Logistik & PdM), lihat Executive Summary, **menyetujui pengajuan absensi staf HAR** (Harmes/Harlist/ASME); **tanpa fitur absen & tidak masuk daftar Jadwal Shift** |
+| TL Ophar (`tl_ophar`) | Unit | **TL Operasi + TL Pemeliharaan digabung** (unit berstruktur TL Ophar): seluruh izin kedua role itu — Akses 2 Operasi **dan** Pemeliharaan (tulis), menyetujui Laporan Operasi, Pemeliharaan, Logistik & PdM, menyetujui pengajuan absensi operator & HAR, lihat logsheet/mutasi/jadwal shift, Executive Summary; **tanpa fitur absen & tidak masuk daftar Jadwal Shift** |
+| TL K3 & Keamanan (`tl_k3`) | Unit | Akses 2 K3 (tulis), menyetujui Laporan K3, Monitoring K3; **tanpa fitur absen & tidak masuk daftar Jadwal Shift** |
+| Staf Operasi / Pemeliharaan / K3 (`staf_*`) | Unit | Akses 2 divisi (tulis), mengajukan Laporan divisi, **absen masuk/pulang Non Shift (`operator.presensi`) & Pengajuan Absensi** |
+| Koordinator Operasi (`koordinator_operasi`) | Unit | Akses 1 Operasi penuh + master Operasi; awasi logsheet/mutasi; **kelola Jadwal Shift & absensi**; **absen masuk/pulang Non Shift (`operator.presensi`)** |
+| Koordinator Pemeliharaan (`koordinator_pemeliharaan`) | Unit | Akses 1 Pemeliharaan penuh + master HAR + Executive Summary; **absen masuk/pulang Non Shift (`operator.presensi`) & Pengajuan Absensi** |
+| Koordinator K3 (`koordinator_k3`) | Unit | Akses 1 K3 penuh + master K3 + Monitoring K3; **absen masuk/pulang Non Shift (`operator.presensi`) & Pengajuan Absensi** |
+| Koordinator Logistik & Gudang (`koordinator_logistik`) | Unit | Modul Logistik penuh (akun Koordinator/Office Logistik); Koordinator Logistik **memverifikasi** Laporan Logistik, disetujui **TL Pemeliharaan**; **absen masuk/pulang Non Shift (`operator.presensi`) & Pengajuan Absensi** |
+| Koordinator PdM & Maturity Level (`koordinator_pdm`) | Unit | Modul PdM penuh (akun Koordinator/PIC PdM); Koordinator PDM **memverifikasi** Laporan PdM, disetujui **TL Pemeliharaan**; **absen masuk/pulang Non Shift (`operator.presensi`) & Pengajuan Absensi** |
 | **Project Leader** (`project_leader_operasi`; tampil "Project Leader", bukan "Project Leader Operasi" sejak 2026-11-19) | Unit | **Akses 1 penuh di kelima modul unitnya** — Operasi, Pemeliharaan, K3 & Keamanan, Logistik & Gudang, PdM & Maturity Level: jadwal, input, formulir, master (lihat & kelola), Laporan Project, Monitoring, logsheet operator (`RoleName::projectLeaderModulePermissions`; menu Akses 2 TL tetap milik Team Leader) + semua hak operator + kelola Jadwal Shift & absensi + presensi + input Operasi lapangan + input Pengusahaan Operasi + kelola daftar Material & Peralatan + lihat **semua** Laporan Project (tanda tangan "Mengetahui") lewat **satu menu Laporan** (`laporan.hub`) + **Laporan SLA Gabungan** (`sla.gabungan`) + membuat Daily Meeting Pemeliharaan |
 | Operator (`operator`) | Unit | Menu Operator (absen, logsheet, start stop, mutasi, pengajuan, resume) + Input Operasi lapangan; **tanpa** Master Data dan **tanpa** input Pengusahaan |
 | Akun Unit (`akun_unit`) | Unit | Satu akun per unit (`unit.{unit}@upkendari.co.id`, mis. `unit.poasia@…`) untuk **semua divisi**: lihat & isi input, jadwal, formulir, Pengusahaan, Operator logsheet, dan laporan — hanya data unit itu; tanpa kelola master, pengguna, atau pengesahan laporan |
@@ -326,7 +326,7 @@ Aturan tambahan:
 |---|---|
 | Umum | Dashboard, Persetujuan (pemberi persetujuan) |
 | Monitoring | Ringkasan Monitoring, Kelengkapan Input, Verifikasi Laporan, Log Aktivitas |
-| Master Data | Unit Layanan, Unit Pembangkit, Master Mesin, Master Pegawai, Master Operasi, **Template Form Mesin** (logsheet per jenis mesin), **Template Patrol Check** (format & daftar cek Patrol Check per jenis mesin), Master Pemeliharaan, Master K3 & Keamanan |
+| Master Data | Unit Layanan, Unit Pembangkit, Master Mesin, Master Pegawai, Master Operasi, **Template Form Mesin** (logsheet per jenis mesin), **Template Patrol Check** (format & daftar cek Patrol Check per jenis mesin), Master Pemeliharaan, Master K3 & Keamanan, **Import Master Excel** (Super Admin) |
 | Operator | Absensi, Logsheet Operator, Start Stop Engine, Opname BBM, Opname Pelumas, Opname kWh, Lembar Mutasi, Jadwal Shift, Pengajuan Absensi, Resume Statistik |
 | Input lapangan | Halaman Operasi/Pemeliharaan yang dibuka untuk petugas lapangan (hanya bila user tidak memegang izin modul penuh) |
 | Operasi | Jadwal, Input Project, Input Operasi, Berita Acara, Laporan, SLA* |
@@ -357,9 +357,12 @@ Aturan tambahan:
 - Setiap kelompok role memiliki "shell" HP sendiri (`layouts/mobile/modules.ts`):
   **project-leader** (2026-11-19: Absensi & menu operator, Jadwal/Input/Formulir kelima modul,
   grup **Laporan & SLA** — Laporan semua modul & SLA Gabungan; nama grup lengkap, mis.
-  "Jadwal Operasi"), operator (Operator, Harmes, Harlist), operasi-project, ophar-pengusahaan (TL Ophar: menu Operasi **dan**
-  Pemeliharaan dalam satu beranda), operasi-pengusahaan, har-project,
-  har-pengusahaan, k3-project, k3-pengusahaan, logistik, pdm.
+  "Jadwal Operasi"), operator (Operator, Harmes, Harlist), operasi-project / har-project /
+  k3-project / logistik / pdm (memuat **Absensi, Pengajuan Absensi, Resume Saya** untuk pegawai
+  non shift Koordinator/Office/PIC PdM), staf-operasi / staf-har / staf-k3 (menu divisi +
+  **Absensi, Pengajuan Absensi, Resume Saya**), serta ophar-pengusahaan (TL Ophar: menu Operasi
+  **dan** Pemeliharaan dalam satu beranda), operasi-pengusahaan, har-pengusahaan, dan
+  k3-pengusahaan (seluruh shell TL **tanpa** fitur absen).
 - **Manager UL** memakai Portal Pemantauan (bar atas + tab bawah). Beranda HP-nya (2026-11-19)
   ringkas: 6 angka dalam grid 3 kolom, lalu tab **Sahkan / Status / Riwayat / Resume** (satu
   bagian sekali tampil), status laporan per unit sebagai kartu (bukan tabel lebar). Tampilan
@@ -518,6 +521,7 @@ Aturan tambahan:
 | Master Operasi | Feeder, Pasokan Cadangan, Tangki BBM (+ **Jenis Tangki**: Storage / Setlink / Transfer / Service), Jenis Pelumas, **kWh Meter** (kategori kWh Produksi / kWh PS / Susut Trafo, opsional mesin), Faktor Kalibrasi, Jenis BBM, Kode Status (global), Kode Absensi/Shift (global), Pola Shift per Regu | `operasi.master.*` |
 | Master Pemeliharaan | Jenis Pemeliharaan, Siklus, Status WO, Work Group, Kategori SR (global) | `har.master.*` |
 | Master K3 & Keamanan | Jenis Kegiatan K3, Kategori APD, Kategori Alat Sertifikasi, Lokasi Patroli, Pos Keamanan, Fasilitas Darurat, Item APD, APAR/APAB, Kotak P3K, Item Checklist Inspeksi (seluruhnya per unit) | `k3.master.*` |
+| Import Master Excel | Unduh template `.xlsx` per unit (Pegawai, Tangki BBM, Jenis Pelumas, kWh Meter), unggah balik & pratinjau validasi, konfirmasi Tambah/Perbarui vs Hapus & Ganti khusus sheet terisi | **Super Admin saja** |
 
 Aturan:
 - **Tambah unit**: Struktur TL otomatis **Containerized** bila nama unit memuat
@@ -534,6 +538,17 @@ Aturan:
 - Jumlah anggota regu tidak dibatasi.
 - Master turunan memakai satu engine generik (skema field → validasi & form
   otomatis).
+- **Import Master Data Excel per Unit** (`/admin/import-master`, khusus **Super Admin**):
+  menyediakan unduhan template `.xlsx` resmi (kosong atau pre-filled data existing)
+  untuk dibagikan ke admin pembangkit, terdiri atas sheet `PETUNJUK` (berisi peringatan
+  keras agar tidak mengubah nama sheet, baris 1–4 header, atau urutan kolom), `_REF`
+  (daftar dropdown & metadata unit tersembunyi), dan 4 sheet data (`PEGAWAI`,
+  `TANGKI_BBM`, `PELUMAS`, `KWH_METER`). Saat diunggah kembali, sistem memvalidasi
+  seluruh baris untuk unit tujuan yang dipilih, menandai bila unit tujuan sudah
+  memiliki data pada sheet yang terisi, dan meminta konfirmasi antara mode **Tambah
+  & Perbarui** (`merge`) atau **Hapus Data Lama & Ganti** (`replace`) — hanya pada
+  sheet yang berisi data (sheet kosong tidak mengubah data lama, tautan akun
+  `user_id` & tanda tangan pegawai yang cocok NIP/jabatan tetap dipertahankan).
 
 ### 7.5 Administrasi
 
@@ -580,16 +595,16 @@ Layer input lapangan operator — modul tersendiri (bukan sub-Operasi).
 
 | Menu | Fungsi | Siapa |
 |---|---|---|
-| **Absensi** (presensi) | Absen masuk/pulang dengan lokasi GPS di dalam radius unit | Operator, Project Leader, Harmes, Harlist |
+| **Absensi** (presensi) | Absen masuk/pulang dengan lokasi GPS di dalam radius unit (Shift & Non Shift); jadwal kerja mengikuti jendela **absen masuk 1 jam sebelum `jam_mulai` s/d setengah durasi kerja** dan **absen pulang setengah durasi kerja s/d 1 jam setelah `jam_selesai`** (`PresenceRecorder::shiftWindows`; hari `OFF`/belum dijadwalkan tetap bebas waktu dengan catatan wajib) | Operator, Project Leader, seluruh Koordinator/Office/PIC PdM, Staf Operasi/HAR/K3, Harmes, Harlist/ASME (seluruh **Team Leader** tidak memiliki fitur absen) |
 | **Logsheet Mesin** | Satu lembar per mesin per hari; tabel slot waktu × parameter; tombol **Isi Data** → pilih jam → isi parameter → simpan (upsert per slot); **Kirim** mengunci lembar | Operator & PL tulis; TL/Koordinator/Manager UL lihat |
 | **Start Stop Engine** | Catat start/stop mesin beserta penyebab; stop karena gangguan = Jumlah Kali Gangguan | Operator & PL |
 | **Opname BBM** | Per unit + tanggal: **Opname Fisik** (tangki Storage & Setlink: cm, liter) dan **Opname Administrasi** (tangki Service: cm, liter; Flowmeter BBM per mesin: stand awal, stand akhir, pemakaian) | Operator & PL tulis; TL/Koordinator/Manager UL lihat |
 | **Opname Pelumas** | Per unit + tanggal, tiap jenis pelumas unit: stand awal, stand akhir, sub total | idem |
 | **Opname kWh** | Per unit + tanggal: kWh Produksi, kWh PS, Susut Trafo (nama kWh, stand awal, stand akhir, sub total) + ringkasan kWh PSST, kWh netto, SFC bruto & netto (§10.2) | idem |
 | **Lembar Mutasi** | Lembar serah terima shift: mesin (**level tangki bahan bakar dalam cm** dan **tambah pelumas dalam liter** — angka, tanpa centang ✓ sejak 2026-11-24; level pelumas, status operasi/standby/gangguan); bagian **Gangguan Feeder / Start-Stop Mesin** menampilkan start/stop mesin pada jam shift itu **otomatis dari menu Start Stop Engine** (pagi 08–16, sore 16–22, malam 22–08; `MutasiStartStop`), ikut tercetak di PDF & Excel, di samping kejadian lain yang diketik; bagian **Gangguan Mesin** memuat otomatis **temuan abnormal (TN) Patrol Check Mesin** pada jam shift itu (mesin, peralatan, catatan, operator pemeriksa; `MutasiPatrolFindings`) agar ikut diserahterimakan, juga di PDF & Excel, tangki, peralatan, kejadian; **Serah Terima Tugas disederhanakan memakai tanda tangan barcode QR terverifikasi** (2026-11-28): tanda tangan penyerah (`ms{id}`) & penerima (`mt{id}`) digenerate **otomatis sebagai QR barcode berlogo PLN (`SignatureQrService`)** yang tertaut ke halaman verifikasi publik `/verifikasi-ttd/{ref}/{token}` (tampil inline di web, PDF, pratinjau mobile, & Excel tanpa bergantung URL storage lokal), penyerah klik **Serahkan** (mengirim notifikasi in-app/push + masuk kotak **Persetujuan** regu penerima) dan regu penerima cukup klik **Terima Tugas** sekali untuk mengunci lembar; di **layout HP** hanya tampil tombol penuh **Export PDF (Pratinjau)** yang membuka halaman pratinjau render PDF (`/operator/mutasi/{mutasi}/preview`) | Leader Shift / PL / TL tulis; operator biasa lihat |
-| **Jadwal Shift** | Satu lembar per unit + bulan: Kerja Shift (regu A–D) & Non Shift; kuas kode + klik/geser sel; **Isi Otomatis** | Koordinator Operasi, PL (tulis); Operator, TL, Manager UL (lihat) |
-| **Pengajuan Absensi** | Izin (maks. **1 kali per bulan** per pegawai; yang ditolak/dibatalkan tidak menghabiskan kuota), sakit, cuti, **tukar shift** (2026-11-24: cukup pilih tanggal & rekan yang ditukar — tanpa batasan jadwal, tanpa tanggal balasan, alasan opsional; pengajuan masuk ke akun rekan untuk dikonfirmasi lalu disetujui TL; setelah disetujui **shift keduanya pada tanggal itu ditukar**, mis. Pagi ⇄ Sore), lampiran; pengajuan operator disetujui **TL Operasi** (`operator.pengajuan.approve_operasi`, juga PL & Koordinator Operasi), pengajuan role HAR (Harmes, Harlist, ASME / Asmec / Aslist) disetujui **TL Pemeliharaan** (`operator.pengajuan.approve_har`; unit TL Ophar oleh **TL Ophar**, containerized oleh **Project Leader**) | Operator, PL, Harmes, Harlist, ASME ajukan |
-| **Resume Statistik** | Kehadiran, tukar shift, dan pekerjaan per pegawai (operator hanya melihat dirinya) | Operator, PL, pengawas |
+| **Jadwal Shift** | Satu lembar per unit + bulan: Kerja Shift (regu A–D) & Non Shift (Project Leader, seluruh Koordinator/Office/PIC PdM, Staf dengan `operator.presensi`, Harmes/Harlist/ASME); kuas kode + klik/geser sel; **Isi Otomatis**; seluruh **Team Leader** tidak masuk daftar Jadwal Shift | Koordinator Operasi, PL (tulis); Operator, TL Operasi/Ophar, Manager UL (lihat) |
+| **Pengajuan Absensi** | Izin (maks. **1 kali per bulan** per pegawai; yang ditolak/dibatalkan tidak menghabiskan kuota), sakit, cuti, **tukar shift** (2026-11-24: cukup pilih tanggal & rekan yang ditukar — tanpa batasan jadwal, tanpa tanggal balasan, alasan opsional; pengajuan masuk ke akun rekan untuk dikonfirmasi lalu disetujui TL; setelah disetujui **shift keduanya pada tanggal itu ditukar**, mis. Pagi ⇄ Sore), lampiran; pengajuan operator & non-shift non-HAR disetujui **TL Operasi** (`operator.pengajuan.approve_operasi`, juga PL & Koordinator Operasi), pengajuan role/staf Pemeliharaan/HAR (Harmes, Harlist, ASME, Staf/Koordinator HAR) disetujui **TL Pemeliharaan** (`operator.pengajuan.approve_har`; unit TL Ophar oleh **TL Ophar**, containerized oleh **Project Leader**) | Semua pemegang `operator.presensi` yang terdaftar pada roster (Operator, PL, Koordinator/Office/PIC PdM, Staf, Harmes/Harlist/ASME) |
+| **Resume Statistik** | Kehadiran, tukar shift, dan pekerjaan per pegawai (pegawai hanya melihat dirinya; pengawas unit melihat semua anggota roster) | Semua pemegang `operator.presensi`, PL, pengawas (`operator.absensi.view`) |
 
 Detail Logsheet:
 - **Form logsheet per jenis mesin** (keputusan user 2026-11-21): setiap mesin memakai satu
@@ -604,7 +619,7 @@ Detail Logsheet:
     form bisa terdiri dari beberapa lembar, masing-masing dengan nama, label interval ("Setiap Jam",
     "Setiap 2 Jam"), jam pembacaan sendiri, dan opsional baris **MIN / MAX / RATA2** (dihitung otomatis dari
     isian angka). Operator memilih lembar lewat tab (desktop); di **HP**, unit yang punya beberapa lembar lebih
-    dulu menampilkan **pilihan interval** (mis. Setiap Jam / Setiap 2 Jam / Setiap 4 Jam, dengan jumlah jam
+    dulu menampilkan **pilihan interval** (mis. Setiap Jam / Setiap 2 Jam, dengan jumlah jam
     terisi), lalu daftar jam lembar itu (tombol **Ganti** untuk kembali); unit satu lembar langsung menampilkan
     daftar jam. Simpan, PDF & Excel per lembar, dan
     menyimpan satu lembar tidak menghapus lembar lain pada jam yang sama. Template satu lembar tampil seperti
@@ -614,28 +629,38 @@ Detail Logsheet:
   Winding Temp L1–L3, TEG Battery, Ampere R/S/T, Cos Phi, Hour Meter, Freq, TEG, KVAR, kWh Meter, Flow
   Meter IN/OUT, Daily Tank Level, Bearing Generator Temp; slot 01:00–24:00 + 17:30, 18:30, 19:30, 20:30,
   21:30) — tampilan, PDF & Excel-nya tidak berubah.
-- Template **Mirrlees (PLTD Poasia)** — "Laporan Isian Data Operator Lokal", empat lembar (revisi 2026-11-25);
+- Template **Mirrlees (PLTD Poasia)** — "Laporan Isian Data Operator Lokal & CCR", tujuh lembar (revisi 2026-12-01);
   dipakai mesin PLTD Poasia (MIRRLEES #1, #2, #4, #5):
-  1. **Logsheet Lokal 01 — Setiap Jam** (01:00–24:00, baris **MIN / MAX / RATA2**): Beban (kW 1500/1300/2860),
-     Jam Operasi, BBM (HSD/MFO) yg digunakan (pilihan), Speed (RPM), Actuator Governor (%), Exhaust Temperature
-     Bank A (A1–A8) & Bank B (B1–B8) + T/C (Turbine Speed, Temperature), Jacket Water In/Out, L/O Before & After
-     Filter, Lub Oil T/C Press, Jacket Water Press, Charge Air Press, Inter Cooler Udara (Press In, Temp In/Out) &
-     Raw Water (Press Out, Temp In/Out). Catatan acuan Exhaust ("Pada beban 1900 - 2300 kw …") digabung satu sel
+  1. **Logsheet Lokal 01 — Setiap Jam** (01:00–24:00, baris **MIN / MAX / RATA2**): **Beban** (kW 1500/1300/2860 —
+     satu-satunya lembar dengan inputan Beban), Jam Operasi, BBM (HSD/MFO) yg digunakan (pilihan), Speed (RPM),
+     Actuator Governor (%), Exhaust Temperature Bank A (A1–A8) & Bank B (B1–B8) + T/C (Turbine Speed, Temperature),
+     Jacket Water In/Out, L/O Before & After Filter, Lub Oil T/C Press, Jacket Water Press, Charge Air Press, Inter
+     Cooler Udara (Press In, Temp In/Out) & Raw Water (Press Out, Temp In/Out), **Flow Meter (IN, OUT)**, dan
+     **Stand kWh Incoming (Export, Import)**. Catatan acuan Exhaust ("Pada beban 1900 - 2300 kw …") digabung satu sel
      di atas A1–B8 seperti form (halaman, PDF & Excel); acuan teks panjang lain (mis. "Pembacaan langsung" Back
      Wash) juga digabung, angka pendek tetap per kolom.
-  2. **Logsheet Lokal 02 — Setiap Jam** (01:00–24:00, baris **MIN / MAX / RATA2**): Beban (kW), Temperature Stud
-     Main Bearing Bank A & B (1–9), Temp. Ruangan, Temp Crankshaft Flywheel, Oil In To Engine, Oil Out Engine,
-     Level Oli Mesin/Carter (Run, Stop — teks), Filter Auto Back Wash (IN, OUT), Level Expansion Tank (L/N/H),
-     Trafo, Level Oil (L/N/H), Temp Oil; Normal/Alarm/Trip dari form.
-  3. **Logsheet Lokal 03 — Setiap 2 Jam** (01:00, 03:00 … 23:00, tanpa inputan parameter Beban):
-     Temperature Cam Shaft Door & Temperature Crank Shaft Door Bank A (A1–A8) & Bank B (B1–B8) (62/57/75 °C),
-     Autonic B1 (50/47/54 °C), Press C O C (5/3/7 bar), Press Cooling Tip (0,6/0,4/1,2 bar), Press T Service
-     Udara (26/20/30 bar), Kondisi Asap Silencer & Extraction (pilihan N/T/S); baris **MIN / MAX / RATA2**.
-  4. **Logsheet Lokal 04 (Cylinder Head) — Setiap 4 Jam** (baris form 01:00, 03:00 … 23:00, tanpa inputan parameter Beban):
+  2. **Logsheet Lokal 02 — Setiap Jam** (01:00–24:00, baris **MIN / MAX / RATA2**): Temperature Stud Main Bearing
+     Bank A & B (1–9), Temp. Ruangan, Temp Crankshaft Flywheel, Oil In To Engine, Oil Out Engine, Level Oli
+     Mesin/Carter (Run, Stop — teks), Filter Auto Back Wash (IN, OUT), Level Expansion Tank (L/N/H); tanpa
+     inputan Beban dan tanpa Trafo / Level Oil / Temp Oil; Normal/Alarm/Trip dari form.
+  3. **Logsheet Lokal 03 — Setiap 2 Jam** (01:00, 03:00 … 23:00): Temperature Cam Shaft Door & Temperature Crank
+     Shaft Door Bank A (A1–A8) & Bank B (B1–B8) (62/57/75 °C), Press C O C (5/3/7 bar), Press T Service Udara
+     (26/20/30 bar); tanpa Beban, Autonic B1, Press Cooling Tip, maupun Kondisi Asap Silencer & Extraction;
+     baris **MIN / MAX / RATA2**.
+  4. **Logsheet Lokal 04 (Cylinder Head) — Setiap 2 Jam** (01:00, 03:00 … 23:00, tanpa inputan parameter Beban):
      Temperature Cylinder Head Bank A (A1–A8) & Bank B (B1–B8).
-  - **Logsheet Lokal 05 (Alat Bantu)** menyusul setelah formnya diberikan (dapat ditambah lewat Template Form Mesin).
+  5. **Logsheet Lokal 05 (Alat Bantu) — Setiap 2 Jam** (02:00, 04:00 … 24:00, baris **MIN / MAX / RATA2**):
+     L/O PHE Mesin 01/02/04/05 (Lube Oil IN/OUT, Raw Water OUT), J/W PHE Mesin 01/02/04/05 (Jacket Water IN/OUT,
+     Raw Water OUT), Tangki BBM HSD Service Tank 1–2, T. Udara Storage, Radiator (CWP Press IN/OUT, Jml. Fan Ops),
+     Battery Charge Output 110 Volt & 24 Volt (Amp, Volt), dan Auxiliary (PS) (Amp, Volt) beserta Normal / Min-Alarm /
+     Max-Trip dari form.
+  6. **Logsheet CCR 1 — Setiap Jam** (01:00–24:00): Power (MVA, MW, kVAR), Cos Q, Tegangan & Current 6.3 kV dan
+     20 kV (U/V/W & R/S/T), Temperature (Winding U/V/W, Bearing NDS/DS, J/W, L/O), Excitasi AVR (Arus, Teg.), Freq (Hz),
+     RPM, serta **kWh PS**, **kWh 20 kV**, dan **kWh 6.3 kV** (masing-masing sub **kWh** & **kVAR**).
+  7. **Logsheet CCR 2 (Penyulang Outgoing) — Setiap Jam** (01:00–24:00): Coupling Andonohu, Feeder Express 5,
+     Feeder Teluk, Feeder Express 1 (masing-masing kW, kVAR, Current R/S/T), Aux Trafo, dan Teg. Busbar (kV).
 - PLTD Poasia Containerized tetap template Cummins satu lembar (tidak berubah).
-- Kode parameter **LOAD** (beban) — serta **L01_BEBAN** Lokal 01 PLTD Poasia — dibaca Beban Tertinggi Operasi dari semua template; **KWH_METER** untuk
+- Kode parameter **LOAD** (beban) — serta **L01_BEBAN** Lokal 01 PLTD Poasia — dibaca Beban Tertinggi Operasi dari semua template; **KWH_METER** (dan **L01_KWH_INCOMING_EXPORT** pada Lokal 01 PLTD Poasia) untuk
   ringkasan kWh Meter Akhir.
 - **Template Form Mesin** (menu Master Data, `/operator/template-logsheet`): Super Admin (`setting.manage`)
   membuat (kosong atau salin template lain), mengubah parameter (per lembar), lembar & jam (tambah/hapus lembar,
@@ -703,16 +728,24 @@ Pelaksanaan Performance Test Mesin) · Program 5S 5R Pengoperasian KIT.
   matriks harian `FLM RUTIN` dan `FLM NON RUTIN` (`mark`, `minutes`, `shift`);
   khusus baris jadwal shift (`row_type = shift`) memakai mekanisme **kuas kode Shift
   `A–D` / `Hapus`** lengkap dengan klik/geser (*drag-paint*) sel tanggal & pintasan
-  keyboard `A/B/C/D`/`Backspace` (selaras dengan Jadwal Shift Operator) serta
-  chip pilih cepat `Shift A–D` pada tampilan mobile (`MobileDayValuesForm`).
+  keyboard `A/B/C/D`/`Backspace` (selaras dengan Jadwal Shift Operator), chip pilih
+  cepat `Shift A–D` pada tampilan mobile (`MobileDayValuesForm`), serta tombol
+  **Isi Otomatis** (`operasi.jadwal.flm.auto-fill`) yang mengisi jadwal shift **FLM
+  Rutin** dari data **Shift Pagi (`P`)** pada Jadwal Shift unit yang sudah tersimpan
+  (tanpa menimpa baris `REALISASI`, `Waktu tentatif`, maupun `FLM Non Rutin`).
 - **Jadwal Pelaksanaan 5S5R** (`operasi/jadwal/program-5s-5r`, `operasi_5s5r_jadwals`) —
   pelaksana bawaan ditarik otomatis dari **operator aktif tiap shift (Regu A–D)**
   pada unit terpilih (`employee_id`, `shift`, Leader Shift lebih dulu), dan
   **dapat di-custom** per baris (pilih operator shift / pegawai unit lainnya
-  maupun ketik pelaksana custom bebas, plus tombol **Muat Operator Shift** dan
-  **Tambah Custom** di desktop & HP), **tanpa kolom `Shift` terpisah** di tabel,
-  PDF, maupun Excel karena sudah diwakili oleh kolom **Pelaksana**. Terintegrasi
-  ke PDF, Excel, pengingat jadwal personal (`ScheduleCatalog`), dan Laporan Operasi/K3.
+  maupun ketik pelaksana custom bebas, plus tombol **Muat Operator Shift**,
+  **Isi Otomatis** sesuai Jadwal Shift **1 shift 1 kali** — hanya mengisi baris
+  `RENCANA` pada hari kerja shift `hitung_hadir = true` tanpa mengubah `REALISASI`,
+  dan **Tambah Custom** di desktop & HP), **tanpa kolom `Shift` terpisah** di tabel,
+  PDF, maupun Excel karena sudah diwakili oleh kolom **Pelaksana**. Pemberitahuan
+  dan pengingat dikirim ke seluruh operator shift yang bertugas, dan segera dianggap
+  selesai (`completed`) bagi seluruh anggota regu tersebut apabila minimal satu
+  operator pada shift/regu yang sama telah menginput Program 5S 5R pada hari itu.
+  Terintegrasi ke PDF, Excel, pengingat jadwal personal (`ScheduleCatalog`), dan Laporan Operasi/K3.
 
 Detail penting:
 - **Kondisi Abnormal & Gangguan** — indikasi, tanggal, abnormal/gangguan + durasi
@@ -728,8 +761,8 @@ Detail penting:
 - **Monitoring FLM** — mesin/peralatan, tanggal, masalah, kondisi awal &
   akhir, catatan, status Open/Close, foto awal & akhir.
 - **Patrol Check Mesin** — format dapat diatur per mesin/unit lewat menu Master Data **Template Patrol Check** (`operasi_patrol_check_templates`, `machines.patrol_check_template_id`, controller `Operasi\PatrolCheckTemplateController`):
-  - **Template bawaan (`Cummins (Containerized)`)** memakai format matriks bulanan tanggal 1–31 (N/T per item) + Pelaksana Shift Pagi/Sore/Malam + Catatan (PLTD Poasia Containerized & unit standar, tidak berubah; bila ditandai `T`, langsung muncul isian uraian alasan & eviden foto).
-  - **Template `PLTD Poasia (Mesin & Alat Bantu)`** (`POA-OPR-CHK-01`, `Rev. 00`) memakai format pemeriksaan per shift (`checklist`): Tanggal, **Shift & Operator diambil otomatis dari data shift / jadwal & profil pegawai user yang login** (`WorkScheduleEntry` + `employees.regu`, mis. `Shift A (Pagi)` & nama pegawai), Jam, Unit/Mesin, 25 item komponen (`MESIN` 16 item, `ALAT BANTU` 9 item), 5 parameter cek (`Getar`, `Bunyi`, `Suhu`, `Tek/Level`, `Bocor/Visual`; tanda `—` untuk parameter yang tidak relevan), status kondisi `N` / `TN` (ketika dipilih **`N` tidak ada input lanjutan**; ketika dipilih **`TN` langsung muncul input uraian alasan / tindakan awal yang wajib diisi beserta unggah eviden foto**), Catatan penting/tindak lanjut, minimal 2 kali per shift (`operasi_patrol_check_entries`). Setiap penyimpanan/perubahan otomatis memperbarui bagian **12. Pembuatan Patrol Check** (`#sec-4-12`) pada **Laporan Project Operasi**. Header web/Excel/PDF memakai logo PLN & MKP tanpa form tanda tangan pada halaman input (pengesahan digabung pada alur persetujuan Laporan Project Operasi).
+  - **Template bawaan (`Cummins (Containerized)`)** memakai format matriks bulanan tanggal 1–31 (N/T per item) + Pelaksana Shift Pagi/Sore/Malam + Catatan (PLTD Poasia Containerized & unit standar; bila ditandai `T`, wajib dipilih tindak lanjut **FLM** atau **CM** beserta isian uraian alasan & eviden foto).
+  - **Template `PLTD Poasia (Mesin & Alat Bantu)`** (`POA-OPR-CHK-01`, `Rev. 00`) memakai format pemeriksaan per shift (`checklist`): Tanggal, **Shift & Operator diambil otomatis dari data shift / jadwal & profil pegawai user yang login** (`WorkScheduleEntry` + `employees.regu`, mis. `Shift A (Pagi)` & nama pegawai), Jam, Unit/Mesin, 25 item komponen (`MESIN` 16 item, `ALAT BANTU` 9 item), 5 parameter cek (`Getar`, `Bunyi`, `Suhu`, `Tek/Level`, `Bocor/Visual`; tanda `—` untuk parameter yang tidak relevan), status kondisi `N` / `TN` (ketika dipilih **`N` tidak ada input lanjutan**; ketika dipilih **`TN` wajib memilih tindak lanjut `FLM` atau `CM`**, uraian alasan/tindakan awal, dan unggah eviden foto). Baik format checklist maupun bulanan otomatis meneruskan temuan via `PatrolCheckFollowUpSync`: pilihan **`FLM`** masuk ke **Monitoring FLM** (berlabel `Non Rutin`, terbaca HAR `FLM dari Operator`) sekaligus menandai sel **FLM Non Rutin** pada Jadwal FLM; pilihan **`CM`** masuk ke **Laporan Kondisi Abnormal & Gangguan** (jenis awal `Abnormal` + tindak pendek `SR`, dapat diubah ke `Gangguan`, terbaca HAR `Abnormal & Gangguan`). Setiap penyimpanan/perubahan/penghapusan menyinkronkan poin 12 **Pembuatan Patrol Check** (`#sec-4-12`) serta rekonsiliasi data FLM/CM dan foto eviden secara bersih. Header web/Excel/PDF memakai logo PLN & MKP tanpa form tanda tangan pada halaman input (pengesahan digabung pada alur persetujuan Laporan Project Operasi).
 - **IK** — editor IK visual berbasis template: diketik langsung di kertas A4 + tab Pratinjau PDF (§9.2), PDF format MKP.
 - Input **Unsafe Action & Condition** dialihkan ke **K3 (Kondisi K3)** (`k3_kondisi_k3s`);
   Laporan Project Operasi poin 13 (`#sec-4-13`) membaca data dari Kondisi K3
@@ -1627,6 +1660,12 @@ Aturan data:
 
 | Tanggal | Keputusan |
 |---|---|
+| 2026-12-01 | **Otomatisasi Jadwal FLM (Shift Pagi) & Jadwal 5S5R (1 shift 1 kali sesuai Jadwal Shift) + Tindak Lanjut Patrol Check Tidak Normal (`FLM` / `CM`)**: (1) **Jadwal FLM** (`operasi/jadwal/flm`) ditambah tombol **Isi Otomatis** (`FlmController::autoFill`) yang mengisi baris shift **FLM Rutin** dari regu jadwal **Pagi (`P`)** di Jadwal Shift unit tanpa menimpa baris `REALISASI`, `Waktu tentatif`, maupun `FLM Non Rutin`; (2) **Jadwal 5S5R Operasi** (`operasi/jadwal/program-5s-5r`) ditambah tombol **Isi Otomatis** (`Program5s5rController::autoFill`) yang mengisi baris **RENCANA** pada hari kerja aktif (`P`/`S`/`M`, tanpa `OFF`) sesuai Jadwal Shift unit tanpa mengubah `REALISASI`, dan `ScheduleTaskTracker::isOperasi5s5rCompleted()` menganggap tugas 5S5R satu shift/regu selesai bagi seluruh operatornya begitu satu operator pada shift/regu tersebut mengisi Program 5S 5R hari itu; (3) **Patrol Check Mesin** (checklist `POA-OPR-CHK-01` & bulanan N/T) mewajibkan pilihan tindak lanjut **`FLM`** atau **`CM`** pada setiap temuan `TN`/`T`: pilihan **`FLM`** otomatis disinkronkan ke **Monitoring FLM** (`kategori = 'non_rutin'`, foto tersalin, tampil label **Non Rutin** hingga HAR `FLM dari Operator`) sekaligus menandai **FLM Non Rutin** pada Jadwal FLM, sedangkan **`CM`** otomatis masuk ke **Laporan Kondisi Abnormal & Gangguan** (`Abnormal` + `SR`, foto tersalin, notifikasi kejadian, terbaca HAR), dengan rekonsiliasi penuh (`source_key`) saat ubah pilihan, kembali ke Normal, atau hapus entri (§8.2, §8.4) |
+| 2026-12-01 | **Jendela waktu Absen Masuk & Absen Pulang per shift kerja**: untuk shift kerja terjadwal (`hitung_hadir = true`), **absen masuk** dibuka **1 jam sebelum `jam_mulai` sampai setengah durasi kerja** (`jam_mulai + ½ × durasi`), dan **absen pulang** dibuka **dari setengah durasi kerja sampai 1 jam setelah `jam_selesai`** (`PresenceRecorder::shiftWindows`, misalnya Pagi/Non Shift `08:00–16:00`: masuk `07:00–12:00`, pulang `12:00–17:00`). Absen pulang yang kedaluwarsa tidak memblokir absen masuk shift berikutnya; absen di hari `OFF`/belum dijadwalkan tetap diperbolehkan kapan saja dengan catatan wajib. `AttendanceReminders` & halaman Absensi menampilkan batas jam dan statusnya (§8.1) |
+| 2026-12-01 | **Penambahan Logsheet Lokal 05 (Alat Bantu) & Logsheet CCR 1 / CCR 2 khusus PLTD Poasia (`mirrlees-pltd-poasia`)**: melalui migrasi `2026_12_01_120000_add_alat_bantu_and_ccr_sheets_to_mirrlees_logsheet`, template PLTD Poasia kini memiliki 7 lembar dengan tambahan (1) **Logsheet Lokal 05 (Alat Bantu)** setiap 2 jam (`02:00`–`24:00`, `MIN/MAX/RATA2`: L/O & J/W PHE Mesin 01/02/04/05, Tangki BBM HSD Service Tank 1–2, T. Udara Storage, Radiator, Battery Charge 110V/24V, Auxiliary PS); (2) **Logsheet CCR 1** setiap jam (`01:00`–`24:00`: Power, Cos Q, Tegangan & Current 6.3 kV / 20 kV, Temperature Winding/Bearing/JW/LO, Excitasi AVR, Freq, RPM, serta **kWh PS**, **kWh 20 kV**, **kWh 6.3 kV** dengan sub **kWh** & **kVAR**); dan (3) **Logsheet CCR 2 (Penyulang Outgoing)** setiap jam (`01:00`–`24:00`: Coupling Andonohu, Feeder Express 5, Feeder Teluk, Feeder Express 1, Aux Trafo, Teg. Busbar), sekaligus perbaikan `LogsheetLayout::headerRows()` & `logsheet-layout.ts` untuk header bertingkat campuran (*mixed-depth*) tanpa memengaruhi unit lain (§8.1) |
+| 2026-12-01 | **Revisi form Logsheet PLTD Poasia (`mirrlees-pltd-poasia`) tanpa memengaruhi unit lain**: melalui migrasi `2026_12_01_110000_revise_mirrlees_pltd_poasia_logsheet` khusus pada template `mirrlees-pltd-poasia`, (1) interval **Logsheet Lokal 04 (Cylinder Head)** diubah dari **Setiap 4 Jam** menjadi **Setiap 2 Jam**; (2) **Logsheet Lokal 01** ditambah parameter **Flow Meter (IN, OUT)** serta **Stand kWh Incoming (Export, Import)** (`L01_KWH_INCOMING_EXPORT` ikut dibaca ringkasan kWh Meter Akhir); (3) **Beban** pada Lokal 02 (dan selain Lokal 01) dihapus sehingga inputan Beban hanya ada di **Lokal 01**; (4) **Trafo**, **Level Oil**, dan **Temp Oil** dihapus dari Lokal 02; (5–6) **Autonic (B1)**, **Press Cooling Tip**, **Kondisi Asap Silencer**, dan **Kondisi Asap Extraction** dihapus dari Lokal 03. Template `cummins-containerized` (Containerized & unit lain) tetap utuh (§8.1) |
+| 2026-12-01 | **Akses absensi pegawai Non Shift & pengecualian penuh seluruh Team Leader dari absen dan Jadwal Shift**: memberikan `operator.presensi` (beserta akses Pengajuan Absensi, Resume Saya, notifikasi/banner absen, dan menu HP `NON_SHIFT_ATTENDANCE_MENUS`) kepada seluruh role non-shift unit (**Koordinator Operasi/Pemeliharaan/K3/Logistik/PdM** — mencakup Office & PIC PdM — dan **Staf Operasi/Pemeliharaan/K3**, di samping **Project Leader** & **Harmes/Harlist/ASME**), serta memperluas `AttendanceRoster::NON_SHIFT_POSITIONS` sehingga seluruh jabatan Non Shift tampil di kelompok **Non Shift** Jadwal Shift. Sebaliknya, **seluruh Team Leader** (unit & UP: `tl_operasi`, `tl_pemeliharaan`, `tl_k3`, `tl_ophar`, `tl_*_up`) dipastikan **tidak memiliki `operator.presensi`** (migrasi `2026_12_01_100000_update_presensi_permissions_for_non_shift_and_tl`), tidak mendapatkan menu absen di HP/desktop, dan dikecualikan secara tegas dari daftar Kerja Shift maupun Non Shift (`Employee::isTeamLeader()`, perbaikan `User::isHarFieldAccount()`) (§5.2, §6.2, §8.1) |
+| 2026-11-30 | **Import Master Data per Unit via Template Excel (khusus Super Admin)**: menambahkan menu **Import Master Excel** (`/admin/import-master`, dibatasi hanya `isSuperAdmin()`) dengan `UnitMasterImportService` & `MasterImportController` untuk mengunduh template `.xlsx` resmi per unit (kosong maupun berisi data existing) yang memuat peringatan larangan ubah format dan dropdown validasi pada 4 sheet (**PEGAWAI** [nama, NIP, jabatan, regu, leader shift, aktif], **TANGKI_BBM**, **PELUMAS**, **KWH_METER**). Saat file diunggah kembali untuk unit tertentu, sistem memvalidasi struktur & isi baris, memberi opsi konfirmasi **Tambah & Perbarui (`merge`)** vs **Hapus & Ganti (`replace`)** khusus untuk sheet yang terisi (sheet kosong dibiarkan utuh), serta menjaga tautan `user_id` dan tanda tangan pegawai (§6.1, §7.4) |
 | 2026-11-28 | **Sistem notifikasi & tugas jadwal terpadu Fase 2 (Logistik, PdM, K3 & Keamanan, HAR) + penyeragaman `employee_id` & picker pegawai**: menambahkan kolom opsional `employee_id` (FK ke `employees`, `nullOnDelete`) pada 7 tabel jadwal (`logistik_jadwal_rows`, `pdm_jadwal_5s5rs`, `pdm_jadwal_meetings`, `k3_patrol_check_jadwals`, `k3_pekerjaan_rutins`, `k3_activity_plans`, `har_jadwal_meeting_pemeliharaans`) beserta komponen UI `EmployeePicPicker` (desktop inline/urean badge tanpa menggeser kolom cetak PDF/Excel + dialog/form HP); memperbarui 7 controller terkait agar memuat daftar pegawai unit aktif, menyimpan `employee_id`, dan memicu `EventNotifier::scheduleUpdated` saat ada jadwal hari ini; mendaftarkan sisa jadwal mingguan/shift (`har:inventarisasi-tools` via `w_week`, `har:blackstart` via `mw_week`, `k3:time-frame`, `logistik:shift` kode `P`, serta sheet `pelaksana` Logistik) pada `ScheduleCatalog`, `ScheduleTaskTracker` (pelacakan realisasi/kegiatan otomatis lintas modul), dan `ScheduleReminders` (§7.3, §8.4, §8.6, §8.8, §8.9) |
 | 2026-11-28 | **Tanda tangan barcode QR terverifikasi pada Lembar Mutasi Shift Operator (`REGU PENYERAH` & `REGU PENERIMA`)**: mekanisme tanda tangan serah terima shift disamakan dengan pengesahan Laporan Project & laporan masing-masing bidang memakai barcode QR berlogo PLN (`SignatureQrService::verifyUrlForMutasi`, referensi `ms{id}` / `mt{id}` dengan HMAC token pada route publik `/verifikasi-ttd/{ref}/{token}` di `SignatureVerificationController`). QR digenerate otomatis sebagai PNG base64 inline saat **Serahkan** dan **Terima Tugas** sehingga langsung tampil di halaman desktop/mobile, PDF (`mutasi-pdf.blade.php` via `reports.partials.signature-mark`), pratinjau mobile (`operator/mutasi/preview`), dan Excel (`operator-mutasi-excel.ts`), sekaligus menghilangkan risiko *mixed-content* / gambar kosong apabila operator belum mengunggah paraf profil (§8.1, §17) |
 | 2026-11-28 | **Tombol `+ Tambah Kegiatan` inline per kategori di tabel Jadwal Kegiatan (HAR, Operasi, K3L, & PdM) selaras Logistik**: pada `KegiatanJadwalPage` (`/har/jadwal/harian`, `/operasi/jadwal/kegiatan`, `/k3/jadwal/kegiatan-rutin`) dan `PdmJadwalHarianIndex` (`/pdm/jadwal/harian`), tombol `+ Tambah Kegiatan` desktop dipindahkan dari toolbar atas ke tiap baris kategori (`I Harian`, `II Mingguan`, `III Bulanan`, `IV Non Rutin`) di dalam tabel — persis seperti `Jadwal Kegiatan Logistik & Gudang` — sehingga klik langsung menyisipkan baris kosong siap ketik di kategori tersebut (§8.2, §8.4, §8.6) |

@@ -182,10 +182,11 @@ class AttendanceRemindersTest extends TestCase
 
         $this->assertNull($reminders->pendingFor($this->operator, $at('2026-10-05 07:00')), 'too early');
         $this->assertSame('segera', $reminders->pendingFor($this->operator, $at('2026-10-05 07:40'))['kind']);
-        $late = $reminders->pendingFor($this->operator, $at('2026-10-05 13:00'));
+        $late = $reminders->pendingFor($this->operator, $at('2026-10-05 11:00'));
         $this->assertSame('terlambat', $late['kind']);
         $this->assertStringContainsString('Shift Pagi (08:00–16:00)', $late['message']);
         $this->assertSame('/operator/presensi', $late['url']);
+        $this->assertNull($reminders->pendingFor($this->operator, $at('2026-10-05 12:30')), 'check-in window closed at midpoint');
 
         EmployeePresence::factory()->create([
             'employee_id' => $this->employee->id,
@@ -197,7 +198,7 @@ class AttendanceRemindersTest extends TestCase
 
         $this->assertNull($reminders->pendingFor($this->operator, $at('2026-10-05 13:00')), 'checked in');
         $this->assertSame('pulang', $reminders->pendingFor($this->operator, $at('2026-10-05 16:30'))['kind']);
-        $this->assertNull($reminders->pendingFor($this->operator, $at('2026-10-05 21:00')), 'checkout window over');
+        $this->assertNull($reminders->pendingFor($this->operator, $at('2026-10-05 17:15')), 'checkout window over 1h after shift');
     }
 
     public function test_the_banner_is_shared_with_the_operator_only(): void

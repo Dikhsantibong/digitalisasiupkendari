@@ -152,6 +152,18 @@ class User extends Authenticatable implements PasskeyUser
     }
 
     /**
+     * Whether this account holds any Team Leader system role (unit-level or UP-level).
+     * Team Leaders never take attendance (`operator.presensi`) and never sit on Jadwal Shift.
+     */
+    public function isTeamLeaderAccount(): bool
+    {
+        $names = $this->accessControl()->roleNames($this);
+
+        return collect(RoleName::teamLeaders())
+            ->contains(fn (RoleName $role): bool => $names->contains($role->value));
+    }
+
+    /**
      * Whether this account belongs to HAR field maintenance staff (Harmes,
      * Harlist, or a custom HAR field role such as asmec / aslist holding
      * `har.*` permissions without operator schedule/logsheet management).
@@ -164,9 +176,12 @@ class User extends Authenticatable implements PasskeyUser
 
         if (
             $this->isSuperAdmin()
+            || $this->isTeamLeaderAccount()
             || $this->hasPermissionTo(PermissionName::OperatorLogsheetWrite)
             || $this->hasPermissionTo(PermissionName::OperatorAbsensiWrite)
             || $this->hasPermissionTo(PermissionName::OperatorPengajuanApproveOperasi)
+            || $this->hasPermissionTo(PermissionName::OperatorPengajuanApproveHar)
+            || $this->hasPermissionTo(PermissionName::PortalView)
         ) {
             return false;
         }

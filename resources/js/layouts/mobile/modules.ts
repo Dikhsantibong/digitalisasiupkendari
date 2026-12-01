@@ -14,7 +14,10 @@ import {
     PROJECT_LEADER_LAPORAN_MENUS,
     uniqueMenus,
 } from '@/layouts/mobile/menus/project-leader';
-import { UMUM_MENUS } from '@/layouts/mobile/menus/umum';
+import {
+    NON_SHIFT_ATTENDANCE_MENUS,
+    UMUM_MENUS,
+} from '@/layouts/mobile/menus/umum';
 import type { MobileMenu, MobileModule } from '@/layouts/mobile/types';
 import { OPERATOR_PENGUSAHAAN_INPUT } from '@/lib/pengusahaan-menus';
 import { dashboard } from '@/routes';
@@ -140,10 +143,10 @@ export const MOBILE_MODULES: MobileModule[] = [
         roles: ['koordinator_operasi'],
         homeComponents: ['dashboard'],
         homeHref: dashboard().url,
-        menus: OPERASI_PROJECT_MENUS,
+        menus: [...NON_SHIFT_ATTENDANCE_MENUS, ...OPERASI_PROJECT_MENUS],
     },
     {
-        // TL Ophar (TL Operasi + TL Pemeliharaan in one, user 2026-11-18): both Akses 2 on one phone home.
+        // TL Ophar (TL Operasi + TL Pemeliharaan in one, user 2026-11-18): both Akses 2 on one phone home (tanpa absen).
         key: 'ophar-pengusahaan',
         enabled: true,
         title: 'Operasi & Pemeliharaan',
@@ -154,15 +157,26 @@ export const MOBILE_MODULES: MobileModule[] = [
         menus: [...OPERASI_PENGUSAHAAN_MENUS, ...HAR_PENGUSAHAAN_MENUS],
     },
     {
-        // Akses 2 — Operasi on a phone: TL & Staf Operasi (Manager UL keeps the full app).
+        // Akses 2 — Operasi on a phone: TL Operasi (tanpa absen; Manager UL keeps the full app).
         key: 'operasi-pengusahaan',
         enabled: true,
         title: 'Operasi',
         subtitle: 'Input harian, berita acara & laporan operasi',
-        roles: ['tl_operasi', 'staf_operasi'],
+        roles: ['tl_operasi'],
         homeComponents: ['dashboard'],
         homeHref: dashboard().url,
         menus: OPERASI_PENGUSAHAAN_MENUS,
+    },
+    {
+        // Staf Operasi (Akses 2 + absen non shift): input harian, berita acara, laporan & absen.
+        key: 'staf-operasi',
+        enabled: true,
+        title: 'Operasi',
+        subtitle: 'Input harian, berita acara & laporan operasi',
+        roles: ['staf_operasi'],
+        homeComponents: ['dashboard'],
+        homeHref: dashboard().url,
+        menus: [...NON_SHIFT_ATTENDANCE_MENUS, ...OPERASI_PENGUSAHAAN_MENUS],
     },
     {
         // Akses 1 — Laporan Project Pemeliharaan on a phone: Koordinator (& Office) Pemeliharaan.
@@ -173,18 +187,29 @@ export const MOBILE_MODULES: MobileModule[] = [
         roles: ['koordinator_pemeliharaan'],
         homeComponents: ['dashboard'],
         homeHref: dashboard().url,
-        menus: HAR_PROJECT_MENUS,
+        menus: [...NON_SHIFT_ATTENDANCE_MENUS, ...HAR_PROJECT_MENUS],
     },
     {
-        // Akses 2 — Pengusahaan Pemeliharaan on a phone: TL & Staf Pemeliharaan.
+        // Akses 2 — Pemeliharaan on a phone: TL Pemeliharaan (tanpa absen).
         key: 'har-pengusahaan',
         enabled: true,
         title: 'Pemeliharaan',
         subtitle: 'Work order, service request & formulir pemeliharaan',
-        roles: ['tl_pemeliharaan', 'staf_pemeliharaan'],
+        roles: ['tl_pemeliharaan'],
         homeComponents: ['dashboard'],
         homeHref: dashboard().url,
         menus: HAR_PENGUSAHAAN_MENUS,
+    },
+    {
+        // Staf Pemeliharaan (Akses 2 + absen non shift).
+        key: 'staf-har',
+        enabled: true,
+        title: 'Pemeliharaan',
+        subtitle: 'Work order, service request & formulir pemeliharaan',
+        roles: ['staf_pemeliharaan'],
+        homeComponents: ['dashboard'],
+        homeHref: dashboard().url,
+        menus: [...NON_SHIFT_ATTENDANCE_MENUS, ...HAR_PENGUSAHAAN_MENUS],
     },
     {
         // Akses 1 — Laporan Project K3 on a phone: Koordinator (& Office) K3.
@@ -195,18 +220,29 @@ export const MOBILE_MODULES: MobileModule[] = [
         roles: ['koordinator_k3'],
         homeComponents: ['dashboard'],
         homeHref: dashboard().url,
-        menus: K3_PROJECT_MENUS,
+        menus: [...NON_SHIFT_ATTENDANCE_MENUS, ...K3_PROJECT_MENUS],
     },
     {
-        // Akses 2 — K3 on a phone: TL K3 & Staf K3.
+        // Akses 2 — K3 on a phone: TL K3 (tanpa absen).
         key: 'k3-pengusahaan',
         enabled: true,
         title: 'K3 & Keamanan',
         subtitle: 'Input K3 sesuai peran Anda',
-        roles: ['tl_k3', 'staf_k3'],
+        roles: ['tl_k3'],
         homeComponents: ['dashboard'],
         homeHref: dashboard().url,
         menus: K3_PENGUSAHAAN_MENUS,
+    },
+    {
+        // Staf K3 (Akses 2 + absen non shift).
+        key: 'staf-k3',
+        enabled: true,
+        title: 'K3 & Keamanan',
+        subtitle: 'Input K3 sesuai peran Anda',
+        roles: ['staf_k3'],
+        homeComponents: ['dashboard'],
+        homeHref: dashboard().url,
+        menus: [...NON_SHIFT_ATTENDANCE_MENUS, ...K3_PENGUSAHAAN_MENUS],
     },
     {
         // Logistik & Gudang on a phone: Koordinator Logistik & Gudang.
@@ -217,7 +253,7 @@ export const MOBILE_MODULES: MobileModule[] = [
         roles: ['koordinator_logistik'],
         homeComponents: ['dashboard'],
         homeHref: dashboard().url,
-        menus: LOGISTIK_MENUS,
+        menus: [...NON_SHIFT_ATTENDANCE_MENUS, ...LOGISTIK_MENUS],
     },
     {
         // PdM & Maturity Level on a phone: Koordinator PdM.
@@ -228,7 +264,7 @@ export const MOBILE_MODULES: MobileModule[] = [
         roles: ['koordinator_pdm'],
         homeComponents: ['dashboard'],
         homeHref: dashboard().url,
-        menus: PDM_MENUS,
+        menus: [...NON_SHIFT_ATTENDANCE_MENUS, ...PDM_MENUS],
     },
 ];
 

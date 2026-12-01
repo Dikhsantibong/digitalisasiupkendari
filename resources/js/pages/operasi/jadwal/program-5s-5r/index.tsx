@@ -1,6 +1,7 @@
 import { Head, router } from '@inertiajs/react';
 import {
     ArrowLeft,
+    CalendarCheck,
     CheckCheck,
     Download,
     FileSpreadsheet,
@@ -118,7 +119,9 @@ function OperatorPicker({
         q === '' ||
         emp.name.toLowerCase().includes(q) ||
         (emp.position ?? '').toLowerCase().includes(q) ||
-        (emp.regu ? `shift ${emp.regu} regu ${emp.regu}`.toLowerCase().includes(q) : false);
+        (emp.regu
+            ? `shift ${emp.regu} regu ${emp.regu}`.toLowerCase().includes(q)
+            : false);
 
     const groupedOperators = shifts
         .map((shift) => ({
@@ -135,6 +138,7 @@ function OperatorPicker({
             open={open}
             onOpenChange={(next) => {
                 setOpen(next);
+
                 if (!next) {
                     setQuery('');
                 }
@@ -260,6 +264,7 @@ export default function Program5s5rPage({
     const [nextKey, setNextKey] = useState(initial.length);
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
+    const [autoFilling, setAutoFilling] = useState(false);
 
     const sig = `${filters.unit_id}-${filters.month}-${filters.year}`;
     const [last, setLast] = useState(sig);
@@ -299,7 +304,12 @@ export default function Program5s5rPage({
                 }
 
                 const s = new Set(r[cat]);
-                s.has(day) ? s.delete(day) : s.add(day);
+
+                if (s.has(day)) {
+                    s.delete(day);
+                } else {
+                    s.add(day);
+                }
 
                 return { ...r, [cat]: Array.from(s).sort((a, b) => a - b) };
             }),
@@ -307,11 +317,7 @@ export default function Program5s5rPage({
         setDirty(true);
     };
 
-    const setField = (
-        key: number,
-        f: 'pelaksana' | 'target',
-        v: string,
-    ) => {
+    const setField = (key: number, f: 'pelaksana' | 'target', v: string) => {
         setRows((p) =>
             p.map((r) => {
                 if (r._key !== key) {
@@ -373,7 +379,9 @@ export default function Program5s5rPage({
         }
 
         const existingEmpIds = new Set(
-            rows.map((r) => r.employee_id).filter((id): id is number => id !== null),
+            rows
+                .map((r) => r.employee_id)
+                .filter((id): id is number => id !== null),
         );
         const existingNames = new Set(
             rows.map((r) => r.pelaksana.trim().toLowerCase()),
@@ -470,6 +478,43 @@ export default function Program5s5rPage({
         );
     };
 
+    const handleAutoFill = () => {
+        if (!can_write) {
+            return;
+        }
+
+        setAutoFilling(true);
+        router.post(
+            program.autoFill().url,
+            {
+                unit_id: filters.unit_id,
+                month: filters.month,
+                year: filters.year,
+                rows: rows
+                    .filter((r) => r.pelaksana.trim() !== '')
+                    .map((r) => ({
+                        id: r.id,
+                        employee_id: r.employee_id,
+                        shift: r.shift,
+                        pelaksana: r.pelaksana.trim(),
+                        rencana: r.rencana,
+                        realisasi: r.realisasi,
+                        target: r.target,
+                    })),
+            },
+            {
+                preserveScroll: true,
+                onSuccess: (page) => {
+                    const next = (page.props as unknown as Props).rows;
+                    setRows(hydrate(next));
+                    setNextKey(next.length);
+                    setDirty(false);
+                },
+                onFinish: () => setAutoFilling(false),
+            },
+        );
+    };
+
     const handleExcel = async () => {
         const H: (string | number)[][] = [[], [], [], []];
         H.push([
@@ -549,7 +594,15 @@ export default function Program5s5rPage({
                 mergeCells(ws, top, c, top + 1, c);
             }
         });
-        const colWidths = [28, 12, ...Array(days.length).fill(3.2), 9, 8, 9, 11];
+        const colWidths = [
+            28,
+            12,
+            ...Array(days.length).fill(3.2),
+            9,
+            8,
+            9,
+            11,
+        ];
         setColWidths(ws, colWidths);
         await buildDocumentHeader(
             { workbook, worksheet: ws },
@@ -656,6 +709,17 @@ export default function Program5s5rPage({
                                 <Button
                                     variant="outline"
                                     size="sm"
+                                    onClick={handleAutoFill}
+                                    disabled={saving || autoFilling}
+                                    className="gap-1.5 text-xs"
+                                    title="Isi otomatis RENCANA sesuai Jadwal Shift (1 shift 1 kali)"
+                                >
+                                    <CalendarCheck className="size-3.5 text-primary" />
+                                    {autoFilling ? 'Mengisi…' : 'Isi Otomatis'}
+                                </Button>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
                                     onClick={markPlan}
                                     className="gap-1.5 text-xs"
                                 >
@@ -674,7 +738,7 @@ export default function Program5s5rPage({
                                 <Button
                                     size="sm"
                                     onClick={save}
-                                    disabled={saving || !dirty}
+                                    disabled={saving || autoFilling || !dirty}
                                     className="gap-1.5 text-xs"
                                 >
                                     <Save className="size-3.5" />
@@ -794,7 +858,9 @@ export default function Program5s5rPage({
                                 days={timelineDays}
                                 rows={rows}
                                 rowKey={(row) => row._key}
-                                title={(row) => row.pelaksana || 'Pelaksana baru'}
+                                title={(row) =>
+                                    row.pelaksana || 'Pelaksana baru'
+                                }
                                 categories={RENC_REAL}
                                 isOn={(row, category, day) =>
                                     row[category as Cat].includes(day)
@@ -804,112 +870,117 @@ export default function Program5s5rPage({
                                 }
                                 details={(row) => (
                                     <>
-                                        {can_write && allPickable.length > 0 && (
-                                            <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
-                                                Pilih Operator / Pegawai
-                                                <select
-                                                    value={
-                                                        row.employee_id
-                                                            ? String(
-                                                                  row.employee_id,
-                                                              )
-                                                            : ''
-                                                    }
-                                                    onChange={(e) => {
-                                                        const found =
-                                                            allPickable.find(
-                                                                (emp) =>
-                                                                    String(
-                                                                        emp.id,
-                                                                    ) ===
-                                                                    e.target
-                                                                        .value,
-                                                            );
-                                                        if (found) {
-                                                            assignEmployee(
-                                                                row._key,
-                                                                found,
-                                                            );
+                                        {can_write &&
+                                            allPickable.length > 0 && (
+                                                <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
+                                                    Pilih Operator / Pegawai
+                                                    <select
+                                                        value={
+                                                            row.employee_id
+                                                                ? String(
+                                                                      row.employee_id,
+                                                                  )
+                                                                : ''
                                                         }
-                                                    }}
-                                                    className="h-9 rounded-md border border-input bg-background px-2.5 text-sm text-foreground"
-                                                >
-                                                    <option value="">
-                                                        — Custom / ketik manual
-                                                        —
-                                                    </option>
-                                                    {options.shifts.map(
-                                                        (shift) => {
-                                                            const list =
-                                                                options.operators.filter(
-                                                                    (op) =>
-                                                                        op.regu ===
-                                                                        shift,
+                                                        onChange={(e) => {
+                                                            const found =
+                                                                allPickable.find(
+                                                                    (emp) =>
+                                                                        String(
+                                                                            emp.id,
+                                                                        ) ===
+                                                                        e.target
+                                                                            .value,
                                                                 );
-                                                            if (
-                                                                list.length ===
-                                                                0
-                                                            ) {
-                                                                return null;
-                                                            }
 
-                                                            return (
-                                                                <optgroup
-                                                                    key={shift}
-                                                                    label={`Operator Shift ${shift}`}
-                                                                >
-                                                                    {list.map(
-                                                                        (
-                                                                            op,
-                                                                        ) => (
-                                                                            <option
-                                                                                key={
-                                                                                    op.id
-                                                                                }
-                                                                                value={
-                                                                                    op.id
-                                                                                }
-                                                                            >
-                                                                                {
-                                                                                    op.name
-                                                                                }
-                                                                                {op.is_shift_leader
-                                                                                    ? ' (Leader)'
-                                                                                    : ''}
-                                                                            </option>
-                                                                        ),
-                                                                    )}
-                                                                </optgroup>
-                                                            );
-                                                        },
-                                                    )}
-                                                    {options.employees.length >
-                                                        0 && (
-                                                        <optgroup label="Pegawai Unit Lainnya">
-                                                            {options.employees.map(
-                                                                (emp) => (
-                                                                    <option
+                                                            if (found) {
+                                                                assignEmployee(
+                                                                    row._key,
+                                                                    found,
+                                                                );
+                                                            }
+                                                        }}
+                                                        className="h-9 rounded-md border border-input bg-background px-2.5 text-sm text-foreground"
+                                                    >
+                                                        <option value="">
+                                                            — Custom / ketik
+                                                            manual —
+                                                        </option>
+                                                        {options.shifts.map(
+                                                            (shift) => {
+                                                                const list =
+                                                                    options.operators.filter(
+                                                                        (op) =>
+                                                                            op.regu ===
+                                                                            shift,
+                                                                    );
+
+                                                                if (
+                                                                    list.length ===
+                                                                    0
+                                                                ) {
+                                                                    return null;
+                                                                }
+
+                                                                return (
+                                                                    <optgroup
                                                                         key={
-                                                                            emp.id
+                                                                            shift
                                                                         }
-                                                                        value={
-                                                                            emp.id
-                                                                        }
+                                                                        label={`Operator Shift ${shift}`}
                                                                     >
-                                                                        {
-                                                                            emp.name
-                                                                        }
-                                                                        {emp.position
-                                                                            ? ` (${emp.position})`
-                                                                            : ''}
-                                                                    </option>
-                                                                ),
-                                                            )}
-                                                        </optgroup>
-                                                    )}
-                                                </select>
-                                            </label>
-                                        )}
+                                                                        {list.map(
+                                                                            (
+                                                                                op,
+                                                                            ) => (
+                                                                                <option
+                                                                                    key={
+                                                                                        op.id
+                                                                                    }
+                                                                                    value={
+                                                                                        op.id
+                                                                                    }
+                                                                                >
+                                                                                    {
+                                                                                        op.name
+                                                                                    }
+                                                                                    {op.is_shift_leader
+                                                                                        ? ' (Leader)'
+                                                                                        : ''}
+                                                                                </option>
+                                                                            ),
+                                                                        )}
+                                                                    </optgroup>
+                                                                );
+                                                            },
+                                                        )}
+                                                        {options.employees
+                                                            .length > 0 && (
+                                                            <optgroup label="Pegawai Unit Lainnya">
+                                                                {options.employees.map(
+                                                                    (emp) => (
+                                                                        <option
+                                                                            key={
+                                                                                emp.id
+                                                                            }
+                                                                            value={
+                                                                                emp.id
+                                                                            }
+                                                                        >
+                                                                            {
+                                                                                emp.name
+                                                                            }
+                                                                            {emp.position
+                                                                                ? ` (${emp.position})`
+                                                                                : ''}
+                                                                        </option>
+                                                                    ),
+                                                                )}
+                                                            </optgroup>
+                                                        )}
+                                                    </select>
+                                                </label>
+                                            )}
                                         <TimelineField
                                             label="Pelaksana (bisa custom)"
                                             value={row.pelaksana}
@@ -986,10 +1057,7 @@ export default function Program5s5rPage({
                                     </tr>
                                     <tr>
                                         {days.map((d) => (
-                                            <th
-                                                key={d}
-                                                className={`${th} w-6`}
-                                            >
+                                            <th key={d} className={`${th} w-6`}>
                                                 {d}
                                             </th>
                                         ))}

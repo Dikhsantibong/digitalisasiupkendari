@@ -481,6 +481,7 @@ class KondisiAbnormalController extends Controller
         $row['kronologi'] = (string) ($record->kronologi ?? '');
         $row['eviden'] = $record->eviden;
         $row['eviden_url'] = $this->evidenUrl($record->eviden);
+        $row['from_patrol'] = $record->source_key !== null;
         foreach (array_keys(self::TINDAK_PENDEK) as $key) {
             $row[$key] = $record->{$key} ? 1 : 0;
         }

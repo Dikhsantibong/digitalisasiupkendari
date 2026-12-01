@@ -8,7 +8,10 @@ use App\Enums\ScheduleGroupType;
 use App\Http\Controllers\Operasi\PatrolCheckMesinController;
 use App\Models\AttendanceCode;
 use App\Models\Employee;
+use App\Models\KondisiAbnormal;
 use App\Models\Machine;
+use App\Models\OperasiFlmJadwal;
+use App\Models\OperasiFlmMonitoring;
 use App\Models\OperasiPatrolCheckEntry;
 use App\Models\OperasiPatrolCheckMesin;
 use App\Models\OperasiPatrolCheckTemplate;
@@ -99,6 +102,9 @@ class PatrolCheckMesinTest extends TestCase
                     'system' => 'LUBRICATING SYSTEM',
                     'peralatan' => 'Lube Oil Line Pipe',
                     'checks' => ['1' => 'N', '2' => 'N', '3' => 'T'],
+                    'findings' => [
+                        '3' => ['catatan' => 'Rembesan oli pada lube line.', 'tindak_lanjut' => 'flm'],
+                    ],
                 ],
                 [
                     'no' => 2,
@@ -243,6 +249,7 @@ class PatrolCheckMesinTest extends TestCase
         // 2. Marking a row TN without a note must fail validation ("Kolom TN wajib diberi catatan/tindakan awal").
         $invalidItems = $pageItems;
         $invalidItems[0]['status'] = 'TN';
+        $invalidItems[0]['tindak_lanjut'] = 'flm';
         $invalidItems[0]['catatan'] = '';
 
         $this->actingAs($operator)->post(route('operasi.input.patrol-check-mesin.store'), [
@@ -274,6 +281,7 @@ class PatrolCheckMesinTest extends TestCase
         $validItems1 = $pageItems;
         $validItems1[0]['checked'] = ['getar' => true, 'bunyi' => true, 'suhu' => true, 'tek_level' => true, 'bocor_visual' => true];
         $validItems1[0]['status'] = 'TN';
+        $validItems1[0]['tindak_lanjut'] = 'flm';
         $validItems1[0]['catatan'] = 'Getaran slightly tinggi, monitoring lanjut';
         $validItems1[0]['eviden_file'] = UploadedFile::fake()->image('eviden-block-cam.jpg', 320, 240);
         // A Normal (N) row even if sent with a stray note gets cleared server-side.
@@ -365,5 +373,162 @@ class PatrolCheckMesinTest extends TestCase
         Storage::disk('public')->assertMissing($evidenPath);
         $this->assertDatabaseCount('operasi_patrol_check_entries', 0);
         $this->assertDatabaseMissing('operasi_patrol_check_mesins', ['id' => $parent->id]);
+    }
+
+    public function test_checklist_and_monthly_tn_require_follow_up_and_sync_to_flm_non_rutin_and_cm_abnormal(): void
+    {
+        Storage::fake('public');
+        $unit = Unit::factory()->create(['code' => 'PLTD-POASIA', 'name' => 'PLTD Poasia', 'is_active' => true]);
+        $poasiaTemplate = OperasiPatrolCheckTemplate::query()->where('code', 'poasia-checklist')->firstOrFail();
+        $machine = Machine::factory()->forUnit($unit)->create([
+            'name' => 'MIRRLEES #1',
+            'is_active' => true,
+            'patrol_check_template_id' => $poasiaTemplate->id,
+        ]);
+        $operator = $this->userWithRole(RoleName::Operator, $unit);
+        Employee::factory()->forUnit($unit)->create([
+            'user_id' => $operator->id,
+            'name' => 'Muh. Zainuddin',
+            'position' => 'Operator',
+            'regu' => 'A',
+            'is_active' => true,
+        ]);
+
+        $templateItems = app(PatrolCheckMesinController::class);
+        $pageItems = [];
+        $this->actingAs($operator)->get(route('operasi.input.patrol-check-mesin.index', [
+            'unit_id' => $unit->id, 'year' => 2026, 'month' => 11, 'machine_id' => $machine->id, 'tanggal' => '2026-11-12',
+        ]))->assertInertia(function ($page) use (&$pageItems): void {
+            $pageItems = $page->toArray()['props']['items'];
+        });
+
+        // 1. TN without tindak_lanjut must fail validation.
+        $missingTl = $pageItems;
+        $missingTl[0]['status'] = 'TN';
+        $missingTl[0]['catatan'] = 'Bocor oli';
+        $missingTl[0]['tindak_lanjut'] = '';
+        $this->actingAs($operator)->post(route('operasi.input.patrol-check-mesin.store'), [
+            'patrol_format' => 'checklist',
+            'unit_id' => $unit->id,
+            'machine_id' => $machine->id,
+            'nama_mesin' => $machine->name,
+            'tanggal' => '2026-11-12',
+            'shift' => 'Pagi',
+            'jam' => '09:00',
+            'operator_name' => 'Muh. Zainuddin',
+            'items' => $missingTl,
+        ])->assertSessionHasErrors('items.0.tindak_lanjut');
+
+        // 2. Save with item 0 -> FLM, item 1 -> CM, with photos.
+        $items = $pageItems;
+        $items[0]['status'] = 'TN';
+        $items[0]['tindak_lanjut'] = 'flm';
+        $items[0]['catatan'] = 'Baut penutup longgar';
+        $items[0]['eviden_file'] = UploadedFile::fake()->image('flm.jpg');
+
+        $items[1]['status'] = 'TN';
+        $items[1]['tindak_lanjut'] = 'cm';
+        $items[1]['catatan'] = 'Generator bergetar tinggi';
+        $items[1]['eviden_file'] = UploadedFile::fake()->image('cm.jpg');
+
+        $this->actingAs($operator)->post(route('operasi.input.patrol-check-mesin.store'), [
+            'patrol_format' => 'checklist',
+            'unit_id' => $unit->id,
+            'machine_id' => $machine->id,
+            'nama_mesin' => $machine->name,
+            'tanggal' => '2026-11-12',
+            'shift' => 'Shift A (Pagi)',
+            'jam' => '09:00',
+            'operator_name' => 'Muh. Zainuddin',
+            'items' => $items,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $flmRow = OperasiFlmMonitoring::query()->where('unit_id', $unit->id)->sole();
+        $this->assertSame(OperasiFlmMonitoring::KATEGORI_NON_RUTIN, $flmRow->kategori);
+        $this->assertSame('MIRRLEES #1 — Block Cam', $flmRow->mesin);
+        $this->assertSame('Baut penutup longgar', $flmRow->masalah);
+        $this->assertNotNull($flmRow->foto_awal);
+        Storage::disk('public')->assertExists($flmRow->foto_awal);
+
+        // HAR FLM dari Operator also sees Non Rutin label.
+        $harTl = $this->userWithRole(RoleName::TeamLeaderPemeliharaan, $unit);
+        $this->actingAs($harTl)->get(route('har.flm-operasi.index', ['unit_id' => $unit->id]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('rows.0.kategori', 'non_rutin'));
+
+        // Jadwal FLM Non Rutin for Shift A on day 12 is marked '1'.
+        $nonRutinMarkA = OperasiFlmJadwal::query()
+            ->where('unit_id', $unit->id)
+            ->where('year', 2026)
+            ->where('month', 11)
+            ->where('section', 'non_rutin')
+            ->where('row_type', 'mark')
+            ->where('shift', 'A')
+            ->firstOrFail();
+        $this->assertSame('1', $nonRutinMarkA->days['12'] ?? null);
+
+        // Kondisi Abnormal has CM record.
+        $cmRow = KondisiAbnormal::query()->where('unit_id', $unit->id)->sole();
+        $this->assertSame(1, (int) $cmRow->is_abnormal);
+        $this->assertTrue($cmRow->tl_pendek_sr);
+        $this->assertStringContainsString('MIRRLEES #1 · Generator — Generator bergetar tinggi', (string) $cmRow->uraian_kondisi);
+        $this->assertNotNull($cmRow->eviden);
+        Storage::disk('public')->assertExists($cmRow->eviden);
+
+        // 3. Re-save: switch item 0 FLM -> CM, and switch item 1 CM -> N.
+        $entry = OperasiPatrolCheckEntry::query()->sole();
+        $updated = $entry->items;
+        $updated[0]['tindak_lanjut'] = 'cm';
+        $updated[1]['status'] = 'N';
+        $updated[1]['tindak_lanjut'] = '';
+        $updated[1]['catatan'] = '';
+        $updated[1]['eviden'] = null;
+
+        $oldFlmPhoto = $flmRow->foto_awal;
+        $oldCmPhoto = $cmRow->eviden;
+
+        $this->actingAs($operator)->post(route('operasi.input.patrol-check-mesin.store'), [
+            'patrol_format' => 'checklist',
+            'entry_id' => $entry->id,
+            'unit_id' => $unit->id,
+            'machine_id' => $machine->id,
+            'nama_mesin' => $machine->name,
+            'tanggal' => '2026-11-12',
+            'shift' => 'Shift A (Pagi)',
+            'jam' => '09:00',
+            'operator_name' => 'Muh. Zainuddin',
+            'items' => $updated,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertSame(0, OperasiFlmMonitoring::query()->where('unit_id', $unit->id)->count());
+        Storage::disk('public')->assertMissing($oldFlmPhoto);
+        Storage::disk('public')->assertMissing($oldCmPhoto);
+        $this->assertArrayNotHasKey('12', $nonRutinMarkA->fresh()->days ?? []);
+
+        $newCm = KondisiAbnormal::query()->where('unit_id', $unit->id)->sole();
+        $this->assertStringContainsString('MIRRLEES #1 · Block Cam — Baut penutup longgar', (string) $newCm->uraian_kondisi);
+
+        // 4. Deleting entry removes linked CM record and its copied photo.
+        $newCmPhoto = $newCm->eviden;
+        $this->actingAs($operator)->delete(route('operasi.input.patrol-check-mesin.entry.destroy', $entry))->assertRedirect();
+        $this->assertSame(0, KondisiAbnormal::query()->where('unit_id', $unit->id)->count());
+        Storage::disk('public')->assertMissing($newCmPhoto);
+
+        // 5. Monthly format also validates T without tindak_lanjut.
+        $this->actingAs($operator)->post(route('operasi.input.patrol-check-mesin.store'), [
+            'unit_id' => $unit->id,
+            'year' => 2026,
+            'month' => 11,
+            'nama_mesin' => 'Cummins #8',
+            'items' => [
+                [
+                    'no' => 1,
+                    'system' => 'LUBRICATING SYSTEM',
+                    'peralatan' => 'Lube Oil Line Pipe',
+                    'checks' => ['4' => 'T'],
+                    'findings' => ['4' => ['catatan' => 'Bocor kecil', 'tindak_lanjut' => '']],
+                ],
+            ],
+        ])->assertSessionHasErrors('items.0.findings.4.tindak_lanjut');
     }
 }

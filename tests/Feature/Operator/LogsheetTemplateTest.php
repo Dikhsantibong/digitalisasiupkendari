@@ -56,12 +56,12 @@ class LogsheetTemplateTest extends TestCase
             ->assertInertia(fn (AssertableInertia $page) => $page
                 ->where('template.name', 'Mirrlees (PLTD Poasia)')
                 ->where('template.is_default', false)
-                // Beban, 2 × 9 stud main bearing, ruangan, crankshaft, oil in/out, level oli run/stop, back wash in/out, expansion tank, trafo, level oil, temp oil.
-                ->has('parameters', 31)
-                ->where('parameters.1.group_label', 'Temperature Stud Main Bearing')
-                ->where('parameters.1.name', 'Bank A')
-                ->where('parameters.1.normal_value', '60')
-                ->where('parameters.0.trip_value', '2860')
+                // 2 × 9 stud main bearing, ruangan, crankshaft, oil in/out, level oli run/stop, back wash in/out, expansion tank (no Beban / Trafo).
+                ->has('parameters', 27)
+                ->where('parameters.0.group_label', 'Temperature Stud Main Bearing')
+                ->where('parameters.0.name', 'Bank A')
+                ->where('parameters.0.normal_value', '60')
+                ->where('parameters.0.trip_value', '65')
                 ->has('rows', 24)
                 ->where('slots.23', '24:00'));
 
@@ -77,34 +77,52 @@ class LogsheetTemplateTest extends TestCase
         $unit = Unit::factory()->create();
         $engine = Machine::factory()->create(['unit_id' => $unit->id, 'is_active' => true, 'logsheet_template_id' => $this->mirrlees->id]);
         $operator = $this->userWithRole(RoleName::Operator, $unit);
-        $period = ['unit_id' => $unit->id, 'engine_id' => $engine->id, 'log_date' => '2026-11-20', 'lembar' => 'lokal-02'];
-        $load = $this->param($this->mirrlees, 'LOAD');
+        $period02 = ['unit_id' => $unit->id, 'engine_id' => $engine->id, 'log_date' => '2026-11-20', 'lembar' => 'lokal-02'];
+        $studA1 = $this->param($this->mirrlees, 'STUD_A1');
         $level = $this->param($this->mirrlees, 'LEVEL_EXPANSION_TANK');
         $oli = $this->param($this->mirrlees, 'LEVEL_OLI_RUN');
 
         // A choice outside L/N/H is refused; 17:30 is not a Mirrlees slot.
-        $this->actingAs($operator)->post(route('operator.logsheet.sheet'), $period + ['sheet' => ['01:00' => ['p_'.$level->id => 'X']]])
+        $this->actingAs($operator)->post(route('operator.logsheet.sheet'), $period02 + ['sheet' => ['01:00' => ['p_'.$level->id => 'X']]])
             ->assertSessionHasErrors('sheet.01:00.p_'.$level->id);
-        $this->actingAs($operator)->post(route('operator.logsheet.sheet'), $period + ['sheet' => ['17:30' => ['p_'.$load->id => '1500']]])
+        $this->actingAs($operator)->post(route('operator.logsheet.sheet'), $period02 + ['sheet' => ['17:30' => ['p_'.$studA1->id => '61']]])
             ->assertStatus(422);
 
-        $this->actingAs($operator)->post(route('operator.logsheet.sheet'), $period + ['sheet' => [
-            '01:00' => ['p_'.$load->id => '1520', 'p_'.$level->id => 'N', 'p_'.$oli->id => 'MAX -2'],
-            '02:00' => ['p_'.$load->id => '1610'],
+        $this->actingAs($operator)->post(route('operator.logsheet.sheet'), $period02 + ['sheet' => [
+            '01:00' => ['p_'.$studA1->id => '61', 'p_'.$level->id => 'N', 'p_'.$oli->id => 'MAX -2'],
+            '02:00' => ['p_'.$studA1->id => '62'],
         ]])->assertSessionHasNoErrors();
 
         $sheet = OperatorLogsheet::query()->sole();
         $this->assertSame('N', $sheet->readings()->where('parameter_id', $level->id)->value('value_text'));
         $this->assertSame('MAX -2', $sheet->readings()->where('parameter_id', $oli->id)->value('value_text'));
 
-        $this->actingAs($operator)->get(route('operator.logsheet.index', $period))
+        $this->actingAs($operator)->get(route('operator.logsheet.index', $period02))
             ->assertInertia(fn (AssertableInertia $page) => $page
-                ->where('rows.0.values.p_'.$load->id, '1520')
+                ->where('rows.0.values.p_'.$studA1->id, '61')
                 ->where('rows.0.values.p_'.$level->id, 'N')
                 ->where('rows.0.values.p_'.$oli->id, 'MAX -2'));
 
-        // The grouped PDF prints, and Beban Tertinggi (Operasi) reads the Mirrlees LOAD.
-        $this->actingAs($operator)->get(route('operator.logsheet.pdf', $period))->assertOk()->assertHeader('content-type', 'application/pdf');
+        // Lokal 01 carries Beban plus Flow Meter IN/OUT and Stand kWh Incoming Export/Import.
+        $period01 = ['unit_id' => $unit->id, 'engine_id' => $engine->id, 'log_date' => '2026-11-20', 'lembar' => 'lokal-01'];
+        $l01Beban = $this->param($this->mirrlees, 'L01_BEBAN');
+        $flowIn = $this->param($this->mirrlees, 'L01_FLOW_METER_IN');
+        $flowOut = $this->param($this->mirrlees, 'L01_FLOW_METER_OUT');
+        $kwhExport = $this->param($this->mirrlees, 'L01_KWH_INCOMING_EXPORT');
+        $kwhImport = $this->param($this->mirrlees, 'L01_KWH_INCOMING_IMPORT');
+
+        $this->actingAs($operator)->post(route('operator.logsheet.sheet'), $period01 + ['sheet' => [
+            '01:00' => ['p_'.$l01Beban->id => '1520', 'p_'.$flowIn->id => '120.5', 'p_'.$flowOut->id => '95.2', 'p_'.$kwhExport->id => '4200', 'p_'.$kwhImport->id => '150'],
+            '02:00' => ['p_'.$l01Beban->id => '1610', 'p_'.$kwhExport->id => '4250'],
+        ]])->assertSessionHasNoErrors();
+
+        $this->actingAs($operator)->get(route('operator.logsheet.index', $period01))
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('stats.1.value', '1610')
+                ->where('stats.3.value', '4250'));
+
+        // The grouped PDF prints, and Beban Tertinggi (Operasi) reads the Mirrlees L01_BEBAN.
+        $this->actingAs($operator)->get(route('operator.logsheet.pdf', $period01))->assertOk()->assertHeader('content-type', 'application/pdf');
         $beban = app(MesinHarianSheet::class)->bebanFromLogsheet($unit, 11, 2026, [['id' => $engine->id]]);
         $this->assertEqualsWithDelta(1610.0, $beban[$engine->id][20], 0.001);
     }
@@ -117,9 +135,9 @@ class LogsheetTemplateTest extends TestCase
 
         $this->actingAs($admin)->post(route('operator.logsheet-template.store'), ['name' => 'SWD Kolaka', 'copy_from' => $this->mirrlees->id])->assertRedirect();
         $template = LogsheetTemplate::query()->where('name', 'SWD Kolaka')->sole();
-        // Lokal 01 (36) + Lokal 02 (31) + Lokal 03 (38, without Beban) + Lokal 04 Cylinder Head (16, without Beban), with their lembar.
-        $this->assertSame(121, $template->parameters()->count());
-        $this->assertCount(4, $template->sheetList());
+        // Lokal 01 (40) + Lokal 02 (27) + Lokal 03 (34) + Lokal 04 Cylinder Head (16) + Lokal 05 Alat Bantu (36) + CCR 1 (33) + CCR 2 (22).
+        $this->assertSame(208, $template->parameters()->count());
+        $this->assertCount(7, $template->sheetList());
 
         $first = $template->parameters()->orderBy('sort_order')->first();
         $this->actingAs($admin)->put(route('operator.logsheet-template.update', $template), [
@@ -171,27 +189,42 @@ class LogsheetTemplateTest extends TestCase
 
         $this->actingAs($operator)->get(route('operator.logsheet.index', $period))
             ->assertInertia(fn (AssertableInertia $page) => $page
-                ->has('sheets', 4)
+                ->has('sheets', 7)
                 ->where('sheets.0.name', 'Logsheet Lokal 01')
                 ->where('sheets.1.name', 'Logsheet Lokal 02')
                 ->where('sheets.3.name', 'Logsheet Lokal 04 (Cylinder Head)')
+                ->where('sheets.4.name', 'Logsheet Lokal 05 (Alat Bantu)')
+                ->where('sheets.5.name', 'Logsheet CCR 1')
+                ->where('sheets.6.name', 'Logsheet CCR 2 (Penyulang Outgoing)')
                 ->where('active_sheet.key', 'lokal-01')
                 ->where('active_sheet.summary', true)
-                // Beban, jam operasi, BBM, speed, governor, exhaust A1–B8 + T/C (2), jacket water … inter cooler.
-                ->has('parameters', 36)
+                // Beban, jam operasi, BBM, speed, governor, exhaust A1–B8 + T/C (2), jacket water … inter cooler, Flow Meter IN/OUT, Stand kWh Incoming Export/Import.
+                ->has('parameters', 40)
                 ->where('parameters.5.group_label', 'Exhaust Temperature')
                 ->where('parameters.5.sub_channel', 'A1')
+                ->where('parameters.36.name', 'Flow Meter')
+                ->where('parameters.36.sub_channel', 'IN')
+                ->where('parameters.37.name', 'Flow Meter')
+                ->where('parameters.37.sub_channel', 'OUT')
+                ->where('parameters.38.name', 'Stand kWh Incoming')
+                ->where('parameters.38.sub_channel', 'Export')
+                ->where('parameters.39.name', 'Stand kWh Incoming')
+                ->where('parameters.39.sub_channel', 'Import')
                 ->has('rows', 24));
 
         $this->actingAs($operator)->get(route('operator.logsheet.index', $period + ['lembar' => 'lokal-02']))
-            ->assertInertia(fn (AssertableInertia $page) => $page->where('active_sheet.summary', true)->where('parameters.0.name', 'Beban')->where('parameters.1.group_label', 'Temperature Stud Main Bearing')->has('rows', 24));
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('active_sheet.summary', true)
+                ->has('parameters', 27)
+                ->where('parameters.0.group_label', 'Temperature Stud Main Bearing')
+                ->has('rows', 24));
 
         $this->actingAs($operator)->get(route('operator.logsheet.index', $period + ['lembar' => 'lokal-03']))
             ->assertInertia(fn (AssertableInertia $page) => $page
                 ->where('active_sheet.interval', 'Setiap 2 Jam')
                 ->where('active_sheet.summary', true)
-                // Cam & crank shaft door bank A/B (32), Autonic, 3 pressures, 2 asap (no Beban on 2-hour sheet).
-                ->has('parameters', 38)
+                // Cam & crank shaft door bank A/B (32), Press C O C, Press T Service Udara (no Beban, Autonic, Press Cooling Tip, Asap).
+                ->has('parameters', 34)
                 ->where('parameters.0.group_label', 'Temperature Cam Shaft Door')
                 ->where('parameters.0.sub_channel', 'A1')
                 ->has('rows', 12)
@@ -200,23 +233,37 @@ class LogsheetTemplateTest extends TestCase
 
         $this->actingAs($operator)->get(route('operator.logsheet.index', $period + ['lembar' => 'cylinder-head']))
             ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('active_sheet.interval', 'Setiap 2 Jam')
                 ->has('parameters', 16)
                 ->where('parameters.0.group_label', 'Temperature Cylinder Head')
                 ->where('parameters.0.sub_channel', 'A1')
                 ->has('rows', 12));
 
-        // Only hourly sheets (lokal-01 & lokal-02) carry a Beban parameter; 2-hour and 4-hour sheets do not.
+        // Only Lokal 01 carries Beban; Trafo/Level Oil/Temp Oil, Autonic, Press Cooling Tip, and Asap are removed; Level Oli Mesin/Carter stays.
         $this->assertTrue(LogsheetParameter::query()->ofSheet($this->mirrlees, 'lokal-01')->where('name', 'Beban')->exists());
-        $this->assertTrue(LogsheetParameter::query()->ofSheet($this->mirrlees, 'lokal-02')->where('name', 'Beban')->exists());
+        $this->assertFalse(LogsheetParameter::query()->ofSheet($this->mirrlees, 'lokal-02')->where('name', 'Beban')->exists());
         $this->assertFalse(LogsheetParameter::query()->ofSheet($this->mirrlees, 'lokal-03')->where('name', 'Beban')->exists());
         $this->assertFalse(LogsheetParameter::query()->ofSheet($this->mirrlees, 'cylinder-head')->where('name', 'Beban')->exists());
 
+        $mirrleesCodes = LogsheetParameter::query()->ofTemplate($this->mirrlees)->pluck('code');
+        foreach (['TEMP_TRAFO', 'LEVEL_OIL_TRAFO', 'TEMP_OIL_TRAFO', 'L03_AUTONIC_B1', 'L03_PRESS_COOLING_TIP', 'L03_ASAP_SILENCER', 'L03_ASAP_EXTRACTION'] as $removed) {
+            $this->assertFalse($mirrleesCodes->contains($removed), "Expected {$removed} removed from Mirrlees");
+        }
+        $this->assertTrue($mirrleesCodes->contains('LEVEL_OLI_RUN'));
+        $this->assertTrue($mirrleesCodes->contains('LEVEL_OLI_STOP'));
+
+        // Cummins default template (used by other units / Containerized) remains untouched with LOAD, FLOW_METER_IN/OUT, KWH_METER.
+        $cumminsCodes = LogsheetParameter::query()->ofTemplate(LogsheetTemplate::default())->pluck('code');
+        foreach (['LOAD', 'FLOW_METER_IN', 'FLOW_METER_OUT', 'KWH_METER'] as $kept) {
+            $this->assertTrue($cumminsCodes->contains($kept), "Cummins default template must still have {$kept}");
+        }
+
         // Lokal 03 and Lokal 02 share 01:00: saving one never clears the other; 02:00 is not a Lokal 03 slot.
         $l03 = LogsheetParameter::query()->ofSheet($this->mirrlees, 'lokal-03')->where('code', 'L03_CAM_A1')->sole();
-        $l02 = $this->param($this->mirrlees, 'LOAD');
+        $l02 = $this->param($this->mirrlees, 'STUD_A1');
         $this->actingAs($operator)->post(route('operator.logsheet.sheet'), $period + ['lembar' => 'lokal-03', 'sheet' => ['01:00' => ['p_'.$l03->id => '60'], '03:00' => ['p_'.$l03->id => '64']]])
             ->assertSessionHasNoErrors();
-        $this->actingAs($operator)->post(route('operator.logsheet.sheet'), $period + ['lembar' => 'lokal-02', 'sheet' => ['01:00' => ['p_'.$l02->id => '1500']]])->assertSessionHasNoErrors();
+        $this->actingAs($operator)->post(route('operator.logsheet.sheet'), $period + ['lembar' => 'lokal-02', 'sheet' => ['01:00' => ['p_'.$l02->id => '59']]])->assertSessionHasNoErrors();
         $this->actingAs($operator)->post(route('operator.logsheet.store'), $period + ['lembar' => 'lokal-03', 'time_slot' => '02:00', 'values' => []])->assertSessionHasErrors('time_slot');
 
         $sheet = OperatorLogsheet::query()->sole();
@@ -237,6 +284,90 @@ class LogsheetTemplateTest extends TestCase
         [$min, $max, $avg] = LogsheetLayout::summaryRows(collect([$l03]), [['time_slot' => '01:00', 'values' => ['p_'.$l03->id => '60']], ['time_slot' => '03:00', 'values' => ['p_'.$l03->id => '64']]]);
         $this->assertSame(['60', '64', '62'], [$min['values']['p_'.$l03->id], $max['values']['p_'.$l03->id], $avg['values']['p_'.$l03->id]]);
         $this->actingAs($operator)->get(route('operator.logsheet.pdf', $period + ['lembar' => 'lokal-03']))->assertOk()->assertHeader('content-type', 'application/pdf');
+
+        // Lokal 05 (Alat Bantu) — 36 parameters, Setiap 2 Jam (02:00..24:00), summary MIN/MAX/RATA2.
+        $this->actingAs($operator)->get(route('operator.logsheet.index', $period + ['lembar' => 'lokal-05']))
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('active_sheet.key', 'lokal-05')
+                ->where('active_sheet.interval', 'Setiap 2 Jam')
+                ->where('active_sheet.summary', true)
+                ->has('parameters', 36)
+                ->where('parameters.0.group_label', 'L/O PHE Mesin 01')
+                ->where('parameters.35.name', 'Auxiliary (PS)')
+                ->has('rows', 12)
+                ->where('rows.0.time_slot', '02:00')
+                ->where('rows.11.time_slot', '24:00'));
+
+        $l05 = $this->param($this->mirrlees, 'L05_TANGKI_HSD_1');
+        $this->actingAs($operator)->post(route('operator.logsheet.store'), $period + ['lembar' => 'lokal-05', 'time_slot' => '01:00', 'values' => []])->assertSessionHasErrors('time_slot');
+        $this->actingAs($operator)->post(route('operator.logsheet.sheet'), $period + ['lembar' => 'lokal-05', 'sheet' => ['02:00' => ['p_'.$l05->id => '3050']]])->assertSessionHasNoErrors();
+        $this->actingAs($operator)->get(route('operator.logsheet.pdf', $period + ['lembar' => 'lokal-05']))->assertOk()->assertHeader('content-type', 'application/pdf');
+
+        // CCR 1 — 33 parameters, Setiap Jam (01:00..24:00), including kWh PS / kWh 20 kV / kWh 6.3 kV (kWh & kVAR).
+        $this->actingAs($operator)->get(route('operator.logsheet.index', $period + ['lembar' => 'ccr-01']))
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('active_sheet.key', 'ccr-01')
+                ->where('active_sheet.interval', 'Setiap Jam')
+                ->where('active_sheet.summary', false)
+                ->has('parameters', 33)
+                ->where('parameters.0.name', 'Power')
+                ->where('parameters.0.sub_channel', 'MVA')
+                ->where('parameters.27.name', 'kWh PS')
+                ->where('parameters.27.sub_channel', 'kWh')
+                ->where('parameters.28.name', 'kWh PS')
+                ->where('parameters.28.sub_channel', 'kVAR')
+                ->where('parameters.29.name', 'kWh 20 kV')
+                ->where('parameters.30.name', 'kWh 20 kV')
+                ->where('parameters.31.name', 'kWh 6.3 kV')
+                ->where('parameters.32.name', 'kWh 6.3 kV')
+                ->has('rows', 24)
+                ->where('rows.0.time_slot', '01:00')
+                ->where('rows.23.time_slot', '24:00'));
+        $ccr1 = $this->param($this->mirrlees, 'CCR1_KWH_PS_KWH');
+        $this->actingAs($operator)->post(route('operator.logsheet.sheet'), $period + ['lembar' => 'ccr-01', 'sheet' => ['01:00' => ['p_'.$ccr1->id => '1200']]])->assertSessionHasNoErrors();
+        $this->actingAs($operator)->get(route('operator.logsheet.pdf', $period + ['lembar' => 'ccr-01']))->assertOk()->assertHeader('content-type', 'application/pdf');
+
+        // CCR 2 (Penyulang Outgoing) — 22 parameters, Setiap Jam (01:00..24:00).
+        $this->actingAs($operator)->get(route('operator.logsheet.index', $period + ['lembar' => 'ccr-02']))
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('active_sheet.key', 'ccr-02')
+                ->where('active_sheet.interval', 'Setiap Jam')
+                ->where('active_sheet.summary', false)
+                ->has('parameters', 22)
+                ->where('parameters.0.group_label', 'Coupling Andonohu')
+                ->where('parameters.20.name', 'Aux Trafo')
+                ->where('parameters.21.name', 'Teg. Busbar')
+                ->has('rows', 24));
+        $ccr2 = $this->param($this->mirrlees, 'CCR2_ANDONOHU_KW');
+        $this->actingAs($operator)->post(route('operator.logsheet.sheet'), $period + ['lembar' => 'ccr-02', 'sheet' => ['01:00' => ['p_'.$ccr2->id => '480']]])->assertSessionHasNoErrors();
+        $this->actingAs($operator)->get(route('operator.logsheet.pdf', $period + ['lembar' => 'ccr-02']))->assertOk()->assertHeader('content-type', 'application/pdf');
+
+        // Mixed-depth header grid must leave zero gaps and zero overlaps on every row for lokal-05, ccr-01, and ccr-02.
+        foreach (['lokal-05', 'ccr-01', 'ccr-02'] as $sheetKey) {
+            $params = LogsheetParameter::query()->ofSheet($this->mirrlees, $sheetKey)->orderBy('sort_order')->get();
+            $headerRows = LogsheetLayout::headerRows($params);
+            $depth = count($headerRows);
+            $occupied = [];
+
+            foreach ($headerRows as $r => $cells) {
+                $col = 0;
+                foreach ($cells as $cell) {
+                    while (isset($occupied["{$r}:{$col}"])) {
+                        $col++;
+                    }
+                    for ($dr = 0; $dr < $cell['rowspan']; $dr++) {
+                        for ($dc = 0; $dc < $cell['colspan']; $dc++) {
+                            $coord = ($r + $dr).':'.($col + $dc);
+                            $this->assertArrayNotHasKey($coord, $occupied, "Overlap at {$sheetKey} {$coord}");
+                            $occupied[$coord] = true;
+                        }
+                    }
+                    $col += $cell['colspan'];
+                }
+            }
+
+            $this->assertCount($depth * $params->count(), $occupied, "Header matrix gap on {$sheetKey}");
+        }
     }
 
     public function test_lokal_01_reference_notes_merge_over_the_exhaust_columns_like_the_form(): void
@@ -254,7 +385,7 @@ class LogsheetTemplateTest extends TestCase
         // Short equal values (Lokal 02 stud bearing "60") stay one cell per column; "Pembacaan langsung" merges IN / OUT.
         $lokal02 = LogsheetParameter::query()->ofSheet($this->mirrlees, 'lokal-02')->orderBy('sort_order')->get();
         $cells02 = LogsheetLayout::referenceCells($lokal02, 'normal_value');
-        $this->assertSame(1, $cells02[1]['colspan']);
+        $this->assertSame(1, $cells02[0]['colspan']);
         $this->assertContains(['value' => 'Pembacaan langsung', 'colspan' => 2], $cells02);
 
         $unit = Unit::factory()->create();

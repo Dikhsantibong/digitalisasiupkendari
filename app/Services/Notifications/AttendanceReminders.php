@@ -36,7 +36,7 @@ class AttendanceReminders
 
     public const CHECKOUT_AFTER_MINUTES = 15;
 
-    public const CHECKOUT_WINDOW_HOURS = 4;
+    public const CHECKOUT_WINDOW_HOURS = 1;
 
     public const TOMORROW_FROM_HOUR = 19;
 
@@ -78,6 +78,8 @@ class AttendanceReminders
             $code = $entry->attendanceCode;
             $date = $entry->work_date->toDateString();
             [$start, $end] = $this->shiftWindow($date, $code);
+            $midpoint = $start->copy()->addSeconds(intdiv((int) $start->diffInSeconds($end), 2));
+            $lateEnd = $start->copy()->addHours(self::LATE_WINDOW_HOURS)->min($midpoint);
             $presence = $presences->get($entry->employee_id.'|'.$date);
             $shift = "Shift {$code->label} ({$start->format('H:i')}–{$end->format('H:i')})";
 
@@ -87,10 +89,10 @@ class AttendanceReminders
                     "{$shift} segera dimulai",
                     'Jangan lupa absen masuk dari area kantor unit sebelum shift dimulai.',
                 ),
-                $presence === null && $local->betweenIncluded($start->copy()->addMinutes(self::LATE_AFTER_MINUTES), $start->copy()->addHours(self::LATE_WINDOW_HOURS)) => $this->reminder(
+                $presence === null && $local->betweenIncluded($start->copy()->addMinutes(self::LATE_AFTER_MINUTES), $lateEnd) => $this->reminder(
                     "absen-masuk:{$date}",
                     'Anda belum absen masuk',
-                    "{$shift} sudah dimulai pukul {$start->format('H:i')}. Segera absen masuk; tanpa absen Anda tercatat tidak hadir.",
+                    "{$shift} sudah dimulai pukul {$start->format('H:i')}. Segera absen masuk; batas absen masuk pukul {$midpoint->format('H:i')} WITA.",
                 ),
                 $presence !== null && $presence->check_out_at === null && $local->betweenIncluded($end->copy()->addMinutes(self::CHECKOUT_AFTER_MINUTES), $end->copy()->addHours(self::CHECKOUT_WINDOW_HOURS)) => $this->reminder(
                     "absen-pulang:{$date}",
@@ -167,6 +169,7 @@ class AttendanceReminders
             $code = $entry->attendanceCode;
             $date = $entry->work_date->toDateString();
             [$start, $end] = $this->shiftWindow($date, $code);
+            $midpoint = $start->copy()->addSeconds(intdiv((int) $start->diffInSeconds($end), 2));
             $presence = $presences->get($date);
             $shift = "Shift {$code->label} ({$start->format('H:i')}–{$end->format('H:i')})";
             $day = $start->copy()->locale('id')->isoFormat('dddd, D MMMM YYYY');
@@ -175,8 +178,8 @@ class AttendanceReminders
                 return ['kind' => 'segera', 'work_date' => $date, 'title' => "{$shift} segera dimulai", 'message' => "Jadwal Anda {$day}. Silakan absen masuk dari area kantor unit.", 'url' => $url];
             }
 
-            if ($presence === null && $local->betweenIncluded($start, $end)) {
-                return ['kind' => 'terlambat', 'work_date' => $date, 'title' => 'Anda belum absen masuk', 'message' => "{$shift} sudah dimulai pukul {$start->format('H:i')} ({$day}). Segera absen masuk; tanpa absen Anda tercatat tidak hadir.", 'url' => $url];
+            if ($presence === null && $local->betweenIncluded($start, $midpoint)) {
+                return ['kind' => 'terlambat', 'work_date' => $date, 'title' => 'Anda belum absen masuk', 'message' => "{$shift} sudah dimulai pukul {$start->format('H:i')} ({$day}). Segera absen masuk sebelum batas pukul {$midpoint->format('H:i')} WITA.", 'url' => $url];
             }
 
             if ($presence !== null && $presence->check_out_at === null && $local->betweenIncluded($end, $end->copy()->addHours(self::CHECKOUT_WINDOW_HOURS))) {

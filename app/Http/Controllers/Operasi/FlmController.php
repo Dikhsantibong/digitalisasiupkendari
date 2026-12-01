@@ -9,6 +9,7 @@ use App\Models\OperasiFlmJadwal;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\Notifications\EventNotifier;
+use App\Services\Operasi\ShiftScheduleLookup;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,6 +29,7 @@ class FlmController extends Controller
     public function __construct(
         private readonly ActivityLogger $activityLogger,
         private readonly EventNotifier $notifier,
+        private readonly ShiftScheduleLookup $shiftLookup,
     ) {}
 
     public function index(Request $request): Response
@@ -56,7 +58,7 @@ class FlmController extends Controller
             ->orderBy('sort_order')->orderBy('id')->get();
 
         $rows = $saved->isEmpty()
-            ? $this->defaultRows($daysInMonth)
+            ? self::defaultRows($daysInMonth)
             : $saved->map(fn (OperasiFlmJadwal $r): array => [
                 'id' => $r->id, 'section' => $r->section, 'shift' => $r->shift ?? '', 'label' => $r->label,
                 'row_type' => $r->row_type, 'days' => $r->days ?? [], 'target' => $r->target,
@@ -127,6 +129,98 @@ class FlmController extends Controller
         return back()->with('toast', ['type' => 'success', 'message' => 'Jadwal FLM Operator berhasil disimpan.']);
     }
 
+    /**
+     * Fill only the FLM Rutin shift-schedule row (`section = 'rutin'`, `row_type = 'shift'`)
+     * automatically from the unit's Shift WorkSchedule (regu scheduled on Pagi `P` each day),
+     * preserving REALISASI, Waktu tentatif, and FLM Non Rutin rows.
+     */
+    public function autoFill(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->hasPermissionTo(PermissionName::OperasiInputWrite), 403);
+
+        $unit = Unit::query()->findOrFail($request->integer('unit_id'));
+        abort_unless($user->canAccessUnit($unit), 403);
+
+        $validated = $request->validate([
+            'unit_id' => ['required', 'integer', 'exists:units,id'],
+            'month' => ['required', 'integer', 'between:1,12'],
+            'year' => ['required', 'integer', 'between:2000,2100'],
+            'rows' => ['nullable', 'array'],
+            'rows.*.section' => ['required', 'string', 'in:rutin,non_rutin'],
+            'rows.*.shift' => ['nullable', 'string', 'max:30'],
+            'rows.*.label' => ['required', 'string', 'max:100'],
+            'rows.*.row_type' => ['required', 'string', 'in:mark,minutes,shift'],
+            'rows.*.days' => ['nullable', 'array'],
+            'rows.*.target' => ['nullable', 'integer', 'min:0'],
+        ]);
+
+        $month = (int) $validated['month'];
+        $year = (int) $validated['year'];
+        $daysInMonth = (int) Carbon::create($year, $month, 1)->daysInMonth;
+        $morning = $this->shiftLookup->morningShiftByDay($unit->id, $year, $month);
+
+        if (! $morning['has_schedule'] || $morning['days'] === []) {
+            return back()->with('toast', [
+                'type' => 'warning',
+                'message' => "Jadwal Shift Pagi unit {$unit->name} untuk periode {$month}/{$year} belum diisi.",
+            ]);
+        }
+
+        if (! empty($validated['rows'])) {
+            $sourceRows = $validated['rows'];
+        } else {
+            $saved = OperasiFlmJadwal::query()
+                ->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)
+                ->orderBy('sort_order')->orderBy('id')->get();
+
+            $sourceRows = $saved->isEmpty()
+                ? self::defaultRows($daysInMonth)
+                : $saved->map(fn (OperasiFlmJadwal $r): array => [
+                    'section' => $r->section,
+                    'shift' => $r->shift ?? '',
+                    'label' => $r->label,
+                    'row_type' => $r->row_type,
+                    'days' => $r->days ?? [],
+                    'target' => $r->target,
+                ])->all();
+        }
+
+        $before = $this->notifier->todayScheduleRecipientKeys('operasi:flm', $unit->id, $month, $year);
+
+        DB::transaction(function () use ($sourceRows, $morning, $unit, $month, $year, $user): void {
+            OperasiFlmJadwal::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->delete();
+
+            foreach (array_values($sourceRows) as $index => $row) {
+                $isShiftRow = $row['row_type'] === 'shift';
+                $rawDays = ($row['section'] === 'rutin' && $isShiftRow)
+                    ? $morning['days']
+                    : ($row['days'] ?? []);
+
+                $days = collect($rawDays)
+                    ->filter(fn ($v): bool => $v !== null && trim((string) $v) !== '')
+                    ->mapWithKeys(function ($v, $k) use ($isShiftRow): array {
+                        $val = trim((string) $v);
+
+                        return [(string) $k => $isShiftRow ? mb_strtoupper($val) : $val];
+                    })
+                    ->all();
+
+                OperasiFlmJadwal::query()->create([
+                    'unit_id' => $unit->id, 'year' => $year, 'month' => $month,
+                    'section' => $row['section'], 'shift' => $row['shift'] ?? null, 'label' => $row['label'],
+                    'row_type' => $row['row_type'], 'days' => $days, 'target' => (int) ($row['target'] ?? 0),
+                    'sort_order' => $index, 'input_by' => $user->id,
+                ]);
+            }
+        });
+
+        $this->notifier->scheduleUpdated($unit, 'operasi:flm', $month, $year, $user, $before);
+        $this->activityLogger->log(ActivityEvent::Updated, "Isi otomatis Jadwal FLM Operator {$unit->name} {$month}/{$year}", $unit, unit: $unit->id);
+
+        return back()->with('toast', ['type' => 'success', 'message' => 'Jadwal FLM (Shift Pagi) berhasil diisi otomatis dari Jadwal Shift.']);
+    }
+
     public function pdf(Request $request): HttpResponse
     {
         $user = $request->user();
@@ -167,7 +261,7 @@ class FlmController extends Controller
             ->orderBy('sort_order')->orderBy('id')->get();
 
         $source = $saved->isEmpty()
-            ? collect($this->defaultRows($daysInMonth))
+            ? collect(self::defaultRows($daysInMonth))
             : $saved->map(fn (OperasiFlmJadwal $r): array => [
                 'section' => $r->section, 'shift' => $r->shift ?? '', 'label' => $r->label,
                 'row_type' => $r->row_type, 'days' => $r->days ?? [], 'target' => $r->target,
@@ -224,7 +318,7 @@ class FlmController extends Controller
      *
      * @return list<array<string, mixed>>
      */
-    private function defaultRows(int $daysInMonth): array
+    public static function defaultRows(int $daysInMonth): array
     {
         $rows = [];
         // RUTIN

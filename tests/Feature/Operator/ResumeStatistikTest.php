@@ -141,9 +141,20 @@ class ResumeStatistikTest extends TestCase
 
     public function test_access_is_limited_to_the_operator_module_and_the_unit(): void
     {
-        $this->actingAs($this->userWithRole(RoleName::KoordinatorK3, $this->unit))
+        $tlK3 = $this->userWithRole(RoleName::TeamLeaderK3, $this->unit);
+        Employee::factory()->create(['unit_id' => $this->unit->id, 'user_id' => $tlK3->id, 'is_active' => true, 'name' => 'TL K3', 'position' => 'Team Leader K3 & Keamanan']);
+
+        $this->actingAs($tlK3)
             ->get(route('operator.resume.index', $this->period))
             ->assertForbidden();
+
+        // Non-shift Koordinator K3 opens only their own personal resume.
+        $koordK3 = $this->userWithRole(RoleName::KoordinatorK3, $this->unit);
+        $empK3 = Employee::factory()->create(['unit_id' => $this->unit->id, 'user_id' => $koordK3->id, 'is_active' => true, 'name' => 'Koord K3', 'position' => 'Koordinator K3']);
+        $this->actingAs($koordK3)
+            ->get(route('operator.resume.index', $this->period))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('sees_all', false)->has('employees', 1)->where('selected.id', $empK3->id));
 
         // An operator account not linked to an employee has no resume.
         $this->actingAs($this->userWithRole(RoleName::Operator, $this->unit))

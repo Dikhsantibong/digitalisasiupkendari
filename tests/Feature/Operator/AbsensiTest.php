@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Operator;
 
+use App\Enums\EmployeePosition;
 use App\Enums\RoleName;
 use App\Enums\ScheduleGroupType;
 use App\Models\AttendanceCode;
@@ -98,6 +99,84 @@ class AbsensiTest extends TestCase
                 ->where('sections.1.employees.0.id', $leader->id)
                 ->where('sections.1.employees.1.id', $koordinator->id)
                 ->has('patterns', 4));
+    }
+
+    public function test_all_non_shift_positions_appear_on_non_shift_and_team_leaders_never_appear(): void
+    {
+        $unit = Unit::factory()->create();
+        $operator = $this->shiftEmployee($unit);
+
+        $expectedNonShift = [
+            $this->nonShiftEmployee($unit, EmployeePosition::ProjectLeader->value),
+            $this->nonShiftEmployee($unit, EmployeePosition::KoordinatorOperasi->value),
+            $this->nonShiftEmployee($unit, EmployeePosition::KoordinatorPemeliharaan->value),
+            $this->nonShiftEmployee($unit, EmployeePosition::KoordinatorK3->value),
+            $this->nonShiftEmployee($unit, EmployeePosition::KoordinatorLogistik->value),
+            $this->nonShiftEmployee($unit, EmployeePosition::KoordinatorPdm->value),
+            $this->nonShiftEmployee($unit, EmployeePosition::OfficeOperasi->value),
+            $this->nonShiftEmployee($unit, EmployeePosition::OfficePemeliharaan->value),
+            $this->nonShiftEmployee($unit, EmployeePosition::OfficeK3->value),
+            $this->nonShiftEmployee($unit, EmployeePosition::OfficeLogistik->value),
+            $this->nonShiftEmployee($unit, EmployeePosition::OfficePdm->value),
+            $this->nonShiftEmployee($unit, EmployeePosition::PicPdm->value),
+            $this->nonShiftEmployee($unit, Employee::POSITION_HARMES),
+            $this->nonShiftEmployee($unit, Employee::POSITION_HARLIST),
+            $this->nonShiftEmployee($unit, Employee::POSITION_ASME),
+        ];
+
+        $stafUser = $this->userWithRole(RoleName::StafOperasi, $unit);
+        $linkedStaf = Employee::factory()->create([
+            'unit_id' => $unit->id,
+            'user_id' => $stafUser->id,
+            'is_active' => true,
+            'regu' => null,
+            'position' => 'Teknisi Administrasi Fuel Facility',
+            'division' => 'operasi',
+        ]);
+        $expectedNonShift[] = $linkedStaf;
+
+        // Every TL — including TL Pemeliharaan (linked), TL Ophar, free-text TL, and TL mistakenly given a regu — stays off both rosters.
+        $tlHarUser = $this->userWithRole(RoleName::TeamLeaderPemeliharaan, $unit);
+        $tlEmployees = [
+            Employee::factory()->create(['unit_id' => $unit->id, 'is_active' => true, 'regu' => null, 'position' => EmployeePosition::TeamLeaderOperasi->value]),
+            Employee::factory()->create(['unit_id' => $unit->id, 'user_id' => $tlHarUser->id, 'is_active' => true, 'regu' => null, 'position' => EmployeePosition::TeamLeaderPemeliharaan->value]),
+            Employee::factory()->create(['unit_id' => $unit->id, 'is_active' => true, 'regu' => null, 'position' => EmployeePosition::TeamLeaderK3->value]),
+            Employee::factory()->create(['unit_id' => $unit->id, 'is_active' => true, 'regu' => null, 'position' => EmployeePosition::TeamLeaderOphar->value]),
+            Employee::factory()->create(['unit_id' => $unit->id, 'is_active' => true, 'regu' => 'A', 'position' => 'TL Operasi']),
+        ];
+
+        $plUser = $this->userWithRole(RoleName::ProjectLeaderOperasi, $unit);
+
+        $this->actingAs($plUser)
+            ->get(route('operator.absensi.index', $this->target($unit)))
+            ->assertOk()
+            ->assertInertia(function ($page) use ($operator, $expectedNonShift, $tlEmployees): void {
+                $shiftIds = collect($page->toArray()['props']['sections'][0]['employees'])->pluck('id')->all();
+                $nonShiftIds = collect($page->toArray()['props']['sections'][1]['employees'])->pluck('id')->all();
+
+                $this->assertSame([$operator->id], $shiftIds);
+                foreach ($expectedNonShift as $employee) {
+                    $this->assertContains($employee->id, $nonShiftIds, "Expected {$employee->position} on non_shift roster");
+                }
+                foreach ($tlEmployees as $tl) {
+                    $this->assertNotContains($tl->id, $shiftIds, "TL {$tl->position} must not be on shift roster");
+                    $this->assertNotContains($tl->id, $nonShiftIds, "TL {$tl->position} must not be on non_shift roster");
+                }
+            });
+
+        // Posting a cell for a TL is ignored; generate fills all Non Shift staff and never fills TLs.
+        $this->actingAs($plUser)->post(route('operator.absensi.store'), $this->target($unit, [
+            'cells' => [['employee_id' => $tlEmployees[1]->id, 'day' => 3, 'code' => 'P']],
+        ]))->assertRedirect();
+        $this->assertNull($this->codeOn($unit, $tlEmployees[1], '2026-08-03', 'non_shift'));
+
+        $this->actingAs($plUser)->post(route('operator.absensi.generate'), $this->target($unit))->assertRedirect();
+        $this->assertSame('P', $this->codeOn($unit, $linkedStaf, '2026-08-03', 'non_shift'));
+        $this->assertSame('OFF', $this->codeOn($unit, $linkedStaf, '2026-08-01', 'non_shift'));
+        foreach ($tlEmployees as $tl) {
+            $this->assertNull($this->codeOn($unit, $tl, '2026-08-03', 'non_shift'));
+            $this->assertNull($this->codeOn($unit, $tl, '2026-08-03', 'shift'));
+        }
     }
 
     public function test_the_operator_can_view_but_not_write(): void

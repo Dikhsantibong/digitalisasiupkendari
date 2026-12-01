@@ -426,6 +426,66 @@ class ScheduleTaskNotificationsTest extends TestCase
             );
     }
 
+    public function test_completing_5s5r_by_one_operator_completes_all_operators_in_the_same_shift_but_not_other_shifts(): void
+    {
+        $opA1 = $this->userWithRole(RoleName::Operator, $this->unit);
+        $opA2 = $this->userWithRole(RoleName::Operator, $this->unit);
+        $opB = $this->userWithRole(RoleName::Operator, $this->unit);
+
+        $empA1 = Employee::factory()->create(['unit_id' => $this->unit->id, 'user_id' => $opA1->id, 'name' => 'Op A1', 'regu' => 'A', 'is_active' => true]);
+        $empA2 = Employee::factory()->create(['unit_id' => $this->unit->id, 'user_id' => $opA2->id, 'name' => 'Op A2', 'regu' => 'A', 'is_active' => true]);
+        $empB = Employee::factory()->create(['unit_id' => $this->unit->id, 'user_id' => $opB->id, 'name' => 'Op B', 'regu' => 'B', 'is_active' => true]);
+
+        foreach ([[$empA1, 'A'], [$empA2, 'A'], [$empB, 'B']] as [$emp, $regu]) {
+            Operasi5s5rJadwal::query()->create([
+                'unit_id' => $this->unit->id,
+                'year' => 2026,
+                'month' => 10,
+                'employee_id' => $emp->id,
+                'shift' => $regu,
+                'pelaksana' => $emp->name,
+                'rencana' => [5],
+                'realisasi' => [],
+                'target' => 1,
+            ]);
+        }
+
+        // All 3 receive initial reminder.
+        $this->sendAt('2026-10-05 06:35');
+        $this->assertCount(1, $this->keysOf($opA1));
+        $this->assertCount(1, $this->keysOf($opA2));
+        $this->assertCount(1, $this->keysOf($opB));
+
+        // Op A1 submits Program 5S 5R on Pagi shift.
+        OperasiProgram5s5rItem::query()->create([
+            'unit_id' => $this->unit->id,
+            'year' => 2026,
+            'month' => 10,
+            'day' => 5,
+            'shift' => 'Pagi',
+            'tanggal' => '2026-10-05',
+            'minggu' => 1,
+            'program' => 'ringkas',
+            'kondisi_awal' => 'Baik',
+            'membersihkan' => true,
+            'progres' => '76-100',
+            'kondisi_akhir' => 'Baik',
+            'input_by' => $opA1->id,
+        ]);
+
+        $at = Carbon::parse('2026-10-05 08:35', PresenceRecorder::TIMEZONE);
+        $tracker = app(ScheduleTaskTracker::class);
+        $this->assertTrue($tracker->forUser($opA1, $at)[0]['completed']);
+        $this->assertTrue($tracker->forUser($opA2, $at)[0]['completed']);
+        $this->assertFalse($tracker->forUser($opB, $at)[0]['completed']);
+
+        // Next reminder interval skips Op A1 & Op A2, but still reminds Op B.
+        $this->sendAt('2026-10-05 08:35');
+        $this->assertCount(1, $this->keysOf($opA1));
+        $this->assertCount(1, $this->keysOf($opA2));
+        $this->assertCount(2, $this->keysOf($opB));
+    }
+
     private function sendAt(string $wita): void
     {
         $now = Carbon::parse($wita, PresenceRecorder::TIMEZONE)->utc();

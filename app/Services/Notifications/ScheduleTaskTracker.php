@@ -615,6 +615,20 @@ class ScheduleTaskTracker
             return true;
         }
 
+        if ($regu !== null) {
+            $hasReguRealisasi = Operasi5s5rJadwal::query()
+                ->where('unit_id', $unitId)
+                ->where('year', $year)
+                ->where('month', $month)
+                ->where('shift', $regu)
+                ->get(['realisasi'])
+                ->contains(fn (Operasi5s5rJadwal $r): bool => self::cellValue($r->realisasi, $day) !== null);
+
+            if ($hasReguRealisasi) {
+                return true;
+            }
+        }
+
         $scheduledShift = $this->scheduledShiftName($employee->id, $dateString);
 
         $itemQuery = OperasiProgram5s5rItem::query()
@@ -629,14 +643,14 @@ class ScheduleTaskTracker
             ->where('month', $month)
             ->where('day', $day);
 
-        $scopeCheck = function ($q) use ($user, $scheduledShift, $row, $unitId, $regu): void {
+        $scopeCheck = function ($q) use ($user, $scheduledShift, $unitId, $regu): void {
             $q->where('input_by', $user->id);
 
             if ($scheduledShift !== null) {
                 $q->orWhere('shift', $scheduledShift);
             }
 
-            if ($row instanceof Operasi5s5rJadwal && $row->employee_id === null && $regu !== null) {
+            if ($regu !== null) {
                 $reguUserIds = $this->reguUserIds($unitId, $regu);
                 if ($reguUserIds !== []) {
                     $q->orWhereIn('input_by', $reguUserIds);

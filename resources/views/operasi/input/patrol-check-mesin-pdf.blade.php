@@ -404,6 +404,9 @@
                             </td>
                             <td class="chk-note-cell">
                                 @if($status === 'TN' && ($item['catatan'] ?? '') !== '')
+                                    @if(!empty($item['tindak_lanjut']))
+                                        <strong>[{{ strtoupper($item['tindak_lanjut']) }}]</strong>
+                                    @endif
                                     {{ $item['catatan'] }}
                                 @else
                                     <span class="chk-dash">&mdash;</span>
@@ -558,6 +561,7 @@
                             'day' => (int) $dKey,
                             'system' => $item['system'] ?? '',
                             'peralatan' => $item['peralatan'] ?? '',
+                            'tindak_lanjut' => $f['tindak_lanjut'] ?? '',
                             'catatan' => $f['catatan'] ?? '',
                             'eviden_url' => $f['eviden_url'] ?? null,
                         ];
@@ -584,7 +588,12 @@
                         <td>Tanggal {{ $mf['day'] }}</td>
                         <td>{{ $mf['system'] }}</td>
                         <td>{{ $mf['peralatan'] }}</td>
-                        <td>{{ $mf['catatan'] !== '' ? $mf['catatan'] : '-' }}</td>
+                        <td>
+                            @if(!empty($mf['tindak_lanjut']))
+                                <strong>[{{ strtoupper($mf['tindak_lanjut']) }}]</strong>
+                            @endif
+                            {{ $mf['catatan'] !== '' ? $mf['catatan'] : '-' }}
+                        </td>
                         <td style="text-align: center;">
                             @if(!empty($mf['eviden_url']))
                                 <img src="{{ $mf['eviden_url'] }}" alt="Eviden" class="chk-eviden-img">

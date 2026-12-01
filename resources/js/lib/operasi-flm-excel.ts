@@ -1,5 +1,12 @@
 import ExcelJS from 'exceljs';
-import { applyStyle, buildDocumentHeader, downloadWorkbook, loadImageBase64, mergeCells, SPECS } from '@/lib/jadwal-excel';
+import {
+    applyStyle,
+    buildDocumentHeader,
+    downloadWorkbook,
+    loadImageBase64,
+    mergeCells,
+    SPECS,
+} from '@/lib/jadwal-excel';
 import type { StyleSpec } from '@/lib/jadwal-excel';
 
 /**
@@ -24,6 +31,8 @@ export type FlmMonitoringRow = {
     foto_akhir_file?: File | null;
     catatan: string;
     status: 'open' | 'close';
+    kategori?: 'rutin' | 'non_rutin';
+    from_patrol?: boolean;
     /** The finding's key (keeps its reporter & closure across saves) and who reported / closed it. */
     uid?: string | null;
     reporter_name?: string | null;
@@ -37,11 +46,27 @@ export const FLM_PHOTOS = [
     ['foto_akhir', 'Kondisi Akhir'],
 ] as const;
 
-const CELL: StyleSpec = { align: 'center', valign: 'center', border: true, wrap: true };
-const CELL_LEFT: StyleSpec = { align: 'left', valign: 'center', border: true, wrap: true };
+const CELL: StyleSpec = {
+    align: 'center',
+    valign: 'center',
+    border: true,
+    wrap: true,
+};
+const CELL_LEFT: StyleSpec = {
+    align: 'left',
+    valign: 'center',
+    border: true,
+    wrap: true,
+};
 const HEADER: StyleSpec = { ...SPECS.headerGrey, fill: '9DD9F3' };
 
-const put = (sheet: ExcelJS.Worksheet, row: number, col: number, value: string | number, spec?: StyleSpec) => {
+const put = (
+    sheet: ExcelJS.Worksheet,
+    row: number,
+    col: number,
+    value: string | number,
+    spec?: StyleSpec,
+) => {
     const cell = sheet.getRow(row).getCell(col);
     cell.value = value;
 
@@ -50,36 +75,70 @@ const put = (sheet: ExcelJS.Worksheet, row: number, col: number, value: string |
     }
 };
 
-export const isFilled = (row: FlmMonitoringRow) => row.mesin.trim() !== '' || row.masalah.trim() !== '' || !!row.tanggal;
+export const isFilled = (row: FlmMonitoringRow) =>
+    row.mesin.trim() !== '' || row.masalah.trim() !== '' || !!row.tanggal;
 
 /** jpeg | png for ExcelJS, from a data URI or file name. */
-const imageExtension = (url: string): 'jpeg' | 'png' | 'gif' => (/png/i.test(url) ? 'png' : /gif/i.test(url) ? 'gif' : 'jpeg');
+const imageExtension = (url: string): 'jpeg' | 'png' | 'gif' =>
+    /png/i.test(url) ? 'png' : /gif/i.test(url) ? 'gif' : 'jpeg';
 
-export async function downloadFlmMonitoringWorkbook(unitName: string, periodLabel: string, kondisiAwal: Record<string, string>, rows: FlmMonitoringRow[], formatDate: (date: string) => string, filename: string) {
+export async function downloadFlmMonitoringWorkbook(
+    unitName: string,
+    periodLabel: string,
+    kondisiAwal: Record<string, string>,
+    rows: FlmMonitoringRow[],
+    formatDate: (date: string) => string,
+    filename: string,
+) {
     const workbook = new ExcelJS.Workbook();
     const worksheet = workbook.addWorksheet('Monitoring FLM', {
         views: [{ showGridLines: false }],
-        pageSetup: { orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+        pageSetup: {
+            orientation: 'landscape',
+            paperSize: 9,
+            fitToPage: true,
+            fitToWidth: 1,
+            fitToHeight: 0,
+        },
     });
 
     const kondisi = Object.entries(kondisiAwal);
     const totalCols = 4 + kondisi.length + 3 + FLM_PHOTOS.length;
-    const colWidths = [5, 24, 18, 32, ...kondisi.map(() => 12), 16, 30, 9, ...FLM_PHOTOS.map(() => 16)];
+    const colWidths = [
+        5,
+        24,
+        18,
+        32,
+        ...kondisi.map(() => 12),
+        16,
+        30,
+        9,
+        ...FLM_PHOTOS.map(() => 16),
+    ];
     colWidths.forEach((width, i) => (worksheet.getColumn(i + 1).width = width));
 
-    await buildDocumentHeader({ workbook, worksheet }, {
-        totalCols,
-        colWidths,
-        titleLines: ['JASA PENDUKUNG TEKNIS 6 SITE', unitName.toUpperCase(), 'LAPORAN PROJECT'],
-        barTitle: `MONITORING FLM — PRIODE : ${periodLabel.toUpperCase()}`,
-    });
+    await buildDocumentHeader(
+        { workbook, worksheet },
+        {
+            totalCols,
+            colWidths,
+            titleLines: [
+                'JASA PENDUKUNG TEKNIS 6 SITE',
+                unitName.toUpperCase(),
+                'LAPORAN PROJECT',
+            ],
+            barTitle: `MONITORING FLM — PRIODE : ${periodLabel.toUpperCase()}`,
+        },
+    );
 
     const top = 6;
-    ['No', 'Mesin / Peralatan', 'Tanggal', 'Masalah Awal yg ditemukan'].forEach((label, i) => {
-        put(worksheet, top, i + 1, label, HEADER);
-        put(worksheet, top + 1, i + 1, '', HEADER);
-        mergeCells(worksheet, top - 1, i, top, i);
-    });
+    ['No', 'Mesin / Peralatan', 'Tanggal', 'Masalah Awal yg ditemukan'].forEach(
+        (label, i) => {
+            put(worksheet, top, i + 1, label, HEADER);
+            put(worksheet, top + 1, i + 1, '', HEADER);
+            mergeCells(worksheet, top - 1, i, top, i);
+        },
+    );
     put(worksheet, top, 5, 'Tindakan', HEADER);
     mergeCells(worksheet, top - 1, 4, top - 1, 4 + kondisi.length - 1);
     kondisi.forEach(([, label], i) => {
@@ -97,7 +156,13 @@ export async function downloadFlmMonitoringWorkbook(unitName: string, periodLabe
     });
     const photoCol = 8 + kondisi.length;
     put(worksheet, top, photoCol, 'Eviden', HEADER);
-    mergeCells(worksheet, top - 1, photoCol - 1, top - 1, photoCol - 1 + FLM_PHOTOS.length - 1);
+    mergeCells(
+        worksheet,
+        top - 1,
+        photoCol - 1,
+        top - 1,
+        photoCol - 1 + FLM_PHOTOS.length - 1,
+    );
     FLM_PHOTOS.forEach(([, label], i) => {
         if (i > 0) {
             applyStyle(worksheet.getRow(top).getCell(photoCol + i), HEADER);
@@ -113,10 +178,24 @@ export async function downloadFlmMonitoringWorkbook(unitName: string, periodLabe
         put(worksheet, r, 2, row.mesin, CELL_LEFT);
         put(worksheet, r, 3, row.tanggal ? formatDate(row.tanggal) : '', CELL);
         put(worksheet, r, 4, row.masalah, CELL_LEFT);
-        kondisi.forEach(([key], i) => put(worksheet, r, 5 + i, row.kondisi_awal.includes(key) ? '✓' : '', { ...CELL, bold: true }));
+        kondisi.forEach(([key], i) =>
+            put(
+                worksheet,
+                r,
+                5 + i,
+                row.kondisi_awal.includes(key) ? '✓' : '',
+                { ...CELL, bold: true },
+            ),
+        );
         put(worksheet, r, 5 + kondisi.length, row.kondisi_akhir, CELL);
         put(worksheet, r, 6 + kondisi.length, row.catatan, CELL_LEFT);
-        put(worksheet, r, 7 + kondisi.length, isFilled(row) ? row.status.toUpperCase() : '', { ...CELL, bold: true });
+        put(
+            worksheet,
+            r,
+            7 + kondisi.length,
+            isFilled(row) ? row.status.toUpperCase() : '',
+            { ...CELL, bold: true },
+        );
 
         let hasPhoto = false;
 
@@ -126,8 +205,14 @@ export async function downloadFlmMonitoringWorkbook(unitName: string, periodLabe
             const base64 = url ? await loadImageBase64(url) : null;
 
             if (url && base64) {
-                const id = workbook.addImage({ base64, extension: imageExtension(url) });
-                worksheet.addImage(id, { tl: { col: photoCol - 1 + i + 0.1, row: r - 1 + 0.1 }, ext: { width: 96, height: 64 } });
+                const id = workbook.addImage({
+                    base64,
+                    extension: imageExtension(url),
+                });
+                worksheet.addImage(id, {
+                    tl: { col: photoCol - 1 + i + 0.1, row: r - 1 + 0.1 },
+                    ext: { width: 96, height: 64 },
+                });
                 hasPhoto = true;
             }
         }

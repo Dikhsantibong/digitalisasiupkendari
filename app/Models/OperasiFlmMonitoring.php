@@ -26,6 +26,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $foto_akhir eviden photo of the kondisi akhir (public disk path)
  * @property string|null $catatan
  * @property string $status open|close
+ * @property string $kategori rutin|non_rutin
+ * @property string|null $source_key deterministic key linking patrol check findings
  * @property int|null $input_by
  * @property string|null $uid stable key of a finding across the page's save-all
  * @property int|null $reported_by the account that reported it
@@ -39,11 +41,21 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $updated_at
  * @property-read Unit $unit
  */
-#[Fillable(['unit_id', 'year', 'month', 'no_urut', 'mesin', 'tanggal', 'masalah', 'kondisi_awal', 'kondisi_akhir', 'foto_awal', 'foto_akhir', 'catatan', 'status', 'input_by', 'uid', 'reported_by', 'reporter_name', 'reporter_shift', 'reported_at', 'closed_by', 'closed_by_name', 'closed_at'])]
+#[Fillable(['unit_id', 'year', 'month', 'no_urut', 'mesin', 'tanggal', 'masalah', 'kondisi_awal', 'kondisi_akhir', 'foto_awal', 'foto_akhir', 'catatan', 'status', 'kategori', 'source_key', 'input_by', 'uid', 'reported_by', 'reporter_name', 'reporter_shift', 'reported_at', 'closed_by', 'closed_by_name', 'closed_at'])]
 class OperasiFlmMonitoring extends Model
 {
     /** @use HasFactory<OperasiFlmMonitoringFactory> */
     use BelongsToUnit, HasFactory;
+
+    public const KATEGORI_RUTIN = 'rutin';
+
+    public const KATEGORI_NON_RUTIN = 'non_rutin';
+
+    /** @var array<string, string> */
+    public const KATEGORI_LABELS = [
+        self::KATEGORI_RUTIN => 'Rutin',
+        self::KATEGORI_NON_RUTIN => 'Non Rutin',
+    ];
 
     /** Kondisi awal actions => column label. */
     public const KONDISI_AWAL = [

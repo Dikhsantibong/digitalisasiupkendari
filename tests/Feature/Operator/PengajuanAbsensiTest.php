@@ -287,7 +287,13 @@ class PengajuanAbsensiTest extends TestCase
         $this->actingAs($this->approver)->get(route('operator.pengajuan.attachment', $sakit))->assertOk();
         $this->actingAs($tlHar)->get(route('operator.pengajuan.attachment', $sakit))->assertForbidden();
         $this->actingAs($userC)->get(route('operator.pengajuan.attachment', $sakit))->assertForbidden();
-        $this->actingAs($this->userWithRole(RoleName::KoordinatorK3, $this->unit))->get(route('operator.pengajuan.index', $page))->assertForbidden();
+        // TL K3 holds no absen/pengajuan access; non-shift Koordinator K3 sees only their own & may submit.
+        $this->actingAs($this->userWithRole(RoleName::TeamLeaderK3, $this->unit))->get(route('operator.pengajuan.index', $page))->assertForbidden();
+
+        [$k3User] = $this->employeeWithRole('Rudi K3', RoleName::KoordinatorK3, ['regu' => null, 'position' => 'Koordinator K3']);
+        $this->actingAs($k3User)->get(route('operator.pengajuan.index', $page))
+            ->assertOk()
+            ->assertInertia(fn ($p) => $p->has('requests', 0)->where('sees_all', false)->where('can_submit', true));
     }
 
     public function test_operator_requests_notify_and_approve_via_tl_operasi_and_har_requests_via_tl_pemeliharaan(): void

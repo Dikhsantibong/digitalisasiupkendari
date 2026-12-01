@@ -62,6 +62,7 @@ type DayInfo = {
 
 type DayFinding = {
     catatan: string;
+    tindak_lanjut?: '' | 'flm' | 'cm';
     eviden?: string | null;
     eviden_url?: string | null;
     eviden_file?: File | null;
@@ -305,6 +306,7 @@ function MonthlyPatrolCheckView({
                 } else if (!currentFindings[dayKey]) {
                     currentFindings[dayKey] = {
                         catatan: '',
+                        tindak_lanjut: '',
                         eviden: null,
                         eviden_url: null,
                         eviden_file: null,
@@ -349,6 +351,42 @@ function MonthlyPatrolCheckView({
                     findings: {
                         ...(it.findings || {}),
                         [dayKey]: { ...prevFinding, catatan: note },
+                    },
+                };
+            }),
+        );
+        setDirty(true);
+    };
+
+    const handleUpdateFindingFollowUp = (
+        itemIndex: number,
+        day: number,
+        followUp: 'flm' | 'cm',
+    ) => {
+        if (!can_write) {
+            return;
+        }
+
+        const dayKey = String(day);
+        setItems((prev) =>
+            prev.map((it, idx) => {
+                if (idx !== itemIndex) {
+                    return it;
+                }
+
+                const prevFinding = it.findings?.[dayKey] ?? {
+                    catatan: '',
+                    tindak_lanjut: '',
+                    eviden: null,
+                    eviden_url: null,
+                    eviden_file: null,
+                };
+
+                return {
+                    ...it,
+                    findings: {
+                        ...(it.findings || {}),
+                        [dayKey]: { ...prevFinding, tindak_lanjut: followUp },
                     },
                 };
             }),
@@ -503,6 +541,24 @@ function MonthlyPatrolCheckView({
     const handleSave = (onSaved?: () => void) => {
         if (!can_write) {
             return;
+        }
+
+        for (const item of items) {
+            for (const [dayKey, status] of Object.entries(item.checks || {})) {
+                if (status !== 'T') {
+                    continue;
+                }
+
+                const tl = item.findings?.[dayKey]?.tindak_lanjut;
+
+                if (tl !== 'flm' && tl !== 'cm') {
+                    toast.error(
+                        `Pilih tindak lanjut (FLM atau CM) untuk ${item.peralatan} tanggal ${dayKey}.`,
+                    );
+
+                    return;
+                }
+            }
         }
 
         setSaving(true);
@@ -883,7 +939,9 @@ function MonthlyPatrolCheckView({
         };
         const shiftValue = (map: Record<string, string>) =>
             map[String(day.day)] || '';
-        const checkedDays = daysInfo.filter((d) => items.some((item) => item.checks?.[String(d.day)]));
+        const checkedDays = daysInfo.filter((d) =>
+            items.some((item) => item.checks?.[String(d.day)]),
+        );
 
         return (
             <>
@@ -899,8 +957,13 @@ function MonthlyPatrolCheckView({
                         onAdd={() => {
                             const now = new Date();
 
-                            if (now.getFullYear() === filters.year && now.getMonth() + 1 === filters.month) {
-                                setSelectedDay(Math.min(now.getDate(), daysInMonth));
+                            if (
+                                now.getFullYear() === filters.year &&
+                                now.getMonth() + 1 === filters.month
+                            ) {
+                                setSelectedDay(
+                                    Math.min(now.getDate(), daysInMonth),
+                                );
                             }
 
                             setFormOpen(true);
@@ -909,39 +972,62 @@ function MonthlyPatrolCheckView({
                         saving={saving}
                         dirty={dirty}
                         above={
-                                <OperasiSelect
-                                    label="Mesin"
-                                    value={filters.nama_mesin}
-                                    onChange={(value) => {
-                                        const matched = options.machines.find(
-                                            (m) => m.name === value,
-                                        );
-                                        visit({
-                                            nama_mesin: value,
-                                            machine_id: matched ? matched.id : null,
-                                        });
-                                    }}
-                                    options={options.machines.map((m) => ({
-                                        value: m.name,
-                                        label: m.name,
-                                    }))}
-                                    className="w-full"
-                                />
+                            <OperasiSelect
+                                label="Mesin"
+                                value={filters.nama_mesin}
+                                onChange={(value) => {
+                                    const matched = options.machines.find(
+                                        (m) => m.name === value,
+                                    );
+                                    visit({
+                                        nama_mesin: value,
+                                        machine_id: matched ? matched.id : null,
+                                    });
+                                }}
+                                options={options.machines.map((m) => ({
+                                    value: m.name,
+                                    label: m.name,
+                                }))}
+                                className="w-full"
+                            />
                         }
                     >
                         {checkedDays.map((d) => {
                             const key = String(d.day);
-                            const trouble = items.filter((item) => item.checks?.[key] === 'T').length;
-                            const normal = items.filter((item) => item.checks?.[key] === 'N').length;
+                            const trouble = items.filter(
+                                (item) => item.checks?.[key] === 'T',
+                            ).length;
+                            const normal = items.filter(
+                                (item) => item.checks?.[key] === 'N',
+                            ).length;
 
                             return (
                                 <MobileEntryCard
                                     key={d.day}
                                     title={`${d.day_name}, ${d.day} ${periodLabel}`}
-                                    badge={<EntryBadge tone={trouble > 0 ? 'danger' : 'done'}>{trouble > 0 ? `${trouble} T` : 'Normal'}</EntryBadge>}
+                                    badge={
+                                        <EntryBadge
+                                            tone={
+                                                trouble > 0 ? 'danger' : 'done'
+                                            }
+                                        >
+                                            {trouble > 0
+                                                ? `${trouble} T`
+                                                : 'Normal'}
+                                        </EntryBadge>
+                                    }
                                     meta={[
                                         ['Normal', `${normal} item`],
-                                        ['Petugas', [shiftPagi[key], shiftSore[key], shiftMalam[key]].filter(Boolean).join(' / ')],
+                                        [
+                                            'Petugas',
+                                            [
+                                                shiftPagi[key],
+                                                shiftSore[key],
+                                                shiftMalam[key],
+                                            ]
+                                                .filter(Boolean)
+                                                .join(' / '),
+                                        ],
                                     ]}
                                     onClick={() => {
                                         setSelectedDay(d.day);
@@ -953,7 +1039,11 @@ function MonthlyPatrolCheckView({
                     </MobileEntryList>
                 ) : (
                     <MobileFormScreen
-                        title={day ? `${day.day_name}, ${day.day} ${periodLabel}` : 'Patrol check'}
+                        title={
+                            day
+                                ? `${day.day_name}, ${day.day} ${periodLabel}`
+                                : 'Patrol check'
+                        }
                         subtitle={`Patrol Check · ${filters.nama_mesin}`}
                         onBack={() => setFormOpen(false)}
                         canWrite={can_write}
@@ -961,204 +1051,266 @@ function MonthlyPatrolCheckView({
                         saving={saving}
                         saveDisabled={!dirty || !filters.nama_mesin}
                     >
+                        <DayStrip
+                            items={daysInfo.map((d) => ({
+                                key: String(d.day),
+                                label: String(d.day),
+                                sub: d.day_name.slice(0, 3),
+                                isRed: d.is_weekend,
+                                done: items.some(
+                                    (item) => item.checks?.[String(d.day)],
+                                ),
+                            }))}
+                            value={String(day?.day ?? '')}
+                            onChange={(key) => setSelectedDay(Number(key))}
+                        />
 
-                    <DayStrip
-                        items={daysInfo.map((d) => ({
-                            key: String(d.day),
-                            label: String(d.day),
-                            sub: d.day_name.slice(0, 3),
-                            isRed: d.is_weekend,
-                            done: items.some(
-                                (item) => item.checks?.[String(d.day)],
-                            ),
-                        }))}
-                        value={String(day?.day ?? '')}
-                        onChange={(key) => setSelectedDay(Number(key))}
-                    />
-
-                    {day && (
-                        <>
-                            <div className="flex items-center justify-between gap-2 px-0.5">
-                                <p className="text-[13px] font-semibold text-foreground">
-                                    {day.day_name}, {day.day} {periodLabel}
-                                </p>
-                                {can_write && (
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={markDayNormal}
-                                        className="border-emerald-600/40 text-emerald-700 dark:text-emerald-400"
-                                    >
-                                        <CheckCheck className="size-4" />
-                                        Semua Normal
-                                    </Button>
-                                )}
-                            </div>
-
-                            {systems.map((group) => (
-                                <div
-                                    key={group.system}
-                                    className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3"
-                                >
-                                    <p className="text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">
-                                        {group.system}
+                        {day && (
+                            <>
+                                <div className="flex items-center justify-between gap-2 px-0.5">
+                                    <p className="text-[13px] font-semibold text-foreground">
+                                        {day.day_name}, {day.day} {periodLabel}
                                     </p>
-                                    {group.entries.map(({ item, index }) => {
-                                        const dayKey = String(day.day);
-                                        const isTrouble =
-                                            item.checks?.[dayKey] === 'T';
-                                        const finding = item.findings?.[dayKey];
+                                    {can_write && (
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={markDayNormal}
+                                            className="border-emerald-600/40 text-emerald-700 dark:text-emerald-400"
+                                        >
+                                            <CheckCheck className="size-4" />
+                                            Semua Normal
+                                        </Button>
+                                    )}
+                                </div>
 
-                                        return (
-                                            <div
-                                                key={`${item.no}-${item.peralatan}`}
-                                                className="flex flex-col gap-2 border-t border-border pt-2 first-of-type:border-t-0 first-of-type:pt-0"
-                                            >
-                                                <div className="flex items-center justify-between gap-3">
-                                                    <span className="min-w-0 flex-1 text-[13.5px] text-foreground">
-                                                        {item.peralatan}
-                                                    </span>
-                                                    <ChoiceChips
-                                                        options={['N', 'T']}
-                                                        value={
-                                                            item.checks?.[
-                                                                dayKey
-                                                            ] ?? ''
-                                                        }
-                                                        onChange={(value) =>
-                                                            handleToggleCell(
-                                                                index,
-                                                                day.day,
-                                                                (value ||
+                                {systems.map((group) => (
+                                    <div
+                                        key={group.system}
+                                        className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3"
+                                    >
+                                        <p className="text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">
+                                            {group.system}
+                                        </p>
+                                        {group.entries.map(
+                                            ({ item, index }) => {
+                                                const dayKey = String(day.day);
+                                                const isTrouble =
+                                                    item.checks?.[dayKey] ===
+                                                    'T';
+                                                const finding =
+                                                    item.findings?.[dayKey];
+
+                                                return (
+                                                    <div
+                                                        key={`${item.no}-${item.peralatan}`}
+                                                        className="flex flex-col gap-2 border-t border-border pt-2 first-of-type:border-t-0 first-of-type:pt-0"
+                                                    >
+                                                        <div className="flex items-center justify-between gap-3">
+                                                            <span className="min-w-0 flex-1 text-[13.5px] text-foreground">
+                                                                {item.peralatan}
+                                                            </span>
+                                                            <ChoiceChips
+                                                                options={[
+                                                                    'N',
+                                                                    'T',
+                                                                ]}
+                                                                value={
                                                                     item
                                                                         .checks?.[
                                                                         dayKey
-                                                                    ]) as
-                                                                    'N' | 'T',
-                                                            )
-                                                        }
-                                                        disabled={!can_write}
-                                                        tone={(code) =>
-                                                            code === 'N'
-                                                                ? 'border-emerald-600 bg-emerald-600 text-white'
-                                                                : 'border-rose-600 bg-rose-600 text-white'
-                                                        }
-                                                    />
-                                                </div>
-                                                {isTrouble && (
-                                                    <div className="flex flex-col gap-2 rounded-lg border border-rose-300 bg-rose-50/70 p-2.5 dark:border-rose-700/60 dark:bg-rose-950/30">
-                                                        <Input
-                                                            value={
-                                                                finding?.catatan ??
-                                                                ''
-                                                            }
-                                                            disabled={
-                                                                !can_write
-                                                            }
-                                                            placeholder="Uraian alasan tidak normal / tindakan awal..."
-                                                            onChange={(e) =>
-                                                                handleUpdateFindingNote(
-                                                                    index,
-                                                                    day.day,
-                                                                    e.target
-                                                                        .value,
-                                                                )
-                                                            }
-                                                            className="h-8 bg-background text-[12.5px]"
-                                                        />
-                                                        <div className="flex items-center justify-between gap-2">
-                                                            <span className="text-[11.5px] font-semibold text-rose-900 dark:text-rose-200">
-                                                                Eviden Foto
-                                                            </span>
-                                                            <EvidencePhotoField
-                                                                label={`Eviden ${item.peralatan}`}
-                                                                url={
-                                                                    finding?.eviden_url ??
-                                                                    null
+                                                                    ] ?? ''
                                                                 }
-                                                                file={
-                                                                    finding?.eviden_file ??
-                                                                    null
-                                                                }
-                                                                onPick={(
-                                                                    file,
+                                                                onChange={(
+                                                                    value,
                                                                 ) =>
-                                                                    handlePickFindingPhoto(
+                                                                    handleToggleCell(
                                                                         index,
                                                                         day.day,
-                                                                        file,
-                                                                    )
-                                                                }
-                                                                onRemove={() =>
-                                                                    handleRemoveFindingPhoto(
-                                                                        index,
-                                                                        day.day,
+                                                                        (value ||
+                                                                            item
+                                                                                .checks?.[
+                                                                                dayKey
+                                                                            ]) as
+                                                                            | 'N'
+                                                                            | 'T',
                                                                     )
                                                                 }
                                                                 disabled={
                                                                     !can_write
                                                                 }
-                                                                size="sm"
+                                                                tone={(code) =>
+                                                                    code === 'N'
+                                                                        ? 'border-emerald-600 bg-emerald-600 text-white'
+                                                                        : 'border-rose-600 bg-rose-600 text-white'
+                                                                }
                                                             />
                                                         </div>
+                                                        {isTrouble && (
+                                                            <div className="flex flex-col gap-2 rounded-lg border border-rose-300 bg-rose-50/70 p-2.5 dark:border-rose-700/60 dark:bg-rose-950/30">
+                                                                <div className="flex items-center gap-1.5">
+                                                                    <button
+                                                                        type="button"
+                                                                        disabled={
+                                                                            !can_write
+                                                                        }
+                                                                        onClick={() =>
+                                                                            handleUpdateFindingFollowUp(
+                                                                                index,
+                                                                                day.day,
+                                                                                'flm',
+                                                                            )
+                                                                        }
+                                                                        className={`min-h-8 flex-1 rounded-md border px-2 text-xs font-semibold transition ${
+                                                                            finding?.tindak_lanjut ===
+                                                                            'flm'
+                                                                                ? 'border-sky-700 bg-sky-700 text-white'
+                                                                                : 'border-border bg-background text-foreground'
+                                                                        }`}
+                                                                    >
+                                                                        FLM (Non
+                                                                        Rutin)
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        disabled={
+                                                                            !can_write
+                                                                        }
+                                                                        onClick={() =>
+                                                                            handleUpdateFindingFollowUp(
+                                                                                index,
+                                                                                day.day,
+                                                                                'cm',
+                                                                            )
+                                                                        }
+                                                                        className={`min-h-8 flex-1 rounded-md border px-2 text-xs font-semibold transition ${
+                                                                            finding?.tindak_lanjut ===
+                                                                            'cm'
+                                                                                ? 'border-amber-600 bg-amber-600 text-white'
+                                                                                : 'border-border bg-background text-foreground'
+                                                                        }`}
+                                                                    >
+                                                                        CM
+                                                                        (Abnormal/Gangguan)
+                                                                    </button>
+                                                                </div>
+                                                                <Input
+                                                                    value={
+                                                                        finding?.catatan ??
+                                                                        ''
+                                                                    }
+                                                                    disabled={
+                                                                        !can_write
+                                                                    }
+                                                                    placeholder="Uraian alasan tidak normal / tindakan awal..."
+                                                                    onChange={(
+                                                                        e,
+                                                                    ) =>
+                                                                        handleUpdateFindingNote(
+                                                                            index,
+                                                                            day.day,
+                                                                            e
+                                                                                .target
+                                                                                .value,
+                                                                        )
+                                                                    }
+                                                                    className="h-8 bg-background text-[12.5px]"
+                                                                />
+                                                                <div className="flex items-center justify-between gap-2">
+                                                                    <span className="text-[11.5px] font-semibold text-rose-900 dark:text-rose-200">
+                                                                        Eviden
+                                                                        Foto
+                                                                    </span>
+                                                                    <EvidencePhotoField
+                                                                        label={`Eviden ${item.peralatan}`}
+                                                                        url={
+                                                                            finding?.eviden_url ??
+                                                                            null
+                                                                        }
+                                                                        file={
+                                                                            finding?.eviden_file ??
+                                                                            null
+                                                                        }
+                                                                        onPick={(
+                                                                            file,
+                                                                        ) =>
+                                                                            handlePickFindingPhoto(
+                                                                                index,
+                                                                                day.day,
+                                                                                file,
+                                                                            )
+                                                                        }
+                                                                        onRemove={() =>
+                                                                            handleRemoveFindingPhoto(
+                                                                                index,
+                                                                                day.day,
+                                                                            )
+                                                                        }
+                                                                        disabled={
+                                                                            !can_write
+                                                                        }
+                                                                        size="sm"
+                                                                    />
+                                                                </div>
+                                                            </div>
+                                                        )}
                                                     </div>
-                                                )}
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-                            ))}
+                                                );
+                                            },
+                                        )}
+                                    </div>
+                                ))}
 
-                            <div className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3">
-                                <p className="text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">
-                                    Petugas per shift (inisial / regu)
-                                </p>
-                                <div className="grid grid-cols-3 gap-2">
-                                    {(
-                                        [
-                                            ['pagi', 'Pagi', shiftPagi],
-                                            ['sore', 'Sore', shiftSore],
-                                            ['malam', 'Malam', shiftMalam],
-                                        ] as const
-                                    ).map(([type, label, map]) => (
-                                        <label
-                                            key={type}
-                                            className="flex flex-col gap-1 text-[12px] text-muted-foreground"
-                                        >
-                                            {label}
-                                            <Input
-                                                value={shiftValue(map)}
-                                                onChange={(e) =>
-                                                    handleUpdateShift(
-                                                        type,
-                                                        day.day,
-                                                        e.target.value,
-                                                    )
-                                                }
-                                                maxLength={2}
-                                                className="text-center font-bold uppercase"
-                                                disabled={!can_write}
-                                            />
-                                        </label>
-                                    ))}
+                                <div className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3">
+                                    <p className="text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">
+                                        Petugas per shift (inisial / regu)
+                                    </p>
+                                    <div className="grid grid-cols-3 gap-2">
+                                        {(
+                                            [
+                                                ['pagi', 'Pagi', shiftPagi],
+                                                ['sore', 'Sore', shiftSore],
+                                                ['malam', 'Malam', shiftMalam],
+                                            ] as const
+                                        ).map(([type, label, map]) => (
+                                            <label
+                                                key={type}
+                                                className="flex flex-col gap-1 text-[12px] text-muted-foreground"
+                                            >
+                                                {label}
+                                                <Input
+                                                    value={shiftValue(map)}
+                                                    onChange={(e) =>
+                                                        handleUpdateShift(
+                                                            type,
+                                                            day.day,
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                    maxLength={2}
+                                                    className="text-center font-bold uppercase"
+                                                    disabled={!can_write}
+                                                />
+                                            </label>
+                                        ))}
+                                    </div>
                                 </div>
-                            </div>
-                        </>
-                    )}
+                            </>
+                        )}
 
-                    <label className="flex flex-col gap-1.5 text-[12px] text-muted-foreground">
-                        Catatan bulan ini
-                        <Textarea
-                            value={catatan}
-                            onChange={(e) => {
-                                setCatatan(e.target.value);
-                                setDirty(true);
-                            }}
-                            rows={3}
-                            disabled={!can_write}
-                            placeholder="Catatan teknis atau temuan selama patrol check…"
-                        />
-                    </label>
+                        <label className="flex flex-col gap-1.5 text-[12px] text-muted-foreground">
+                            Catatan bulan ini
+                            <Textarea
+                                value={catatan}
+                                onChange={(e) => {
+                                    setCatatan(e.target.value);
+                                    setDirty(true);
+                                }}
+                                rows={3}
+                                disabled={!can_write}
+                                placeholder="Catatan teknis atau temuan selama patrol check…"
+                            />
+                        </label>
                     </MobileFormScreen>
                 )}
             </>
@@ -1838,6 +1990,50 @@ function MonthlyPatrolCheckView({
                                                     <span className="w-48 shrink-0 font-semibold">
                                                         {item.peralatan}
                                                     </span>
+                                                    <div className="flex shrink-0 items-center gap-1">
+                                                        <button
+                                                            type="button"
+                                                            disabled={
+                                                                !can_write
+                                                            }
+                                                            onClick={() =>
+                                                                handleUpdateFindingFollowUp(
+                                                                    itemIdx,
+                                                                    day,
+                                                                    'flm',
+                                                                )
+                                                            }
+                                                            className={`rounded-md border px-2 py-1 text-[11px] font-semibold transition ${
+                                                                finding?.tindak_lanjut ===
+                                                                'flm'
+                                                                    ? 'border-sky-700 bg-sky-700 text-white'
+                                                                    : 'border-border bg-background text-foreground hover:bg-muted'
+                                                            }`}
+                                                        >
+                                                            FLM
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            disabled={
+                                                                !can_write
+                                                            }
+                                                            onClick={() =>
+                                                                handleUpdateFindingFollowUp(
+                                                                    itemIdx,
+                                                                    day,
+                                                                    'cm',
+                                                                )
+                                                            }
+                                                            className={`rounded-md border px-2 py-1 text-[11px] font-semibold transition ${
+                                                                finding?.tindak_lanjut ===
+                                                                'cm'
+                                                                    ? 'border-amber-600 bg-amber-600 text-white'
+                                                                    : 'border-border bg-background text-foreground hover:bg-muted'
+                                                            }`}
+                                                        >
+                                                            CM
+                                                        </button>
+                                                    </div>
                                                     <Input
                                                         value={
                                                             finding?.catatan ??

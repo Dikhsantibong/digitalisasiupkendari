@@ -69,6 +69,7 @@ export type ChecklistItem = {
     applicable: Record<string, boolean>;
     checked: Record<string, boolean>;
     status: '' | 'N' | 'TN';
+    tindak_lanjut?: '' | 'flm' | 'cm';
     catatan: string;
     eviden?: string | null;
     eviden_url?: string | null;
@@ -222,6 +223,17 @@ export function PatrolCheckChecklistView({
         [items],
     );
 
+    const missingFollowUpItems = useMemo(
+        () =>
+            items.filter(
+                (it) =>
+                    it.status === 'TN' &&
+                    it.tindak_lanjut !== 'flm' &&
+                    it.tindak_lanjut !== 'cm',
+            ),
+        [items],
+    );
+
     const areas = useMemo(() => {
         const list: string[] = [];
 
@@ -299,6 +311,7 @@ export function PatrolCheckChecklistView({
                     : {
                           ...it,
                           status: resolved,
+                          tindak_lanjut: '',
                           catatan: '',
                           eviden: null,
                           eviden_url: null,
@@ -321,6 +334,19 @@ export function PatrolCheckChecklistView({
         setItems((prev) =>
             prev.map((it, idx) =>
                 idx === index ? { ...it, catatan: note } : it,
+            ),
+        );
+        setDirty(true);
+    };
+
+    const updateRowFollowUp = (index: number, next: 'flm' | 'cm') => {
+        if (!can_write) {
+            return;
+        }
+
+        setItems((prev) =>
+            prev.map((it, idx) =>
+                idx === index ? { ...it, tindak_lanjut: next } : it,
             ),
         );
         setDirty(true);
@@ -366,6 +392,7 @@ export function PatrolCheckChecklistView({
                     ...it,
                     checked: nextChecked,
                     status: 'N',
+                    tindak_lanjut: '',
                     catatan: '',
                     eviden: null,
                     eviden_url: null,
@@ -387,6 +414,14 @@ export function PatrolCheckChecklistView({
         if (missingTnItems.length > 0) {
             toast.error(
                 `Kolom TN wajib diberi uraian alasan / tindakan awal (${missingTnItems[0].peralatan}).`,
+            );
+
+            return;
+        }
+
+        if (missingFollowUpItems.length > 0) {
+            toast.error(
+                `Pilih tindak lanjut (FLM atau CM) untuk ${missingFollowUpItems[0].peralatan}.`,
             );
 
             return;
@@ -476,7 +511,9 @@ export function PatrolCheckChecklistView({
                 ),
                 item.status === 'N' ? '✓' : '',
                 item.status === 'TN' ? '✓' : '',
-                item.catatan || '',
+                item.status === 'TN'
+                    ? `${item.tindak_lanjut ? `[${item.tindak_lanjut.toUpperCase()}] ` : ''}${item.catatan || ''}`
+                    : '',
             ]);
         }
 
@@ -671,7 +708,10 @@ export function PatrolCheckChecklistView({
                     canWrite={can_write}
                     onSave={handleSave}
                     saving={saving}
-                    saveDisabled={missingTnItems.length > 0}
+                    saveDisabled={
+                        missingTnItems.length > 0 ||
+                        missingFollowUpItems.length > 0
+                    }
                     saveLabel={active_entry.id ? 'Simpan Perubahan' : 'Simpan'}
                     onDelete={
                         active_entry.id !== null
@@ -892,6 +932,58 @@ export function PatrolCheckChecklistView({
 
                                     {item.status === 'TN' && (
                                         <div className="flex flex-col gap-2 rounded-lg border border-rose-300 bg-rose-50/70 p-2.5 dark:border-rose-700/60 dark:bg-rose-950/30">
+                                            <div className="flex flex-col gap-1">
+                                                <span className="text-[11.5px] font-semibold text-rose-900 dark:text-rose-200">
+                                                    Tindak Lanjut (Wajib)
+                                                </span>
+                                                <div className="flex items-center gap-1.5">
+                                                    <button
+                                                        type="button"
+                                                        disabled={!can_write}
+                                                        onClick={() =>
+                                                            updateRowFollowUp(
+                                                                idx,
+                                                                'flm',
+                                                            )
+                                                        }
+                                                        className={cn(
+                                                            'min-h-8 flex-1 rounded-md border px-2.5 text-xs font-semibold transition',
+                                                            item.tindak_lanjut ===
+                                                                'flm'
+                                                                ? 'border-sky-700 bg-sky-700 text-white'
+                                                                : 'border-border bg-background text-foreground hover:bg-muted',
+                                                        )}
+                                                    >
+                                                        FLM (Non Rutin)
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        disabled={!can_write}
+                                                        onClick={() =>
+                                                            updateRowFollowUp(
+                                                                idx,
+                                                                'cm',
+                                                            )
+                                                        }
+                                                        className={cn(
+                                                            'min-h-8 flex-1 rounded-md border px-2.5 text-xs font-semibold transition',
+                                                            item.tindak_lanjut ===
+                                                                'cm'
+                                                                ? 'border-amber-600 bg-amber-600 text-white'
+                                                                : 'border-border bg-background text-foreground hover:bg-muted',
+                                                        )}
+                                                    >
+                                                        CM (Abnormal/Gangguan)
+                                                    </button>
+                                                </div>
+                                                {item.tindak_lanjut !== 'flm' &&
+                                                    item.tindak_lanjut !==
+                                                        'cm' && (
+                                                        <span className="text-[11px] font-medium text-rose-600">
+                                                            Pilih FLM atau CM.
+                                                        </span>
+                                                    )}
+                                            </div>
                                             <label className="flex flex-col gap-1 text-[11.5px] font-semibold text-rose-900 dark:text-rose-200">
                                                 Uraian Alasan / Tindakan Awal
                                                 (Wajib)
@@ -1036,7 +1128,9 @@ export function PatrolCheckChecklistView({
                                     size="sm"
                                     onClick={handleSave}
                                     disabled={
-                                        saving || missingTnItems.length > 0
+                                        saving ||
+                                        missingTnItems.length > 0 ||
+                                        missingFollowUpItems.length > 0
                                     }
                                     className="gap-1.5 bg-emerald-600 hover:bg-emerald-700"
                                 >
@@ -1382,13 +1476,26 @@ export function PatrolCheckChecklistView({
                         )}
                     </div>
 
-                    {missingTnItems.length > 0 && (
-                        <div className="no-print mb-2 flex items-center gap-2 rounded-md border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs text-rose-700 dark:border-rose-700 dark:bg-rose-950/30 dark:text-rose-200">
+                    {(missingTnItems.length > 0 ||
+                        missingFollowUpItems.length > 0) && (
+                        <div className="no-print mb-2 flex flex-wrap items-center gap-2 rounded-md border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs text-rose-700 dark:border-rose-700 dark:bg-rose-950/30 dark:text-rose-200">
                             <AlertTriangle className="size-4 shrink-0" />
                             <span>
-                                {missingTnItems.length} komponen berstatus{' '}
-                                <strong>TN</strong> belum memiliki catatan /
-                                tindakan awal.
+                                {missingTnItems.length > 0 && (
+                                    <>
+                                        {missingTnItems.length} komponen
+                                        berstatus <strong>TN</strong> belum
+                                        memiliki catatan / tindakan awal.{' '}
+                                    </>
+                                )}
+                                {missingFollowUpItems.length > 0 && (
+                                    <>
+                                        {missingFollowUpItems.length} komponen{' '}
+                                        <strong>TN</strong> belum memilih tindak
+                                        lanjut (<strong>FLM</strong> atau{' '}
+                                        <strong>CM</strong>).
+                                    </>
+                                )}
                             </span>
                         </div>
                     )}
@@ -1538,52 +1645,125 @@ export function PatrolCheckChecklistView({
                                             </td>
                                             <td className="border border-black p-1.5 dark:border-white/50">
                                                 {item.status === 'TN' ? (
-                                                    <div className="flex items-center gap-2">
-                                                        <Input
-                                                            value={item.catatan}
-                                                            disabled={
-                                                                !can_write
-                                                            }
-                                                            placeholder="Wajib: uraian alasan & tindakan awal..."
-                                                            onChange={(e) =>
-                                                                updateRowNote(
-                                                                    idx,
-                                                                    e.target
-                                                                        .value,
-                                                                )
-                                                            }
-                                                            className={cn(
-                                                                'h-8 flex-1 bg-background px-2 text-xs',
-                                                                tnMissing &&
-                                                                    'border-rose-500 ring-1 ring-rose-500 placeholder:text-rose-600',
-                                                            )}
-                                                        />
-                                                        <EvidencePhotoField
-                                                            label={`Eviden ${item.peralatan}`}
-                                                            url={
-                                                                item.eviden_url ??
-                                                                null
-                                                            }
-                                                            file={
-                                                                files[idx] ??
-                                                                null
-                                                            }
-                                                            onPick={(file) =>
-                                                                pickEviden(
-                                                                    idx,
+                                                    <div className="flex flex-col gap-1.5">
+                                                        <div className="flex items-center gap-2">
+                                                            <Input
+                                                                value={
+                                                                    item.catatan
+                                                                }
+                                                                disabled={
+                                                                    !can_write
+                                                                }
+                                                                placeholder="Wajib: uraian alasan & tindakan awal..."
+                                                                onChange={(e) =>
+                                                                    updateRowNote(
+                                                                        idx,
+                                                                        e.target
+                                                                            .value,
+                                                                    )
+                                                                }
+                                                                className={cn(
+                                                                    'h-8 flex-1 bg-background px-2 text-xs',
+                                                                    tnMissing &&
+                                                                        'border-rose-500 ring-1 ring-rose-500 placeholder:text-rose-600',
+                                                                )}
+                                                            />
+                                                            <EvidencePhotoField
+                                                                label={`Eviden ${item.peralatan}`}
+                                                                url={
+                                                                    item.eviden_url ??
+                                                                    null
+                                                                }
+                                                                file={
+                                                                    files[
+                                                                        idx
+                                                                    ] ?? null
+                                                                }
+                                                                onPick={(
                                                                     file,
-                                                                )
-                                                            }
-                                                            onRemove={() =>
-                                                                removeEviden(
-                                                                    idx,
-                                                                )
-                                                            }
-                                                            disabled={
-                                                                !can_write
-                                                            }
-                                                            size="sm"
-                                                        />
+                                                                ) =>
+                                                                    pickEviden(
+                                                                        idx,
+                                                                        file,
+                                                                    )
+                                                                }
+                                                                onRemove={() =>
+                                                                    removeEviden(
+                                                                        idx,
+                                                                    )
+                                                                }
+                                                                disabled={
+                                                                    !can_write
+                                                                }
+                                                                size="sm"
+                                                            />
+                                                        </div>
+                                                        <div className="no-print flex flex-wrap items-center gap-1.5">
+                                                            <span className="text-[11px] font-semibold text-muted-foreground">
+                                                                Tindak lanjut:
+                                                            </span>
+                                                            <button
+                                                                type="button"
+                                                                disabled={
+                                                                    !can_write
+                                                                }
+                                                                onClick={() =>
+                                                                    updateRowFollowUp(
+                                                                        idx,
+                                                                        'flm',
+                                                                    )
+                                                                }
+                                                                className={cn(
+                                                                    'rounded-md border px-2 py-0.5 text-[11px] font-semibold transition',
+                                                                    item.tindak_lanjut ===
+                                                                        'flm'
+                                                                        ? 'border-sky-700 bg-sky-700 text-white'
+                                                                        : 'border-border bg-background text-foreground hover:bg-muted',
+                                                                )}
+                                                            >
+                                                                FLM
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                disabled={
+                                                                    !can_write
+                                                                }
+                                                                onClick={() =>
+                                                                    updateRowFollowUp(
+                                                                        idx,
+                                                                        'cm',
+                                                                    )
+                                                                }
+                                                                className={cn(
+                                                                    'rounded-md border px-2 py-0.5 text-[11px] font-semibold transition',
+                                                                    item.tindak_lanjut ===
+                                                                        'cm'
+                                                                        ? 'border-amber-600 bg-amber-600 text-white'
+                                                                        : 'border-border bg-background text-foreground hover:bg-muted',
+                                                                )}
+                                                            >
+                                                                CM
+                                                            </button>
+                                                            {item.tindak_lanjut ===
+                                                            'flm' ? (
+                                                                <span className="text-[11px] text-sky-700 dark:text-sky-300">
+                                                                    → FLM Non
+                                                                    Rutin
+                                                                </span>
+                                                            ) : item.tindak_lanjut ===
+                                                              'cm' ? (
+                                                                <span className="text-[11px] text-amber-700 dark:text-amber-300">
+                                                                    → Abnormal
+                                                                    &amp;
+                                                                    Gangguan
+                                                                </span>
+                                                            ) : (
+                                                                <span className="text-[11px] font-medium text-rose-600">
+                                                                    Wajib pilih
+                                                                    FLM / CM
+                                                                </span>
+                                                            )}
+                                                        </div>
                                                     </div>
                                                 ) : (
                                                     <div className="px-2 text-center text-muted-foreground select-none">
