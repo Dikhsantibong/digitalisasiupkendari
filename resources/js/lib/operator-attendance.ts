@@ -15,6 +15,7 @@ export type Presence = {
     out: string | null;
     late: number | null;
     shift: string | null;
+    note?: string | null;
 };
 
 export type AttendanceStatus =

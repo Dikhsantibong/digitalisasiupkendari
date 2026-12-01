@@ -9,6 +9,7 @@ use App\Models\AttendanceCode;
 use App\Models\Employee;
 use App\Models\EmployeePresence;
 use App\Models\Holiday;
+use App\Models\ServiceUnit;
 use App\Models\ShiftPattern;
 use App\Models\Unit;
 use App\Models\WorkSchedule;
@@ -486,5 +487,127 @@ class AbsensiTest extends TestCase
         $this->assertSame(['P' => 2, 'OFF' => 1], $roster['recap']);
 
         $this->actingAs($leader)->get(route('operator.absensi.pdf', $this->target($unit)))->assertOk();
+    }
+
+    public function test_super_admin_sees_presence_override_flag_while_other_roles_do_not(): void
+    {
+        $unit = Unit::factory()->create();
+        $this->shiftEmployee($unit);
+
+        $this->actingAs($this->userWithRole(RoleName::SuperAdmin))
+            ->get(route('operator.absensi.index', $this->target($unit)))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('is_super_admin', true));
+
+        foreach ([
+            RoleName::ProjectLeaderOperasi,
+            RoleName::KoordinatorOperasi,
+            RoleName::Operator,
+            RoleName::TeamLeaderOperasi,
+        ] as $role) {
+            $this->actingAs($this->userWithRole($role, $unit))
+                ->get(route('operator.absensi.index', $this->target($unit)))
+                ->assertOk()
+                ->assertInertia(fn ($page) => $page->where('is_super_admin', false));
+        }
+    }
+
+    public function test_super_admin_can_change_tidak_hadir_to_hadir_and_back_to_tidak_hadir(): void
+    {
+        $unit = Unit::factory()->create(['latitude' => '-3.9912340', 'longitude' => '122.5123450']);
+        $employee = $this->shiftEmployee($unit);
+        $superAdmin = $this->userWithRole(RoleName::SuperAdmin);
+
+        // Schedule P on 2026-08-03 (past date without check-in => tidak_hadir).
+        $this->actingAs($superAdmin)->post(route('operator.absensi.store'), $this->target($unit, [
+            'cells' => [['employee_id' => $employee->id, 'day' => 3, 'code' => 'P']],
+        ]))->assertRedirect();
+
+        $before = app(AbsensiDocumentBuilder::class)->build($unit, 8, 2026, ScheduleGroupType::Shift)['employees'][0];
+        $this->assertSame([3 => 'tidak_hadir'], $before['status']);
+        $this->assertSame(0, $before['hadir']);
+        $this->assertSame(1, $before['tidak_hadir']);
+
+        // Super Admin changes Tidak Hadir → Hadir.
+        $this->actingAs($superAdmin)->post(route('operator.absensi.presence'), $this->target($unit, [
+            'employee_id' => $employee->id,
+            'day' => 3,
+            'status' => 'hadir',
+            'check_in' => '07:55',
+            'check_out' => '16:02',
+            'note' => 'Koreksi gangguan sinyal GPS',
+        ]))->assertRedirect();
+
+        $presence = EmployeePresence::query()
+            ->where('employee_id', $employee->id)
+            ->whereDate('work_date', '2026-08-03')
+            ->first();
+        $this->assertNotNull($presence);
+        $this->assertSame('P', $presence->shift_code);
+        $this->assertSame(0, $presence->late_minutes);
+        $this->assertSame('07:55', $presence->check_in_at->timezone('Asia/Makassar')->format('H:i'));
+        $this->assertSame('16:02', $presence->check_out_at?->timezone('Asia/Makassar')->format('H:i'));
+        $this->assertSame('Koreksi gangguan sinyal GPS', $presence->check_in_note);
+
+        $afterHadir = app(AbsensiDocumentBuilder::class)->build($unit, 8, 2026, ScheduleGroupType::Shift)['employees'][0];
+        $this->assertSame([3 => 'hadir'], $afterHadir['status']);
+        $this->assertSame(1, $afterHadir['hadir']);
+        $this->assertSame(0, $afterHadir['tidak_hadir']);
+        $this->assertSame(1.0, $afterHadir['percent']);
+
+        // Super Admin changes Hadir → Terlambat (20 minutes).
+        $this->actingAs($superAdmin)->post(route('operator.absensi.presence'), $this->target($unit, [
+            'employee_id' => $employee->id,
+            'day' => 3,
+            'status' => 'terlambat',
+            'check_in' => '08:20',
+            'check_out' => '16:00',
+            'late_minutes' => 20,
+        ]))->assertRedirect();
+
+        $presence->refresh();
+        $this->assertSame(20, $presence->late_minutes);
+        $afterLate = app(AbsensiDocumentBuilder::class)->build($unit, 8, 2026, ScheduleGroupType::Shift)['employees'][0];
+        $this->assertSame([3 => 'terlambat'], $afterLate['status']);
+
+        // Super Admin changes back → Tidak Hadir (removes presence record).
+        $this->actingAs($superAdmin)->post(route('operator.absensi.presence'), $this->target($unit, [
+            'employee_id' => $employee->id,
+            'day' => 3,
+            'status' => 'tidak_hadir',
+        ]))->assertRedirect();
+
+        $this->assertDatabaseMissing('employee_presences', ['id' => $presence->id]);
+        $afterReset = app(AbsensiDocumentBuilder::class)->build($unit, 8, 2026, ScheduleGroupType::Shift)['employees'][0];
+        $this->assertSame([3 => 'tidak_hadir'], $afterReset['status']);
+        $this->assertSame(0, $afterReset['hadir']);
+        $this->assertSame(1, $afterReset['tidak_hadir']);
+    }
+
+    public function test_non_super_admin_roles_cannot_override_presence(): void
+    {
+        $serviceUnit = ServiceUnit::factory()->create();
+        $unit = Unit::factory()->create(['service_unit_id' => $serviceUnit->id]);
+        $employee = $this->shiftEmployee($unit);
+
+        foreach ([
+            RoleName::ProjectLeaderOperasi,
+            RoleName::KoordinatorOperasi,
+            RoleName::TeamLeaderOperasi,
+            RoleName::ManagerUl,
+            RoleName::Operator,
+        ] as $role) {
+            $scope = $role === RoleName::ManagerUl ? $serviceUnit : $unit;
+            $this->actingAs($this->userWithRole($role, $scope))
+                ->post(route('operator.absensi.presence'), $this->target($unit, [
+                    'employee_id' => $employee->id,
+                    'day' => 3,
+                    'status' => 'hadir',
+                    'check_in' => '08:00',
+                ]))
+                ->assertForbidden();
+        }
+
+        $this->assertDatabaseCount('employee_presences', 0);
     }
 }

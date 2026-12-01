@@ -303,7 +303,7 @@ class ScheduleTaskTracker
                 /** @var Collection<int, Employee> $members */
                 $members = $reguEmployeesByUnitAndCode->get($rowUnitId.'|'.$reguCode, collect());
                 $leader = $members->first(fn (Employee $e): bool => (bool) $e->is_shift_leader);
-                $leaderName = $leader?->name;
+                $leaderName = $table['key'] === 'operasi:patrol-check' ? null : $leader?->name;
 
                 foreach ($members as $member) {
                     $user = $member->user;

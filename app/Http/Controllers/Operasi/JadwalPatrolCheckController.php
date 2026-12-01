@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Operasi;
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Controller;
-use App\Models\Employee;
 use App\Models\OperasiPatrolCheckJadwal;
 use App\Models\Unit;
 use App\Models\User;
@@ -213,14 +212,8 @@ class JadwalPatrolCheckController extends Controller
         }
 
         $synced = $this->sync->realisasiByRegu($unit->id, $year, $month, $rencanaByRegu);
-        $leaders = Employee::query()
-            ->where('unit_id', $unit->id)
-            ->where('is_active', true)
-            ->where('is_shift_leader', true)
-            ->whereIn('regu', AttendanceRoster::REGU)
-            ->pluck('name', 'regu');
 
-        return array_map(function (string $regu) use ($saved, $rencanaByRegu, $synced, $leaders): array {
+        return array_map(function (string $regu) use ($saved, $rencanaByRegu, $synced): array {
             $row = $saved->get($regu);
             $rencana = $rencanaByRegu[$regu];
             $manual = array_values(array_map('intval', (array) ($row?->realisasi ?? [])));
@@ -231,7 +224,7 @@ class JadwalPatrolCheckController extends Controller
 
             return [
                 'regu' => $regu,
-                'pelaksana' => "Regu {$regu}".(isset($leaders[$regu]) ? " ({$leaders[$regu]})" : ''),
+                'pelaksana' => "Regu {$regu}",
                 'rencana' => $rencana,
                 'realisasi_manual' => $manual,
                 'realisasi_input' => $fromInput,

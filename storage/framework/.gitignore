@@ -1,6 +1,7 @@
 compiled.php
 config.php
 down
+app-maintenance.json
 events.scanned.php
 lsp-*.php
 maintenance.php

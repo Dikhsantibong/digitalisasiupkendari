@@ -2,18 +2,31 @@
 
 namespace Tests\Feature\Monitoring;
 
+use App\Enums\AttendanceCodeType;
+use App\Enums\AttendanceRequestStatus;
+use App\Enums\AttendanceRequestType;
 use App\Enums\EmployeePosition;
 use App\Enums\PermissionName;
 use App\Enums\ReportModule;
 use App\Enums\ReportStatus;
 use App\Enums\RoleName;
+use App\Enums\ScheduleGroupType;
+use App\Models\AttendanceCode;
+use App\Models\AttendanceRequest;
 use App\Models\DailyEngineReport;
 use App\Models\Employee;
+use App\Models\EmployeePresence;
+use App\Models\KondisiAbnormal;
 use App\Models\Machine;
 use App\Models\Operasi5s5rJadwal;
+use App\Models\OperasiFlmMonitoring;
+use App\Models\OperasiPatrolCheckEntry;
+use App\Models\OperasiPatrolCheckJadwal;
+use App\Models\OperasiPatrolCheckMesin;
 use App\Models\ReportWorkflow;
 use App\Models\ServiceUnit;
 use App\Models\Unit;
+use App\Models\WorkSchedule;
 use App\Services\Monitoring\InputCatalog;
 use App\Services\Monitoring\InputCompleteness;
 use App\Services\Monitoring\ReportMonitoring;
@@ -63,9 +76,13 @@ class MonitoringTest extends TestCase
 
     public function test_roles_without_the_permission_are_refused(): void
     {
-        foreach ([RoleName::TeamLeaderOperasi, RoleName::KoordinatorPemeliharaan, RoleName::Operator] as $role) {
+        foreach ([RoleName::Operator, RoleName::StafOperasi, RoleName::Harmes, RoleName::Harlist] as $role) {
             $user = $this->userWithRole($role, $this->unit);
             $this->actingAs($user)->get(route('monitoring.index'))->assertForbidden();
+            $this->actingAs($user)->get(route('monitoring.kehadiran'))->assertForbidden();
+            $this->actingAs($user)->get(route('monitoring.patrol-check'))->assertForbidden();
+            $this->actingAs($user)->get(route('monitoring.flm'))->assertForbidden();
+            $this->actingAs($user)->get(route('monitoring.abnormal'))->assertForbidden();
             $this->actingAs($user)->get(route('monitoring.input'))->assertForbidden();
             $this->actingAs($user)->get(route('monitoring.laporan'))->assertForbidden();
         }
@@ -153,7 +170,184 @@ class MonitoringTest extends TestCase
     public function test_the_sidebar_permission_is_in_the_catalogue(): void
     {
         $this->assertSame('monitoring.view', PermissionName::MonitoringView->value);
-        $this->assertFalse($this->userWithRole(RoleName::TeamLeaderOperasi, $this->unit)->hasPermissionTo(PermissionName::MonitoringView));
+        $this->assertFalse($this->userWithRole(RoleName::Operator, $this->unit)->hasPermissionTo(PermissionName::MonitoringView));
         $this->assertTrue($this->userWithRole(RoleName::SuperAdmin)->hasPermissionTo(PermissionName::MonitoringView));
+        $this->assertTrue($this->userWithRole(RoleName::ProjectLeaderOperasi, $this->unit)->hasPermissionTo(PermissionName::MonitoringView));
+        $this->assertTrue($this->userWithRole(RoleName::KoordinatorOperasi, $this->unit)->hasPermissionTo(PermissionName::MonitoringView));
+        $this->assertTrue($this->userWithRole(RoleName::TeamLeaderOperasi, $this->unit)->hasPermissionTo(PermissionName::MonitoringView));
+        $this->assertTrue($this->userWithRole(RoleName::TeamLeaderPemeliharaan, $this->unit)->hasPermissionTo(PermissionName::MonitoringView));
+        $this->assertTrue($this->userWithRole(RoleName::KoordinatorK3, $this->unit)->hasPermissionTo(PermissionName::MonitoringView));
+        $this->assertTrue($this->userWithRole(RoleName::TeamLeaderK3, $this->unit)->hasPermissionTo(PermissionName::MonitoringView));
+    }
+
+    public function test_project_leader_koordinator_and_tl_access_monitoring_for_their_own_bidang(): void
+    {
+        $query = ['month' => 8, 'year' => 2026];
+
+        // Project Leader: full operational + all-module monitoring scoped to their own unit.
+        $pl = $this->userWithRole(RoleName::ProjectLeaderOperasi, $this->unit);
+        $this->actingAs($pl)->get(route('monitoring.index', $query))->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('capabilities.kehadiran', true)
+                ->where('capabilities.patrol_check', true)
+                ->where('capabilities.flm', true)
+                ->where('capabilities.abnormal', true));
+        $this->actingAs($pl)->get(route('monitoring.kehadiran', $query))->assertOk();
+        $this->actingAs($pl)->get(route('monitoring.patrol-check', $query))->assertOk();
+        $this->actingAs($pl)->get(route('monitoring.flm', $query))->assertOk();
+        $this->actingAs($pl)->get(route('monitoring.abnormal', $query))->assertOk();
+
+        // Koordinator & TL Operasi / Pemeliharaan: Kehadiran, Patrol Check, FLM & Abnormal.
+        foreach ([RoleName::KoordinatorOperasi, RoleName::TeamLeaderOperasi, RoleName::KoordinatorPemeliharaan, RoleName::TeamLeaderPemeliharaan] as $role) {
+            $u = $this->userWithRole($role, $this->unit);
+            $this->actingAs($u)->get(route('monitoring.kehadiran', $query))->assertOk();
+            $this->actingAs($u)->get(route('monitoring.patrol-check', $query))->assertOk();
+            $this->actingAs($u)->get(route('monitoring.flm', $query))->assertOk();
+            $this->actingAs($u)->get(route('monitoring.abnormal', $query))->assertOk();
+        }
+
+        // Koordinator & TL K3: Kehadiran, Patrol Check (K3), Kelengkapan Input, Laporan — no FLM / Abnormal.
+        foreach ([RoleName::KoordinatorK3, RoleName::TeamLeaderK3] as $role) {
+            $k3 = $this->userWithRole($role, $this->unit);
+            $this->actingAs($k3)->get(route('monitoring.kehadiran', $query))->assertOk();
+            $this->actingAs($k3)->get(route('monitoring.patrol-check', $query))->assertOk()
+                ->assertInertia(fn ($page) => $page->has('sections.k3')->missing('sections.operasi'));
+            $this->actingAs($k3)->get(route('monitoring.flm', $query))->assertForbidden();
+            $this->actingAs($k3)->get(route('monitoring.abnormal', $query))->assertForbidden();
+        }
+
+        // Koordinator Logistik: Kehadiran, Input, Laporan — no Patrol Check / FLM / Abnormal.
+        $log = $this->userWithRole(RoleName::KoordinatorLogistik, $this->unit);
+        $this->actingAs($log)->get(route('monitoring.kehadiran', $query))->assertOk();
+        $this->actingAs($log)->get(route('monitoring.input', $query))->assertOk();
+        $this->actingAs($log)->get(route('monitoring.patrol-check', $query))->assertForbidden();
+        $this->actingAs($log)->get(route('monitoring.flm', $query))->assertForbidden();
+        $this->actingAs($log)->get(route('monitoring.abnormal', $query))->assertForbidden();
+    }
+
+    public function test_operational_monitoring_pages_report_attendance_requests_patrol_flm_and_abnormal_data(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-08-10 10:00:00', 'Asia/Makassar'));
+
+        $codeP = AttendanceCode::query()->firstOrCreate(
+            ['code' => 'P'],
+            ['label' => 'Pagi', 'type' => AttendanceCodeType::Shift, 'hitung_hadir' => true, 'jam_mulai' => '08:00:00', 'jam_selesai' => '16:00:00', 'sort_order' => 1, 'is_active' => true],
+        );
+        $codeSkt = AttendanceCode::query()->firstOrCreate(
+            ['code' => 'SKT'],
+            ['label' => 'Sakit', 'type' => AttendanceCodeType::Absence, 'hitung_hadir' => false, 'sort_order' => 6, 'is_active' => true],
+        );
+
+        $empA = Employee::factory()->create(['unit_id' => $this->unit->id, 'is_active' => true, 'regu' => 'A', 'position' => 'Operator', 'name' => 'Op Satu']);
+        $empB = Employee::factory()->create(['unit_id' => $this->unit->id, 'is_active' => true, 'regu' => 'B', 'position' => 'Operator', 'name' => 'Op Dua']);
+
+        $schedule = WorkSchedule::query()->create(['unit_id' => $this->unit->id, 'year' => 2026, 'month' => 8, 'group_type' => ScheduleGroupType::Shift]);
+        $schedule->entries()->create(['employee_id' => $empA->id, 'work_date' => '2026-08-03', 'attendance_code_id' => $codeP->id, 'regu' => 'A']);
+        $schedule->entries()->create(['employee_id' => $empA->id, 'work_date' => '2026-08-04', 'attendance_code_id' => $codeSkt->id, 'regu' => 'A']);
+
+        EmployeePresence::factory()->create([
+            'unit_id' => $this->unit->id,
+            'employee_id' => $empA->id,
+            'work_date' => '2026-08-03',
+            'check_in_at' => '2026-08-03 00:00:00',
+            'late_minutes' => 0,
+        ]);
+
+        AttendanceRequest::query()->create([
+            'unit_id' => $this->unit->id,
+            'employee_id' => $empA->id,
+            'substitute_employee_id' => $empB->id,
+            'type' => AttendanceRequestType::TukarShift,
+            'status' => AttendanceRequestStatus::Disetujui,
+            'start_date' => '2026-08-05',
+            'end_date' => '2026-08-05',
+            'swap_date' => '2026-08-05',
+            'reason' => 'Keperluan keluarga',
+        ]);
+
+        // Patrol Check schedule + abnormal finding
+        OperasiPatrolCheckJadwal::query()->create([
+            'unit_id' => $this->unit->id,
+            'year' => 2026,
+            'month' => 8,
+            'regu' => 'A',
+            'rencana' => ['3' => 'P'],
+            'realisasi' => [3],
+            'sort_order' => 1,
+        ]);
+        $patrolSheet = OperasiPatrolCheckMesin::query()->create([
+            'unit_id' => $this->unit->id,
+            'year' => 2026,
+            'month' => 8,
+            'nama_mesin' => 'MIRRLEES #1',
+            'format' => OperasiPatrolCheckMesin::FORMAT_CHECKLIST,
+            'items' => [],
+        ]);
+        OperasiPatrolCheckEntry::query()->create([
+            'patrol_check_mesin_id' => $patrolSheet->id,
+            'tanggal' => '2026-08-03',
+            'shift' => 'Shift A (Pagi)',
+            'jam' => '09:30',
+            'operator_name' => 'Op Satu',
+            'items' => [
+                ['system' => 'MESIN', 'peralatan' => 'Turbo Charger', 'status' => 'TN', 'catatan' => 'Bocor oli ringan', 'tindak_lanjut' => 'flm'],
+            ],
+        ]);
+
+        // FLM finding
+        OperasiFlmMonitoring::query()->create([
+            'unit_id' => $this->unit->id,
+            'year' => 2026,
+            'month' => 8,
+            'no_urut' => 1,
+            'mesin' => 'MIRRLEES #1',
+            'tanggal' => '2026-08-03',
+            'masalah' => 'Rembes oli turbo',
+            'status' => 'open',
+            'kategori' => OperasiFlmMonitoring::KATEGORI_NON_RUTIN,
+        ]);
+
+        // Kondisi Abnormal
+        KondisiAbnormal::query()->create([
+            'unit_id' => $this->unit->id,
+            'year' => 2026,
+            'month' => 8,
+            'no_urut' => 1,
+            'tanggal' => '2026-08-03',
+            'uraian_kondisi' => 'Suhu exhaust tinggi',
+            'is_abnormal' => 1,
+            'durasi_abnormal' => 2,
+            'is_gangguan' => 0,
+            'durasi_gangguan' => 0,
+            'tl_pendek_sr' => true,
+        ]);
+
+        $pl = $this->userWithRole(RoleName::ProjectLeaderOperasi, $this->unit);
+        $query = ['month' => 8, 'year' => 2026];
+
+        $this->actingAs($pl)->get(route('monitoring.kehadiran', $query))->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('summary.hadir', 1)
+                ->where('summary.sakit', 1)
+                ->where('summary.tukar_shift', 1)
+                ->has('requests', 1));
+
+        $this->actingAs($pl)->get(route('monitoring.patrol-check', $query))->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('summary.planned', 1)
+                ->where('summary.done', 1)
+                ->where('summary.abnormal_findings', 1));
+
+        $this->actingAs($pl)->get(route('monitoring.flm', $query))->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('summary.total', 1)
+                ->where('summary.open', 1)
+                ->where('summary.non_rutin', 1));
+
+        $this->actingAs($pl)->get(route('monitoring.abnormal', $query))->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('summary.total', 1)
+                ->where('summary.abnormal_count', 1)
+                ->where('summary.tl_sr', 1));
     }
 }

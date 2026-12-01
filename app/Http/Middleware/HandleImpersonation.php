@@ -30,6 +30,8 @@ class HandleImpersonation
         'notifications.push.',
         'admin.impersonation.start',
         'admin.impersonation.users',
+        'admin.maintenance.',
+        'admin.announcements.',
     ];
 
     public function __construct(private readonly Impersonation $impersonation) {}

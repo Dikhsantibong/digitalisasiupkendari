@@ -7,6 +7,7 @@ import type { LucideIcon } from 'lucide-react';
  */
 export const MOBILE_MENU_GROUPS = [
     { key: 'umum', label: 'Umum' },
+    { key: 'monitoring', label: 'Monitoring' },
     // Project Leader: one Laporan page & the SLA gabungan (like its desktop sidebar).
     { key: 'pl-laporan', label: 'Laporan & SLA' },
     // The field roles' phone menu: the regular inputs (Laporan Project) apart from the Pengusahaan ones.
@@ -63,7 +64,11 @@ export const MOBILE_MENU_GROUPS = [
     { key: 'pdm-input', label: 'Input PdM & MATLEV' },
     { key: 'pdm-laporan', label: 'Laporan PdM & MATLEV' },
     { key: 'ff-jadwal', label: 'Jadwal Fuel Facility', home: 'Jadwal' },
-    { key: 'ff-input', label: 'Input Project Fuel Facility', home: 'Input Project' },
+    {
+        key: 'ff-input',
+        label: 'Input Project Fuel Facility',
+        home: 'Input Project',
+    },
 ] as const;
 
 export type MobileMenuGroup = (typeof MOBILE_MENU_GROUPS)[number]['key'];

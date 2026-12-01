@@ -5,6 +5,7 @@ namespace Tests\Feature\Operasi;
 use App\Enums\AttendanceCodeType;
 use App\Enums\RoleName;
 use App\Enums\ScheduleGroupType;
+use App\Http\Controllers\Operasi\JadwalPatrolCheckController;
 use App\Models\AttendanceCode;
 use App\Models\Employee;
 use App\Models\OperasiPatrolCheckEntry;
@@ -14,6 +15,7 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Models\WorkSchedule;
 use App\Models\WorkScheduleEntry;
+use App\Services\Notifications\ScheduleReminders;
 use App\Services\Notifications\ScheduleTaskTracker;
 use App\Services\Operator\PresenceRecorder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -137,8 +139,21 @@ class JadwalPatrolCheckTest extends TestCase
 
     public function test_the_regu_on_duty_gets_the_patrol_check_task_until_it_is_input(): void
     {
-        $operator = $this->userWithRole(RoleName::Operator, $this->unit);
-        Employee::factory()->forUnit($this->unit)->create(['user_id' => $operator->id, 'position' => 'Operator', 'regu' => 'A', 'is_active' => true]);
+        $operator1 = $this->userWithRole(RoleName::Operator, $this->unit);
+        Employee::factory()->forUnit($this->unit)->create([
+            'user_id' => $operator1->id, 'name' => 'Muh. Zainuddin', 'position' => 'Operator',
+            'regu' => 'A', 'is_shift_leader' => true, 'is_active' => true,
+        ]);
+        $operator2 = $this->userWithRole(RoleName::Operator, $this->unit);
+        Employee::factory()->forUnit($this->unit)->create([
+            'user_id' => $operator2->id, 'name' => 'La Ode', 'position' => 'Operator',
+            'regu' => 'A', 'is_shift_leader' => false, 'is_active' => true,
+        ]);
+        $operatorB = $this->userWithRole(RoleName::Operator, $this->unit);
+        Employee::factory()->forUnit($this->unit)->create([
+            'user_id' => $operatorB->id, 'name' => 'Yan Kristo', 'position' => 'Operator',
+            'regu' => 'B', 'is_shift_leader' => true, 'is_active' => true,
+        ]);
         $offDuty = $this->userWithRole(RoleName::Operator, $this->unit);
         Employee::factory()->forUnit($this->unit)->create(['user_id' => $offDuty->id, 'position' => 'Operator', 'regu' => 'D', 'is_active' => true]);
 
@@ -146,26 +161,71 @@ class JadwalPatrolCheckTest extends TestCase
             'unit_id' => $this->unit->id, 'year' => 2026, 'month' => 12, 'regu' => 'A',
             'rencana' => ['5' => 'P'], 'realisasi' => [],
         ]);
+        OperasiPatrolCheckJadwal::query()->create([
+            'unit_id' => $this->unit->id, 'year' => 2026, 'month' => 12, 'regu' => 'B',
+            'rencana' => ['5' => 'S'], 'realisasi' => [],
+        ]);
 
-        $at = Carbon::parse('2026-12-05 09:00', PresenceRecorder::TIMEZONE);
+        // Even with a shift leader assigned to Regu A, Jadwal & PDF show "Regu A" without user names.
+        $this->actingAs($this->koordinator)
+            ->get(route('operasi.jadwal.patrol-check.index', ['unit_id' => $this->unit->id, 'month' => 12, 'year' => 2026]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('rows.0.pelaksana', 'Regu A')
+                ->where('rows.1.pelaksana', 'Regu B'));
+
+        [$pdfView, $pdfData] = app(JadwalPatrolCheckController::class)->pdfView($this->unit, 12, 2026);
+        $pdfHtml = view($pdfView, $pdfData)->render();
+        $this->assertStringContainsString('Regu A', $pdfHtml);
+        $this->assertStringNotContainsString('Muh. Zainuddin', $pdfHtml);
+
+        $at = Carbon::parse('2026-12-05 07:00', PresenceRecorder::TIMEZONE);
         Carbon::setTestNow($at);
-        $tracker = app(ScheduleTaskTracker::class);
 
-        $tasks = collect($tracker->forUser($operator, $at))->where('table_key', 'operasi:patrol-check')->values();
-        $this->assertCount(1, $tasks);
-        $this->assertFalse($tasks[0]['completed']);
-        $this->assertStringStartsWith('/operasi/input/patrol-check-mesin?', (string) $tasks[0]['url']);
-        $this->assertStringContainsString('tanggal=2026-12-05', (string) $tasks[0]['url']);
+        // Notifications are dispatched to EVERY user in the scheduled shift/regu, without leader names.
+        app(ScheduleReminders::class)->run($at);
+        foreach ([$operator1, $operator2] as $op) {
+            $notif = $op->notifications()->where('data->module', 'operasi')->firstOrFail();
+            $this->assertStringContainsString('Regu A', (string) $notif->data['title']);
+            $this->assertStringContainsString('Regu A', (string) $notif->data['body']);
+            $this->assertStringNotContainsString('Muh. Zainuddin', (string) $notif->data['body']);
+        }
+        $this->assertGreaterThan(0, $operatorB->notifications()->count());
+        $this->assertSame(0, $offDuty->notifications()->count());
+
+        $tracker = app(ScheduleTaskTracker::class);
+        foreach ([$operator1, $operator2] as $op) {
+            $tasks = collect($tracker->forUser($op, $at))->where('table_key', 'operasi:patrol-check')->values();
+            $this->assertCount(1, $tasks);
+            $this->assertFalse($tasks[0]['completed']);
+            $this->assertStringStartsWith('/operasi/input/patrol-check-mesin?', (string) $tasks[0]['url']);
+            $this->assertStringContainsString('tanggal=2026-12-05', (string) $tasks[0]['url']);
+        }
         $this->assertCount(0, collect($tracker->forUser($offDuty, $at))->where('table_key', 'operasi:patrol-check'));
 
+        // One operator in Regu A submits Patrol Check Mesin -> completed for ALL operators in Regu A, while Regu B stays pending.
         $sheet = OperasiPatrolCheckMesin::query()->create([
             'unit_id' => $this->unit->id, 'year' => 2026, 'month' => 12, 'nama_mesin' => 'MIRRLEES #1',
             'format' => OperasiPatrolCheckMesin::FORMAT_CHECKLIST,
         ]);
-        $this->entry($sheet, '2026-12-05', 'Shift A (Pagi)', $operator);
+        $this->entry($sheet, '2026-12-05', 'Shift A (Pagi)', $operator1);
 
-        $done = collect(app(ScheduleTaskTracker::class)->forUser($operator, $at))->where('table_key', 'operasi:patrol-check')->values();
-        $this->assertTrue($done[0]['completed']);
+        $freshTracker = app(ScheduleTaskTracker::class);
+        foreach ([$operator1, $operator2] as $op) {
+            $done = collect($freshTracker->forUser($op, $at))->where('table_key', 'operasi:patrol-check')->values();
+            $this->assertTrue($done[0]['completed']);
+        }
+        $reguBTasks = collect($freshTracker->forUser($operatorB, $at))->where('table_key', 'operasi:patrol-check')->values();
+        $this->assertFalse($reguBTasks[0]['completed']);
+
+        // Repeat reminder cycle (+2h): Regu A receives no further repeat reminders, while Regu B still does.
+        $later = Carbon::parse('2026-12-05 11:05', PresenceRecorder::TIMEZONE);
+        Carbon::setTestNow($later);
+        $beforeOp2 = $operator2->notifications()->count();
+        $beforeOpB = $operatorB->notifications()->count();
+        app(ScheduleReminders::class)->run($later);
+        $this->assertSame($beforeOp2, $operator2->notifications()->count());
+        $this->assertGreaterThan($beforeOpB, $operatorB->notifications()->count());
     }
 
     public function test_pdf_renders_the_plan_and_realisasi(): void

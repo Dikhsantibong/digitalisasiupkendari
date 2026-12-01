@@ -603,6 +603,12 @@ function MutasiForm({
         );
     }
 
+    const showMobileBottomPdf =
+        compact &&
+        mutasi.id !== null &&
+        !can_write &&
+        !(can_receive && mutasi.status === 'diserahkan');
+
     return (
         <>
             <Head title={`Lembar Mutasi Operator - ${unit.name}`} />
@@ -640,6 +646,21 @@ function MutasiForm({
                                 <Send className="size-4" />
                                 Serahkan
                             </Button>
+                        ) : showMobileBottomPdf ? (
+                            <Button
+                                size="lg"
+                                variant="outline"
+                                onClick={() =>
+                                    router.get(
+                                        `/operator/mutasi/${mutasi.id}/preview`,
+                                    )
+                                }
+                                aria-label="Export PDF (Pratinjau)"
+                                className="gap-1.5 border-rose-200 bg-rose-50/70 font-semibold text-rose-700 hover:bg-rose-100/80 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-300"
+                            >
+                                <FileDown className="size-4 text-rose-600 dark:text-rose-400" />
+                                Export PDF
+                            </Button>
                         ) : undefined,
                 }}
             >
@@ -647,7 +668,7 @@ function MutasiForm({
                     title="Lembar Mutasi Operator"
                     description={`Logbook serah terima tugas antar regu — ${unit.name}.`}
                     actions={
-                        mutasi.id !== null ? (
+                        mutasi.id !== null && !showMobileBottomPdf ? (
                             compact ? (
                                 <Button
                                     variant="outline"

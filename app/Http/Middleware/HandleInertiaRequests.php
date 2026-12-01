@@ -3,10 +3,12 @@
 namespace App\Http\Middleware;
 
 use App\Enums\PermissionName;
+use App\Models\AnnouncementBanner;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\AccessControl;
 use App\Services\Impersonation;
+use App\Services\MaintenanceMode;
 use App\Services\Notifications\AttendanceReminders;
 use App\Services\Notifications\ScheduleTaskTracker;
 use App\Services\Reports\ApprovalInbox;
@@ -71,10 +73,18 @@ class HandleInertiaRequests extends Middleware
             // Today's personal / regu schedule duties for the logged-in user (real-time, independent of cron).
             'scheduleTasks' => fn (): array => $user === null ? [] : app(ScheduleTaskTracker::class)->forUser($user, now()),
             // The bell's first count; it then refreshes itself from notifications.feed.
-            'notifications' => fn (): array => [
-                'unread' => $user?->unreadNotifications()->count() ?? 0,
-                'push_public_key' => config('webpush.vapid.public_key'),
-            ],
+            'notifications' => function () use ($user): array {
+                $publicKey = trim((string) config('webpush.vapid.public_key', ''));
+                $privateKey = trim((string) config('webpush.vapid.private_key', ''));
+
+                return [
+                    'unread' => $user?->unreadNotifications()->count() ?? 0,
+                    'push_public_key' => $publicKey !== '' ? $publicKey : null,
+                    'push_configured' => $publicKey !== '' && $privateKey !== '',
+                ];
+            },
+            'maintenance' => fn (): array => app(MaintenanceMode::class)->publicState(),
+            'announcements' => fn (): array => $user === null ? [] : AnnouncementBanner::activeFor($user, $request),
         ];
     }
 

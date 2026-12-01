@@ -8,6 +8,7 @@ import {
     RotateCcw,
     Save,
     Sparkles,
+    UserCheck,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -25,6 +26,8 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { downloadAbsensiWorkbook } from '@/lib/operator-absensi-excel';
 import { attendanceRecap, STATUS_META } from '@/lib/operator-attendance';
@@ -78,6 +81,7 @@ type Props = {
     /** Today (WITA), Y-m-d: working shifts before it without presensi are "tidak hadir". */
     today: string;
     can_write: boolean;
+    is_super_admin?: boolean;
 };
 
 /** cells[employeeId][day] = code */
@@ -171,10 +175,24 @@ function AbsensiSheet({
     patterns,
     today,
     can_write,
+    is_super_admin = false,
 }: Props) {
     const original = useMemo(() => initialCells(sections), [sections]);
     const [cells, setCells] = useState<Cells>(original);
     const [brush, setBrush] = useState<string>('P');
+    const [presenceMode, setPresenceMode] = useState(false);
+    const [presenceTarget, setPresenceTarget] = useState<{
+        employee: Employee;
+        day: Day;
+    } | null>(null);
+    const [presenceStatus, setPresenceStatus] = useState<
+        'hadir' | 'terlambat' | 'tidak_hadir'
+    >('hadir');
+    const [presenceIn, setPresenceIn] = useState('08:00');
+    const [presenceOut, setPresenceOut] = useState('');
+    const [presenceLate, setPresenceLate] = useState('15');
+    const [presenceNote, setPresenceNote] = useState('');
+    const [presenceSaving, setPresenceSaving] = useState(false);
     const [saving, setSaving] = useState(false);
     const [generateOpen, setGenerateOpen] = useState(false);
     const [resetOpen, setResetOpen] = useState(false);
@@ -283,8 +301,10 @@ function AbsensiSheet({
             const key = e.key.toLowerCase();
 
             if (key === 'backspace' || key === 'delete') {
+                setPresenceMode(false);
                 setBrush('');
             } else if (SHORTCUT[key] && codeMap.has(SHORTCUT[key])) {
+                setPresenceMode(false);
                 setBrush(SHORTCUT[key]);
             }
         };
@@ -493,6 +513,296 @@ function AbsensiSheet({
         });
     };
 
+    const openPresenceDialog = (employee: Employee, d: Day) => {
+        if (!is_super_admin) {
+            return;
+        }
+
+        if (
+            dirty &&
+            !window.confirm(
+                'Ada perubahan jadwal yang belum disimpan. Lanjut ubah status kehadiran? Perubahan jadwal yang belum disimpan akan hilang.',
+            )
+        ) {
+            return;
+        }
+
+        const existing = employee.presence?.[d.day];
+        const code = codeMap.get(cells[employee.id]?.[d.day] ?? '');
+
+        setPresenceStatus(
+            existing && (existing.late ?? 0) > 0 ? 'terlambat' : 'hadir',
+        );
+        setPresenceIn(existing?.in ?? code?.jam_mulai?.slice(0, 5) ?? '08:00');
+        setPresenceOut(
+            existing
+                ? (existing.out ?? '')
+                : (code?.jam_selesai?.slice(0, 5) ?? '16:00'),
+        );
+        setPresenceLate(
+            String(existing?.late && existing.late > 0 ? existing.late : 15),
+        );
+        setPresenceNote(existing?.note ?? '');
+        setPresenceTarget({ employee, day: d });
+    };
+
+    const submitPresence = () => {
+        if (!is_super_admin || !presenceTarget) {
+            return;
+        }
+
+        setPresenceSaving(true);
+        router.post(
+            absensi.presence().url,
+            {
+                ...filters,
+                employee_id: presenceTarget.employee.id,
+                day: presenceTarget.day.day,
+                status: presenceStatus,
+                check_in:
+                    presenceStatus === 'tidak_hadir'
+                        ? null
+                        : presenceIn || null,
+                check_out:
+                    presenceStatus === 'tidak_hadir'
+                        ? null
+                        : presenceOut || null,
+                late_minutes:
+                    presenceStatus === 'terlambat'
+                        ? Math.max(1, Number(presenceLate) || 1)
+                        : null,
+                note:
+                    presenceStatus === 'tidak_hadir'
+                        ? null
+                        : presenceNote.trim() || null,
+            },
+            {
+                preserveScroll: true,
+                onSuccess: () => setPresenceTarget(null),
+                onFinish: () => setPresenceSaving(false),
+            },
+        );
+    };
+
+    const presenceDialogCode = presenceTarget
+        ? (cells[presenceTarget.employee.id]?.[presenceTarget.day.day] ?? '')
+        : '';
+    const presenceDialogWorking =
+        presenceDialogCode !== '' &&
+        !!codeMap.get(presenceDialogCode)?.hitung_hadir;
+    const presenceDialogStatus = presenceTarget
+        ? recapOf(presenceTarget.employee.id).days[presenceTarget.day.day]
+        : undefined;
+
+    const presenceDialog = is_super_admin ? (
+        <Dialog
+            open={presenceTarget !== null}
+            onOpenChange={(open) => {
+                if (!open && !presenceSaving) {
+                    setPresenceTarget(null);
+                }
+            }}
+        >
+            <DialogContent className="sm:max-w-md">
+                <DialogHeader>
+                    <DialogTitle>Ubah Status Kehadiran</DialogTitle>
+                    <DialogDescription>
+                        Koreksi kehadiran khusus Super Admin. Perubahan langsung
+                        memperbarui rekap kehadiran, % Hadir, PDF, dan Excel.
+                    </DialogDescription>
+                </DialogHeader>
+
+                {presenceTarget && (
+                    <div className="flex flex-col gap-3 text-[13px]">
+                        <div className="rounded-lg border border-border bg-muted/40 p-3">
+                            <p className="font-semibold text-foreground">
+                                {presenceTarget.employee.name}
+                            </p>
+                            <p className="text-[12px] text-muted-foreground">
+                                {presenceTarget.day.name},{' '}
+                                {presenceTarget.day.day} {period_label} ·
+                                Jadwal:{' '}
+                                <span className="font-semibold text-foreground">
+                                    {presenceDialogCode || 'Belum dijadwalkan'}
+                                </span>
+                            </p>
+                            {presenceDialogStatus && (
+                                <p className="mt-1 inline-flex items-center gap-1.5 text-[12px] font-medium">
+                                    <span>Status saat ini:</span>
+                                    <span
+                                        className={cn(
+                                            'inline-flex size-4 items-center justify-center rounded-full text-[9px] leading-none font-bold',
+                                            STATUS_META[presenceDialogStatus]
+                                                .className,
+                                        )}
+                                    >
+                                        {STATUS_META[presenceDialogStatus].mark}
+                                    </span>
+                                    <span>
+                                        {
+                                            STATUS_META[presenceDialogStatus]
+                                                .label
+                                        }
+                                    </span>
+                                </p>
+                            )}
+                        </div>
+
+                        {!presenceDialogWorking &&
+                            presenceStatus !== 'tidak_hadir' && (
+                                <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-[12px] text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+                                    Jadwal tanggal ini bukan shift kerja (
+                                    {presenceDialogCode || 'kosong'}). Kehadiran
+                                    akan tercatat sebagai{' '}
+                                    <b>Absen di luar jadwal</b> kecuali kode
+                                    jadwal diubah ke P/S/M.
+                                </p>
+                            )}
+
+                        <div className="flex flex-col gap-1.5">
+                            <Label>Status Kehadiran Baru</Label>
+                            <div className="grid grid-cols-3 gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setPresenceStatus('hadir')}
+                                    className={cn(
+                                        'rounded-md border px-2 py-2 text-center text-[12px] font-semibold transition',
+                                        presenceStatus === 'hadir'
+                                            ? 'border-emerald-600 bg-emerald-600 text-white'
+                                            : 'border-border bg-card text-foreground hover:bg-muted',
+                                    )}
+                                >
+                                    Hadir
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        setPresenceStatus('terlambat')
+                                    }
+                                    className={cn(
+                                        'rounded-md border px-2 py-2 text-center text-[12px] font-semibold transition',
+                                        presenceStatus === 'terlambat'
+                                            ? 'border-amber-500 bg-amber-500 text-white'
+                                            : 'border-border bg-card text-foreground hover:bg-muted',
+                                    )}
+                                >
+                                    Terlambat
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        setPresenceStatus('tidak_hadir')
+                                    }
+                                    className={cn(
+                                        'rounded-md border px-2 py-2 text-center text-[12px] font-semibold transition',
+                                        presenceStatus === 'tidak_hadir'
+                                            ? 'border-rose-600 bg-rose-600 text-white'
+                                            : 'border-border bg-card text-foreground hover:bg-muted',
+                                    )}
+                                >
+                                    Tidak Hadir
+                                </button>
+                            </div>
+                        </div>
+
+                        {presenceStatus === 'tidak_hadir' ? (
+                            <p className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-[12px] text-rose-800 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-300">
+                                Data absen masuk/pulang pegawai pada tanggal ini
+                                akan dihapus. Jika tanggal ini adalah shift
+                                kerja yang sudah lewat, statusnya menjadi{' '}
+                                <b>Tidak hadir (tidak absen)</b>.
+                            </p>
+                        ) : (
+                            <>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div className="flex flex-col gap-1.5">
+                                        <Label htmlFor="presence-in">
+                                            Jam Masuk (WITA)
+                                        </Label>
+                                        <Input
+                                            id="presence-in"
+                                            type="time"
+                                            value={presenceIn}
+                                            onChange={(e) =>
+                                                setPresenceIn(e.target.value)
+                                            }
+                                        />
+                                    </div>
+                                    <div className="flex flex-col gap-1.5">
+                                        <Label htmlFor="presence-out">
+                                            Jam Pulang (WITA)
+                                        </Label>
+                                        <Input
+                                            id="presence-out"
+                                            type="time"
+                                            value={presenceOut}
+                                            onChange={(e) =>
+                                                setPresenceOut(e.target.value)
+                                            }
+                                        />
+                                    </div>
+                                </div>
+
+                                {presenceStatus === 'terlambat' && (
+                                    <div className="flex flex-col gap-1.5">
+                                        <Label htmlFor="presence-late">
+                                            Terlambat (menit)
+                                        </Label>
+                                        <Input
+                                            id="presence-late"
+                                            type="number"
+                                            min={1}
+                                            max={720}
+                                            value={presenceLate}
+                                            onChange={(e) =>
+                                                setPresenceLate(e.target.value)
+                                            }
+                                        />
+                                    </div>
+                                )}
+
+                                <div className="flex flex-col gap-1.5">
+                                    <Label htmlFor="presence-note">
+                                        Catatan (opsional)
+                                    </Label>
+                                    <Input
+                                        id="presence-note"
+                                        type="text"
+                                        maxLength={255}
+                                        placeholder="Mis. Koreksi hadir oleh Super Admin"
+                                        value={presenceNote}
+                                        onChange={(e) =>
+                                            setPresenceNote(e.target.value)
+                                        }
+                                    />
+                                </div>
+                            </>
+                        )}
+                    </div>
+                )}
+
+                <DialogFooter>
+                    <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() => setPresenceTarget(null)}
+                        disabled={presenceSaving}
+                    >
+                        Batal
+                    </Button>
+                    <Button
+                        type="button"
+                        onClick={submitPresence}
+                        disabled={presenceSaving}
+                    >
+                        <UserCheck className="size-4" />
+                        {presenceSaving ? 'Menyimpan…' : 'Simpan Kehadiran'}
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    ) : null;
+
     if (compact) {
         return (
             <AbsensiMobile
@@ -503,6 +813,8 @@ function AbsensiSheet({
                 sections={sections}
                 codes={codes}
                 can_write={can_write}
+                is_super_admin={is_super_admin}
+                onEditPresence={openPresenceDialog}
                 cells={cells}
                 onSetCode={setCode}
                 percentOf={(employeeId) => recapOf(employeeId).percent}
@@ -518,6 +830,7 @@ function AbsensiSheet({
                     <>
                         {generateDialog}
                         {resetDialog}
+                        {presenceDialog}
                     </>
                 }
                 exportActions={
@@ -682,10 +995,13 @@ function AbsensiSheet({
                             <button
                                 key={c.code}
                                 type="button"
-                                onClick={() => setBrush(c.code)}
+                                onClick={() => {
+                                    setPresenceMode(false);
+                                    setBrush(c.code);
+                                }}
                                 className={cn(
                                     'inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[12px] transition',
-                                    brush === c.code
+                                    !presenceMode && brush === c.code
                                         ? 'border-primary bg-primary/10 ring-2 ring-primary/30'
                                         : 'border-border hover:bg-muted',
                                 )}
@@ -708,10 +1024,13 @@ function AbsensiSheet({
                         ))}
                         <button
                             type="button"
-                            onClick={() => setBrush('')}
+                            onClick={() => {
+                                setPresenceMode(false);
+                                setBrush('');
+                            }}
                             className={cn(
                                 'inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[12px] transition',
-                                brush === ''
+                                !presenceMode && brush === ''
                                     ? 'border-primary bg-primary/10 ring-2 ring-primary/30'
                                     : 'border-border hover:bg-muted',
                             )}
@@ -719,9 +1038,38 @@ function AbsensiSheet({
                             <Eraser className="size-3.5" />
                             Hapus
                         </button>
-                        <span className="ml-auto hidden px-1.5 text-[11px] text-muted-foreground lg:inline">
-                            Tip: tekan huruf P/S/M/O/C/K/I/A untuk ganti kode
-                        </span>
+                        {is_super_admin && (
+                            <>
+                                <span className="mx-0.5 h-5 w-px bg-border" />
+                                <button
+                                    type="button"
+                                    onClick={() => setPresenceMode((v) => !v)}
+                                    className={cn(
+                                        'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[12px] font-semibold transition',
+                                        presenceMode
+                                            ? 'border-emerald-600 bg-emerald-600 text-white ring-2 ring-emerald-600/30'
+                                            : 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300',
+                                    )}
+                                    title="Mode khusus Super Admin: klik sel tanggal untuk mengubah status Hadir / Tidak Hadir"
+                                >
+                                    <UserCheck className="size-3.5" />
+                                    Ubah Kehadiran
+                                </button>
+                            </>
+                        )}
+                        {presenceMode ? (
+                            <span className="ml-auto px-1.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                                Mode Ubah Kehadiran (Super Admin): klik sel
+                                tanggal untuk mengubah status Hadir / Tidak
+                                Hadir
+                            </span>
+                        ) : (
+                            <span className="ml-auto hidden px-1.5 text-[11px] text-muted-foreground lg:inline">
+                                {is_super_admin
+                                    ? 'Tip: tekan P/S/M/O/C/K/I/A untuk ganti kode · klik kanan sel untuk ubah kehadiran'
+                                    : 'Tip: tekan huruf P/S/M/O/C/K/I/A untuk ganti kode'}
+                            </span>
+                        )}
                     </div>
                 )}
 
@@ -934,6 +1282,19 @@ function AbsensiSheet({
                                                                             e,
                                                                         ) => {
                                                                             if (
+                                                                                is_super_admin &&
+                                                                                presenceMode
+                                                                            ) {
+                                                                                e.preventDefault();
+                                                                                openPresenceDialog(
+                                                                                    employee,
+                                                                                    d,
+                                                                                );
+
+                                                                                return;
+                                                                            }
+
+                                                                            if (
                                                                                 !can_write
                                                                             ) {
                                                                                 return;
@@ -949,6 +1310,7 @@ function AbsensiSheet({
                                                                         onPointerEnter={() => {
                                                                             if (
                                                                                 can_write &&
+                                                                                !presenceMode &&
                                                                                 painting.current
                                                                             ) {
                                                                                 paint(
@@ -957,11 +1319,27 @@ function AbsensiSheet({
                                                                                 );
                                                                             }
                                                                         }}
+                                                                        onContextMenu={(
+                                                                            e,
+                                                                        ) => {
+                                                                            if (
+                                                                                !is_super_admin
+                                                                            ) {
+                                                                                return;
+                                                                            }
+
+                                                                            e.preventDefault();
+                                                                            openPresenceDialog(
+                                                                                employee,
+                                                                                d,
+                                                                            );
+                                                                        }}
                                                                         title={cellTitle(
                                                                             code,
                                                                             status,
                                                                             presence,
                                                                             note,
+                                                                            is_super_admin,
                                                                         )}
                                                                         className={cn(
                                                                             'relative h-7 border border-border p-0 text-center text-[10px] font-bold',
@@ -977,7 +1355,9 @@ function AbsensiSheet({
                                                                                     : d.is_weekend
                                                                                       ? 'bg-amber-50'
                                                                                       : ''),
-                                                                            can_write &&
+                                                                            (can_write ||
+                                                                                (is_super_admin &&
+                                                                                    presenceMode)) &&
                                                                                 'cursor-pointer hover:outline-2 hover:-outline-offset-2 hover:outline-primary',
                                                                         )}
                                                                     >
@@ -1201,6 +1581,7 @@ function AbsensiSheet({
 
             {generateDialog}
             {resetDialog}
+            {presenceDialog}
         </>
     );
 }
@@ -1261,6 +1642,8 @@ function AbsensiMobile({
     sections,
     codes,
     can_write,
+    is_super_admin = false,
+    onEditPresence,
     cells,
     onSetCode,
     percentOf,
@@ -1283,7 +1666,9 @@ function AbsensiMobile({
     | 'sections'
     | 'codes'
     | 'can_write'
+    | 'is_super_admin'
 > & {
+    onEditPresence?: (employee: Employee, day: Day) => void;
     cells: Cells;
     onSetCode: (employeeId: number, day: number, code: string) => void;
     percentOf: (employeeId: number) => number | null;
@@ -1497,6 +1882,26 @@ function AbsensiMobile({
                                                             ` · ${presence.in}${presence.out ? `–${presence.out}` : ''}`}
                                                     </p>
                                                 )}
+                                                {is_super_admin &&
+                                                    onEditPresence && (
+                                                        <div className="mt-1.5">
+                                                            <Button
+                                                                type="button"
+                                                                size="sm"
+                                                                variant="outline"
+                                                                onClick={() =>
+                                                                    onEditPresence(
+                                                                        employee,
+                                                                        day,
+                                                                    )
+                                                                }
+                                                                className="h-7 gap-1 px-2 text-[11.5px]"
+                                                            >
+                                                                <UserCheck className="size-3.5 text-emerald-600" />
+                                                                Ubah Kehadiran
+                                                            </Button>
+                                                        </div>
+                                                    )}
                                             </div>
                                             <span
                                                 className={cn(
@@ -1621,6 +2026,7 @@ function cellTitle(
     status: AttendanceStatus | undefined,
     presence: Presence | undefined,
     note?: string,
+    isSuperAdmin = false,
 ): string {
     const parts = [code ? `Jadwal: ${code}` : 'Tidak dijadwalkan'];
 
@@ -1635,6 +2041,16 @@ function cellTitle(
     if (presence) {
         parts.push(
             `Masuk ${presence.in}${presence.out ? ` · Pulang ${presence.out}` : ' · belum pulang'}${presence.late ? ` · terlambat ${presence.late} mnt` : ''}`,
+        );
+
+        if (presence.note) {
+            parts.push(`Catatan: ${presence.note}`);
+        }
+    }
+
+    if (isSuperAdmin) {
+        parts.push(
+            'Klik kanan atau aktifkan Ubah Kehadiran untuk ubah status (Super Admin)',
         );
     }
 

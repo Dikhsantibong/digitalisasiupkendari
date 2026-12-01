@@ -5,6 +5,16 @@ import { K3_PENGUSAHAAN_MENUS } from '@/layouts/mobile/menus/k3-pengusahaan';
 import { K3_PROJECT_MENUS } from '@/layouts/mobile/menus/k3-project';
 import { LAPORAN_PROJECT_MENUS } from '@/layouts/mobile/menus/laporan-project';
 import { LOGISTIK_MENUS } from '@/layouts/mobile/menus/logistik';
+import {
+    MONITORING_ALL_MENUS,
+    MONITORING_FUEL_FACILITY_MENUS,
+    MONITORING_HAR_MENUS,
+    MONITORING_K3_MENUS,
+    MONITORING_LOGISTIK_MENUS,
+    MONITORING_OPERASI_MENUS,
+    MONITORING_OPHAR_MENUS,
+    MONITORING_PDM_MENUS,
+} from '@/layouts/mobile/menus/monitoring';
 import { OPERASI_MENUS } from '@/layouts/mobile/menus/operasi';
 import { OPERASI_PENGUSAHAAN_MENUS } from '@/layouts/mobile/menus/operasi-pengusahaan';
 import { OPERASI_PROJECT_MENUS } from '@/layouts/mobile/menus/operasi-project';
@@ -109,6 +119,7 @@ export const MOBILE_MODULES: MobileModule[] = [
             [
                 ...PROJECT_LEADER_LAPORAN_MENUS,
                 ...UMUM_MENUS,
+                ...MONITORING_ALL_MENUS,
                 ...OPERASI_PROJECT_MENUS,
                 ...OPERATOR_OPERASI_MENUS,
                 ...HAR_PROJECT_MENUS,
@@ -145,7 +156,11 @@ export const MOBILE_MODULES: MobileModule[] = [
         roles: ['koordinator_operasi'],
         homeComponents: ['dashboard'],
         homeHref: dashboard().url,
-        menus: [...NON_SHIFT_ATTENDANCE_MENUS, ...OPERASI_PROJECT_MENUS],
+        menus: [
+            ...NON_SHIFT_ATTENDANCE_MENUS,
+            ...MONITORING_OPERASI_MENUS,
+            ...OPERASI_PROJECT_MENUS,
+        ],
     },
     {
         // TL Ophar (TL Operasi + TL Pemeliharaan in one, user 2026-11-18): both Akses 2 on one phone home (tanpa absen).
@@ -156,7 +171,11 @@ export const MOBILE_MODULES: MobileModule[] = [
         roles: ['tl_ophar'],
         homeComponents: ['dashboard'],
         homeHref: dashboard().url,
-        menus: [...OPERASI_PENGUSAHAAN_MENUS, ...HAR_PENGUSAHAAN_MENUS],
+        menus: [
+            ...MONITORING_OPHAR_MENUS,
+            ...OPERASI_PENGUSAHAAN_MENUS,
+            ...HAR_PENGUSAHAAN_MENUS,
+        ],
     },
     {
         // Akses 2 — Operasi on a phone: TL Operasi (tanpa absen; Manager UL keeps the full app).
@@ -167,7 +186,7 @@ export const MOBILE_MODULES: MobileModule[] = [
         roles: ['tl_operasi'],
         homeComponents: ['dashboard'],
         homeHref: dashboard().url,
-        menus: OPERASI_PENGUSAHAAN_MENUS,
+        menus: [...MONITORING_OPERASI_MENUS, ...OPERASI_PENGUSAHAAN_MENUS],
     },
     {
         // Staf Operasi (Akses 2 + absen non shift): input harian, berita acara, laporan & absen.
@@ -189,7 +208,11 @@ export const MOBILE_MODULES: MobileModule[] = [
         roles: ['koordinator_pemeliharaan'],
         homeComponents: ['dashboard'],
         homeHref: dashboard().url,
-        menus: [...NON_SHIFT_ATTENDANCE_MENUS, ...HAR_PROJECT_MENUS],
+        menus: [
+            ...NON_SHIFT_ATTENDANCE_MENUS,
+            ...MONITORING_HAR_MENUS,
+            ...HAR_PROJECT_MENUS,
+        ],
     },
     {
         // Akses 2 — Pemeliharaan on a phone: TL Pemeliharaan (tanpa absen).
@@ -200,7 +223,7 @@ export const MOBILE_MODULES: MobileModule[] = [
         roles: ['tl_pemeliharaan'],
         homeComponents: ['dashboard'],
         homeHref: dashboard().url,
-        menus: HAR_PENGUSAHAAN_MENUS,
+        menus: [...MONITORING_HAR_MENUS, ...HAR_PENGUSAHAAN_MENUS],
     },
     {
         // Staf Pemeliharaan (Akses 2 + absen non shift).
@@ -222,7 +245,11 @@ export const MOBILE_MODULES: MobileModule[] = [
         roles: ['koordinator_k3'],
         homeComponents: ['dashboard'],
         homeHref: dashboard().url,
-        menus: [...NON_SHIFT_ATTENDANCE_MENUS, ...K3_PROJECT_MENUS],
+        menus: [
+            ...NON_SHIFT_ATTENDANCE_MENUS,
+            ...MONITORING_K3_MENUS,
+            ...K3_PROJECT_MENUS,
+        ],
     },
     {
         // Akses 2 — K3 on a phone: TL K3 (tanpa absen).
@@ -233,7 +260,7 @@ export const MOBILE_MODULES: MobileModule[] = [
         roles: ['tl_k3'],
         homeComponents: ['dashboard'],
         homeHref: dashboard().url,
-        menus: K3_PENGUSAHAAN_MENUS,
+        menus: [...MONITORING_K3_MENUS, ...K3_PENGUSAHAAN_MENUS],
     },
     {
         // Staf K3 (Akses 2 + absen non shift).
@@ -255,7 +282,11 @@ export const MOBILE_MODULES: MobileModule[] = [
         roles: ['koordinator_logistik'],
         homeComponents: ['dashboard'],
         homeHref: dashboard().url,
-        menus: [...NON_SHIFT_ATTENDANCE_MENUS, ...LOGISTIK_MENUS],
+        menus: [
+            ...NON_SHIFT_ATTENDANCE_MENUS,
+            ...MONITORING_LOGISTIK_MENUS,
+            ...LOGISTIK_MENUS,
+        ],
     },
     {
         // PdM & Maturity Level on a phone: Koordinator PdM.
@@ -266,7 +297,11 @@ export const MOBILE_MODULES: MobileModule[] = [
         roles: ['koordinator_pdm'],
         homeComponents: ['dashboard'],
         homeHref: dashboard().url,
-        menus: [...NON_SHIFT_ATTENDANCE_MENUS, ...PDM_MENUS],
+        menus: [
+            ...NON_SHIFT_ATTENDANCE_MENUS,
+            ...MONITORING_PDM_MENUS,
+            ...PDM_MENUS,
+        ],
     },
     {
         // Fuel Facility on a phone: Koordinator Fuel Facility (user, 2026-12-02).
@@ -277,7 +312,11 @@ export const MOBILE_MODULES: MobileModule[] = [
         roles: ['koordinator_fuel_facility'],
         homeComponents: ['dashboard'],
         homeHref: dashboard().url,
-        menus: [...NON_SHIFT_ATTENDANCE_MENUS, ...FUEL_FACILITY_MENUS],
+        menus: [
+            ...NON_SHIFT_ATTENDANCE_MENUS,
+            ...MONITORING_FUEL_FACILITY_MENUS,
+            ...FUEL_FACILITY_MENUS,
+        ],
     },
 ];
 

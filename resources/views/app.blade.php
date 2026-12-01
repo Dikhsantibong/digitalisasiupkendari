@@ -31,9 +31,11 @@
         </style>
 
         <link rel="icon" href="/logo/icon.png" type="image/png">
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png">
         {{-- Installable web app: needed on iPhone (Add to Home Screen) to receive push notifications. --}}
         <link rel="manifest" href="/manifest.webmanifest">
         <meta name="theme-color" content="#0b6aa2">
+        <meta name="mobile-web-app-capable" content="yes">
         <meta name="apple-mobile-web-app-capable" content="yes">
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

@@ -169,6 +169,9 @@ export function MobileFormScreen({
         };
     }, []);
 
+    const hasSave = Boolean(canWrite && (onSave || formId));
+    const hasThreeButtons = hasSave && Boolean(extraAction);
+
     return (
         <div
             role="dialog"
@@ -216,7 +219,9 @@ export function MobileFormScreen({
             <div
                 className={cn(
                     'fixed inset-x-0 bottom-0 z-40 grid gap-2 border-t border-border bg-background/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur',
-                    extraAction ? 'grid-cols-[auto_1fr_1fr]' : 'grid-cols-2',
+                    hasThreeButtons
+                        ? 'grid-cols-[auto_1fr_1fr]'
+                        : 'grid-cols-2',
                 )}
             >
                 <Button
@@ -224,12 +229,12 @@ export function MobileFormScreen({
                     variant="outline"
                     onClick={onBack}
                     aria-label="Kembali"
-                    className={extraAction ? 'px-3' : undefined}
+                    className={hasThreeButtons ? 'px-3' : undefined}
                 >
                     <ArrowLeft className="size-4" />
-                    {!extraAction && 'Kembali'}
+                    {!hasThreeButtons && 'Kembali'}
                 </Button>
-                {canWrite && (onSave || formId) ? (
+                {hasSave ? (
                     <Button
                         size="lg"
                         type={formId ? 'submit' : 'button'}
@@ -240,9 +245,9 @@ export function MobileFormScreen({
                         <Save className="size-4" />
                         {saving ? 'Menyimpan…' : saveLabel}
                     </Button>
-                ) : (
+                ) : !extraAction ? (
                     <span />
-                )}
+                ) : null}
                 {extraAction}
             </div>
         </div>

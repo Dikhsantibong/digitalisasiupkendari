@@ -13,7 +13,29 @@ declare module '@inertiajs/core' {
             name: string;
             auth: Auth;
             sidebarOpen: boolean;
-            notifications: { unread: number; push_public_key: string | null };
+            notifications: {
+                unread: number;
+                push_public_key: string | null;
+                push_configured?: boolean;
+            };
+            maintenance?: {
+                enabled: boolean;
+                title?: string;
+                message?: string;
+                estimated_end?: string | null;
+                enabled_at?: string | null;
+            };
+            announcements?: Array<{
+                id: number;
+                token: string;
+                title: string;
+                content_type: 'text' | 'image' | 'both';
+                message: string | null;
+                image_url: string | null;
+                tone: 'info' | 'warning' | 'danger' | 'success';
+                starts_at: string | null;
+                ends_at: string | null;
+            }>;
             [key: string]: unknown;
         };
     }

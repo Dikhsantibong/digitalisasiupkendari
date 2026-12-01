@@ -1,11 +1,13 @@
 import { Link, usePage } from '@inertiajs/react';
 import {
+    AlertTriangle,
     BadgeCheck,
     Target,
     BarChart3,
     Building2,
     CalendarRange,
     ClipboardCheck,
+    ClipboardList,
     Fingerprint,
     FilePen,
     Cog,
@@ -20,11 +22,13 @@ import {
     History,
     LayoutGrid,
     MapPin,
+    Megaphone,
     NotebookPen,
     ShieldCheck,
     SquarePen,
     UserCheck,
     UserCog,
+    UserRoundCheck,
     Users,
     Wrench,
     Pin,
@@ -70,9 +74,11 @@ import type { PengusahaanModuleKey } from '@/lib/pengusahaan-menus';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import activityLogs from '@/routes/admin/activity-logs';
+import announcements from '@/routes/admin/announcements';
 import attendanceLocations from '@/routes/admin/attendance-locations';
 import employees from '@/routes/admin/employees';
 import machines from '@/routes/admin/machines';
+import maintenance from '@/routes/admin/maintenance';
 import masterImport from '@/routes/admin/master-import';
 import reportSigners from '@/routes/admin/report-signers';
 import roles from '@/routes/admin/roles';
@@ -217,7 +223,7 @@ export function AppSidebar() {
                     : []),
             ],
         },
-        // Monitoring lintas modul (Super Admin, atau role yang diberi monitoring.view).
+        // Monitoring per bidang / lintas modul (Super Admin, Project Leader, Koordinator & TL bidang).
         {
             label: 'Monitoring',
             items: [
@@ -227,15 +233,77 @@ export function AppSidebar() {
                     icon: Gauge,
                 },
                 can('monitoring.view') && {
+                    title: 'Kehadiran & Tukar Shift',
+                    href: monitoringRoutes.kehadiran(),
+                    icon: UserRoundCheck,
+                },
+                can('monitoring.view') &&
+                    can([
+                        'operasi.input.view',
+                        'operasi.laporan.view',
+                        'operasi.pengusahaan.view',
+                        'operator.logsheet.view',
+                        'har.input.view',
+                        'har.laporan.view',
+                        'har.pengusahaan.view',
+                        'k3.input.view',
+                        'k3.laporan.view',
+                        'k3.pengusahaan.view',
+                        'pdm.input.view',
+                        'pdm.laporan.view',
+                    ]) && {
+                        title: 'Monitoring Patrol Check',
+                        href: monitoringRoutes.patrolCheck(),
+                        icon: ClipboardList,
+                    },
+                can('monitoring.view') &&
+                    can([
+                        'operasi.input.view',
+                        'operasi.laporan.view',
+                        'operasi.pengusahaan.view',
+                        'operator.logsheet.view',
+                        'har.input.view',
+                        'har.laporan.view',
+                        'har.pengusahaan.view',
+                    ]) && {
+                        title: 'Monitoring FLM',
+                        href: monitoringRoutes.flm(),
+                        icon: Wrench,
+                    },
+                can('monitoring.view') &&
+                    can([
+                        'operasi.input.view',
+                        'operasi.laporan.view',
+                        'operasi.pengusahaan.view',
+                        'operator.logsheet.view',
+                        'har.input.view',
+                        'har.laporan.view',
+                        'har.pengusahaan.view',
+                    ]) && {
+                        title: 'Monitoring Abnormal',
+                        href: monitoringRoutes.abnormal(),
+                        icon: AlertTriangle,
+                    },
+                can('monitoring.view') && {
                     title: 'Kelengkapan Input',
                     href: monitoringRoutes.input(),
                     icon: ClipboardCheck,
                 },
-                can('monitoring.view') && {
-                    title: 'Verifikasi Laporan',
-                    href: monitoringRoutes.laporan(),
-                    icon: FileCheck2,
-                },
+                can('monitoring.view') &&
+                    can([
+                        'operasi.laporan.view',
+                        'operasi.pengusahaan.view',
+                        'har.laporan.view',
+                        'har.pengusahaan.view',
+                        'k3.laporan.view',
+                        'k3.pengusahaan.view',
+                        'logistik.laporan.view',
+                        'pdm.laporan.view',
+                    ]) && {
+                        title: 'Verifikasi Laporan',
+                        href: monitoringRoutes.laporan(),
+                        icon: FileCheck2,
+                    },
                 can('activity_log.view_any') && {
                     title: 'Log Aktivitas',
                     href: activityLogs.index(),
@@ -643,6 +711,16 @@ export function AppSidebar() {
                     title: 'Lokasi Absensi',
                     href: attendanceLocations.index(),
                     icon: MapPin,
+                },
+                isSuperAdmin && {
+                    title: 'Banner Pemberitahuan',
+                    href: announcements.index(),
+                    icon: Megaphone,
+                },
+                isSuperAdmin && {
+                    title: 'Mode Maintenance',
+                    href: maintenance.index(),
+                    icon: Power,
                 },
             ].filter(Boolean) as NavGroup['items'],
         },

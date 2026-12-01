@@ -203,6 +203,29 @@ class NotificationCenterTest extends TestCase
         $this->actingAs($this->user)->postJson(route('notifications.test'))->assertOk()->assertJsonPath('unread', 1);
     }
 
+    public function test_blank_vapid_keys_are_normalized_and_reported_on_test_endpoint(): void
+    {
+        config([
+            'webpush.vapid.public_key' => '   ',
+            'webpush.vapid.private_key' => '',
+        ]);
+
+        $this->actingAs($this->user)
+            ->get(route('notifications.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('notifications.push_public_key', null)
+                ->where('notifications.push_configured', false));
+
+        $this->actingAs($this->user)
+            ->postJson(route('notifications.test'))
+            ->assertOk()
+            ->assertJsonPath('unread', 1)
+            ->assertJsonPath('pushed', false)
+            ->assertJsonPath('push_configured', false)
+            ->assertJsonPath('has_subscription', false);
+    }
+
     public function test_guests_are_sent_to_login(): void
     {
         $this->get(route('notifications.index'))->assertRedirect(route('login'));

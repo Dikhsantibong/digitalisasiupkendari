@@ -1,10 +1,12 @@
 <?php
 
 use App\Http\Controllers\Admin\ActivityLogController;
+use App\Http\Controllers\Admin\AnnouncementBannerController;
 use App\Http\Controllers\Admin\AttendanceLocationController;
 use App\Http\Controllers\Admin\EmployeeController;
 use App\Http\Controllers\Admin\ImpersonationController;
 use App\Http\Controllers\Admin\MachineController;
+use App\Http\Controllers\Admin\MaintenanceModeController;
 use App\Http\Controllers\Admin\MasterImportController;
 use App\Http\Controllers\Admin\ReportSignerController;
 use App\Http\Controllers\Admin\RoleAssignmentController;
@@ -64,6 +66,15 @@ Route::middleware(['auth', 'verified'])
         Route::get('import-master/unit/{unit}', [MasterImportController::class, 'unitData'])->name('master-import.unit-data');
         Route::post('import-master/preview', [MasterImportController::class, 'preview'])->name('master-import.preview');
         Route::post('import-master/execute', [MasterImportController::class, 'execute'])->name('master-import.execute');
+
+        Route::get('maintenance', [MaintenanceModeController::class, 'index'])->name('maintenance.index');
+        Route::post('maintenance', [MaintenanceModeController::class, 'update'])->name('maintenance.update');
+
+        Route::get('banner-pemberitahuan', [AnnouncementBannerController::class, 'index'])->name('announcements.index');
+        Route::post('banner-pemberitahuan', [AnnouncementBannerController::class, 'store'])->name('announcements.store');
+        Route::put('banner-pemberitahuan/{banner}', [AnnouncementBannerController::class, 'update'])->name('announcements.update');
+        Route::patch('banner-pemberitahuan/{banner}/toggle', [AnnouncementBannerController::class, 'toggle'])->name('announcements.toggle');
+        Route::delete('banner-pemberitahuan/{banner}', [AnnouncementBannerController::class, 'destroy'])->name('announcements.destroy');
     });
 
 // Back to the Super Admin from a "masuk sebagai" session (any signed-in user holding one).

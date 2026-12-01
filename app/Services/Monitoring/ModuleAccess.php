@@ -35,6 +35,34 @@ class ModuleAccess
             ->contains(fn (PermissionName $permission): bool => $user->hasPermissionTo($permission))));
     }
 
+    public function hasArea(User $user, string $area): bool
+    {
+        return in_array($area, $this->areas($user), true);
+    }
+
+    /**
+     * Monitoring tabs/sections visible to the user based on their role/bidang permissions.
+     *
+     * @return array{kehadiran: bool, patrol_check: bool, flm: bool, abnormal: bool, input: bool, laporan: bool}
+     */
+    public function capabilities(User $user): array
+    {
+        $all = $user->isSuperAdmin();
+
+        return [
+            'kehadiran' => true,
+            'patrol_check' => $all
+                || $this->hasArea($user, 'operasi')
+                || $this->hasArea($user, 'pemeliharaan')
+                || $this->hasArea($user, 'k3')
+                || $this->hasArea($user, 'pdm'),
+            'flm' => $all || $this->hasArea($user, 'operasi') || $this->hasArea($user, 'pemeliharaan'),
+            'abnormal' => $all || $this->hasArea($user, 'operasi') || $this->hasArea($user, 'pemeliharaan'),
+            'input' => $all || $this->groups($user) !== [] || $user->hasPermissionTo(PermissionName::FuelFacilityInputView),
+            'laporan' => $all || $this->reportModules($user) !== [],
+        ];
+    }
+
     /**
      * Kelengkapan Input groups ({@see InputCatalog::GROUPS}) the user may see.
      *

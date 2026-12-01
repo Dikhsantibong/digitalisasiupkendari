@@ -1,5 +1,5 @@
-import { Form, Head, Link } from '@inertiajs/react';
-import { ClockAlert, Lock, Mail } from 'lucide-react';
+import { Form, Head, Link, usePage } from '@inertiajs/react';
+import { ClockAlert, Lock, Mail, Wrench } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import InputError from '@/components/input-error';
 import { InstallAppLink } from '@/components/install-app-link';
@@ -73,6 +73,7 @@ export default function Login({
     serviceUnits = [],
 }: Props) {
     const currentYear = new Date().getFullYear();
+    const maintenance = usePage().props.maintenance;
     const [storedExpiredNotice] = useState<string | null>(() =>
         consumeSessionExpiredNotice(),
     );
@@ -122,6 +123,24 @@ export default function Login({
                         </CardHeader>
 
                         <CardContent className="p-0">
+                            {maintenance?.enabled && (
+                                <div
+                                    role="status"
+                                    className="mb-5 flex items-start gap-2.5 rounded-md border border-amber-400/70 bg-amber-50 px-3.5 py-3 text-[13px] text-amber-950"
+                                >
+                                    <Wrench className="mt-0.5 size-4 shrink-0 text-amber-600" />
+                                    <div className="min-w-0">
+                                        <p className="font-semibold">
+                                            Mode Maintenance Sedang Aktif
+                                        </p>
+                                        <p className="mt-0.5 text-xs opacity-90">
+                                            Saat ini hanya akun Super Admin yang
+                                            dapat mengakses aplikasi.
+                                        </p>
+                                    </div>
+                                </div>
+                            )}
+
                             {expiredNotice && (
                                 <div
                                     role="alert"

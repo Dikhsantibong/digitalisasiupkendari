@@ -1,7 +1,9 @@
 import { usePage } from '@inertiajs/react';
 import { useEffect } from 'react';
+import { AnnouncementBannerModal } from '@/components/announcement-banner-modal';
 import { AccountSwitcher } from '@/components/impersonation/account-switcher';
 import { ImpersonationBanner } from '@/components/impersonation/impersonation-banner';
+import { MaintenanceBanner } from '@/components/maintenance-banner';
 import { MobileTableCards } from '@/components/mobile/table-cards';
 import { ScheduleTaskBanner } from '@/components/notifications/schedule-tasks';
 import { AttendanceAlertBanner } from '@/components/operator/attendance-alert-banner';
@@ -26,6 +28,7 @@ export default function AppLayout(props: {
     // Pindah Akun: the banner while working as another user, and the Super Admin's switcher.
     return (
         <>
+            <AnnouncementBannerModal />
             <ImpersonationBanner />
             <AccountSwitcher />
             <AppLayoutContent {...props} />
@@ -52,6 +55,8 @@ function AppLayoutContent({
     }, [isAuthenticated, component]);
     const page = (
         <>
+            {/* Mode Maintenance active reminder — Super Admin only. */}
+            <MaintenanceBanner />
             {/* The absen still owed by the user's Jadwal Shift (operators & project leader). */}
             <AttendanceAlertBanner />
             {/* Today's scheduled input duties still waiting for the user / their regu. */}

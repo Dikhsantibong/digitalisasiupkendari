@@ -1,9 +1,11 @@
 import { usePage } from '@inertiajs/react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
     fetchFeed,
+    isLocalNotificationEnabled,
     markAllRead,
     markRead,
+    showBrowserNotification,
     syncPushSubscription,
 } from '@/lib/notifications';
 import type { AppNotification } from '@/lib/notifications';
@@ -25,6 +27,7 @@ export function useNotifications() {
     const [unread, setUnread] = useState(shared?.unread ?? 0);
     const [items, setItems] = useState<AppNotification[] | null>(null);
     const [loading, setLoading] = useState(false);
+    const seenIdsRef = useRef<Set<string> | null>(null);
 
     // A page visit brings a fresh count from the server.
     const [seen, setSeen] = useState(shared?.unread ?? 0);
@@ -39,6 +42,29 @@ export function useNotifications() {
 
         try {
             const feed = await fetchFeed();
+
+            if (seenIdsRef.current === null) {
+                seenIdsRef.current = new Set(feed.items.map((item) => item.id));
+            } else {
+                const newlyArrived = feed.items.filter(
+                    (item) => !item.read && !seenIdsRef.current!.has(item.id),
+                );
+
+                for (const item of feed.items) {
+                    seenIdsRef.current.add(item.id);
+                }
+
+                if (isLocalNotificationEnabled()) {
+                    for (const item of newlyArrived.slice(0, 3)) {
+                        void showBrowserNotification(item.title, {
+                            body: item.body,
+                            tag: item.id,
+                            url: `/notifikasi/${item.id}`,
+                        });
+                    }
+                }
+            }
+
             setUnread(feed.unread);
             setItems(feed.items);
         } catch {
@@ -64,6 +90,11 @@ export function useNotifications() {
         const onMessage = (event: MessageEvent) => {
             if (event.data?.type === 'notifications:refresh') {
                 void refresh();
+            } else if (
+                event.data?.type === 'notifications:resubscribed' &&
+                !impersonating
+            ) {
+                void syncPushSubscription(true);
             }
         };
 

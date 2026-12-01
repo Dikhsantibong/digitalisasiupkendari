@@ -136,6 +136,9 @@ class NotificationController extends Controller
         /** @var User $user */
         $user = $request->user();
         $delivered = true;
+        $pushConfigured = trim((string) config('webpush.vapid.public_key', '')) !== ''
+            && trim((string) config('webpush.vapid.private_key', '')) !== '';
+        $hasSubscription = $user->pushSubscriptions()->exists();
 
         try {
             $user->notify(new ReminderNotification(
@@ -152,7 +155,12 @@ class NotificationController extends Controller
             $delivered = false;
         }
 
-        return response()->json(['unread' => $user->unreadNotifications()->count(), 'pushed' => $delivered]);
+        return response()->json([
+            'unread' => $user->unreadNotifications()->count(),
+            'pushed' => $delivered && $pushConfigured && $hasSubscription,
+            'push_configured' => $pushConfigured,
+            'has_subscription' => $hasSubscription,
+        ]);
     }
 
     /**

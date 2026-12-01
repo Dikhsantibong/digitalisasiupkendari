@@ -292,6 +292,7 @@ enum RoleName: string
                 PermissionName::HarMasterViewAny,
                 PermissionName::HarMasterManage,
                 PermissionName::OperatorPresensi,
+                PermissionName::MonitoringView,
             ],
 
             self::KoordinatorOperasi => [
@@ -309,6 +310,7 @@ enum RoleName: string
                 PermissionName::OperatorAbsensiWrite,
                 PermissionName::OperatorPresensi,
                 PermissionName::OperatorPengajuanApproveOperasi,
+                PermissionName::MonitoringView,
             ],
 
             self::KoordinatorK3 => [
@@ -320,6 +322,7 @@ enum RoleName: string
                 PermissionName::K3MasterViewAny,
                 PermissionName::K3MasterManage,
                 PermissionName::OperatorPresensi,
+                PermissionName::MonitoringView,
             ],
 
             // Akses 2 — Pengusahaan. The Team Leader keeps read access to the
@@ -332,6 +335,7 @@ enum RoleName: string
                 PermissionName::HarLaporanView,
                 PermissionName::HarExecutiveView,
                 PermissionName::OperatorPengajuanApproveHar,
+                PermissionName::MonitoringView,
             ],
 
             self::TeamLeaderOperasi => [
@@ -347,6 +351,7 @@ enum RoleName: string
                 PermissionName::OperatorMutasiView,
                 PermissionName::OperatorAbsensiView,
                 PermissionName::OperatorPengajuanApproveOperasi,
+                PermissionName::MonitoringView,
             ],
 
             self::TeamLeaderK3 => [
@@ -355,6 +360,7 @@ enum RoleName: string
                 PermissionName::K3PengusahaanWrite,
                 PermissionName::K3LaporanView,
                 PermissionName::K3MonitoringView,
+                PermissionName::MonitoringView,
             ],
 
             // TL Ophar: everything the TL Operasi and the TL Pemeliharaan hold.
@@ -394,6 +400,7 @@ enum RoleName: string
                 PermissionName::LogistikMasterViewAny,
                 PermissionName::LogistikMasterManage,
                 PermissionName::OperatorPresensi,
+                PermissionName::MonitoringView,
             ],
 
             self::KoordinatorPdm => [
@@ -405,6 +412,7 @@ enum RoleName: string
                 PermissionName::PdmMasterViewAny,
                 PermissionName::PdmMasterManage,
                 PermissionName::OperatorPresensi,
+                PermissionName::MonitoringView,
             ],
 
             self::KoordinatorFuelFacility => [
@@ -413,6 +421,7 @@ enum RoleName: string
                 PermissionName::FuelFacilityInputView,
                 PermissionName::FuelFacilityInputWrite,
                 PermissionName::OperatorPresensi,
+                PermissionName::MonitoringView,
             ],
 
             self::SiteLeader => [
@@ -480,6 +489,7 @@ enum RoleName: string
                 // Laporan SLA gabungan (user, 2026-11-18).
                 PermissionName::LaporanHub,
                 PermissionName::SlaGabungan,
+                PermissionName::MonitoringView,
                 // Akses 1 penuh di semua modul unitnya (user, 2026-11-19) — not the Akses 2 (TL) menus;
                 // only what the list above does not hold yet.
                 ...self::projectLeaderModulePermissions(),

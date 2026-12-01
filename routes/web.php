@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\ReportModule;
+use App\Http\Controllers\AnnouncementBannerViewController;
 use App\Http\Controllers\ApprovalController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\LaporanHubController;
@@ -33,6 +34,11 @@ Route::middleware(['auth'])->get('session/check', fn () => response()->json(['au
 Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
 
+    Route::get('banner-pemberitahuan/{banner}/gambar', [AnnouncementBannerViewController::class, 'image'])
+        ->name('announcements.image');
+    Route::post('banner-pemberitahuan/tutup', [AnnouncementBannerViewController::class, 'dismiss'])
+        ->name('announcements.dismiss');
+
     // Portal Pemantauan (kantor induk UP Kendari & Manager UL): lihat input, status & laporan final.
     Route::prefix('pantau')->name('portal.')->group(function (): void {
         Route::get('/', [PortalController::class, 'index'])->name('index');
@@ -41,9 +47,13 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         Route::get('data-input', [PortalController::class, 'input'])->name('input');
     });
 
-    // Monitoring (Super Admin / monitoring.view): kelengkapan input & verifikasi laporan unit yang dapat diakses.
+    // Monitoring (Super Admin, Project Leader, Koordinator & TL bidang): kelengkapan input, kehadiran/tukar shift, patrol check, FLM, abnormal & verifikasi laporan.
     Route::prefix('monitoring')->name('monitoring.')->group(function (): void {
         Route::get('/', [MonitoringController::class, 'index'])->name('index');
+        Route::get('kehadiran', [MonitoringController::class, 'kehadiran'])->name('kehadiran');
+        Route::get('patrol-check', [MonitoringController::class, 'patrolCheck'])->name('patrol-check');
+        Route::get('flm', [MonitoringController::class, 'flm'])->name('flm');
+        Route::get('abnormal', [MonitoringController::class, 'abnormal'])->name('abnormal');
         Route::get('kelengkapan-input', [MonitoringController::class, 'input'])->name('input');
         Route::get('verifikasi-laporan', [MonitoringController::class, 'laporan'])->name('laporan');
     });

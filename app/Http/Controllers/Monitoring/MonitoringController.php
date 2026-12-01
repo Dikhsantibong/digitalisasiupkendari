@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\Monitoring\InputCatalog;
 use App\Services\Monitoring\InputCompleteness;
 use App\Services\Monitoring\ModuleAccess;
+use App\Services\Monitoring\OperationalMonitoring;
 use App\Services\Monitoring\ReportMonitoring;
 use App\Services\Operator\PresenceRecorder;
 use App\Support\Indonesian;
@@ -20,9 +21,10 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Menu Monitoring (Super Admin, or any role given monitoring.view): the
- * Ringkasan, Kelengkapan Input and Verifikasi Laporan of the units the user
- * can access. Read-only; every row links to the page where it is filled.
+ * Menu Monitoring (Super Admin, Project Leader, Koordinator & TL bidang, or
+ * any role holding `monitoring.view`): operational monitoring (kehadiran/sakit/
+ * tukar shift, patrol check, FLM, abnormal), Kelengkapan Input and Verifikasi
+ * Laporan across the units & modules the user can access. Read-only.
  */
 class MonitoringController extends Controller
 {
@@ -30,18 +32,23 @@ class MonitoringController extends Controller
         private readonly InputCompleteness $completeness,
         private readonly ReportMonitoring $reports,
         private readonly ModuleAccess $access,
+        private readonly OperationalMonitoring $operational,
     ) {}
 
     public function index(Request $request): Response
     {
+        $user = $request->user();
         [$units, $filters, $options] = $this->scope($request);
-        $input = $this->completeness->build($units, $filters['month'], $filters['year'], groups: $this->access->groups($request->user()));
-        $laporan = $this->reports->build($units, $filters['month'], $filters['year'], modules: $this->access->reportModules($request->user()));
+        $caps = $this->access->capabilities($user);
+        $input = $this->completeness->build($units, $filters['month'], $filters['year'], groups: $this->access->groups($user));
+        $laporan = $this->reports->build($units, $filters['month'], $filters['year'], modules: $this->access->reportModules($user));
 
         return Inertia::render('monitoring/index', [
             'filters' => $filters,
             'options' => $options,
+            'capabilities' => $caps,
             'period_label' => Indonesian::monthName($filters['month']).' '.$filters['year'],
+            'operational' => $this->operational->overview($units, $filters['month'], $filters['year'], $user),
             'input' => [
                 'state' => $input['state'],
                 'percent' => $input['percent'],
@@ -61,14 +68,85 @@ class MonitoringController extends Controller
         ]);
     }
 
+    public function kehadiran(Request $request): Response
+    {
+        $user = $request->user();
+        [$units, $filters, $options] = $this->scope($request);
+        $caps = $this->access->capabilities($user);
+        abort_unless($caps['kehadiran'], 403);
+
+        return Inertia::render('monitoring/kehadiran', [
+            'filters' => $filters,
+            'options' => $options,
+            'capabilities' => $caps,
+            'period_label' => Indonesian::monthName($filters['month']).' '.$filters['year'],
+            ...$this->operational->attendance($units, $filters['month'], $filters['year']),
+        ]);
+    }
+
+    public function patrolCheck(Request $request): Response
+    {
+        $user = $request->user();
+        [$units, $filters, $options] = $this->scope($request);
+        $caps = $this->access->capabilities($user);
+        abort_unless($caps['patrol_check'], 403);
+
+        $areas = $user->isSuperAdmin() ? array_keys(ModuleAccess::AREAS) : $this->access->areas($user);
+
+        return Inertia::render('monitoring/patrol-check', [
+            'filters' => $filters,
+            'options' => $options,
+            'capabilities' => $caps,
+            'period_label' => Indonesian::monthName($filters['month']).' '.$filters['year'],
+            ...$this->operational->patrolCheck($units, $filters['month'], $filters['year'], $areas),
+        ]);
+    }
+
+    public function flm(Request $request): Response
+    {
+        $user = $request->user();
+        [$units, $filters, $options] = $this->scope($request);
+        $caps = $this->access->capabilities($user);
+        abort_unless($caps['flm'], 403);
+
+        return Inertia::render('monitoring/flm', [
+            'filters' => $filters,
+            'options' => $options,
+            'capabilities' => $caps,
+            'period_label' => Indonesian::monthName($filters['month']).' '.$filters['year'],
+            ...$this->operational->flm($units, $filters['month'], $filters['year'], $user),
+        ]);
+    }
+
+    public function abnormal(Request $request): Response
+    {
+        $user = $request->user();
+        [$units, $filters, $options] = $this->scope($request);
+        $caps = $this->access->capabilities($user);
+        abort_unless($caps['abnormal'], 403);
+
+        $includeHarLh05 = $user->isSuperAdmin() || $this->access->hasArea($user, 'pemeliharaan');
+
+        return Inertia::render('monitoring/abnormal', [
+            'filters' => $filters,
+            'options' => $options,
+            'capabilities' => $caps,
+            'period_label' => Indonesian::monthName($filters['month']).' '.$filters['year'],
+            ...$this->operational->abnormal($units, $filters['month'], $filters['year'], $user, $includeHarLh05),
+        ]);
+    }
+
     public function input(Request $request): Response
     {
+        $user = $request->user();
         [$units, $filters, $options] = $this->scope($request);
-        $input = $this->completeness->build($units, $filters['month'], $filters['year'], groups: $this->access->groups($request->user()));
+        $caps = $this->access->capabilities($user);
+        $input = $this->completeness->build($units, $filters['month'], $filters['year'], groups: $this->access->groups($user));
 
         return Inertia::render('monitoring/input', [
             'filters' => $filters,
             'options' => $options,
+            'capabilities' => $caps,
             'period_label' => Indonesian::monthName($filters['month']).' '.$filters['year'],
             'groups' => $this->groupList($input['groups']),
             'state' => $input['state'],
@@ -85,21 +163,24 @@ class MonitoringController extends Controller
 
     public function laporan(Request $request): Response
     {
+        $user = $request->user();
         [$units, $filters, $options] = $this->scope($request);
+        $caps = $this->access->capabilities($user);
 
         return Inertia::render('monitoring/laporan', [
             'filters' => $filters,
             'options' => $options,
+            'capabilities' => $caps,
             'period_label' => Indonesian::monthName($filters['month']).' '.$filters['year'],
             'stuck_after_days' => ReportMonitoring::STUCK_AFTER_DAYS,
-            ...$this->reports->build($units, $filters['month'], $filters['year'], modules: $this->access->reportModules($request->user())),
+            ...$this->reports->build($units, $filters['month'], $filters['year'], modules: $this->access->reportModules($user)),
         ]);
     }
 
     /**
-     * The units (accessible, active, optionally one Unit Layanan) and period.
+     * The units (accessible, active, optionally one Unit Layanan or Unit) and period.
      *
-     * @return array{0: Collection<int, Unit>, 1: array{month: int, year: int, service_unit_id: int|null}, 2: array{service_units: list<array{id: int, name: string}>, years: list<int>}}
+     * @return array{0: Collection<int, Unit>, 1: array{month: int, year: int, service_unit_id: int|null, unit_id: int|null}, 2: array{service_units: list<array{id: int, name: string}>, units: list<array{id: int, name: string}>, years: list<int>}}
      */
     private function scope(Request $request): array
     {
@@ -113,17 +194,33 @@ class MonitoringController extends Controller
         abort_unless($month >= 1 && $month <= 12 && $year >= 2000 && $year <= 2100, 404);
 
         $serviceUnitId = $request->integer('service_unit_id') ?: null;
-        $units = Unit::query()->visibleTo($user)->where('is_active', true)
+        $unitId = $request->integer('unit_id') ?: null;
+
+        $availableUnits = Unit::query()->visibleTo($user)->where('is_active', true)
             ->when($serviceUnitId !== null, fn ($q) => $q->where('service_unit_id', $serviceUnitId))
             ->orderBy('name')->get(['id', 'name', 'service_unit_id']);
+
+        $units = $unitId !== null
+            ? $availableUnits->where('id', $unitId)->values()
+            : $availableUnits;
+
+        if ($unitId !== null && $units->isEmpty()) {
+            $units = $availableUnits;
+            $unitId = null;
+        }
 
         $serviceUnits = ServiceUnit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name'])
             ->map(fn (ServiceUnit $s): array => ['id' => $s->id, 'name' => $s->name])->all();
 
+        $unitOptions = $availableUnits
+            ->map(fn (Unit $u): array => ['id' => $u->id, 'name' => $u->name])
+            ->values()
+            ->all();
+
         return [
             $units,
-            ['month' => $month, 'year' => $year, 'service_unit_id' => $serviceUnitId],
-            ['service_units' => $serviceUnits, 'years' => range($now->year + 1, $now->year - 4)],
+            ['month' => $month, 'year' => $year, 'service_unit_id' => $serviceUnitId, 'unit_id' => $unitId],
+            ['service_units' => $serviceUnits, 'units' => $unitOptions, 'years' => range($now->year + 1, $now->year - 4)],
         ];
     }
 

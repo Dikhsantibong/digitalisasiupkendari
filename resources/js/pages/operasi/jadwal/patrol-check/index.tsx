@@ -57,7 +57,10 @@ const CODE_TONE: Record<ShiftCode, string> = {
 };
 
 const cellBase =
-    'h-8 min-w-7 border border-border text-center text-[11px] font-semibold';
+    'h-8 min-w-7 border border-black text-center text-[11px] font-semibold select-none';
+
+const thBase =
+    'border border-black bg-[#ea7315] p-1 text-center text-[10px] font-bold text-white';
 
 /**
  * Jadwal Patrol Check Operasi (user, 2026-12-02): one patrol check per shift.
@@ -125,7 +128,9 @@ export default function JadwalPatrolCheckPage({
         update(regu, (row) => {
             const key = String(day);
             const next =
-                CYCLE[(CYCLE.indexOf(row.rencana[key] ?? '') + 1) % CYCLE.length];
+                CYCLE[
+                    (CYCLE.indexOf(row.rencana[key] ?? '') + 1) % CYCLE.length
+                ];
             const rencana = { ...row.rencana };
 
             if (next === '') {
@@ -342,195 +347,286 @@ export default function JadwalPatrolCheckPage({
                     </span>
                 </div>
 
-                {compact ? (
-                    <div className="flex flex-col gap-3">
-                        {rows.map((row) => (
-                            <div
-                                key={row.regu}
-                                className="rounded-xl border border-border bg-card p-3"
-                            >
-                                <div className="mb-2 flex items-center justify-between gap-2">
-                                    <p className="truncate text-[14px] font-semibold text-foreground">
-                                        {row.pelaksana}
-                                    </p>
-                                    <Badge variant="outline" className="shrink-0">
-                                        {row.realisasi_count}/{row.rencana_count}{' '}
-                                        · {row.performance}%
-                                    </Badge>
+                <div className="print-container rounded-md border border-border bg-card">
+                    <div className="border-b border-border p-3">
+                        <div className="grid grid-cols-12 items-stretch border border-black dark:border-border">
+                            <div className="col-span-3 flex items-center justify-center border-r border-black p-2 dark:border-border">
+                                <img
+                                    src="/logo/sidebar-logo.png"
+                                    alt="PLN"
+                                    className="max-h-11 object-contain"
+                                    onError={(e) => {
+                                        (
+                                            e.target as HTMLElement
+                                        ).style.display = 'none';
+                                    }}
+                                />
+                            </div>
+                            <div className="col-span-6 flex flex-col justify-center p-2 text-center">
+                                <div className="text-xs font-bold text-foreground uppercase">
+                                    JASA PENDUKUNG TEKNIS 11 &amp; 6 SITE - KIT
                                 </div>
-                                <div className="grid grid-cols-7 gap-1">
-                                    {days.map((day) => {
-                                        const code = rows
-                                            .find((r) => r.regu === row.regu)
-                                            ?.rencana[String(day)];
-                                        const done = row.realisasi.includes(day);
-
-                                        return (
-                                            <button
-                                                key={day}
-                                                type="button"
-                                                disabled={!can_write}
-                                                onClick={() =>
-                                                    code
-                                                        ? toggleDone(row.regu, day)
-                                                        : cyclePlan(row.regu, day)
-                                                }
-                                                className={cn(
-                                                    'flex h-11 flex-col items-center justify-center rounded-md border text-[10px] leading-none',
-                                                    day === todayDay
-                                                        ? 'border-primary'
-                                                        : 'border-border',
-                                                    done
-                                                        ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-200'
-                                                        : code
-                                                          ? CODE_TONE[code]
-                                                          : 'text-muted-foreground',
-                                                )}
-                                            >
-                                                <span>{day}</span>
-                                                <span className="mt-0.5 text-[12px] font-bold">
-                                                    {done ? '✓' : (code ?? '·')}
-                                                </span>
-                                            </button>
-                                        );
-                                    })}
+                                <div className="text-[11px] font-semibold text-foreground uppercase">
+                                    LAPORAN PROJECT — {unit.name.toUpperCase()}
+                                </div>
+                                <div className="text-[11px] font-bold text-foreground uppercase">
+                                    JADWAL PATROL CHECK OPERASI —{' '}
+                                    {monthName.toUpperCase()} {filters.year}
                                 </div>
                             </div>
-                        ))}
+                            <div className="col-span-3 flex items-center justify-center border-l border-black p-2 dark:border-border">
+                                <img
+                                    src="/logo/mkp.jpg"
+                                    alt="MKP"
+                                    className="max-h-11 object-contain"
+                                    onError={(e) => {
+                                        (
+                                            e.target as HTMLElement
+                                        ).style.display = 'none';
+                                    }}
+                                />
+                            </div>
+                        </div>
                     </div>
-                ) : (
-                    <div className="overflow-x-auto rounded-md border border-border bg-card">
-                        <table className="w-full border-collapse text-xs">
-                            <thead>
-                                <tr className="bg-muted/60">
-                                    <th className="sticky left-0 z-10 min-w-40 border border-border bg-muted px-2 py-1.5 text-left">
-                                        Pelaksana
-                                    </th>
-                                    <th className="min-w-20 border border-border px-2 py-1.5">
-                                        Rencana / Realisasi
-                                    </th>
-                                    {days.map((day) => (
+
+                    {compact ? (
+                        <div className="flex flex-col gap-3 p-3">
+                            {rows.map((row) => (
+                                <div
+                                    key={row.regu}
+                                    className="rounded-xl border border-border bg-card p-3"
+                                >
+                                    <div className="mb-2 flex items-center justify-between gap-2">
+                                        <p className="truncate text-[14px] font-semibold text-foreground">
+                                            {row.pelaksana}
+                                        </p>
+                                        <Badge
+                                            variant="outline"
+                                            className="shrink-0"
+                                        >
+                                            {row.realisasi_count}/
+                                            {row.rencana_count} ·{' '}
+                                            {row.performance}%
+                                        </Badge>
+                                    </div>
+                                    <div className="grid grid-cols-7 gap-1">
+                                        {days.map((day) => {
+                                            const code = rows.find(
+                                                (r) => r.regu === row.regu,
+                                            )?.rencana[String(day)];
+                                            const done =
+                                                row.realisasi.includes(day);
+
+                                            return (
+                                                <button
+                                                    key={day}
+                                                    type="button"
+                                                    disabled={!can_write}
+                                                    onClick={() =>
+                                                        code
+                                                            ? toggleDone(
+                                                                  row.regu,
+                                                                  day,
+                                                              )
+                                                            : cyclePlan(
+                                                                  row.regu,
+                                                                  day,
+                                                              )
+                                                    }
+                                                    className={cn(
+                                                        'flex h-11 flex-col items-center justify-center rounded-md border text-[10px] leading-none',
+                                                        day === todayDay
+                                                            ? 'border-primary'
+                                                            : 'border-border',
+                                                        done
+                                                            ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-200'
+                                                            : code
+                                                              ? CODE_TONE[code]
+                                                              : 'text-muted-foreground',
+                                                    )}
+                                                >
+                                                    <span>{day}</span>
+                                                    <span className="mt-0.5 text-[12px] font-bold">
+                                                        {done
+                                                            ? '✓'
+                                                            : (code ?? '·')}
+                                                    </span>
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    ) : (
+                        <div className="overflow-x-auto">
+                            <table className="excel-sheet w-full border-collapse text-xs">
+                                <thead>
+                                    <tr>
                                         <th
-                                            key={day}
+                                            rowSpan={2}
                                             className={cn(
-                                                'min-w-7 border border-border px-0.5 py-1.5 text-[11px]',
-                                                day === todayDay &&
-                                                    'bg-primary/15 text-primary',
+                                                thBase,
+                                                'sticky left-0 z-10 min-w-44 text-left whitespace-normal',
                                             )}
                                         >
-                                            {day}
+                                            Pelaksana
                                         </th>
+                                        <th
+                                            rowSpan={2}
+                                            className={cn(thBase, 'min-w-20')}
+                                        >
+                                            Rencana / Realisasi
+                                        </th>
+                                        <th
+                                            colSpan={days.length}
+                                            className={thBase}
+                                        >
+                                            Bulan {monthName}
+                                        </th>
+                                        <th rowSpan={2} className={thBase}>
+                                            Rencana
+                                        </th>
+                                        <th rowSpan={2} className={thBase}>
+                                            Realisasi
+                                        </th>
+                                        <th rowSpan={2} className={thBase}>
+                                            A. Kinerja
+                                        </th>
+                                    </tr>
+                                    <tr>
+                                        {days.map((day) => (
+                                            <th
+                                                key={day}
+                                                className={cn(
+                                                    thBase,
+                                                    'min-w-7 px-0.5',
+                                                    day === todayDay &&
+                                                        'bg-[#c2560a] ring-1 ring-yellow-200 ring-inset',
+                                                )}
+                                            >
+                                                {day}
+                                            </th>
+                                        ))}
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {rows.map((row) => (
+                                        <Fragment key={row.regu}>
+                                            <tr className="hover:bg-muted/10">
+                                                <td
+                                                    rowSpan={2}
+                                                    className="sticky left-0 z-10 border border-black bg-card px-2 py-1.5 font-semibold"
+                                                >
+                                                    {row.pelaksana}
+                                                </td>
+                                                <td className="border border-black bg-muted/40 px-2 text-center text-[10.5px] font-bold">
+                                                    RENCANA
+                                                </td>
+                                                {days.map((day) => {
+                                                    const code =
+                                                        row.rencana[
+                                                            String(day)
+                                                        ];
+
+                                                    return (
+                                                        <td
+                                                            key={day}
+                                                            className={cn(
+                                                                cellBase,
+                                                                code &&
+                                                                    CODE_TONE[
+                                                                        code
+                                                                    ],
+                                                                can_write &&
+                                                                    'cursor-pointer hover:ring-2 hover:ring-primary/40 hover:ring-inset',
+                                                            )}
+                                                            onClick={() =>
+                                                                cyclePlan(
+                                                                    row.regu,
+                                                                    day,
+                                                                )
+                                                            }
+                                                            title={
+                                                                code
+                                                                    ? `Shift ${options.shift_labels[code]}`
+                                                                    : undefined
+                                                            }
+                                                        >
+                                                            {code ?? ''}
+                                                        </td>
+                                                    );
+                                                })}
+                                                <td
+                                                    rowSpan={2}
+                                                    className="border border-black text-center font-semibold"
+                                                >
+                                                    {row.rencana_count}
+                                                </td>
+                                                <td
+                                                    rowSpan={2}
+                                                    className="border border-black text-center font-semibold"
+                                                >
+                                                    {row.realisasi_count}
+                                                </td>
+                                                <td
+                                                    rowSpan={2}
+                                                    className="border border-black text-center font-semibold"
+                                                >
+                                                    {row.performance}%
+                                                </td>
+                                            </tr>
+                                            <tr className="hover:bg-muted/10">
+                                                <td className="border border-black bg-muted/40 px-2 text-center text-[10.5px] font-bold">
+                                                    REALISASI
+                                                </td>
+                                                {days.map((day) => {
+                                                    const done =
+                                                        row.realisasi.includes(
+                                                            day,
+                                                        );
+                                                    const fromInput =
+                                                        row.realisasi_input.includes(
+                                                            day,
+                                                        );
+
+                                                    return (
+                                                        <td
+                                                            key={day}
+                                                            className={cn(
+                                                                cellBase,
+                                                                done &&
+                                                                    'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300',
+                                                                can_write &&
+                                                                    !fromInput &&
+                                                                    'cursor-pointer hover:ring-2 hover:ring-primary/40 hover:ring-inset',
+                                                            )}
+                                                            onClick={() =>
+                                                                toggleDone(
+                                                                    row.regu,
+                                                                    day,
+                                                                )
+                                                            }
+                                                            title={
+                                                                fromInput
+                                                                    ? 'Dari input Patrol Check Mesin'
+                                                                    : done
+                                                                      ? 'Ditandai manual'
+                                                                      : undefined
+                                                            }
+                                                        >
+                                                            {done ? '✓' : ''}
+                                                        </td>
+                                                    );
+                                                })}
+                                            </tr>
+                                        </Fragment>
                                     ))}
-                                    <th className="border border-border px-2 py-1.5">
-                                        Rencana
-                                    </th>
-                                    <th className="border border-border px-2 py-1.5">
-                                        Realisasi
-                                    </th>
-                                    <th className="border border-border px-2 py-1.5">
-                                        Kinerja
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {rows.map((row) => (
-                                    <Fragment key={row.regu}>
-                                        <tr>
-                                            <td
-                                                rowSpan={2}
-                                                className="sticky left-0 z-10 border border-border bg-card px-2 py-1.5 font-semibold"
-                                            >
-                                                {row.pelaksana}
-                                            </td>
-                                            <td className="border border-border bg-muted/40 px-2 text-center text-[10.5px] font-bold">
-                                                RENCANA
-                                            </td>
-                                            {days.map((day) => {
-                                                const code = row.rencana[String(day)];
-
-                                                return (
-                                                    <td
-                                                        key={day}
-                                                        className={cn(
-                                                            cellBase,
-                                                            code && CODE_TONE[code],
-                                                            can_write &&
-                                                                'cursor-pointer hover:ring-2 hover:ring-primary/40 hover:ring-inset',
-                                                        )}
-                                                        onClick={() =>
-                                                            cyclePlan(row.regu, day)
-                                                        }
-                                                        title={
-                                                            code
-                                                                ? `Shift ${options.shift_labels[code]}`
-                                                                : undefined
-                                                        }
-                                                    >
-                                                        {code ?? ''}
-                                                    </td>
-                                                );
-                                            })}
-                                            <td
-                                                rowSpan={2}
-                                                className="border border-border text-center font-semibold"
-                                            >
-                                                {row.rencana_count}
-                                            </td>
-                                            <td
-                                                rowSpan={2}
-                                                className="border border-border text-center font-semibold"
-                                            >
-                                                {row.realisasi_count}
-                                            </td>
-                                            <td
-                                                rowSpan={2}
-                                                className="border border-border text-center font-semibold"
-                                            >
-                                                {row.performance}%
-                                            </td>
-                                        </tr>
-                                        <tr>
-                                            <td className="border border-border bg-muted/40 px-2 text-center text-[10.5px] font-bold">
-                                                REALISASI
-                                            </td>
-                                            {days.map((day) => {
-                                                const done = row.realisasi.includes(day);
-                                                const fromInput =
-                                                    row.realisasi_input.includes(day);
-
-                                                return (
-                                                    <td
-                                                        key={day}
-                                                        className={cn(
-                                                            cellBase,
-                                                            done &&
-                                                                'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300',
-                                                            can_write &&
-                                                                !fromInput &&
-                                                                'cursor-pointer hover:ring-2 hover:ring-primary/40 hover:ring-inset',
-                                                        )}
-                                                        onClick={() =>
-                                                            toggleDone(row.regu, day)
-                                                        }
-                                                        title={
-                                                            fromInput
-                                                                ? 'Dari input Patrol Check Mesin'
-                                                                : done
-                                                                  ? 'Ditandai manual'
-                                                                  : undefined
-                                                        }
-                                                    >
-                                                        {done ? '✓' : ''}
-                                                    </td>
-                                                );
-                                            })}
-                                        </tr>
-                                    </Fragment>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                )}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </div>
             </div>
         </>
     );

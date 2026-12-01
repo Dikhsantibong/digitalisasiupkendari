@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureNotInMaintenance;
 use App\Http\Middleware\EnsureOperatorPengusahaanUnit;
 use App\Http\Middleware\EnsureReadOnlyAccess;
 use App\Http\Middleware\EnsureUserIsActive;
@@ -30,6 +31,7 @@ return Application::configure(basePath: dirname(__DIR__))
             AddLinkHeadersForPreloadedAssets::class,
             EnsureUserIsActive::class,
             HandleImpersonation::class,
+            EnsureNotInMaintenance::class,
             EnsureReadOnlyAccess::class,
             EnsureOperatorPengusahaanUnit::class,
         ]);

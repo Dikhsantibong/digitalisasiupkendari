@@ -58,3 +58,22 @@ self.addEventListener('notificationclick', (event) => {
         }),
     );
 });
+
+self.addEventListener('pushsubscriptionchange', (event) => {
+    const applicationServerKey = event.oldSubscription?.options?.applicationServerKey;
+
+    if (!applicationServerKey) {
+        return;
+    }
+
+    event.waitUntil(
+        self.registration.pushManager
+            .subscribe({ userVisibleOnly: true, applicationServerKey })
+            .then(() =>
+                self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+                    clients.forEach((client) => client.postMessage({ type: 'notifications:resubscribed' }));
+                }),
+            )
+            .catch(() => undefined),
+    );
+});

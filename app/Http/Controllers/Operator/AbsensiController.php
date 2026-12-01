@@ -13,6 +13,7 @@ use App\Models\EmployeePresence;
 use App\Models\Holiday;
 use App\Models\Unit;
 use App\Models\WorkSchedule;
+use App\Models\WorkScheduleEntry;
 use App\Services\ActivityLogger;
 use App\Services\Operator\AbsensiDocumentBuilder;
 use App\Services\Operator\AttendanceCalculator;
@@ -27,6 +28,7 @@ use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -98,6 +100,7 @@ class AbsensiController extends Controller
                 'out' => $p->check_out_at?->timezone(PresenceRecorder::TIMEZONE)->format('H:i'),
                 'late' => $p->late_minutes,
                 'shift' => $p->shift_code,
+                'note' => $p->check_in_note,
             ];
         }
 
@@ -153,6 +156,7 @@ class AbsensiController extends Controller
                 ->values()->all(),
             'today' => Carbon::now(PresenceRecorder::TIMEZONE)->toDateString(),
             'can_write' => $user->hasPermissionTo(PermissionName::OperatorAbsensiWrite),
+            'is_super_admin' => $user->isSuperAdmin(),
         ]);
     }
 
@@ -373,6 +377,137 @@ class AbsensiController extends Controller
         );
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Jadwal dikosongkan. Hasil pengajuan yang disetujui tetap dipertahankan.']);
+
+        return back();
+    }
+
+    /**
+     * Super Admin override of an employee's attendance status on a specific date
+     * (e.g. changing Tidak Hadir → Hadir / Terlambat or back to Tidak Hadir).
+     * Restricted strictly to the Super Admin role.
+     */
+    public function updatePresence(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->isSuperAdmin(), 403, 'Hanya Super Admin yang dapat mengubah status kehadiran.');
+
+        [$unit, $year, $month] = $this->resolveTarget($request);
+
+        $validated = $request->validate([
+            'employee_id' => ['required', 'integer'],
+            'day' => ['required', 'integer', 'min:1', 'max:31'],
+            'status' => ['required', 'in:hadir,terlambat,tidak_hadir'],
+            'check_in' => ['nullable', 'date_format:H:i'],
+            'check_out' => ['nullable', 'date_format:H:i'],
+            'late_minutes' => ['nullable', 'integer', 'min:1', 'max:720'],
+            'note' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $day = (int) $validated['day'];
+        $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
+        if ($day > $daysInMonth) {
+            throw ValidationException::withMessages(['day' => 'Tanggal tidak valid untuk bulan yang dipilih.']);
+        }
+
+        $employee = Employee::query()
+            ->where('id', (int) $validated['employee_id'])
+            ->where('unit_id', $unit->id)
+            ->firstOrFail();
+
+        $workDate = Carbon::create($year, $month, $day, 0, 0, 0, PresenceRecorder::TIMEZONE)->toDateString();
+        $existing = EmployeePresence::query()
+            ->where('employee_id', $employee->id)
+            ->whereDate('work_date', $workDate)
+            ->first();
+
+        if ($validated['status'] === AttendanceCalculator::TIDAK_HADIR) {
+            $existing?->delete();
+
+            $this->activityLogger->log(
+                ActivityEvent::Updated,
+                "Mengubah status kehadiran {$employee->name} ({$workDate}) menjadi Tidak Hadir di {$unit->name}",
+                unit: $unit->id,
+            );
+
+            Inertia::flash('toast', ['type' => 'success', 'message' => "Status kehadiran {$employee->name} ({$workDate}) diubah menjadi Tidak Hadir."]);
+
+            return back();
+        }
+
+        $scheduledCode = WorkScheduleEntry::query()
+            ->where('employee_id', $employee->id)
+            ->whereDate('work_date', $workDate)
+            ->whereNotNull('attendance_code_id')
+            ->with('attendanceCode')
+            ->first()?->attendanceCode;
+
+        $checkInHm = $validated['check_in']
+            ?? $existing?->check_in_at?->timezone(PresenceRecorder::TIMEZONE)->format('H:i')
+            ?? substr((string) ($scheduledCode?->jam_mulai ?? '08:00'), 0, 5);
+
+        $checkInAt = Carbon::createFromFormat('Y-m-d H:i', "{$workDate} {$checkInHm}", PresenceRecorder::TIMEZONE);
+
+        $checkOutHm = array_key_exists('check_out', $validated)
+            ? $validated['check_out']
+            : ($existing?->check_out_at?->timezone(PresenceRecorder::TIMEZONE)->format('H:i')
+                ?? ($scheduledCode?->jam_selesai !== null ? substr($scheduledCode->jam_selesai, 0, 5) : null));
+
+        $checkOutAt = null;
+        if ($checkOutHm !== null && $checkOutHm !== '') {
+            $checkOutAt = Carbon::createFromFormat('Y-m-d H:i', "{$workDate} {$checkOutHm}", PresenceRecorder::TIMEZONE);
+            if ($checkOutAt->lessThanOrEqualTo($checkInAt)) {
+                $checkOutAt = $checkOutAt->addDay();
+            }
+            $checkOutAt = $checkOutAt->timezone(config('app.timezone'));
+        }
+        $checkInAt = $checkInAt->timezone(config('app.timezone'));
+
+        $lateMinutes = $validated['status'] === AttendanceCalculator::TERLAMBAT
+            ? (int) ($validated['late_minutes'] ?? 1)
+            : 0;
+
+        $note = trim((string) ($validated['note'] ?? ''));
+        if ($note === '') {
+            $note = $existing?->check_in_note ?: 'Diubah manual oleh Super Admin';
+        }
+
+        $lat = $existing?->check_in_latitude ?? $unit->latitude ?? '0.0000000';
+        $lng = $existing?->check_in_longitude ?? $unit->longitude ?? '0.0000000';
+        $distance = $existing?->check_in_distance_m ?? 0;
+
+        $attributes = [
+            'unit_id' => $unit->id,
+            'employee_id' => $employee->id,
+            'user_id' => $employee->user_id,
+            'work_date' => $workDate,
+            'shift_code' => $scheduledCode?->code,
+            'check_in_at' => $checkInAt,
+            'check_in_latitude' => $lat,
+            'check_in_longitude' => $lng,
+            'check_in_distance_m' => $distance,
+            'late_minutes' => $lateMinutes,
+            'check_in_note' => $note,
+            'check_out_at' => $checkOutAt,
+            'check_out_latitude' => $checkOutAt !== null ? ($existing?->check_out_latitude ?? $lat) : null,
+            'check_out_longitude' => $checkOutAt !== null ? ($existing?->check_out_longitude ?? $lng) : null,
+            'check_out_distance_m' => $checkOutAt !== null ? ($existing?->check_out_distance_m ?? $distance) : null,
+        ];
+
+        if ($existing !== null) {
+            $existing->update($attributes);
+        } else {
+            EmployeePresence::query()->create($attributes);
+        }
+
+        $statusLabel = $validated['status'] === AttendanceCalculator::TERLAMBAT ? 'Hadir (Terlambat)' : 'Hadir';
+
+        $this->activityLogger->log(
+            ActivityEvent::Updated,
+            "Mengubah status kehadiran {$employee->name} ({$workDate}) menjadi {$statusLabel} di {$unit->name}",
+            unit: $unit->id,
+        );
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => "Status kehadiran {$employee->name} ({$workDate}) diubah menjadi {$statusLabel}."]);
 
         return back();
     }

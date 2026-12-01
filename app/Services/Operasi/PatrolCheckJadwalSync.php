@@ -6,6 +6,7 @@ use App\Models\Employee;
 use App\Models\OperasiPatrolCheckEntry;
 use App\Models\OperasiPatrolCheckJadwal;
 use App\Models\OperasiPatrolCheckMesin;
+use App\Services\Operator\MutasiShiftWindow;
 use Illuminate\Support\Carbon;
 
 /**
@@ -111,12 +112,16 @@ class PatrolCheckJadwalSync
             return $marks;
         }
 
-        // Monthly format: a filled day in a shift row = that shift patrolled.
+        // Monthly format: a filled day in a shift row = that shift patrolled (and regu if cell holds A–D).
         foreach ($sheets as $sheet) {
             foreach (self::PERIOD_COLUMN as $code => $column) {
                 foreach ((array) ($sheet->{$column} ?? []) as $day => $value) {
-                    if (trim((string) $value) !== '' && (int) $day >= 1) {
+                    $cellText = strtoupper(trim((string) $value));
+                    if ($cellText !== '' && (int) $day >= 1) {
                         $marks['period'][(int) $day][self::PERIOD_NAME[$code]] = true;
+                        if (preg_match('/^[A-D]$/', $cellText) === 1) {
+                            $marks['regu'][(int) $day][$cellText] = true;
+                        }
                     }
                 }
             }
@@ -126,7 +131,7 @@ class PatrolCheckJadwalSync
             ->whereIn('patrol_check_mesin_id', $sheets->pluck('id'))
             ->whereYear('tanggal', $year)
             ->whereMonth('tanggal', $month)
-            ->get(['id', 'tanggal', 'shift', 'input_by']);
+            ->get(['id', 'tanggal', 'shift', 'jam', 'input_by']);
 
         $reguOfUser = $entries->pluck('input_by')->filter()->unique()->isEmpty()
             ? collect()
@@ -156,6 +161,13 @@ class PatrolCheckJadwalSync
             $period = ShiftScheduleLookup::detectShiftPeriod($shift);
             if ($period !== null) {
                 $marks['period'][$day][strtolower($period)] = true;
+
+                continue;
+            }
+
+            $timePeriod = MutasiShiftWindow::shiftForTime($entry->jam);
+            if ($timePeriod !== null) {
+                $marks['period'][$day][$timePeriod] = true;
             }
         }
 
