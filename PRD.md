@@ -142,6 +142,7 @@ Prinsip pembangunan: **Modular → Scalable → Auditable → Terkontrol.**
 | K3 & Keamanan | Akses 1 (Project): Jadwal, Input Project (termasuk Dokumen IK), Formulir Project, Monitoring, Laporan Project K3 · Akses 2: 19 input + 3 formulir divisi, Laporan K3 & KAM |
 | Logistik & Gudang | Jadwal (9), Input (11, termasuk IK), Laporan Logistik & Gudang |
 | PdM & Maturity Level | Jadwal (4), Input (12, termasuk IK), Laporan PdM & Maturity Level |
+| Fuel Facility (baru 2026-12-02) | Menu **Jadwal** & **Input Project** sudah tersedia (hub per unit & periode); halaman jadwal/input menyusul (§8.15) |
 | Pemantauan | Dashboard, Monitoring (Ringkasan, Kelengkapan Input, Verifikasi Laporan), Portal Pemantauan UP Kendari |
 | Laporan | Editor dokumen (Teks/Excel/Pratinjau PDF), alur pengesahan, delegasi penanda tangan, Resume Bulanan per modul (§8.11), editor IK visual dengan Pratinjau PDF (§9.2) |
 | SLA | Menu SLA per divisi (Operasi, Pemeliharaan, Logistik, PdM, K3L, Project Leader) + Laporan SLA Gabungan; sementara hanya Super Admin (§8.12) |
@@ -244,6 +245,7 @@ satu pintu: menu **Laporan** modul.
 | Koordinator Pemeliharaan (`koordinator_pemeliharaan`) | Unit | Akses 1 Pemeliharaan penuh + master HAR + Executive Summary; **absen masuk/pulang Non Shift (`operator.presensi`) & Pengajuan Absensi** |
 | Koordinator K3 (`koordinator_k3`) | Unit | Akses 1 K3 penuh + master K3 + Monitoring K3; **absen masuk/pulang Non Shift (`operator.presensi`) & Pengajuan Absensi** |
 | Koordinator Logistik & Gudang (`koordinator_logistik`) | Unit | Modul Logistik penuh (akun Koordinator/Office Logistik); Koordinator Logistik **memverifikasi** Laporan Logistik, disetujui **TL Pemeliharaan**; **absen masuk/pulang Non Shift (`operator.presensi`) & Pengajuan Absensi** |
+| Koordinator Fuel Facility (`koordinator_fuel_facility`, baru 2026-12-02) | Unit | Bagian **Fuel Facility** penuh: Jadwal & Input Project (`fuel_facility.input.view|write`) + izin dasar koordinator + **absen Non Shift (`operator.presensi`)**; layout HP modul sendiri (§8.15) |
 | Koordinator PdM & Maturity Level (`koordinator_pdm`) | Unit | Modul PdM penuh (akun Koordinator/PIC PdM); Koordinator PDM **memverifikasi** Laporan PdM, disetujui **TL Pemeliharaan**; **absen masuk/pulang Non Shift (`operator.presensi`) & Pengajuan Absensi** |
 | **Project Leader** (`project_leader_operasi`; tampil "Project Leader", bukan "Project Leader Operasi" sejak 2026-11-19) | Unit | **Akses 1 penuh di kelima modul unitnya** — Operasi, Pemeliharaan, K3 & Keamanan, Logistik & Gudang, PdM & Maturity Level: jadwal, input, formulir, master (lihat & kelola), Laporan Project, Monitoring, logsheet operator (`RoleName::projectLeaderModulePermissions`; menu Akses 2 TL tetap milik Team Leader) + semua hak operator + kelola Jadwal Shift & absensi + presensi + input Operasi lapangan + input Pengusahaan Operasi + kelola daftar Material & Peralatan + lihat **semua** Laporan Project (tanda tangan "Mengetahui") lewat **satu menu Laporan** (`laporan.hub`) + **Laporan SLA Gabungan** (`sla.gabungan`) + membuat Daily Meeting Pemeliharaan |
 | Operator (`operator`) | Unit | Menu Operator (absen, logsheet, start stop, mutasi, pengajuan, resume) + Input Operasi lapangan; **tanpa** Master Data dan **tanpa** input Pengusahaan |
@@ -268,7 +270,7 @@ Catatan:
   **TL Ophar** memakai `tl_ophar`; unit **containerized** tidak punya role TL
   (langkah TL dikerjakan Project Leader) — §4.
 
-### 5.3 Katalog permission (154)
+### 5.3 Katalog permission (156)
 
 | Grup | Permission |
 |---|---|
@@ -288,6 +290,7 @@ Catatan:
 | K3 — Akses 2 | `k3.pengusahaan.view|write` |
 | Logistik | `logistik.input.view|write`, `logistik.laporan.view`, `logistik.master.view_any|manage` |
 | PdM | `pdm.input.view|write`, `pdm.laporan.view`, `pdm.master.view_any|manage` |
+| Fuel Facility | `fuel_facility.input.view|write` (Jadwal & Input Project — Koordinator Fuel Facility, Project Leader, Akun Unit) |
 | Notifikasi | `notifikasi.jadwal|absensi|kejadian|pekerjaan|laporan` |
 | Portal | `portal.view`, `portal.readonly` |
 | Sistem | `setting.manage` |
@@ -334,6 +337,7 @@ Aturan tambahan:
 | K3 & Keamanan | Jadwal, Input Project, Formulir Project, Input K3 & Keamanan, Formulir K3 & Keamanan, Laporan, SLA* |
 | Logistik & Gudang | Jadwal, Input, Laporan, SLA* |
 | PdM & Maturity Level | Jadwal, Input, Laporan, SLA* |
+| Fuel Facility | Jadwal, Input Project (pemegang `fuel_facility.input.view`) |
 | Laporan | Project Leader (`laporan.hub`): **Laporan** (satu halaman `/laporan` berisi seluruh laporan per modul) dan **SLA** (Laporan SLA Gabungan `/sla/gabungan`); menu Laporan per modul disembunyikan untuk akun ini. Super Admin: **SLA Gabungan** (seluruh modul, satu/semua unit, 1 file PDF/Excel) |
 | Administrasi & Keuangan | Laporan Cash Card, Master Supplier (`keuangan.view`) — sebelum Laporan UL |
 | Laporan UL | Laporan UL (`laporan_ul.view`) — grup sendiri di bawah, tepat sebelum Administrasi |
@@ -1272,6 +1276,43 @@ Keputusan user 2026-11-20. Modul per **Unit Layanan**, diisi role **JOF Administ
 
 ---
 
+### 8.15 Fuel Facility
+
+Bagian (core) baru sejak **2026-12-02**, sejajar Operasi, Pemeliharaan, K3L, PdM dan
+Logistik, dengan role sendiri **Koordinator Fuel Facility** (`koordinator_fuel_facility`,
+lingkup unit).
+
+- **Menu**: **Jadwal Fuel Facility** (`/fuel-facility/jadwal`) dan **Input Project Fuel
+  Facility** (`/fuel-facility/input`) — hub dengan filter Unit · Bulan · Tahun
+  (`FuelFacility\HubController`, halaman `fuel-facility/{jadwal|input}/index`, komponen
+  bersama `components/fuel-facility/hub-page.tsx`). Tombol sudah disiapkan (layout tabel
+  menyusul, kartu berlabel **"Sementara Disusun"** dengan tombol nonaktif):
+  - **Jadwal (6):** Jadwal Penerimaan BBM · Jadwal FLM · Jadwal 5S5R · Jadwal Meeting
+    Shift · Jadwal Pembuatan IK · Jadwal Patrol Check Area BBM (tombol **Buka Jadwal**).
+  - **Input Project (3):** Logsheet Fuel Facility · Input Penerimaan BBM · Penentuan
+    Kualitas Air (tombol **Buka Input**).
+  Setelah halaman tabel sebuah kartu dibangun, cukup isi `href` kartu itu pada daftar
+  `JADWAL` / `INPUT` di halaman hub — tombol otomatis aktif (label **Tersedia**).
+- **Absen Non Shift**: role Koordinator Fuel Facility memegang `operator.presensi`
+  (termasuk `RoleName::nonShiftPresensiRoles`) dan menu absen HP Non Shift; jabatan
+  baru **Koordinator Fuel Facility** (`EmployeePosition::KoordinatorFuelFacility`,
+  divisi `fuel_facility`, satu pemegang aktif per unit) masuk daftar **Non Shift**
+  Jadwal Shift (`AttendanceRoster::NON_SHIFT_POSITIONS`) — jam kantor, absen masuk
+  07:00–12:00 & pulang 12:00–17:00 seperti koordinator lain, walau pegawai belum ditautkan
+  ke akun.
+- **Hak akses**: `fuel_facility.input.view` (membuka menu) dan
+  `fuel_facility.input.write` (mengisi), grup permission **Fuel Facility**. Dimiliki
+  Koordinator Fuel Facility, **Project Leader** dan **Akun Unit** (seluruh modul unitnya);
+  Super Admin lewat bypass. Role lain (operator, koordinator divisi lain) ditolak.
+- **Navigasi**: grup **Fuel Facility** (Jadwal, Input Project) di sidebar desktop;
+  modul HP sendiri untuk `koordinator_fuel_facility` (kartu Jadwal & Input Project + absen
+  Non Shift).
+- **Migrasi**: `2026_12_01_184902_create_fuel_facility_role_and_permissions` membuat
+  permission & role beserta izin default, serta menambahkan izin Fuel Facility ke Project
+  Leader & Akun Unit **tanpa** menyinkronkan ulang izin role lain (aman dijalankan ulang).
+- **Belum ada**: layout tabel jadwal & input, laporan, SLA, Laporan UL, dan pembuatan akun
+  Koordinator Fuel Facility otomatis per unit (`UnitAccountProvisioner`) — menyusul.
+
 ## 9. Laporan & Alur Pengesahan
 
 ### 9.1 Jenis laporan
@@ -1665,6 +1706,7 @@ Aturan data:
 
 | Tanggal | Keputusan |
 |---|---|
+| 2026-12-02 | **Bagian baru Fuel Facility (menu disiapkan, halaman menyusul)**: core baru sejajar Operasi/Pemeliharaan/K3L/PdM/Logistik dengan role **Koordinator Fuel Facility** (`koordinator_fuel_facility`, unit), grup permission **Fuel Facility** (`fuel_facility.input.view|write`), route `fuel-facility.jadwal.index` & `fuel-facility.input.index` (`FuelFacility\HubController`), hub **Jadwal** & **Input Project** (filter unit/periode, keadaan "Sementara Disusun"), grup sidebar **Fuel Facility** dan modul HP sendiri; Project Leader & Akun Unit ikut mendapat menunya. Tombol hub: **Jadwal** Penerimaan BBM, FLM, 5S5R, Meeting Shift, Pembuatan IK, Patrol Check Area BBM; **Input** Logsheet, Penerimaan BBM, Penentuan Kualitas Air (layout tabel menyusul). Koordinator Fuel Facility dapat **absen Non Shift** (`operator.presensi`, jabatan baru `Koordinator Fuel Facility` di daftar Non Shift Jadwal Shift). Migrasi `2026_12_01_184902_create_fuel_facility_role_and_permissions` (tanpa re-sync role lain). Tes `FuelFacilityModuleTest`, `PresensiTest`, `AbsensiTest` (§5.2, §5.3, §6.1, §8.1, §8.15) |
 | 2026-12-02 | **Jadwal Patrol Check Operasi (1 shift 1 kali, sinkron Jadwal Shift & input Patrol Check)**: menu baru di Jadwal Operasi (`operasi/jadwal/patrol-check`, `JadwalPatrolCheckController`, tabel `operasi_patrol_check_jadwals` — satu baris per regu A–D per unit & bulan). RENCANA per tanggal berisi kode shift regu (`P`/`S`/`M`); tombol **Isi Otomatis** mengambilnya dari Jadwal Shift operator (`ShiftScheduleLookup::shiftCodesByRegu`, OFF/cuti dilewati, centang realisasi manual dipertahankan); sel RENCANA dapat diklik (P→S→M→kosong). REALISASI tercentang otomatis dari input **Patrol Check Mesin** (`PatrolCheckJadwalSync`: entri checklist bertanggal itu yang menyebut regu, mis. `Shift A (Pagi)`, atau disimpan operator regu tsb., atau hanya periode shift yang sama; format bulanan via `shift_pagi/sore/malam`) ditambah centang manual; kolom Rencana/Realisasi/Kinerja, PDF A4 landscape. Pengingat: katalog jadwal `operasi:patrol-check` (`regu_column = regu`) mengirim tugas harian ke setiap operator regu yang terjadwal dengan tombol langsung **Isi Patrol Check Mesin** (`?tanggal=`), dan berhenti setelah regu menginput (`ScheduleTaskTracker::isOperasiPatrolCompleted`). Hanya Koordinator Operasi (`operasi.input.write`) yang dapat menyimpan / isi otomatis; kartu di hub Jadwal Operasi & menu HP Jadwal Operasi (§8.2) |
 | 2026-12-02 | **Isi Otomatis Jadwal Patrol Check Pemeliharaan sesuai Jadwal Shift**: `har/jadwal/patrol-check` ditambah tombol **Isi Otomatis (Jadwal Shift)** (`Har\JadwalPatrolCheckController::autoFill`, route `har.jadwal.patrol-check.auto-fill`): untuk setiap tanggal, tiap kode shift kerja yang dijalani hari itu (`hitung_hadir`) mendapat **satu** petugas di antara pegawai daftar patrol check yang masuk pada shift tsb. di Jadwal Shift/Non Shift unit, dibagi merata (yang paling sedikit bertugas didahulukan); hari OFF/kosong tidak dijadwalkan, realisasi tersimpan tidak diubah. Tombol lama **Rotasi Otomatis** tetap ada. Pengingat personal `har:patrol-check` otomatis mengikuti rencana baru (§8.3) |
 | 2026-12-02 | **Perbaikan error Lembar Mutasi Operator**: `MutasiFlmFindings::matchedTimestamp()` (dan `MutasiAbnormalFindings`) mengembalikan tanggal model (`reported_at`/`created_at`) yang bertipe `CarbonImmutable` (aplikasi memakai `Date::use(CarbonImmutable)`) padahal tipe kembaliannya `Illuminate\Support\Carbon` → halaman Lembar Mutasi error untuk FLM/abnormal tanpa jam. Tipe parameter/kembalian kini `CarbonInterface` dan `$end->addDay()` disimpan ulang (aman untuk immutable). Tes regresi `test_flm_and_abnormal_rows_without_jam_are_placed_by_their_report_time` (§8.1) |

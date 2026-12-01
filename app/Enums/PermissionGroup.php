@@ -26,6 +26,7 @@ enum PermissionGroup: string
     case K3Pengusahaan = 'k3_pengusahaan';
     case Logistik = 'logistik';
     case Pdm = 'pdm';
+    case FuelFacility = 'fuel_facility';
     case Keuangan = 'keuangan';
     case Project = 'project';
     case ReportProject = 'report_project';
@@ -51,6 +52,7 @@ enum PermissionGroup: string
             self::K3Pengusahaan => 'K3 & Keamanan — Akses 2',
             self::Logistik => 'Logistik & Gudang',
             self::Pdm => 'PdM & Maturity Level',
+            self::FuelFacility => 'Fuel Facility',
             self::Keuangan => 'Administrasi & Keuangan',
             self::Project => 'Project',
             self::ReportProject => 'Laporan Project',

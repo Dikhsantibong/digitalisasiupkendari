@@ -40,6 +40,7 @@ class AttendanceRoster
         EmployeePosition::KoordinatorK3,
         EmployeePosition::KoordinatorLogistik,
         EmployeePosition::KoordinatorPdm,
+        EmployeePosition::KoordinatorFuelFacility,
         EmployeePosition::OfficeOperasi,
         EmployeePosition::OfficePemeliharaan,
         EmployeePosition::OfficeK3,

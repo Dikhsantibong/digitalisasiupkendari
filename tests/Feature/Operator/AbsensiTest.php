@@ -113,6 +113,8 @@ class AbsensiTest extends TestCase
             $this->nonShiftEmployee($unit, EmployeePosition::KoordinatorK3->value),
             $this->nonShiftEmployee($unit, EmployeePosition::KoordinatorLogistik->value),
             $this->nonShiftEmployee($unit, EmployeePosition::KoordinatorPdm->value),
+            // Bagian Fuel Facility (2026-12-02): absen Non Shift even before the employee has an account.
+            $this->nonShiftEmployee($unit, EmployeePosition::KoordinatorFuelFacility->value),
             $this->nonShiftEmployee($unit, EmployeePosition::OfficeOperasi->value),
             $this->nonShiftEmployee($unit, EmployeePosition::OfficePemeliharaan->value),
             $this->nonShiftEmployee($unit, EmployeePosition::OfficeK3->value),

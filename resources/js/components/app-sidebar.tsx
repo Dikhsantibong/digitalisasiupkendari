@@ -80,6 +80,8 @@ import serviceUnits from '@/routes/admin/service-units';
 import units from '@/routes/admin/units';
 import users from '@/routes/admin/users';
 import approvals from '@/routes/approvals';
+import fuelFacilityInput from '@/routes/fuel-facility/input';
+import fuelFacilityJadwal from '@/routes/fuel-facility/jadwal';
 import harFlmOperasi from '@/routes/har/flm-operasi';
 import harFormulir from '@/routes/har/formulir';
 import harInput from '@/routes/har/input';
@@ -556,6 +558,22 @@ export function AppSidebar() {
                         href: sla.show('pdm'),
                         icon: Target,
                     },
+            ].filter(Boolean) as NavGroup['items'],
+        },
+        {
+            // Bagian Fuel Facility (user, 2026-12-02): Jadwal & Input Project; pages follow.
+            label: 'Fuel Facility',
+            items: [
+                can('fuel_facility.input.view') && {
+                    title: 'Jadwal',
+                    href: fuelFacilityJadwal.index(),
+                    icon: CalendarRange,
+                },
+                can('fuel_facility.input.view') && {
+                    title: 'Input Project',
+                    href: fuelFacilityInput.index(),
+                    icon: SquarePen,
+                },
             ].filter(Boolean) as NavGroup['items'],
         },
         // Project Leader: the single Laporan menu and the Laporan SLA gabungan.

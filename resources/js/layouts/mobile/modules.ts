@@ -1,3 +1,4 @@
+import { FUEL_FACILITY_MENUS } from '@/layouts/mobile/menus/fuel-facility';
 import { HAR_PENGUSAHAAN_MENUS } from '@/layouts/mobile/menus/har-pengusahaan';
 import { HAR_PROJECT_MENUS } from '@/layouts/mobile/menus/har-project';
 import { K3_PENGUSAHAAN_MENUS } from '@/layouts/mobile/menus/k3-pengusahaan';
@@ -115,6 +116,7 @@ export const MOBILE_MODULES: MobileModule[] = [
                 ...K3_PROJECT_MENUS,
                 ...LOGISTIK_MENUS,
                 ...PDM_MENUS,
+                ...FUEL_FACILITY_MENUS,
             ].filter((menu) => !MODULE_LAPORAN_PAGES.has(menu.component)),
         ),
     },
@@ -265,6 +267,17 @@ export const MOBILE_MODULES: MobileModule[] = [
         homeComponents: ['dashboard'],
         homeHref: dashboard().url,
         menus: [...NON_SHIFT_ATTENDANCE_MENUS, ...PDM_MENUS],
+    },
+    {
+        // Fuel Facility on a phone: Koordinator Fuel Facility (user, 2026-12-02).
+        key: 'fuel-facility',
+        enabled: true,
+        title: 'Fuel Facility',
+        subtitle: 'Jadwal & input project Fuel Facility',
+        roles: ['koordinator_fuel_facility'],
+        homeComponents: ['dashboard'],
+        homeHref: dashboard().url,
+        menus: [...NON_SHIFT_ATTENDANCE_MENUS, ...FUEL_FACILITY_MENUS],
     },
 ];
 

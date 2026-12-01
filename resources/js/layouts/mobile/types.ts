@@ -62,6 +62,8 @@ export const MOBILE_MENU_GROUPS = [
     { key: 'pdm-jadwal', label: 'Jadwal PdM & MATLEV', home: 'Jadwal' },
     { key: 'pdm-input', label: 'Input PdM & MATLEV' },
     { key: 'pdm-laporan', label: 'Laporan PdM & MATLEV' },
+    { key: 'ff-jadwal', label: 'Jadwal Fuel Facility', home: 'Jadwal' },
+    { key: 'ff-input', label: 'Input Project Fuel Facility', home: 'Input Project' },
 ] as const;
 
 export type MobileMenuGroup = (typeof MOBILE_MENU_GROUPS)[number]['key'];

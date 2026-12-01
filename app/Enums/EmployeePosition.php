@@ -20,6 +20,8 @@ enum EmployeePosition: string
     case KoordinatorK3 = 'Koordinator K3';
     case KoordinatorPdm = 'Koordinator PDM';
     case KoordinatorLogistik = 'Koordinator Logistik';
+    // Bagian Fuel Facility (user, 2026-12-02): absen Non Shift like the other koordinators.
+    case KoordinatorFuelFacility = 'Koordinator Fuel Facility';
     case ProjectLeader = 'Project Leader';
     case OfficePemeliharaan = 'Office Pemeliharaan';
     case OfficeOperasi = 'Office Operasi';
@@ -44,6 +46,7 @@ enum EmployeePosition: string
             self::TeamLeaderK3, self::KoordinatorK3, self::OfficeK3 => 'k3',
             self::KoordinatorPdm, self::OfficePdm, self::PicPdm => 'pdm',
             self::KoordinatorLogistik, self::OfficeLogistik => 'logistik',
+            self::KoordinatorFuelFacility => 'fuel_facility',
         };
     }
 

@@ -124,6 +124,7 @@ class PresensiTest extends TestCase
             RoleName::KoordinatorK3,
             RoleName::KoordinatorLogistik,
             RoleName::KoordinatorPdm,
+            RoleName::KoordinatorFuelFacility,
             RoleName::StafOperasi,
             RoleName::StafPemeliharaan,
             RoleName::StafK3,

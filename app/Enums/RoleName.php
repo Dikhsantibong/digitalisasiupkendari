@@ -28,6 +28,8 @@ enum RoleName: string
     // their reports are approved by the TL Pemeliharaan.
     case KoordinatorLogistik = 'koordinator_logistik';
     case KoordinatorPdm = 'koordinator_pdm';
+    // Fuel Facility: its own bagian (Jadwal & Input Project), user 2026-12-02.
+    case KoordinatorFuelFacility = 'koordinator_fuel_facility';
     case SiteLeader = 'site_leader';
     case ProjectLeaderOperasi = 'project_leader_operasi';
     case KoordinatorOperasi = 'koordinator_operasi';
@@ -69,6 +71,7 @@ enum RoleName: string
             self::TeamLeaderOphar => 'TL Ophar',
             self::KoordinatorLogistik => 'Koordinator Logistik & Gudang',
             self::KoordinatorPdm => 'Koordinator PdM & Maturity Level',
+            self::KoordinatorFuelFacility => 'Koordinator Fuel Facility',
             self::SiteLeader => 'Site Leader',
             // Shown as "Project Leader" (user, 2026-11-19); the code stays project_leader_operasi.
             self::ProjectLeaderOperasi => 'Project Leader',
@@ -105,6 +108,7 @@ enum RoleName: string
             self::TeamLeaderOphar => 'TL Operasi & Pemeliharaan digabung: Akses 2 — Operasi dan Pemeliharaan (menu & laporan divisi), serta menyetujui Laporan Project Operasi, Pemeliharaan, Logistik & PdM serta pengajuan absensi pada unit yang ditugaskan.',
             self::KoordinatorLogistik => 'Mengelola kegiatan logistik & gudang pada unit pembangkit yang ditugaskan dan memverifikasi Laporan Logistik (disetujui TL Pemeliharaan).',
             self::KoordinatorPdm => 'Mengelola kegiatan predictive maintenance (PdM) & maturity level pada unit pembangkit yang ditugaskan dan memverifikasi Laporan PdM (disetujui TL Pemeliharaan).',
+            self::KoordinatorFuelFacility => 'Mengelola bagian Fuel Facility (jadwal & input project) pada unit pembangkit yang ditugaskan.',
             self::SiteLeader => 'Memimpin lokasi unit pembangkit dan menyetujui laporan tingkat unit.',
             self::ProjectLeaderOperasi => 'Project Leader: Akses 1 penuh pada unit yang ditugaskan — jadwal, input, formulir, master & Laporan Project modul Operasi, Pemeliharaan, K3 & Keamanan, Logistik & Gudang, PdM & Maturity Level — serta menjadwalkan shift regu & mengelola absensi.',
             self::KoordinatorOperasi => 'Akses 1 — Laporan Project operasi (Koordinator & Office): jadwal, input, berita acara, master dan Laporan Project Operasi, serta mengawasi logsheet & jadwal shift operator.',
@@ -149,6 +153,7 @@ enum RoleName: string
             self::TeamLeaderOphar,
             self::KoordinatorLogistik,
             self::KoordinatorPdm,
+            self::KoordinatorFuelFacility,
             self::SiteLeader,
             self::ProjectLeaderOperasi,
             self::KoordinatorOperasi,
@@ -197,6 +202,7 @@ enum RoleName: string
             self::KoordinatorK3,
             self::KoordinatorLogistik,
             self::KoordinatorPdm,
+            self::KoordinatorFuelFacility,
             self::StafOperasi,
             self::StafPemeliharaan,
             self::StafK3,
@@ -401,6 +407,14 @@ enum RoleName: string
                 PermissionName::OperatorPresensi,
             ],
 
+            self::KoordinatorFuelFacility => [
+                ...$this->teamLeaderBasePermissions(),
+                // The Fuel Facility bagian belongs to the Koordinator Fuel Facility.
+                PermissionName::FuelFacilityInputView,
+                PermissionName::FuelFacilityInputWrite,
+                PermissionName::OperatorPresensi,
+            ],
+
             self::SiteLeader => [
                 PermissionName::UnitViewAny,
                 PermissionName::UnitView,
@@ -593,6 +607,8 @@ enum RoleName: string
             PermissionName::PdmInputWrite,
             PermissionName::PdmLaporanView,
             PermissionName::PdmMasterViewAny,
+            PermissionName::FuelFacilityInputView,
+            PermissionName::FuelFacilityInputWrite,
         ];
     }
 
@@ -647,6 +663,8 @@ enum RoleName: string
             PermissionName::PdmLaporanView,
             PermissionName::PdmMasterViewAny,
             PermissionName::PdmMasterManage,
+            PermissionName::FuelFacilityInputView,
+            PermissionName::FuelFacilityInputWrite,
         ];
     }
 

@@ -168,6 +168,10 @@ enum PermissionName: string
     case PdmMasterViewAny = 'pdm.master.view_any';
     case PdmMasterManage = 'pdm.master.manage';
 
+    /** Fuel Facility (user, 2026-12-02): its own bagian with Jadwal & Input Project. */
+    case FuelFacilityInputView = 'fuel_facility.input.view';
+    case FuelFacilityInputWrite = 'fuel_facility.input.write';
+
     case ProjectViewAny = 'project.view_any';
     case ProjectView = 'project.view';
     case ProjectCreate = 'project.create';
@@ -355,6 +359,8 @@ enum PermissionName: string
             self::PdmLaporanView,
             self::PdmMasterViewAny,
             self::PdmMasterManage => PermissionGroup::Pdm,
+            self::FuelFacilityInputView,
+            self::FuelFacilityInputWrite => PermissionGroup::FuelFacility,
 
             self::ProjectViewAny,
             self::ProjectView,
@@ -535,6 +541,8 @@ enum PermissionName: string
             self::PdmLaporanView => 'Melihat & mencetak laporan PdM & maturity level',
             self::PdmMasterViewAny => 'Melihat master data PdM & maturity level',
             self::PdmMasterManage => 'Mengelola master data PdM & maturity level',
+            self::FuelFacilityInputView => 'Melihat jadwal & input project Fuel Facility',
+            self::FuelFacilityInputWrite => 'Mengisi jadwal & input project Fuel Facility',
 
             self::ProjectViewAny => 'Melihat daftar project',
             self::ProjectView => 'Melihat detail project',
