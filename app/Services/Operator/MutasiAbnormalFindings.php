@@ -3,6 +3,7 @@
 namespace App\Services\Operator;
 
 use App\Models\KondisiAbnormal;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 
 /**
@@ -107,9 +108,9 @@ class MutasiAbnormalFindings
         KondisiAbnormal $record,
         string $tanggal,
         string $shift,
-        Carbon $from,
-        Carbon $to,
-    ): ?Carbon {
+        CarbonInterface $from,
+        CarbonInterface $to,
+    ): ?CarbonInterface {
         $recDate = $record->tanggal?->toDateString();
         if ($recDate === null) {
             return null;
@@ -121,7 +122,7 @@ class MutasiAbnormalFindings
             $end = MutasiShiftWindow::at($recDate, $record->jam_selesai);
             if ($end !== null) {
                 if ($end->lessThanOrEqualTo($start)) {
-                    $end->addDay();
+                    $end = $end->addDay();
                 }
 
                 return ($start->lessThan($to) && $end->greaterThan($from)) ? $start : null;

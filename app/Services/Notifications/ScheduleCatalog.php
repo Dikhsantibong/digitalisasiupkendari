@@ -27,6 +27,7 @@ use App\Models\OperasiFlmJadwal;
 use App\Models\OperasiInventarisJadwal;
 use App\Models\OperasiJadwalKegiatan;
 use App\Models\OperasiMeetingShiftJadwal;
+use App\Models\OperasiPatrolCheckJadwal;
 use App\Models\OperasiPembuatanIk;
 use App\Models\OperasiPerformanceTestMesin;
 use App\Models\PdmJadwal5s5r;
@@ -114,6 +115,25 @@ class ScheduleCatalog
                     'pass_day' => true,
                 ],
                 'title' => fn ($r): string => $r->displayPelaksana(),
+            ],
+            [
+                // One patrol check per shift: the regu working that day (P/S/M) gets the reminder (user, 2026-12-02).
+                'key' => 'operasi:patrol-check',
+                'module' => 'operasi',
+                'label' => 'Patrol Check',
+                'model' => OperasiPatrolCheckJadwal::class,
+                'route' => 'operasi.jadwal.patrol-check.index',
+                'period' => 'month',
+                'cells' => ['rencana'],
+                'regu_column' => 'regu',
+                'requires_input' => true,
+                'action' => [
+                    'route' => 'operasi.input.patrol-check-mesin.index',
+                    'permissions' => [PermissionName::OperasiLapanganPatrolCheckMesin, PermissionName::OperasiInputWrite, PermissionName::OperasiInputView],
+                    'label' => 'Isi Patrol Check Mesin',
+                    'pass_date' => true,
+                ],
+                'title' => fn ($r): string => $r->displayTitle(),
             ],
             [
                 'key' => 'operasi:inventarisasi-tools',

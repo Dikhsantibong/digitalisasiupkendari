@@ -4,6 +4,7 @@ namespace Tests\Feature\Operator;
 
 use App\Enums\RoleName;
 use App\Models\Employee;
+use App\Models\KondisiAbnormal;
 use App\Models\Machine;
 use App\Models\OperasiFlmMonitoring;
 use App\Models\OperasiPatrolCheckEntry;
@@ -13,6 +14,8 @@ use App\Models\OperatorStartStop;
 use App\Models\ServiceUnit;
 use App\Models\Unit;
 use App\Models\User;
+use App\Services\Operator\MutasiAbnormalFindings;
+use App\Services\Operator\MutasiFlmFindings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\InteractsWithAccessControl;
@@ -369,6 +372,55 @@ class MutasiTest extends TestCase
             ->get(route('operator.mutasi.pdf', $mutasi))
             ->assertOk()
             ->assertHeader('content-type', 'application/pdf');
+    }
+
+    public function test_flm_and_abnormal_rows_without_jam_are_placed_by_their_report_time(): void
+    {
+        // Dates read from the models are CarbonImmutable (Date::use): the
+        // findings must accept them (error "Return value must be of type
+        // ?Illuminate\Support\Carbon, Carbon\CarbonImmutable returned").
+        $unit = Unit::factory()->create(['is_active' => true]);
+
+        OperasiFlmMonitoring::query()->create([
+            'uid' => '33333333-3333-3333-3333-333333333333',
+            'unit_id' => $unit->id,
+            'year' => 2026,
+            'month' => 9,
+            'no_urut' => 1,
+            'mesin' => 'MIRRLEES #1',
+            'tanggal' => '2026-09-09',
+            'jam' => null,
+            'masalah' => 'FLM tanpa jam',
+            'kondisi_awal' => [],
+            'status' => 'open',
+            'kategori' => OperasiFlmMonitoring::KATEGORI_RUTIN,
+            'reporter_shift' => 'Pagi · Regu A',
+            'reported_at' => '2026-09-09 02:30:00', // 10:30 WITA
+        ]);
+
+        $findings = app(MutasiFlmFindings::class);
+        $this->assertSame(['FLM tanpa jam'], array_column($findings->findings($unit->id, '2026-09-09', 'pagi'), 'masalah'));
+        $this->assertSame([], $findings->findings($unit->id, '2026-09-09', 'sore'));
+
+        $abnormal = KondisiAbnormal::query()->create([
+            'no_urut' => 1,
+            'unit_id' => $unit->id,
+            'year' => 2026,
+            'month' => 9,
+            'tanggal' => '2026-09-09',
+            'is_abnormal' => 1,
+            'is_gangguan' => 0,
+            'jam_mulai' => null,
+            'jam_selesai' => null,
+            'jam_kejadian' => null,
+            'shift' => null,
+            'uraian_kondisi' => 'Abnormal tanpa jam',
+        ]);
+        $abnormal->forceFill(['created_at' => '2026-09-09 09:00:00'])->saveQuietly(); // 17:00 WITA
+
+        $abnormalFindings = app(MutasiAbnormalFindings::class);
+        $this->assertSame(['Abnormal tanpa jam'], array_column($abnormalFindings->findings($unit->id, '2026-09-09', 'sore'), 'uraian_kondisi'));
+        $this->assertSame([], $abnormalFindings->findings($unit->id, '2026-09-09', 'pagi'));
     }
 
     public function test_patrol_check_flm_and_abnormal_sync_strictly_by_shift_and_time_including_midnight_rollover(): void

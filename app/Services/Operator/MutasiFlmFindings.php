@@ -3,6 +3,7 @@
 namespace App\Services\Operator;
 
 use App\Models\OperasiFlmMonitoring;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 
 /**
@@ -102,9 +103,9 @@ class MutasiFlmFindings
         OperasiFlmMonitoring $row,
         string $tanggal,
         string $shift,
-        Carbon $from,
-        Carbon $to,
-    ): ?Carbon {
+        CarbonInterface $from,
+        CarbonInterface $to,
+    ): ?CarbonInterface {
         $rowDate = $row->tanggal?->toDateString();
 
         if ($rowDate !== null) {

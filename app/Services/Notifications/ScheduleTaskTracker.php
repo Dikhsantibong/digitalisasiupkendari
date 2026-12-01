@@ -13,6 +13,7 @@ use App\Models\OperasiFlmJadwal;
 use App\Models\OperasiFlmMonitoring;
 use App\Models\OperasiMaterialPeralatan;
 use App\Models\OperasiMeetingShiftJadwal;
+use App\Models\OperasiPatrolCheckJadwal;
 use App\Models\OperasiProgram5s5rEvidence;
 use App\Models\OperasiProgram5s5rItem;
 use App\Models\OperatorMutasi;
@@ -20,6 +21,7 @@ use App\Models\PdmFormDocument;
 use App\Models\Unit;
 use App\Models\User;
 use App\Models\WorkScheduleEntry;
+use App\Services\Operasi\PatrolCheckJadwalSync;
 use App\Services\Operator\PresenceRecorder;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
@@ -518,6 +520,7 @@ class ScheduleTaskTracker
 
         return match ($tableKey) {
             'operasi:5s-5r' => $this->isOperasi5s5rCompleted($row, $user, $employee, $regu, $unitId, $year, $month, $day, $dateString),
+            'operasi:patrol-check' => $this->isOperasiPatrolCompleted($row, $regu, $unitId, $date),
             'operasi:flm' => $this->isOperasiFlmCompleted($regu, $user, $unitId, $year, $month, $day, $dateString),
             'operasi:meeting-shift' => $this->isOperasiMeetingShiftCompleted($row, $regu, $unitId, $year, $month, $day, $dateString),
             'operasi:inventarisasi-tools' => $this->isOperasiInventarisCompleted($row, $unitId, $year, $month, $day, $dateString),
@@ -660,6 +663,26 @@ class ScheduleTaskTracker
 
         return $itemQuery->where($scopeCheck)->exists()
             || $evidQuery->where($scopeCheck)->exists();
+    }
+
+    /**
+     * Jadwal Patrol Check Operasi: done when the day is ticked on the row or
+     * the regu has a Patrol Check Mesin input that day ({@see PatrolCheckJadwalSync}).
+     */
+    private function isOperasiPatrolCompleted(Model $row, ?string $regu, int $unitId, Carbon $date): bool
+    {
+        if ($row instanceof OperasiPatrolCheckJadwal && self::cellValue($row->realisasi, $date->day) !== null) {
+            return true;
+        }
+
+        $regu ??= $row instanceof OperasiPatrolCheckJadwal ? $row->regu : null;
+        if ($regu === null) {
+            return false;
+        }
+
+        $code = $row instanceof OperasiPatrolCheckJadwal ? self::cellValue($row->rencana, $date->day) : null;
+
+        return app(PatrolCheckJadwalSync::class)->isDone($unitId, $date, $regu, $code);
     }
 
     private function isOperasiFlmCompleted(

@@ -9,9 +9,11 @@ use App\Models\Employee;
 use App\Models\HarJadwalPatrolCheck;
 use App\Models\Holiday;
 use App\Models\Unit;
+use App\Models\WorkScheduleEntry;
 use App\Services\ActivityLogger;
 use App\Services\Notifications\EventNotifier;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
@@ -49,32 +51,7 @@ class JadwalPatrolCheckController extends Controller
         $year = (int) ($request->integer('year') ?: $now->year);
 
         // Ambil operator masing-masing unit selain Manager UL, Staf, dan seluruh TL
-        $operators = Employee::query()
-            ->where('unit_id', $unit->id)
-            ->where('is_active', true)
-            ->where(function ($q): void {
-                $q->where('position', 'like', '%operator%')
-                    ->orWhere(function ($sub): void {
-                        $sub->where('position', 'not like', '%manager%')
-                            ->where('position', 'not like', '%manajer%')
-                            ->where('position', 'not like', '%staf%')
-                            ->where('position', 'not like', '%staff%')
-                            ->where('position', 'not like', '%team leader%')
-                            ->where('position', 'not like', '%tl %')
-                            ->where('position', 'not like', 'tl%')
-                            ->where('position', 'not like', '%tl');
-                    });
-            })
-            ->where('position', 'not like', '%manager%')
-            ->where('position', 'not like', '%manajer%')
-            ->where('position', 'not like', '%staf%')
-            ->where('position', 'not like', '%staff%')
-            ->where('position', 'not like', '%team leader%')
-            ->where('position', 'not like', '%tl %')
-            ->where('position', 'not like', 'tl%')
-            ->orderByRaw('regu is null, regu')
-            ->orderBy('name')
-            ->get(['id', 'name', 'nip', 'position', 'regu']);
+        $operators = $this->operators($unit);
 
         $daysInMonth = (int) Carbon::create($year, $month, 1)->daysInMonth;
         $holidays = Holiday::query()
@@ -207,6 +184,107 @@ class JadwalPatrolCheckController extends Controller
         ]);
     }
 
+    /**
+     * Isi Otomatis sesuai Jadwal Shift (user, 2026-12-02): one patrol check per
+     * working shift per day. For every day, each shift code worked that day
+     * (P / S / M, or the non-shift working code) gets ONE petugas among the
+     * listed staff scheduled on it in the unit's Jadwal Shift, rotating so the
+     * duty is spread evenly. Rencana is rebuilt; realisasi is kept.
+     */
+    public function autoFill(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->hasPermissionTo(PermissionName::HarInputWrite), 403);
+
+        $unit = Unit::query()->findOrFail($request->integer('unit_id'));
+        abort_unless($user->canAccessUnit($unit), 403);
+
+        $validated = $request->validate([
+            'unit_id' => ['required', 'integer', 'exists:units,id'],
+            'month' => ['required', 'integer', 'between:1,12'],
+            'year' => ['required', 'integer', 'between:2000,2100'],
+        ]);
+
+        $month = (int) $validated['month'];
+        $year = (int) $validated['year'];
+        $operators = $this->operators($unit);
+
+        /** @var array<int, array<string, list<int>>> $onDuty day → shift code → employee ids */
+        $onDuty = [];
+
+        WorkScheduleEntry::query()
+            ->with('attendanceCode')
+            ->whereIn('employee_id', $operators->pluck('id'))
+            ->whereHas('schedule', fn ($q) => $q->where('unit_id', $unit->id)->where('year', $year)->where('month', $month))
+            ->get()
+            ->each(function (WorkScheduleEntry $entry) use (&$onDuty): void {
+                if ($entry->attendanceCode === null || ! $entry->attendanceCode->hitung_hadir) {
+                    return;
+                }
+
+                $code = strtoupper((string) $entry->attendanceCode->code);
+                $onDuty[(int) $entry->work_date->day][$code][] = (int) $entry->employee_id;
+            });
+
+        if ($onDuty === []) {
+            return back()->with('toast', [
+                'type' => 'warning',
+                'message' => "Jadwal Shift unit {$unit->name} untuk periode {$month}/{$year} belum diisi untuk petugas patrol check.",
+            ]);
+        }
+
+        ksort($onDuty);
+        $order = $operators->pluck('id')->values()->flip()->all();
+        $assigned = array_fill_keys($operators->pluck('id')->all(), 0);
+        /** @var array<int, array<string, string>> $rencana employee → day → '1' */
+        $rencana = [];
+
+        foreach ($onDuty as $day => $codes) {
+            ksort($codes);
+
+            foreach ($codes as $employeeIds) {
+                $candidates = array_values(array_unique($employeeIds));
+                // Fewest duties so far first, then the page order (regu, name).
+                usort($candidates, fn (int $a, int $b): int => ($assigned[$a] <=> $assigned[$b]) ?: ($order[$a] <=> $order[$b]));
+                $pick = $candidates[0];
+                $assigned[$pick]++;
+                $rencana[$pick][(string) $day] = '1';
+            }
+        }
+
+        $before = $this->notifier->todayScheduleRecipientKeys('har:patrol-check', $unit->id, $month, $year);
+        $saved = HarJadwalPatrolCheck::query()
+            ->where('unit_id', $unit->id)
+            ->where('year', $year)
+            ->where('month', $month)
+            ->get()
+            ->keyBy('employee_id');
+
+        DB::transaction(function () use ($operators, $rencana, $saved, $unit, $year, $month, $user): void {
+            foreach ($operators as $employee) {
+                $plan = $rencana[$employee->id] ?? [];
+                $existing = $saved->get($employee->id);
+
+                if ($plan === [] && $existing === null) {
+                    continue;
+                }
+
+                HarJadwalPatrolCheck::query()->updateOrCreate(
+                    ['unit_id' => $unit->id, 'employee_id' => $employee->id, 'year' => $year, 'month' => $month],
+                    ['rencana' => $plan, 'realisasi' => $existing?->realisasi ?? [], 'input_by' => $user->id],
+                );
+            }
+        });
+
+        $this->notifier->scheduleUpdated($unit, 'har:patrol-check', $month, $year, $user, $before);
+        $this->activityLogger->log(ActivityEvent::Updated, "Isi otomatis Jadwal Piket Patrol Check Harian {$unit->name} {$month}/{$year}", $unit, unit: $unit->id);
+
+        return back()->with('toast', [
+            'type' => 'success',
+            'message' => 'Jadwal Patrol Check berhasil diisi otomatis sesuai Jadwal Shift (1 shift 1 kali).',
+        ]);
+    }
+
     public function pdf(Request $request): HttpResponse
     {
         $user = $request->user();
@@ -225,32 +303,7 @@ class JadwalPatrolCheckController extends Controller
         $month = max(1, min(12, $month));
         $year = (int) ($request->integer('year') ?: $now->year);
 
-        $operators = Employee::query()
-            ->where('unit_id', $unit->id)
-            ->where('is_active', true)
-            ->where(function ($q): void {
-                $q->where('position', 'like', '%operator%')
-                    ->orWhere(function ($sub): void {
-                        $sub->where('position', 'not like', '%manager%')
-                            ->where('position', 'not like', '%manajer%')
-                            ->where('position', 'not like', '%staf%')
-                            ->where('position', 'not like', '%staff%')
-                            ->where('position', 'not like', '%team leader%')
-                            ->where('position', 'not like', '%tl %')
-                            ->where('position', 'not like', 'tl%')
-                            ->where('position', 'not like', '%tl');
-                    });
-            })
-            ->where('position', 'not like', '%manager%')
-            ->where('position', 'not like', '%manajer%')
-            ->where('position', 'not like', '%staf%')
-            ->where('position', 'not like', '%staff%')
-            ->where('position', 'not like', '%team leader%')
-            ->where('position', 'not like', '%tl %')
-            ->where('position', 'not like', 'tl%')
-            ->orderByRaw('regu is null, regu')
-            ->orderBy('name')
-            ->get(['id', 'name', 'nip', 'position', 'regu']);
+        $operators = $this->operators($unit);
 
         $daysInMonth = (int) Carbon::create($year, $month, 1)->daysInMonth;
         $holidays = Holiday::query()
@@ -333,5 +386,41 @@ class JadwalPatrolCheckController extends Controller
         $safeUnitName = str_replace(' ', '_', $unit->name);
 
         return $pdf->download("Jadwal_Patrol_Check_{$safeUnitName}_{$month}_{$year}.pdf");
+    }
+
+    /**
+     * Petugas listed on the Jadwal Patrol Check: the unit's active staff other
+     * than Manager UL, Staf and every Team Leader.
+     *
+     * @return Collection<int, Employee>
+     */
+    private function operators(Unit $unit): Collection
+    {
+        return Employee::query()
+            ->where('unit_id', $unit->id)
+            ->where('is_active', true)
+            ->where(function ($q): void {
+                $q->where('position', 'like', '%operator%')
+                    ->orWhere(function ($sub): void {
+                        $sub->where('position', 'not like', '%manager%')
+                            ->where('position', 'not like', '%manajer%')
+                            ->where('position', 'not like', '%staf%')
+                            ->where('position', 'not like', '%staff%')
+                            ->where('position', 'not like', '%team leader%')
+                            ->where('position', 'not like', '%tl %')
+                            ->where('position', 'not like', 'tl%')
+                            ->where('position', 'not like', '%tl');
+                    });
+            })
+            ->where('position', 'not like', '%manager%')
+            ->where('position', 'not like', '%manajer%')
+            ->where('position', 'not like', '%staf%')
+            ->where('position', 'not like', '%staff%')
+            ->where('position', 'not like', '%team leader%')
+            ->where('position', 'not like', '%tl %')
+            ->where('position', 'not like', 'tl%')
+            ->orderByRaw('regu is null, regu')
+            ->orderBy('name')
+            ->get(['id', 'name', 'nip', 'position', 'regu']);
     }
 }

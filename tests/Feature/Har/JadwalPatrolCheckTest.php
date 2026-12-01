@@ -2,10 +2,15 @@
 
 namespace Tests\Feature\Har;
 
+use App\Enums\AttendanceCodeType;
 use App\Enums\RoleName;
+use App\Enums\ScheduleGroupType;
+use App\Models\AttendanceCode;
 use App\Models\Employee;
 use App\Models\HarJadwalPatrolCheck;
 use App\Models\Unit;
+use App\Models\WorkSchedule;
+use App\Models\WorkScheduleEntry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
@@ -155,6 +160,66 @@ class JadwalPatrolCheckTest extends TestCase
             ->where('rows.0.rencana.3', '1')
             ->where('rows.0.realisasi.3', '1')
         );
+    }
+
+    public function test_auto_fill_gives_each_working_shift_one_petugas_from_the_jadwal_shift(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $koordinator = $this->userWithRole(RoleName::KoordinatorPemeliharaan, $unit);
+
+        $budi = Employee::factory()->create(['unit_id' => $unit->id, 'name' => 'BUDI', 'position' => 'Harmes', 'is_active' => true]);
+        $andi = Employee::factory()->create(['unit_id' => $unit->id, 'name' => 'ANDI', 'position' => 'Harlist', 'is_active' => true]);
+        $cici = Employee::factory()->create(['unit_id' => $unit->id, 'name' => 'CICI', 'position' => 'Harlist', 'is_active' => true]);
+
+        // Nothing in the Jadwal Shift yet: a warning, nothing saved.
+        $this->actingAs($koordinator)
+            ->post(route('har.jadwal.patrol-check.auto-fill'), ['unit_id' => $unit->id, 'month' => 12, 'year' => 2026])
+            ->assertSessionHas('toast.type', 'warning');
+        $this->assertSame(0, HarJadwalPatrolCheck::query()->count());
+
+        $pagi = AttendanceCode::query()->firstOrCreate(['code' => 'P'], ['label' => 'Pagi', 'type' => AttendanceCodeType::Shift, 'jam_mulai' => '08:00', 'jam_selesai' => '16:00', 'hitung_hadir' => true, 'sort_order' => 1, 'is_active' => true]);
+        $sore = AttendanceCode::query()->firstOrCreate(['code' => 'S'], ['label' => 'Sore', 'type' => AttendanceCodeType::Shift, 'jam_mulai' => '16:00', 'jam_selesai' => '24:00', 'hitung_hadir' => true, 'sort_order' => 2, 'is_active' => true]);
+        $off = AttendanceCode::query()->firstOrCreate(['code' => 'OFF'], ['label' => 'Libur', 'type' => AttendanceCodeType::Absence, 'jam_mulai' => null, 'jam_selesai' => null, 'hitung_hadir' => false, 'sort_order' => 9, 'is_active' => true]);
+
+        $schedule = WorkSchedule::query()->create(['unit_id' => $unit->id, 'year' => 2026, 'month' => 12, 'group_type' => ScheduleGroupType::NonShift]);
+        $plan = [
+            // Day 1: all three on Pagi -> one petugas. Day 2: Andi & Cici Pagi, Budi Sore -> one per shift. Day 3: Budi OFF only.
+            [$budi, '2026-12-01', $pagi], [$andi, '2026-12-01', $pagi], [$cici, '2026-12-01', $pagi],
+            [$andi, '2026-12-02', $pagi], [$cici, '2026-12-02', $pagi], [$budi, '2026-12-02', $sore],
+            [$budi, '2026-12-03', $off],
+        ];
+        foreach ($plan as [$employee, $date, $code]) {
+            WorkScheduleEntry::query()->create(['work_schedule_id' => $schedule->id, 'employee_id' => $employee->id, 'work_date' => $date, 'attendance_code_id' => $code->id]);
+        }
+
+        // Budi's realisasi typed earlier is kept.
+        HarJadwalPatrolCheck::query()->create(['unit_id' => $unit->id, 'employee_id' => $budi->id, 'year' => 2026, 'month' => 12, 'rencana' => ['20' => '1'], 'realisasi' => ['1' => '1']]);
+
+        $this->actingAs($koordinator)
+            ->post(route('har.jadwal.patrol-check.auto-fill'), ['unit_id' => $unit->id, 'month' => 12, 'year' => 2026])
+            ->assertSessionHas('toast.type', 'success');
+
+        $saved = HarJadwalPatrolCheck::query()->where('unit_id', $unit->id)->get()->keyBy('employee_id');
+        $plans = $saved->map(fn (HarJadwalPatrolCheck $r): array => $r->rencana ?? []);
+
+        // Exactly one petugas per working shift per day; OFF days stay empty.
+        $perDay = [];
+        foreach ($plans as $days) {
+            foreach (array_keys($days) as $day) {
+                $perDay[(int) $day] = ($perDay[(int) $day] ?? 0) + 1;
+            }
+        }
+        ksort($perDay);
+        $this->assertSame([1 => 1, 2 => 2], $perDay);
+        // Day 2 Sore can only be Budi; nobody takes every duty.
+        $this->assertArrayHasKey('2', $plans[$budi->id]);
+        $this->assertTrue($plans->every(fn (array $days): bool => count($days) <= 2));
+        $this->assertSame(['1' => '1'], $saved[$budi->id]->realisasi);
+
+        $operator = $this->userWithRole(RoleName::Operator, $unit);
+        $this->actingAs($operator)
+            ->post(route('har.jadwal.patrol-check.auto-fill'), ['unit_id' => $unit->id, 'month' => 12, 'year' => 2026])
+            ->assertForbidden();
     }
 
     public function test_can_download_jadwal_patrol_check_pdf(): void

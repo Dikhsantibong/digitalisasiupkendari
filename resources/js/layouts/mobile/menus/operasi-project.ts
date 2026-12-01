@@ -1,4 +1,4 @@
-import { Activity, CalendarClock, FileBarChart, FileText, PackageCheck, Sliders, Sparkles, Wrench, ZapOff } from 'lucide-react';
+import { Activity, CalendarClock, FileBarChart, FileText, PackageCheck, ShieldCheck, Sliders, Sparkles, Wrench, ZapOff } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { OPERASI_MENUS } from '@/layouts/mobile/menus/operasi';
 import type { MobileMenu } from '@/layouts/mobile/types';
@@ -23,6 +23,7 @@ const JADWAL: Entry[] = [
     ['kegiatan', 'Jadwal Kegiatan Operasi', 'Kegiatan', CalendarClock, operasiJadwal.kegiatan.index().url, 'operasi/jadwal/kegiatan/index'],
     ['flm', 'Jadwal FLM', 'FLM', Wrench, operasiJadwal.flm.index().url, 'operasi/jadwal/flm/index'],
     ['program-5s-5r', 'Jadwal Program 5S 5R', '5S 5R', Sparkles, operasiJadwal.program5s5r.index().url, 'operasi/jadwal/program-5s-5r/index'],
+    ['patrol-check', 'Jadwal Patrol Check', 'Patrol Check', ShieldCheck, operasiJadwal.patrolCheck.index().url, 'operasi/jadwal/patrol-check/index'],
     ['meeting-shift', 'Jadwal Meeting Shift', 'Meeting Shift', CalendarClock, operasiJadwal.meetingShift.index().url, 'operasi/jadwal/meeting-shift/index'],
     ['inventarisasi-tools', 'Jadwal Inventarisasi Tools & Material Operasi', 'Inventarisasi', PackageCheck, operasiJadwal.inventarisasiTools.index().url, 'operasi/jadwal/inventarisasi-tools/index'],
     ['pembuatan-ik', 'Jadwal Pembuatan IK', 'Pembuatan IK', FileText, operasiJadwal.pembuatanIk.index().url, 'operasi/jadwal/pembuatan-ik/index'],

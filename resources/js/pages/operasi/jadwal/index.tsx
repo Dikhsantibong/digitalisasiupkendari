@@ -8,6 +8,7 @@ import {
     FileText,
     PackageCheck,
     Sliders,
+    ShieldCheck,
     Sparkles,
     Wrench,
     ZapOff,
@@ -40,6 +41,7 @@ const AVAILABLE_TARGETS: string[] = [
     '/operasi/jadwal/kegiatan',
     '/operasi/jadwal/flm',
     '/operasi/jadwal/program-5s-5r',
+    '/operasi/jadwal/patrol-check',
     '/operasi/jadwal/meeting-shift',
     '/operasi/jadwal/inventarisasi-tools',
     '/operasi/jadwal/pembuatan-ik',
@@ -68,6 +70,12 @@ const JADWAL_LIST: JadwalCard[] = [
         description: 'Jadwal pelaksanaan program Ringkas, Rapi, Resik, Rawat, Rajin di area kerja pembangkit.',
         icon: Sparkles,
         target: '/operasi/jadwal/program-5s-5r',
+    },
+    {
+        title: 'Jadwal Patrol Check',
+        description: 'Patrol check mesin 1 shift 1 kali — rencana otomatis dari Jadwal Shift operator, realisasi tercentang dari input Patrol Check Mesin.',
+        icon: ShieldCheck,
+        target: '/operasi/jadwal/patrol-check',
     },
     {
         title: 'Jadwal Meeting Shift',

@@ -74,6 +74,7 @@ Route::middleware(['auth', 'verified'])
         Route::get('jadwal/piket-on-call/pdf', [JadwalPiketOnCallController::class, 'pdf'])->name('jadwal.piket-on-call.pdf');
         Route::get('jadwal/patrol-check', [JadwalPatrolCheckController::class, 'index'])->name('jadwal.patrol-check.index');
         Route::post('jadwal/patrol-check', [JadwalPatrolCheckController::class, 'store'])->name('jadwal.patrol-check.store');
+        Route::post('jadwal/patrol-check/auto-fill', [JadwalPatrolCheckController::class, 'autoFill'])->name('jadwal.patrol-check.auto-fill');
         Route::get('jadwal/patrol-check/pdf', [JadwalPatrolCheckController::class, 'pdf'])->name('jadwal.patrol-check.pdf');
         Route::get('jadwal/meeting-pemeliharaan', [JadwalMeetingPemeliharaanController::class, 'index'])->name('jadwal.meeting-pemeliharaan.index');
         Route::post('jadwal/meeting-pemeliharaan', [JadwalMeetingPemeliharaanController::class, 'store'])->name('jadwal.meeting-pemeliharaan.store');

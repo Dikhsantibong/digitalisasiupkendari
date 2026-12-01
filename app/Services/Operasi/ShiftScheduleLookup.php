@@ -112,6 +112,65 @@ class ShiftScheduleLookup
     }
 
     /**
+     * The working shift (P / S / M) of each regu ('A'–'D') per day of the
+     * month: the code most of the regu's operators hold that day (OFF, cuti
+     * and other non-working codes are left out).
+     *
+     * @return array{has_schedule: bool, by_regu: array<string, array<string, string>>}
+     */
+    public function shiftCodesByRegu(int $unitId, int $year, int $month): array
+    {
+        $schedule = $this->shiftSchedule($unitId, $year, $month);
+        if ($schedule === null) {
+            return ['has_schedule' => false, 'by_regu' => []];
+        }
+
+        $entries = $schedule->entries->filter(fn (WorkScheduleEntry $e): bool => $e->attendanceCode !== null);
+        if ($entries->isEmpty()) {
+            return ['has_schedule' => false, 'by_regu' => []];
+        }
+
+        /** @var array<string, array<int, array<string, int>>> $counts regu → day → code → operators */
+        $counts = [];
+
+        foreach ($entries as $entry) {
+            if (! $entry->attendanceCode->hitung_hadir) {
+                continue;
+            }
+
+            $regu = $this->entryRegu($entry);
+            $code = match (true) {
+                $this->matchesPeriod($entry, 'Pagi') => 'P',
+                $this->matchesPeriod($entry, 'Sore') => 'S',
+                $this->matchesPeriod($entry, 'Malam') => 'M',
+                default => null,
+            };
+
+            if ($regu === null || $code === null) {
+                continue;
+            }
+
+            $day = (int) $entry->work_date->day;
+            $counts[$regu][$day][$code] = ($counts[$regu][$day][$code] ?? 0) + 1;
+        }
+
+        $byRegu = [];
+
+        foreach ($counts as $regu => $days) {
+            ksort($days);
+
+            foreach ($days as $day => $codes) {
+                arsort($codes);
+                $byRegu[$regu][(string) $day] = (string) array_key_first($codes);
+            }
+        }
+
+        ksort($byRegu);
+
+        return ['has_schedule' => true, 'by_regu' => $byRegu];
+    }
+
+    /**
      * Resolve the active regu ('A'–'D') on a specific date and optional shift label
      * (e.g. 'Pagi', 'Sore', 'Malam') from the unit's Shift WorkSchedule.
      */

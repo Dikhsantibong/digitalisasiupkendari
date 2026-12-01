@@ -1,11 +1,10 @@
 import { Head, router } from '@inertiajs/react';
 import {
     ArrowLeft,
-    Check,
+    CalendarCheck,
     Copy,
     Download,
     FileSpreadsheet,
-    Info,
     Printer,
     RotateCcw,
     Save,
@@ -201,6 +200,28 @@ return r;
             }),
         );
         setDirty(true);
+    };
+
+    // Isi Otomatis sesuai Jadwal Shift (server): 1 shift 1 kali, petugas yang masuk hari itu.
+    const [autoFilling, setAutoFilling] = useState(false);
+    const handleAutoFillFromShift = () => {
+        if (!can_write) {
+            return;
+        }
+
+        setAutoFilling(true);
+        router.post(
+            patrolCheck.autoFill().url,
+            { unit_id: filters.unit_id, month: filters.month, year: filters.year },
+            {
+                preserveScroll: true,
+                onSuccess: (page) => {
+                    setRows((page.props as unknown as Props).rows);
+                    setDirty(false);
+                },
+                onFinish: () => setAutoFilling(false),
+            },
+        );
     };
 
     // Auto rotate piket across non-red working days sequentially across operators
@@ -534,6 +555,17 @@ return 'OFF';
                     <div className="flex flex-wrap items-center gap-2">
                         {can_write && (!compact || mobileEditing || dirty) && (
                             <>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={handleAutoFillFromShift}
+                                    disabled={saving || autoFilling}
+                                    title="Isi RENCANA sesuai Jadwal Shift: tiap shift kerja per hari 1 petugas yang masuk (1 shift 1 kali)"
+                                    className="gap-1.5 text-xs"
+                                >
+                                    <CalendarCheck className="size-3.5 text-primary" />
+                                    {autoFilling ? 'Mengisi…' : 'Isi Otomatis (Jadwal Shift)'}
+                                </Button>
                                 <Button
                                     variant="outline"
                                     size="sm"

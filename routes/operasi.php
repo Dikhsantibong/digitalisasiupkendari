@@ -13,6 +13,7 @@ use App\Http\Controllers\Operasi\JadwalCommissioningTestController;
 use App\Http\Controllers\Operasi\JadwalCommissioningTestPeralatanController;
 use App\Http\Controllers\Operasi\JadwalController;
 use App\Http\Controllers\Operasi\JadwalKegiatanController;
+use App\Http\Controllers\Operasi\JadwalPatrolCheckController;
 use App\Http\Controllers\Operasi\JadwalPerformanceTestController;
 use App\Http\Controllers\Operasi\KondisiAbnormalController;
 use App\Http\Controllers\Operasi\LaporanController;
@@ -76,6 +77,11 @@ Route::middleware(['auth', 'verified'])
         Route::post('jadwal/program-5s-5r', [Program5s5rController::class, 'store'])->name('jadwal.program-5s-5r.store');
         Route::post('jadwal/program-5s-5r/auto-fill', [Program5s5rController::class, 'autoFill'])->name('jadwal.program-5s-5r.auto-fill');
         Route::get('jadwal/program-5s-5r/pdf', [Program5s5rController::class, 'pdf'])->name('jadwal.program-5s-5r.pdf');
+        // Jadwal Patrol Check Operasi: 1 shift 1 kali, isi otomatis dari Jadwal Shift (user, 2026-12-02).
+        Route::get('jadwal/patrol-check', [JadwalPatrolCheckController::class, 'index'])->name('jadwal.patrol-check.index');
+        Route::post('jadwal/patrol-check', [JadwalPatrolCheckController::class, 'store'])->name('jadwal.patrol-check.store');
+        Route::post('jadwal/patrol-check/auto-fill', [JadwalPatrolCheckController::class, 'autoFill'])->name('jadwal.patrol-check.auto-fill');
+        Route::get('jadwal/patrol-check/pdf', [JadwalPatrolCheckController::class, 'pdf'])->name('jadwal.patrol-check.pdf');
         Route::get('jadwal/meeting-shift', [MeetingShiftController::class, 'index'])->name('jadwal.meeting-shift.index');
         Route::post('jadwal/meeting-shift', [MeetingShiftController::class, 'store'])->name('jadwal.meeting-shift.store');
         Route::get('jadwal/meeting-shift/pdf', [MeetingShiftController::class, 'pdf'])->name('jadwal.meeting-shift.pdf');
