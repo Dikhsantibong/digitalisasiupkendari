@@ -8,6 +8,7 @@ Before planning or editing, find the row whose globs match the file's path and r
 | app/** | .ai/rules/app.md |
 | resources/js/components/mobile/** | .ai/rules/components-mobile.md |
 | resources/js/pages/**, resources/js/components/** | .ai/rules/components.md |
+| app/Services/Master/**, app/Http/Controllers/Admin/MasterImportController.php | .ai/rules/controllers-admin.md |
 | app/Http/Controllers/Har/** | .ai/rules/controllers-har.md |
 | resources/js/components/app-sidebar.tsx, app/Http/Controllers/LaporanHubController.php, app/Http/Controllers/SlaController.php | .ai/rules/controllers-http-controllers.md |
 | app/Http/Controllers/K3/** | .ai/rules/controllers-k3.md |

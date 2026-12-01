@@ -13,7 +13,6 @@ use App\Models\FuelTank;
 use App\Models\KwhMeter;
 use App\Models\LubricantType;
 use App\Models\Machine;
-use App\Models\PhysicalStockTake;
 use App\Models\Unit;
 use App\Services\Operator\AttendanceRoster;
 use Illuminate\Support\Collection;
@@ -24,6 +23,12 @@ use Illuminate\Validation\ValidationException;
  * Preview and atomic per-unit import for the four unit master sheets
  * distributed in Excel templates: Pegawai, Tangki BBM, Jenis Pelumas, and
  * kWh Meter. Empty sheets in an uploaded workbook never modify existing data.
+ *
+ * Nothing is ever hard-deleted: employees, tanks and lubricants carry history
+ * (absensi, Jadwal Shift, pengajuan, opname, penerimaan pelumas) through
+ * cascading foreign keys, so "replace" updates the matching rows, adds the new
+ * ones and deactivates (is_active = false) the unit's rows missing from the
+ * sheet (user, 2026-12-01).
  */
 class UnitMasterImportService
 {
@@ -246,7 +251,7 @@ class UnitMasterImportService
             foreach (self::SHEET_KEYS as $key) {
                 $rows = $normalized[$key];
                 if ($rows === []) {
-                    $out[$key] = ['deleted' => 0, 'created' => 0, 'updated' => 0, 'skipped' => true];
+                    $out[$key] = ['deleted' => 0, 'deactivated' => 0, 'created' => 0, 'updated' => 0, 'skipped' => true];
 
                     continue;
                 }
@@ -313,20 +318,6 @@ class UnitMasterImportService
             'kwh_meter' => count($kwhErrors),
         ];
 
-        $tankIds = FuelTank::query()->where('unit_id', $unit->id)->pluck('id');
-        $lubricantIds = LubricantType::query()->where('unit_id', $unit->id)->pluck('id');
-
-        $cascadeWarnings = [
-            'pegawai' => 0,
-            'tangki_bbm' => $tankIds->isEmpty()
-                ? 0
-                : PhysicalStockTake::query()->whereIn('tank_id', $tankIds)->count(),
-            'pelumas' => $lubricantIds->isEmpty()
-                ? 0
-                : PhysicalStockTake::query()->whereIn('lubricant_type_id', $lubricantIds)->count(),
-            'kwh_meter' => 0,
-        ];
-
         $sheetSummaries = [];
         $hasExistingConflicts = false;
 
@@ -346,7 +337,6 @@ class UnitMasterImportService
                 'has_existing' => $existing > 0,
                 'is_filled' => $isFilled,
                 'error_count' => $sheetErrorCounts[$key],
-                'cascade_warning_count' => $isFilled ? $cascadeWarnings[$key] : 0,
             ];
         }
 
@@ -755,68 +745,16 @@ class UnitMasterImportService
     }
 
     /**
+     * Merge: rows matched by NIP / canonical jabatan / name are updated, the
+     * others created. Replace: the same, then the unit's employees missing from
+     * the sheet are deactivated (their absensi & jadwal history stays).
+     *
      * @param  list<array<string, mixed>>  $rows
-     * @return array{deleted: int, created: int, updated: int, skipped: bool}
+     * @return array{deleted: int, deactivated: int, created: int, updated: int, skipped: bool}
      */
     private function importEmployees(Unit $unit, array $rows, string $mode): array
     {
         $existing = Employee::query()->where('unit_id', $unit->id)->get();
-
-        if ($mode === self::MODE_REPLACE) {
-            /** @var array<string, array{user_id: int|null, signature_path: string|null}> $byNip */
-            $byNip = [];
-            /** @var array<string, array{user_id: int|null, signature_path: string|null}> $byPosition */
-            $byPosition = [];
-
-            foreach ($existing as $emp) {
-                $meta = ['user_id' => $emp->user_id, 'signature_path' => $emp->signature_path];
-                if ($emp->nip !== null && $emp->nip !== '') {
-                    $byNip[mb_strtolower($emp->nip)] = $meta;
-                }
-                if ($emp->canonicalPosition() !== null && ($emp->user_id !== null || $emp->signature_path !== null)) {
-                    $byPosition[$emp->canonicalPosition()->value] ??= $meta;
-                }
-            }
-
-            $deleted = Employee::query()->where('unit_id', $unit->id)->delete();
-            $usedUserIds = [];
-            $created = 0;
-
-            foreach ($rows as $row) {
-                $recovered = null;
-                if ($row['nip'] !== null) {
-                    $recovered = $byNip[mb_strtolower((string) $row['nip'])] ?? null;
-                }
-                if ($recovered === null && $row['position'] !== null && isset($byPosition[$row['position']])) {
-                    $recovered = $byPosition[$row['position']];
-                }
-
-                $userId = $recovered['user_id'] ?? null;
-                if ($userId !== null && isset($usedUserIds[$userId])) {
-                    $userId = null;
-                }
-                if ($userId !== null) {
-                    $usedUserIds[$userId] = true;
-                }
-
-                Employee::query()->create([
-                    'unit_id' => $unit->id,
-                    'service_unit_id' => $unit->service_unit_id,
-                    'user_id' => $userId,
-                    'signature_path' => $recovered['signature_path'] ?? null,
-                    'name' => $row['name'],
-                    'nip' => $row['nip'],
-                    'position' => $row['position'],
-                    'regu' => $row['regu'],
-                    'is_shift_leader' => $row['is_shift_leader'],
-                    'is_active' => $row['is_active'],
-                ]);
-                $created++;
-            }
-
-            return ['deleted' => $deleted, 'created' => $created, 'updated' => 0, 'skipped' => false];
-        }
-
         $created = 0;
         $updated = 0;
         $matchedIds = [];
@@ -849,27 +787,24 @@ class UnitMasterImportService
                     ->update(['is_shift_leader' => false]);
             }
 
+            $values = [
+                'name' => $row['name'],
+                'nip' => $row['nip'],
+                'position' => $row['position'],
+                'regu' => $row['regu'],
+                'is_shift_leader' => $row['is_shift_leader'],
+                'is_active' => $row['is_active'],
+            ];
+
             if ($match !== null) {
                 $matchedIds[] = $match->id;
-                $match->update([
-                    'name' => $row['name'],
-                    'nip' => $row['nip'],
-                    'position' => $row['position'],
-                    'regu' => $row['regu'],
-                    'is_shift_leader' => $row['is_shift_leader'],
-                    'is_active' => $row['is_active'],
-                ]);
+                $match->update($values);
                 $updated++;
             } else {
                 $createdEmployee = Employee::query()->create([
                     'unit_id' => $unit->id,
                     'service_unit_id' => $unit->service_unit_id,
-                    'name' => $row['name'],
-                    'nip' => $row['nip'],
-                    'position' => $row['position'],
-                    'regu' => $row['regu'],
-                    'is_shift_leader' => $row['is_shift_leader'],
-                    'is_active' => $row['is_active'],
+                    ...$values,
                 ]);
                 $existing->push($createdEmployee);
                 $matchedIds[] = $createdEmployee->id;
@@ -877,7 +812,22 @@ class UnitMasterImportService
             }
         }
 
-        return ['deleted' => 0, 'created' => $created, 'updated' => $updated, 'skipped' => false];
+        $deactivated = 0;
+
+        if ($mode === self::MODE_REPLACE) {
+            // One by one so the model recomputes singleton_key / divisi on save.
+            Employee::query()
+                ->where('unit_id', $unit->id)
+                ->whereNotIn('id', $matchedIds)
+                ->where('is_active', true)
+                ->get()
+                ->each(function (Employee $employee) use (&$deactivated): void {
+                    $employee->update(['is_active' => false, 'is_shift_leader' => false]);
+                    $deactivated++;
+                });
+        }
+
+        return ['deleted' => 0, 'deactivated' => $deactivated, 'created' => $created, 'updated' => $updated, 'skipped' => false];
     }
 
     /**
@@ -914,125 +864,101 @@ class UnitMasterImportService
 
     /**
      * @param  list<array<string, mixed>>  $rows
-     * @return array{deleted: int, created: int, updated: int, skipped: bool}
+     * @return array{deleted: int, deactivated: int, created: int, updated: int, skipped: bool}
      */
     private function importFuelTanks(Unit $unit, array $rows, string $mode): array
     {
-        if ($mode === self::MODE_REPLACE) {
-            $deleted = FuelTank::query()->where('unit_id', $unit->id)->delete();
-            $created = 0;
-            foreach ($rows as $row) {
-                FuelTank::query()->create(['unit_id' => $unit->id, ...$row]);
-                $created++;
-            }
+        return $this->upsertRows(
+            FuelTank::class,
+            $unit,
+            $rows,
+            $mode,
+            function (Collection $available, array $row): ?FuelTank {
+                $match = $row['code'] !== null
+                    ? $available->first(fn (FuelTank $tank): bool => $tank->code !== null && mb_strtolower($tank->code) === mb_strtolower((string) $row['code']))
+                    : null;
 
-            return ['deleted' => $deleted, 'created' => $created, 'updated' => 0, 'skipped' => false];
-        }
-
-        $existing = FuelTank::query()->where('unit_id', $unit->id)->get();
-        $created = 0;
-        $updated = 0;
-
-        foreach ($rows as $row) {
-            $match = null;
-            if ($row['code'] !== null) {
-                $match = $existing->first(
-                    fn (FuelTank $tank): bool => $tank->code !== null && mb_strtolower($tank->code) === mb_strtolower((string) $row['code']),
-                );
-            }
-            if ($match === null) {
-                $match = $existing->first(
-                    fn (FuelTank $tank): bool => mb_strtolower($tank->name) === mb_strtolower((string) $row['name']),
-                );
-            }
-
-            if ($match !== null) {
-                $match->update($row);
-                $updated++;
-            } else {
-                $existing->push(FuelTank::query()->create(['unit_id' => $unit->id, ...$row]));
-                $created++;
-            }
-        }
-
-        return ['deleted' => 0, 'created' => $created, 'updated' => $updated, 'skipped' => false];
+                return $match ?? $available->first(fn (FuelTank $tank): bool => mb_strtolower($tank->name) === mb_strtolower((string) $row['name']));
+            },
+        );
     }
 
     /**
      * @param  list<array<string, mixed>>  $rows
-     * @return array{deleted: int, created: int, updated: int, skipped: bool}
+     * @return array{deleted: int, deactivated: int, created: int, updated: int, skipped: bool}
      */
     private function importLubricants(Unit $unit, array $rows, string $mode): array
     {
-        if ($mode === self::MODE_REPLACE) {
-            $deleted = LubricantType::query()->where('unit_id', $unit->id)->delete();
-            $created = 0;
-            foreach ($rows as $row) {
-                LubricantType::query()->create(['unit_id' => $unit->id, ...$row]);
-                $created++;
-            }
-
-            return ['deleted' => $deleted, 'created' => $created, 'updated' => 0, 'skipped' => false];
-        }
-
-        $existing = LubricantType::query()->where('unit_id', $unit->id)->get();
-        $created = 0;
-        $updated = 0;
-
-        foreach ($rows as $row) {
-            $match = $existing->first(
+        return $this->upsertRows(
+            LubricantType::class,
+            $unit,
+            $rows,
+            $mode,
+            fn (Collection $available, array $row): ?LubricantType => $available->first(
                 fn (LubricantType $lubricant): bool => mb_strtolower($lubricant->name) === mb_strtolower((string) $row['name']),
-            );
-
-            if ($match !== null) {
-                $match->update($row);
-                $updated++;
-            } else {
-                $existing->push(LubricantType::query()->create(['unit_id' => $unit->id, ...$row]));
-                $created++;
-            }
-        }
-
-        return ['deleted' => 0, 'created' => $created, 'updated' => $updated, 'skipped' => false];
+            ),
+        );
     }
 
     /**
      * @param  list<array<string, mixed>>  $rows
-     * @return array{deleted: int, created: int, updated: int, skipped: bool}
+     * @return array{deleted: int, deactivated: int, created: int, updated: int, skipped: bool}
      */
     private function importKwhMeters(Unit $unit, array $rows, string $mode): array
     {
-        if ($mode === self::MODE_REPLACE) {
-            $deleted = KwhMeter::query()->where('unit_id', $unit->id)->delete();
-            $created = 0;
-            foreach ($rows as $row) {
-                KwhMeter::query()->create(['unit_id' => $unit->id, ...$row]);
-                $created++;
-            }
+        return $this->upsertRows(
+            KwhMeter::class,
+            $unit,
+            $rows,
+            $mode,
+            fn (Collection $available, array $row): ?KwhMeter => $available->first(
+                fn (KwhMeter $meter): bool => mb_strtolower($meter->name) === mb_strtolower((string) $row['name'])
+                    && $meter->kategori?->value === $row['kategori'],
+            ),
+        );
+    }
 
-            return ['deleted' => $deleted, 'created' => $created, 'updated' => 0, 'skipped' => false];
-        }
-
-        $existing = KwhMeter::query()->where('unit_id', $unit->id)->get();
+    /**
+     * Updates the unit's rows the matcher finds (each existing row matched at
+     * most once), creates the rest and — in replace mode — deactivates the
+     * unit's rows not in the sheet. Never deletes: opname & penerimaan history
+     * cascade from these rows.
+     *
+     * @template TModel of FuelTank|LubricantType|KwhMeter
+     *
+     * @param  class-string<TModel>  $model
+     * @param  list<array<string, mixed>>  $rows
+     * @param  callable(Collection<int, TModel>, array<string, mixed>): (TModel|null)  $matcher
+     * @return array{deleted: int, deactivated: int, created: int, updated: int, skipped: bool}
+     */
+    private function upsertRows(string $model, Unit $unit, array $rows, string $mode, callable $matcher): array
+    {
+        $existing = $model::query()->where('unit_id', $unit->id)->get();
+        $matchedIds = [];
         $created = 0;
         $updated = 0;
 
         foreach ($rows as $row) {
-            $match = $existing->first(
-                fn (KwhMeter $meter): bool => mb_strtolower($meter->name) === mb_strtolower((string) $row['name'])
-                    && $meter->kategori?->value === $row['kategori'],
-            );
+            $available = $existing->reject(fn ($record): bool => in_array($record->id, $matchedIds, true));
+            $match = $matcher($available, $row);
 
             if ($match !== null) {
                 $match->update($row);
+                $matchedIds[] = $match->id;
                 $updated++;
             } else {
-                $existing->push(KwhMeter::query()->create(['unit_id' => $unit->id, ...$row]));
+                $record = $model::query()->create(['unit_id' => $unit->id, ...$row]);
+                $existing->push($record);
+                $matchedIds[] = $record->id;
                 $created++;
             }
         }
 
-        return ['deleted' => 0, 'created' => $created, 'updated' => $updated, 'skipped' => false];
+        $deactivated = $mode === self::MODE_REPLACE
+            ? $model::query()->where('unit_id', $unit->id)->whereNotIn('id', $matchedIds)->where('is_active', true)->update(['is_active' => false])
+            : 0;
+
+        return ['deleted' => 0, 'deactivated' => $deactivated, 'created' => $created, 'updated' => $updated, 'skipped' => false];
     }
 
     /**

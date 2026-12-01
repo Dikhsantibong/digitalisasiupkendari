@@ -85,7 +85,6 @@ type PreviewSheetSummary = {
     has_existing: boolean;
     is_filled: boolean;
     error_count: number;
-    cascade_warning_count: number;
 };
 
 type PreviewError = {
@@ -150,6 +149,7 @@ type ExecuteResult = {
         MasterSheetKey,
         {
             deleted: number;
+            deactivated?: number;
             created: number;
             updated: number;
             skipped: boolean;
@@ -362,16 +362,12 @@ export default function MasterImportPage({ units, references }: Props) {
 
     const conflictedSheets =
         preview?.sheets.filter((s) => s.is_filled && s.has_existing) ?? [];
-    const totalCascadeWarnings = conflictedSheets.reduce(
-        (sum, s) => sum + s.cascade_warning_count,
-        0,
-    );
 
     return (
         <>
             <Head title="Import Master Data Excel" />
 
-            <div className="flex flex-col gap-5">
+            <div className="flex min-w-0 flex-1 flex-col gap-4 p-4 md:p-6">
                 <PageHeader
                     title="Import Master Data Excel (Per Unit)"
                     description="Unduh template Excel resmi untuk dibagikan ke admin pembangkit (Pegawai, Tangki BBM, Jenis Pelumas, dan kWh Meter), lalu unggah kembali untuk dimasukkan otomatis ke unit tertentu."
@@ -666,7 +662,7 @@ export default function MasterImportPage({ units, references }: Props) {
                             <CardDescription className="text-emerald-800/80">
                                 Mode:{' '}
                                 {importResult.mode === 'replace'
-                                    ? 'Hapus Data Lama & Ganti (khusus sheet terisi)'
+                                    ? 'Ganti sesuai Excel (data lama yang tidak ada di Excel dinonaktifkan)'
                                     : 'Tambah & Perbarui Data'}
                             </CardDescription>
                         </CardHeader>
@@ -695,8 +691,8 @@ export default function MasterImportPage({ units, references }: Props) {
                                                 <p className="mt-1 text-muted-foreground">
                                                     +{res.created} baru ·{' '}
                                                     {res.updated} diperbarui
-                                                    {res.deleted > 0
-                                                        ? ` · ${res.deleted} lama dihapus`
+                                                    {(res.deactivated ?? 0) > 0
+                                                        ? ` · ${res.deactivated} dinonaktifkan`
                                                         : ''}
                                                 </p>
                                             )}
@@ -978,40 +974,23 @@ export default function MasterImportPage({ units, references }: Props) {
                                 >
                                     <div className="flex items-center justify-between gap-2">
                                         <span className="font-semibold text-foreground">
-                                            Hapus Data Lama &amp; Ganti dengan
-                                            Excel
+                                            Ganti Sesuai Isi Excel
                                         </span>
-                                        <Badge variant="status-rejected">
-                                            Hapus &amp; Ganti
+                                        <Badge variant="status-pending">
+                                            Ganti
                                         </Badge>
                                     </div>
                                     <p className="text-xs leading-relaxed text-muted-foreground">
-                                        Menghapus seluruh data lama unit ini
-                                        pada <strong>sheet yang terisi</strong>{' '}
-                                        lalu menggantinya dengan isi Excel.
-                                        Tautan akun login &amp; tanda tangan
-                                        pegawai yang cocok NIP/jabatannya tetap
-                                        dijaga.
+                                        Pada <strong>sheet yang terisi</strong>,
+                                        data yang cocok diperbarui, data baru
+                                        ditambahkan, dan data lama yang tidak
+                                        ada di Excel{' '}
+                                        <strong>dinonaktifkan</strong> (tidak
+                                        dihapus) — riwayat absensi, jadwal &amp;
+                                        opname tetap aman.
                                     </p>
                                 </button>
                             </div>
-
-                            {importMode === 'replace' &&
-                                totalCascadeWarnings > 0 && (
-                                    <div className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-900">
-                                        <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-700" />
-                                        <span>
-                                            Peringatan: Terdapat{' '}
-                                            <strong>
-                                                {totalCascadeWarnings}
-                                            </strong>{' '}
-                                            catatan Opname Fisik BBM/Pelumas
-                                            yang terhubung ke tangki/pelumas
-                                            lama unit ini dan akan ikut terhapus
-                                            jika memilih mode Hapus &amp; Ganti.
-                                        </span>
-                                    </div>
-                                )}
                         </div>
                     ) : (
                         <div className="rounded-md border border-border bg-secondary p-3 text-xs leading-relaxed text-muted-foreground">
@@ -1038,12 +1017,6 @@ export default function MasterImportPage({ units, references }: Props) {
                         </Button>
                         <Button
                             type="button"
-                            variant={
-                                preview?.has_existing_conflicts &&
-                                importMode === 'replace'
-                                    ? 'destructive'
-                                    : 'default'
-                            }
                             disabled={executing}
                             onClick={handleExecuteImport}
                             data-test="confirm-import-button"
@@ -1051,7 +1024,7 @@ export default function MasterImportPage({ units, references }: Props) {
                             {executing && <Spinner />}
                             {preview?.has_existing_conflicts
                                 ? importMode === 'replace'
-                                    ? 'Hapus Data Lama & Import'
+                                    ? 'Ganti Sesuai Excel'
                                     : 'Tambahkan & Perbarui Data'
                                 : 'Konfirmasi & Import Data'}
                         </Button>

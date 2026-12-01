@@ -11,10 +11,12 @@ use App\Enums\TankFuelType;
 use App\Enums\TankJenis;
 use App\Models\BbmType;
 use App\Models\Employee;
+use App\Models\EmployeePresence;
 use App\Models\FuelTank;
 use App\Models\KwhMeter;
 use App\Models\LubricantType;
 use App\Models\Machine;
+use App\Models\PhysicalStockTake;
 use App\Models\ServiceUnit;
 use App\Models\Unit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -264,7 +266,7 @@ class MasterImportTest extends TestCase
         ]);
     }
 
-    public function test_execute_replace_only_clears_filled_sheets_and_preserves_employee_links_and_empty_sheets(): void
+    public function test_execute_replace_deactivates_missing_rows_of_filled_sheets_and_preserves_links_and_empty_sheets(): void
     {
         $unit = Unit::factory()->create(['name' => 'PLTD Wua-Wua']);
         $otherUnit = Unit::factory()->create(['name' => 'PLTD Raha']);
@@ -279,13 +281,16 @@ class MasterImportTest extends TestCase
             'position' => EmployeePosition::ProjectLeader->value,
             'signature_path' => 'signatures/old-pl.png',
         ]);
-        Employee::factory()->forUnit($unit)->create(['name' => 'Old Operator To Remove', 'nip' => 'OLD-OP']);
+        $oldOperator = Employee::factory()->forUnit($unit)->create(['name' => 'Old Operator To Remove', 'nip' => 'OLD-OP']);
+        // Absensi history of the operator leaving the master must survive the import.
+        $presence = EmployeePresence::factory()->create(['unit_id' => $unit->id, 'employee_id' => $oldOperator->id]);
 
         // Existing Pelumas must NOT be touched because pelumas sheet is empty in payload
         $keptLubricant = LubricantType::factory()->create(['unit_id' => $unit->id, 'name' => 'Pelumas Tetap Ada']);
         $otherEmp = Employee::factory()->forUnit($otherUnit)->create(['name' => 'Pegawai Raha']);
 
-        FuelTank::factory()->create(['unit_id' => $unit->id, 'bbm_type_id' => $hsd->id, 'name' => 'Tangki Lama']);
+        $oldTank = FuelTank::factory()->create(['unit_id' => $unit->id, 'bbm_type_id' => $hsd->id, 'name' => 'Tangki Lama']);
+        $opname = PhysicalStockTake::factory()->create(['unit_id' => $unit->id, 'tank_id' => $oldTank->id]);
 
         $admin = $this->userWithRole(RoleName::SuperAdmin);
 
@@ -306,15 +311,23 @@ class MasterImportTest extends TestCase
             ])
             ->assertOk()
             ->assertJsonPath('mode', 'replace')
-            ->assertJsonPath('results.pegawai.deleted', 2)
-            ->assertJsonPath('results.pegawai.created', 1)
-            ->assertJsonPath('results.tangki_bbm.deleted', 1)
+            // Old PL matched by jabatan (updated), old operator deactivated; nothing deleted.
+            ->assertJsonPath('results.pegawai.deleted', 0)
+            ->assertJsonPath('results.pegawai.updated', 1)
+            ->assertJsonPath('results.pegawai.created', 0)
+            ->assertJsonPath('results.pegawai.deactivated', 1)
+            ->assertJsonPath('results.tangki_bbm.deleted', 0)
             ->assertJsonPath('results.tangki_bbm.created', 1)
+            ->assertJsonPath('results.tangki_bbm.deactivated', 1)
             ->assertJsonPath('results.pelumas.skipped', true)
             ->assertJsonPath('results.kwh_meter.skipped', true);
 
-        $this->assertDatabaseMissing('employees', ['unit_id' => $unit->id, 'name' => 'Old Operator To Remove']);
-        $this->assertDatabaseMissing('fuel_tanks', ['unit_id' => $unit->id, 'name' => 'Tangki Lama']);
+        $this->assertDatabaseHas('employees', ['id' => $oldOperator->id, 'is_active' => false]);
+        $this->assertDatabaseHas('fuel_tanks', ['id' => $oldTank->id, 'is_active' => false]);
+        $this->assertDatabaseHas('fuel_tanks', ['unit_id' => $unit->id, 'name' => 'Tangki Baru', 'is_active' => true]);
+        // History rows hang on the kept (deactivated) masters.
+        $this->assertDatabaseHas('employee_presences', ['id' => $presence->id]);
+        $this->assertDatabaseHas('physical_stock_takes', ['id' => $opname->id]);
 
         $newPl = Employee::query()->where('unit_id', $unit->id)->where('nip', 'NEW-PL')->firstOrFail();
         $this->assertSame($plUser->id, $newPl->user_id);
