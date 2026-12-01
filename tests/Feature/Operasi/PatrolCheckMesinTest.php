@@ -394,7 +394,6 @@ class PatrolCheckMesinTest extends TestCase
             'is_active' => true,
         ]);
 
-        $templateItems = app(PatrolCheckMesinController::class);
         $pageItems = [];
         $this->actingAs($operator)->get(route('operasi.input.patrol-check-mesin.index', [
             'unit_id' => $unit->id, 'year' => 2026, 'month' => 11, 'machine_id' => $machine->id, 'tanggal' => '2026-11-12',

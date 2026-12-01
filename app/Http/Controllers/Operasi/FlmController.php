@@ -186,6 +186,30 @@ class FlmController extends Controller
                 ])->all();
         }
 
+        $hasRutinShiftRow = collect($sourceRows)->contains(
+            fn (array $row): bool => ($row['section'] ?? '') === 'rutin' && ($row['row_type'] ?? '') === 'shift'
+        );
+
+        if (! $hasRutinShiftRow) {
+            $newShiftRow = [
+                'section' => 'rutin',
+                'shift' => '',
+                'label' => '08:00 sd 15:00',
+                'row_type' => 'shift',
+                'days' => [],
+                'target' => 0,
+            ];
+
+            $insertAt = 0;
+            foreach ($sourceRows as $idx => $row) {
+                if (($row['section'] ?? '') === 'rutin') {
+                    $insertAt = $idx + 1;
+                }
+            }
+
+            array_splice($sourceRows, $insertAt, 0, [$newShiftRow]);
+        }
+
         $before = $this->notifier->todayScheduleRecipientKeys('operasi:flm', $unit->id, $month, $year);
 
         DB::transaction(function () use ($sourceRows, $morning, $unit, $month, $year, $user): void {

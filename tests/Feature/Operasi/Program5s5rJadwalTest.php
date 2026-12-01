@@ -191,7 +191,7 @@ class Program5s5rJadwalTest extends TestCase
         );
         $off = AttendanceCode::query()->firstOrCreate(
             ['code' => 'OFF'],
-            ['label' => 'Libur', 'type' => AttendanceCodeType::Off, 'jam_mulai' => null, 'jam_selesai' => null, 'hitung_hadir' => false, 'sort_order' => 4, 'is_active' => true],
+            ['label' => 'Libur', 'type' => AttendanceCodeType::Absence, 'jam_mulai' => null, 'jam_selesai' => null, 'hitung_hadir' => false, 'sort_order' => 4, 'is_active' => true],
         );
 
         $opA = Employee::factory()->forUnit($unit)->create(['name' => 'Op A', 'regu' => 'A', 'is_active' => true]);
