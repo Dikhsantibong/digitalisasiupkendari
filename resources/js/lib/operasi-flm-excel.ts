@@ -18,6 +18,7 @@ export type FlmMonitoringRow = {
     no_urut: number;
     mesin: string;
     tanggal: string | null;
+    jam?: string | null;
     masalah: string;
     kondisi_awal: string[];
     kondisi_akhir: string;

@@ -59,6 +59,7 @@ const blankRow = (no: number): FlmMonitoringRow => ({
     no_urut: no,
     mesin: '',
     tanggal: null,
+    jam: null,
     masalah: '',
     kondisi_awal: [],
     kondisi_akhir: '',
@@ -163,6 +164,7 @@ export default function OperasiFlmMonitoringInput({
                         uid,
                         mesin,
                         tanggal,
+                        jam,
                         masalah,
                         kondisi_awal,
                         kondisi_akhir,
@@ -177,6 +179,7 @@ export default function OperasiFlmMonitoringInput({
                         uid: uid ?? null,
                         mesin,
                         tanggal,
+                        jam: jam ?? null,
                         masalah,
                         kondisi_awal,
                         kondisi_akhir,
@@ -358,19 +361,34 @@ export default function OperasiFlmMonitoringInput({
                                 disabled={!can_write}
                             />
                         </label>
-                        <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
-                            Tanggal
-                            <Input
-                                type="date"
-                                value={row.tanggal ?? ''}
-                                onChange={(e) =>
-                                    update(index, {
-                                        tanggal: e.target.value || null,
-                                    })
-                                }
-                                disabled={!can_write}
-                            />
-                        </label>
+                        <div className="grid grid-cols-2 gap-3">
+                            <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
+                                Tanggal
+                                <Input
+                                    type="date"
+                                    value={row.tanggal ?? ''}
+                                    onChange={(e) =>
+                                        update(index, {
+                                            tanggal: e.target.value || null,
+                                        })
+                                    }
+                                    disabled={!can_write}
+                                />
+                            </label>
+                            <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
+                                Jam (WITA)
+                                <Input
+                                    type="time"
+                                    value={row.jam ?? ''}
+                                    onChange={(e) =>
+                                        update(index, {
+                                            jam: e.target.value || null,
+                                        })
+                                    }
+                                    disabled={!can_write}
+                                />
+                            </label>
+                        </div>
                         <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
                             Masalah awal yang ditemukan
                             <Textarea
@@ -703,18 +721,36 @@ export default function OperasiFlmMonitoringInput({
                                         />
                                     </td>
                                     <td className={`${td} p-0`}>
-                                        <Input
-                                            type="date"
-                                            value={row.tanggal ?? ''}
-                                            onChange={(e) =>
-                                                update(index, {
-                                                    tanggal:
-                                                        e.target.value || null,
-                                                })
-                                            }
-                                            className={`${cellInput} text-center`}
-                                            disabled={!can_write}
-                                        />
+                                        <div className="flex flex-col">
+                                            <Input
+                                                type="date"
+                                                value={row.tanggal ?? ''}
+                                                onChange={(e) =>
+                                                    update(index, {
+                                                        tanggal:
+                                                            e.target.value ||
+                                                            null,
+                                                    })
+                                                }
+                                                className={`${cellInput} text-center`}
+                                                disabled={!can_write}
+                                            />
+                                            <Input
+                                                type="time"
+                                                value={row.jam ?? ''}
+                                                onChange={(e) =>
+                                                    update(index, {
+                                                        jam:
+                                                            e.target.value ||
+                                                            null,
+                                                    })
+                                                }
+                                                aria-label={`Jam baris ${row.no_urut}`}
+                                                title="Jam temuan (WITA) untuk sinkronisasi shift Lembar Mutasi"
+                                                className={`${cellInput} h-7 border-t border-border/60 text-center text-[11px] text-muted-foreground`}
+                                                disabled={!can_write}
+                                            />
+                                        </div>
                                     </td>
                                     <td className={`${td} p-0`}>
                                         <Textarea

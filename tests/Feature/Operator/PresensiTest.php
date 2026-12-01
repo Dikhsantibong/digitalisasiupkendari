@@ -376,6 +376,42 @@ class PresensiTest extends TestCase
         $this->assertSame(0, $presence->late_minutes);
     }
 
+    public function test_the_malam_shift_check_in_opens_at_21_00_the_evening_before(): void
+    {
+        // Malam starts 00:00 WITA; its absen masuk opens at 21:00 (not 23:00).
+        $wita = fn (string $dt): Carbon => Carbon::parse($dt, PresenceRecorder::TIMEZONE)->utc();
+        [$user, $employee] = $this->operator();
+        $this->schedule($employee, '2026-09-26', 'M');
+
+        Carbon::setTestNow($wita('2026-09-25 20:59:00'));
+        $this->actingAs($user)->post(route('operator.presensi.check-in'), $this->metresNorth(10, note: null))
+            ->assertSessionHasErrors(['presence' => 'Absen masuk belum dibuka. Dibuka pukul 21:00–04:00 WITA.']);
+        $this->assertSame(0, EmployeePresence::query()->where('employee_id', $employee->id)->count());
+
+        Carbon::setTestNow($wita('2026-09-25 21:00:00'));
+        $this->actingAs($user)->post(route('operator.presensi.check-in'), $this->metresNorth(10, note: null))
+            ->assertSessionHasNoErrors();
+
+        $presence = EmployeePresence::query()->where('employee_id', $employee->id)->sole();
+        $this->assertSame('2026-09-26', $presence->work_date->toDateString());
+        $this->assertSame('M', $presence->shift_code);
+        $this->assertSame(0, $presence->late_minutes);
+    }
+
+    public function test_only_the_malam_window_opens_at_21_00(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-09-25 20:30:00', PresenceRecorder::TIMEZONE)->utc());
+        [$user, $employee] = $this->operator();
+        $this->schedule($employee, '2026-09-26', 'M');
+
+        $windows = app(PresenceRecorder::class)->shiftWindows('2026-09-26', AttendanceCode::query()->where('code', 'M')->sole());
+        $this->assertSame('2026-09-25 21:00', $windows['check_in_open']->format('Y-m-d H:i'));
+
+        // Pagi keeps its 1-hour lead.
+        $pagi = app(PresenceRecorder::class)->shiftWindows('2026-09-26', AttendanceCode::query()->where('code', 'P')->sole());
+        $this->assertSame('2026-09-26 07:00', $pagi['check_in_open']->format('Y-m-d H:i'));
+    }
+
     public function test_the_position_is_validated(): void
     {
         [$user] = $this->operator();
@@ -466,11 +502,11 @@ class PresensiTest extends TestCase
         $this->actingAs($soreUser)->post(route('operator.presensi.check-out'), $this->metresNorth(10))
             ->assertSessionHasNoErrors();
 
-        // Malam (00:00–08:00 WITA): check-in 23:00 (H-1)–04:00, check-out 04:00–09:00.
+        // Malam (00:00–08:00 WITA): check-in 21:00 (H-1)–04:00 (user, 2026-12-01), check-out 04:00–09:00.
         [$malamUser, $malamEmp] = $this->operator();
         $this->schedule($malamEmp, '2026-09-26', 'M');
 
-        Carbon::setTestNow($wita('2026-09-25 22:59:00'));
+        Carbon::setTestNow($wita('2026-09-25 20:59:00'));
         $this->actingAs($malamUser)->post(route('operator.presensi.check-in'), $this->metresNorth(10, note: null))
             ->assertSessionHasErrors('presence');
 
@@ -478,7 +514,7 @@ class PresensiTest extends TestCase
         $this->actingAs($malamUser)->post(route('operator.presensi.check-in'), $this->metresNorth(10, note: null))
             ->assertSessionHasErrors('presence');
 
-        Carbon::setTestNow($wita('2026-09-25 23:00:00'));
+        Carbon::setTestNow($wita('2026-09-25 21:00:00'));
         $this->actingAs($malamUser)->post(route('operator.presensi.check-in'), $this->metresNorth(10, note: null))
             ->assertSessionHasNoErrors();
 

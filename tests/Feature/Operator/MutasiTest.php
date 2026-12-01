@@ -5,6 +5,7 @@ namespace Tests\Feature\Operator;
 use App\Enums\RoleName;
 use App\Models\Employee;
 use App\Models\Machine;
+use App\Models\OperasiFlmMonitoring;
 use App\Models\OperasiPatrolCheckEntry;
 use App\Models\OperasiPatrolCheckMesin;
 use App\Models\OperatorMutasi;
@@ -366,6 +367,232 @@ class MutasiTest extends TestCase
 
         $this->actingAs($leader)
             ->get(route('operator.mutasi.pdf', $mutasi))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+    }
+
+    public function test_patrol_check_flm_and_abnormal_sync_strictly_by_shift_and_time_including_midnight_rollover(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true, 'name' => 'PLTD Poasia']);
+        $leader = $this->leader($unit, 'A');
+        $pl = $this->userWithRole(RoleName::ProjectLeaderOperasi, $unit);
+        $machine = Machine::factory()->create(['unit_id' => $unit->id, 'is_active' => true, 'name' => 'MIRRLEES #1']);
+        $cummins = Machine::factory()->create(['unit_id' => $unit->id, 'is_active' => true, 'name' => 'CUMMINS #6']);
+
+        // 1. Manual Monitoring FLM rows across shifts + legacy reporter_shift-only row.
+        $this->actingAs($pl)->post(route('operasi.input.flm-monitoring.store'), [
+            'unit_id' => $unit->id,
+            'month' => 9,
+            'year' => 2026,
+            'rows' => [
+                ['mesin' => 'MIRRLEES #1', 'tanggal' => '2026-09-09', 'jam' => '10:00', 'masalah' => 'FLM manual pagi', 'kondisi_awal' => ['bersihkan'], 'kondisi_akhir' => 'Bersih', 'status' => 'close'],
+                ['mesin' => 'MIRRLEES #1', 'tanggal' => '2026-09-09', 'jam' => '18:15', 'masalah' => 'FLM manual sore', 'kondisi_awal' => ['kencangkan'], 'kondisi_akhir' => 'Kencang', 'status' => 'open'],
+                ['mesin' => 'MIRRLEES #1', 'tanggal' => '2026-09-09', 'jam' => '23:30', 'masalah' => 'FLM manual malam', 'kondisi_awal' => ['lumasi'], 'kondisi_akhir' => 'Normal', 'status' => 'open'],
+            ],
+        ])->assertSessionHasNoErrors();
+
+        OperasiFlmMonitoring::query()->create([
+            'uid' => '22222222-2222-2222-2222-222222222222',
+            'unit_id' => $unit->id,
+            'year' => 2026,
+            'month' => 9,
+            'no_urut' => 99,
+            'mesin' => 'Pompa Booster',
+            'tanggal' => '2026-09-09',
+            'jam' => null,
+            'masalah' => 'FLM legacy sore',
+            'kondisi_awal' => ['kencangkan'],
+            'status' => 'open',
+            'kategori' => OperasiFlmMonitoring::KATEGORI_RUTIN,
+            'reporter_shift' => 'Sore · Regu B',
+        ]);
+
+        // 2. Checklist Patrol Check TN via controller endpoint (triggers PatrolCheckFollowUpSync):
+        //    - Pagi (09:30): item 1 -> FLM, item 2 -> CM
+        //    - Sore (17:30): item 1 -> FLM
+        //    - Malam rollover (2026-09-10 02:30 belongs to 2026-09-09 shift malam): item 1 -> CM
+        $storeChecklist = function (string $date, string $jam, array $tnSpecs) use ($pl, $unit, $machine): void {
+            $items = [
+                [
+                    'no' => 1,
+                    'system' => 'MESIN',
+                    'peralatan' => 'Block Cam',
+                    'applicable' => ['getar' => true, 'bunyi' => true, 'suhu' => true, 'tek_level' => false, 'bocor_visual' => true],
+                    'checked' => ['getar' => true],
+                    'status' => $tnSpecs[1]['status'],
+                    'catatan' => $tnSpecs[1]['catatan'] ?? '',
+                    'tindak_lanjut' => $tnSpecs[1]['tindak_lanjut'] ?? '',
+                ],
+                [
+                    'no' => 2,
+                    'system' => 'MESIN',
+                    'peralatan' => 'Generator',
+                    'applicable' => ['getar' => true, 'bunyi' => false, 'suhu' => true, 'tek_level' => false, 'bocor_visual' => false],
+                    'checked' => ['suhu' => true],
+                    'status' => $tnSpecs[2]['status'],
+                    'catatan' => $tnSpecs[2]['catatan'] ?? '',
+                    'tindak_lanjut' => $tnSpecs[2]['tindak_lanjut'] ?? '',
+                ],
+            ];
+
+            $this->actingAs($pl)->post(route('operasi.input.patrol-check-mesin.store'), [
+                'patrol_format' => 'checklist',
+                'unit_id' => $unit->id,
+                'machine_id' => $machine->id,
+                'nama_mesin' => $machine->name,
+                'tanggal' => $date,
+                'shift' => 'Shift A',
+                'jam' => $jam,
+                'operator_name' => 'Muh. Zainuddin',
+                'items' => $items,
+            ])->assertSessionHasNoErrors();
+        };
+
+        $storeChecklist('2026-09-09', '09:30', [
+            1 => ['status' => 'TN', 'catatan' => 'Bocor seal pagi', 'tindak_lanjut' => 'flm'],
+            2 => ['status' => 'TN', 'catatan' => 'Suhu winding naik pagi', 'tindak_lanjut' => 'cm'],
+        ]);
+        $storeChecklist('2026-09-09', '17:30', [
+            1 => ['status' => 'TN', 'catatan' => 'Kendor baut sore', 'tindak_lanjut' => 'flm'],
+            2 => ['status' => 'N'],
+        ]);
+        $storeChecklist('2026-09-10', '02:30', [
+            1 => ['status' => 'TN', 'catatan' => 'Getaran tinggi dini hari', 'tindak_lanjut' => 'cm'],
+            2 => ['status' => 'N'],
+        ]);
+
+        // 3. Monthly Patrol Check finding ('T') on Sore (18:00) -> FLM Non Rutin.
+        $this->actingAs($pl)->post(route('operasi.input.patrol-check-mesin.store'), [
+            'unit_id' => $unit->id,
+            'machine_id' => $cummins->id,
+            'nama_mesin' => $cummins->name,
+            'year' => 2026,
+            'month' => 9,
+            'items' => [[
+                'no' => 1,
+                'system' => 'FUEL SYSTEM',
+                'peralatan' => 'Fuel Filter Line',
+                'checks' => ['9' => 'T'],
+                'findings' => [
+                    '9' => [
+                        'catatan' => 'Filter kotor bulanan sore',
+                        'tindak_lanjut' => 'flm',
+                        'shift' => 'sore',
+                        'jam' => '18:00',
+                    ],
+                ],
+            ]],
+        ])->assertSessionHasNoErrors();
+
+        // 4. Manual Kondisi Abnormal & Gangguan:
+        //    - Gangguan 10:00-11:00 -> Pagi only
+        //    - Gangguan 15:30-17:30 -> crosses Pagi & Sore
+        //    - Gangguan 23:00-01:00 -> Malam only
+        //    - Abnormal jam_kejadian 09:15 -> Pagi only
+        //    - Abnormal shift = sore -> Sore only
+        $this->actingAs($pl)->post(route('operasi.input.kondisi-abnormal.store'), [
+            'unit_id' => $unit->id, 'tanggal' => '2026-09-09', 'jenis' => 'gangguan',
+            'jam_mulai' => '10:00', 'jam_selesai' => '11:00', 'machine_id' => $cummins->id, 'peralatan' => 'Alternator',
+            'uraian_kondisi' => 'Gangguan murni pagi',
+        ])->assertSessionHasNoErrors();
+
+        $this->actingAs($pl)->post(route('operasi.input.kondisi-abnormal.store'), [
+            'unit_id' => $unit->id, 'tanggal' => '2026-09-09', 'jenis' => 'gangguan',
+            'jam_mulai' => '15:30', 'jam_selesai' => '17:30', 'machine_id' => $machine->id, 'peralatan' => 'Turbo',
+            'uraian_kondisi' => 'Gangguan lintas pagi-sore',
+        ])->assertSessionHasNoErrors();
+
+        $this->actingAs($pl)->post(route('operasi.input.kondisi-abnormal.store'), [
+            'unit_id' => $unit->id, 'tanggal' => '2026-09-09', 'jenis' => 'gangguan',
+            'jam_mulai' => '23:00', 'jam_selesai' => '01:00', 'machine_id' => $machine->id, 'peralatan' => 'Governor',
+            'uraian_kondisi' => 'Gangguan malam',
+        ])->assertSessionHasNoErrors();
+
+        $this->actingAs($pl)->post(route('operasi.input.kondisi-abnormal.store'), [
+            'unit_id' => $unit->id, 'tanggal' => '2026-09-09', 'jenis' => 'abnormal',
+            'jam_kejadian' => '09:15', 'uraian_kondisi' => 'Abnormal manual pagi',
+        ])->assertSessionHasNoErrors();
+
+        $this->actingAs($pl)->post(route('operasi.input.kondisi-abnormal.store'), [
+            'unit_id' => $unit->id, 'tanggal' => '2026-09-09', 'jenis' => 'abnormal',
+            'shift' => 'sore', 'uraian_kondisi' => 'Abnormal shift sore',
+        ])->assertSessionHasNoErrors();
+
+        $propsOf = fn (string $shift): array => $this->actingAs($leader)
+            ->get(route('operator.mutasi.index', ['unit_id' => $unit->id, 'tanggal' => '2026-09-09', 'shift' => $shift]))
+            ->assertOk()
+            ->viewData('page')['props'];
+
+        $pagi = $propsOf('pagi');
+        $sore = $propsOf('sore');
+        $malam = $propsOf('malam');
+
+        // Pagi checks: 2 TN (flm, cm); 1 manual FLM + 1 FLM synced from Pagi Patrol Check;
+        // Abnormal/Gangguan: CM Patrol pagi + Gangguan murni pagi + Gangguan lintas pagi-sore + Abnormal manual pagi.
+        $this->assertCount(2, $pagi['patrol_findings']);
+        $this->assertSame(['flm', 'cm'], array_column($pagi['patrol_findings'], 'tindak_lanjut'));
+        $this->assertSame(['09:30', '09:30'], array_column($pagi['patrol_findings'], 'jam'));
+
+        $pagiFlmIssues = array_column($pagi['flm_findings'], 'masalah');
+        $this->assertContains('Bocor seal pagi', $pagiFlmIssues);
+        $this->assertContains('FLM manual pagi', $pagiFlmIssues);
+        $this->assertNotContains('Kendor baut sore', $pagiFlmIssues);
+        $this->assertNotContains('FLM manual malam', $pagiFlmIssues);
+
+        $pagiAb = array_column($pagi['abnormal_findings'], 'uraian_kondisi');
+        $this->assertContains('MIRRLEES #1 · Generator — Suhu winding naik pagi', $pagiAb);
+        $this->assertContains('Gangguan murni pagi', $pagiAb);
+        $this->assertContains('Gangguan lintas pagi-sore', $pagiAb);
+        $this->assertContains('Abnormal manual pagi', $pagiAb);
+        $this->assertNotContains('Abnormal shift sore', $pagiAb);
+        $this->assertNotContains('Gangguan malam', $pagiAb);
+
+        // Sore checks: checklist sore (17:30) + monthly sore (18:00), FLM sore + legacy sore + monthly FLM, crossing gangguan + sore abnormal.
+        $this->assertSame(['17:30', '18:00'], array_column($sore['patrol_findings'], 'jam'));
+        $soreFlmIssues = array_column($sore['flm_findings'], 'masalah');
+        $this->assertContains('Kendor baut sore', $soreFlmIssues);
+        $this->assertContains('Filter kotor bulanan sore', $soreFlmIssues);
+        $this->assertContains('FLM manual sore', $soreFlmIssues);
+        $this->assertContains('FLM legacy sore', $soreFlmIssues);
+        $this->assertNotContains('FLM manual pagi', $soreFlmIssues);
+
+        $soreAb = array_column($sore['abnormal_findings'], 'uraian_kondisi');
+        $this->assertContains('Gangguan lintas pagi-sore', $soreAb);
+        $this->assertContains('Abnormal shift sore', $soreAb);
+        $this->assertNotContains('Gangguan murni pagi', $soreAb);
+
+        // Malam checks: 2026-09-10 02:30 rollover patrol CM + 23:30 manual FLM + 23:00-01:00 gangguan malam.
+        $this->assertSame(['02:30'], array_column($malam['patrol_findings'], 'jam'));
+        $this->assertSame(['cm'], array_column($malam['patrol_findings'], 'tindak_lanjut'));
+        $this->assertSame(['FLM manual malam'], array_column($malam['flm_findings'], 'masalah'));
+        $malamAb = array_column($malam['abnormal_findings'], 'uraian_kondisi');
+        $this->assertContains('MIRRLEES #1 · Block Cam — Getaran tinggi dini hari', $malamAb);
+        $this->assertContains('Gangguan malam', $malamAb);
+        $this->assertNotContains('Abnormal manual pagi', $malamAb);
+
+        // Save Pagi Lembar Mutasi and verify preview HTML & PDF include all synced feeds.
+        $this->actingAs($leader)->post(route('operator.mutasi.store'), $this->payload($unit, [
+            'tanggal' => '2026-09-09',
+            'shift' => 'pagi',
+            'regu_penyerah' => 'A',
+        ]))->assertSessionHasNoErrors();
+
+        $mutasiPagi = OperatorMutasi::query()->where('unit_id', $unit->id)->where('shift', 'pagi')->sole();
+        $previewHtml = (string) $this->actingAs($leader)
+            ->get(route('operator.mutasi.preview', $mutasiPagi))
+            ->assertOk()
+            ->viewData('page')['props']['html'];
+
+        $this->assertStringContainsString('Bocor seal pagi', $previewHtml);
+        $this->assertStringContainsString('[FLM Non Rutin', $previewHtml);
+        $this->assertStringContainsString('FLM manual pagi', $previewHtml);
+        $this->assertStringContainsString('Gangguan murni pagi', $previewHtml);
+        $this->assertStringContainsString('[ABNORMAL]', $previewHtml);
+        $this->assertStringContainsString('Abnormal manual pagi', $previewHtml);
+        $this->assertStringNotContainsString('Abnormal shift sore', $previewHtml);
+
+        $this->actingAs($leader)
+            ->get(route('operator.mutasi.pdf', $mutasiPagi))
             ->assertOk()
             ->assertHeader('content-type', 'application/pdf');
     }

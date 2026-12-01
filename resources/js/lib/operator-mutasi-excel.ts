@@ -31,8 +31,35 @@ export type MutasiExcel = {
     /** Start / stop of the shift from Start Stop Engine, printed before the typed events. */
     start_stop?: { jam: string; uraian: string }[];
     gangguan_mesin: string | null;
-    /** Abnormal (TN) Patrol Check findings of the shift, printed before the typed text. */
-    patrol_findings?: { jam: string; mesin: string; peralatan: string; catatan: string; operator: string }[];
+    /** Abnormal (TN / T) Patrol Check findings of the shift, printed before the typed text. */
+    patrol_findings?: {
+        jam: string;
+        mesin: string;
+        peralatan: string;
+        catatan: string;
+        operator: string;
+        tindak_lanjut?: string;
+    }[];
+    /** Monitoring FLM findings synchronized to the shift window. */
+    flm_findings?: {
+        jam: string;
+        mesin: string;
+        masalah: string;
+        kondisi_akhir: string;
+        status: string;
+        kategori: string;
+        from_patrol: boolean;
+    }[];
+    /** Kondisi Abnormal & Gangguan synchronized to the shift window. */
+    abnormal_findings?: {
+        jenis: string;
+        jam: string;
+        mesin: string;
+        peralatan: string;
+        uraian_kondisi: string;
+        durasi: number;
+        from_patrol: boolean;
+    }[];
     catatan: string | null;
     regu_penyerah: string | null;
     penyerah_nama: string | null;
@@ -265,10 +292,32 @@ export async function downloadMutasiWorkbook(
         r + statusRows - 1,
         5,
         [
-            ...(data.patrol_findings ?? []).map(
-                (f) =>
-                    `⚠ ${f.jam} ${f.mesin} — ${f.peralatan}: ${f.catatan} (Patrol Check, ${f.operator})`,
-            ),
+            ...(data.patrol_findings ?? []).map((f) => {
+                const tlTag = f.tindak_lanjut
+                    ? ` [${f.tindak_lanjut.toUpperCase()}]`
+                    : '';
+
+                return `⚠ ${f.jam ? `${f.jam} ` : ''}${f.mesin} — ${f.peralatan}: ${f.catatan}${tlTag} (Patrol Check, ${f.operator})`;
+            }),
+            ...(data.flm_findings ?? []).map((flm) => {
+                const cat =
+                    flm.kategori === 'non_rutin' ? 'Non Rutin' : 'Rutin';
+                const akhir = flm.kondisi_akhir
+                    ? ` (Akhir: ${flm.kondisi_akhir})`
+                    : '';
+                const src = flm.from_patrol ? ' (dari Patrol Check)' : '';
+
+                return `[FLM ${cat} · ${flm.status.toUpperCase()}] ${flm.jam ? `${flm.jam} ` : ''}${flm.mesin} — ${flm.masalah}${akhir}${src}`;
+            }),
+            ...(data.abnormal_findings ?? []).map((ab) => {
+                const target = [ab.mesin, ab.peralatan]
+                    .filter(Boolean)
+                    .join(' · ');
+                const durasi = ab.durasi > 0 ? ` (${ab.durasi} jam)` : '';
+                const src = ab.from_patrol ? ' (dari Patrol Check)' : '';
+
+                return `[${ab.jenis.toUpperCase()}] ${ab.jam ? `${ab.jam} ` : ''}${target ? `${target} — ` : ''}${ab.uraian_kondisi}${durasi}${src}`;
+            }),
             data.gangguan_mesin ?? '',
         ]
             .filter((line) => line !== '')

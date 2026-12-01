@@ -45,6 +45,9 @@ class PresenceRecorder
     /** From this hour (WITA) an absen belongs to tomorrow's Malam shift, which starts at 00:00. */
     public const NIGHT_SHIFT_FROM_HOUR = 20;
 
+    /** Absen masuk of the Malam shift opens at this hour (WITA) the evening before (user, 2026-12-01). */
+    public const NIGHT_CHECK_IN_OPEN_HOUR = 21;
+
     private const EARTH_RADIUS_M = 6_371_000;
 
     /**
@@ -83,12 +86,24 @@ class PresenceRecorder
 
         $halfSeconds = intdiv((int) $start->diffInSeconds($end), 2);
         $midpoint = $start->copy()->addSeconds($halfSeconds);
+        $checkInOpen = $start->copy()->subMinutes(self::CHECK_IN_BEFORE_MINUTES);
+
+        // Malam: absen masuk opens at 21:00 WITA (the evening before a 00:00 start), not 1 hour before.
+        if ($code->code === 'M') {
+            $nightOpen = $start->copy()->setTime(self::NIGHT_CHECK_IN_OPEN_HOUR, 0);
+
+            if ($nightOpen->greaterThan($start)) {
+                $nightOpen->subDay();
+            }
+
+            $checkInOpen = $checkInOpen->min($nightOpen);
+        }
 
         return [
             'start' => $start,
             'end' => $end,
             'midpoint' => $midpoint,
-            'check_in_open' => $start->copy()->subMinutes(self::CHECK_IN_BEFORE_MINUTES),
+            'check_in_open' => $checkInOpen,
             'check_in_close' => $midpoint,
             'check_out_open' => $midpoint->copy(),
             'check_out_close' => $end->copy()->addMinutes(self::CHECK_OUT_AFTER_MINUTES),

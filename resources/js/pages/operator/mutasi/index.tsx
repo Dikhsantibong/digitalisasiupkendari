@@ -25,7 +25,12 @@ import {
 import { useState } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 import { ChoiceChips } from '@/components/mobile/choice-chips';
-import { EntryBadge, MobileEntryCard, MobileEntryList, MobileFormScreen } from '@/components/mobile/entry-flow';
+import {
+    EntryBadge,
+    MobileEntryCard,
+    MobileEntryList,
+    MobileFormScreen,
+} from '@/components/mobile/entry-flow';
 import { OperasiSelect } from '@/components/operasi/filter-select';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
@@ -54,12 +59,59 @@ type Mesin = {
 
 /** A stored level from before (e.g. "✓") is not a number: it starts blank. */
 const numberOrNull = (value: string | null | undefined) =>
-    value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value)) ? value : null;
+    value !== null &&
+    value !== undefined &&
+    value !== '' &&
+    Number.isFinite(Number(value))
+        ? value
+        : null;
 type Tangki = { nama: string | null; level_cm: string | null };
 type Alat = { nama: string | null; ada: boolean; jumlah: number | null };
 type Kejadian = { jam: string | null; uraian: string };
-type StartStopEvent = { jam: string; uraian: string; mesin: string; jenis: 'start' | 'stop' };
-type PatrolFinding = { jam: string; mesin: string; peralatan: string; system: string; catatan: string; operator: string };
+type StartStopEvent = {
+    jam: string;
+    uraian: string;
+    mesin: string;
+    jenis: 'start' | 'stop';
+};
+type PatrolFinding = {
+    jam: string;
+    mesin: string;
+    peralatan: string;
+    system: string;
+    catatan: string;
+    operator: string;
+    tindak_lanjut?: '' | 'flm' | 'cm';
+    source?: 'checklist' | 'monthly';
+};
+type FlmFinding = {
+    id: number;
+    jam: string;
+    mesin: string;
+    masalah: string;
+    tindakan: string[];
+    kondisi_akhir: string;
+    catatan: string;
+    status: string;
+    kategori: string;
+    from_patrol: boolean;
+    reporter_name: string;
+    reporter_shift: string;
+};
+type AbnormalFinding = {
+    id: number;
+    jenis: 'abnormal' | 'gangguan';
+    jam: string;
+    mesin: string;
+    peralatan: string;
+    uraian_kondisi: string;
+    parameter_terkait: string;
+    durasi: number;
+    tindak_pendek: string[];
+    tl_pendek_keterangan: string;
+    from_patrol: boolean;
+    pelapor: string;
+};
 type Status = 'baru' | 'draft' | 'diserahkan' | 'diterima';
 
 type Mutasi = {
@@ -99,8 +151,12 @@ type Props = {
     mutasi: Mutasi;
     /** Start / stop of the machines in this shift, from Start Stop Engine (read-only). */
     start_stop?: StartStopEvent[];
-    /** Abnormal (TN) Patrol Check Mesin findings of this shift (read-only, handed over). */
+    /** Abnormal (TN / T) Patrol Check Mesin findings of this shift (read-only, handed over). */
     patrol_findings?: PatrolFinding[];
+    /** Monitoring FLM findings synchronized to this shift window (read-only). */
+    flm_findings?: FlmFinding[];
+    /** Laporan Kondisi Abnormal & Gangguan synchronized to this shift window (read-only). */
+    abnormal_findings?: AbnormalFinding[];
     riwayat: {
         id: number;
         tanggal: string;
@@ -248,6 +304,8 @@ function MutasiForm({
     leader_only = false,
     start_stop = [],
     patrol_findings = [],
+    flm_findings = [],
+    abnormal_findings = [],
 }: Props) {
     const compact = useCompactLayout();
     // Phone: a sheet opens on its own screen (?form=1); without it the page is the list of sheets.
@@ -255,7 +313,11 @@ function MutasiForm({
         typeof window !== 'undefined' &&
         new URLSearchParams(window.location.search).get('form') === '1';
     const [mesin, setMesin] = useState<Mesin[]>(() =>
-        mutasi.mesin.map((m) => ({ ...m, level_bbm: numberOrNull(m.level_bbm), tambah_pelumas: numberOrNull(m.tambah_pelumas) })),
+        mutasi.mesin.map((m) => ({
+            ...m,
+            level_bbm: numberOrNull(m.level_bbm),
+            tambah_pelumas: numberOrNull(m.tambah_pelumas),
+        })),
     );
     const [tangki, setTangki] = useState<Tangki[]>(
         mutasi.tangki.length ? mutasi.tangki : [{ nama: '1', level_cm: null }],
@@ -296,7 +358,11 @@ function MutasiForm({
         }
 
         // The phone form screen stays open while another date / shift is picked.
-        router.get(mutasiRoutes.index().url, { ...filters, ...(formOpen ? { form: 1 } : {}), ...query });
+        router.get(mutasiRoutes.index().url, {
+            ...filters,
+            ...(formOpen ? { form: 1 } : {}),
+            ...query,
+        });
     };
 
     const setMesinField = (index: number, patch: Partial<Mesin>) => {
@@ -336,6 +402,7 @@ function MutasiForm({
     const terima = (targetId?: number, targetRegu?: string) => {
         const id = targetId ?? mutasi.id;
         const regu = targetRegu ?? reguPenerima;
+
         if (id === null || !regu) {
             return;
         }
@@ -372,6 +439,8 @@ function MutasiForm({
                     kejadian: mutasi.kejadian,
                     start_stop: start_stop,
                     patrol_findings: patrol_findings,
+                    flm_findings: flm_findings,
+                    abnormal_findings: abnormal_findings,
                     gangguan_mesin: mutasi.gangguan_mesin,
                     catatan: mutasi.catatan,
                     regu_penyerah: mutasi.regu_penyerah,
@@ -392,7 +461,9 @@ function MutasiForm({
         sh ? (
             <span className="flex items-center justify-between gap-2">
                 <span>Pukul; {sh.jam.toLowerCase()}</span>
-                <span className="font-bold">( {sh.value === filters.shift ? '✓' : '\u00a0\u00a0'} )</span>
+                <span className="font-bold">
+                    ( {sh.value === filters.shift ? '✓' : '\u00a0\u00a0'} )
+                </span>
             </span>
         ) : null;
 
@@ -478,7 +549,12 @@ function MutasiForm({
                     count={riwayat.length}
                     empty="Belum ada lembar mutasi. Tekan Tambah untuk mengisi lembar shift Anda."
                     canWrite={can_write}
-                    onAdd={() => router.get(mutasiRoutes.index().url, { unit_id: filters.unit_id, form: 1 })}
+                    onAdd={() =>
+                        router.get(mutasiRoutes.index().url, {
+                            unit_id: filters.unit_id,
+                            form: 1,
+                        })
+                    }
                     onSave={() => undefined}
                 >
                     {riwayat.map((r) => (
@@ -487,15 +563,39 @@ function MutasiForm({
                             title={dateLabel(r.tanggal)}
                             subtitle={`Shift ${r.shift.charAt(0).toUpperCase()}${r.shift.slice(1)}`}
                             badge={
-                                <EntryBadge tone={r.status === 'diterima' ? 'done' : r.status === 'diserahkan' ? 'info' : 'open'}>
+                                <EntryBadge
+                                    tone={
+                                        r.status === 'diterima'
+                                            ? 'done'
+                                            : r.status === 'diserahkan'
+                                              ? 'info'
+                                              : 'open'
+                                    }
+                                >
                                     {r.status}
                                 </EntryBadge>
                             }
                             meta={[
-                                ['Penyerah', r.regu_penyerah ? `Regu ${r.regu_penyerah}` : ''],
-                                ['Penerima', r.regu_penerima ? `Regu ${r.regu_penerima}` : ''],
+                                [
+                                    'Penyerah',
+                                    r.regu_penyerah
+                                        ? `Regu ${r.regu_penyerah}`
+                                        : '',
+                                ],
+                                [
+                                    'Penerima',
+                                    r.regu_penerima
+                                        ? `Regu ${r.regu_penerima}`
+                                        : '',
+                                ],
                             ]}
-                            onClick={() => go({ tanggal: r.tanggal, shift: r.shift, form: 1 })}
+                            onClick={() =>
+                                go({
+                                    tanggal: r.tanggal,
+                                    shift: r.shift,
+                                    form: 1,
+                                })
+                            }
                         />
                     ))}
                 </MobileEntryList>
@@ -638,8 +738,11 @@ function MutasiForm({
                                     className={cn(
                                         'flex min-w-0 flex-col items-center rounded-md border px-2 py-1.5 transition',
                                         filters.shift === s.value
-                                            ? (SHIFT_TONE[s.value]?.active ?? 'bg-background text-foreground') + ' shadow-sm'
-                                            : (SHIFT_TONE[s.value]?.idle ?? 'border-transparent text-muted-foreground'),
+                                            ? (SHIFT_TONE[s.value]?.active ??
+                                                  'bg-background text-foreground') +
+                                                  ' shadow-sm'
+                                            : (SHIFT_TONE[s.value]?.idle ??
+                                                  'border-transparent text-muted-foreground'),
                                     )}
                                 >
                                     <span className="text-sm font-semibold">
@@ -683,7 +786,8 @@ function MutasiForm({
                     {leader_only && (
                         <p className="mt-1 flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-400">
                             <Lock className="size-3.5" />
-                            Lembar mutasi diisi, diserahkan dan diterima oleh Leader Shift. Anda dapat melihatnya saja.
+                            Lembar mutasi diisi, diserahkan dan diterima oleh
+                            Leader Shift. Anda dapat melihatnya saja.
                         </p>
                     )}
                     {locked && mutasi.status === 'diterima' && (
@@ -743,212 +847,512 @@ function MutasiForm({
                 )}
 
                 {compact ? (
-                <>
-                {/* 1. Mesin */}
-                <Section
-                    icon={<Fuel className="size-4" />}
-                    title="Mesin"
-                    hint="Level tangki bahan bakar (cm), tambah pelumas (liter), level pelumas mesin/RA dan status mesin."
-                >
-                    {mesin.length === 0 && (
-                        <p className="text-sm text-muted-foreground">
-                            Belum ada mesin aktif pada unit ini.
-                        </p>
-                    )}
-                    {compact ? (
-                        <div className="flex flex-col gap-3">
-                            {mesin.map((m, i) => (
-                                <div
-                                    key={`${m.machine_id}-${i}`}
-                                    className="flex flex-col gap-3 rounded-lg border border-border p-3"
-                                >
-                                    <p className="font-semibold text-foreground">
-                                        {m.nama}
-                                    </p>
-                                    <div className="grid grid-cols-2 gap-2">
-                                        <FuelInput
-                                            label="Level tangki BBM (cm)"
-                                            unit="cm"
-                                            value={m.level_bbm}
-                                            onChange={(v) =>
-                                                setMesinField(i, {
-                                                    level_bbm: v,
-                                                })
-                                            }
-                                            disabled={locked}
-                                        />
-                                        <FuelInput
-                                            label="Tambah pelumas (L)"
-                                            unit="Liter"
-                                            value={m.tambah_pelumas ?? null}
-                                            onChange={(v) =>
-                                                setMesinField(i, {
-                                                    tambah_pelumas: v,
-                                                })
-                                            }
-                                            disabled={locked}
-                                        />
-                                    </div>
-                                    <div className="flex flex-col gap-1.5">
-                                        <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
-                                            <Droplets className="size-3.5" />
-                                            Level pelumas
-                                        </span>
-                                        <ChoiceChips
-                                            options={options.pelumas}
-                                            value={m.pelumas ?? ''}
-                                            onChange={(v) =>
-                                                setMesinField(i, {
-                                                    pelumas: v || null,
-                                                })
-                                            }
-                                            disabled={locked}
-                                            labels={PELUMAS_LABEL}
-                                            tone={(o) => PELUMAS_TONE[o]}
-                                        />
-                                    </div>
-                                    <div className="flex flex-col gap-1.5">
-                                        <span className="text-xs font-medium text-muted-foreground">
-                                            Status mesin
-                                        </span>
-                                        <ChoiceChips
-                                            options={options.status_mesin}
-                                            value={m.status ?? ''}
-                                            onChange={(v) =>
-                                                setMesinField(i, {
-                                                    status: v || null,
-                                                })
-                                            }
-                                            disabled={locked}
-                                            labels={STATUS_MESIN_LABEL}
-                                            tone={(o) => STATUS_MESIN_TONE[o]}
-                                        />
-                                    </div>
+                    <>
+                        {/* 1. Mesin */}
+                        <Section
+                            icon={<Fuel className="size-4" />}
+                            title="Mesin"
+                            hint="Level tangki bahan bakar (cm), tambah pelumas (liter), level pelumas mesin/RA dan status mesin."
+                        >
+                            {mesin.length === 0 && (
+                                <p className="text-sm text-muted-foreground">
+                                    Belum ada mesin aktif pada unit ini.
+                                </p>
+                            )}
+                            {compact ? (
+                                <div className="flex flex-col gap-3">
+                                    {mesin.map((m, i) => (
+                                        <div
+                                            key={`${m.machine_id}-${i}`}
+                                            className="flex flex-col gap-3 rounded-lg border border-border p-3"
+                                        >
+                                            <p className="font-semibold text-foreground">
+                                                {m.nama}
+                                            </p>
+                                            <div className="grid grid-cols-2 gap-2">
+                                                <FuelInput
+                                                    label="Level tangki BBM (cm)"
+                                                    unit="cm"
+                                                    value={m.level_bbm}
+                                                    onChange={(v) =>
+                                                        setMesinField(i, {
+                                                            level_bbm: v,
+                                                        })
+                                                    }
+                                                    disabled={locked}
+                                                />
+                                                <FuelInput
+                                                    label="Tambah pelumas (L)"
+                                                    unit="Liter"
+                                                    value={
+                                                        m.tambah_pelumas ?? null
+                                                    }
+                                                    onChange={(v) =>
+                                                        setMesinField(i, {
+                                                            tambah_pelumas: v,
+                                                        })
+                                                    }
+                                                    disabled={locked}
+                                                />
+                                            </div>
+                                            <div className="flex flex-col gap-1.5">
+                                                <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
+                                                    <Droplets className="size-3.5" />
+                                                    Level pelumas
+                                                </span>
+                                                <ChoiceChips
+                                                    options={options.pelumas}
+                                                    value={m.pelumas ?? ''}
+                                                    onChange={(v) =>
+                                                        setMesinField(i, {
+                                                            pelumas: v || null,
+                                                        })
+                                                    }
+                                                    disabled={locked}
+                                                    labels={PELUMAS_LABEL}
+                                                    tone={(o) =>
+                                                        PELUMAS_TONE[o]
+                                                    }
+                                                />
+                                            </div>
+                                            <div className="flex flex-col gap-1.5">
+                                                <span className="text-xs font-medium text-muted-foreground">
+                                                    Status mesin
+                                                </span>
+                                                <ChoiceChips
+                                                    options={
+                                                        options.status_mesin
+                                                    }
+                                                    value={m.status ?? ''}
+                                                    onChange={(v) =>
+                                                        setMesinField(i, {
+                                                            status: v || null,
+                                                        })
+                                                    }
+                                                    disabled={locked}
+                                                    labels={STATUS_MESIN_LABEL}
+                                                    tone={(o) =>
+                                                        STATUS_MESIN_TONE[o]
+                                                    }
+                                                />
+                                            </div>
+                                        </div>
+                                    ))}
                                 </div>
-                            ))}
-                        </div>
-                    ) : (
-                        mesin.length > 0 && (
-                            <div className="overflow-x-auto rounded-md border border-border">
-                                <table className="w-full min-w-[760px] border-collapse text-sm">
-                                    <thead className="bg-muted/60 text-xs">
-                                        <tr>
-                                            <th className="border border-border p-2 text-left">
-                                                Mesin
-                                            </th>
-                                            <th className="w-40 border border-border p-2">
-                                                Level tangki BBM (cm)
-                                            </th>
-                                            <th className="w-40 border border-border p-2">
-                                                Tambah pelumas (L)
-                                            </th>
-                                            <th className="border border-border p-2">
-                                                Level pelumas mesin/RA
-                                            </th>
-                                            <th className="border border-border p-2">
-                                                Status
-                                            </th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {mesin.map((m, i) => (
-                                            <tr key={`${m.machine_id}-${i}`}>
-                                                <td className="border border-border p-2 font-semibold">
-                                                    {m.nama}
-                                                </td>
-                                                <td className="border border-border p-1.5">
-                                                    <FuelInput
-                                                        unit="cm"
-                                                        value={m.level_bbm}
-                                                        onChange={(v) =>
-                                                            setMesinField(i, {
-                                                                level_bbm: v,
-                                                            })
-                                                        }
-                                                        disabled={locked}
-                                                    />
-                                                </td>
-                                                <td className="border border-border p-1.5">
-                                                    <FuelInput
-                                                        unit="Liter"
-                                                        value={m.tambah_pelumas ?? null}
-                                                        onChange={(v) =>
-                                                            setMesinField(i, {
-                                                                tambah_pelumas: v,
-                                                            })
-                                                        }
-                                                        disabled={locked}
-                                                    />
-                                                </td>
-                                                <td className="border border-border p-1.5">
-                                                    <ChoiceChips
-                                                        options={
-                                                            options.pelumas
-                                                        }
-                                                        value={m.pelumas ?? ''}
-                                                        onChange={(v) =>
-                                                            setMesinField(i, {
-                                                                pelumas:
-                                                                    v || null,
-                                                            })
-                                                        }
-                                                        disabled={locked}
-                                                        labels={PELUMAS_LABEL}
-                                                        tone={(o) =>
-                                                            PELUMAS_TONE[o]
-                                                        }
-                                                    />
-                                                </td>
-                                                <td className="border border-border p-1.5">
-                                                    <ChoiceChips
-                                                        options={
-                                                            options.status_mesin
-                                                        }
-                                                        value={m.status ?? ''}
-                                                        onChange={(v) =>
-                                                            setMesinField(i, {
-                                                                status:
-                                                                    v || null,
-                                                            })
-                                                        }
-                                                        disabled={locked}
-                                                        labels={
-                                                            STATUS_MESIN_LABEL
-                                                        }
-                                                        tone={(o) =>
-                                                            STATUS_MESIN_TONE[o]
-                                                        }
-                                                    />
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                        )
-                    )}
-                </Section>
+                            ) : (
+                                mesin.length > 0 && (
+                                    <div className="overflow-x-auto rounded-md border border-border">
+                                        <table className="w-full min-w-[760px] border-collapse text-sm">
+                                            <thead className="bg-muted/60 text-xs">
+                                                <tr>
+                                                    <th className="border border-border p-2 text-left">
+                                                        Mesin
+                                                    </th>
+                                                    <th className="w-40 border border-border p-2">
+                                                        Level tangki BBM (cm)
+                                                    </th>
+                                                    <th className="w-40 border border-border p-2">
+                                                        Tambah pelumas (L)
+                                                    </th>
+                                                    <th className="border border-border p-2">
+                                                        Level pelumas mesin/RA
+                                                    </th>
+                                                    <th className="border border-border p-2">
+                                                        Status
+                                                    </th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {mesin.map((m, i) => (
+                                                    <tr
+                                                        key={`${m.machine_id}-${i}`}
+                                                    >
+                                                        <td className="border border-border p-2 font-semibold">
+                                                            {m.nama}
+                                                        </td>
+                                                        <td className="border border-border p-1.5">
+                                                            <FuelInput
+                                                                unit="cm"
+                                                                value={
+                                                                    m.level_bbm
+                                                                }
+                                                                onChange={(v) =>
+                                                                    setMesinField(
+                                                                        i,
+                                                                        {
+                                                                            level_bbm:
+                                                                                v,
+                                                                        },
+                                                                    )
+                                                                }
+                                                                disabled={
+                                                                    locked
+                                                                }
+                                                            />
+                                                        </td>
+                                                        <td className="border border-border p-1.5">
+                                                            <FuelInput
+                                                                unit="Liter"
+                                                                value={
+                                                                    m.tambah_pelumas ??
+                                                                    null
+                                                                }
+                                                                onChange={(v) =>
+                                                                    setMesinField(
+                                                                        i,
+                                                                        {
+                                                                            tambah_pelumas:
+                                                                                v,
+                                                                        },
+                                                                    )
+                                                                }
+                                                                disabled={
+                                                                    locked
+                                                                }
+                                                            />
+                                                        </td>
+                                                        <td className="border border-border p-1.5">
+                                                            <ChoiceChips
+                                                                options={
+                                                                    options.pelumas
+                                                                }
+                                                                value={
+                                                                    m.pelumas ??
+                                                                    ''
+                                                                }
+                                                                onChange={(v) =>
+                                                                    setMesinField(
+                                                                        i,
+                                                                        {
+                                                                            pelumas:
+                                                                                v ||
+                                                                                null,
+                                                                        },
+                                                                    )
+                                                                }
+                                                                disabled={
+                                                                    locked
+                                                                }
+                                                                labels={
+                                                                    PELUMAS_LABEL
+                                                                }
+                                                                tone={(o) =>
+                                                                    PELUMAS_TONE[
+                                                                        o
+                                                                    ]
+                                                                }
+                                                            />
+                                                        </td>
+                                                        <td className="border border-border p-1.5">
+                                                            <ChoiceChips
+                                                                options={
+                                                                    options.status_mesin
+                                                                }
+                                                                value={
+                                                                    m.status ??
+                                                                    ''
+                                                                }
+                                                                onChange={(v) =>
+                                                                    setMesinField(
+                                                                        i,
+                                                                        {
+                                                                            status:
+                                                                                v ||
+                                                                                null,
+                                                                        },
+                                                                    )
+                                                                }
+                                                                disabled={
+                                                                    locked
+                                                                }
+                                                                labels={
+                                                                    STATUS_MESIN_LABEL
+                                                                }
+                                                                tone={(o) =>
+                                                                    STATUS_MESIN_TONE[
+                                                                        o
+                                                                    ]
+                                                                }
+                                                            />
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                )
+                            )}
+                        </Section>
 
-                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                    {/* 2. Tangki bulanan */}
-                    <Section
-                        icon={<Fuel className="size-4" />}
-                        title="Tangki Bulanan (25 KL)"
-                        hint="Nomor tangki dan level BBM dalam cm."
-                    >
-                        {tangki.map((t, i) => (
-                            <div key={i} className="flex items-end gap-2">
-                                <label className="flex w-24 flex-col gap-1 text-xs font-medium text-muted-foreground">
-                                    Tangki
+                        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                            {/* 2. Tangki bulanan */}
+                            <Section
+                                icon={<Fuel className="size-4" />}
+                                title="Tangki Bulanan (25 KL)"
+                                hint="Nomor tangki dan level BBM dalam cm."
+                            >
+                                {tangki.map((t, i) => (
+                                    <div
+                                        key={i}
+                                        className="flex items-end gap-2"
+                                    >
+                                        <label className="flex w-24 flex-col gap-1 text-xs font-medium text-muted-foreground">
+                                            Tangki
+                                            <Input
+                                                value={t.nama ?? ''}
+                                                onChange={(e) => {
+                                                    setTangki((rows) =>
+                                                        rows.map((r, j) =>
+                                                            j === i
+                                                                ? {
+                                                                      ...r,
+                                                                      nama: e
+                                                                          .target
+                                                                          .value,
+                                                                  }
+                                                                : r,
+                                                        ),
+                                                    );
+                                                    touch();
+                                                }}
+                                                disabled={locked}
+                                                className="h-10"
+                                            />
+                                        </label>
+                                        <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs font-medium text-muted-foreground">
+                                            Level BBM (cm)
+                                            <Input
+                                                inputMode="decimal"
+                                                value={t.level_cm ?? ''}
+                                                onChange={(e) => {
+                                                    setTangki((rows) =>
+                                                        rows.map((r, j) =>
+                                                            j === i
+                                                                ? {
+                                                                      ...r,
+                                                                      level_cm:
+                                                                          e
+                                                                              .target
+                                                                              .value,
+                                                                  }
+                                                                : r,
+                                                        ),
+                                                    );
+                                                    touch();
+                                                }}
+                                                disabled={locked}
+                                                className="h-10"
+                                                placeholder="mis. 120"
+                                            />
+                                        </label>
+                                        {!locked && tangki.length > 1 && (
+                                            <RemoveButton
+                                                label="Hapus tangki"
+                                                onClick={() => {
+                                                    setTangki((rows) =>
+                                                        rows.filter(
+                                                            (_, j) => j !== i,
+                                                        ),
+                                                    );
+                                                    touch();
+                                                }}
+                                            />
+                                        )}
+                                    </div>
+                                ))}
+                                {!locked && (
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => {
+                                            setTangki((rows) => [
+                                                ...rows,
+                                                {
+                                                    nama: String(
+                                                        rows.length + 1,
+                                                    ),
+                                                    level_cm: null,
+                                                },
+                                            ]);
+                                            touch();
+                                        }}
+                                        className="w-fit gap-1"
+                                    >
+                                        <Plus className="size-3.5" />
+                                        Tambah tangki
+                                    </Button>
+                                )}
+                            </Section>
+
+                            {/* 3. Lain-lain */}
+                            <Section
+                                icon={<Wrench className="size-4" />}
+                                title="Lain-Lain (Peralatan)"
+                                hint="Centang bila ada, lalu isi jumlahnya."
+                            >
+                                {peralatan.map((a, i) => (
+                                    <div
+                                        key={i}
+                                        className="flex items-center gap-2"
+                                    >
+                                        <Checkbox
+                                            checked={a.ada}
+                                            onCheckedChange={(v) => {
+                                                setPeralatan((rows) =>
+                                                    rows.map((r, j) =>
+                                                        j === i
+                                                            ? {
+                                                                  ...r,
+                                                                  ada:
+                                                                      v ===
+                                                                      true,
+                                                              }
+                                                            : r,
+                                                    ),
+                                                );
+                                                touch();
+                                            }}
+                                            disabled={locked}
+                                            className="size-5"
+                                            aria-label={`Ada ${a.nama ?? ''}`}
+                                        />
+                                        <Input
+                                            value={a.nama ?? ''}
+                                            onChange={(e) => {
+                                                setPeralatan((rows) =>
+                                                    rows.map((r, j) =>
+                                                        j === i
+                                                            ? {
+                                                                  ...r,
+                                                                  nama: e.target
+                                                                      .value,
+                                                              }
+                                                            : r,
+                                                    ),
+                                                );
+                                                touch();
+                                            }}
+                                            disabled={locked}
+                                            placeholder="Nama peralatan"
+                                            className="h-10 min-w-0 flex-1"
+                                        />
+                                        <Input
+                                            type="number"
+                                            inputMode="numeric"
+                                            min={0}
+                                            value={a.jumlah ?? ''}
+                                            onChange={(e) => {
+                                                setPeralatan((rows) =>
+                                                    rows.map((r, j) =>
+                                                        j === i
+                                                            ? {
+                                                                  ...r,
+                                                                  jumlah:
+                                                                      e.target
+                                                                          .value ===
+                                                                      ''
+                                                                          ? null
+                                                                          : Number(
+                                                                                e
+                                                                                    .target
+                                                                                    .value,
+                                                                            ),
+                                                              }
+                                                            : r,
+                                                    ),
+                                                );
+                                                touch();
+                                            }}
+                                            disabled={locked}
+                                            placeholder="Jml"
+                                            className="h-10 w-16 shrink-0"
+                                            aria-label="Jumlah"
+                                        />
+                                        {!locked && (
+                                            <RemoveButton
+                                                label="Hapus peralatan"
+                                                onClick={() => {
+                                                    setPeralatan((rows) =>
+                                                        rows.filter(
+                                                            (_, j) => j !== i,
+                                                        ),
+                                                    );
+                                                    touch();
+                                                }}
+                                            />
+                                        )}
+                                    </div>
+                                ))}
+                                {!locked && (
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => {
+                                            setPeralatan((rows) => [
+                                                ...rows,
+                                                {
+                                                    nama: '',
+                                                    ada: false,
+                                                    jumlah: null,
+                                                },
+                                            ]);
+                                            touch();
+                                        }}
+                                        className="w-fit gap-1"
+                                    >
+                                        <Plus className="size-3.5" />
+                                        Tambah peralatan
+                                    </Button>
+                                )}
+                            </Section>
+                        </div>
+
+                        {/* 4. Gangguan feeder / start-stop */}
+                        <Section
+                            icon={<Clock className="size-4" />}
+                            title="Gangguan Feeder / Start-Stop Mesin"
+                            hint="Start/stop mesin diambil otomatis dari menu Start Stop Engine. Catat kejadian lain selama shift berikut jamnya (terima tugas, gangguan feeder, pompa, dll)."
+                        >
+                            <StartStopList events={start_stop} />
+                            {kejadian.length === 0 && (
+                                <p className="text-sm text-muted-foreground">
+                                    Belum ada kejadian dicatat.
+                                </p>
+                            )}
+                            {kejadian.map((k, i) => (
+                                <div key={i} className="flex items-start gap-2">
                                     <Input
-                                        value={t.nama ?? ''}
+                                        type="time"
+                                        value={k.jam ?? ''}
                                         onChange={(e) => {
-                                            setTangki((rows) =>
+                                            setKejadian((rows) =>
                                                 rows.map((r, j) =>
                                                     j === i
                                                         ? {
                                                               ...r,
-                                                              nama: e.target
+                                                              jam:
+                                                                  e.target
+                                                                      .value ||
+                                                                  null,
+                                                          }
+                                                        : r,
+                                                ),
+                                            );
+                                            touch();
+                                        }}
+                                        disabled={locked}
+                                        className="h-10 w-[6.5rem] shrink-0"
+                                        aria-label="Jam"
+                                    />
+                                    <Textarea
+                                        value={k.uraian}
+                                        onChange={(e) => {
+                                            setKejadian((rows) =>
+                                                rows.map((r, j) =>
+                                                    j === i
+                                                        ? {
+                                                              ...r,
+                                                              uraian: e.target
                                                                   .value,
                                                           }
                                                         : r,
@@ -957,519 +1361,936 @@ function MutasiForm({
                                             touch();
                                         }}
                                         disabled={locked}
-                                        className="h-10"
+                                        rows={compact ? 2 : 1}
+                                        placeholder="Uraian kejadian"
+                                        className="min-h-10 min-w-0 flex-1"
                                     />
-                                </label>
-                                <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs font-medium text-muted-foreground">
-                                    Level BBM (cm)
-                                    <Input
-                                        inputMode="decimal"
-                                        value={t.level_cm ?? ''}
-                                        onChange={(e) => {
-                                            setTangki((rows) =>
-                                                rows.map((r, j) =>
-                                                    j === i
-                                                        ? {
-                                                              ...r,
-                                                              level_cm:
-                                                                  e.target
-                                                                      .value,
-                                                          }
-                                                        : r,
-                                                ),
-                                            );
-                                            touch();
-                                        }}
-                                        disabled={locked}
-                                        className="h-10"
-                                        placeholder="mis. 120"
-                                    />
-                                </label>
-                                {!locked && tangki.length > 1 && (
-                                    <RemoveButton
-                                        label="Hapus tangki"
-                                        onClick={() => {
-                                            setTangki((rows) =>
-                                                rows.filter((_, j) => j !== i),
-                                            );
-                                            touch();
-                                        }}
-                                    />
-                                )}
-                            </div>
-                        ))}
-                        {!locked && (
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => {
-                                    setTangki((rows) => [
-                                        ...rows,
-                                        {
-                                            nama: String(rows.length + 1),
-                                            level_cm: null,
-                                        },
-                                    ]);
-                                    touch();
-                                }}
-                                className="w-fit gap-1"
-                            >
-                                <Plus className="size-3.5" />
-                                Tambah tangki
-                            </Button>
-                        )}
-                    </Section>
-
-                    {/* 3. Lain-lain */}
-                    <Section
-                        icon={<Wrench className="size-4" />}
-                        title="Lain-Lain (Peralatan)"
-                        hint="Centang bila ada, lalu isi jumlahnya."
-                    >
-                        {peralatan.map((a, i) => (
-                            <div key={i} className="flex items-center gap-2">
-                                <Checkbox
-                                    checked={a.ada}
-                                    onCheckedChange={(v) => {
-                                        setPeralatan((rows) =>
-                                            rows.map((r, j) =>
-                                                j === i
-                                                    ? { ...r, ada: v === true }
-                                                    : r,
-                                            ),
-                                        );
-                                        touch();
-                                    }}
-                                    disabled={locked}
-                                    className="size-5"
-                                    aria-label={`Ada ${a.nama ?? ''}`}
-                                />
-                                <Input
-                                    value={a.nama ?? ''}
-                                    onChange={(e) => {
-                                        setPeralatan((rows) =>
-                                            rows.map((r, j) =>
-                                                j === i
-                                                    ? {
-                                                          ...r,
-                                                          nama: e.target.value,
-                                                      }
-                                                    : r,
-                                            ),
-                                        );
-                                        touch();
-                                    }}
-                                    disabled={locked}
-                                    placeholder="Nama peralatan"
-                                    className="h-10 min-w-0 flex-1"
-                                />
-                                <Input
-                                    type="number"
-                                    inputMode="numeric"
-                                    min={0}
-                                    value={a.jumlah ?? ''}
-                                    onChange={(e) => {
-                                        setPeralatan((rows) =>
-                                            rows.map((r, j) =>
-                                                j === i
-                                                    ? {
-                                                          ...r,
-                                                          jumlah:
-                                                              e.target.value ===
-                                                              ''
-                                                                  ? null
-                                                                  : Number(
-                                                                        e.target
-                                                                            .value,
-                                                                    ),
-                                                      }
-                                                    : r,
-                                            ),
-                                        );
-                                        touch();
-                                    }}
-                                    disabled={locked}
-                                    placeholder="Jml"
-                                    className="h-10 w-16 shrink-0"
-                                    aria-label="Jumlah"
-                                />
-                                {!locked && (
-                                    <RemoveButton
-                                        label="Hapus peralatan"
-                                        onClick={() => {
-                                            setPeralatan((rows) =>
-                                                rows.filter((_, j) => j !== i),
-                                            );
-                                            touch();
-                                        }}
-                                    />
-                                )}
-                            </div>
-                        ))}
-                        {!locked && (
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => {
-                                    setPeralatan((rows) => [
-                                        ...rows,
-                                        { nama: '', ada: false, jumlah: null },
-                                    ]);
-                                    touch();
-                                }}
-                                className="w-fit gap-1"
-                            >
-                                <Plus className="size-3.5" />
-                                Tambah peralatan
-                            </Button>
-                        )}
-                    </Section>
-                </div>
-
-                {/* 4. Gangguan feeder / start-stop */}
-                <Section
-                    icon={<Clock className="size-4" />}
-                    title="Gangguan Feeder / Start-Stop Mesin"
-                    hint="Start/stop mesin diambil otomatis dari menu Start Stop Engine. Catat kejadian lain selama shift berikut jamnya (terima tugas, gangguan feeder, pompa, dll)."
-                >
-                    <StartStopList events={start_stop} />
-                    {kejadian.length === 0 && (
-                        <p className="text-sm text-muted-foreground">
-                            Belum ada kejadian dicatat.
-                        </p>
-                    )}
-                    {kejadian.map((k, i) => (
-                        <div key={i} className="flex items-start gap-2">
-                            <Input
-                                type="time"
-                                value={k.jam ?? ''}
-                                onChange={(e) => {
-                                    setKejadian((rows) =>
-                                        rows.map((r, j) =>
-                                            j === i
-                                                ? {
-                                                      ...r,
-                                                      jam:
-                                                          e.target.value ||
-                                                          null,
-                                                  }
-                                                : r,
-                                        ),
-                                    );
-                                    touch();
-                                }}
-                                disabled={locked}
-                                className="h-10 w-[6.5rem] shrink-0"
-                                aria-label="Jam"
-                            />
-                            <Textarea
-                                value={k.uraian}
-                                onChange={(e) => {
-                                    setKejadian((rows) =>
-                                        rows.map((r, j) =>
-                                            j === i
-                                                ? {
-                                                      ...r,
-                                                      uraian: e.target.value,
-                                                  }
-                                                : r,
-                                        ),
-                                    );
-                                    touch();
-                                }}
-                                disabled={locked}
-                                rows={compact ? 2 : 1}
-                                placeholder="Uraian kejadian"
-                                className="min-h-10 min-w-0 flex-1"
-                            />
-                            {!locked && (
-                                <RemoveButton
-                                    label="Hapus kejadian"
-                                    onClick={() => {
-                                        setKejadian((rows) =>
-                                            rows.filter((_, j) => j !== i),
-                                        );
-                                        touch();
-                                    }}
-                                />
+                                    {!locked && (
+                                        <RemoveButton
+                                            label="Hapus kejadian"
+                                            onClick={() => {
+                                                setKejadian((rows) =>
+                                                    rows.filter(
+                                                        (_, j) => j !== i,
+                                                    ),
+                                                );
+                                                touch();
+                                            }}
+                                        />
+                                    )}
+                                </div>
+                            ))}
+                            {errors['kejadian.0.jam'] && (
+                                <p className="text-sm text-destructive">
+                                    {errors['kejadian.0.jam']}
+                                </p>
                             )}
+                            {!locked && (
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => {
+                                        setKejadian((rows) => [
+                                            ...rows,
+                                            { jam: nowHm(), uraian: '' },
+                                        ]);
+                                        touch();
+                                    }}
+                                    className="w-fit gap-1"
+                                >
+                                    <Plus className="size-3.5" />
+                                    Tambah kejadian (jam sekarang)
+                                </Button>
+                            )}
+                        </Section>
+
+                        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                            {/* 5. Gangguan mesin */}
+                            <Section
+                                icon={<AlertTriangle className="size-4" />}
+                                title="Gangguan Mesin"
+                                hint="Temuan tidak normal Patrol Check, Monitoring FLM, dan Laporan Abnormal & Gangguan pada shift ini ikut diserahterimakan otomatis. Mesin operasi / standby diambil dari status mesin di atas."
+                            >
+                                <PatrolFindingList findings={patrol_findings} />
+                                <FlmFindingList findings={flm_findings} />
+                                <AbnormalFindingList
+                                    findings={abnormal_findings}
+                                />
+                                <Textarea
+                                    value={gangguan}
+                                    onChange={(e) => {
+                                        setGangguan(e.target.value);
+                                        touch();
+                                    }}
+                                    disabled={locked}
+                                    rows={3}
+                                    placeholder="mis. CM 7 kebocoran pada sisi lube hose"
+                                />
+                                <div className="grid grid-cols-2 gap-2 text-sm">
+                                    <MachineList
+                                        title="Mesin Operasi"
+                                        names={mesin
+                                            .filter(
+                                                (m) => m.status === 'operasi',
+                                            )
+                                            .map((m) => m.nama)}
+                                        tone="text-emerald-700 dark:text-emerald-400"
+                                    />
+                                    <MachineList
+                                        title="Mesin Standby"
+                                        names={mesin
+                                            .filter(
+                                                (m) => m.status === 'standby',
+                                            )
+                                            .map((m) => m.nama)}
+                                        tone="text-sky-700 dark:text-sky-400"
+                                    />
+                                </div>
+                            </Section>
+
+                            {/* 6. Catatan */}
+                            <Section
+                                icon={<NotebookPen className="size-4" />}
+                                title="Catatan"
+                                hint="Catatan tambahan untuk regu berikutnya."
+                            >
+                                <Textarea
+                                    value={catatan}
+                                    onChange={(e) => {
+                                        setCatatan(e.target.value);
+                                        touch();
+                                    }}
+                                    disabled={locked}
+                                    rows={5}
+                                />
+                            </Section>
                         </div>
-                    ))}
-                    {errors['kejadian.0.jam'] && (
-                        <p className="text-sm text-destructive">
-                            {errors['kejadian.0.jam']}
-                        </p>
-                    )}
-                    {!locked && (
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => {
-                                setKejadian((rows) => [
-                                    ...rows,
-                                    { jam: nowHm(), uraian: '' },
-                                ]);
-                                touch();
-                            }}
-                            className="w-fit gap-1"
-                        >
-                            <Plus className="size-3.5" />
-                            Tambah kejadian (jam sekarang)
-                        </Button>
-                    )}
-                </Section>
-
-                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                    {/* 5. Gangguan mesin */}
-                    <Section
-                        icon={<AlertTriangle className="size-4" />}
-                        title="Gangguan Mesin"
-                        hint="Temuan abnormal (TN) Patrol Check Mesin pada shift ini ikut diserahterimakan otomatis. Mesin operasi / standby diambil dari status mesin di atas."
-                    >
-                        <PatrolFindingList findings={patrol_findings} />
-                        <Textarea
-                            value={gangguan}
-                            onChange={(e) => {
-                                setGangguan(e.target.value);
-                                touch();
-                            }}
-                            disabled={locked}
-                            rows={3}
-                            placeholder="mis. CM 7 kebocoran pada sisi lube hose"
-                        />
-                        <div className="grid grid-cols-2 gap-2 text-sm">
-                            <MachineList
-                                title="Mesin Operasi"
-                                names={mesin
-                                    .filter((m) => m.status === 'operasi')
-                                    .map((m) => m.nama)}
-                                tone="text-emerald-700 dark:text-emerald-400"
-                            />
-                            <MachineList
-                                title="Mesin Standby"
-                                names={mesin
-                                    .filter((m) => m.status === 'standby')
-                                    .map((m) => m.nama)}
-                                tone="text-sky-700 dark:text-sky-400"
-                            />
-                        </div>
-                    </Section>
-
-                    {/* 6. Catatan */}
-                    <Section
-                        icon={<NotebookPen className="size-4" />}
-                        title="Catatan"
-                        hint="Catatan tambahan untuk regu berikutnya."
-                    >
-                        <Textarea
-                            value={catatan}
-                            onChange={(e) => {
-                                setCatatan(e.target.value);
-                                touch();
-                            }}
-                            disabled={locked}
-                            rows={5}
-                        />
-                    </Section>
-                </div>
-
-                </>
+                    </>
                 ) : (
-                <>
-                {/* Desktop: the paper form's layout, filled straight in its cells. */}
-                <div className="overflow-x-auto rounded-md border border-border bg-white p-4 text-black dark:bg-card dark:text-foreground">
-                    <div className="min-w-[1100px]">
-                        <div className="mb-3 grid grid-cols-[160px_1fr_160px] items-center gap-3">
-                            <img src="/logo/sidebar-logo.png" alt="PLN Nusantara Power" className="h-10 w-auto object-contain" />
-                            <h2 className="text-center text-lg font-bold tracking-wide uppercase">Lembar Mutasi Operator {unit.name}</h2>
-                            <img src="/logo/mkp.jpg" alt="Mitra Karya Prima" className="ml-auto h-10 w-auto object-contain" />
-                        </div>
+                    <>
+                        {/* Desktop: the paper form's layout, filled straight in its cells. */}
+                        <div className="overflow-x-auto rounded-md border border-border bg-white p-4 text-black dark:bg-card dark:text-foreground">
+                            <div className="min-w-[1100px]">
+                                <div className="mb-3 grid grid-cols-[160px_1fr_160px] items-center gap-3">
+                                    <img
+                                        src="/logo/sidebar-logo.png"
+                                        alt="PLN Nusantara Power"
+                                        className="h-10 w-auto object-contain"
+                                    />
+                                    <h2 className="text-center text-lg font-bold tracking-wide uppercase">
+                                        Lembar Mutasi Operator {unit.name}
+                                    </h2>
+                                    <img
+                                        src="/logo/mkp.jpg"
+                                        alt="Mitra Karya Prima"
+                                        className="ml-auto h-10 w-auto object-contain"
+                                    />
+                                </div>
 
-                        {/* Mesin · tangki · lain-lain, with Catatan on the right */}
-                        <div className="grid grid-cols-[1fr_260px] border-2 border-black dark:border-white">
-                            <div className="border-r-2 border-black dark:border-white">
-                                <table className="w-full border-collapse text-xs">
-                                    <thead>
-                                        <tr>
-                                            <th rowSpan={2} className={cn(paperTh, 'w-44')}>MESIN</th>
-                                            <th rowSpan={2} className={paperTh}>Level tangki bahan bakar (cm)</th>
-                                            <th rowSpan={2} className={paperTh}>Tambah pelumas (Liter)</th>
-                                            <th colSpan={options.pelumas.length} className={paperTh}>Level pelumas Mesin/RA (✓)</th>
-                                        </tr>
-                                        <tr>
-                                            {options.pelumas.map((level) => (
-                                                <th key={level} className={cn(paperTh, 'w-20 uppercase')}>{PELUMAS_LABEL[level] ?? level}</th>
-                                            ))}
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {mesin.length === 0 && (
-                                            <tr>
-                                                <td colSpan={3 + options.pelumas.length} className={cn(paperTd, 'p-3 text-center text-muted-foreground')}>Belum ada mesin aktif pada unit ini.</td>
-                                            </tr>
-                                        )}
-                                        {mesin.map((m, i) => (
-                                            <tr key={`${m.machine_id}-${i}`}>
-                                                <td className={cn(paperTd, 'px-2 font-semibold uppercase')}>{m.nama}</td>
-                                                <td className={paperTd}>
-                                                    <PaperFuel unit="cm" value={m.level_bbm} onChange={(v) => setMesinField(i, { level_bbm: v })} disabled={locked} />
-                                                </td>
-                                                <td className={paperTd}>
-                                                    <PaperFuel unit="Liter" value={m.tambah_pelumas ?? null} onChange={(v) => setMesinField(i, { tambah_pelumas: v })} disabled={locked} />
-                                                </td>
-                                                {options.pelumas.map((level) => (
-                                                    <td key={level} className={paperTd}>
-                                                        <PaperTick
-                                                            checked={m.pelumas === level}
-                                                            onClick={() => setMesinField(i, { pelumas: m.pelumas === level ? null : level })}
-                                                            disabled={locked}
-                                                            label={`Pelumas ${PELUMAS_LABEL[level] ?? level} ${m.nama}`}
-                                                        />
-                                                    </td>
-                                                ))}
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-
-                                <div className="grid grid-cols-[1fr_1.4fr] border-t-2 border-black dark:border-white">
-                                    <table className="w-full border-collapse border-r-2 border-black text-xs dark:border-white">
-                                        <thead>
-                                            <tr>
-                                                <th className={paperTh}>Tangki Bulanan (25KL)</th>
-                                                <th className={paperTh}>Level BBM (CM)</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {tangki.map((t, i) => (
-                                                <tr key={i}>
-                                                    <td className={paperTd}>
-                                                        <input
-                                                            value={t.nama ?? ''}
-                                                            onChange={(e) => {
-                                                                setTangki((rows) => rows.map((r, j) => (j === i ? { ...r, nama: e.target.value } : r)));
-                                                                touch();
-                                                            }}
-                                                            disabled={locked}
-                                                            className={cn(paperInput, 'text-lg font-bold')}
-                                                            aria-label="Tangki"
-                                                        />
-                                                    </td>
-                                                    <td className={paperTd}>
-                                                        <div className="flex items-center">
-                                                            <input
-                                                                inputMode="decimal"
-                                                                value={t.level_cm ?? ''}
-                                                                onChange={(e) => {
-                                                                    setTangki((rows) => rows.map((r, j) => (j === i ? { ...r, level_cm: e.target.value } : r)));
-                                                                    touch();
-                                                                }}
-                                                                disabled={locked}
-                                                                placeholder="cm"
-                                                                className={cn(paperInput, 'text-lg')}
-                                                                aria-label="Level BBM (cm)"
+                                {/* Mesin · tangki · lain-lain, with Catatan on the right */}
+                                <div className="grid grid-cols-[1fr_260px] border-2 border-black dark:border-white">
+                                    <div className="border-r-2 border-black dark:border-white">
+                                        <table className="w-full border-collapse text-xs">
+                                            <thead>
+                                                <tr>
+                                                    <th
+                                                        rowSpan={2}
+                                                        className={cn(
+                                                            paperTh,
+                                                            'w-44',
+                                                        )}
+                                                    >
+                                                        MESIN
+                                                    </th>
+                                                    <th
+                                                        rowSpan={2}
+                                                        className={paperTh}
+                                                    >
+                                                        Level tangki bahan bakar
+                                                        (cm)
+                                                    </th>
+                                                    <th
+                                                        rowSpan={2}
+                                                        className={paperTh}
+                                                    >
+                                                        Tambah pelumas (Liter)
+                                                    </th>
+                                                    <th
+                                                        colSpan={
+                                                            options.pelumas
+                                                                .length
+                                                        }
+                                                        className={paperTh}
+                                                    >
+                                                        Level pelumas Mesin/RA
+                                                        (✓)
+                                                    </th>
+                                                </tr>
+                                                <tr>
+                                                    {options.pelumas.map(
+                                                        (level) => (
+                                                            <th
+                                                                key={level}
+                                                                className={cn(
+                                                                    paperTh,
+                                                                    'w-20 uppercase',
+                                                                )}
+                                                            >
+                                                                {PELUMAS_LABEL[
+                                                                    level
+                                                                ] ?? level}
+                                                            </th>
+                                                        ),
+                                                    )}
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {mesin.length === 0 && (
+                                                    <tr>
+                                                        <td
+                                                            colSpan={
+                                                                3 +
+                                                                options.pelumas
+                                                                    .length
+                                                            }
+                                                            className={cn(
+                                                                paperTd,
+                                                                'p-3 text-center text-muted-foreground',
+                                                            )}
+                                                        >
+                                                            Belum ada mesin
+                                                            aktif pada unit ini.
+                                                        </td>
+                                                    </tr>
+                                                )}
+                                                {mesin.map((m, i) => (
+                                                    <tr
+                                                        key={`${m.machine_id}-${i}`}
+                                                    >
+                                                        <td
+                                                            className={cn(
+                                                                paperTd,
+                                                                'px-2 font-semibold uppercase',
+                                                            )}
+                                                        >
+                                                            {m.nama}
+                                                        </td>
+                                                        <td className={paperTd}>
+                                                            <PaperFuel
+                                                                unit="cm"
+                                                                value={
+                                                                    m.level_bbm
+                                                                }
+                                                                onChange={(v) =>
+                                                                    setMesinField(
+                                                                        i,
+                                                                        {
+                                                                            level_bbm:
+                                                                                v,
+                                                                        },
+                                                                    )
+                                                                }
+                                                                disabled={
+                                                                    locked
+                                                                }
                                                             />
-                                                            {!locked && tangki.length > 1 && (
-                                                                <PaperRemove
-                                                                    label="Hapus tangki"
+                                                        </td>
+                                                        <td className={paperTd}>
+                                                            <PaperFuel
+                                                                unit="Liter"
+                                                                value={
+                                                                    m.tambah_pelumas ??
+                                                                    null
+                                                                }
+                                                                onChange={(v) =>
+                                                                    setMesinField(
+                                                                        i,
+                                                                        {
+                                                                            tambah_pelumas:
+                                                                                v,
+                                                                        },
+                                                                    )
+                                                                }
+                                                                disabled={
+                                                                    locked
+                                                                }
+                                                            />
+                                                        </td>
+                                                        {options.pelumas.map(
+                                                            (level) => (
+                                                                <td
+                                                                    key={level}
+                                                                    className={
+                                                                        paperTd
+                                                                    }
+                                                                >
+                                                                    <PaperTick
+                                                                        checked={
+                                                                            m.pelumas ===
+                                                                            level
+                                                                        }
+                                                                        onClick={() =>
+                                                                            setMesinField(
+                                                                                i,
+                                                                                {
+                                                                                    pelumas:
+                                                                                        m.pelumas ===
+                                                                                        level
+                                                                                            ? null
+                                                                                            : level,
+                                                                                },
+                                                                            )
+                                                                        }
+                                                                        disabled={
+                                                                            locked
+                                                                        }
+                                                                        label={`Pelumas ${PELUMAS_LABEL[level] ?? level} ${m.nama}`}
+                                                                    />
+                                                                </td>
+                                                            ),
+                                                        )}
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+
+                                        <div className="grid grid-cols-[1fr_1.4fr] border-t-2 border-black dark:border-white">
+                                            <table className="w-full border-collapse border-r-2 border-black text-xs dark:border-white">
+                                                <thead>
+                                                    <tr>
+                                                        <th className={paperTh}>
+                                                            Tangki Bulanan
+                                                            (25KL)
+                                                        </th>
+                                                        <th className={paperTh}>
+                                                            Level BBM (CM)
+                                                        </th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    {tangki.map((t, i) => (
+                                                        <tr key={i}>
+                                                            <td
+                                                                className={
+                                                                    paperTd
+                                                                }
+                                                            >
+                                                                <input
+                                                                    value={
+                                                                        t.nama ??
+                                                                        ''
+                                                                    }
+                                                                    onChange={(
+                                                                        e,
+                                                                    ) => {
+                                                                        setTangki(
+                                                                            (
+                                                                                rows,
+                                                                            ) =>
+                                                                                rows.map(
+                                                                                    (
+                                                                                        r,
+                                                                                        j,
+                                                                                    ) =>
+                                                                                        j ===
+                                                                                        i
+                                                                                            ? {
+                                                                                                  ...r,
+                                                                                                  nama: e
+                                                                                                      .target
+                                                                                                      .value,
+                                                                                              }
+                                                                                            : r,
+                                                                                ),
+                                                                        );
+                                                                        touch();
+                                                                    }}
+                                                                    disabled={
+                                                                        locked
+                                                                    }
+                                                                    className={cn(
+                                                                        paperInput,
+                                                                        'text-lg font-bold',
+                                                                    )}
+                                                                    aria-label="Tangki"
+                                                                />
+                                                            </td>
+                                                            <td
+                                                                className={
+                                                                    paperTd
+                                                                }
+                                                            >
+                                                                <div className="flex items-center">
+                                                                    <input
+                                                                        inputMode="decimal"
+                                                                        value={
+                                                                            t.level_cm ??
+                                                                            ''
+                                                                        }
+                                                                        onChange={(
+                                                                            e,
+                                                                        ) => {
+                                                                            setTangki(
+                                                                                (
+                                                                                    rows,
+                                                                                ) =>
+                                                                                    rows.map(
+                                                                                        (
+                                                                                            r,
+                                                                                            j,
+                                                                                        ) =>
+                                                                                            j ===
+                                                                                            i
+                                                                                                ? {
+                                                                                                      ...r,
+                                                                                                      level_cm:
+                                                                                                          e
+                                                                                                              .target
+                                                                                                              .value,
+                                                                                                  }
+                                                                                                : r,
+                                                                                    ),
+                                                                            );
+                                                                            touch();
+                                                                        }}
+                                                                        disabled={
+                                                                            locked
+                                                                        }
+                                                                        placeholder="cm"
+                                                                        className={cn(
+                                                                            paperInput,
+                                                                            'text-lg',
+                                                                        )}
+                                                                        aria-label="Level BBM (cm)"
+                                                                    />
+                                                                    {!locked &&
+                                                                        tangki.length >
+                                                                            1 && (
+                                                                            <PaperRemove
+                                                                                label="Hapus tangki"
+                                                                                onClick={() => {
+                                                                                    setTangki(
+                                                                                        (
+                                                                                            rows,
+                                                                                        ) =>
+                                                                                            rows.filter(
+                                                                                                (
+                                                                                                    _,
+                                                                                                    j,
+                                                                                                ) =>
+                                                                                                    j !==
+                                                                                                    i,
+                                                                                            ),
+                                                                                    );
+                                                                                    touch();
+                                                                                }}
+                                                                            />
+                                                                        )}
+                                                                </div>
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                    {!locked && (
+                                                        <tr>
+                                                            <td
+                                                                colSpan={2}
+                                                                className={
+                                                                    paperTd
+                                                                }
+                                                            >
+                                                                <PaperAdd
+                                                                    label="Tambah tangki"
                                                                     onClick={() => {
-                                                                        setTangki((rows) => rows.filter((_, j) => j !== i));
+                                                                        setTangki(
+                                                                            (
+                                                                                rows,
+                                                                            ) => [
+                                                                                ...rows,
+                                                                                {
+                                                                                    nama: String(
+                                                                                        rows.length +
+                                                                                            1,
+                                                                                    ),
+                                                                                    level_cm:
+                                                                                        null,
+                                                                                },
+                                                                            ],
+                                                                        );
                                                                         touch();
                                                                     }}
                                                                 />
-                                                            )}
-                                                        </div>
-                                                    </td>
-                                                </tr>
-                                            ))}
-                                            {!locked && (
-                                                <tr>
-                                                    <td colSpan={2} className={paperTd}>
-                                                        <PaperAdd
-                                                            label="Tambah tangki"
-                                                            onClick={() => {
-                                                                setTangki((rows) => [...rows, { nama: String(rows.length + 1), level_cm: null }]);
-                                                                touch();
-                                                            }}
-                                                        />
-                                                    </td>
-                                                </tr>
-                                            )}
-                                        </tbody>
-                                    </table>
+                                                            </td>
+                                                        </tr>
+                                                    )}
+                                                </tbody>
+                                            </table>
 
+                                            <table className="w-full border-collapse text-xs">
+                                                <thead>
+                                                    <tr>
+                                                        <th
+                                                            className={cn(
+                                                                paperTh,
+                                                                'text-left',
+                                                            )}
+                                                        >
+                                                            Lain-Lain :
+                                                        </th>
+                                                        <th
+                                                            className={cn(
+                                                                paperTh,
+                                                                'w-16',
+                                                            )}
+                                                        >
+                                                            ada (✓)
+                                                        </th>
+                                                        <th
+                                                            className={cn(
+                                                                paperTh,
+                                                                'w-20',
+                                                            )}
+                                                        >
+                                                            jumlah
+                                                        </th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    {peralatan.map((a, i) => (
+                                                        <tr key={i}>
+                                                            <td
+                                                                className={
+                                                                    paperTd
+                                                                }
+                                                            >
+                                                                <div className="flex items-center gap-1 pl-1.5">
+                                                                    <span className="tabular-nums">
+                                                                        {i + 1},
+                                                                    </span>
+                                                                    <input
+                                                                        value={
+                                                                            a.nama ??
+                                                                            ''
+                                                                        }
+                                                                        onChange={(
+                                                                            e,
+                                                                        ) => {
+                                                                            setPeralatan(
+                                                                                (
+                                                                                    rows,
+                                                                                ) =>
+                                                                                    rows.map(
+                                                                                        (
+                                                                                            r,
+                                                                                            j,
+                                                                                        ) =>
+                                                                                            j ===
+                                                                                            i
+                                                                                                ? {
+                                                                                                      ...r,
+                                                                                                      nama: e
+                                                                                                          .target
+                                                                                                          .value,
+                                                                                                  }
+                                                                                                : r,
+                                                                                    ),
+                                                                            );
+                                                                            touch();
+                                                                        }}
+                                                                        disabled={
+                                                                            locked
+                                                                        }
+                                                                        placeholder="Nama peralatan"
+                                                                        className={cn(
+                                                                            paperInput,
+                                                                            'text-left',
+                                                                        )}
+                                                                    />
+                                                                    {!locked && (
+                                                                        <PaperRemove
+                                                                            label="Hapus peralatan"
+                                                                            onClick={() => {
+                                                                                setPeralatan(
+                                                                                    (
+                                                                                        rows,
+                                                                                    ) =>
+                                                                                        rows.filter(
+                                                                                            (
+                                                                                                _,
+                                                                                                j,
+                                                                                            ) =>
+                                                                                                j !==
+                                                                                                i,
+                                                                                        ),
+                                                                                );
+                                                                                touch();
+                                                                            }}
+                                                                        />
+                                                                    )}
+                                                                </div>
+                                                            </td>
+                                                            <td
+                                                                className={
+                                                                    paperTd
+                                                                }
+                                                            >
+                                                                <PaperTick
+                                                                    checked={
+                                                                        a.ada
+                                                                    }
+                                                                    onClick={() => {
+                                                                        setPeralatan(
+                                                                            (
+                                                                                rows,
+                                                                            ) =>
+                                                                                rows.map(
+                                                                                    (
+                                                                                        r,
+                                                                                        j,
+                                                                                    ) =>
+                                                                                        j ===
+                                                                                        i
+                                                                                            ? {
+                                                                                                  ...r,
+                                                                                                  ada: !r.ada,
+                                                                                              }
+                                                                                            : r,
+                                                                                ),
+                                                                        );
+                                                                        touch();
+                                                                    }}
+                                                                    disabled={
+                                                                        locked
+                                                                    }
+                                                                    label={`Ada ${a.nama ?? ''}`}
+                                                                />
+                                                            </td>
+                                                            <td
+                                                                className={
+                                                                    paperTd
+                                                                }
+                                                            >
+                                                                <input
+                                                                    type="number"
+                                                                    inputMode="numeric"
+                                                                    min={0}
+                                                                    value={
+                                                                        a.jumlah ??
+                                                                        ''
+                                                                    }
+                                                                    onChange={(
+                                                                        e,
+                                                                    ) => {
+                                                                        setPeralatan(
+                                                                            (
+                                                                                rows,
+                                                                            ) =>
+                                                                                rows.map(
+                                                                                    (
+                                                                                        r,
+                                                                                        j,
+                                                                                    ) =>
+                                                                                        j ===
+                                                                                        i
+                                                                                            ? {
+                                                                                                  ...r,
+                                                                                                  jumlah:
+                                                                                                      e
+                                                                                                          .target
+                                                                                                          .value ===
+                                                                                                      ''
+                                                                                                          ? null
+                                                                                                          : Number(
+                                                                                                                e
+                                                                                                                    .target
+                                                                                                                    .value,
+                                                                                                            ),
+                                                                                              }
+                                                                                            : r,
+                                                                                ),
+                                                                        );
+                                                                        touch();
+                                                                    }}
+                                                                    disabled={
+                                                                        locked
+                                                                    }
+                                                                    className={
+                                                                        paperInput
+                                                                    }
+                                                                    aria-label="Jumlah"
+                                                                />
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                    {!locked && (
+                                                        <tr>
+                                                            <td
+                                                                colSpan={3}
+                                                                className={
+                                                                    paperTd
+                                                                }
+                                                            >
+                                                                <PaperAdd
+                                                                    label="Tambah peralatan"
+                                                                    onClick={() => {
+                                                                        setPeralatan(
+                                                                            (
+                                                                                rows,
+                                                                            ) => [
+                                                                                ...rows,
+                                                                                {
+                                                                                    nama: '',
+                                                                                    ada: false,
+                                                                                    jumlah: null,
+                                                                                },
+                                                                            ],
+                                                                        );
+                                                                        touch();
+                                                                    }}
+                                                                />
+                                                            </td>
+                                                        </tr>
+                                                    )}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+
+                                    <div className="flex flex-col">
+                                        <div
+                                            className={cn(
+                                                paperTh,
+                                                'border-0 border-b border-black',
+                                            )}
+                                        >
+                                            Catatan
+                                        </div>
+                                        <textarea
+                                            value={catatan}
+                                            onChange={(e) => {
+                                                setCatatan(e.target.value);
+                                                touch();
+                                            }}
+                                            disabled={locked}
+                                            className="min-h-40 flex-1 resize-none bg-transparent bg-[repeating-linear-gradient(transparent,transparent_27px,#94a3b8_28px)] p-2 text-xs leading-7 outline-none focus:bg-yellow-50/60 dark:focus:bg-yellow-950/30"
+                                            aria-label="Catatan"
+                                        />
+                                    </div>
+                                </div>
+
+                                {/* Gangguan feeder / start-stop */}
+                                <div className="mt-3 border-2 border-black dark:border-white">
+                                    <div
+                                        className={cn(
+                                            paperTh,
+                                            'border-0 border-b border-black text-left',
+                                        )}
+                                    >
+                                        Gangguan feeder/star-stop Mesin ;
+                                    </div>
                                     <table className="w-full border-collapse text-xs">
                                         <thead>
                                             <tr>
-                                                <th className={cn(paperTh, 'text-left')}>Lain-Lain :</th>
-                                                <th className={cn(paperTh, 'w-16')}>ada (✓)</th>
-                                                <th className={cn(paperTh, 'w-20')}>jumlah</th>
+                                                <th
+                                                    className={cn(
+                                                        paperTh,
+                                                        'w-24',
+                                                    )}
+                                                >
+                                                    Jam
+                                                </th>
+                                                <th
+                                                    className={cn(
+                                                        paperTh,
+                                                        'text-left',
+                                                    )}
+                                                >
+                                                    Uraian
+                                                </th>
+                                                {!locked && (
+                                                    <th
+                                                        className={cn(
+                                                            paperTh,
+                                                            'w-9',
+                                                        )}
+                                                    />
+                                                )}
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            {peralatan.map((a, i) => (
-                                                <tr key={i}>
-                                                    <td className={paperTd}>
-                                                        <div className="flex items-center gap-1 pl-1.5">
-                                                            <span className="tabular-nums">{i + 1},</span>
-                                                            <input
-                                                                value={a.nama ?? ''}
-                                                                onChange={(e) => {
-                                                                    setPeralatan((rows) => rows.map((r, j) => (j === i ? { ...r, nama: e.target.value } : r)));
-                                                                    touch();
-                                                                }}
-                                                                disabled={locked}
-                                                                placeholder="Nama peralatan"
-                                                                className={cn(paperInput, 'text-left')}
-                                                            />
-                                                            {!locked && (
-                                                                <PaperRemove
-                                                                    label="Hapus peralatan"
-                                                                    onClick={() => {
-                                                                        setPeralatan((rows) => rows.filter((_, j) => j !== i));
-                                                                        touch();
-                                                                    }}
-                                                                />
+                                            {start_stop.map((e, i) => (
+                                                <tr
+                                                    key={`ss-${i}`}
+                                                    className="bg-sky-50/60 dark:bg-sky-950/30"
+                                                >
+                                                    <td
+                                                        className={cn(
+                                                            paperTd,
+                                                            'text-center font-semibold tabular-nums',
+                                                        )}
+                                                    >
+                                                        {e.jam}
+                                                    </td>
+                                                    <td
+                                                        className={cn(
+                                                            paperTd,
+                                                            'px-2',
+                                                        )}
+                                                        colSpan={locked ? 1 : 2}
+                                                    >
+                                                        {e.uraian}
+                                                        <span className="ml-1 text-[10px] text-muted-foreground">
+                                                            (Start Stop Engine)
+                                                        </span>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                            {kejadian.length === 0 &&
+                                                start_stop.length === 0 && (
+                                                    <tr>
+                                                        <td
+                                                            colSpan={
+                                                                locked ? 2 : 3
+                                                            }
+                                                            className={cn(
+                                                                paperTd,
+                                                                'p-3 text-center text-muted-foreground',
                                                             )}
-                                                        </div>
-                                                    </td>
-                                                    <td className={paperTd}>
-                                                        <PaperTick
-                                                            checked={a.ada}
-                                                            onClick={() => {
-                                                                setPeralatan((rows) => rows.map((r, j) => (j === i ? { ...r, ada: !r.ada } : r)));
-                                                                touch();
-                                                            }}
-                                                            disabled={locked}
-                                                            label={`Ada ${a.nama ?? ''}`}
-                                                        />
-                                                    </td>
-                                                    <td className={paperTd}>
+                                                        >
+                                                            Belum ada kejadian
+                                                            dicatat.
+                                                        </td>
+                                                    </tr>
+                                                )}
+                                            {kejadian.map((k, i) => (
+                                                <tr key={i}>
+                                                    <td
+                                                        className={cn(
+                                                            paperTd,
+                                                            errors[
+                                                                `kejadian.${i}.jam`
+                                                            ] &&
+                                                                'bg-destructive/10',
+                                                        )}
+                                                        title={
+                                                            errors[
+                                                                `kejadian.${i}.jam`
+                                                            ]
+                                                        }
+                                                    >
                                                         <input
-                                                            type="number"
-                                                            inputMode="numeric"
-                                                            min={0}
-                                                            value={a.jumlah ?? ''}
+                                                            type="time"
+                                                            value={k.jam ?? ''}
                                                             onChange={(e) => {
-                                                                setPeralatan((rows) =>
-                                                                    rows.map((r, j) => (j === i ? { ...r, jumlah: e.target.value === '' ? null : Number(e.target.value) } : r)),
+                                                                setKejadian(
+                                                                    (rows) =>
+                                                                        rows.map(
+                                                                            (
+                                                                                r,
+                                                                                j,
+                                                                            ) =>
+                                                                                j ===
+                                                                                i
+                                                                                    ? {
+                                                                                          ...r,
+                                                                                          jam:
+                                                                                              e
+                                                                                                  .target
+                                                                                                  .value ||
+                                                                                              null,
+                                                                                      }
+                                                                                    : r,
+                                                                        ),
                                                                 );
                                                                 touch();
                                                             }}
                                                             disabled={locked}
-                                                            className={paperInput}
-                                                            aria-label="Jumlah"
+                                                            className={
+                                                                paperInput
+                                                            }
+                                                            aria-label="Jam"
                                                         />
                                                     </td>
+                                                    <td className={paperTd}>
+                                                        <input
+                                                            value={k.uraian}
+                                                            onChange={(e) => {
+                                                                setKejadian(
+                                                                    (rows) =>
+                                                                        rows.map(
+                                                                            (
+                                                                                r,
+                                                                                j,
+                                                                            ) =>
+                                                                                j ===
+                                                                                i
+                                                                                    ? {
+                                                                                          ...r,
+                                                                                          uraian: e
+                                                                                              .target
+                                                                                              .value,
+                                                                                      }
+                                                                                    : r,
+                                                                        ),
+                                                                );
+                                                                touch();
+                                                            }}
+                                                            disabled={locked}
+                                                            placeholder="Uraian kejadian (terima tugas, start/stop mesin, pompa, …)"
+                                                            className={cn(
+                                                                paperInput,
+                                                                'text-left',
+                                                            )}
+                                                            aria-label="Uraian kejadian"
+                                                        />
+                                                    </td>
+                                                    {!locked && (
+                                                        <td
+                                                            className={cn(
+                                                                paperTd,
+                                                                'text-center',
+                                                            )}
+                                                        >
+                                                            <PaperRemove
+                                                                label="Hapus kejadian"
+                                                                onClick={() => {
+                                                                    setKejadian(
+                                                                        (
+                                                                            rows,
+                                                                        ) =>
+                                                                            rows.filter(
+                                                                                (
+                                                                                    _,
+                                                                                    j,
+                                                                                ) =>
+                                                                                    j !==
+                                                                                    i,
+                                                                            ),
+                                                                    );
+                                                                    touch();
+                                                                }}
+                                                            />
+                                                        </td>
+                                                    )}
                                                 </tr>
                                             ))}
                                             {!locked && (
                                                 <tr>
-                                                    <td colSpan={3} className={paperTd}>
+                                                    <td
+                                                        colSpan={3}
+                                                        className={paperTd}
+                                                    >
                                                         <PaperAdd
-                                                            label="Tambah peralatan"
+                                                            label="Tambah baris (jam sekarang)"
                                                             onClick={() => {
-                                                                setPeralatan((rows) => [...rows, { nama: '', ada: false, jumlah: null }]);
+                                                                setKejadian(
+                                                                    (rows) => [
+                                                                        ...rows,
+                                                                        {
+                                                                            jam: nowHm(),
+                                                                            uraian: '',
+                                                                        },
+                                                                    ],
+                                                                );
                                                                 touch();
                                                             }}
                                                         />
@@ -1479,228 +2300,367 @@ function MutasiForm({
                                         </tbody>
                                     </table>
                                 </div>
-                            </div>
 
-                            <div className="flex flex-col">
-                                <div className={cn(paperTh, 'border-0 border-b border-black')}>Catatan</div>
-                                <textarea
-                                    value={catatan}
-                                    onChange={(e) => {
-                                        setCatatan(e.target.value);
-                                        touch();
-                                    }}
-                                    disabled={locked}
-                                    className="min-h-40 flex-1 resize-none bg-[repeating-linear-gradient(transparent,transparent_27px,#94a3b8_28px)] bg-transparent p-2 text-xs leading-7 outline-none focus:bg-yellow-50/60 dark:focus:bg-yellow-950/30"
-                                    aria-label="Catatan"
-                                />
-                            </div>
-                        </div>
-
-                        {/* Gangguan feeder / start-stop */}
-                        <div className="mt-3 border-2 border-black dark:border-white">
-                            <div className={cn(paperTh, 'border-0 border-b border-black text-left')}>Gangguan feeder/star-stop Mesin ;</div>
-                            <table className="w-full border-collapse text-xs">
-                                <thead>
-                                    <tr>
-                                        <th className={cn(paperTh, 'w-24')}>Jam</th>
-                                        <th className={cn(paperTh, 'text-left')}>Uraian</th>
-                                        {!locked && <th className={cn(paperTh, 'w-9')} />}
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {start_stop.map((e, i) => (
-                                        <tr key={`ss-${i}`} className="bg-sky-50/60 dark:bg-sky-950/30">
-                                            <td className={cn(paperTd, 'text-center font-semibold tabular-nums')}>{e.jam}</td>
-                                            <td className={cn(paperTd, 'px-2')} colSpan={locked ? 1 : 2}>
-                                                {e.uraian}
-                                                <span className="ml-1 text-[10px] text-muted-foreground">(Start Stop Engine)</span>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                    {kejadian.length === 0 && start_stop.length === 0 && (
-                                        <tr>
-                                            <td colSpan={locked ? 2 : 3} className={cn(paperTd, 'p-3 text-center text-muted-foreground')}>Belum ada kejadian dicatat.</td>
-                                        </tr>
-                                    )}
-                                    {kejadian.map((k, i) => (
-                                        <tr key={i}>
-                                            <td className={cn(paperTd, errors[`kejadian.${i}.jam`] && 'bg-destructive/10')} title={errors[`kejadian.${i}.jam`]}>
-                                                <input
-                                                    type="time"
-                                                    value={k.jam ?? ''}
-                                                    onChange={(e) => {
-                                                        setKejadian((rows) => rows.map((r, j) => (j === i ? { ...r, jam: e.target.value || null } : r)));
-                                                        touch();
-                                                    }}
-                                                    disabled={locked}
-                                                    className={paperInput}
-                                                    aria-label="Jam"
-                                                />
-                                            </td>
-                                            <td className={paperTd}>
-                                                <input
-                                                    value={k.uraian}
-                                                    onChange={(e) => {
-                                                        setKejadian((rows) => rows.map((r, j) => (j === i ? { ...r, uraian: e.target.value } : r)));
-                                                        touch();
-                                                    }}
-                                                    disabled={locked}
-                                                    placeholder="Uraian kejadian (terima tugas, start/stop mesin, pompa, …)"
-                                                    className={cn(paperInput, 'text-left')}
-                                                    aria-label="Uraian kejadian"
-                                                />
-                                            </td>
-                                            {!locked && (
-                                                <td className={cn(paperTd, 'text-center')}>
-                                                    <PaperRemove
-                                                        label="Hapus kejadian"
-                                                        onClick={() => {
-                                                            setKejadian((rows) => rows.filter((_, j) => j !== i));
-                                                            touch();
-                                                        }}
-                                                    />
-                                                </td>
+                                {/* Gangguan mesin · mesin operasi / standby */}
+                                <div className="mt-3 grid grid-cols-[1fr_420px] border-2 border-black dark:border-white">
+                                    <div className="flex flex-col border-r-2 border-black dark:border-white">
+                                        <div
+                                            className={cn(
+                                                paperTh,
+                                                'border-0 border-b border-black text-left',
                                             )}
-                                        </tr>
-                                    ))}
-                                    {!locked && (
-                                        <tr>
-                                            <td colSpan={3} className={paperTd}>
-                                                <PaperAdd
-                                                    label="Tambah baris (jam sekarang)"
-                                                    onClick={() => {
-                                                        setKejadian((rows) => [...rows, { jam: nowHm(), uraian: '' }]);
-                                                        touch();
-                                                    }}
-                                                />
-                                            </td>
-                                        </tr>
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
+                                        >
+                                            Gangguan Mesin ;
+                                        </div>
+                                        {patrol_findings.length > 0 && (
+                                            <div className="border-b border-black/40 bg-amber-50 p-2 text-xs dark:bg-amber-950/30">
+                                                {patrol_findings.map((f, i) => (
+                                                    <p key={i}>
+                                                        ⚠{' '}
+                                                        {f.jam
+                                                            ? `${f.jam} `
+                                                            : ''}
+                                                        <b>{f.mesin}</b> —{' '}
+                                                        {f.peralatan}:{' '}
+                                                        {f.catatan}{' '}
+                                                        {f.tindak_lanjut && (
+                                                            <span className="mr-1 rounded border border-amber-600/30 bg-amber-500/15 px-1 py-0.5 text-[10px] font-bold text-amber-900 uppercase dark:text-amber-200">
+                                                                {
+                                                                    f.tindak_lanjut
+                                                                }
+                                                            </span>
+                                                        )}
+                                                        <span className="text-muted-foreground">
+                                                            (Patrol Check,{' '}
+                                                            {f.operator})
+                                                        </span>
+                                                    </p>
+                                                ))}
+                                            </div>
+                                        )}
+                                        {flm_findings.length > 0 && (
+                                            <div className="border-b border-black/40 bg-sky-50 p-2 text-xs dark:bg-sky-950/30">
+                                                {flm_findings.map((flm) => (
+                                                    <p key={flm.id}>
+                                                        <span className="mr-1 rounded border border-sky-600/30 bg-sky-500/15 px-1 py-0.5 text-[10px] font-bold text-sky-900 dark:text-sky-200">
+                                                            FLM{' '}
+                                                            {flm.kategori ===
+                                                            'non_rutin'
+                                                                ? 'Non Rutin'
+                                                                : 'Rutin'}{' '}
+                                                            ·{' '}
+                                                            {flm.status.toUpperCase()}
+                                                        </span>
+                                                        {flm.jam ? (
+                                                            <span className="mr-1 font-semibold tabular-nums">
+                                                                {flm.jam}
+                                                            </span>
+                                                        ) : null}
+                                                        <b>{flm.mesin}</b> —{' '}
+                                                        {flm.masalah}
+                                                        {flm.tindakan.length > 0
+                                                            ? ` [${flm.tindakan.join(', ')}]`
+                                                            : ''}
+                                                        {flm.kondisi_akhir
+                                                            ? ` (Akhir: ${flm.kondisi_akhir})`
+                                                            : ''}
+                                                        {flm.from_patrol && (
+                                                            <span className="ml-1 text-muted-foreground">
+                                                                (dari Patrol
+                                                                Check)
+                                                            </span>
+                                                        )}
+                                                    </p>
+                                                ))}
+                                            </div>
+                                        )}
+                                        {abnormal_findings.length > 0 && (
+                                            <div className="border-b border-black/40 bg-rose-50/70 p-2 text-xs dark:bg-rose-950/30">
+                                                {abnormal_findings.map((ab) => {
+                                                    const target = [
+                                                        ab.mesin,
+                                                        ab.peralatan,
+                                                    ]
+                                                        .filter(Boolean)
+                                                        .join(' · ');
 
-                        {/* Gangguan mesin · mesin operasi / standby */}
-                        <div className="mt-3 grid grid-cols-[1fr_420px] border-2 border-black dark:border-white">
-                            <div className="flex flex-col border-r-2 border-black dark:border-white">
-                                <div className={cn(paperTh, 'border-0 border-b border-black text-left')}>Gangguan Mesin ;</div>
-                                {patrol_findings.length > 0 && (
-                                    <div className="border-b border-black/40 bg-amber-50 p-2 text-xs dark:bg-amber-950/30">
-                                        {patrol_findings.map((f, i) => (
-                                            <p key={i}>
-                                                ⚠ {f.jam} <b>{f.mesin}</b> — {f.peralatan}: {f.catatan}{' '}
-                                                <span className="text-muted-foreground">(Patrol Check, {f.operator})</span>
-                                            </p>
-                                        ))}
+                                                    return (
+                                                        <p key={ab.id}>
+                                                            <span className="mr-1 rounded border border-rose-600/30 bg-rose-500/15 px-1 py-0.5 text-[10px] font-bold text-rose-900 uppercase dark:text-rose-200">
+                                                                {ab.jenis}
+                                                            </span>
+                                                            {ab.jam ? (
+                                                                <span className="mr-1 font-semibold tabular-nums">
+                                                                    {ab.jam}
+                                                                </span>
+                                                            ) : null}
+                                                            {target ? (
+                                                                <>
+                                                                    <b>
+                                                                        {target}
+                                                                    </b>{' '}
+                                                                    —{' '}
+                                                                </>
+                                                            ) : null}
+                                                            {ab.uraian_kondisi}
+                                                            {ab.durasi > 0
+                                                                ? ` (${ab.durasi} jam)`
+                                                                : ''}
+                                                            {ab.tindak_pendek
+                                                                .length > 0
+                                                                ? ` · TL: ${ab.tindak_pendek.join(', ')}`
+                                                                : ''}
+                                                            {ab.from_patrol && (
+                                                                <span className="ml-1 text-muted-foreground">
+                                                                    (dari Patrol
+                                                                    Check)
+                                                                </span>
+                                                            )}
+                                                        </p>
+                                                    );
+                                                })}
+                                            </div>
+                                        )}
+                                        <textarea
+                                            value={gangguan}
+                                            onChange={(e) => {
+                                                setGangguan(e.target.value);
+                                                touch();
+                                            }}
+                                            disabled={locked}
+                                            placeholder="mis. CM 7 kebocoran pada sisi lube hose"
+                                            className="min-h-28 flex-1 resize-none bg-transparent bg-[repeating-linear-gradient(transparent,transparent_27px,#94a3b8_28px)] p-2 text-xs leading-7 outline-none focus:bg-yellow-50/60 dark:focus:bg-yellow-950/30"
+                                            aria-label="Gangguan mesin"
+                                        />
                                     </div>
-                                )}
-                                <textarea
-                                    value={gangguan}
-                                    onChange={(e) => {
-                                        setGangguan(e.target.value);
-                                        touch();
-                                    }}
-                                    disabled={locked}
-                                    placeholder="mis. CM 7 kebocoran pada sisi lube hose"
-                                    className="min-h-28 flex-1 resize-none bg-[repeating-linear-gradient(transparent,transparent_27px,#94a3b8_28px)] bg-transparent p-2 text-xs leading-7 outline-none focus:bg-yellow-50/60 dark:focus:bg-yellow-950/30"
-                                    aria-label="Gangguan mesin"
-                                />
-                            </div>
-                            <table className="w-full border-collapse text-xs">
-                                <thead>
-                                    <tr>
-                                        <th className={cn(paperTh, 'text-left')}>Mesin</th>
-                                        {options.status_mesin.map((st) => (
-                                            <th key={st} className={cn(paperTh, 'w-24')}>Mesin {STATUS_MESIN_LABEL[st] ?? st}</th>
-                                        ))}
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {mesin.map((m, i) => (
-                                        <tr key={`${m.machine_id}-${i}`}>
-                                            <td className={cn(paperTd, 'px-2')}>
-                                                {i + 1}, <span className="font-semibold uppercase">{m.nama}</span>
-                                            </td>
-                                            {options.status_mesin.map((st) => (
-                                                <td key={st} className={paperTd}>
-                                                    <PaperTick
-                                                        checked={m.status === st}
-                                                        onClick={() => setMesinField(i, { status: m.status === st ? null : st })}
-                                                        disabled={locked}
-                                                        label={`${STATUS_MESIN_LABEL[st] ?? st} ${m.nama}`}
-                                                    />
-                                                </td>
+                                    <table className="w-full border-collapse text-xs">
+                                        <thead>
+                                            <tr>
+                                                <th
+                                                    className={cn(
+                                                        paperTh,
+                                                        'text-left',
+                                                    )}
+                                                >
+                                                    Mesin
+                                                </th>
+                                                {options.status_mesin.map(
+                                                    (st) => (
+                                                        <th
+                                                            key={st}
+                                                            className={cn(
+                                                                paperTh,
+                                                                'w-24',
+                                                            )}
+                                                        >
+                                                            Mesin{' '}
+                                                            {STATUS_MESIN_LABEL[
+                                                                st
+                                                            ] ?? st}
+                                                        </th>
+                                                    ),
+                                                )}
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {mesin.map((m, i) => (
+                                                <tr
+                                                    key={`${m.machine_id}-${i}`}
+                                                >
+                                                    <td
+                                                        className={cn(
+                                                            paperTd,
+                                                            'px-2',
+                                                        )}
+                                                    >
+                                                        {i + 1},{' '}
+                                                        <span className="font-semibold uppercase">
+                                                            {m.nama}
+                                                        </span>
+                                                    </td>
+                                                    {options.status_mesin.map(
+                                                        (st) => (
+                                                            <td
+                                                                key={st}
+                                                                className={
+                                                                    paperTd
+                                                                }
+                                                            >
+                                                                <PaperTick
+                                                                    checked={
+                                                                        m.status ===
+                                                                        st
+                                                                    }
+                                                                    onClick={() =>
+                                                                        setMesinField(
+                                                                            i,
+                                                                            {
+                                                                                status:
+                                                                                    m.status ===
+                                                                                    st
+                                                                                        ? null
+                                                                                        : st,
+                                                                            },
+                                                                        )
+                                                                    }
+                                                                    disabled={
+                                                                        locked
+                                                                    }
+                                                                    label={`${STATUS_MESIN_LABEL[st] ?? st} ${m.nama}`}
+                                                                />
+                                                            </td>
+                                                        ),
+                                                    )}
+                                                </tr>
                                             ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+
+                                {/* Regu penyerah · tanggal & pukul · regu penerima (paraf di bagian Serah Terima) */}
+                                <table className="mt-3 w-full border-collapse border-2 border-black text-xs dark:border-white">
+                                    <thead>
+                                        <tr>
+                                            <th colSpan={2} className={paperTh}>
+                                                REGU PENYERAH
+                                            </th>
+                                            <th
+                                                className={cn(
+                                                    paperTh,
+                                                    'text-left',
+                                                )}
+                                            >
+                                                Tanggal :{' '}
+                                                {dateLabel(filters.tanggal)}
+                                            </th>
+                                            <th colSpan={2} className={paperTh}>
+                                                REGU PENERIMA
+                                            </th>
                                         </tr>
-                                    ))}
-                                </tbody>
-                            </table>
+                                    </thead>
+                                    <tbody>
+                                        <tr>
+                                            <td
+                                                rowSpan={options.shifts.length}
+                                                className={cn(
+                                                    paperTd,
+                                                    'w-28 text-center text-2xl font-bold',
+                                                )}
+                                            >
+                                                {reguPenyerah || '–'}
+                                            </td>
+                                            <td
+                                                rowSpan={options.shifts.length}
+                                                className={cn(
+                                                    paperTd,
+                                                    'w-40 p-1 text-center',
+                                                )}
+                                            >
+                                                {mutasi.paraf_penyerah_url ? (
+                                                    mutasi.verify_penyerah_url ? (
+                                                        <a
+                                                            href={
+                                                                mutasi.verify_penyerah_url
+                                                            }
+                                                            target="_blank"
+                                                            rel="noreferrer"
+                                                            title="Verifikasi tanda tangan QR Regu Penyerah"
+                                                            className="inline-block"
+                                                        >
+                                                            <img
+                                                                src={
+                                                                    mutasi.paraf_penyerah_url
+                                                                }
+                                                                alt="QR Verifikasi Regu Penyerah"
+                                                                className="mx-auto h-14 w-14 object-contain"
+                                                            />
+                                                        </a>
+                                                    ) : (
+                                                        <img
+                                                            src={
+                                                                mutasi.paraf_penyerah_url
+                                                            }
+                                                            alt="QR Verifikasi Regu Penyerah"
+                                                            className="mx-auto h-14 w-14 object-contain"
+                                                        />
+                                                    )
+                                                ) : (
+                                                    <span className="text-muted-foreground">
+                                                        QR TTD
+                                                    </span>
+                                                )}
+                                            </td>
+                                            <td className={cn(paperTd, 'px-2')}>
+                                                {shiftRow(options.shifts[0])}
+                                            </td>
+                                            <td
+                                                rowSpan={options.shifts.length}
+                                                className={cn(
+                                                    paperTd,
+                                                    'w-28 text-center text-2xl font-bold',
+                                                )}
+                                            >
+                                                {mutasi.regu_penerima || '–'}
+                                            </td>
+                                            <td
+                                                rowSpan={options.shifts.length}
+                                                className={cn(
+                                                    paperTd,
+                                                    'w-40 p-1 text-center',
+                                                )}
+                                            >
+                                                {mutasi.paraf_penerima_url ? (
+                                                    mutasi.verify_penerima_url ? (
+                                                        <a
+                                                            href={
+                                                                mutasi.verify_penerima_url
+                                                            }
+                                                            target="_blank"
+                                                            rel="noreferrer"
+                                                            title="Verifikasi tanda tangan QR Regu Penerima"
+                                                            className="inline-block"
+                                                        >
+                                                            <img
+                                                                src={
+                                                                    mutasi.paraf_penerima_url
+                                                                }
+                                                                alt="QR Verifikasi Regu Penerima"
+                                                                className="mx-auto h-14 w-14 object-contain"
+                                                            />
+                                                        </a>
+                                                    ) : (
+                                                        <img
+                                                            src={
+                                                                mutasi.paraf_penerima_url
+                                                            }
+                                                            alt="QR Verifikasi Regu Penerima"
+                                                            className="mx-auto h-14 w-14 object-contain"
+                                                        />
+                                                    )
+                                                ) : (
+                                                    <span className="text-muted-foreground">
+                                                        QR TTD
+                                                    </span>
+                                                )}
+                                            </td>
+                                        </tr>
+                                        {options.shifts.slice(1).map((sh) => (
+                                            <tr key={sh.value}>
+                                                <td
+                                                    className={cn(
+                                                        paperTd,
+                                                        'px-2',
+                                                    )}
+                                                >
+                                                    {shiftRow(sh)}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
-
-                        {/* Regu penyerah · tanggal & pukul · regu penerima (paraf di bagian Serah Terima) */}
-                        <table className="mt-3 w-full border-collapse border-2 border-black text-xs dark:border-white">
-                            <thead>
-                                <tr>
-                                    <th colSpan={2} className={paperTh}>REGU PENYERAH</th>
-                                    <th className={cn(paperTh, 'text-left')}>Tanggal : {dateLabel(filters.tanggal)}</th>
-                                    <th colSpan={2} className={paperTh}>REGU PENERIMA</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr>
-                                    <td rowSpan={options.shifts.length} className={cn(paperTd, 'w-28 text-center text-2xl font-bold')}>{reguPenyerah || '–'}</td>
-                                    <td rowSpan={options.shifts.length} className={cn(paperTd, 'w-40 p-1 text-center')}>
-                                        {mutasi.paraf_penyerah_url ? (
-                                            mutasi.verify_penyerah_url ? (
-                                                <a
-                                                    href={mutasi.verify_penyerah_url}
-                                                    target="_blank"
-                                                    rel="noreferrer"
-                                                    title="Verifikasi tanda tangan QR Regu Penyerah"
-                                                    className="inline-block"
-                                                >
-                                                    <img src={mutasi.paraf_penyerah_url} alt="QR Verifikasi Regu Penyerah" className="mx-auto h-14 w-14 object-contain" />
-                                                </a>
-                                            ) : (
-                                                <img src={mutasi.paraf_penyerah_url} alt="QR Verifikasi Regu Penyerah" className="mx-auto h-14 w-14 object-contain" />
-                                            )
-                                        ) : (
-                                            <span className="text-muted-foreground">QR TTD</span>
-                                        )}
-                                    </td>
-                                    <td className={cn(paperTd, 'px-2')}>{shiftRow(options.shifts[0])}</td>
-                                    <td rowSpan={options.shifts.length} className={cn(paperTd, 'w-28 text-center text-2xl font-bold')}>{mutasi.regu_penerima || '–'}</td>
-                                    <td rowSpan={options.shifts.length} className={cn(paperTd, 'w-40 p-1 text-center')}>
-                                        {mutasi.paraf_penerima_url ? (
-                                            mutasi.verify_penerima_url ? (
-                                                <a
-                                                    href={mutasi.verify_penerima_url}
-                                                    target="_blank"
-                                                    rel="noreferrer"
-                                                    title="Verifikasi tanda tangan QR Regu Penerima"
-                                                    className="inline-block"
-                                                >
-                                                    <img src={mutasi.paraf_penerima_url} alt="QR Verifikasi Regu Penerima" className="mx-auto h-14 w-14 object-contain" />
-                                                </a>
-                                            ) : (
-                                                <img src={mutasi.paraf_penerima_url} alt="QR Verifikasi Regu Penerima" className="mx-auto h-14 w-14 object-contain" />
-                                            )
-                                        ) : (
-                                            <span className="text-muted-foreground">QR TTD</span>
-                                        )}
-                                    </td>
-                                </tr>
-                                {options.shifts.slice(1).map((sh) => (
-                                    <tr key={sh.value}>
-                                        <td className={cn(paperTd, 'px-2')}>{shiftRow(sh)}</td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-
-                </>
+                    </>
                 )}
 
                 {/* 7. Serah terima */}
@@ -1750,7 +2710,8 @@ function MutasiForm({
                                     />
                                 ) : (
                                     <p className="text-xs text-muted-foreground">
-                                        Diserahkan {timeOf(mutasi.diserahkan_at)}
+                                        Diserahkan{' '}
+                                        {timeOf(mutasi.diserahkan_at)}
                                     </p>
                                 )
                             ) : (
@@ -1783,7 +2744,8 @@ function MutasiForm({
                                         />
                                     ) : (
                                         <p className="text-xs text-muted-foreground">
-                                            Diterima {timeOf(mutasi.diterima_at)}
+                                            Diterima{' '}
+                                            {timeOf(mutasi.diterima_at)}
                                         </p>
                                     )}
                                 </>
@@ -1922,19 +2884,29 @@ function MutasiForm({
                     </Section>
                 )}
             </MutasiFrame>
-
         </>
     );
 }
 
 /** The paper form's grid cells (black lines, yellow headers like the logsheet). */
-const paperTh = 'border border-black bg-yellow-200 px-1.5 py-1 text-center text-[11px] font-bold text-black dark:border-white dark:bg-yellow-800 dark:text-yellow-50';
+const paperTh =
+    'border border-black bg-yellow-200 px-1.5 py-1 text-center text-[11px] font-bold text-black dark:border-white dark:bg-yellow-800 dark:text-yellow-50';
 const paperTd = 'h-8 border border-black p-0 dark:border-white/60';
 const paperInput =
     'h-8 w-full min-w-0 bg-transparent px-1.5 text-center text-xs outline-none focus:bg-yellow-50 focus:ring-0 disabled:cursor-not-allowed dark:focus:bg-yellow-950/40';
 
 /** A cell ticked (✓) with one click, like the boxes on the paper form. */
-function PaperTick({ checked, onClick, disabled, label }: { checked: boolean; onClick: () => void; disabled: boolean; label: string }) {
+function PaperTick({
+    checked,
+    onClick,
+    disabled,
+    label,
+}: {
+    checked: boolean;
+    onClick: () => void;
+    disabled: boolean;
+    label: string;
+}) {
     return (
         <button
             type="button"
@@ -1945,7 +2917,9 @@ function PaperTick({ checked, onClick, disabled, label }: { checked: boolean; on
             disabled={disabled}
             className={cn(
                 'flex h-8 w-full items-center justify-center text-base font-bold transition hover:bg-yellow-50 disabled:cursor-not-allowed dark:hover:bg-yellow-950/40',
-                checked ? 'text-emerald-700 dark:text-emerald-400' : 'text-transparent hover:text-muted-foreground/40',
+                checked
+                    ? 'text-emerald-700 dark:text-emerald-400'
+                    : 'text-transparent hover:text-muted-foreground/40',
             )}
         >
             ✓
@@ -1954,12 +2928,27 @@ function PaperTick({ checked, onClick, disabled, label }: { checked: boolean; on
 }
 
 /** A number typed in the cell (cm or liter) — no ✓ any more (user, 2026-11-24). */
-function PaperFuel({ value, onChange, disabled, unit }: { value: string | null; onChange: (value: string | null) => void; disabled: boolean; unit: string }) {
+function PaperFuel({
+    value,
+    onChange,
+    disabled,
+    unit,
+}: {
+    value: string | null;
+    onChange: (value: string | null) => void;
+    disabled: boolean;
+    unit: string;
+}) {
     return (
         <input
             inputMode="decimal"
             value={value ?? ''}
-            onChange={(e) => onChange(e.target.value.replace(',', '.').replace(/[^0-9.]/g, '') || null)}
+            onChange={(e) =>
+                onChange(
+                    e.target.value.replace(',', '.').replace(/[^0-9.]/g, '') ||
+                        null,
+                )
+            }
             disabled={disabled}
             placeholder={unit}
             className={paperInput}
@@ -1970,16 +2959,32 @@ function PaperFuel({ value, onChange, disabled, unit }: { value: string | null; 
 
 function PaperAdd({ label, onClick }: { label: string; onClick: () => void }) {
     return (
-        <button type="button" onClick={onClick} className="flex h-8 w-full items-center gap-1 px-2 text-xs text-primary hover:bg-muted/60">
+        <button
+            type="button"
+            onClick={onClick}
+            className="flex h-8 w-full items-center gap-1 px-2 text-xs text-primary hover:bg-muted/60"
+        >
             <Plus className="size-3.5" />
             {label}
         </button>
     );
 }
 
-function PaperRemove({ label, onClick }: { label: string; onClick: () => void }) {
+function PaperRemove({
+    label,
+    onClick,
+}: {
+    label: string;
+    onClick: () => void;
+}) {
     return (
-        <button type="button" onClick={onClick} title={label} aria-label={label} className="flex size-7 shrink-0 items-center justify-center text-muted-foreground hover:text-destructive">
+        <button
+            type="button"
+            onClick={onClick}
+            title={label}
+            aria-label={label}
+            className="flex size-7 shrink-0 items-center justify-center text-muted-foreground hover:text-destructive"
+        >
             <X className="size-3.5" />
         </button>
     );
@@ -2050,7 +3055,7 @@ function FuelInput({
     );
 }
 
-/** Abnormal (TN) items of the shift's Patrol Check Mesin — handed over with the sheet (edit them in Patrol Check). */
+/** Abnormal (TN / T) items of the shift's Patrol Check Mesin — handed over with the sheet (edit them in Patrol Check). */
 function PatrolFindingList({ findings }: { findings: PatrolFinding[] }) {
     if (findings.length === 0) {
         return null;
@@ -2060,18 +3065,121 @@ function PatrolFindingList({ findings }: { findings: PatrolFinding[] }) {
         <div className="flex flex-col gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 p-2">
             <p className="flex items-center gap-1.5 text-xs font-medium text-amber-800 dark:text-amber-300">
                 <AlertTriangle className="size-3.5" />
-                Abnormal dari Patrol Check ({findings.length})
+                Tidak Normal dari Patrol Check ({findings.length})
             </p>
             {findings.map((f, i) => (
                 <div key={i} className="text-sm">
-                    <span className="font-semibold tabular-nums">{f.jam}</span>{' '}
-                    <span className="font-medium">{f.mesin}</span> — {f.peralatan}
+                    {f.jam && (
+                        <span className="mr-1 font-semibold tabular-nums">
+                            {f.jam}
+                        </span>
+                    )}
+                    <span className="font-medium">{f.mesin}</span> —{' '}
+                    {f.peralatan}
+                    {f.tindak_lanjut && (
+                        <span className="ml-1.5 rounded border border-amber-600/30 bg-amber-500/15 px-1 py-0.5 text-[10px] font-bold text-amber-900 uppercase dark:text-amber-200">
+                            {f.tindak_lanjut}
+                        </span>
+                    )}
                     {f.catatan && <span>: {f.catatan}</span>}
                     <span className="block text-xs text-muted-foreground">
                         {f.system} · dicek {f.operator}
                     </span>
                 </div>
             ))}
+        </div>
+    );
+}
+
+/** Monitoring FLM findings synchronized to the shift window — read-only. */
+function FlmFindingList({ findings }: { findings: FlmFinding[] }) {
+    if (findings.length === 0) {
+        return null;
+    }
+
+    return (
+        <div className="flex flex-col gap-1.5 rounded-md border border-sky-500/40 bg-sky-500/10 p-2">
+            <p className="flex items-center gap-1.5 text-xs font-medium text-sky-800 dark:text-sky-300">
+                <Wrench className="size-3.5" />
+                Monitoring FLM ({findings.length})
+            </p>
+            {findings.map((flm) => (
+                <div key={flm.id} className="text-sm">
+                    {flm.jam && (
+                        <span className="mr-1 font-semibold tabular-nums">
+                            {flm.jam}
+                        </span>
+                    )}
+                    <span className="font-medium">{flm.mesin}</span>
+                    <span className="ml-1.5 rounded border border-sky-600/30 bg-sky-500/15 px-1 py-0.5 text-[10px] font-bold text-sky-900 dark:text-sky-200">
+                        {flm.kategori === 'non_rutin' ? 'Non Rutin' : 'Rutin'} ·{' '}
+                        {flm.status.toUpperCase()}
+                    </span>
+                    {flm.masalah && <span> — {flm.masalah}</span>}
+                    <span className="block text-xs text-muted-foreground">
+                        {[
+                            flm.tindakan.length > 0
+                                ? `Tindakan: ${flm.tindakan.join(', ')}`
+                                : '',
+                            flm.kondisi_akhir
+                                ? `Akhir: ${flm.kondisi_akhir}`
+                                : '',
+                            flm.from_patrol ? 'dari Patrol Check' : '',
+                        ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                    </span>
+                </div>
+            ))}
+        </div>
+    );
+}
+
+/** Laporan Kondisi Abnormal & Gangguan synchronized to the shift window — read-only. */
+function AbnormalFindingList({ findings }: { findings: AbnormalFinding[] }) {
+    if (findings.length === 0) {
+        return null;
+    }
+
+    return (
+        <div className="flex flex-col gap-1.5 rounded-md border border-rose-500/40 bg-rose-500/10 p-2">
+            <p className="flex items-center gap-1.5 text-xs font-medium text-rose-800 dark:text-rose-300">
+                <AlertTriangle className="size-3.5" />
+                Kondisi Abnormal &amp; Gangguan ({findings.length})
+            </p>
+            {findings.map((ab) => {
+                const target = [ab.mesin, ab.peralatan]
+                    .filter(Boolean)
+                    .join(' · ');
+
+                return (
+                    <div key={ab.id} className="text-sm">
+                        {ab.jam && (
+                            <span className="mr-1 font-semibold tabular-nums">
+                                {ab.jam}
+                            </span>
+                        )}
+                        <span className="mr-1.5 rounded border border-rose-600/30 bg-rose-500/15 px-1 py-0.5 text-[10px] font-bold text-rose-900 uppercase dark:text-rose-200">
+                            {ab.jenis}
+                        </span>
+                        {target ? (
+                            <span className="font-medium">{target} — </span>
+                        ) : null}
+                        <span>{ab.uraian_kondisi}</span>
+                        <span className="block text-xs text-muted-foreground">
+                            {[
+                                ab.durasi > 0 ? `${ab.durasi} jam` : '',
+                                ab.tindak_pendek.length > 0
+                                    ? `TL: ${ab.tindak_pendek.join(', ')}`
+                                    : '',
+                                ab.from_patrol ? 'dari Patrol Check' : '',
+                            ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                        </span>
+                    </div>
+                );
+            })}
         </div>
     );
 }
@@ -2097,7 +3205,8 @@ function StartStopList({ events }: { events: StartStopEvent[] }) {
                         <span
                             className={cn(
                                 'min-w-0',
-                                e.jenis === 'stop' && 'text-rose-700 dark:text-rose-300',
+                                e.jenis === 'stop' &&
+                                    'text-rose-700 dark:text-rose-300',
                             )}
                         >
                             {e.uraian}

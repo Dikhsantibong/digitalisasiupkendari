@@ -78,6 +78,8 @@ type Entry = {
     durasi: number;
     jam_mulai: string;
     jam_selesai: string;
+    shift: '' | 'pagi' | 'sore' | 'malam';
+    jam_kejadian: string;
     machine_id: number | null;
     mesin: string;
     peralatan: string;
@@ -133,6 +135,8 @@ type FormData = {
     uraian_kondisi: string;
     jam_mulai: string;
     jam_selesai: string;
+    shift: '' | 'pagi' | 'sore' | 'malam';
+    jam_kejadian: string;
     machine_id: string;
     peralatan: string;
     kronologi: string;
@@ -582,6 +586,8 @@ type SheetRow = {
     uraian_kondisi: string;
     jam_mulai: string;
     jam_selesai: string;
+    shift: '' | 'pagi' | 'sore' | 'malam';
+    jam_kejadian: string;
     machine_id: string;
     peralatan: string;
     kronologi: string;
@@ -606,6 +612,8 @@ const toSheetRow = (entry: Entry): SheetRow => ({
     uraian_kondisi: entry.uraian_kondisi,
     jam_mulai: entry.jam_mulai,
     jam_selesai: entry.jam_selesai,
+    shift: entry.shift ?? '',
+    jam_kejadian: entry.jam_kejadian ?? '',
     machine_id: entry.machine_id ? String(entry.machine_id) : '',
     peralatan: entry.peralatan,
     kronologi: entry.kronologi,
@@ -684,6 +692,8 @@ function AbnormalSheet({
                 uraian_kondisi: '',
                 jam_mulai: '',
                 jam_selesai: '',
+                shift: '',
+                jam_kejadian: '',
                 machine_id: '',
                 peralatan: '',
                 kronologi: '',
@@ -744,6 +754,8 @@ function AbnormalSheet({
                         uraian_kondisi: row.uraian_kondisi,
                         jam_mulai: row.jam_mulai,
                         jam_selesai: row.jam_selesai,
+                        shift: row.shift,
+                        jam_kejadian: row.jam_kejadian,
                         machine_id: row.machine_id,
                         peralatan: row.peralatan,
                         kronologi: row.kronologi,
@@ -1100,23 +1112,65 @@ function AbnormalSheet({
                                         title={dateError}
                                     >
                                         {editable ? (
-                                            <Input
-                                                type="date"
-                                                min={`${prefix}-01`}
-                                                max={`${prefix}-${String(lastDay).padStart(2, '0')}`}
-                                                value={row.tanggal}
-                                                onChange={(e) =>
-                                                    update(index, {
-                                                        tanggal: e.target.value,
-                                                    })
-                                                }
-                                                className={cn(sheetCell, 'h-8')}
-                                            />
+                                            <div className="flex flex-col">
+                                                <Input
+                                                    type="date"
+                                                    min={`${prefix}-01`}
+                                                    max={`${prefix}-${String(lastDay).padStart(2, '0')}`}
+                                                    value={row.tanggal}
+                                                    onChange={(e) =>
+                                                        update(index, {
+                                                            tanggal:
+                                                                e.target.value,
+                                                        })
+                                                    }
+                                                    className={cn(
+                                                        sheetCell,
+                                                        'h-8',
+                                                    )}
+                                                />
+                                                {row.jenis === 'abnormal' && (
+                                                    <Input
+                                                        type="time"
+                                                        value={row.jam_kejadian}
+                                                        onChange={(e) =>
+                                                            update(index, {
+                                                                jam_kejadian:
+                                                                    e.target
+                                                                        .value,
+                                                            })
+                                                        }
+                                                        aria-label={`Jam kejadian baris ${index + 1}`}
+                                                        title="Jam kejadian (WITA) untuk sinkronisasi shift Lembar Mutasi"
+                                                        className={cn(
+                                                            sheetCell,
+                                                            'h-7 border-t border-black/20 text-[11px] text-muted-foreground dark:border-white/20',
+                                                        )}
+                                                    />
+                                                )}
+                                            </div>
                                         ) : (
                                             <div className="px-1.5 py-1.5 whitespace-nowrap">
-                                                {row.tanggal
-                                                    ? formatDate(row.tanggal)
-                                                    : '–'}
+                                                <div>
+                                                    {row.tanggal
+                                                        ? formatDate(
+                                                              row.tanggal,
+                                                          )
+                                                        : '–'}
+                                                </div>
+                                                {(row.jam_kejadian ||
+                                                    row.shift) && (
+                                                    <div className="text-[10.5px] text-muted-foreground capitalize">
+                                                        {[
+                                                            row.jam_kejadian,
+                                                            row.shift
+                                                                ? `Shift ${row.shift}`
+                                                                : '',
+                                                        ]
+                                                            .filter(Boolean)
+                                                            .join(' · ')}
+                                                    </div>
+                                                )}
                                             </div>
                                         )}
                                     </td>
@@ -1409,6 +1463,8 @@ function EntryDialog({
         dampak_pembangkit: entry?.dampak_pembangkit ?? '',
         jam_mulai: entry?.jam_mulai ?? '',
         jam_selesai: entry?.jam_selesai ?? '',
+        shift: entry?.shift ?? '',
+        jam_kejadian: entry?.jam_kejadian ?? '',
         machine_id: entry?.machine_id ? String(entry.machine_id) : '',
         peralatan: entry?.peralatan ?? '',
         kronologi: entry?.kronologi ?? '',
@@ -1492,6 +1548,40 @@ function EntryDialog({
                     }
                 />
             </Field>
+
+            {!gangguan && (
+                <div className="grid grid-cols-2 gap-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3">
+                    <Field label="Shift (opsional)" error={form.errors.shift}>
+                        <ChoiceChips
+                            options={['pagi', 'sore', 'malam']}
+                            labels={{
+                                pagi: 'Pagi',
+                                sore: 'Sore',
+                                malam: 'Malam',
+                            }}
+                            value={form.data.shift}
+                            onChange={(value) =>
+                                form.setData(
+                                    'shift',
+                                    value as FormData['shift'],
+                                )
+                            }
+                        />
+                    </Field>
+                    <Field
+                        label="Jam kejadian (WITA)"
+                        error={form.errors.jam_kejadian}
+                    >
+                        <Input
+                            type="time"
+                            value={form.data.jam_kejadian}
+                            onChange={(e) =>
+                                form.setData('jam_kejadian', e.target.value)
+                            }
+                        />
+                    </Field>
+                </div>
+            )}
 
             {gangguan && (
                 <div className="grid grid-cols-2 gap-3 rounded-lg border border-rose-500/30 bg-rose-500/5 p-3">

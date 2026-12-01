@@ -13,6 +13,8 @@ use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\Notifications\EventNotifier;
 use App\Services\Operator\AttendanceRoster;
+use App\Services\Operator\MutasiAbnormalFindings;
+use App\Services\Operator\MutasiFlmFindings;
 use App\Services\Operator\MutasiPatrolFindings;
 use App\Services\Operator\MutasiStartStop;
 use App\Services\Reports\SignatureQrService;
@@ -46,6 +48,8 @@ class MutasiController extends Controller
         private readonly ActivityLogger $activityLogger,
         private readonly MutasiStartStop $startStop,
         private readonly MutasiPatrolFindings $patrolFindings,
+        private readonly MutasiFlmFindings $flmFindings,
+        private readonly MutasiAbnormalFindings $abnormalFindings,
         private readonly EventNotifier $notifier,
         private readonly SignatureQrService $signatureQr,
     ) {}
@@ -102,8 +106,12 @@ class MutasiController extends Controller
             'mutasi' => $mutasi ? $this->present($mutasi) : $this->draft($unit, $tanggal, $shift),
             // Start / stop of the machines in this shift, read from Start Stop Engine (user, 2026-11-24).
             'start_stop' => $this->startStop->events($unit->id, $tanggal, $shift),
-            // Abnormal (TN) Patrol Check Mesin findings of this shift, handed over (user, 2026-11-24).
+            // Abnormal (TN / T) Patrol Check Mesin findings of this shift, handed over.
             'patrol_findings' => $this->patrolFindings->findings($unit->id, $tanggal, $shift),
+            // Monitoring FLM findings synchronized to this shift window.
+            'flm_findings' => $this->flmFindings->findings($unit->id, $tanggal, $shift),
+            // Laporan Kondisi Abnormal & Gangguan synchronized to this shift window.
+            'abnormal_findings' => $this->abnormalFindings->findings($unit->id, $tanggal, $shift),
             'riwayat' => OperatorMutasi::query()->where('unit_id', $unit->id)
                 ->orderByDesc('tanggal')->orderByDesc('id')->limit(12)->get()
                 ->map(fn (OperatorMutasi $m): array => [
@@ -352,6 +360,8 @@ class MutasiController extends Controller
             'parafPenerima' => $signerPenerima['qr'],
             'startStop' => $this->startStop->events($unit->id, $mutasi->tanggal->toDateString(), $mutasi->shift),
             'patrolFindings' => $this->patrolFindings->findings($unit->id, $mutasi->tanggal->toDateString(), $mutasi->shift),
+            'flmFindings' => $this->flmFindings->findings($unit->id, $mutasi->tanggal->toDateString(), $mutasi->shift),
+            'abnormalFindings' => $this->abnormalFindings->findings($unit->id, $mutasi->tanggal->toDateString(), $mutasi->shift),
             ...JadwalPdf::logos(),
         ];
     }

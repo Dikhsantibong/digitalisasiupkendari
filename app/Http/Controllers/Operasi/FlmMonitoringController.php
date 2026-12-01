@@ -11,6 +11,7 @@ use App\Models\Employee;
 use App\Models\OperasiFlmMonitoring;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\Operator\MutasiShiftWindow;
 use App\Support\Indonesian;
 use App\Support\JadwalPdf;
 use Illuminate\Database\Eloquent\Collection;
@@ -77,6 +78,7 @@ class FlmMonitoringController extends Controller
             'rows' => ['present', 'array', 'max:200'],
             'rows.*.mesin' => ['nullable', 'string', 'max:255'],
             'rows.*.tanggal' => ['nullable', 'date'],
+            'rows.*.jam' => ['nullable', 'string', 'regex:/^\d{1,2}[:.]\d{2}$/'],
             'rows.*.masalah' => ['nullable', 'string', 'max:255'],
             'rows.*.kondisi_awal' => ['nullable', 'array'],
             'rows.*.kondisi_awal.*' => [Rule::in(array_keys(OperasiFlmMonitoring::KONDISI_AWAL))],
@@ -125,13 +127,27 @@ class FlmMonitoringController extends Controller
                 $keptPhotos = [...$keptPhotos, ...array_filter($photos)];
                 $old = isset($row['uid']) ? $previous->get($row['uid']) : null;
                 $closedBefore = $old !== null && $old->status === 'close';
+                $jam = array_key_exists('jam', $row) ? MutasiShiftWindow::formatTime($row['jam']) : $old?->jam;
+
+                if ($jam !== null) {
+                    $shiftPeriod = ucfirst((string) MutasiShiftWindow::shiftForTime($jam));
+                    $reguMatch = null;
+                    if (preg_match('/Regu\s+([A-Z])/i', (string) ($old?->reporter_shift ?? ''), $m) === 1) {
+                        $reguMatch = strtoupper($m[1]);
+                    } elseif (! empty($employee?->regu)) {
+                        $reguMatch = strtoupper((string) $employee->regu);
+                    }
+                    $reporterShift = $reguMatch !== null ? "{$shiftPeriod} · Regu {$reguMatch}" : $shiftPeriod;
+                } else {
+                    $reporterShift = $old !== null ? $old->reporter_shift : OperasiFlmMonitoring::shiftLabel($employee);
+                }
 
                 OperasiFlmMonitoring::query()->create([
                     'uid' => $old?->uid ?? (string) Str::uuid(),
                     // Who reported it (name & shift) stays the first reporter.
                     'reported_by' => $old !== null ? $old->reported_by : $user->id,
                     'reporter_name' => $old !== null ? $old->reporter_name : ($employee?->name ?? $user->name),
-                    'reporter_shift' => $old !== null ? $old->reporter_shift : OperasiFlmMonitoring::shiftLabel($employee),
+                    'reporter_shift' => $reporterShift,
                     'reported_at' => $old?->reported_at ?? $now,
                     // Closed: who and when (kept while it stays closed).
                     'closed_by' => $row['status'] === 'close' ? ($closedBefore ? $old->closed_by : $user->id) : null,
@@ -143,6 +159,7 @@ class FlmMonitoringController extends Controller
                     'no_urut' => ++$number,
                     'mesin' => $text('mesin'),
                     'tanggal' => $row['tanggal'] ?? null,
+                    'jam' => $jam,
                     'masalah' => $text('masalah'),
                     'kondisi_awal' => array_values(array_unique((array) ($row['kondisi_awal'] ?? []))),
                     'kondisi_akhir' => $text('kondisi_akhir'),
@@ -205,6 +222,7 @@ class FlmMonitoringController extends Controller
             'no_urut' => $r->no_urut,
             'mesin' => (string) ($r->mesin ?? ''),
             'tanggal' => $r->tanggal?->format('Y-m-d'),
+            'jam' => $r->jam,
             'masalah' => (string) ($r->masalah ?? ''),
             'kondisi_awal' => array_values((array) ($r->kondisi_awal ?? [])),
             'kondisi_akhir' => (string) ($r->kondisi_akhir ?? ''),
@@ -223,7 +241,7 @@ class FlmMonitoringController extends Controller
         ])->all();
 
         for ($n = count($rows) + 1; $n <= $minRows; $n++) {
-            $rows[] = ['no_urut' => $n, 'mesin' => '', 'tanggal' => null, 'masalah' => '', 'kondisi_awal' => [], 'kondisi_akhir' => '', 'foto_awal' => null, 'foto_awal_url' => null, 'foto_akhir' => null, 'foto_akhir_url' => null, 'catatan' => '', 'status' => 'open'];
+            $rows[] = ['no_urut' => $n, 'mesin' => '', 'tanggal' => null, 'jam' => null, 'masalah' => '', 'kondisi_awal' => [], 'kondisi_akhir' => '', 'foto_awal' => null, 'foto_awal_url' => null, 'foto_akhir' => null, 'foto_akhir_url' => null, 'catatan' => '', 'status' => 'open'];
         }
 
         return $rows;

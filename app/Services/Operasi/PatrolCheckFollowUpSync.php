@@ -12,6 +12,7 @@ use App\Models\OperasiPatrolCheckMesin;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\Notifications\EventNotifier;
+use App\Services\Operator\MutasiShiftWindow;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -54,6 +55,9 @@ class PatrolCheckFollowUpSync
             ?? $this->cleanRegu($employee?->regu)
             ?? $this->shiftLookup->reguForDateAndShift($unit->id, $tanggal, $entry->shift);
         $reporterShift = $this->formatReporterShift($entry->shift, $regu, $entry->jam);
+        $jamFormatted = MutasiShiftWindow::formatTime($entry->jam);
+        $shiftKey = ($jamFormatted !== null ? MutasiShiftWindow::shiftForTime($jamFormatted) : null)
+            ?? MutasiShiftWindow::normalizeShiftName($entry->shift);
         $paramLabels = array_column(OperasiPatrolCheckMesin::CHECKLIST_PARAMS, 'label', 'key');
 
         $desiredFlm = [];
@@ -92,6 +96,7 @@ class PatrolCheckFollowUpSync
                     'month' => $month,
                     'day' => $day,
                     'tanggal' => $tanggal,
+                    'jam' => $jamFormatted,
                     'mesin' => "{$parent->nama_mesin} — {$peralatan}",
                     'masalah' => $masalah,
                     'catatan' => "Tindak lanjut FLM Non Rutin dari Patrol Check ({$shiftJam})",
@@ -106,6 +111,8 @@ class PatrolCheckFollowUpSync
                     'year' => $year,
                     'month' => $month,
                     'tanggal' => $tanggal,
+                    'shift' => $shiftKey,
+                    'jam' => $jamFormatted,
                     'uraian_kondisi' => "{$parent->nama_mesin} · {$peralatan}".($masalah !== '' ? " — {$masalah}" : ''),
                     'parameter_terkait' => $paramText !== '' ? $paramText : null,
                     'tl_pendek_keterangan' => "Tindak lanjut CM dari Patrol Check ({$shiftJam})",
@@ -157,11 +164,20 @@ class PatrolCheckFollowUpSync
                 }
 
                 $tanggal = Carbon::createFromDate($year, $month, $day)->toDateString();
-                $pagiCell = (string) ($record->shift_pagi[(string) $dayKey] ?? '');
-                $regu = $this->cleanRegu($pagiCell)
+                $findingJam = MutasiShiftWindow::formatTime($finding['jam'] ?? null);
+                $findingShiftKey = MutasiShiftWindow::normalizeShiftName($finding['shift'] ?? null)
+                    ?? MutasiShiftWindow::shiftForTime($findingJam);
+                $shiftColumn = match ($findingShiftKey) {
+                    'sore' => $record->shift_sore,
+                    'malam' => $record->shift_malam,
+                    default => $record->shift_pagi,
+                };
+                $periodLabel = ucfirst($findingShiftKey ?? 'pagi');
+                $reguCell = (string) ($shiftColumn[(string) $dayKey] ?? '');
+                $regu = $this->cleanRegu($reguCell)
                     ?? $this->cleanRegu($employee?->regu)
-                    ?? $this->shiftLookup->reguForDateAndShift($unit->id, $tanggal, 'Pagi');
-                $reporterShift = $regu !== null ? "Pagi · Regu {$regu}" : 'Pagi';
+                    ?? $this->shiftLookup->reguForDateAndShift($unit->id, $tanggal, $periodLabel);
+                $reporterShift = $regu !== null ? "{$periodLabel} · Regu {$regu}" : $periodLabel;
 
                 $sourceKey = "patrol_monthly:{$record->id}:item:{$no}:day:{$day}";
                 $masalah = trim((string) ($finding['catatan'] ?? ''));
@@ -174,6 +190,7 @@ class PatrolCheckFollowUpSync
                         'month' => $month,
                         'day' => $day,
                         'tanggal' => $tanggal,
+                        'jam' => $findingJam,
                         'mesin' => "{$record->nama_mesin} — {$peralatan}",
                         'masalah' => $masalah !== '' ? $masalah : "Temuan tidak normal {$peralatan}",
                         'catatan' => "Tindak lanjut FLM Non Rutin dari Patrol Check ({$reporterShift})",
@@ -188,9 +205,11 @@ class PatrolCheckFollowUpSync
                         'year' => $year,
                         'month' => $month,
                         'tanggal' => $tanggal,
+                        'shift' => $findingShiftKey ?? 'pagi',
+                        'jam' => $findingJam,
                         'uraian_kondisi' => "{$record->nama_mesin} · {$peralatan}".($masalah !== '' ? " — {$masalah}" : ''),
                         'parameter_terkait' => $system !== '' ? $system : null,
-                        'tl_pendek_keterangan' => "Tindak lanjut CM dari Patrol Check (Tgl {$day})",
+                        'tl_pendek_keterangan' => "Tindak lanjut CM dari Patrol Check (Tgl {$day}, {$reporterShift})",
                         'eviden' => $eviden,
                     ];
                 }
@@ -298,8 +317,10 @@ class PatrolCheckFollowUpSync
                             : $old->no_urut,
                         'mesin' => $data['mesin'],
                         'tanggal' => $data['tanggal'],
+                        'jam' => $data['jam'],
                         'masalah' => $data['masalah'],
                         'kategori' => OperasiFlmMonitoring::KATEGORI_NON_RUTIN,
+                        'reporter_shift' => $data['reporter_shift'],
                         'foto_awal' => $copiedPhoto,
                     ])->save();
                 } elseif ($actor !== null) {
@@ -309,6 +330,8 @@ class PatrolCheckFollowUpSync
                         ->where('month', $data['month'])
                         ->max('no_urut') + 1;
 
+                    $reportedAt = MutasiShiftWindow::at($data['tanggal'], $data['jam'])?->copy()->utc() ?? $now;
+
                     OperasiFlmMonitoring::query()->create([
                         'uid' => (string) Str::uuid(),
                         'unit_id' => $unit->id,
@@ -317,6 +340,7 @@ class PatrolCheckFollowUpSync
                         'no_urut' => $nextNo,
                         'mesin' => $data['mesin'],
                         'tanggal' => $data['tanggal'],
+                        'jam' => $data['jam'],
                         'masalah' => $data['masalah'],
                         'kondisi_awal' => [],
                         'kondisi_akhir' => null,
@@ -329,7 +353,7 @@ class PatrolCheckFollowUpSync
                         'reported_by' => $actor->id,
                         'reporter_name' => $data['reporter_name'],
                         'reporter_shift' => $data['reporter_shift'],
-                        'reported_at' => $now,
+                        'reported_at' => $reportedAt,
                         'input_by' => $actor->id,
                     ]);
                 }
@@ -386,6 +410,8 @@ class PatrolCheckFollowUpSync
                             ? ((int) KondisiAbnormal::query()->where('unit_id', $unit->id)->where('year', $data['year'])->where('month', $data['month'])->max('no_urut') + 1)
                             : $old->no_urut,
                         'tanggal' => $data['tanggal'],
+                        'shift' => $data['shift'],
+                        'jam_kejadian' => $data['jam'],
                         'uraian_kondisi' => $data['uraian_kondisi'],
                         'parameter_terkait' => $old->parameter_terkait ?: $data['parameter_terkait'],
                         'eviden' => $copiedPhoto,
@@ -403,6 +429,8 @@ class PatrolCheckFollowUpSync
                         'month' => $data['month'],
                         'no_urut' => $nextNo,
                         'tanggal' => $data['tanggal'],
+                        'shift' => $data['shift'],
+                        'jam_kejadian' => $data['jam'],
                         'uraian_kondisi' => $data['uraian_kondisi'],
                         'is_abnormal' => 1,
                         'durasi_abnormal' => 0,

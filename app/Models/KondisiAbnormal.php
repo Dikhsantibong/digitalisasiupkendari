@@ -19,6 +19,8 @@ use Illuminate\Support\Carbon;
  * @property int $no_urut
  * @property string|null $uraian_kondisi
  * @property Carbon|null $tanggal
+ * @property string|null $shift pagi|sore|malam
+ * @property string|null $jam_kejadian HH:MM (WITA)
  * @property int $is_abnormal
  * @property string $durasi_abnormal
  * @property int $is_gangguan
@@ -52,6 +54,8 @@ use Illuminate\Support\Carbon;
     'no_urut',
     'uraian_kondisi',
     'tanggal',
+    'shift',
+    'jam_kejadian',
     'is_abnormal',
     'durasi_abnormal',
     'is_gangguan',

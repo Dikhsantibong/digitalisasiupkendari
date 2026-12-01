@@ -63,6 +63,8 @@ type DayInfo = {
 type DayFinding = {
     catatan: string;
     tindak_lanjut?: '' | 'flm' | 'cm';
+    shift?: '' | 'pagi' | 'sore' | 'malam';
+    jam?: string;
     eviden?: string | null;
     eviden_url?: string | null;
     eviden_file?: File | null;
@@ -304,9 +306,28 @@ function MonthlyPatrolCheckView({
                 if (targetType !== 'T') {
                     delete currentFindings[dayKey];
                 } else if (!currentFindings[dayKey]) {
+                    const now = new Date();
+                    const isToday =
+                        filters.year === now.getFullYear() &&
+                        filters.month === now.getMonth() + 1 &&
+                        day === now.getDate();
+                    const h = now.getHours();
+                    const defaultShift: '' | 'pagi' | 'sore' | 'malam' = isToday
+                        ? h >= 8 && h < 16
+                            ? 'pagi'
+                            : h >= 16 && h < 22
+                              ? 'sore'
+                              : 'malam'
+                        : '';
+                    const defaultJam = isToday
+                        ? `${String(h).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+                        : '';
+
                     currentFindings[dayKey] = {
                         catatan: '',
                         tindak_lanjut: '',
+                        shift: defaultShift,
+                        jam: defaultJam,
                         eviden: null,
                         eviden_url: null,
                         eviden_file: null,
@@ -363,6 +384,14 @@ function MonthlyPatrolCheckView({
         day: number,
         followUp: 'flm' | 'cm',
     ) => {
+        handleUpdateFindingMeta(itemIndex, day, { tindak_lanjut: followUp });
+    };
+
+    const handleUpdateFindingMeta = (
+        itemIndex: number,
+        day: number,
+        patch: Partial<DayFinding>,
+    ) => {
         if (!can_write) {
             return;
         }
@@ -377,6 +406,8 @@ function MonthlyPatrolCheckView({
                 const prevFinding = it.findings?.[dayKey] ?? {
                     catatan: '',
                     tindak_lanjut: '',
+                    shift: '',
+                    jam: '',
                     eviden: null,
                     eviden_url: null,
                     eviden_file: null,
@@ -386,7 +417,7 @@ function MonthlyPatrolCheckView({
                     ...it,
                     findings: {
                         ...(it.findings || {}),
-                        [dayKey]: { ...prevFinding, tindak_lanjut: followUp },
+                        [dayKey]: { ...prevFinding, ...patch },
                     },
                 };
             }),
@@ -1193,6 +1224,70 @@ function MonthlyPatrolCheckView({
                                                                         CM
                                                                         (Abnormal/Gangguan)
                                                                     </button>
+                                                                </div>
+                                                                <div className="grid grid-cols-2 gap-1.5">
+                                                                    <select
+                                                                        aria-label={`Shift temuan ${item.peralatan}`}
+                                                                        disabled={
+                                                                            !can_write
+                                                                        }
+                                                                        value={
+                                                                            finding?.shift ??
+                                                                            ''
+                                                                        }
+                                                                        onChange={(
+                                                                            e,
+                                                                        ) =>
+                                                                            handleUpdateFindingMeta(
+                                                                                index,
+                                                                                day.day,
+                                                                                {
+                                                                                    shift: e
+                                                                                        .target
+                                                                                        .value as DayFinding['shift'],
+                                                                                },
+                                                                            )
+                                                                        }
+                                                                        className="h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground"
+                                                                    >
+                                                                        <option value="">
+                                                                            Shift…
+                                                                        </option>
+                                                                        <option value="pagi">
+                                                                            Pagi
+                                                                        </option>
+                                                                        <option value="sore">
+                                                                            Sore
+                                                                        </option>
+                                                                        <option value="malam">
+                                                                            Malam
+                                                                        </option>
+                                                                    </select>
+                                                                    <Input
+                                                                        type="time"
+                                                                        aria-label={`Jam temuan ${item.peralatan}`}
+                                                                        disabled={
+                                                                            !can_write
+                                                                        }
+                                                                        value={
+                                                                            finding?.jam ??
+                                                                            ''
+                                                                        }
+                                                                        onChange={(
+                                                                            e,
+                                                                        ) =>
+                                                                            handleUpdateFindingMeta(
+                                                                                index,
+                                                                                day.day,
+                                                                                {
+                                                                                    jam: e
+                                                                                        .target
+                                                                                        .value,
+                                                                                },
+                                                                            )
+                                                                        }
+                                                                        className="h-8 bg-background text-xs"
+                                                                    />
                                                                 </div>
                                                                 <Input
                                                                     value={
@@ -2034,6 +2129,58 @@ function MonthlyPatrolCheckView({
                                                             CM
                                                         </button>
                                                     </div>
+                                                    <select
+                                                        aria-label={`Shift temuan ${item.peralatan} Tgl ${day}`}
+                                                        disabled={!can_write}
+                                                        value={
+                                                            finding?.shift ?? ''
+                                                        }
+                                                        onChange={(e) =>
+                                                            handleUpdateFindingMeta(
+                                                                itemIdx,
+                                                                day,
+                                                                {
+                                                                    shift: e
+                                                                        .target
+                                                                        .value as DayFinding['shift'],
+                                                                },
+                                                            )
+                                                        }
+                                                        className="h-8 rounded-md border border-border bg-background px-2 text-xs text-foreground"
+                                                    >
+                                                        <option value="">
+                                                            Shift…
+                                                        </option>
+                                                        <option value="pagi">
+                                                            Pagi
+                                                        </option>
+                                                        <option value="sore">
+                                                            Sore
+                                                        </option>
+                                                        <option value="malam">
+                                                            Malam
+                                                        </option>
+                                                    </select>
+                                                    <Input
+                                                        type="time"
+                                                        aria-label={`Jam temuan ${item.peralatan} Tgl ${day}`}
+                                                        disabled={!can_write}
+                                                        value={
+                                                            finding?.jam ?? ''
+                                                        }
+                                                        onChange={(e) =>
+                                                            handleUpdateFindingMeta(
+                                                                itemIdx,
+                                                                day,
+                                                                {
+                                                                    jam: e
+                                                                        .target
+                                                                        .value,
+                                                                },
+                                                            )
+                                                        }
+                                                        className="h-8 w-24 shrink-0 text-xs"
+                                                    />
                                                     <Input
                                                         value={
                                                             finding?.catatan ??

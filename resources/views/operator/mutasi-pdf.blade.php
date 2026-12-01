@@ -141,7 +141,14 @@
                     @if($i === 0)
                         <td rowspan="{{ $statusRows }}" style="vertical-align: top;">
                             @foreach($patrolFindings ?? [] as $f)
-                                <div>&#9888; {{ $f['jam'] }} {{ $f['mesin'] }} — {{ $f['peralatan'] }}: {{ $f['catatan'] }} <i>(Patrol Check, {{ $f['operator'] }})</i></div>
+                                <div>&#9888; {{ $f['jam'] ? $f['jam'].' ' : '' }}{{ $f['mesin'] }} — {{ $f['peralatan'] }}: {{ $f['catatan'] }}@if(! empty($f['tindak_lanjut'])) [{{ strtoupper($f['tindak_lanjut']) }}]@endif <i>(Patrol Check, {{ $f['operator'] }})</i></div>
+                            @endforeach
+                            @foreach($flmFindings ?? [] as $flm)
+                                <div>[FLM {{ $flm['kategori'] === 'non_rutin' ? 'Non Rutin' : 'Rutin' }} &middot; {{ strtoupper($flm['status']) }}] {{ $flm['jam'] ? $flm['jam'].' ' : '' }}{{ $flm['mesin'] }} — {{ $flm['masalah'] }}{{ ! empty($flm['kondisi_akhir']) ? ' (Akhir: '.$flm['kondisi_akhir'].')' : '' }}@if(! empty($flm['from_patrol'])) <i>(dari Patrol Check)</i>@endif</div>
+                            @endforeach
+                            @foreach($abnormalFindings ?? [] as $ab)
+                                @php $abTarget = trim(implode(' · ', array_filter([$ab['mesin'] ?? '', $ab['peralatan'] ?? '']))); @endphp
+                                <div>[{{ strtoupper($ab['jenis']) }}] {{ $ab['jam'] ? $ab['jam'].' ' : '' }}{{ $abTarget !== '' ? $abTarget.' — ' : '' }}{{ $ab['uraian_kondisi'] }}{{ ($ab['durasi'] ?? 0) > 0 ? ' ('.$ab['durasi'].' jam)' : '' }}@if(! empty($ab['from_patrol'])) <i>(dari Patrol Check)</i>@endif</div>
                             @endforeach
                             {!! nl2br(e($mutasi->gangguan_mesin ?? '')) !!}
                         </td>

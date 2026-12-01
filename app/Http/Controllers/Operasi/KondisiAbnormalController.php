@@ -12,6 +12,7 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\Notifications\EventNotifier;
+use App\Services\Operator\MutasiShiftWindow;
 use App\Support\HarTabel\AbnormalGangguanTabel;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Collection;
@@ -106,7 +107,7 @@ class KondisiAbnormalController extends Controller
         abort_unless($user->canAccessUnit($unit), 403);
 
         $input = $this->validated($request);
-        $values = $this->normalize($input);
+        $values = $this->normalize($input, isCreate: true);
         $date = Carbon::parse($values['tanggal']);
 
         $record = KondisiAbnormal::query()->create([
@@ -133,7 +134,7 @@ class KondisiAbnormalController extends Controller
         abort_unless($this->canEdit($user, $kondisiAbnormal), 403);
 
         $input = $this->validated($request);
-        $values = $this->normalize($input);
+        $values = $this->normalize($input, $kondisiAbnormal);
         $date = Carbon::parse($values['tanggal']);
         $moved = $date->year !== $kondisiAbnormal->year || $date->month !== $kondisiAbnormal->month;
         $previousEviden = $kondisiAbnormal->eviden;
@@ -229,11 +230,11 @@ class KondisiAbnormalController extends Controller
             $number = $this->nextNumber($unit->id, $year, $month);
 
             foreach (array_keys($rows) as $index) {
-                $values = $this->normalize($validated['rows'][$index]);
                 $id = (int) ($rows[$index]['id'] ?? 0);
 
                 if ($id !== 0) {
                     $record = $existing->get($id);
+                    $values = $this->normalize($validated['rows'][$index], $record);
                     $previousEviden = $record->eviden;
                     $record->fill([...$values, 'eviden' => $this->evidenAfterSave($validated['rows'][$index], $previousEviden, $unit->id)]);
                     if ($record->isDirty('eviden')) {
@@ -250,6 +251,7 @@ class KondisiAbnormalController extends Controller
                     continue;
                 }
 
+                $values = $this->normalize($validated['rows'][$index], isCreate: true);
                 $announce[] = KondisiAbnormal::query()->create([
                     'unit_id' => $unit->id,
                     'year' => $year,
@@ -389,6 +391,8 @@ class KondisiAbnormalController extends Controller
             // Gangguan only: when it started & ended (its durasi), the mesin and the failed peralatan.
             'jam_mulai' => ['nullable', 'date_format:H:i'],
             'jam_selesai' => ['nullable', 'date_format:H:i'],
+            'shift' => ['nullable', 'string', Rule::in(['', 'pagi', 'sore', 'malam'])],
+            'jam_kejadian' => ['nullable', 'date_format:H:i'],
             'machine_id' => ['nullable', 'integer', Rule::exists('machines', 'id')->where('unit_id', $unitId)],
             'peralatan' => ['nullable', 'string', 'max:255'],
             'jenis' => ['required', 'in:abnormal,gangguan'],
@@ -416,7 +420,7 @@ class KondisiAbnormalController extends Controller
      * @param  array<string, mixed>  $validated
      * @return array<string, mixed>
      */
-    private function normalize(array $validated): array
+    private function normalize(array $validated, ?KondisiAbnormal $existing = null, bool $isCreate = false): array
     {
         $abnormal = $validated['jenis'] === 'abnormal';
         $mulai = $abnormal ? null : ($validated['jam_mulai'] ?? null);
@@ -424,9 +428,38 @@ class KondisiAbnormalController extends Controller
         // A gangguan with both times lasts the hours between them (past midnight when it ends earlier).
         $durasi = $mulai !== null && $selesai !== null ? self::hoursBetween($mulai, $selesai) : (float) ($validated['durasi'] ?? 0);
 
+        $hasShiftKey = array_key_exists('shift', $validated);
+        $hasJamKejadianKey = array_key_exists('jam_kejadian', $validated);
+
+        if (! $abnormal && $mulai !== null) {
+            $jamKejadian = MutasiShiftWindow::formatTime($mulai);
+            $shiftVal = MutasiShiftWindow::shiftForTime($jamKejadian);
+        } else {
+            $jamKejadian = $hasJamKejadianKey
+                ? MutasiShiftWindow::formatTime($validated['jam_kejadian'])
+                : ($existing?->jam_kejadian ? MutasiShiftWindow::formatTime($existing->jam_kejadian) : null);
+
+            $shiftVal = $hasShiftKey
+                ? (MutasiShiftWindow::normalizeShiftName($validated['shift']) ?? ($jamKejadian !== null ? MutasiShiftWindow::shiftForTime($jamKejadian) : null))
+                : (($hasJamKejadianKey && $jamKejadian !== null)
+                    ? MutasiShiftWindow::shiftForTime($jamKejadian)
+                    : ($existing?->shift ?? ($jamKejadian !== null ? MutasiShiftWindow::shiftForTime($jamKejadian) : null)));
+        }
+
+        if ($isCreate && $jamKejadian === null && $shiftVal === null) {
+            $nowWita = Carbon::now(MutasiShiftWindow::TIMEZONE);
+            $currentShiftDate = $nowWita->hour < 8 ? $nowWita->copy()->subDay()->toDateString() : $nowWita->toDateString();
+            if ($validated['tanggal'] === $nowWita->toDateString() || $validated['tanggal'] === $currentShiftDate) {
+                $jamKejadian = $nowWita->format('H:i');
+                $shiftVal = MutasiShiftWindow::shiftForHour($nowWita->hour);
+            }
+        }
+
         return [
             'jam_mulai' => $mulai,
             'jam_selesai' => $selesai,
+            'shift' => $shiftVal,
+            'jam_kejadian' => $jamKejadian,
             'machine_id' => $abnormal ? null : ($validated['machine_id'] ?? null),
             'peralatan' => $abnormal ? null : (trim((string) ($validated['peralatan'] ?? '')) ?: null),
             'kronologi' => $abnormal ? null : (trim((string) ($validated['kronologi'] ?? '')) ?: null),
@@ -475,6 +508,8 @@ class KondisiAbnormalController extends Controller
         $row['durasi'] = $row['durasi_abnormal'] + $row['durasi_gangguan'];
         $row['jam_mulai'] = (string) ($record->jam_mulai ?? '');
         $row['jam_selesai'] = (string) ($record->jam_selesai ?? '');
+        $row['shift'] = (string) ($record->shift ?? '');
+        $row['jam_kejadian'] = (string) ($record->jam_kejadian ?? '');
         $row['machine_id'] = $record->machine_id;
         $row['mesin'] = (string) ($record->machine?->name ?? '');
         $row['peralatan'] = (string) ($record->peralatan ?? '');

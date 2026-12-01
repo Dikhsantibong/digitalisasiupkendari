@@ -20,6 +20,7 @@ use App\Models\WorkScheduleEntry;
 use App\Services\ActivityLogger;
 use App\Services\Operasi\OperasiReportTables;
 use App\Services\Operasi\PatrolCheckFollowUpSync;
+use App\Services\Operator\MutasiShiftWindow;
 use App\Services\Operator\PresenceRecorder;
 use App\Support\Indonesian;
 use App\Support\JadwalPdf;
@@ -208,6 +209,8 @@ class PatrolCheckMesinController extends Controller
             'items.*.findings' => ['nullable', 'array'],
             'items.*.findings.*.catatan' => ['nullable', 'string', 'max:500'],
             'items.*.findings.*.tindak_lanjut' => ['nullable', 'string', Rule::in(['', 'flm', 'cm'])],
+            'items.*.findings.*.shift' => ['nullable', 'string', Rule::in(['', 'pagi', 'sore', 'malam'])],
+            'items.*.findings.*.jam' => ['nullable', 'string', 'regex:/^\d{1,2}[:.]\d{2}$/'],
             'items.*.findings.*.eviden' => ['nullable', 'string', 'max:255'],
             'items.*.findings.*.eviden_file' => ['nullable', 'image', 'max:10240'],
             'shift_pagi' => ['nullable', 'array'],
@@ -258,8 +261,9 @@ class PatrolCheckMesinController extends Controller
             ->where('nama_mesin', $namaMesin)
             ->first();
 
+        $nowWita = Carbon::now(PresenceRecorder::TIMEZONE);
         $removedEviden = [];
-        $normalizedMonthlyItems = array_values(array_map(function (array $item, int $idx) use ($request, $unit, $existingRecord, &$removedEviden): array {
+        $normalizedMonthlyItems = array_values(array_map(function (array $item, int $idx) use ($request, $unit, $existingRecord, $year, $month, $nowWita, &$removedEviden): array {
             $checks = is_array($item['checks'] ?? null) ? $item['checks'] : [];
             $rawFindings = is_array($item['findings'] ?? null) ? $item['findings'] : [];
             $prevFindings = is_array($existingRecord?->items[$idx]['findings'] ?? null)
@@ -278,7 +282,8 @@ class PatrolCheckMesinController extends Controller
                 }
 
                 $dayInput = is_array($rawFindings[$dayKey] ?? null) ? $rawFindings[$dayKey] : [];
-                $prevEviden = ($prevFindings[$dayKey]['eviden'] ?? null) ?: null;
+                $prevDayFinding = is_array($prevFindings[$dayKey] ?? null) ? $prevFindings[$dayKey] : [];
+                $prevEviden = ($prevDayFinding['eviden'] ?? null) ?: null;
                 $upload = $request->file("items.{$idx}.findings.{$dayKey}.eviden_file");
                 $eviden = $this->evidenAfterSave(
                     $dayInput,
@@ -290,17 +295,45 @@ class PatrolCheckMesinController extends Controller
                     $removedEviden[] = $prevEviden;
                 }
 
-                $catatan = trim((string) ($dayInput['catatan'] ?? ($prevFindings[$dayKey]['catatan'] ?? '')));
-                $followUp = strtolower(trim((string) ($dayInput['tindak_lanjut'] ?? ($prevFindings[$dayKey]['tindak_lanjut'] ?? ''))));
+                $catatan = trim((string) ($dayInput['catatan'] ?? ($prevDayFinding['catatan'] ?? '')));
+                $followUp = strtolower(trim((string) ($dayInput['tindak_lanjut'] ?? ($prevDayFinding['tindak_lanjut'] ?? ''))));
                 if (! in_array($followUp, ['flm', 'cm'], true)) {
                     $followUp = '';
                 }
-                if ($catatan !== '' || $eviden !== null || $followUp !== '') {
-                    $findings[$dayKey] = [
+
+                $hasJamInput = array_key_exists('jam', $dayInput);
+                $hasShiftInput = array_key_exists('shift', $dayInput);
+                $findingJam = $hasJamInput
+                    ? MutasiShiftWindow::formatTime($dayInput['jam'])
+                    : MutasiShiftWindow::formatTime($prevDayFinding['jam'] ?? null);
+                $findingShift = $hasShiftInput
+                    ? (MutasiShiftWindow::normalizeShiftName($dayInput['shift']) ?? ($findingJam !== null ? MutasiShiftWindow::shiftForTime($findingJam) : null))
+                    : (MutasiShiftWindow::normalizeShiftName($prevDayFinding['shift'] ?? null) ?? ($findingJam !== null ? MutasiShiftWindow::shiftForTime($findingJam) : null));
+
+                if ($prevDayFinding === [] && $findingJam === null && $findingShift === null) {
+                    $dayNum = (int) $day;
+                    if ($dayNum >= 1 && $dayNum <= Carbon::createFromDate($year, $month, 1)->daysInMonth) {
+                        $findingDate = Carbon::createFromDate($year, $month, $dayNum, PresenceRecorder::TIMEZONE)->toDateString();
+                        if ($findingDate === $nowWita->toDateString()) {
+                            $findingJam = $nowWita->format('H:i');
+                            $findingShift = MutasiShiftWindow::shiftForHour($nowWita->hour);
+                        }
+                    }
+                }
+
+                if ($catatan !== '' || $eviden !== null || $followUp !== '' || $findingJam !== null || $findingShift !== null) {
+                    $entry = [
                         'catatan' => $catatan,
                         'tindak_lanjut' => $followUp,
                         'eviden' => $eviden,
                     ];
+                    if ($findingShift !== null) {
+                        $entry['shift'] = $findingShift;
+                    }
+                    if ($findingJam !== null) {
+                        $entry['jam'] = $findingJam;
+                    }
+                    $findings[$dayKey] = $entry;
                 }
             }
 

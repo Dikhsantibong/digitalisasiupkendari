@@ -19,6 +19,7 @@ use Illuminate\Support\Carbon;
  * @property int $no_urut
  * @property string|null $mesin
  * @property Carbon|null $tanggal
+ * @property string|null $jam HH:MM (WITA)
  * @property string|null $masalah
  * @property list<string>|null $kondisi_awal keys of OperasiFlmMonitoring::KONDISI_AWAL
  * @property string|null $kondisi_akhir
@@ -41,7 +42,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $updated_at
  * @property-read Unit $unit
  */
-#[Fillable(['unit_id', 'year', 'month', 'no_urut', 'mesin', 'tanggal', 'masalah', 'kondisi_awal', 'kondisi_akhir', 'foto_awal', 'foto_akhir', 'catatan', 'status', 'kategori', 'source_key', 'input_by', 'uid', 'reported_by', 'reporter_name', 'reporter_shift', 'reported_at', 'closed_by', 'closed_by_name', 'closed_at'])]
+#[Fillable(['unit_id', 'year', 'month', 'no_urut', 'mesin', 'tanggal', 'jam', 'masalah', 'kondisi_awal', 'kondisi_akhir', 'foto_awal', 'foto_akhir', 'catatan', 'status', 'kategori', 'source_key', 'input_by', 'uid', 'reported_by', 'reporter_name', 'reporter_shift', 'reported_at', 'closed_by', 'closed_by_name', 'closed_at'])]
 class OperasiFlmMonitoring extends Model
 {
     /** @use HasFactory<OperasiFlmMonitoringFactory> */
