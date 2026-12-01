@@ -318,7 +318,7 @@ export default function AdminAnnouncementsPage({ banners, roles }: Props) {
     return (
         <>
             <Head title="Banner Pemberitahuan" />
-            <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 p-4 md:p-6">
+            <div className="flex w-full flex-1 flex-col gap-4 p-4 md:p-6">
                 <PageHeader
                     title="Banner Pemberitahuan Pasca-Login"
                     description="Atur popup pemberitahuan (gambar, teks, atau keduanya) yang otomatis menyesuaikan tampilan desktop maupun handphone saat pengguna selesai login."

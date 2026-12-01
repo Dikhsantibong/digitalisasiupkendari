@@ -91,7 +91,7 @@ export default function AdminMaintenancePage({ maintenance }: Props) {
     return (
         <>
             <Head title="Mode Maintenance" />
-            <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-4 p-4 md:p-6">
+            <div className="flex w-full flex-1 flex-col gap-4 p-4 md:p-6">
                 <PageHeader
                     title="Mode Maintenance"
                     description="Kontrol khusus Super Admin untuk mengalihkan sementara seluruh pengguna ke halaman pemeliharaan tanpa menghentikan akses Super Admin."
