@@ -31,6 +31,7 @@ export function MobileMatrixForm<R>({
     editing = false,
     onEditingChange,
     viewNotes,
+    inputMode,
 }: {
     /** The matrix columns (dates / weeks), in order. */
     columns: StripItem[];
@@ -55,6 +56,7 @@ export function MobileMatrixForm<R>({
     onEditingChange?: (editing: boolean) => void;
     /** Read-only mode: short description shown next to a value (e.g. a shift's hours). */
     viewNotes?: Record<string, string>;
+    inputMode?: React.HTMLAttributes<HTMLInputElement>['inputMode'];
 }) {
     const [selected, setSelected] = useState<string>(() => {
         const today = String(new Date().getDate());
@@ -185,6 +187,7 @@ export function MobileMatrixForm<R>({
                                             e.target.value,
                                         )
                                     }
+                                    inputMode={inputMode}
                                     disabled={readOnly}
                                     aria-label={`${String(column.label)} baris ${index + 1}`}
                                 />

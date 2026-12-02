@@ -10,6 +10,7 @@ use App\Http\Controllers\ModuleResumeController;
 use App\Http\Controllers\Monitoring\MonitoringController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\Portal\PortalController;
+use App\Http\Controllers\PublicMediaController;
 use App\Http\Controllers\PushSubscriptionController;
 use App\Http\Controllers\ReportWorkflowController;
 use App\Http\Controllers\SignatureVerificationController;
@@ -38,6 +39,9 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
         ->name('announcements.image');
     Route::post('banner-pemberitahuan/tutup', [AnnouncementBannerViewController::class, 'dismiss'])
         ->name('announcements.dismiss');
+    Route::get('media/public/{path}', PublicMediaController::class)
+        ->where('path', '.*')
+        ->name('media.public');
 
     // Portal Pemantauan (kantor induk UP Kendari & Manager UL): lihat input, status & laporan final.
     Route::prefix('pantau')->name('portal.')->group(function (): void {

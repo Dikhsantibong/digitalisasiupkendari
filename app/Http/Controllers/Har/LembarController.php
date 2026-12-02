@@ -6,6 +6,7 @@ use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\PublicMediaController;
 use App\Models\HarLembarMeta;
 use App\Models\HarLembarRow;
 use App\Models\Machine;
@@ -20,9 +21,11 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -35,6 +38,8 @@ use Inertia\Response;
 class LembarController extends Controller
 {
     use AuthorizesFieldInput;
+
+    public const MAX_EVIDENCE = 6;
 
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
@@ -52,6 +57,8 @@ class LembarController extends Controller
             ? ($definition->fixedItems() ? $this->mergeWithDefaults($definition, $presentedSaved) : $presentedSaved)
             : $definition->defaultRows();
         $canManageItems = ! $definition->fixedItems() && $user->hasPermissionTo(PermissionName::HarInputWrite);
+        $meta = $this->meta($definition, $unit, $month, $year, $machine);
+        $supportsEvidence = $definition->key() === 'patrol-check-pemeliharaan';
 
         return Inertia::render("har/{$definition->menu()}/{$definition->key()}/index", [
             'lembar' => $definition->toArray($month, $year),
@@ -64,9 +71,11 @@ class LembarController extends Controller
                 'machines' => $machines->map(fn (Machine $m): array => ['id' => $m->id, 'name' => $m->name])->values()->all(),
             ],
             'rows' => $rows,
-            'catatan' => (string) $this->meta($definition, $unit, $month, $year, $machine)?->catatan,
+            'catatan' => (string) $meta?->catatan,
+            'evidence' => $supportsEvidence ? $this->presentEvidence((array) ($meta?->evidence ?? []), embed: false) : [],
+            'supports_evidence' => $supportsEvidence,
             'summary' => $saved->isNotEmpty() ? $definition->summary($rows, $month, $year) : null,
-            'has_saved' => $saved->isNotEmpty(),
+            'has_saved' => $saved->isNotEmpty() || ($supportsEvidence && ! empty($meta?->evidence)),
             'can_write' => $this->allowsFieldInput($user, PermissionName::HarInputWrite, $definition->fieldPermission()),
             'can_manage_items' => $canManageItems,
         ]);
@@ -81,6 +90,13 @@ class LembarController extends Controller
         $unit = Unit::query()->findOrFail($request->integer('unit_id'));
         abort_unless($user->canAccessUnit($unit), 403);
 
+        if ($request->filled('rows_json')) {
+            $decoded = json_decode((string) $request->input('rows_json'), true);
+            if (is_array($decoded)) {
+                $request->merge(['rows' => $decoded]);
+            }
+        }
+
         $validated = $request->validate([
             'unit_id' => ['required', 'integer'],
             'month' => ['required', 'integer', 'between:1,12'],
@@ -93,6 +109,10 @@ class LembarController extends Controller
             'rows.*.fields.*' => ['nullable', 'max:255'],
             'rows.*.cells' => ['nullable', 'array'],
             'catatan' => ['nullable', 'string', 'max:3000'],
+            'keep_evidence' => ['nullable', 'array', 'max:'.self::MAX_EVIDENCE],
+            'keep_evidence.*' => ['string', 'max:255'],
+            'evidence_files' => ['nullable', 'array', 'max:'.self::MAX_EVIDENCE],
+            'evidence_files.*' => ['image', 'max:5120'],
         ]);
 
         $month = (int) $validated['month'];
@@ -101,22 +121,54 @@ class LembarController extends Controller
             ? Machine::query()->where('unit_id', $unit->id)->findOrFail((int) $validated['machine_id'])
             : null;
         $period = $this->period($definition, $unit, $month, $year, $machine);
+        $supportsEvidence = $definition->key() === 'patrol-check-pemeliharaan';
 
         $clean = array_values(array_filter(array_map(
             fn (array $row): ?array => $definition->sanitize($row, $month, $year),
             $validated['rows'],
         )));
 
-        DB::transaction(function () use ($period, $clean, $definition, $validated, $user): void {
+        $removedEvidence = [];
+        DB::transaction(function () use ($period, $clean, $definition, $validated, $user, $request, $unit, $supportsEvidence, &$removedEvidence): void {
             HarLembarRow::query()->where($period)->delete();
             foreach ($clean as $index => $row) {
                 HarLembarRow::query()->create([...$period, ...$row, 'sort_order' => $index, 'input_by' => $user->id]);
             }
 
-            if ($definition->noteLabel() !== null) {
-                HarLembarMeta::query()->updateOrCreate($period, ['catatan' => $validated['catatan'] ?? null, 'input_by' => $user->id]);
+            if ($definition->noteLabel() !== null || $supportsEvidence) {
+                $existingMeta = HarLembarMeta::query()->where($period)->first();
+                $oldEvidence = array_values(array_filter((array) ($existingMeta?->evidence ?? []), 'is_string'));
+
+                if ($supportsEvidence) {
+                    $uploads = array_values(array_filter(
+                        (array) $request->file('evidence_files', []),
+                        fn ($file): bool => $file instanceof UploadedFile,
+                    ));
+                    $hasKeepKey = $request->has('keep_evidence') || $uploads !== [] || $request->has('evidence_files');
+                    $kept = $hasKeepKey
+                        ? $this->filterKeptEvidence((array) ($validated['keep_evidence'] ?? []), $unit->id)
+                        : $oldEvidence;
+                    $room = max(0, self::MAX_EVIDENCE - count($kept));
+                    foreach (array_slice($uploads, 0, $room) as $file) {
+                        $kept[] = $file->store("har-lembar/{$unit->id}", 'public');
+                    }
+                    $newEvidence = array_slice(array_values(array_unique($kept)), 0, self::MAX_EVIDENCE);
+                    $removedEvidence = array_values(array_diff($oldEvidence, $newEvidence));
+                } else {
+                    $newEvidence = $oldEvidence;
+                }
+
+                HarLembarMeta::query()->updateOrCreate($period, [
+                    'catatan' => $validated['catatan'] ?? null,
+                    'evidence' => $newEvidence ?: null,
+                    'input_by' => $user->id,
+                ]);
             }
         });
+
+        if ($removedEvidence !== []) {
+            Storage::disk('public')->delete($removedEvidence);
+        }
 
         $this->activityLogger->log(
             ActivityEvent::Updated,
@@ -154,6 +206,8 @@ class LembarController extends Controller
     public function pdfView(HarLembar $definition, Unit $unit, int $month, int $year, ?Machine $machine): array
     {
         $saved = $this->present($this->savedRows($definition, $unit, $month, $year, $machine));
+        $meta = $this->meta($definition, $unit, $month, $year, $machine);
+        $supportsEvidence = $definition->key() === 'patrol-check-pemeliharaan';
 
         return ['har.lembar.pdf', [
             'lembar' => $definition,
@@ -162,10 +216,47 @@ class LembarController extends Controller
             'unit' => $unit,
             'machine' => $machine,
             'rows' => $saved !== [] ? $saved : $definition->defaultRows(),
-            'catatan' => (string) $this->meta($definition, $unit, $month, $year, $machine)?->catatan,
+            'catatan' => (string) $meta?->catatan,
+            'evidence' => $supportsEvidence ? $this->presentEvidence((array) ($meta?->evidence ?? []), embed: true) : [],
             'summary' => $saved !== [] ? $definition->summary($saved, $month, $year) : null,
             ...JadwalPdf::logos(),
         ]];
+    }
+
+    /**
+     * @param  list<string>  $paths
+     * @return list<string>
+     */
+    private function filterKeptEvidence(array $paths, int $unitId): array
+    {
+        $prefix = "har-lembar/{$unitId}/";
+
+        return array_values(array_filter(
+            $paths,
+            fn (mixed $path): bool => is_string($path)
+                && str_starts_with($path, $prefix)
+                && Storage::disk('public')->exists($path),
+        ));
+    }
+
+    /**
+     * @param  array<int, mixed>  $paths
+     * @return list<array{path: string, url: string}>
+     */
+    private function presentEvidence(array $paths, bool $embed): array
+    {
+        $disk = Storage::disk('public');
+
+        return collect($paths)
+            ->filter(fn (mixed $path): bool => is_string($path) && $path !== '' && $disk->exists($path))
+            ->map(fn (string $path): array => [
+                'path' => $path,
+                'url' => $embed
+                    ? 'data:'.($disk->mimeType($path) ?: 'image/jpeg').';base64,'.base64_encode((string) $disk->get($path))
+                    : PublicMediaController::url($path),
+            ])
+            ->values()
+            ->all();
     }
 
     private function definition(string $key): HarLembar

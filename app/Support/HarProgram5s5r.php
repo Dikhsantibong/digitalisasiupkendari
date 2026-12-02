@@ -6,12 +6,12 @@ use Illuminate\Support\Carbon;
 
 /**
  * Definisi Program 5S 5R Pemeliharaan (Modul HAR): lima program per shift per hari
- * (Pagi, Sore, Malam) dengan detail & PIC bawaan dari lembar resmi, pilihan tindakan,
+ * (Pagi, Sore, Malam) dengan detail & PIC bawaan bidang Pemeliharaan, pilihan tindakan,
  * progres, kondisi, dan foto eviden per shift per hari.
  */
 final class HarProgram5s5r
 {
-    public const DEFAULT_PIC = 'K3L, Operasi Dan Pemeliharaan';
+    public const DEFAULT_PIC = 'Pemeliharaan';
 
     /** Foto eviden maksimal per shift per hari. */
     public const MAX_EVIDENCE = 3;
@@ -84,12 +84,12 @@ final class HarProgram5s5r
     }
 
     /**
-     * Baris bawaan satu hari & shift: program, detail & PIC dari lembar resmi; kolom
+     * Baris bawaan satu hari & shift: program, detail & PIC per bidang/jabatan/shift; kolom
      * hasil (kondisi, tindakan, progres, jumlah, keterangan) kosong untuk diisi.
      *
      * @return array<string, mixed>
      */
-    public static function blankRow(int $day, string $shift, string $program): array
+    public static function blankRow(int $day, string $shift, string $program, ?string $defaultPic = null): array
     {
         return [
             'day' => $day,
@@ -97,7 +97,7 @@ final class HarProgram5s5r
             'minggu' => max(1, (int) ceil($day / 7)),
             'program' => $program,
             'detail' => self::PROGRAMS[$program]['detail'],
-            'pic' => self::DEFAULT_PIC,
+            'pic' => $defaultPic ?: self::DEFAULT_PIC,
             'kondisi_awal' => null,
             ...array_fill_keys(array_keys(self::TINDAKAN), false),
             'progres' => null,

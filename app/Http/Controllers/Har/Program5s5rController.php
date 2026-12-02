@@ -6,6 +6,7 @@ use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\PublicMediaController;
 use App\Models\HarDocumentRecord;
 use App\Models\HarProgram5s5rEvidence;
 use App\Models\HarProgram5s5rItem;
@@ -59,7 +60,7 @@ class Program5s5rController extends Controller
         $activeDay = ($requestedDay >= 1 && $requestedDay <= $daysInMonth) ? $requestedDay : $defaultDay;
 
         $activeDate = sprintf('%04d-%02d-%02d', $year, $month, $activeDay);
-        $userContext = OperasiProgram5s5r::resolveUserContext($user, $unit->id, $activeDate);
+        $userContext = OperasiProgram5s5r::resolveUserContext($user, $unit->id, $activeDate, HarProgram5s5r::DEFAULT_PIC);
 
         $requestedShift = trim((string) $request->query('shift', ''));
         $activeShift = in_array($requestedShift, HarProgram5s5r::SHIFTS, true)
@@ -98,7 +99,7 @@ class Program5s5rController extends Controller
                 'kondisi' => HarProgram5s5r::KONDISI,
                 'max_evidence' => HarProgram5s5r::MAX_EVIDENCE,
             ],
-            'days' => $this->days($unit, $month, $year, embed: true),
+            'days' => $this->days($unit, $month, $year, embed: false, userContext: $userContext),
             'has_saved' => $hasSaved,
             'can_write' => $this->allowsFieldInput($user, PermissionName::HarInputWrite, PermissionName::HarLapanganProgram5s5r),
         ]);
@@ -276,9 +277,10 @@ class Program5s5rController extends Controller
      * Every day of the month with its 3 shifts (Pagi, Sore, Malam), each containing
      * the 5 program rows (saved values over the template) and evidence photos.
      *
+     * @param  array{regu?: string|null, default_pic?: string}|null  $userContext
      * @return list<array<string, mixed>>
      */
-    private function days(Unit $unit, int $month, int $year, bool $embed): array
+    private function days(Unit $unit, int $month, int $year, bool $embed, ?array $userContext = null): array
     {
         $saved = HarProgram5s5rItem::query()
             ->where('unit_id', $unit->id)
@@ -298,27 +300,37 @@ class Program5s5rController extends Controller
 
         $monthName = Indonesian::monthName($month);
         $daysInMonth = HarProgram5s5r::daysInMonth($month, $year);
+        $publicDisk = Storage::disk('public');
 
-        return array_map(function (int $day) use ($saved, $evidence, $year, $month, $monthName, $embed): array {
+        return array_map(function (int $day) use ($saved, $evidence, $year, $month, $monthName, $embed, $userContext, $publicDisk): array {
             $date = sprintf('%04d-%02d-%02d', $year, $month, $day);
             $dateLabel = sprintf('%02d %s %04d', $day, $monthName, $year);
             $shortLabel = sprintf('%02d/%02d/%04d', $day, $month, $year);
             $weekday = self::WEEKDAYS[Carbon::create($year, $month, $day)->dayOfWeek];
             $minggu = max(1, (int) ceil($day / 7));
 
-            $shifts = array_map(function (string $shift) use ($saved, $evidence, $day, $date, $dateLabel, $shortLabel, $weekday, $minggu, $embed): array {
+            $shifts = array_map(function (string $shift) use ($saved, $evidence, $day, $date, $dateLabel, $shortLabel, $weekday, $minggu, $embed, $userContext, $publicDisk): array {
+                $defaultPic = $userContext !== null
+                    ? OperasiProgram5s5r::picForShift($userContext, $shift)
+                    : HarProgram5s5r::DEFAULT_PIC;
                 $filledCount = 0;
-                $rows = array_map(function (string $program) use ($saved, $day, $shift, &$filledCount): array {
+                $rows = array_map(function (string $program) use ($saved, $day, $shift, $defaultPic, &$filledCount): array {
                     $item = $saved->get("{$day}:{$shift}:{$program}");
                     if ($item === null) {
-                        return HarProgram5s5r::blankRow($day, $shift, $program);
+                        return HarProgram5s5r::blankRow($day, $shift, $program, $defaultPic);
                     }
 
                     $filledCount++;
 
+                    $savedPic = trim((string) ($item->pic ?? ''));
+                    $pic = ($savedPic === '' || strcasecmp($savedPic, OperasiProgram5s5r::LEGACY_DEFAULT_PIC) === 0)
+                        ? $defaultPic
+                        : $savedPic;
+
                     return [
-                        ...HarProgram5s5r::blankRow($day, $shift, $program),
-                        ...$item->only(['detail', 'pic', 'kondisi_awal', 'progres', 'kondisi_akhir', 'jumlah', 'keterangan', ...array_keys(HarProgram5s5r::TINDAKAN)]),
+                        ...HarProgram5s5r::blankRow($day, $shift, $program, $defaultPic),
+                        ...$item->only(['detail', 'kondisi_awal', 'progres', 'kondisi_akhir', 'jumlah', 'keterangan', ...array_keys(HarProgram5s5r::TINDAKAN)]),
+                        'pic' => $pic,
                         'saved' => true,
                     ];
                 }, array_keys(HarProgram5s5r::PROGRAMS));
@@ -326,7 +338,9 @@ class Program5s5rController extends Controller
                 $photos = ($evidence->get("{$day}:{$shift}") ?? collect())
                     ->map(fn (HarProgram5s5rEvidence $photo): array => [
                         'id' => $photo->id,
-                        'url' => $embed ? $this->embed($photo->path) : Storage::disk('public')->url($photo->path),
+                        'url' => $embed
+                            ? $this->embed($photo->path)
+                            : ($publicDisk->exists($photo->path) ? PublicMediaController::url($photo->path) : ''),
                     ])
                     ->filter(fn (array $photo): bool => $photo['url'] !== '')
                     ->values()

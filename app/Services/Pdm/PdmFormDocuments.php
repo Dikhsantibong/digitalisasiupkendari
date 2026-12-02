@@ -2,6 +2,7 @@
 
 namespace App\Services\Pdm;
 
+use App\Http\Controllers\PublicMediaController;
 use App\Models\Machine;
 use App\Models\PdmFormDocument;
 use App\Models\PdmFormItem;
@@ -65,10 +66,20 @@ class PdmFormDocuments
             ]);
 
             $clean = [];
+            $removed = [];
             foreach ($form->fields() as $field) {
-                $clean[$field['key']] = ($field['type'] ?? 'text') === 'images'
-                    ? $this->images($form, $unit, (array) ($header[$field['key']] ?? []), $uploads[$field['key']] ?? [])
-                    : $this->string($header[$field['key']] ?? null);
+                if (($field['type'] ?? 'text') === 'images') {
+                    $oldPaths = array_values(array_filter((array) (($document->header[$field['key']] ?? []) ?: []), 'is_string'));
+                    $newPaths = $this->images($form, $unit, (array) ($header[$field['key']] ?? []), $uploads[$field['key']] ?? []);
+                    $clean[$field['key']] = $newPaths;
+                    $removed = [...$removed, ...array_diff($oldPaths, $newPaths)];
+                } else {
+                    $clean[$field['key']] = $this->string($header[$field['key']] ?? null);
+                }
+            }
+
+            if ($removed !== []) {
+                Storage::disk('public')->delete(array_values(array_unique($removed)));
             }
 
             $document->header = $clean;
@@ -158,7 +169,7 @@ class PdmFormDocuments
                     'path' => $path,
                     'url' => $embedImages
                         ? 'data:'.($disk->mimeType($path) ?: 'image/jpeg').';base64,'.base64_encode((string) $disk->get($path))
-                        : $disk->url($path),
+                        : PublicMediaController::url($path),
                 ];
             }, (array) ($header[$field['key']] ?? []))));
         }

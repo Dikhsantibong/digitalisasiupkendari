@@ -25,7 +25,10 @@ import {
     K3MobileFilterCard,
     K3MobileHeader,
 } from '@/components/k3/mobile-page-shell';
-import { MobileEntryCard, MobileFormScreen } from '@/components/mobile/entry-flow';
+import {
+    MobileEntryCard,
+    MobileFormScreen,
+} from '@/components/mobile/entry-flow';
 import { StickyActionBar } from '@/components/mobile/sticky-action-bar';
 import {
     OPERASI_MONTHS,
@@ -53,6 +56,8 @@ import {
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { showValidationErrors } from '@/lib/form-errors';
+import { prepareImageFile } from '@/lib/image-upload';
 import { dashboard } from '@/routes';
 import k3Input from '@/routes/k3/input';
 import k3KondisiK3 from '@/routes/k3/input/kondisi-k3';
@@ -228,6 +233,7 @@ export default function K3KondisiK3Page({
                     setDirty(false);
                     onSaved?.();
                 },
+                onError: (errors) => showValidationErrors(errors),
                 onFinish: () => setSaving(false),
             },
         );
@@ -260,232 +266,190 @@ export default function K3KondisiK3Page({
 
     // Phone (user, 2026-11-27): one row's form on its own screen.
     const renderMobileRow = (row: (typeof rows)[number], idx: number) => (
-                                <div
-                                    key={row._key}
-                                    className="flex flex-col gap-2.5 rounded-xl border border-border bg-card p-3"
+        <div
+            key={row._key}
+            className="flex flex-col gap-2.5 rounded-xl border border-border bg-card p-3"
+        >
+            <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-primary">
+                    Temuan #{idx + 1}
+                </span>
+                {can_write && (
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => removeRow(row._key)}
+                        className="size-8 text-muted-foreground hover:text-destructive"
+                        aria-label="Hapus temuan"
+                    >
+                        <Trash2 className="size-4" />
+                    </Button>
+                )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+                <label className="flex flex-col gap-1 text-[11.5px] text-muted-foreground">
+                    Kategori
+                    <Select
+                        value={row.kategori}
+                        onValueChange={(val) =>
+                            updateCell(row._key, 'kategori', val)
+                        }
+                        disabled={!can_write}
+                    >
+                        <SelectTrigger className="h-9 text-xs">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {options.categories.map((cat) => (
+                                <SelectItem
+                                    key={cat}
+                                    value={cat}
+                                    className="text-xs"
                                 >
-                                    <div className="flex items-center justify-between gap-2">
-                                        <span className="text-xs font-semibold text-primary">
-                                            Temuan #{idx + 1}
-                                        </span>
-                                        {can_write && (
-                                            <Button
-                                                type="button"
-                                                variant="ghost"
-                                                size="icon"
-                                                onClick={() =>
-                                                    removeRow(row._key)
-                                                }
-                                                className="size-8 text-muted-foreground hover:text-destructive"
-                                                aria-label="Hapus temuan"
-                                            >
-                                                <Trash2 className="size-4" />
-                                            </Button>
-                                        )}
-                                    </div>
+                                    {cat}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                </label>
+                <label className="flex flex-col gap-1 text-[11.5px] text-muted-foreground">
+                    Status
+                    <Select
+                        value={row.keterangan ?? 'Open'}
+                        onValueChange={(val) =>
+                            updateCell(row._key, 'keterangan', val)
+                        }
+                        disabled={!can_write}
+                    >
+                        <SelectTrigger className="h-9 text-xs">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {options.statuses.map((st) => (
+                                <SelectItem
+                                    key={st}
+                                    value={st}
+                                    className="text-xs"
+                                >
+                                    {st}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                </label>
+            </div>
 
-                                    <div className="grid grid-cols-2 gap-2">
-                                        <label className="flex flex-col gap-1 text-[11.5px] text-muted-foreground">
-                                            Kategori
-                                            <Select
-                                                value={row.kategori}
-                                                onValueChange={(val) =>
-                                                    updateCell(
-                                                        row._key,
-                                                        'kategori',
-                                                        val,
-                                                    )
-                                                }
-                                                disabled={!can_write}
-                                            >
-                                                <SelectTrigger className="h-9 text-xs">
-                                                    <SelectValue />
-                                                </SelectTrigger>
-                                                <SelectContent>
-                                                    {options.categories.map(
-                                                        (cat) => (
-                                                            <SelectItem
-                                                                key={cat}
-                                                                value={cat}
-                                                                className="text-xs"
-                                                            >
-                                                                {cat}
-                                                            </SelectItem>
-                                                        ),
-                                                    )}
-                                                </SelectContent>
-                                            </Select>
-                                        </label>
-                                        <label className="flex flex-col gap-1 text-[11.5px] text-muted-foreground">
-                                            Status
-                                            <Select
-                                                value={row.keterangan ?? 'Open'}
-                                                onValueChange={(val) =>
-                                                    updateCell(
-                                                        row._key,
-                                                        'keterangan',
-                                                        val,
-                                                    )
-                                                }
-                                                disabled={!can_write}
-                                            >
-                                                <SelectTrigger className="h-9 text-xs">
-                                                    <SelectValue />
-                                                </SelectTrigger>
-                                                <SelectContent>
-                                                    {options.statuses.map(
-                                                        (st) => (
-                                                            <SelectItem
-                                                                key={st}
-                                                                value={st}
-                                                                className="text-xs"
-                                                            >
-                                                                {st}
-                                                            </SelectItem>
-                                                        ),
-                                                    )}
-                                                </SelectContent>
-                                            </Select>
-                                        </label>
-                                    </div>
+            <div className="grid grid-cols-2 gap-2">
+                <label className="flex flex-col gap-1 text-[11.5px] text-muted-foreground">
+                    Periode / Tgl
+                    <Input
+                        value={row.periode ?? ''}
+                        onChange={(e) =>
+                            updateCell(row._key, 'periode', e.target.value)
+                        }
+                        disabled={!can_write}
+                        placeholder="01/08/2026"
+                        className="h-9 text-xs"
+                    />
+                </label>
+                <label className="flex flex-col gap-1 text-[11.5px] text-muted-foreground">
+                    Lokasi
+                    <Input
+                        value={row.lokasi ?? ''}
+                        onChange={(e) =>
+                            updateCell(row._key, 'lokasi', e.target.value)
+                        }
+                        disabled={!can_write}
+                        placeholder="Lokasi temuan"
+                        className="h-9 text-xs"
+                    />
+                </label>
+            </div>
 
-                                    <div className="grid grid-cols-2 gap-2">
-                                        <label className="flex flex-col gap-1 text-[11.5px] text-muted-foreground">
-                                            Periode / Tgl
-                                            <Input
-                                                value={row.periode ?? ''}
-                                                onChange={(e) =>
-                                                    updateCell(
-                                                        row._key,
-                                                        'periode',
-                                                        e.target.value,
-                                                    )
-                                                }
-                                                disabled={!can_write}
-                                                placeholder="01/08/2026"
-                                                className="h-9 text-xs"
-                                            />
-                                        </label>
-                                        <label className="flex flex-col gap-1 text-[11.5px] text-muted-foreground">
-                                            Lokasi
-                                            <Input
-                                                value={row.lokasi ?? ''}
-                                                onChange={(e) =>
-                                                    updateCell(
-                                                        row._key,
-                                                        'lokasi',
-                                                        e.target.value,
-                                                    )
-                                                }
-                                                disabled={!can_write}
-                                                placeholder="Lokasi temuan"
-                                                className="h-9 text-xs"
-                                            />
-                                        </label>
-                                    </div>
+            <label className="flex flex-col gap-1 text-[11.5px] text-muted-foreground">
+                Temuan
+                <Textarea
+                    value={row.temuan}
+                    onChange={(e) =>
+                        updateCell(row._key, 'temuan', e.target.value)
+                    }
+                    disabled={!can_write}
+                    rows={2}
+                    placeholder="Deskripsi temuan bahaya/tindakan…"
+                    className="text-xs"
+                />
+            </label>
 
-                                    <label className="flex flex-col gap-1 text-[11.5px] text-muted-foreground">
-                                        Temuan
-                                        <Textarea
-                                            value={row.temuan}
-                                            onChange={(e) =>
-                                                updateCell(
-                                                    row._key,
-                                                    'temuan',
-                                                    e.target.value,
-                                                )
-                                            }
-                                            disabled={!can_write}
-                                            rows={2}
-                                            placeholder="Deskripsi temuan bahaya/tindakan…"
-                                            className="text-xs"
-                                        />
-                                    </label>
+            <label className="flex flex-col gap-1 text-[11.5px] text-muted-foreground">
+                Kondisi &amp; Tindak Lanjut
+                <Textarea
+                    value={row.tindak_lanjut ?? ''}
+                    onChange={(e) =>
+                        updateCell(row._key, 'tindak_lanjut', e.target.value)
+                    }
+                    disabled={!can_write}
+                    rows={2}
+                    placeholder="Tindakan korektif langsung…"
+                    className="text-xs"
+                />
+            </label>
 
-                                    <label className="flex flex-col gap-1 text-[11.5px] text-muted-foreground">
-                                        Kondisi &amp; Tindak Lanjut
-                                        <Textarea
-                                            value={row.tindak_lanjut ?? ''}
-                                            onChange={(e) =>
-                                                updateCell(
-                                                    row._key,
-                                                    'tindak_lanjut',
-                                                    e.target.value,
-                                                )
-                                            }
-                                            disabled={!can_write}
-                                            rows={2}
-                                            placeholder="Tindakan korektif langsung…"
-                                            className="text-xs"
-                                        />
-                                    </label>
+            <label className="flex flex-col gap-1 text-[11.5px] text-muted-foreground">
+                Rekomendasi
+                <Input
+                    value={row.rekomendasi ?? ''}
+                    onChange={(e) =>
+                        updateCell(row._key, 'rekomendasi', e.target.value)
+                    }
+                    disabled={!can_write}
+                    placeholder="Rekomendasi pencegahan…"
+                    className="h-9 text-xs"
+                />
+            </label>
 
-                                    <label className="flex flex-col gap-1 text-[11.5px] text-muted-foreground">
-                                        Rekomendasi
-                                        <Input
-                                            value={row.rekomendasi ?? ''}
-                                            onChange={(e) =>
-                                                updateCell(
-                                                    row._key,
-                                                    'rekomendasi',
-                                                    e.target.value,
-                                                )
-                                            }
-                                            disabled={!can_write}
-                                            placeholder="Rekomendasi pencegahan…"
-                                            className="h-9 text-xs"
-                                        />
-                                    </label>
-
-                                    <div className="grid grid-cols-2 gap-2 pt-1">
-                                        <div className="flex flex-col items-center gap-1 rounded-lg border border-border bg-muted/20 p-2">
-                                            <span className="text-[11px] font-medium text-muted-foreground">
-                                                Eviden Sebelum
-                                            </span>
-                                            <EvidenCell
-                                                value={row.eviden_sebelum}
-                                                label="Eviden Sebelum"
-                                                canWrite={can_write}
-                                                onChange={(url) =>
-                                                    updateCell(
-                                                        row._key,
-                                                        'eviden_sebelum',
-                                                        url,
-                                                    )
-                                                }
-                                                onPreview={(url, title) =>
-                                                    setPreviewImage({
-                                                        url,
-                                                        title,
-                                                    })
-                                                }
-                                            />
-                                        </div>
-                                        <div className="flex flex-col items-center gap-1 rounded-lg border border-border bg-muted/20 p-2">
-                                            <span className="text-[11px] font-medium text-muted-foreground">
-                                                Eviden Sesudah
-                                            </span>
-                                            <EvidenCell
-                                                value={row.eviden_sesudah}
-                                                label="Eviden Sesudah"
-                                                canWrite={can_write}
-                                                onChange={(url) =>
-                                                    updateCell(
-                                                        row._key,
-                                                        'eviden_sesudah',
-                                                        url,
-                                                    )
-                                                }
-                                                onPreview={(url, title) =>
-                                                    setPreviewImage({
-                                                        url,
-                                                        title,
-                                                    })
-                                                }
-                                            />
-                                        </div>
-                                    </div>
-                                </div>
+            <div className="grid grid-cols-2 gap-2 pt-1">
+                <div className="flex flex-col items-center gap-1 rounded-lg border border-border bg-muted/20 p-2">
+                    <span className="text-[11px] font-medium text-muted-foreground">
+                        Eviden Sebelum
+                    </span>
+                    <EvidenCell
+                        value={row.eviden_sebelum}
+                        label="Eviden Sebelum"
+                        canWrite={can_write}
+                        onChange={(url) =>
+                            updateCell(row._key, 'eviden_sebelum', url)
+                        }
+                        onPreview={(url, title) =>
+                            setPreviewImage({
+                                url,
+                                title,
+                            })
+                        }
+                    />
+                </div>
+                <div className="flex flex-col items-center gap-1 rounded-lg border border-border bg-muted/20 p-2">
+                    <span className="text-[11px] font-medium text-muted-foreground">
+                        Eviden Sesudah
+                    </span>
+                    <EvidenCell
+                        value={row.eviden_sesudah}
+                        label="Eviden Sesudah"
+                        canWrite={can_write}
+                        onChange={(url) =>
+                            updateCell(row._key, 'eviden_sesudah', url)
+                        }
+                        onPreview={(url, title) =>
+                            setPreviewImage({
+                                url,
+                                title,
+                            })
+                        }
+                    />
+                </div>
+            </div>
+        </div>
     );
 
     return (
@@ -524,7 +488,11 @@ export default function K3KondisiK3Page({
                                     key={idx}
                                     leading={idx + 1}
                                     title={row.temuan || 'Temuan belum diisi'}
-                                    subtitle={[row.kategori, row.lokasi, row.kondisi].filter(Boolean).join(' · ') || undefined}
+                                    subtitle={
+                                        [row.kategori, row.lokasi, row.kondisi]
+                                            .filter(Boolean)
+                                            .join(' · ') || undefined
+                                    }
                                     onClick={() => setOpenRowIndex(idx)}
                                 />
                             ))}
@@ -558,33 +526,49 @@ export default function K3KondisiK3Page({
 
                     {can_write && (
                         <StickyActionBar>
-                            <Button size="lg" variant="outline" onClick={() => {
-                                addRow();
-                                setOpenRowIndex(rows.length);
-                            }}>
+                            <Button
+                                size="lg"
+                                variant="outline"
+                                onClick={() => {
+                                    addRow();
+                                    setOpenRowIndex(rows.length);
+                                }}
+                            >
                                 <Plus className="size-4" />
                                 Tambah
                             </Button>
-                            <Button size="lg" onClick={() => save()} disabled={saving || !dirty}>
+                            <Button
+                                size="lg"
+                                onClick={() => save()}
+                                disabled={saving || !dirty}
+                            >
                                 <Save className="size-4" />
-                                {saving ? 'Menyimpan…' : dirty ? 'Simpan' : 'Tersimpan'}
+                                {saving
+                                    ? 'Menyimpan…'
+                                    : dirty
+                                      ? 'Simpan'
+                                      : 'Tersimpan'}
                             </Button>
                         </StickyActionBar>
                     )}
 
-                    {openRowIndex !== null && rows[openRowIndex] !== undefined && (
-                        <MobileFormScreen
-                            title={`Data #${openRowIndex + 1}`}
-                            subtitle="Kondisi K3 (Unsafe Action & Condition)"
-                            onBack={() => setOpenRowIndex(null)}
-                            canWrite={can_write}
-                            onSave={() => save(() => setOpenRowIndex(null))}
-                            saving={saving}
-                            saveDisabled={!dirty}
-                        >
-                            {renderMobileRow(rows[openRowIndex], openRowIndex)}
-                        </MobileFormScreen>
-                    )}
+                    {openRowIndex !== null &&
+                        rows[openRowIndex] !== undefined && (
+                            <MobileFormScreen
+                                title={`Data #${openRowIndex + 1}`}
+                                subtitle="Kondisi K3 (Unsafe Action & Condition)"
+                                onBack={() => setOpenRowIndex(null)}
+                                canWrite={can_write}
+                                onSave={() => save(() => setOpenRowIndex(null))}
+                                saving={saving}
+                                saveDisabled={!dirty}
+                            >
+                                {renderMobileRow(
+                                    rows[openRowIndex],
+                                    openRowIndex,
+                                )}
+                            </MobileFormScreen>
+                        )}
                 </div>
             ) : (
                 <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
@@ -1362,13 +1346,25 @@ function EvidenCell({
     const [uploading, setUploading] = useState(false);
 
     const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
+        const picked = e.target.files?.[0];
 
-        if (!file) {
+        if (!picked) {
             return;
         }
 
         setUploading(true);
+        const file = await prepareImageFile(picked);
+
+        if (!file) {
+            setUploading(false);
+
+            if (fileRef.current) {
+                fileRef.current.value = '';
+            }
+
+            return;
+        }
+
         const formData = new FormData();
         formData.append('file', file);
 

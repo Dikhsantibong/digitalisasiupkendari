@@ -66,9 +66,8 @@ class PatrolCheckController extends Controller
         abort_unless($user->canAccessUnit($unit), 403);
 
         $now = Carbon::now();
-        $month = (int) ($request->integer('month') ?: $now->month);
-        $month = max(1, min(12, $month));
-        $year = (int) ($request->integer('year') ?: $now->year);
+        $month = max(1, min(12, (int) ($request->integer('month') ?: $now->month)));
+        $year = max(2000, min(2100, (int) ($request->integer('year') ?: $now->year)));
 
         $days = $this->buildDays($year, $month, withMeta: true);
 
@@ -145,19 +144,20 @@ class PatrolCheckController extends Controller
             'rows.*.id' => ['nullable', 'integer'],
             'rows.*.no_urut' => ['nullable', 'integer'],
             'rows.*.employee_id' => ['nullable', 'integer', Rule::exists('employees', 'id')->where('unit_id', $unit->id)],
-            'rows.*.uraian' => ['required', 'string', 'max:500'],
+            'rows.*.uraian' => ['required', 'string', 'max:255'],
             'rows.*.rencana' => ['nullable', 'array'],
             'rows.*.realisasi' => ['nullable', 'array'],
             'rows.*.bobot_sla' => ['nullable', 'numeric', 'min:0'],
-            'rows.*.keterangan' => ['nullable', 'string', 'max:500'],
+            'rows.*.keterangan' => ['nullable', 'string', 'max:255'],
         ]);
 
         $month = (int) $validated['month'];
         $year = (int) $validated['year'];
+        $daysInMonth = (int) Carbon::create($year, $month, 1)->daysInMonth;
 
         $cleanDays = fn ($days) => collect($days ?? [])
             ->map(fn ($d) => (int) $d)
-            ->filter(fn ($d) => $d >= 1 && $d <= 31)
+            ->filter(fn ($d) => $d >= 1 && $d <= $daysInMonth)
             ->unique()
             ->values()
             ->all();
@@ -184,6 +184,8 @@ class PatrolCheckController extends Controller
                     $record = K3PatrolCheckJadwal::query()
                         ->where('id', $row['id'])
                         ->where('unit_id', $unitId)
+                        ->where('year', $year)
+                        ->where('month', $month)
                         ->first();
 
                     if ($record) {
@@ -219,10 +221,12 @@ class PatrolCheckController extends Controller
             unit: $unit->id,
         );
 
-        return back()->with('toast', [
+        Inertia::flash('toast', [
             'type' => 'success',
             'message' => 'Jadwal Patrol Check Harian K3L berhasil disimpan.',
         ]);
+
+        return back();
     }
 
     public function pdf(Request $request): HttpResponse
@@ -239,9 +243,8 @@ class PatrolCheckController extends Controller
         abort_unless($user->canAccessUnit($unit), 403);
 
         $now = Carbon::now();
-        $month = (int) ($request->integer('month') ?: $now->month);
-        $month = max(1, min(12, $month));
-        $year = (int) ($request->integer('year') ?: $now->year);
+        $month = max(1, min(12, (int) ($request->integer('month') ?: $now->month)));
+        $year = max(2000, min(2100, (int) ($request->integer('year') ?: $now->year)));
 
         $days = $this->buildDays($year, $month, withMeta: false);
 

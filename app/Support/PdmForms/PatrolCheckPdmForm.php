@@ -98,6 +98,7 @@ class PatrolCheckPdmForm extends PdmForm
             self::field('tim_patrol', 'Tim Patrol', 'text', 'header', $identitas),
             self::field('pelaksana', 'Pelaksana', 'text', 'header', $identitas),
             self::field('catatan', 'Catatan / Tindak Lanjut Patrol', 'textarea', 'footer'),
+            self::field('eviden_foto', 'Eviden (Foto)', 'images', 'footer'),
         ];
     }
 

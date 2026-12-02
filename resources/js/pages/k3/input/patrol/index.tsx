@@ -1,6 +1,6 @@
 import { Head, router } from '@inertiajs/react';
-import { Save } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Camera, Eye, Save, Trash2 } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
 import DataGrid, { textEditor } from 'react-data-grid';
 import type { Column, ColumnOrColumnGroup } from 'react-data-grid';
 import 'react-data-grid/lib/styles.css';
@@ -12,7 +12,10 @@ import {
     K3MobileFilterCard,
     K3MobileHeader,
 } from '@/components/k3/mobile-page-shell';
-import { MobileEntryCard, MobileFormScreen } from '@/components/mobile/entry-flow';
+import {
+    MobileEntryCard,
+    MobileFormScreen,
+} from '@/components/mobile/entry-flow';
 import { MobileMatrixForm } from '@/components/mobile/matrix-form';
 import { StickyActionBar } from '@/components/mobile/sticky-action-bar';
 import {
@@ -22,7 +25,16 @@ import {
 import { OPERASI_GRID_STYLES, useExcelPaste } from '@/components/operasi/grid';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
+import {
+    Dialog,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
+import { FilePreviewThumb } from '@/components/ui/file-preview-thumb';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { showValidationErrors } from '@/lib/form-errors';
+import { prepareImageFiles } from '@/lib/image-upload';
 import { dashboard } from '@/routes';
 import k3Input from '@/routes/k3/input';
 import patrol from '@/routes/k3/input/patrol';
@@ -33,10 +45,18 @@ type GridRow = {
     location_name: string;
 } & Record<string, number | string | null>;
 
+type EvidenceItem = {
+    id: number;
+    url: string;
+};
+
+const MAX_EVIDENCE = 6;
+
 type Props = {
     filters: { unit_id: number; month: number; year: number };
     days: number;
     rows: GridRow[];
+    evidence?: EvidenceItem[];
     options: { units: IdName[]; years: number[] };
     can_write: boolean;
 };
@@ -59,10 +79,16 @@ export default function PatrolInput({
     filters,
     days,
     rows: initialRows,
+    evidence: initialEvidence = [],
     options,
     can_write,
 }: Props) {
     const [rows, setRows] = useState<GridRow[]>(initialRows);
+    const [keptEvidence, setKeptEvidence] =
+        useState<EvidenceItem[]>(initialEvidence);
+    const [uploads, setUploads] = useState<File[]>([]);
+    const [previewImage, setPreviewImage] = useState<string | null>(null);
+    const fileInputRef = useRef<HTMLInputElement>(null);
     const compact = useCompactLayout();
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
@@ -75,6 +101,8 @@ export default function PatrolInput({
     if (signature !== lastSignature) {
         setLastSignature(signature);
         setRows(initialRows);
+        setKeptEvidence(initialEvidence);
+        setUploads([]);
         setDirty(false);
     }
 
@@ -133,6 +161,36 @@ export default function PatrolInput({
         },
     });
 
+    const totalPhotos = keptEvidence.length + uploads.length;
+
+    const handleAddPhotos = async (files: FileList | null) => {
+        if (!files || !can_write) {
+            return;
+        }
+
+        const remaining = Math.max(0, MAX_EVIDENCE - totalPhotos);
+        const prepared = await prepareImageFiles(files, remaining);
+
+        if (prepared.length === 0) {
+            return;
+        }
+
+        setUploads((prev) =>
+            [...prev, ...prepared].slice(0, remaining + uploads.length),
+        );
+        setDirty(true);
+    };
+
+    const removeKeptPhoto = (id: number) => {
+        setKeptEvidence((prev) => prev.filter((item) => item.id !== id));
+        setDirty(true);
+    };
+
+    const removeUploadPhoto = (index: number) => {
+        setUploads((prev) => prev.filter((_, idx) => idx !== index));
+        setDirty(true);
+    };
+
     const save = (onSaved?: () => void) => {
         setSaving(true);
         const payload = rows.map((row) => {
@@ -144,29 +202,180 @@ export default function PatrolInput({
 
             return { location_id: row.location_id, days: daysMap };
         });
-        router.post(
-            patrol.store().url,
-            {
-                unit_id: filters.unit_id,
-                month: filters.month,
-                year: filters.year,
-                rows: payload,
+
+        const hasFiles = uploads.length > 0;
+        const body = hasFiles
+            ? {
+                  unit_id: filters.unit_id,
+                  month: filters.month,
+                  year: filters.year,
+                  rows_json: JSON.stringify(payload),
+                  keep_evidence: keptEvidence.map((item) => item.id),
+                  evidence_files: uploads,
+              }
+            : {
+                  unit_id: filters.unit_id,
+                  month: filters.month,
+                  year: filters.year,
+                  rows: payload,
+                  keep_evidence: keptEvidence.map((item) => item.id),
+              };
+
+        router.post(patrol.store().url, body, {
+            forceFormData: hasFiles,
+            preserveScroll: true,
+            onSuccess: (page) => {
+                const nextProps = page.props as unknown as Props;
+                setRows(nextProps.rows ?? []);
+                setKeptEvidence(nextProps.evidence ?? []);
+                setUploads([]);
+                setDirty(false);
+                onSaved?.();
             },
-            {
-                preserveScroll: true,
-                onSuccess: () => {
-                    setDirty(false);
-                    onSaved?.();
-                },
-                onFinish: () => setSaving(false),
-            },
-        );
+            onError: (errors) => showValidationErrors(errors),
+            onFinish: () => setSaving(false),
+        });
     };
+
+    const evidencePanel = (
+        <div className="rounded-md border border-border bg-card p-3">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <p className="text-xs font-semibold text-foreground">
+                        Foto Eviden Patroli Keamanan ({totalPhotos}/
+                        {MAX_EVIDENCE})
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">
+                        Unggah dokumentasi patroli keamanan (maksimal{' '}
+                        {MAX_EVIDENCE} foto).
+                    </p>
+                </div>
+                {can_write && totalPhotos < MAX_EVIDENCE && (
+                    <div>
+                        <input
+                            ref={fileInputRef}
+                            type="file"
+                            accept="image/*"
+                            multiple
+                            className="hidden"
+                            onChange={(e) => {
+                                void handleAddPhotos(e.target.files);
+                                e.target.value = '';
+                            }}
+                        />
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => fileInputRef.current?.click()}
+                            className="h-8 gap-1.5 text-xs"
+                        >
+                            <Camera className="size-3.5" />
+                            Tambah Foto
+                        </Button>
+                    </div>
+                )}
+            </div>
+
+            {totalPhotos === 0 ? (
+                <p className="rounded border border-dashed border-border py-3 text-center text-xs text-muted-foreground">
+                    Belum ada foto eviden diunggah.
+                </p>
+            ) : (
+                <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                    {keptEvidence.map((item, idx) => (
+                        <div
+                            key={item.id}
+                            className="group relative overflow-hidden rounded-md border border-border bg-muted/20"
+                        >
+                            <button
+                                type="button"
+                                onClick={() => setPreviewImage(item.url)}
+                                className="block h-20 w-full cursor-pointer"
+                                title="Lihat foto"
+                            >
+                                <img
+                                    src={item.url}
+                                    alt={`Eviden patroli ${idx + 1}`}
+                                    className="h-full w-full object-cover"
+                                />
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setPreviewImage(item.url)}
+                                className="absolute bottom-1 left-1 rounded bg-black/60 p-1 text-white"
+                                aria-label="Pratinjau foto"
+                            >
+                                <Eye className="size-3" />
+                            </button>
+                            {can_write && (
+                                <button
+                                    type="button"
+                                    onClick={() => removeKeptPhoto(item.id)}
+                                    className="absolute top-1 right-1 rounded bg-destructive p-1 text-white"
+                                    aria-label="Hapus foto"
+                                >
+                                    <Trash2 className="size-3" />
+                                </button>
+                            )}
+                        </div>
+                    ))}
+                    {uploads.map((file, idx) => (
+                        <div
+                            key={`${file.name}-${idx}`}
+                            className="relative overflow-hidden rounded-md border border-dashed border-primary/60 bg-primary/5"
+                        >
+                            <FilePreviewThumb
+                                file={file}
+                                alt={file.name}
+                                className="h-20 w-full object-cover"
+                            />
+                            {can_write && (
+                                <button
+                                    type="button"
+                                    onClick={() => removeUploadPhoto(idx)}
+                                    className="absolute top-1 right-1 rounded bg-destructive p-1 text-white"
+                                    aria-label="Batalkan foto"
+                                >
+                                    <Trash2 className="size-3" />
+                                </button>
+                            )}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+
+    const previewDialog = (
+        <Dialog
+            open={previewImage !== null}
+            onOpenChange={(open) => {
+                if (!open) {
+                    setPreviewImage(null);
+                }
+            }}
+        >
+            <DialogContent className="max-w-2xl">
+                <DialogHeader>
+                    <DialogTitle>Pratinjau Foto Eviden Patroli</DialogTitle>
+                </DialogHeader>
+                {previewImage && (
+                    <img
+                        src={previewImage}
+                        alt="Eviden patroli"
+                        className="max-h-[75vh] w-full rounded object-contain"
+                    />
+                )}
+            </DialogContent>
+        </Dialog>
+    );
 
     if (compact) {
         return (
             <>
                 <Head title="Input K3 — Patroli Keamanan" />
+                {previewDialog}
                 <div
                     className={`flex flex-1 flex-col gap-3 p-3 ${can_write ? 'pb-24' : 'pb-20'}`}
                 >
@@ -197,15 +406,23 @@ export default function PatrolInput({
                                     key={row.location_id}
                                     title={row.location_name}
                                     subtitle={`Total bulan ini: ${rowTotal(row, days)}`}
-                                    onClick={() => setOpenLocation(row.location_id)}
+                                    onClick={() =>
+                                        setOpenLocation(row.location_id)
+                                    }
                                 />
                             ))}
                         </div>
                     )}
 
+                    {evidencePanel}
+
                     {openLocation !== null && (
                         <MobileFormScreen
-                            title={rows.find((row) => row.location_id === openLocation)?.location_name ?? 'Lokasi'}
+                            title={
+                                rows.find(
+                                    (row) => row.location_id === openLocation,
+                                )?.location_name ?? 'Lokasi'
+                            }
                             subtitle="Patroli Keamanan"
                             onBack={() => setOpenLocation(null)}
                             canWrite={can_write}
@@ -214,11 +431,16 @@ export default function PatrolInput({
                             saveDisabled={!dirty}
                         >
                             <MobileMatrixForm<GridRow>
-                                columns={Array.from({ length: days }, (_, i) => ({
-                                    key: `day_${i + 1}`,
-                                    label: String(i + 1),
-                                }))}
-                                rows={rows.filter((row) => row.location_id === openLocation)}
+                                columns={Array.from(
+                                    { length: days },
+                                    (_, i) => ({
+                                        key: `day_${i + 1}`,
+                                        label: String(i + 1),
+                                    }),
+                                )}
+                                rows={rows.filter(
+                                    (row) => row.location_id === openLocation,
+                                )}
                                 rowKey={(row) => row.location_id}
                                 rowLabel={(row) => row.location_name}
                                 rowSub={(row) =>
@@ -240,6 +462,7 @@ export default function PatrolInput({
                                     );
                                     setDirty(true);
                                 }}
+                                inputMode="numeric"
                                 readOnly={!can_write}
                             />
                         </MobileFormScreen>
@@ -257,7 +480,7 @@ export default function PatrolInput({
                         {can_write && (
                             <Button
                                 onClick={() => save()}
-                                disabled={saving || rows.length === 0}
+                                disabled={saving}
                                 className="gap-1.5"
                             >
                                 <Save className="size-4" />
@@ -273,6 +496,7 @@ export default function PatrolInput({
     return (
         <>
             <Head title="Input K3 — Patroli Keamanan" />
+            {previewDialog}
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 <PageHeader
                     title="Patroli Keamanan"
@@ -290,7 +514,7 @@ export default function PatrolInput({
                             {can_write && (
                                 <Button
                                     onClick={() => save()}
-                                    disabled={saving || rows.length === 0}
+                                    disabled={saving}
                                 >
                                     {saving ? 'Menyimpan…' : 'Simpan'}
                                 </Button>
@@ -339,35 +563,6 @@ export default function PatrolInput({
                         Belum ada lokasi patroli. Tambahkan lewat Master K3
                         &amp; Keamanan → Lokasi Patroli.
                     </div>
-                ) : compact ? (
-                    <MobileMatrixForm<GridRow>
-                        columns={Array.from({ length: days }, (_, i) => ({
-                            key: `day_${i + 1}`,
-                            label: String(i + 1),
-                        }))}
-                        rows={rows}
-                        rowKey={(row) => row.location_id}
-                        rowLabel={(row) => row.location_name}
-                        rowSub={(row) =>
-                            `Total bulan ini: ${rowTotal(row, days)}`
-                        }
-                        value={(row, column) =>
-                            row[column] === null || row[column] === undefined
-                                ? ''
-                                : String(row[column])
-                        }
-                        onChange={(index, column, value) => {
-                            setRows((current) =>
-                                current.map((row, i) =>
-                                    i === index
-                                        ? { ...row, [column]: value }
-                                        : row,
-                                ),
-                            );
-                            setDirty(true);
-                        }}
-                        readOnly={!can_write}
-                    />
                 ) : (
                     <div
                         className="operasi-grid overflow-hidden rounded-md border border-border"
@@ -388,6 +583,8 @@ export default function PatrolInput({
                         />
                     </div>
                 )}
+
+                {evidencePanel}
             </div>
         </>
     );

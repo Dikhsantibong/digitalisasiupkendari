@@ -210,5 +210,16 @@
         <div class="note"><strong>{{ $spec['note_label'] }} :</strong>
 {{ $catatan }}</div>
     @endif
+
+    @if(!empty($evidence))
+        <div style="margin-top: 8px;">
+            <div style="font-weight: bold; font-size: 7.5px; margin-bottom: 4px;">EVIDEN FOTO :</div>
+            <div>
+                @foreach($evidence as $photo)
+                    <img src="{{ $photo['url'] }}" alt="Eviden Foto" style="max-height: 110px; max-width: 170px; margin: 2px 4px 2px 0; border: 1px solid #000;">
+                @endforeach
+            </div>
+        </div>
+    @endif
 </body>
 </html>

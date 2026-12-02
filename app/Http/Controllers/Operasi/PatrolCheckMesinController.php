@@ -7,6 +7,7 @@ use App\Enums\PermissionName;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
 use App\Http\Controllers\Concerns\RendersReportPdf;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\PublicMediaController;
 use App\Models\Employee;
 use App\Models\LogsheetTemplate;
 use App\Models\Machine;
@@ -71,9 +72,9 @@ class PatrolCheckMesinController extends Controller
         $machineOptions = $machines->map(fn ($m): array => ['id' => $m->id, 'name' => $m->name])->all();
         if (empty($machineOptions)) {
             $machineOptions = [
-                ['id' => 1, 'name' => 'Cummins #8'],
-                ['id' => 2, 'name' => 'MESIN#01'],
-                ['id' => 3, 'name' => 'MESIN#02'],
+                ['id' => null, 'name' => 'Cummins #8'],
+                ['id' => null, 'name' => 'MESIN#01'],
+                ['id' => null, 'name' => 'MESIN#02'],
             ];
         }
 
@@ -86,9 +87,7 @@ class PatrolCheckMesinController extends Controller
 
         $selectedMachine = $machines->firstWhere('id', $selectedMachineId)
             ?? $machines->firstWhere('name', $selectedMachineName);
-        if ($selectedMachine !== null) {
-            $selectedMachineId = $selectedMachine->id;
-        }
+        $selectedMachineId = $selectedMachine?->id;
 
         $record = OperasiPatrolCheckMesin::query()
             ->where('unit_id', $unit->id)
@@ -195,6 +194,19 @@ class PatrolCheckMesinController extends Controller
             return $this->storeChecklist($request, $user);
         }
 
+        if ($request->filled('payload_json')) {
+            $decoded = json_decode((string) $request->input('payload_json'), true);
+            if (is_array($decoded)) {
+                $request->merge([
+                    'items' => $decoded['items'] ?? [],
+                    'shift_pagi' => $decoded['shift_pagi'] ?? [],
+                    'shift_sore' => $decoded['shift_sore'] ?? [],
+                    'shift_malam' => $decoded['shift_malam'] ?? [],
+                    'catatan' => $decoded['catatan'] ?? null,
+                ]);
+            }
+        }
+
         $validator = Validator::make($request->all(), [
             'unit_id' => ['required', 'integer', 'exists:units,id'],
             'machine_id' => ['nullable', 'integer'],
@@ -210,9 +222,11 @@ class PatrolCheckMesinController extends Controller
             'items.*.findings.*.catatan' => ['nullable', 'string', 'max:500'],
             'items.*.findings.*.tindak_lanjut' => ['nullable', 'string', Rule::in(['', 'flm', 'cm'])],
             'items.*.findings.*.shift' => ['nullable', 'string', Rule::in(['', 'pagi', 'sore', 'malam'])],
-            'items.*.findings.*.jam' => ['nullable', 'string', 'regex:/^\d{1,2}[:.]\d{2}$/'],
+            'items.*.findings.*.jam' => ['nullable', 'string', 'regex:/^\d{1,2}[:.]\d{2}(?::\d{2})?$/'],
             'items.*.findings.*.eviden' => ['nullable', 'string', 'max:255'],
             'items.*.findings.*.eviden_file' => ['nullable', 'image', 'max:10240'],
+            'finding_files' => ['nullable', 'array'],
+            'finding_files.*.*' => ['nullable', 'image', 'max:10240'],
             'shift_pagi' => ['nullable', 'array'],
             'shift_sore' => ['nullable', 'array'],
             'shift_malam' => ['nullable', 'array'],
@@ -220,6 +234,8 @@ class PatrolCheckMesinController extends Controller
         ], [
             'items.*.findings.*.eviden_file.image' => 'Eviden harus berupa foto.',
             'items.*.findings.*.eviden_file.max' => 'Ukuran foto eviden paling besar 10 MB.',
+            'finding_files.*.*.image' => 'Eviden harus berupa foto.',
+            'finding_files.*.*.max' => 'Ukuran foto eviden paling besar 10 MB.',
         ]);
 
         $validator->after(function ($v) use ($request): void {
@@ -252,7 +268,9 @@ class PatrolCheckMesinController extends Controller
         $year = (int) $validated['year'];
         $month = (int) $validated['month'];
         $namaMesin = trim($validated['nama_mesin']);
-        $machineId = ! empty($validated['machine_id']) ? (int) $validated['machine_id'] : null;
+        $machineId = ! empty($validated['machine_id'])
+            ? Machine::query()->where('unit_id', $unit->id)->find((int) $validated['machine_id'])?->id
+            : null;
 
         $existingRecord = OperasiPatrolCheckMesin::query()
             ->where('unit_id', $unit->id)
@@ -284,7 +302,8 @@ class PatrolCheckMesinController extends Controller
                 $dayInput = is_array($rawFindings[$dayKey] ?? null) ? $rawFindings[$dayKey] : [];
                 $prevDayFinding = is_array($prevFindings[$dayKey] ?? null) ? $prevFindings[$dayKey] : [];
                 $prevEviden = ($prevDayFinding['eviden'] ?? null) ?: null;
-                $upload = $request->file("items.{$idx}.findings.{$dayKey}.eviden_file");
+                $upload = $request->file("finding_files.{$idx}.{$dayKey}")
+                    ?? $request->file("items.{$idx}.findings.{$dayKey}.eviden_file");
                 $eviden = $this->evidenAfterSave(
                     $dayInput,
                     $upload instanceof UploadedFile ? $upload : null,
@@ -387,10 +406,12 @@ class PatrolCheckMesinController extends Controller
             unit: $unit->id,
         );
 
-        return back()->with('toast', [
+        Inertia::flash('toast', [
             'type' => 'success',
             'message' => 'Patrol Check Mesin berhasil disimpan.'.$this->followUpToastSuffix($sync),
         ]);
+
+        return back();
     }
 
     private function storeChecklist(Request $request, User $user): RedirectResponse
@@ -401,8 +422,8 @@ class PatrolCheckMesinController extends Controller
             'nama_mesin' => ['required', 'string', 'max:255'],
             'entry_id' => ['nullable', 'integer'],
             'tanggal' => ['required', 'date'],
-            'shift' => ['nullable', 'string', 'max:40'],
-            'jam' => ['required', 'string', 'max:10', 'regex:/^\d{1,2}[:.]\d{2}$/'],
+            'shift' => ['nullable', 'string', 'max:20'],
+            'jam' => ['required', 'string', 'max:10', 'regex:/^\d{1,2}[:.]\d{2}(?::\d{2})?$/'],
             'operator_name' => ['nullable', 'string', 'max:120'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.no' => ['required', 'integer'],
@@ -451,7 +472,9 @@ class PatrolCheckMesinController extends Controller
         $year = $tanggal->year;
         $month = $tanggal->month;
         $namaMesin = trim($validated['nama_mesin']);
-        $machineId = ! empty($validated['machine_id']) ? (int) $validated['machine_id'] : null;
+        $machineId = ! empty($validated['machine_id'])
+            ? Machine::query()->where('unit_id', $unit->id)->find((int) $validated['machine_id'])?->id
+            : null;
         $jamParts = explode(':', str_replace('.', ':', trim($validated['jam'])));
         $jam = sprintf('%02d:%02d', (int) $jamParts[0], (int) ($jamParts[1] ?? 0));
         $paramKeys = array_column(OperasiPatrolCheckMesin::CHECKLIST_PARAMS, 'key');
@@ -517,12 +540,20 @@ class PatrolCheckMesinController extends Controller
 
         $now = Carbon::now(PresenceRecorder::TIMEZONE);
         $employee = $this->resolveUserEmployee($user, $unit->id);
-        $resolvedShift = $employee !== null
-            ? $this->userShiftForDate($employee, $tanggal->toDateString(), $now)
-            : (trim((string) ($validated['shift'] ?? '')) ?: $this->userShiftForDate(null, $tanggal->toDateString(), $now));
-        $resolvedOperatorName = $employee !== null
-            ? $employee->name
-            : (trim((string) ($validated['operator_name'] ?? '')) ?: $user->name);
+        $inputShift = mb_substr(trim((string) ($validated['shift'] ?? '')), 0, 20);
+        $inputOperator = trim((string) ($validated['operator_name'] ?? ''));
+
+        if ($existingEntry !== null) {
+            $resolvedShift = $inputShift !== '' ? $inputShift : $existingEntry->shift;
+            $resolvedOperatorName = $inputOperator !== '' ? $inputOperator : $existingEntry->operator_name;
+        } else {
+            $resolvedShift = $employee !== null
+                ? mb_substr($this->userShiftForDate($employee, $tanggal->toDateString(), $now), 0, 20)
+                : ($inputShift !== '' ? $inputShift : $this->userShiftForDate(null, $tanggal->toDateString(), $now));
+            $resolvedOperatorName = $employee !== null
+                ? $employee->name
+                : ($inputOperator !== '' ? $inputOperator : $user->name);
+        }
 
         $savedEntry = DB::transaction(function () use ($unit, $year, $month, $namaMesin, $machineId, $validated, $tanggal, $jam, $resolvedShift, $resolvedOperatorName, $normalizedItems, $user, $existingEntry, $oldParent): OperasiPatrolCheckEntry {
             $parent = OperasiPatrolCheckMesin::updateOrCreate(
@@ -582,6 +613,11 @@ class PatrolCheckMesinController extends Controller
             unit: $unit->id,
         );
 
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => "Patrol Check ({$tanggal->format('d/m/Y')} · {$resolvedShift} · {$jam}) berhasil disimpan.".$this->followUpToastSuffix($sync),
+        ]);
+
         return to_route('operasi.input.patrol-check-mesin.index', [
             'unit_id' => $unit->id,
             'year' => $year,
@@ -589,9 +625,6 @@ class PatrolCheckMesinController extends Controller
             'machine_id' => $machineId,
             'nama_mesin' => $namaMesin,
             'entry_id' => $savedEntry->id,
-        ])->with('toast', [
-            'type' => 'success',
-            'message' => "Patrol Check ({$tanggal->format('d/m/Y')} · {$resolvedShift} · {$jam}) berhasil disimpan.".$this->followUpToastSuffix($sync),
         ]);
     }
 
@@ -635,10 +668,12 @@ class PatrolCheckMesinController extends Controller
             unit: $parent->unit_id,
         );
 
-        return to_route('operasi.input.patrol-check-mesin.index', $query)->with('toast', [
+        Inertia::flash('toast', [
             'type' => 'success',
             'message' => 'Pemeriksaan Patrol Check berhasil dihapus.',
         ]);
+
+        return to_route('operasi.input.patrol-check-mesin.index', $query);
     }
 
     public function pdf(Request $request): HttpResponse
@@ -836,6 +871,8 @@ class PatrolCheckMesinController extends Controller
                     $findings[(string) $day] = [
                         'catatan' => (string) ($f['catatan'] ?? ''),
                         'tindak_lanjut' => (string) ($f['tindak_lanjut'] ?? ''),
+                        'shift' => $f['shift'] ?? null,
+                        'jam' => $f['jam'] ?? null,
                         'eviden' => $eviden,
                         'eviden_url' => $this->evidenUrl($eviden, $embedEviden),
                     ];
@@ -945,7 +982,7 @@ class PatrolCheckMesinController extends Controller
                 'shift' => $entry->shift,
                 'jam' => $entry->jam,
                 'operator_name' => $entry->operator_name,
-                'items' => $this->normalizeChecklistItems($entry->items ?? [], $template, embedEviden: true),
+                'items' => $this->normalizeChecklistItems($entry->items ?? [], $template, embedEviden: false),
                 'catatan' => $entry->catatan ?? '',
             ];
         }
@@ -1184,6 +1221,10 @@ class PatrolCheckMesinController extends Controller
         $disk = Storage::disk('public');
         if ($path === null || ! $disk->exists($path)) {
             return null;
+        }
+
+        if (! $embed) {
+            return PublicMediaController::url($path);
         }
 
         return 'data:'.($disk->mimeType($path) ?: 'image/jpeg').';base64,'.base64_encode((string) $disk->get($path));

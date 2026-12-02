@@ -38,6 +38,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { usePermissions } from '@/hooks/use-permissions';
+import { showValidationErrors } from '@/lib/form-errors';
 import {
     buildDocumentHeader,
     createSheet,
@@ -592,32 +593,105 @@ function MonthlyPatrolCheckView({
             }
         }
 
+        const findingFiles: Record<number, Record<string, File>> = {};
+        let hasFiles = false;
+
+        const cleanItems = items.map((item, idx) => {
+            if (!item.findings) {
+                return item;
+            }
+
+            const cleanFindings: Record<
+                string,
+                Omit<DayFinding, 'eviden_url' | 'eviden_file'>
+            > = {};
+
+            for (const [dayKey, finding] of Object.entries(item.findings)) {
+                if (!finding) {
+                    continue;
+                }
+
+                const uploaded = finding.eviden_file;
+                const clean = { ...finding };
+                delete clean.eviden_url;
+                delete clean.eviden_file;
+                cleanFindings[dayKey] = clean;
+
+                if (uploaded instanceof File) {
+                    (findingFiles[idx] ??= {})[dayKey] = uploaded;
+                    hasFiles = true;
+                }
+            }
+
+            return {
+                ...item,
+                findings: cleanFindings,
+            };
+        });
+
         setSaving(true);
 
-        router.post(
-            patrolCheckMesin.store().url,
-            {
-                unit_id: filters.unit_id,
-                year: filters.year,
-                month: filters.month,
-                machine_id: filters.machine_id,
-                nama_mesin: filters.nama_mesin,
-                items,
-                shift_pagi: shiftPagi,
-                shift_sore: shiftSore,
-                shift_malam: shiftMalam,
-                catatan,
+        const requestPayload = hasFiles
+            ? {
+                  unit_id: filters.unit_id,
+                  year: filters.year,
+                  month: filters.month,
+                  machine_id: filters.machine_id,
+                  nama_mesin: filters.nama_mesin,
+                  payload_json: JSON.stringify({
+                      items: cleanItems,
+                      shift_pagi: shiftPagi,
+                      shift_sore: shiftSore,
+                      shift_malam: shiftMalam,
+                      catatan,
+                  }),
+                  finding_files: findingFiles,
+              }
+            : {
+                  unit_id: filters.unit_id,
+                  year: filters.year,
+                  month: filters.month,
+                  machine_id: filters.machine_id,
+                  nama_mesin: filters.nama_mesin,
+                  items: cleanItems,
+                  shift_pagi: shiftPagi,
+                  shift_sore: shiftSore,
+                  shift_malam: shiftMalam,
+                  catatan,
+              };
+
+        router.post(patrolCheckMesin.store().url, requestPayload, {
+            forceFormData: hasFiles,
+            preserveScroll: true,
+            onSuccess: (page) => {
+                const nextProps = page.props as unknown as Partial<Props>;
+
+                if (Array.isArray(nextProps.items)) {
+                    setItems(nextProps.items);
+                }
+
+                if (nextProps.shift_pagi) {
+                    setShiftPagi(nextProps.shift_pagi);
+                }
+
+                if (nextProps.shift_sore) {
+                    setShiftSore(nextProps.shift_sore);
+                }
+
+                if (nextProps.shift_malam) {
+                    setShiftMalam(nextProps.shift_malam);
+                }
+
+                if (typeof nextProps.catatan === 'string') {
+                    setCatatan(nextProps.catatan);
+                }
+
+                setDirty(false);
+                onSaved?.();
             },
-            {
-                forceFormData: true,
-                preserveScroll: true,
-                onSuccess: () => {
-                    setDirty(false);
-                    onSaved?.();
-                },
-                onFinish: () => setSaving(false),
-            },
-        );
+            onError: (errors) => showValidationErrors(errors),
+            onFinish: () => setSaving(false),
+        });
     };
 
     // Export Excel (.xlsx) using ExcelJS
@@ -1543,7 +1617,13 @@ function MonthlyPatrolCheckView({
                     <OperasiSelect
                         label="Unit Layanan"
                         value={String(filters.unit_id)}
-                        onChange={(value) => visit({ unit_id: Number(value) })}
+                        onChange={(value) =>
+                            visit({
+                                unit_id: Number(value),
+                                machine_id: null,
+                                nama_mesin: '',
+                            })
+                        }
                         options={options.units.map((u) => ({
                             value: String(u.id),
                             label: u.name,

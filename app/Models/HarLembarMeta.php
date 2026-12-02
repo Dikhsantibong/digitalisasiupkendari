@@ -16,11 +16,22 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $month
  * @property string $subject
  * @property string|null $catatan
+ * @property list<string>|null $evidence
  */
-#[Fillable(['unit_id', 'lembar', 'year', 'month', 'subject', 'catatan', 'input_by'])]
+#[Fillable(['unit_id', 'lembar', 'year', 'month', 'subject', 'catatan', 'evidence', 'input_by'])]
 class HarLembarMeta extends Model
 {
     use BelongsToUnit;
 
     protected $table = 'har_lembar_meta';
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'evidence' => 'array',
+        ];
+    }
 }

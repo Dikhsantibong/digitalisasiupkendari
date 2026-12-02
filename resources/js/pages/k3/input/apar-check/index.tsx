@@ -21,6 +21,7 @@ import { OPERASI_GRID_STYLES, useExcelPaste } from '@/components/operasi/grid';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { showValidationErrors } from '@/lib/form-errors';
 import { dashboard } from '@/routes';
 import k3Input from '@/routes/k3/input';
 import aparCheck from '@/routes/k3/input/apar-check';
@@ -144,6 +145,7 @@ export default function AparCheckInput({
                     setDirty(false);
                     onSaved?.();
                 },
+                onError: (errors) => showValidationErrors(errors),
                 onFinish: () => setSaving(false),
             },
         );
@@ -229,48 +231,49 @@ export default function AparCheckInput({
                         </div>
                     ) : (
                         <>
-                        <div className="flex justify-end">
-                            <K3MobilePdfButton
-                                input="apar-checks"
-                                query={{
-                                    unit_id: filters.unit_id,
-                                    month: filters.month,
-                                    year: filters.year,
+                            <div className="flex justify-end">
+                                <K3MobilePdfButton
+                                    input="apar-checks"
+                                    query={{
+                                        unit_id: filters.unit_id,
+                                        month: filters.month,
+                                        year: filters.year,
+                                    }}
+                                />
+                            </div>
+                            <MobileRowEditor<GridRow>
+                                rows={rows}
+                                rowKey={(row) => row.extinguisher_id}
+                                title={(row) => row.label}
+                                subtitle={(row) =>
+                                    `${row.tgl_periksa || '-'} · Tabung ${row.kondisi_tabung || '-'}`
+                                }
+                                canWrite={can_write}
+                                fields={mobileFields}
+                                onChange={(index, key, value) => {
+                                    setRows((current) =>
+                                        current.map((row, i) =>
+                                            i === index
+                                                ? {
+                                                      ...row,
+                                                      [key]: String(
+                                                          value ?? '',
+                                                      ),
+                                                  }
+                                                : row,
+                                        ),
+                                    );
+                                    setDirty(true);
+                                }}
+                                flow={{
+                                    onSave: (done) => save(done),
+                                    saving,
+                                    dirty: dirty,
+                                    formSubtitle: 'Inspeksi APAR/APAB',
                                 }}
                             />
-                        </div>
-                        <MobileRowEditor<GridRow>
-                            rows={rows}
-                            rowKey={(row) => row.extinguisher_id}
-                            title={(row) => row.label}
-                            subtitle={(row) =>
-                                `${row.tgl_periksa || '-'} · Tabung ${row.kondisi_tabung || '-'}`
-                            }
-                            canWrite={can_write}
-                            fields={mobileFields}
-                            onChange={(index, key, value) => {
-                                setRows((current) =>
-                                    current.map((row, i) =>
-                                        i === index
-                                            ? {
-                                                  ...row,
-                                                  [key]: String(value ?? ''),
-                                              }
-                                            : row,
-                                    ),
-                                );
-                                setDirty(true);
-                            }}
-                            flow={{
-                                onSave: (done) => save(done),
-                                saving,
-                                dirty: dirty,
-                                formSubtitle: 'Inspeksi APAR/APAB',
-                            }}
-                        />
                         </>
                     )}
-
                 </div>
             ) : (
                 <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">

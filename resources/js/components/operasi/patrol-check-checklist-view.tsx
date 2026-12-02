@@ -33,6 +33,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { usePermissions } from '@/hooks/use-permissions';
+import { showValidationErrors } from '@/lib/form-errors';
 import {
     buildDocumentHeader,
     createSheet,
@@ -319,7 +320,7 @@ export function PatrolCheckChecklistView({
             }),
         );
 
-        if (next !== 'TN') {
+        if (next !== 'TN' || items[index]?.status === next) {
             setFiles((prev) => ({ ...prev, [index]: null }));
         }
 
@@ -427,6 +428,23 @@ export function PatrolCheckChecklistView({
             return;
         }
 
+        const hasFiles = Object.values(files).some(
+            (file) => file instanceof File,
+        );
+
+        const cleanItems = items.map((it, idx) => {
+            const rest = { ...it };
+            delete rest.eviden_url;
+
+            return hasFiles
+                ? {
+                      ...rest,
+                      eviden_file:
+                          it.status === 'TN' ? (files[idx] ?? null) : null,
+                  }
+                : rest;
+        });
+
         setSaving(true);
         router.post(
             patrolCheckMesin.store().url,
@@ -440,20 +458,30 @@ export function PatrolCheckChecklistView({
                 shift,
                 jam,
                 operator_name: operatorName,
-                items: items.map((it, idx) => ({
-                    ...it,
-                    eviden_file:
-                        it.status === 'TN' ? (files[idx] ?? null) : null,
-                })),
+                items: cleanItems,
                 catatan,
             },
             {
-                forceFormData: true,
+                forceFormData: hasFiles,
                 preserveScroll: true,
-                onSuccess: () => {
+                onSuccess: (page) => {
+                    const nextProps = page.props as unknown as {
+                        active_entry?: ChecklistActiveEntry;
+                    };
+
+                    if (nextProps.active_entry) {
+                        setTanggal(nextProps.active_entry.tanggal);
+                        setShift(nextProps.active_entry.shift);
+                        setJam(nextProps.active_entry.jam);
+                        setOperatorName(nextProps.active_entry.operator_name);
+                        setItems(nextProps.active_entry.items);
+                        setCatatan(nextProps.active_entry.catatan);
+                    }
+
                     setFiles({});
                     setDirty(false);
                 },
+                onError: (errors) => showValidationErrors(errors),
                 onFinish: () => setSaving(false),
             },
         );

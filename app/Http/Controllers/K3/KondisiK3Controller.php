@@ -5,6 +5,7 @@ namespace App\Http\Controllers\K3;
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\PublicMediaController;
 use App\Models\K3KondisiK3;
 use App\Models\K3KondisiK3Meta;
 use App\Models\Unit;
@@ -17,7 +18,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -215,15 +215,16 @@ class KondisiK3Controller extends Controller
             unit: $unit->id,
         );
 
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => 'Laporan Unsafe Action dan Unsafe Condition berhasil disimpan.',
+        ]);
+
         return redirect()
             ->route('k3.input.kondisi-k3.index', [
                 'unit_id' => $unit->id,
                 'month' => $month,
                 'year' => $year,
-            ])
-            ->with('toast', [
-                'type' => 'success',
-                'message' => 'Laporan Unsafe Action dan Unsafe Condition berhasil disimpan.',
             ]);
     }
 
@@ -238,7 +239,7 @@ class KondisiK3Controller extends Controller
 
         $file = $request->file('file');
         $path = $file->store('k3/kondisi-k3', 'public');
-        $url = Storage::disk('public')->url($path);
+        $url = PublicMediaController::url($path);
 
         return response()->json([
             'url' => $url,

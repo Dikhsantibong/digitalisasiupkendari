@@ -122,7 +122,8 @@ class PatrolCheckMesinTest extends TestCase
         $response = $this->actingAs($superAdmin)->post(route('operasi.input.patrol-check-mesin.store'), $payload);
 
         $response->assertRedirect();
-        $response->assertSessionHas('toast.type', 'success');
+        $response->assertSessionHasNoErrors();
+        $this->assertSame('success', session('inertia.flash_data')['toast']['type'] ?? null);
 
         $this->assertDatabaseHas('operasi_patrol_check_mesins', [
             'unit_id' => $unit->id,
@@ -529,5 +530,123 @@ class PatrolCheckMesinTest extends TestCase
                 ],
             ],
         ])->assertSessionHasErrors('items.0.findings.4.tindak_lanjut');
+    }
+
+    public function test_monthly_payload_json_finding_photo_and_checklist_preserves_existing_photo_on_resave(): void
+    {
+        Storage::fake('public');
+        $unit = Unit::factory()->create(['code' => 'PLTD-POASIA', 'name' => 'PLTD Poasia', 'is_active' => true]);
+        $machine = Machine::factory()->forUnit($unit)->create(['name' => 'Cummins #9', 'is_active' => true]);
+        $operator = $this->userWithRole(RoleName::Operator, $unit);
+
+        // 1. Monthly store with payload_json + finding_files.
+        $monthlyPayload = [
+            'items' => [
+                [
+                    'no' => 1,
+                    'system' => 'LUBRICATING SYSTEM',
+                    'peralatan' => 'Oil Cooler',
+                    'checks' => ['4' => 'T'],
+                    'findings' => ['4' => ['catatan' => 'Rembesan halus', 'tindak_lanjut' => 'flm']],
+                ],
+            ],
+            'shift_pagi' => ['4' => 'A'],
+            'shift_sore' => [],
+            'shift_malam' => [],
+            'catatan' => 'Catatan bulanan',
+        ];
+
+        $this->actingAs($operator)->post(route('operasi.input.patrol-check-mesin.store'), [
+            'unit_id' => $unit->id,
+            'year' => 2026,
+            'month' => 9,
+            'machine_id' => $machine->id,
+            'nama_mesin' => $machine->name,
+            'payload_json' => json_encode($monthlyPayload, JSON_THROW_ON_ERROR),
+            'finding_files' => [0 => ['4' => UploadedFile::fake()->image('finding.jpg')]],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $monthlyRecord = OperasiPatrolCheckMesin::query()
+            ->where('unit_id', $unit->id)
+            ->where('year', 2026)
+            ->where('month', 9)
+            ->sole();
+        $savedPath = $monthlyRecord->items[0]['findings']['4']['eviden'] ?? null;
+        $this->assertIsString($savedPath);
+        Storage::disk('public')->assertExists($savedPath);
+
+        $this->actingAs($operator)->get(route('operasi.input.patrol-check-mesin.index', [
+            'unit_id' => $unit->id,
+            'year' => 2026,
+            'month' => 9,
+            'machine_id' => $machine->id,
+            'nama_mesin' => $machine->name,
+        ]))->assertOk()->assertInertia(fn ($page) => $page
+            ->where('items.0.findings.4.eviden_url', fn (string $url): bool => str_starts_with($url, '/media/public/operasi-patrol-check/')),
+        );
+
+        // 2. Checklist format preserves existing photo when re-saving without re-uploading.
+        $poasiaTemplate = OperasiPatrolCheckTemplate::query()->where('code', 'poasia-checklist')->firstOrFail();
+        $chkMachine = Machine::factory()->forUnit($unit)->create([
+            'name' => 'MIRRLEES #2',
+            'is_active' => true,
+            'patrol_check_template_id' => $poasiaTemplate->id,
+        ]);
+
+        $templateItems = [];
+        $this->actingAs($operator)->get(route('operasi.input.patrol-check-mesin.index', [
+            'unit_id' => $unit->id,
+            'year' => 2026,
+            'month' => 11,
+            'machine_id' => $chkMachine->id,
+            'tanggal' => '2026-11-15',
+        ]))->assertInertia(function ($page) use (&$templateItems): void {
+            $templateItems = $page->toArray()['props']['items'];
+        });
+
+        $firstSaveItems = $templateItems;
+        $firstSaveItems[0]['status'] = 'TN';
+        $firstSaveItems[0]['tindak_lanjut'] = 'flm';
+        $firstSaveItems[0]['catatan'] = 'Foto awal';
+        $firstSaveItems[0]['eviden_file'] = UploadedFile::fake()->image('chk.jpg');
+
+        $this->actingAs($operator)->post(route('operasi.input.patrol-check-mesin.store'), [
+            'patrol_format' => 'checklist',
+            'unit_id' => $unit->id,
+            'machine_id' => $chkMachine->id,
+            'nama_mesin' => $chkMachine->name,
+            'tanggal' => '2026-11-15',
+            'shift' => 'Shift A',
+            'jam' => '08:15',
+            'operator_name' => 'Op Checklist',
+            'items' => $firstSaveItems,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $entry = OperasiPatrolCheckEntry::query()->sole();
+        $chkPhoto = $entry->items[0]['eviden'] ?? null;
+        $this->assertIsString($chkPhoto);
+        Storage::disk('public')->assertExists($chkPhoto);
+
+        // Re-save without sending eviden_file (keep existing path via eviden string).
+        $resaveItems = $entry->items;
+        $resaveItems[0]['catatan'] = 'Catatan diperbarui tanpa hapus foto';
+
+        $this->actingAs($operator)->post(route('operasi.input.patrol-check-mesin.store'), [
+            'patrol_format' => 'checklist',
+            'entry_id' => $entry->id,
+            'unit_id' => $unit->id,
+            'machine_id' => $chkMachine->id,
+            'nama_mesin' => $chkMachine->name,
+            'tanggal' => '2026-11-15',
+            'shift' => 'Shift A',
+            'jam' => '08:20:30',
+            'operator_name' => 'Op Checklist',
+            'items' => $resaveItems,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $entry->refresh();
+        $this->assertSame($chkPhoto, $entry->items[0]['eviden'] ?? null);
+        $this->assertSame('Catatan diperbarui tanpa hapus foto', $entry->items[0]['catatan'] ?? null);
+        Storage::disk('public')->assertExists($chkPhoto);
     }
 }

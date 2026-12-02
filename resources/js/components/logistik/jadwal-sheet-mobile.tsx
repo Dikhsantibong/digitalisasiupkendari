@@ -10,7 +10,8 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { EmployeePicPicker, type EmployeeOption } from '@/components/jadwal/employee-picker';
+import { EmployeePicPicker } from '@/components/jadwal/employee-picker';
+import type { EmployeeOption } from '@/components/jadwal/employee-picker';
 import { ChoiceChips } from '@/components/mobile/choice-chips';
 import { DayStrip } from '@/components/mobile/day-strip';
 import { MobileFormScreen } from '@/components/mobile/entry-screen';
@@ -22,6 +23,7 @@ import {
 } from '@/components/operasi/filter-select';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
+import { FilePreviewThumb } from '@/components/ui/file-preview-thumb';
 import { Input } from '@/components/ui/input';
 import {
     dailyProgress,
@@ -365,18 +367,26 @@ export function LogistikSheetMobile(props: LogistikSheetMobileProps) {
                     )
                 )}
 
-                {layout === 'checklist' &&
+                {(layout === 'checklist' || layout === 'patrol') &&
+                    sheet.evidence > 0 &&
                     (row.evidence_urls.length > 0 ||
                         pending.length > 0 ||
                         writable) && (
                         <div className="flex flex-wrap gap-2">
                             {row.evidence_urls.map((url, photo) => (
                                 <span key={url} className="relative">
-                                    <img
-                                        src={url}
-                                        alt="Eviden"
-                                        className="size-16 rounded-md object-cover"
-                                    />
+                                    <a
+                                        href={url}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        title="Lihat foto"
+                                    >
+                                        <img
+                                            src={url}
+                                            alt="Eviden"
+                                            className="size-16 rounded-md object-cover"
+                                        />
+                                    </a>
                                     {writable && (
                                         <button
                                             type="button"
@@ -399,8 +409,8 @@ export function LogistikSheetMobile(props: LogistikSheetMobileProps) {
                                     key={`${file.name}-${photo}`}
                                     className="relative"
                                 >
-                                    <img
-                                        src={URL.createObjectURL(file)}
+                                    <FilePreviewThumb
+                                        file={file}
                                         alt={file.name}
                                         className="size-16 rounded-md object-cover ring-2 ring-amber-400"
                                     />
@@ -453,111 +463,124 @@ export function LogistikSheetMobile(props: LogistikSheetMobileProps) {
                                 subtitle={sheet.title}
                                 onBack={() => setOpenRow(null)}
                                 canWrite={canWrite}
-                                onSave={() => props.onSave(() => setOpenRow(null))}
+                                onSave={() =>
+                                    props.onSave(() => setOpenRow(null))
+                                }
                                 saving={saving}
                                 saveDisabled={!dirty}
                             >
                                 <div className="flex flex-col gap-3">
-                                <Field label={sheet.row_label || 'Nama'}>
-                                    <div className="flex flex-col gap-1.5">
-                                        <Input
-                                            value={row.nama}
-                                            onChange={(e) =>
-                                                props.onUpdateRow(index, {
-                                                    nama: e.target.value,
-                                                    ...(layout === 'pelaksana' ||
-                                                    layout === 'shift'
-                                                        ? { employee_id: null }
-                                                        : {}),
-                                                })
-                                            }
-                                            className="h-10"
-                                        />
-                                        {(layout === 'pelaksana' ||
-                                            layout === 'shift') && (
-                                            <EmployeePicPicker
-                                                employees={
-                                                    props.options.employees
-                                                }
-                                                employeeId={row.employee_id}
-                                                labelText={row.nama}
-                                                onSelect={(id, name) =>
+                                    <Field label={sheet.row_label || 'Nama'}>
+                                        <div className="flex flex-col gap-1.5">
+                                            <Input
+                                                value={row.nama}
+                                                onChange={(e) =>
                                                     props.onUpdateRow(index, {
-                                                        employee_id: id,
-                                                        nama: id
-                                                            ? name
-                                                            : row.nama,
+                                                        nama: e.target.value,
+                                                        ...(layout ===
+                                                            'pelaksana' ||
+                                                        layout === 'shift'
+                                                            ? {
+                                                                  employee_id:
+                                                                      null,
+                                                              }
+                                                            : {}),
                                                     })
                                                 }
-                                                disabled={!canWrite}
-                                                variant="badge"
-                                                placeholder="Pilih pegawai dari Master"
+                                                className="h-10"
                                             />
-                                        )}
-                                    </div>
-                                </Field>
-                                {hasPic && (
-                                    <Field label="PIC">
-                                        <Input
-                                            value={row.pic}
-                                            onChange={(e) =>
-                                                props.onUpdateRow(index, {
-                                                    pic: e.target.value,
-                                                })
-                                            }
-                                            className="h-10"
-                                        />
+                                            {(layout === 'pelaksana' ||
+                                                layout === 'shift') && (
+                                                <EmployeePicPicker
+                                                    employees={
+                                                        props.options.employees
+                                                    }
+                                                    employeeId={row.employee_id}
+                                                    labelText={row.nama}
+                                                    onSelect={(id, name) =>
+                                                        props.onUpdateRow(
+                                                            index,
+                                                            {
+                                                                employee_id: id,
+                                                                nama: id
+                                                                    ? name
+                                                                    : row.nama,
+                                                            },
+                                                        )
+                                                    }
+                                                    disabled={!canWrite}
+                                                    variant="badge"
+                                                    placeholder="Pilih pegawai dari Master"
+                                                />
+                                            )}
+                                        </div>
                                     </Field>
-                                )}
-                                {hasTarget && (
-                                    <Field label="Target (kosong = otomatis)">
-                                        <Input
-                                            type="number"
-                                            inputMode="numeric"
-                                            min={0}
-                                            value={row.target ?? ''}
-                                            onChange={(e) =>
-                                                props.onUpdateRow(index, {
-                                                    target:
-                                                        e.target.value === ''
-                                                            ? null
-                                                            : Number(
-                                                                  e.target
-                                                                      .value,
-                                                              ),
-                                                })
+                                    {hasPic && (
+                                        <Field label="PIC">
+                                            <Input
+                                                value={row.pic}
+                                                onChange={(e) =>
+                                                    props.onUpdateRow(index, {
+                                                        pic: e.target.value,
+                                                    })
+                                                }
+                                                className="h-10"
+                                            />
+                                        </Field>
+                                    )}
+                                    {hasTarget && (
+                                        <Field label="Target (kosong = otomatis)">
+                                            <Input
+                                                type="number"
+                                                inputMode="numeric"
+                                                min={0}
+                                                value={row.target ?? ''}
+                                                onChange={(e) =>
+                                                    props.onUpdateRow(index, {
+                                                        target:
+                                                            e.target.value ===
+                                                            ''
+                                                                ? null
+                                                                : Number(
+                                                                      e.target
+                                                                          .value,
+                                                                  ),
+                                                    })
+                                                }
+                                                className="h-10"
+                                            />
+                                        </Field>
+                                    )}
+                                    {layout === 'kegiatan' && (
+                                        <Field label="Keterangan">
+                                            <Input
+                                                value={row.keterangan}
+                                                onChange={(e) =>
+                                                    props.onUpdateRow(index, {
+                                                        keterangan:
+                                                            e.target.value,
+                                                    })
+                                                }
+                                                className="h-10"
+                                            />
+                                        </Field>
+                                    )}
+                                    {!['checklist', 'maturity'].includes(
+                                        layout,
+                                    ) && (
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={() =>
+                                                props.onRemoveRow(index)
                                             }
-                                            className="h-10"
-                                        />
-                                    </Field>
-                                )}
-                                {layout === 'kegiatan' && (
-                                    <Field label="Keterangan">
-                                        <Input
-                                            value={row.keterangan}
-                                            onChange={(e) =>
-                                                props.onUpdateRow(index, {
-                                                    keterangan: e.target.value,
-                                                })
-                                            }
-                                            className="h-10"
-                                        />
-                                    </Field>
-                                )}
-                                {!['checklist', 'maturity'].includes(
-                                    layout,
-                                ) && (
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        onClick={() => props.onRemoveRow(index)}
-                                        className="gap-1.5 self-start text-destructive"
-                                    >
-                                        <Trash2 className="size-4" />
-                                        Hapus baris
-                                    </Button>
-                                )}
-                            </div>
+                                            className="gap-1.5 self-start text-destructive"
+                                        >
+                                            <Trash2 className="size-4" />
+                                            Hapus baris
+                                        </Button>
+                                    )}
+                                </div>
                             </MobileFormScreen>
                         )}
                     </>
@@ -790,7 +813,6 @@ export function LogistikSheetMobile(props: LogistikSheetMobileProps) {
                         </div>
                     );
                 })}
-
             </div>
 
             {canWrite && (editing || dirty) && (

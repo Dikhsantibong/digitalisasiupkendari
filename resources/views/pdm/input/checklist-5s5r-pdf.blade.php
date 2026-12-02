@@ -30,4 +30,5 @@
         </table>
     @endif
 
+    @include('pdm.input.partials.form-boxes')
 @endsection

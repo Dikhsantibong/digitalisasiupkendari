@@ -191,8 +191,10 @@ class K3DivisionFeed
             ->map(fn (Model $item): string => 'Tgl '.$item->day.' ('.$item->shift.') — '.(self::PROGRAMS[$item->program] ?? $item->program).': '.trim((string) $item->keterangan))
             ->values()->all();
 
-        return $this->program($key, $sumber, $judul, $items->isNotEmpty(), $rows, $temuan,
-            $evidenceModel::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->count(), $url);
+        $evidenceCount = $evidenceModel::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->count();
+
+        return $this->program($key, $sumber, $judul, $items->isNotEmpty() || $evidenceCount > 0, $rows, $temuan,
+            $evidenceCount, $url);
     }
 
     /**

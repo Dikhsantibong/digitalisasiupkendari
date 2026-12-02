@@ -12,6 +12,8 @@ import {
     Trash2,
 } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
+import { EmployeePicPicker } from '@/components/jadwal/employee-picker';
+import type { EmployeeOption } from '@/components/jadwal/employee-picker';
 import {
     K3MobileFilterCard,
     K3MobileHeader,
@@ -21,10 +23,6 @@ import {
     MobileTimelineForm,
     TimelineField,
 } from '@/components/mobile/timeline-form';
-import {
-    EmployeePicPicker,
-    type EmployeeOption,
-} from '@/components/jadwal/employee-picker';
 import {
     OPERASI_MONTHS,
     OperasiSelect,
@@ -43,6 +41,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { showValidationErrors } from '@/lib/form-errors';
 import { dashboard } from '@/routes';
 import jadwal from '@/routes/k3/jadwal';
 import patrolCheck from '@/routes/k3/jadwal/patrol-check';
@@ -121,7 +120,11 @@ export default function K3PatrolCheckPage({
     const [mobileEditing, setMobileEditing] = useState(false);
 
     const [isAddOpen, setIsAddOpen] = useState(false);
-    const [form, setForm] = useState<{ uraian: string; bobot_sla: number; employee_id: number | null }>({ uraian: '', bobot_sla: 0, employee_id: null });
+    const [form, setForm] = useState<{
+        uraian: string;
+        bobot_sla: number;
+        employee_id: number | null;
+    }>({ uraian: '', bobot_sla: 0, employee_id: null });
 
     const signature = `${filters.unit_id}-${filters.month}-${filters.year}`;
     const [lastSignature, setLastSignature] = useState(signature);
@@ -281,7 +284,12 @@ export default function K3PatrolCheckPage({
             },
             {
                 preserveScroll: true,
-                onSuccess: () => setDirty(false),
+                onSuccess: (page) => {
+                    const nextProps = page.props as unknown as Props;
+                    setRows(hydrate(nextProps.rows ?? []));
+                    setDirty(false);
+                },
+                onError: (errors) => showValidationErrors(errors),
                 onFinish: () => setSaving(false),
             },
         );
@@ -407,6 +415,22 @@ export default function K3PatrolCheckPage({
                                     }
                                     readOnly={!can_write}
                                 />
+                                <div className="space-y-1">
+                                    <span className="text-[11px] font-medium text-muted-foreground">
+                                        PIC Pegawai
+                                    </span>
+                                    <div>
+                                        <EmployeePicPicker
+                                            employees={options.employees}
+                                            employeeId={row.employee_id}
+                                            onSelect={(id) =>
+                                                updateEmployeeId(row._key, id)
+                                            }
+                                            disabled={!can_write}
+                                            variant="badge"
+                                        />
+                                    </div>
+                                </div>
                                 <div className="grid grid-cols-2 gap-2">
                                     <TimelineField
                                         label="Bobot SLA"
@@ -447,7 +471,20 @@ export default function K3PatrolCheckPage({
                         onEditingChange={setMobileEditing}
                     />
 
-                    {can_write && (
+                    <p className="rounded-xl bg-muted/50 px-3 py-2 text-[13px] font-semibold text-foreground">
+                        Bobot SLA Keseluruhan:{' '}
+                        <span
+                            className={
+                                overallSla >= 100
+                                    ? 'text-emerald-600 dark:text-emerald-400'
+                                    : 'text-amber-600 dark:text-amber-400'
+                            }
+                        >
+                            {overallSla}%
+                        </span>
+                    </p>
+
+                    {can_write && mobileEditing && (
                         <Button
                             type="button"
                             variant="outline"
@@ -700,399 +737,276 @@ export default function K3PatrolCheckPage({
                             </div>
                         </div>
 
-                        {compact ? (
-                            <div className="flex flex-col gap-3 p-3">
-                                <MobileTimelineForm<Row>
-                                    days={days}
-                                    rows={rows}
-                                    rowKey={(row) => row._key}
-                                    title={(row) =>
-                                        row.uraian || 'Pekerjaan baru'
-                                    }
-                                    isOn={(row, category, day) =>
-                                        row[category as Category].includes(day)
-                                    }
-                                    onToggle={(row, category, day) =>
-                                        toggleCell(
-                                            row._key,
-                                            category as Category,
-                                            day,
-                                        )
-                                    }
-                                    lockRedDays
-                                    details={(row) => (
-                                        <>
-                                            <TimelineField
-                                                label="Uraian"
-                                                value={row.uraian}
-                                                onChange={(v) =>
-                                                    updateField(
-                                                        row._key,
-                                                        'uraian',
-                                                        v,
-                                                    )
-                                                }
-                                                readOnly={!can_write}
-                                            />
-                                            <div className="space-y-1">
-                                                <span className="text-[11px] font-medium text-muted-foreground">
-                                                    PIC Pegawai
-                                                </span>
-                                                <div>
-                                                    <EmployeePicPicker
-                                                        employees={
-                                                            options.employees
-                                                        }
-                                                        employeeId={
-                                                            row.employee_id
-                                                        }
-                                                        onSelect={(id) =>
-                                                            updateEmployeeId(
-                                                                row._key,
-                                                                id,
-                                                            )
-                                                        }
-                                                        disabled={!can_write}
-                                                        variant="badge"
-                                                    />
-                                                </div>
-                                            </div>
-                                            <div className="grid grid-cols-2 gap-2">
-                                                <TimelineField
-                                                    label="Bobot SLA"
-                                                    type="number"
-                                                    value={row.bobot_sla || ''}
-                                                    onChange={(v) =>
-                                                        updateField(
-                                                            row._key,
-                                                            'bobot_sla',
-                                                            Number(v),
-                                                        )
-                                                    }
-                                                    readOnly={!can_write}
-                                                    placeholder="0"
-                                                />
-                                                <TimelineField
-                                                    label="Keterangan"
-                                                    value={row.keterangan || ''}
-                                                    onChange={(v) =>
-                                                        updateField(
-                                                            row._key,
-                                                            'keterangan',
-                                                            v,
-                                                        )
-                                                    }
-                                                    readOnly={!can_write}
-                                                    placeholder="Catatan…"
-                                                />
-                                            </div>
-                                        </>
-                                    )}
-                                    summary={(row) =>
-                                        `Target ${row.rencana.length} · Realisasi ${row.realisasi.length} · ${row.rencana.length > 0 ? Math.round((row.realisasi.length / row.rencana.length) * 100) : 0}%`
-                                    }
-                                    onRemove={(row) => handleRemove(row._key)}
-                                    readOnly={!can_write}
-                                    editing={mobileEditing}
-                                    onEditingChange={setMobileEditing}
-                                />
-                                <p className="rounded-xl bg-muted/50 px-3 py-2 text-[13px] font-semibold text-foreground">
-                                    Bobot SLA Keseluruhan:{' '}
-                                    <span
-                                        className={
-                                            overallSla >= 100
-                                                ? 'text-emerald-600 dark:text-emerald-400'
-                                                : 'text-amber-600 dark:text-amber-400'
-                                        }
-                                    >
-                                        {overallSla}%
-                                    </span>
-                                </p>
-                            </div>
-                        ) : (
-                            <div className="overflow-x-auto">
-                                <table className="excel-sheet print-table w-full border-collapse text-xs">
-                                    <thead className="print-thead bg-muted/60 dark:bg-muted/30">
-                                        <tr>
+                        <div className="overflow-x-auto">
+                            <table className="excel-sheet print-table w-full border-collapse text-xs">
+                                <thead className="print-thead bg-muted/60 dark:bg-muted/30">
+                                    <tr>
+                                        <th
+                                            rowSpan={2}
+                                            className="w-8 border border-black p-1 text-center font-bold text-foreground"
+                                        >
+                                            No
+                                        </th>
+                                        <th
+                                            rowSpan={2}
+                                            className="w-72 min-w-64 border border-black p-1 text-left font-bold whitespace-normal text-foreground"
+                                        >
+                                            Uraian Pekerjaan
+                                        </th>
+                                        <th
+                                            rowSpan={2}
+                                            className="w-12 border border-black p-1 text-center font-bold text-foreground"
+                                        >
+                                            Status
+                                        </th>
+                                        <th
+                                            colSpan={days.length}
+                                            className="border border-black p-1 text-center font-bold tracking-wider text-foreground uppercase"
+                                        >
+                                            Tanggal
+                                        </th>
+                                        <th
+                                            rowSpan={2}
+                                            className="w-12 border border-black p-1 text-center font-bold text-foreground"
+                                        >
+                                            TARGET
+                                        </th>
+                                        <th
+                                            rowSpan={2}
+                                            className="w-14 border border-black p-1 text-center font-bold text-foreground"
+                                        >
+                                            REALISASI
+                                        </th>
+                                        <th
+                                            rowSpan={2}
+                                            className="w-16 border border-black p-1 text-center font-bold text-foreground"
+                                        >
+                                            PERSENTASE
+                                        </th>
+                                        <th
+                                            rowSpan={2}
+                                            className="w-36 min-w-28 border border-black p-1 text-left font-bold text-foreground"
+                                        >
+                                            KETERANGAN
+                                        </th>
+                                        <th
+                                            rowSpan={2}
+                                            className="w-14 border border-black p-1 text-center font-bold text-foreground"
+                                        >
+                                            BOBOT SLA
+                                        </th>
+                                        {can_write && (
                                             <th
                                                 rowSpan={2}
-                                                className="w-8 border border-black p-1 text-center font-bold text-foreground"
+                                                className="no-print w-9 border border-black p-1 text-center font-bold text-foreground"
                                             >
-                                                No
+                                                Aksi
                                             </th>
+                                        )}
+                                    </tr>
+                                    <tr>
+                                        {days.map((d) => (
                                             <th
-                                                rowSpan={2}
-                                                className="w-72 min-w-64 border border-black p-1 text-left font-bold whitespace-normal text-foreground"
+                                                key={d.day}
+                                                className={`w-6 border border-black p-0.5 text-center text-[10px] font-bold ${d.is_red ? 'print-red-text text-red-600' : 'text-foreground'}`}
+                                                title={`${d.day} (${d.dow})${d.holiday ? ` - ${d.holiday}` : ''}`}
                                             >
-                                                Uraian Pekerjaan
+                                                {d.day}
                                             </th>
-                                            <th
-                                                rowSpan={2}
-                                                className="w-12 border border-black p-1 text-center font-bold text-foreground"
-                                            >
-                                                Status
-                                            </th>
-                                            <th
-                                                colSpan={days.length}
-                                                className="border border-black p-1 text-center font-bold tracking-wider text-foreground uppercase"
-                                            >
-                                                Tanggal
-                                            </th>
-                                            <th
-                                                rowSpan={2}
-                                                className="w-12 border border-black p-1 text-center font-bold text-foreground"
-                                            >
-                                                TARGET
-                                            </th>
-                                            <th
-                                                rowSpan={2}
-                                                className="w-14 border border-black p-1 text-center font-bold text-foreground"
-                                            >
-                                                REALISASI
-                                            </th>
-                                            <th
-                                                rowSpan={2}
-                                                className="w-16 border border-black p-1 text-center font-bold text-foreground"
-                                            >
-                                                PERSENTASE
-                                            </th>
-                                            <th
-                                                rowSpan={2}
-                                                className="w-36 min-w-28 border border-black p-1 text-left font-bold text-foreground"
-                                            >
-                                                KETERANGAN
-                                            </th>
-                                            <th
-                                                rowSpan={2}
-                                                className="w-14 border border-black p-1 text-center font-bold text-foreground"
-                                            >
-                                                BOBOT SLA
-                                            </th>
-                                            {can_write && (
-                                                <th
-                                                    rowSpan={2}
-                                                    className="no-print w-9 border border-black p-1 text-center font-bold text-foreground"
-                                                >
-                                                    Aksi
-                                                </th>
-                                            )}
-                                        </tr>
-                                        <tr>
-                                            {days.map((d) => (
-                                                <th
-                                                    key={d.day}
-                                                    className={`w-6 border border-black p-0.5 text-center text-[10px] font-bold ${d.is_red ? 'print-red-text text-red-600' : 'text-foreground'}`}
-                                                    title={`${d.day} (${d.dow})${d.holiday ? ` - ${d.holiday}` : ''}`}
-                                                >
-                                                    {d.day}
-                                                </th>
-                                            ))}
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {rows.map((row, idx) => {
-                                            const target = row.rencana.length;
-                                            const realisasi =
-                                                row.realisasi.length;
-                                            const persentase =
-                                                target > 0
-                                                    ? Math.round(
-                                                          (realisasi / target) *
-                                                              100,
-                                                      )
-                                                    : 0;
+                                        ))}
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {rows.map((row, idx) => {
+                                        const target = row.rencana.length;
+                                        const realisasi = row.realisasi.length;
+                                        const persentase =
+                                            target > 0
+                                                ? Math.round(
+                                                      (realisasi / target) *
+                                                          100,
+                                                  )
+                                                : 0;
 
-                                            return (
-                                                <Fragment key={row._key}>
-                                                    <tr className="transition-colors hover:bg-muted/10">
-                                                        <td
-                                                            rowSpan={2}
-                                                            className="border border-black p-1 text-center font-medium text-foreground"
-                                                        >
-                                                            {idx + 1}
-                                                        </td>
-                                                        <td
-                                                            rowSpan={2}
-                                                            className="min-w-64 border border-black p-1 text-left align-middle whitespace-normal text-foreground"
-                                                        >
-                                                            <AutoWrapCellInput
-                                                                value={
-                                                                    row.uraian
-                                                                }
-                                                                onChange={(
+                                        return (
+                                            <Fragment key={row._key}>
+                                                <tr className="transition-colors hover:bg-muted/10">
+                                                    <td
+                                                        rowSpan={2}
+                                                        className="border border-black p-1 text-center font-medium text-foreground"
+                                                    >
+                                                        {idx + 1}
+                                                    </td>
+                                                    <td
+                                                        rowSpan={2}
+                                                        className="min-w-64 border border-black p-1 text-left align-middle whitespace-normal text-foreground"
+                                                    >
+                                                        <AutoWrapCellInput
+                                                            value={row.uraian}
+                                                            onChange={(val) =>
+                                                                updateField(
+                                                                    row._key,
+                                                                    'uraian',
                                                                     val,
+                                                                )
+                                                            }
+                                                            readOnly={
+                                                                !can_write
+                                                            }
+                                                        />
+                                                        <div className="no-print mt-1">
+                                                            <EmployeePicPicker
+                                                                employees={
+                                                                    options.employees
+                                                                }
+                                                                employeeId={
+                                                                    row.employee_id
+                                                                }
+                                                                onSelect={(
+                                                                    id,
                                                                 ) =>
-                                                                    updateField(
+                                                                    updateEmployeeId(
                                                                         row._key,
-                                                                        'uraian',
-                                                                        val,
+                                                                        id,
                                                                     )
                                                                 }
-                                                                readOnly={
+                                                                disabled={
                                                                     !can_write
                                                                 }
+                                                                variant="badge"
                                                             />
-                                                            <div className="no-print mt-1">
-                                                                <EmployeePicPicker
-                                                                    employees={
-                                                                        options.employees
-                                                                    }
-                                                                    employeeId={
-                                                                        row.employee_id
-                                                                    }
-                                                                    onSelect={(
-                                                                        id,
-                                                                    ) =>
-                                                                        updateEmployeeId(
-                                                                            row._key,
-                                                                            id,
-                                                                        )
-                                                                    }
-                                                                    disabled={
-                                                                        !can_write
-                                                                    }
-                                                                    variant="badge"
-                                                                />
-                                                            </div>
-                                                        </td>
-                                                        <td className="border border-black bg-muted/20 p-0.5 text-center text-[10px] font-bold text-foreground">
-                                                            RENC
-                                                        </td>
-                                                        {dayCells(
-                                                            row,
-                                                            'rencana',
-                                                        )}
-                                                        <td
-                                                            rowSpan={2}
-                                                            className="border border-black p-1 text-center align-middle font-bold text-foreground"
-                                                        >
-                                                            {target}
-                                                        </td>
-                                                        <td
-                                                            rowSpan={2}
-                                                            className="border border-black p-1 text-center align-middle font-extrabold text-foreground"
-                                                        >
-                                                            {realisasi}
-                                                        </td>
-                                                        <td
-                                                            rowSpan={2}
-                                                            className={`border border-black p-1 text-center align-middle font-extrabold ${persentase >= 100 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}
-                                                        >
-                                                            {persentase}%
-                                                        </td>
-                                                        <td className="min-w-36 border border-black p-1 text-left align-middle whitespace-normal">
-                                                            <AutoWrapCellInput
+                                                        </div>
+                                                    </td>
+                                                    <td className="border border-black bg-muted/20 p-0.5 text-center text-[10px] font-bold text-foreground">
+                                                        RENC
+                                                    </td>
+                                                    {dayCells(row, 'rencana')}
+                                                    <td
+                                                        rowSpan={2}
+                                                        className="border border-black p-1 text-center align-middle font-bold text-foreground"
+                                                    >
+                                                        {target}
+                                                    </td>
+                                                    <td
+                                                        rowSpan={2}
+                                                        className="border border-black p-1 text-center align-middle font-extrabold text-foreground"
+                                                    >
+                                                        {realisasi}
+                                                    </td>
+                                                    <td
+                                                        rowSpan={2}
+                                                        className={`border border-black p-1 text-center align-middle font-extrabold ${persentase >= 100 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}
+                                                    >
+                                                        {persentase}%
+                                                    </td>
+                                                    <td
+                                                        rowSpan={2}
+                                                        className="min-w-36 border border-black p-1 text-left align-middle whitespace-normal"
+                                                    >
+                                                        <AutoWrapCellInput
+                                                            value={
+                                                                row.keterangan ||
+                                                                ''
+                                                            }
+                                                            onChange={(val) =>
+                                                                updateField(
+                                                                    row._key,
+                                                                    'keterangan',
+                                                                    val,
+                                                                )
+                                                            }
+                                                            placeholder="Catatan…"
+                                                            emptyFallback="-"
+                                                            readOnly={
+                                                                !can_write
+                                                            }
+                                                        />
+                                                    </td>
+                                                    <td
+                                                        rowSpan={2}
+                                                        className="border border-black p-1 text-center align-middle"
+                                                    >
+                                                        {can_write ? (
+                                                            <input
+                                                                type="number"
+                                                                min="0"
+                                                                step="any"
                                                                 value={
-                                                                    row.keterangan ||
+                                                                    row.bobot_sla ||
                                                                     ''
                                                                 }
-                                                                onChange={(
-                                                                    val,
-                                                                ) =>
+                                                                onChange={(e) =>
                                                                     updateField(
                                                                         row._key,
-                                                                        'keterangan',
-                                                                        val,
+                                                                        'bobot_sla',
+                                                                        Number(
+                                                                            e
+                                                                                .target
+                                                                                .value,
+                                                                        ),
                                                                     )
                                                                 }
-                                                                placeholder="Catatan…"
-                                                                emptyFallback="-"
-                                                                readOnly={
-                                                                    !can_write
-                                                                }
+                                                                placeholder="0"
+                                                                className="w-12 bg-transparent text-center text-xs font-bold focus:rounded focus:bg-background focus:ring-1 focus:ring-primary focus:outline-none"
                                                             />
-                                                        </td>
+                                                        ) : (
+                                                            <span className="text-xs font-bold">
+                                                                {row.bobot_sla ||
+                                                                    0}
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                    {can_write && (
                                                         <td
                                                             rowSpan={2}
-                                                            className="border border-black p-1 text-center align-middle"
+                                                            className="no-print border border-black p-1 text-center align-middle"
                                                         >
-                                                            {can_write ? (
-                                                                <input
-                                                                    type="number"
-                                                                    min="0"
-                                                                    step="any"
-                                                                    value={
-                                                                        row.bobot_sla ||
-                                                                        ''
-                                                                    }
-                                                                    onChange={(
-                                                                        e,
-                                                                    ) =>
-                                                                        updateField(
-                                                                            row._key,
-                                                                            'bobot_sla',
-                                                                            Number(
-                                                                                e
-                                                                                    .target
-                                                                                    .value,
-                                                                            ),
-                                                                        )
-                                                                    }
-                                                                    placeholder="0"
-                                                                    className="w-12 bg-transparent text-center text-xs font-bold focus:rounded focus:bg-background focus:ring-1 focus:ring-primary focus:outline-none"
-                                                                />
-                                                            ) : (
-                                                                <span className="text-xs font-bold">
-                                                                    {row.bobot_sla ||
-                                                                        0}
-                                                                </span>
-                                                            )}
-                                                        </td>
-                                                        {can_write && (
-                                                            <td
-                                                                rowSpan={2}
-                                                                className="no-print border border-black p-1 text-center align-middle"
+                                                            <Button
+                                                                variant="ghost"
+                                                                size="icon"
+                                                                className="size-6 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                                                                onClick={() =>
+                                                                    handleRemove(
+                                                                        row._key,
+                                                                    )
+                                                                }
+                                                                title="Hapus Pekerjaan"
                                                             >
-                                                                <Button
-                                                                    variant="ghost"
-                                                                    size="icon"
-                                                                    className="size-6 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                                                                    onClick={() =>
-                                                                        handleRemove(
-                                                                            row._key,
-                                                                        )
-                                                                    }
-                                                                    title="Hapus Pekerjaan"
-                                                                >
-                                                                    <Trash2 className="size-3.5" />
-                                                                </Button>
-                                                            </td>
-                                                        )}
-                                                    </tr>
-                                                    <tr className="transition-colors hover:bg-muted/10">
-                                                        <td className="border border-black bg-muted/20 p-0.5 text-center text-[10px] font-bold text-foreground">
-                                                            REAL
+                                                                <Trash2 className="size-3.5" />
+                                                            </Button>
                                                         </td>
-                                                        {dayCells(
-                                                            row,
-                                                            'realisasi',
-                                                        )}
-                                                    </tr>
-                                                </Fragment>
-                                            );
-                                        })}
-                                        {/* Overall SLA */}
-                                        <tr className="bg-muted/50 font-bold">
-                                            <td
-                                                colSpan={3 + days.length + 3}
-                                                className="border border-black p-1 text-right text-foreground uppercase"
-                                            >
-                                                Bobot SLA Keseluruhan
-                                            </td>
-                                            <td className="border border-black p-1 text-center text-foreground" />
-                                            <td
-                                                className={`border border-black p-1 text-center font-extrabold ${overallSla >= 100 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}
-                                            >
-                                                {overallSla}%
-                                            </td>
-                                            {can_write && (
-                                                <td className="no-print border border-black" />
-                                            )}
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                        )}
+                                                    )}
+                                                </tr>
+                                                <tr className="transition-colors hover:bg-muted/10">
+                                                    <td className="border border-black bg-muted/20 p-0.5 text-center text-[10px] font-bold text-foreground">
+                                                        REAL
+                                                    </td>
+                                                    {dayCells(row, 'realisasi')}
+                                                </tr>
+                                            </Fragment>
+                                        );
+                                    })}
+                                    {/* Overall SLA */}
+                                    <tr className="bg-muted/50 font-bold">
+                                        <td
+                                            colSpan={3 + days.length + 3}
+                                            className="border border-black p-1 text-right text-foreground uppercase"
+                                        >
+                                            Bobot SLA Keseluruhan
+                                        </td>
+                                        <td className="border border-black p-1 text-center text-foreground" />
+                                        <td
+                                            className={`border border-black p-1 text-center font-extrabold ${overallSla >= 100 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}
+                                        >
+                                            {overallSla}%
+                                        </td>
+                                        {can_write && (
+                                            <td className="no-print border border-black" />
+                                        )}
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
 
                         {/* Legend */}
                         <div className="border-t border-border bg-muted/20 p-4">

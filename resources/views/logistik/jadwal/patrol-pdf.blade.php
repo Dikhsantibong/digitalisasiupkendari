@@ -95,5 +95,31 @@
         <tr><td class="b">CATATAN :</td><td>1. Isilah angka 0 jika temuan pemeriksaan normal</td></tr>
         <tr><td></td><td>2. Isilah angka 1 jika temuan pemeriksaan tidak normal</td></tr>
     </table>
+
+    @php
+        $photoRows = collect($rows)->filter(fn (array $row): bool => !empty($row['evidence_urls']))->values();
+    @endphp
+    @if($photoRows->isNotEmpty())
+        <table class="grid" style="margin-top: 6px;">
+            <thead>
+                <tr>
+                    <th style="width: 220px;">ITEM / AREA PEMERIKSAAN</th>
+                    <th>EVIDEN FOTO</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach($photoRows as $photoRow)
+                    <tr>
+                        <td>{{ $photoRow['nama'] }}</td>
+                        <td style="padding: 3px;">
+                            @foreach($photoRow['evidence_urls'] as $url)
+                                <img src="{{ $url }}" alt="Eviden" style="max-height: 55px; max-width: 90px; margin-right: 4px; vertical-align: middle;">
+                            @endforeach
+                        </td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    @endif
 </body>
 </html>

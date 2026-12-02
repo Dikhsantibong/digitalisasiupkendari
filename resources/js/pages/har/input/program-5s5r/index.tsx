@@ -32,10 +32,13 @@ import { PdmCellSelect } from '@/components/pdm/cell-select';
 import { StatusBadge } from '@/components/status-badge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { FilePreviewThumb } from '@/components/ui/file-preview-thumb';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { usePermissions } from '@/hooks/use-permissions';
+import { showValidationErrors } from '@/lib/form-errors';
+import { prepareImageFiles } from '@/lib/image-upload';
 import { downloadOperasi5s5rWorkbook } from '@/lib/operasi-5s5r-excel';
 import type { Operasi5s5rExportSlot } from '@/lib/operasi-5s5r-excel';
 import { dashboard } from '@/routes';
@@ -102,6 +105,8 @@ type Props = {
         shift: string;
         operator_name: string;
         regu: string | null;
+        position?: string | null;
+        default_pic?: string;
     };
     options: {
         units: IdName[];
@@ -143,12 +148,12 @@ export default function HarProgram5s5rInput({
     has_saved,
     can_write,
 }: Props) {
+    const periodSignature = `${filters.unit_id}-${filters.month}-${filters.year}`;
     const [days, setDays] = useState<DayItem[]>(initialDays);
-    const [prevInitialDays, setPrevInitialDays] =
-        useState<DayItem[]>(initialDays);
+    const [prevSignature, setPrevSignature] = useState<string>(periodSignature);
 
-    if (initialDays !== prevInitialDays) {
-        setPrevInitialDays(initialDays);
+    if (periodSignature !== prevSignature) {
+        setPrevSignature(periodSignature);
         setDays(initialDays);
     }
 
@@ -252,9 +257,14 @@ export default function HarProgram5s5rInput({
             return;
         }
 
-        const defaultPic = user_context.operator_name
-            ? `${user_context.operator_name} (Shift ${activeSlot.shift})`
-            : 'K3L, Operasi Dan Pemeliharaan';
+        const defaultPic = user_context.regu
+            ? `Operator ${user_context.regu}`
+            : user_context.default_pic &&
+                user_context.default_pic.startsWith('Operator Shift ')
+              ? `Operator Shift ${activeSlot.shift}`
+              : user_context.default_pic ||
+                user_context.position ||
+                'Pemeliharaan';
 
         setDays((current) =>
             current.map((d) =>
@@ -269,7 +279,12 @@ export default function HarProgram5s5rInput({
                                         ...s,
                                         rows: s.rows.map((r) => ({
                                             ...r,
-                                            pic: r.pic || defaultPic,
+                                            pic:
+                                                !r.pic ||
+                                                r.pic ===
+                                                    'K3L, Operasi Dan Pemeliharaan'
+                                                    ? defaultPic
+                                                    : r.pic,
                                             kondisi_awal:
                                                 r.kondisi_awal ?? 'Baik',
                                             membersihkan: true,
@@ -310,21 +325,34 @@ export default function HarProgram5s5rInput({
         markSlotDirty(slotKey);
     };
 
-    const addPhotos = (
+    const addPhotos = async (
         slotKey: string,
         files: FileList | null,
         room: number,
     ) => {
-        if (!files) {
+        if (!files || files.length === 0) {
+            return;
+        }
+
+        const existingCount = (uploads[slotKey] ?? []).length;
+        const remaining = Math.max(0, room - existingCount);
+
+        if (remaining <= 0) {
+            return;
+        }
+
+        const prepared = await prepareImageFiles(files, remaining);
+
+        if (prepared.length === 0) {
             return;
         }
 
         setUploads((current) => ({
             ...current,
-            [slotKey]: [
-                ...(current[slotKey] ?? []),
-                ...Array.from(files),
-            ].slice(0, room),
+            [slotKey]: [...(current[slotKey] ?? []), ...prepared].slice(
+                0,
+                room,
+            ),
         }));
         markSlotDirty(slotKey);
     };
@@ -387,6 +415,7 @@ export default function HarProgram5s5rInput({
                     setDirty(false);
                     onSaved?.();
                 },
+                onError: (errors) => showValidationErrors(errors),
                 onFinish: () => setSaving(false),
             },
         );
@@ -474,7 +503,11 @@ export default function HarProgram5s5rInput({
                         onAdd={() => {
                             const now = new Date();
 
-                            if (now.getFullYear() === filters.year && now.getMonth() + 1 === filters.month && days.some((d) => d.day === now.getDate())) {
+                            if (
+                                now.getFullYear() === filters.year &&
+                                now.getMonth() + 1 === filters.month &&
+                                days.some((d) => d.day === now.getDate())
+                            ) {
                                 setSelectedDay(now.getDate());
                             }
 
@@ -494,11 +527,27 @@ export default function HarProgram5s5rInput({
                                 title={`${slot.weekday}, ${slot.date_label}`}
                                 subtitle={`Shift ${slot.shift}`}
                                 badge={
-                                    <EntryBadge tone={slot.rows.filter((r) => r.saved).length >= 5 ? 'done' : 'open'}>
-                                        {slot.rows.filter((r) => r.saved).length}/5 terisi
+                                    <EntryBadge
+                                        tone={
+                                            slot.rows.filter((r) => r.saved)
+                                                .length >= 5
+                                                ? 'done'
+                                                : 'open'
+                                        }
+                                    >
+                                        {
+                                            slot.rows.filter((r) => r.saved)
+                                                .length
+                                        }
+                                        /5 terisi
                                     </EntryBadge>
                                 }
-                                meta={[['Foto eviden', `${slot.evidence.length} foto`]]}
+                                meta={[
+                                    [
+                                        'Foto eviden',
+                                        `${slot.evidence.length} foto`,
+                                    ],
+                                ]}
                                 onClick={() => {
                                     setSelectedDay(slot.day);
                                     setSelectedShift(slot.shift);
@@ -509,7 +558,11 @@ export default function HarProgram5s5rInput({
                     </MobileEntryList>
                 ) : (
                     <MobileFormScreen
-                        title={activeSlot ? `${activeSlot.date_label} · Shift ${activeSlot.shift}` : 'Program 5S 5R'}
+                        title={
+                            activeSlot
+                                ? `${activeSlot.date_label} · Shift ${activeSlot.shift}`
+                                : 'Program 5S 5R'
+                        }
                         subtitle="Program 5S 5R"
                         onBack={() => setFormOpen(false)}
                         canWrite={can_write}
@@ -517,386 +570,405 @@ export default function HarProgram5s5rInput({
                         saving={saving}
                         saveDisabled={!dirty}
                     >
-                    <DayStrip
-                        items={days.map((d) => ({
-                            key: String(d.day),
-                            label: String(d.day),
-                            sub: d.weekday,
-                            done: d.shifts.some(
-                                (s) =>
-                                    s.rows.some((r) => r.saved) ||
-                                    s.evidence.length > 0,
-                            ),
-                        }))}
-                        value={String(activeDayItem?.day ?? '')}
-                        onChange={(key) => setSelectedDay(Number(key))}
-                    />
+                        <DayStrip
+                            items={days.map((d) => ({
+                                key: String(d.day),
+                                label: String(d.day),
+                                sub: d.weekday,
+                                done: d.shifts.some(
+                                    (s) =>
+                                        s.rows.some((r) => r.saved) ||
+                                        s.evidence.length > 0,
+                                ),
+                            }))}
+                            value={String(activeDayItem?.day ?? '')}
+                            onChange={(key) => setSelectedDay(Number(key))}
+                        />
 
-                    {/* Pilihan Shift Harian */}
-                    <div className="grid grid-cols-3 gap-2">
-                        {options.shifts.map((shiftName) => {
-                            const slot = activeDayItem?.shifts.find(
-                                (s) => s.shift === shiftName,
-                            );
-                            const isSelected = selectedShift === shiftName;
-                            const isDone =
-                                (slot?.rows.some((r) => r.saved) ?? false) ||
-                                (slot?.evidence.length ?? 0) > 0;
+                        {/* Pilihan Shift Harian */}
+                        <div className="grid grid-cols-3 gap-2">
+                            {options.shifts.map((shiftName) => {
+                                const slot = activeDayItem?.shifts.find(
+                                    (s) => s.shift === shiftName,
+                                );
+                                const isSelected = selectedShift === shiftName;
+                                const isDone =
+                                    (slot?.rows.some((r) => r.saved) ??
+                                        false) ||
+                                    (slot?.evidence.length ?? 0) > 0;
 
-                            return (
-                                <button
-                                    key={shiftName}
-                                    type="button"
-                                    onClick={() => setSelectedShift(shiftName)}
-                                    className={`flex flex-col items-center justify-center rounded-xl border px-2.5 py-2 text-center transition active:scale-95 ${
-                                        isSelected
-                                            ? 'border-primary bg-primary text-primary-foreground shadow-xs'
-                                            : 'border-border bg-card text-foreground'
-                                    }`}
-                                >
-                                    <span className="flex items-center gap-1 text-[13px] font-semibold">
-                                        Shift {shiftName}
-                                        {isDone && (
-                                            <CheckCircle2
-                                                className={`size-3.5 ${
-                                                    isSelected
-                                                        ? 'text-primary-foreground'
-                                                        : 'text-emerald-600'
-                                                }`}
-                                            />
-                                        )}
-                                    </span>
-                                    <span
-                                        className={`text-[11px] ${
+                                return (
+                                    <button
+                                        key={shiftName}
+                                        type="button"
+                                        onClick={() =>
+                                            setSelectedShift(shiftName)
+                                        }
+                                        className={`flex flex-col items-center justify-center rounded-xl border px-2.5 py-2 text-center transition active:scale-95 ${
                                             isSelected
-                                                ? 'text-primary-foreground/85'
-                                                : 'text-muted-foreground'
+                                                ? 'border-primary bg-primary text-primary-foreground shadow-xs'
+                                                : 'border-border bg-card text-foreground'
                                         }`}
                                     >
-                                        {isDone
-                                            ? `${slot?.rows.filter((r) => r.saved).length ?? 0}/5 terisi`
-                                            : 'Belum diisi'}
-                                    </span>
-                                </button>
-                            );
-                        })}
-                    </div>
-
-                    {activeSlot && (
-                        <div className="flex items-center justify-between gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2">
-                            <div className="min-w-0">
-                                <p className="text-[13px] font-semibold text-foreground">
-                                    {activeSlot.weekday},{' '}
-                                    {activeSlot.date_label} · Shift{' '}
-                                    {activeSlot.shift}
-                                </p>
-                                <p className="truncate text-[11px] text-muted-foreground">
-                                    Petugas:{' '}
-                                    {user_context.operator_name ||
-                                        'Pemeliharaan'}
-                                </p>
-                            </div>
-                            {can_write && (
-                                <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="secondary"
-                                    onClick={fillStandardForActiveSlot}
-                                    className="h-8 shrink-0 gap-1 text-xs"
-                                >
-                                    <Sparkles className="size-3.5" />
-                                    Isi Standar
-                                </Button>
-                            )}
+                                        <span className="flex items-center gap-1 text-[13px] font-semibold">
+                                            Shift {shiftName}
+                                            {isDone && (
+                                                <CheckCircle2
+                                                    className={`size-3.5 ${
+                                                        isSelected
+                                                            ? 'text-primary-foreground'
+                                                            : 'text-emerald-600'
+                                                    }`}
+                                                />
+                                            )}
+                                        </span>
+                                        <span
+                                            className={`text-[11px] ${
+                                                isSelected
+                                                    ? 'text-primary-foreground/85'
+                                                    : 'text-muted-foreground'
+                                            }`}
+                                        >
+                                            {isDone
+                                                ? `${slot?.rows.filter((r) => r.saved).length ?? 0}/5 terisi`
+                                                : 'Belum diisi'}
+                                        </span>
+                                    </button>
+                                );
+                            })}
                         </div>
-                    )}
 
-                    {activeSlot?.rows.map((row) => {
-                        const program = programs[row.program];
-                        const isOpen = openProgram === row.program;
-                        const summary = [
-                            row.kondisi_awal && row.kondisi_akhir
-                                ? `${row.kondisi_awal} → ${row.kondisi_akhir}`
-                                : row.kondisi_awal,
-                            row.progres && `Progres ${row.progres}%`,
-                            row.pic && `PIC ${row.pic}`,
-                        ]
-                            .filter(Boolean)
-                            .join(' · ');
+                        {activeSlot && (
+                            <div className="flex items-center justify-between gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2">
+                                <div className="min-w-0">
+                                    <p className="text-[13px] font-semibold text-foreground">
+                                        {activeSlot.weekday},{' '}
+                                        {activeSlot.date_label} · Shift{' '}
+                                        {activeSlot.shift}
+                                    </p>
+                                    <p className="truncate text-[11px] text-muted-foreground">
+                                        Petugas:{' '}
+                                        {user_context.operator_name ||
+                                            'Pemeliharaan'}
+                                    </p>
+                                </div>
+                                {can_write && (
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="secondary"
+                                        onClick={fillStandardForActiveSlot}
+                                        className="h-8 shrink-0 gap-1 text-xs"
+                                    >
+                                        <Sparkles className="size-3.5" />
+                                        Isi Standar
+                                    </Button>
+                                )}
+                            </div>
+                        )}
 
-                        return (
-                            <div
-                                key={`${activeSlot.slot_key}-${row.program}`}
-                                className={`flex flex-col gap-3 rounded-xl border bg-card p-3 ${isOpen ? 'border-primary/50' : 'border-border'}`}
-                            >
-                                <button
-                                    type="button"
-                                    onClick={() =>
-                                        setOpenProgram(
-                                            isOpen ? null : row.program,
-                                        )
-                                    }
-                                    className="flex items-start gap-2 text-left"
-                                    aria-expanded={isOpen}
+                        {activeSlot?.rows.map((row) => {
+                            const program = programs[row.program];
+                            const isOpen = openProgram === row.program;
+                            const summary = [
+                                row.kondisi_awal && row.kondisi_akhir
+                                    ? `${row.kondisi_awal} → ${row.kondisi_akhir}`
+                                    : row.kondisi_awal,
+                                row.progres && `Progres ${row.progres}%`,
+                                row.pic && `PIC ${row.pic}`,
+                            ]
+                                .filter(Boolean)
+                                .join(' · ');
+
+                            return (
+                                <div
+                                    key={`${activeSlot.slot_key}-${row.program}`}
+                                    className={`flex flex-col gap-3 rounded-xl border bg-card p-3 ${isOpen ? 'border-primary/50' : 'border-border'}`}
                                 >
-                                    <span className="min-w-0 flex-1">
-                                        <span className="block text-[14px] font-semibold text-foreground">
-                                            {program?.label}
-                                        </span>
-                                        <span className="block text-[12px] text-muted-foreground italic">
-                                            {program?.istilah}
-                                        </span>
-                                        {!isOpen && (
-                                            <span className="mt-0.5 block truncate text-[12px] text-muted-foreground not-italic">
-                                                {summary ||
-                                                    'Belum diisi — ketuk untuk mengisi'}
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            setOpenProgram(
+                                                isOpen ? null : row.program,
+                                            )
+                                        }
+                                        className="flex items-start gap-2 text-left"
+                                        aria-expanded={isOpen}
+                                    >
+                                        <span className="min-w-0 flex-1">
+                                            <span className="block text-[14px] font-semibold text-foreground">
+                                                {program?.label}
                                             </span>
-                                        )}
-                                    </span>
-                                    <ChevronDown
-                                        className={`mt-0.5 size-4 shrink-0 text-muted-foreground transition ${isOpen ? 'rotate-180' : ''}`}
-                                    />
-                                </button>
-                                {isOpen && (
-                                    <>
-                                        <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
-                                            Detail
-                                            <Textarea
-                                                value={row.detail ?? ''}
-                                                onChange={(e) =>
-                                                    setRow(
-                                                        activeSlot.day,
-                                                        activeSlot.shift,
-                                                        row.program,
-                                                        {
-                                                            detail: e.target
-                                                                .value,
-                                                        },
-                                                    )
-                                                }
-                                                rows={2}
-                                                disabled={!can_write}
-                                            />
-                                        </label>
-                                        <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
-                                            PIC / Pelaksana Shift
-                                            <Input
-                                                value={row.pic ?? ''}
-                                                onChange={(e) =>
-                                                    setRow(
-                                                        activeSlot.day,
-                                                        activeSlot.shift,
-                                                        row.program,
-                                                        { pic: e.target.value },
-                                                    )
-                                                }
-                                                disabled={!can_write}
-                                            />
-                                        </label>
-                                        <div className="flex flex-col gap-1 text-[12px] text-muted-foreground">
-                                            Kondisi awal
-                                            <ChoiceChips
-                                                options={options.kondisi}
-                                                value={row.kondisi_awal ?? ''}
-                                                onChange={(v) =>
-                                                    setRow(
-                                                        activeSlot.day,
-                                                        activeSlot.shift,
-                                                        row.program,
-                                                        {
-                                                            kondisi_awal:
-                                                                v || null,
-                                                        },
-                                                    )
-                                                }
-                                                disabled={!can_write}
-                                            />
-                                        </div>
-                                        <div className="flex flex-col gap-1 text-[12px] text-muted-foreground">
-                                            Tindakan
-                                            <div className="flex flex-wrap gap-1.5">
-                                                {options.tindakan.map((t) => (
-                                                    <button
-                                                        key={t.key}
-                                                        type="button"
-                                                        role="checkbox"
-                                                        aria-checked={
-                                                            row[t.key]
-                                                        }
-                                                        onClick={() =>
-                                                            setRow(
-                                                                activeSlot.day,
-                                                                activeSlot.shift,
-                                                                row.program,
-                                                                {
-                                                                    [t.key]:
-                                                                        !row[
-                                                                            t
-                                                                                .key
-                                                                        ],
-                                                                },
-                                                            )
-                                                        }
-                                                        disabled={!can_write}
-                                                        className={`flex min-h-9 items-center gap-1.5 rounded-lg border px-3 text-[13px] font-medium transition active:scale-95 disabled:opacity-60 ${
-                                                            row[t.key]
-                                                                ? 'border-primary bg-primary text-primary-foreground'
-                                                                : 'border-border bg-background text-foreground'
-                                                        }`}
-                                                    >
-                                                        {row[t.key] && (
-                                                            <Check className="size-3.5" />
-                                                        )}
-                                                        {t.label}
-                                                    </button>
-                                                ))}
-                                            </div>
-                                        </div>
-                                        <div className="flex flex-col gap-1 text-[12px] text-muted-foreground">
-                                            Progres
-                                            <ChoiceChips
-                                                options={options.progres}
-                                                value={row.progres ?? ''}
-                                                onChange={(v) =>
-                                                    setRow(
-                                                        activeSlot.day,
-                                                        activeSlot.shift,
-                                                        row.program,
-                                                        {
-                                                            progres: v || null,
-                                                        },
-                                                    )
-                                                }
-                                                disabled={!can_write}
-                                            />
-                                        </div>
-                                        <div className="flex flex-col gap-1 text-[12px] text-muted-foreground">
-                                            Kondisi akhir
-                                            <ChoiceChips
-                                                options={options.kondisi}
-                                                value={row.kondisi_akhir ?? ''}
-                                                onChange={(v) =>
-                                                    setRow(
-                                                        activeSlot.day,
-                                                        activeSlot.shift,
-                                                        row.program,
-                                                        {
-                                                            kondisi_akhir:
-                                                                v || null,
-                                                        },
-                                                    )
-                                                }
-                                                disabled={!can_write}
-                                            />
-                                        </div>
-                                        <div className="grid gap-2">
+                                            <span className="block text-[12px] text-muted-foreground italic">
+                                                {program?.istilah}
+                                            </span>
+                                            {!isOpen && (
+                                                <span className="mt-0.5 block truncate text-[12px] text-muted-foreground not-italic">
+                                                    {summary ||
+                                                        'Belum diisi — ketuk untuk mengisi'}
+                                                </span>
+                                            )}
+                                        </span>
+                                        <ChevronDown
+                                            className={`mt-0.5 size-4 shrink-0 text-muted-foreground transition ${isOpen ? 'rotate-180' : ''}`}
+                                        />
+                                    </button>
+                                    {isOpen && (
+                                        <>
                                             <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
-                                                Keterangan
-                                                <Input
-                                                    value={row.keterangan ?? ''}
+                                                Detail
+                                                <Textarea
+                                                    value={row.detail ?? ''}
                                                     onChange={(e) =>
                                                         setRow(
                                                             activeSlot.day,
                                                             activeSlot.shift,
                                                             row.program,
                                                             {
-                                                                keterangan:
-                                                                    e.target
-                                                                        .value,
+                                                                detail: e.target
+                                                                    .value,
+                                                            },
+                                                        )
+                                                    }
+                                                    rows={2}
+                                                    disabled={!can_write}
+                                                />
+                                            </label>
+                                            <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
+                                                PIC / Pelaksana Shift
+                                                <Input
+                                                    value={row.pic ?? ''}
+                                                    onChange={(e) =>
+                                                        setRow(
+                                                            activeSlot.day,
+                                                            activeSlot.shift,
+                                                            row.program,
+                                                            {
+                                                                pic: e.target
+                                                                    .value,
                                                             },
                                                         )
                                                     }
                                                     disabled={!can_write}
                                                 />
                                             </label>
-                                        </div>
-                                    </>
-                                )}
-                            </div>
-                        );
-                    })}
+                                            <div className="flex flex-col gap-1 text-[12px] text-muted-foreground">
+                                                Kondisi awal
+                                                <ChoiceChips
+                                                    options={options.kondisi}
+                                                    value={
+                                                        row.kondisi_awal ?? ''
+                                                    }
+                                                    onChange={(v) =>
+                                                        setRow(
+                                                            activeSlot.day,
+                                                            activeSlot.shift,
+                                                            row.program,
+                                                            {
+                                                                kondisi_awal:
+                                                                    v || null,
+                                                            },
+                                                        )
+                                                    }
+                                                    disabled={!can_write}
+                                                />
+                                            </div>
+                                            <div className="flex flex-col gap-1 text-[12px] text-muted-foreground">
+                                                Tindakan
+                                                <div className="flex flex-wrap gap-1.5">
+                                                    {options.tindakan.map(
+                                                        (t) => (
+                                                            <button
+                                                                key={t.key}
+                                                                type="button"
+                                                                role="checkbox"
+                                                                aria-checked={
+                                                                    row[t.key]
+                                                                }
+                                                                onClick={() =>
+                                                                    setRow(
+                                                                        activeSlot.day,
+                                                                        activeSlot.shift,
+                                                                        row.program,
+                                                                        {
+                                                                            [t.key]:
+                                                                                !row[
+                                                                                    t
+                                                                                        .key
+                                                                                ],
+                                                                        },
+                                                                    )
+                                                                }
+                                                                disabled={
+                                                                    !can_write
+                                                                }
+                                                                className={`flex min-h-9 items-center gap-1.5 rounded-lg border px-3 text-[13px] font-medium transition active:scale-95 disabled:opacity-60 ${
+                                                                    row[t.key]
+                                                                        ? 'border-primary bg-primary text-primary-foreground'
+                                                                        : 'border-border bg-background text-foreground'
+                                                                }`}
+                                                            >
+                                                                {row[t.key] && (
+                                                                    <Check className="size-3.5" />
+                                                                )}
+                                                                {t.label}
+                                                            </button>
+                                                        ),
+                                                    )}
+                                                </div>
+                                            </div>
+                                            <div className="flex flex-col gap-1 text-[12px] text-muted-foreground">
+                                                Progres
+                                                <ChoiceChips
+                                                    options={options.progres}
+                                                    value={row.progres ?? ''}
+                                                    onChange={(v) =>
+                                                        setRow(
+                                                            activeSlot.day,
+                                                            activeSlot.shift,
+                                                            row.program,
+                                                            {
+                                                                progres:
+                                                                    v || null,
+                                                            },
+                                                        )
+                                                    }
+                                                    disabled={!can_write}
+                                                />
+                                            </div>
+                                            <div className="flex flex-col gap-1 text-[12px] text-muted-foreground">
+                                                Kondisi akhir
+                                                <ChoiceChips
+                                                    options={options.kondisi}
+                                                    value={
+                                                        row.kondisi_akhir ?? ''
+                                                    }
+                                                    onChange={(v) =>
+                                                        setRow(
+                                                            activeSlot.day,
+                                                            activeSlot.shift,
+                                                            row.program,
+                                                            {
+                                                                kondisi_akhir:
+                                                                    v || null,
+                                                            },
+                                                        )
+                                                    }
+                                                    disabled={!can_write}
+                                                />
+                                            </div>
+                                            <div className="grid gap-2">
+                                                <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
+                                                    Keterangan
+                                                    <Input
+                                                        value={
+                                                            row.keterangan ?? ''
+                                                        }
+                                                        onChange={(e) =>
+                                                            setRow(
+                                                                activeSlot.day,
+                                                                activeSlot.shift,
+                                                                row.program,
+                                                                {
+                                                                    keterangan:
+                                                                        e.target
+                                                                            .value,
+                                                                },
+                                                            )
+                                                        }
+                                                        disabled={!can_write}
+                                                    />
+                                                </label>
+                                            </div>
+                                        </>
+                                    )}
+                                </div>
+                            );
+                        })}
 
-                    {activeSlot && (
-                        <div className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3">
-                            <p className="text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">
-                                Foto eviden {activeSlot.date_label} · Shift{' '}
-                                {activeSlot.shift}
-                            </p>
-                            <div className="grid grid-cols-2 gap-2">
-                                {activeSlot.evidence.map((photo) => (
-                                    <span key={photo.id} className="relative">
-                                        <img
-                                            src={photo.url}
-                                            alt={`Eviden ${activeSlot.date_label} Shift ${activeSlot.shift}`}
-                                            className="aspect-video w-full rounded-lg object-cover"
-                                        />
-                                        {can_write && (
+                        {activeSlot && (
+                            <div className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3">
+                                <p className="text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">
+                                    Foto eviden {activeSlot.date_label} · Shift{' '}
+                                    {activeSlot.shift}
+                                </p>
+                                <div className="grid grid-cols-2 gap-2">
+                                    {activeSlot.evidence.map((photo) => (
+                                        <span
+                                            key={photo.id}
+                                            className="relative"
+                                        >
+                                            <img
+                                                src={photo.url}
+                                                alt={`Eviden ${activeSlot.date_label} Shift ${activeSlot.shift}`}
+                                                className="aspect-video w-full rounded-lg object-cover"
+                                            />
+                                            {can_write && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        removeSavedPhoto(
+                                                            activeSlot.slot_key,
+                                                            photo.id,
+                                                        )
+                                                    }
+                                                    className="absolute top-1 right-1 rounded-full bg-destructive p-1 text-white"
+                                                    aria-label="Hapus foto"
+                                                >
+                                                    <X className="size-3.5" />
+                                                </button>
+                                            )}
+                                        </span>
+                                    ))}
+                                    {pending.map((file, i) => (
+                                        <span
+                                            key={`${file.name}-${i}`}
+                                            className="relative"
+                                        >
+                                            <FilePreviewThumb
+                                                file={file}
+                                                alt={file.name}
+                                                className="aspect-video w-full rounded-lg object-cover ring-2 ring-amber-400"
+                                            />
                                             <button
                                                 type="button"
                                                 onClick={() =>
-                                                    removeSavedPhoto(
+                                                    removeUpload(
                                                         activeSlot.slot_key,
-                                                        photo.id,
+                                                        i,
                                                     )
                                                 }
                                                 className="absolute top-1 right-1 rounded-full bg-destructive p-1 text-white"
-                                                aria-label="Hapus foto"
+                                                aria-label="Batalkan foto"
                                             >
                                                 <X className="size-3.5" />
                                             </button>
-                                        )}
-                                    </span>
-                                ))}
-                                {pending.map((file, i) => (
-                                    <span
-                                        key={`${file.name}-${i}`}
-                                        className="relative"
-                                    >
-                                        <img
-                                            src={URL.createObjectURL(file)}
-                                            alt={file.name}
-                                            className="aspect-video w-full rounded-lg object-cover ring-2 ring-amber-400"
-                                        />
-                                        <button
-                                            type="button"
-                                            onClick={() =>
-                                                removeUpload(
+                                        </span>
+                                    ))}
+                                </div>
+                                {can_write && room - pending.length > 0 && (
+                                    <label className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-input text-[13px] text-muted-foreground active:bg-muted">
+                                        <ImagePlus className="size-4" />
+                                        Ambil / pilih foto (
+                                        {room - pending.length} tersisa)
+                                        <input
+                                            type="file"
+                                            accept="image/*"
+                                            multiple
+                                            className="sr-only"
+                                            onChange={(e) => {
+                                                void addPhotos(
                                                     activeSlot.slot_key,
-                                                    i,
-                                                )
-                                            }
-                                            className="absolute top-1 right-1 rounded-full bg-destructive p-1 text-white"
-                                            aria-label="Batalkan foto"
-                                        >
-                                            <X className="size-3.5" />
-                                        </button>
-                                    </span>
-                                ))}
+                                                    e.target.files,
+                                                    room,
+                                                );
+                                                e.target.value = '';
+                                            }}
+                                        />
+                                    </label>
+                                )}
                             </div>
-                            {can_write && room - pending.length > 0 && (
-                                <label className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-input text-[13px] text-muted-foreground active:bg-muted">
-                                    <ImagePlus className="size-4" />
-                                    Ambil / pilih foto ({room -
-                                        pending.length}{' '}
-                                    tersisa)
-                                    <input
-                                        type="file"
-                                        accept="image/*"
-                                        multiple
-                                        className="sr-only"
-                                        onChange={(e) => {
-                                            addPhotos(
-                                                activeSlot.slot_key,
-                                                e.target.files,
-                                                room,
-                                            );
-                                            e.target.value = '';
-                                        }}
-                                    />
-                                </label>
-                            )}
-                        </div>
-                    )}
+                        )}
                     </MobileFormScreen>
                 )}
             </>
@@ -994,13 +1066,30 @@ export default function HarProgram5s5rInput({
                             <Badge variant="outline" className="gap-1.5 py-1">
                                 <Clock className="size-3.5 text-primary" />
                                 {user_context.operator_name}
+                                {user_context.regu
+                                    ? ` · ${user_context.regu}`
+                                    : ''}
                                 {` · Shift ${user_context.shift}`}
                             </Badge>
                         )}
                         {dirty ? (
-                            <StatusBadge tone="warning">
-                                Ada perubahan belum disimpan
-                            </StatusBadge>
+                            <div className="flex items-center gap-2">
+                                <StatusBadge tone="warning">
+                                    Ada perubahan belum disimpan
+                                </StatusBadge>
+                                {can_write && (
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        onClick={() => save()}
+                                        disabled={saving}
+                                        className="h-7 gap-1 px-2.5 text-xs"
+                                    >
+                                        <Save className="size-3.5" />
+                                        {saving ? 'Menyimpan…' : 'Simpan'}
+                                    </Button>
+                                )}
+                            </div>
                         ) : has_saved || savedSlots.length > 0 ? (
                             <StatusBadge tone="success">
                                 {savedSlots.length} shift terisi (
@@ -1485,10 +1574,8 @@ export default function HarProgram5s5rInput({
                                                             key={`${file.name}-${i}`}
                                                             className="relative"
                                                         >
-                                                            <img
-                                                                src={URL.createObjectURL(
-                                                                    file,
-                                                                )}
+                                                            <FilePreviewThumb
+                                                                file={file}
                                                                 alt={file.name}
                                                                 className="h-24 w-36 rounded object-cover ring-2 ring-amber-400"
                                                             />
@@ -1524,7 +1611,7 @@ export default function HarProgram5s5rInput({
                                                                     onChange={(
                                                                         e,
                                                                     ) => {
-                                                                        addPhotos(
+                                                                        void addPhotos(
                                                                             activeSlot.slot_key,
                                                                             e
                                                                                 .target

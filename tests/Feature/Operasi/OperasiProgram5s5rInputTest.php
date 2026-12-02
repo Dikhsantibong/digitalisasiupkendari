@@ -57,7 +57,7 @@ class OperasiProgram5s5rInputTest extends TestCase
                 ->has('days.0.shifts.0.rows', 5)
                 ->where('days.0.shifts.0.shift', 'Pagi')
                 ->where('days.0.shifts.0.rows.0.program', 'ringkas')
-                ->where('days.0.shifts.0.rows.0.pic', OperasiProgram5s5r::DEFAULT_PIC)
+                ->where('days.0.shifts.0.rows.0.pic', 'Koordinator Operasi')
                 ->where('days.0.shifts.0.rows.4.detail', OperasiProgram5s5r::PROGRAMS['rajin']['detail'])
                 // No pre-filled results.
                 ->where('days.0.shifts.0.rows.0.kondisi_awal', null)
@@ -243,6 +243,80 @@ class OperasiProgram5s5rInputTest extends TestCase
                 ->where('user_context.shift', 'Sore')
                 ->where('user_context.operator_name', 'Budi Santoso')
                 ->where('user_context.regu', 'Shift B'),
+            );
+    }
+
+    public function test_default_pic_reflects_division_position_and_operator_shift_and_normalizes_legacy_pic(): void
+    {
+        Storage::fake('public');
+        $unit = Unit::factory()->create(['is_active' => true]);
+
+        // 1. SuperAdmin without employee gets division default ('Operasi').
+        $superAdmin = $this->userWithRole(RoleName::SuperAdmin);
+        $this->actingAs($superAdmin)
+            ->get(route('operasi.input.program-5s5r.index', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('days.0.shifts.0.rows.0.pic', OperasiProgram5s5r::DEFAULT_PIC),
+            );
+
+        // 2. Operator with fixed regu gets 'Operator Shift A'.
+        $opWithRegu = $this->userWithRole(RoleName::Operator, $unit);
+        Employee::factory()->forUnit($unit)->create([
+            'user_id' => $opWithRegu->id,
+            'name' => 'Op Regu A',
+            'position' => 'Operator',
+            'regu' => 'A',
+            'is_active' => true,
+        ]);
+        $this->actingAs($opWithRegu)
+            ->get(route('operasi.input.program-5s5r.index', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('days.0.shifts.0.rows.0.pic', 'Operator Shift A'),
+            );
+
+        // 3. Operator without fixed regu gets per-shift 'Operator Shift Pagi/Sore/Malam'.
+        $opNoRegu = $this->userWithRole(RoleName::Operator, $unit);
+        $this->actingAs($opNoRegu)
+            ->get(route('operasi.input.program-5s5r.index', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('days.0.shifts.0.rows.0.pic', 'Operator Shift Pagi')
+                ->where('days.0.shifts.1.rows.0.pic', 'Operator Shift Sore')
+                ->where('days.0.shifts.2.rows.0.pic', 'Operator Shift Malam'),
+            );
+
+        // 4. Legacy saved PIC is normalized and evidence URL uses /media/public/.
+        OperasiProgram5s5rItem::query()->create([
+            'unit_id' => $unit->id,
+            'year' => 2026,
+            'month' => 8,
+            'day' => 1,
+            'shift' => 'Pagi',
+            'tanggal' => '2026-08-01',
+            'minggu' => 1,
+            'program' => 'ringkas',
+            'pic' => OperasiProgram5s5r::LEGACY_DEFAULT_PIC,
+            'kondisi_awal' => 'Baik',
+            'input_by' => $opWithRegu->id,
+        ]);
+
+        $this->actingAs($opWithRegu)
+            ->post(route('operasi.input.program-5s5r.store'), [
+                'unit_id' => $unit->id,
+                'month' => 8,
+                'year' => 2026,
+                'rows' => [],
+                'evidence' => ['1_Pagi' => [UploadedFile::fake()->image('shift-pagi.jpg')]],
+            ])->assertSessionHasNoErrors();
+
+        $this->actingAs($opWithRegu)
+            ->get(route('operasi.input.program-5s5r.index', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('days.0.shifts.0.rows.0.pic', 'Operator Shift A')
+                ->where('days.0.shifts.0.evidence.0.url', fn (string $url): bool => str_starts_with($url, '/media/public/operasi-5s5r/')),
             );
     }
 }

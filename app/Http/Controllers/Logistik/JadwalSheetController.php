@@ -7,6 +7,7 @@ use App\Enums\PermissionName;
 use App\Http\Controllers\Concerns\HandlesLogistikInput;
 use App\Http\Controllers\Concerns\RendersReportPdf;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\PublicMediaController;
 use App\Models\Employee;
 use App\Models\LogistikJadwalRow;
 use App\Models\Unit;
@@ -81,6 +82,13 @@ class JadwalSheetController extends Controller
         $this->ensureSheet($jadwal);
         [$unit, $month, $year] = $this->logistikWriteTarget($request);
 
+        if ($request->filled('rows_json')) {
+            $decoded = json_decode((string) $request->input('rows_json'), true);
+            if (is_array($decoded)) {
+                $request->merge(['rows' => $decoded]);
+            }
+        }
+
         $validated = $request->validate([
             'rows' => ['present', 'array', 'max:200'],
             'rows.*.section' => ['nullable', Rule::in(array_column(LogistikJadwal::sections($jadwal), 'key'))],
@@ -95,6 +103,9 @@ class JadwalSheetController extends Controller
             'rows.*.evidence.*' => ['string', 'max:255'],
             'rows.*.evidence_files' => ['nullable', 'array', 'max:'.LogistikJadwal::EVIDENCE_PER_ROW],
             'rows.*.evidence_files.*' => ['image', 'max:5120'],
+            'evidence_files' => ['nullable', 'array'],
+            'evidence_files.*' => ['nullable', 'array', 'max:'.LogistikJadwal::EVIDENCE_PER_ROW],
+            'evidence_files.*.*' => ['image', 'max:5120'],
         ]);
 
         $validColumns = array_map(fn (array $c): string => (string) $c['col'], LogistikJadwal::columns($jadwal, $month, $year));
@@ -106,9 +117,20 @@ class JadwalSheetController extends Controller
             ? $this->notifier->todayScheduleRecipientKeys("logistik:{$jadwal}", $unit->id, $month, $year)
             : [];
 
-        DB::transaction(function () use ($validated, $request, $jadwal, $unit, $month, $year, $validColumns, $maturity, $withEvidence): void {
+        $removedPaths = [];
+        DB::transaction(function () use ($validated, $request, $jadwal, $unit, $month, $year, $validColumns, $maturity, $withEvidence, &$removedPaths): void {
+            $oldPaths = $withEvidence
+                ? $this->periodQuery($jadwal, $unit, $month, $year)
+                    ->pluck('evidence')
+                    ->flatten()
+                    ->filter(fn (mixed $p): bool => is_string($p) && $p !== '')
+                    ->values()
+                    ->all()
+                : [];
+
             $this->periodQuery($jadwal, $unit, $month, $year)->delete();
 
+            $newPaths = [];
             $order = 0;
             foreach ($validated['rows'] as $index => $row) {
                 $days = collect($row['days'] ?? [])
@@ -117,7 +139,13 @@ class JadwalSheetController extends Controller
                 // A maturity item has a single level.
                 $days = ($maturity ? $days->take(-1) : $days)->all();
 
-                $evidence = $withEvidence ? $this->evidence($jadwal, $unit, (array) ($row['evidence'] ?? []), (array) $request->file("rows.{$index}.evidence_files", [])) : [];
+                $uploads = array_values(array_filter([
+                    ...(array) $request->file("evidence_files.{$index}", []),
+                    ...(array) $request->file("rows.{$index}.evidence_files", []),
+                ], fn ($file): bool => $file instanceof UploadedFile));
+
+                $evidence = $withEvidence ? $this->evidence($jadwal, $unit, (array) ($row['evidence'] ?? []), $uploads) : [];
+                $newPaths = [...$newPaths, ...$evidence];
                 $nama = trim((string) ($row['nama'] ?? ''));
                 $pic = trim((string) ($row['pic'] ?? ''));
                 $keterangan = trim((string) ($row['keterangan'] ?? ''));
@@ -144,7 +172,13 @@ class JadwalSheetController extends Controller
                     'input_by' => $request->user()->id,
                 ]);
             }
+
+            $removedPaths = array_values(array_diff($oldPaths, $newPaths));
         });
+
+        if ($removedPaths !== []) {
+            Storage::disk('public')->delete($removedPaths);
+        }
 
         if ($shouldNotify) {
             $this->notifier->scheduleUpdated($unit, "logistik:{$jadwal}", $month, $year, $request->user(), $before);
@@ -269,7 +303,7 @@ class JadwalSheetController extends Controller
 
         return $embed
             ? 'data:'.($disk->mimeType($path) ?: 'image/jpeg').';base64,'.base64_encode((string) $disk->get($path))
-            : $disk->url($path);
+            : PublicMediaController::url($path);
     }
 
     /**

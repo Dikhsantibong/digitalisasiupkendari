@@ -58,7 +58,7 @@ class Program5s5rInputTest extends TestCase
                 ->has('days.0.shifts.0.rows', 5)
                 ->where('days.0.shifts.0.shift', 'Pagi')
                 ->where('days.0.shifts.0.rows.0.program', 'ringkas')
-                ->where('days.0.shifts.0.rows.0.pic', HarProgram5s5r::DEFAULT_PIC)
+                ->where('days.0.shifts.0.rows.0.pic', 'Koordinator Pemeliharaan')
                 ->where('days.0.shifts.0.rows.4.detail', HarProgram5s5r::PROGRAMS['rajin']['detail'])
                 // No pre-filled results.
                 ->where('days.0.shifts.0.rows.0.kondisi_awal', null)
@@ -248,6 +248,48 @@ class Program5s5rInputTest extends TestCase
                 ->where('user_context.shift', 'Malam')
                 ->where('user_context.operator_name', 'Andi Har')
                 ->where('user_context.regu', 'Shift C'),
+            );
+    }
+
+    public function test_default_pic_reflects_division_and_employee_position_and_uses_public_media_url(): void
+    {
+        Storage::fake('public');
+        $unit = Unit::factory()->create(['is_active' => true]);
+
+        // 1. SuperAdmin without employee gets 'Pemeliharaan'.
+        $superAdmin = $this->userWithRole(RoleName::SuperAdmin);
+        $this->actingAs($superAdmin)
+            ->get(route('har.input.program-5s5r.index', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('days.0.shifts.0.rows.0.pic', HarProgram5s5r::DEFAULT_PIC),
+            );
+
+        // 2. User linked to employee position 'Harmes' gets 'Harmes' and /media/public/ URLs.
+        $harUser = $this->userWithRole(RoleName::KoordinatorPemeliharaan, $unit);
+        Employee::factory()->forUnit($unit)->create([
+            'user_id' => $harUser->id,
+            'name' => 'Teknisi Harmes',
+            'position' => 'Harmes',
+            'regu' => null,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($harUser)
+            ->post(route('har.input.program-5s5r.store'), [
+                'unit_id' => $unit->id,
+                'month' => 8,
+                'year' => 2026,
+                'rows' => [$this->row(1, 'Pagi', 'ringkas', ['pic' => 'K3L, Operasi Dan Pemeliharaan', 'kondisi_awal' => 'Baik'])],
+                'evidence' => ['1_Pagi' => [UploadedFile::fake()->image('har-eviden.jpg')]],
+            ])->assertSessionHasNoErrors();
+
+        $this->actingAs($harUser)
+            ->get(route('har.input.program-5s5r.index', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('days.0.shifts.0.rows.0.pic', 'Harmes')
+                ->where('days.0.shifts.0.evidence.0.url', fn (string $url): bool => str_starts_with($url, '/media/public/har-5s5r/')),
             );
     }
 }

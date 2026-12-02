@@ -1,5 +1,6 @@
 import { Camera, ImagePlus, X } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
+import { prepareImageFile } from '@/lib/image-upload';
 import { cn } from '@/lib/utils';
 
 /**
@@ -27,7 +28,10 @@ export function EvidencePhotoField({
     size?: 'sm' | 'md';
 }) {
     const input = useRef<HTMLInputElement>(null);
-    const preview = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
+    const preview = useMemo(
+        () => (file ? URL.createObjectURL(file) : null),
+        [file],
+    );
 
     useEffect(
         () => () => {
@@ -50,18 +54,35 @@ export function EvidencePhotoField({
                 className="hidden"
                 onChange={(event) => {
                     const picked = event.target.files?.[0];
+                    event.target.value = '';
 
                     if (picked) {
-                        onPick(picked);
+                        void prepareImageFile(picked).then((ready) => {
+                            if (ready) {
+                                onPick(ready);
+                            }
+                        });
                     }
-
-                    event.target.value = '';
                 }}
             />
             {src ? (
-                <div className={cn('relative shrink-0 overflow-hidden rounded-md border border-border bg-muted', box)}>
-                    <a href={src} target="_blank" rel="noreferrer" title={`Lihat foto ${label.toLowerCase()}`}>
-                        <img src={src} alt={label} className="size-full object-cover" />
+                <div
+                    className={cn(
+                        'relative shrink-0 overflow-hidden rounded-md border border-border bg-muted',
+                        box,
+                    )}
+                >
+                    <a
+                        href={src}
+                        target="_blank"
+                        rel="noreferrer"
+                        title={`Lihat foto ${label.toLowerCase()}`}
+                    >
+                        <img
+                            src={src}
+                            alt={label}
+                            className="size-full object-cover"
+                        />
                     </a>
                     {!disabled && (
                         <button

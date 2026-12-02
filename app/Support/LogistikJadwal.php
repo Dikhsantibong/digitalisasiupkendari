@@ -286,7 +286,7 @@ class LogistikJadwal
 
     public static function hasEvidence(string $key): bool
     {
-        return self::layout($key) === 'checklist';
+        return in_array(self::layout($key), ['checklist', 'patrol'], true);
     }
 
     /**

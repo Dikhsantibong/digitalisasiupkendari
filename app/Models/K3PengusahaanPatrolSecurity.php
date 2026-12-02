@@ -20,6 +20,7 @@ class K3PengusahaanPatrolSecurity extends Model
         'month',
         'judul',
         'catatan',
+        'evidence',
         'input_by',
     ];
 
@@ -29,6 +30,7 @@ class K3PengusahaanPatrolSecurity extends Model
             'unit_id' => 'integer',
             'year' => 'integer',
             'month' => 'integer',
+            'evidence' => 'array',
             'input_by' => 'integer',
         ];
     }
@@ -83,7 +85,7 @@ class K3PengusahaanPatrolSecurity extends Model
 
     public static function patrolPrefix(Unit $unit): string
     {
-        $name = preg_replace('/^PLT[DGMU]\s*/i', '', (string) ($unit->name ?? $unit->code ?? ''));
+        $name = preg_replace('/^(?:UL)?PLT[DGMU]\s*/i', '', (string) ($unit->name ?? $unit->code ?? ''));
         $alnum = strtoupper((string) preg_replace('/[^A-Za-z]/', '', (string) $name));
 
         return substr($alnum, 0, 3) ?: 'POA';

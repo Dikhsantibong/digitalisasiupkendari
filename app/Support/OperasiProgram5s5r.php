@@ -3,18 +3,21 @@
 namespace App\Support;
 
 use App\Models\Employee;
+use App\Models\Role;
 use App\Models\User;
 use App\Models\WorkScheduleEntry;
 use Illuminate\Support\Carbon;
 
 /**
  * Definisi Program 5S 5R Pengoperasian KIT (Modul OPERASI):
- * lima program per shift per hari (Pagi, Sore, Malam) dengan detail & PIC bawaan dari lembar resmi,
+ * lima program per shift per hari (Pagi, Sore, Malam) dengan detail & PIC bawaan per bidang/jabatan/shift,
  * pilihan tindakan, progres, kondisi, dan foto eviden per shift per hari.
  */
 final class OperasiProgram5s5r
 {
-    public const DEFAULT_PIC = 'K3L, Operasi Dan Pemeliharaan';
+    public const DEFAULT_PIC = 'Operasi';
+
+    public const LEGACY_DEFAULT_PIC = 'K3L, Operasi Dan Pemeliharaan';
 
     /** Foto eviden maksimal per shift per hari. */
     public const MAX_EVIDENCE = 3;
@@ -122,12 +125,12 @@ final class OperasiProgram5s5r
     }
 
     /**
-     * Baris bawaan satu hari & shift: program, detail & PIC dari lembar resmi; kolom
+     * Baris bawaan satu hari & shift: program, detail & PIC per bidang/jabatan/shift; kolom
      * hasil (kondisi, tindakan, progres, jumlah, keterangan) kosong untuk diisi.
      *
      * @return array<string, mixed>
      */
-    public static function blankRow(int $day, string $shift, string $program): array
+    public static function blankRow(int $day, string $shift, string $program, ?string $defaultPic = null): array
     {
         return [
             'day' => $day,
@@ -135,7 +138,7 @@ final class OperasiProgram5s5r
             'minggu' => max(1, (int) ceil($day / 7)),
             'program' => $program,
             'detail' => self::PROGRAMS[$program]['detail'],
-            'pic' => self::DEFAULT_PIC,
+            'pic' => $defaultPic ?: self::DEFAULT_PIC,
             'kondisi_awal' => null,
             ...array_fill_keys(array_keys(self::TINDAKAN), false),
             'progres' => null,
@@ -169,11 +172,11 @@ final class OperasiProgram5s5r
     }
 
     /**
-     * Resolve shift aktif & nama petugas/regu dari akun yang sedang login.
+     * Resolve shift aktif, nama petugas/regu, jabatan, dan PIC bawaan dari akun yang login.
      *
-     * @return array{shift: string, operator_name: string, regu: string|null}
+     * @return array{shift: string, operator_name: string, regu: string|null, position: string|null, default_pic: string}
      */
-    public static function resolveUserContext(?User $user, int $unitId, string $tanggal): array
+    public static function resolveUserContext(?User $user, int $unitId, string $tanggal, string $division = self::DEFAULT_PIC): array
     {
         $hour = (int) now('Asia/Makassar')->format('H');
         $timeBasedShift = match (true) {
@@ -187,6 +190,8 @@ final class OperasiProgram5s5r
                 'shift' => $timeBasedShift,
                 'operator_name' => '',
                 'regu' => null,
+                'position' => null,
+                'default_pic' => $division,
             ];
         }
 
@@ -202,9 +207,11 @@ final class OperasiProgram5s5r
             ->first();
 
         $operatorName = trim((string) ($employee?->name ?: $user->name));
+        $position = ($trimmedPos = trim((string) ($employee?->position ?? ''))) !== '' ? $trimmedPos : null;
         $regu = $employee?->regu !== null && trim((string) $employee->regu) !== ''
             ? 'Shift '.trim((string) $employee->regu)
             : null;
+        $resolvedShift = $timeBasedShift;
 
         if ($employee !== null) {
             $scheduleEntry = WorkScheduleEntry::query()
@@ -232,19 +239,48 @@ final class OperasiProgram5s5r
                 };
 
                 if ($scheduledShift !== null) {
-                    return [
-                        'shift' => $scheduledShift,
-                        'operator_name' => $operatorName,
-                        'regu' => $regu,
-                    ];
+                    $resolvedShift = $scheduledShift;
                 }
             }
         }
 
+        $roles = $user->roles()->get(['roles.name', 'roles.display_name']);
+        $isOperatorRole = $roles->contains(fn (Role $role): bool => $role->name === 'operator');
+        $isOperator = $regu !== null
+            || ($position !== null && stripos($position, 'operator') !== false)
+            || $isOperatorRole;
+
+        $roleTitle = $roles->first(fn (Role $role): bool => $role->name !== 'super_admin' && trim((string) $role->display_name) !== '')?->display_name;
+
+        $defaultPic = match (true) {
+            $isOperator => $regu !== null ? "Operator {$regu}" : "Operator Shift {$resolvedShift}",
+            $position !== null => $position,
+            $roleTitle !== null && trim((string) $roleTitle) !== '' => trim((string) $roleTitle),
+            default => $division,
+        };
+
         return [
-            'shift' => $timeBasedShift,
+            'shift' => $resolvedShift,
             'operator_name' => $operatorName,
             'regu' => $regu,
+            'position' => $position,
+            'default_pic' => $defaultPic,
         ];
+    }
+
+    /**
+     * Resolve default PIC label for a specific shift (Pagi/Sore/Malam), substituting the shift name
+     * when the operator has no fixed regu (`Shift A..D`).
+     *
+     * @param  array{regu: string|null, default_pic: string}  $userContext
+     */
+    public static function picForShift(array $userContext, string $shift): string
+    {
+        $pic = $userContext['default_pic'] ?? self::DEFAULT_PIC;
+        if (($userContext['regu'] ?? null) === null && str_starts_with($pic, 'Operator Shift ')) {
+            return "Operator Shift {$shift}";
+        }
+
+        return $pic;
     }
 }

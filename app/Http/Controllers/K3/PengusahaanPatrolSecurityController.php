@@ -5,19 +5,24 @@ namespace App\Http\Controllers\K3;
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\PublicMediaController;
 use App\Models\K3PengusahaanPatrolSecurity;
 use App\Models\K3PengusahaanPatrolSecurityItem;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class PengusahaanPatrolSecurityController extends Controller
 {
+    public const MAX_EVIDENCE = 6;
+
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
     public function index(Request $request): Response
@@ -25,7 +30,7 @@ class PengusahaanPatrolSecurityController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanView), 403);
 
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
+        $units = Unit::query()->visibleTo($user)->where('is_active', true)->orderBy('name')->get(['id', 'name']);
         abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
 
         if ($request->filled('unit_id')) {
@@ -37,7 +42,7 @@ class PengusahaanPatrolSecurityController extends Controller
 
         $now = Carbon::now();
         $month = max(1, min(12, (int) ($request->integer('month') ?: $now->month)));
-        $year = (int) ($request->integer('year') ?: $now->year);
+        $year = max(2000, min(2100, (int) ($request->integer('year') ?: $now->year)));
 
         $dateObj = Carbon::createFromDate($year, $month, 1);
         $daysInMonth = $dateObj->daysInMonth;
@@ -113,6 +118,16 @@ class PengusahaanPatrolSecurityController extends Controller
             $catatan = '';
         }
 
+        $disk = Storage::disk('public');
+        $evidence = collect((array) ($record?->evidence ?? []))
+            ->filter(fn (mixed $path): bool => is_string($path) && $path !== '' && $disk->exists($path))
+            ->map(fn (string $path): array => [
+                'path' => $path,
+                'url' => PublicMediaController::url($path),
+            ])
+            ->values()
+            ->all();
+
         return Inertia::render('pengusahaan/k3/patrol-security/index', [
             'unit' => [
                 'id' => $unit->id,
@@ -132,6 +147,7 @@ class PengusahaanPatrolSecurityController extends Controller
             'record' => [
                 'judul' => $judul,
                 'catatan' => $catatan,
+                'evidence' => $evidence,
                 'items' => $itemsData,
             ],
             'has_saved' => $hasSaved,
@@ -147,22 +163,65 @@ class PengusahaanPatrolSecurityController extends Controller
         $unit = Unit::query()->findOrFail($request->integer('unit_id'));
         abort_unless($user->canAccessUnit($unit), 403);
 
+        if ($request->filled('items_json')) {
+            $decoded = json_decode((string) $request->input('items_json'), true);
+            if (is_array($decoded)) {
+                $request->merge(['items' => $decoded]);
+            }
+        }
+
         $validated = $request->validate([
             'unit_id' => ['required', 'integer', 'exists:units,id'],
             'month' => ['required', 'integer', 'between:1,12'],
             'year' => ['required', 'integer', 'min:2000', 'max:2100'],
             'judul' => ['nullable', 'string', 'max:150'],
             'catatan' => ['nullable', 'string'],
-            'items' => ['required', 'array'],
+            'items' => ['required', 'array', 'min:1'],
             'items.*.lokasi_kode' => ['required', 'string', 'max:50'],
             'items.*.lokasi_nama' => ['nullable', 'string', 'max:150'],
             'items.*.scans' => ['nullable', 'array'],
-            'items.*.total' => ['nullable', 'integer'],
-            'items.*.persentase' => ['nullable', 'numeric'],
+            'items.*.scans.*' => ['nullable', 'integer', 'min:0', 'max:9999'],
+            'items.*.total' => ['nullable', 'integer', 'min:0'],
+            'items.*.persentase' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'items.*.sort_order' => ['nullable', 'integer'],
+            'keep_evidence' => ['nullable', 'array', 'max:'.self::MAX_EVIDENCE],
+            'keep_evidence.*' => ['string', 'max:255'],
+            'evidence_files' => ['nullable', 'array', 'max:'.self::MAX_EVIDENCE],
+            'evidence_files.*' => ['image', 'max:5120'],
         ]);
 
-        DB::transaction(function () use ($validated, $unit, $user): void {
+        $daysInMonth = Carbon::createFromDate((int) $validated['year'], (int) $validated['month'], 1)->daysInMonth;
+        $removedEvidence = [];
+
+        DB::transaction(function () use ($validated, $unit, $user, $request, $daysInMonth, &$removedEvidence): void {
+            $existing = K3PengusahaanPatrolSecurity::query()
+                ->where('unit_id', $unit->id)
+                ->where('year', $validated['year'])
+                ->where('month', $validated['month'])
+                ->first();
+            $oldEvidence = array_values(array_filter((array) ($existing?->evidence ?? []), 'is_string'));
+
+            $uploads = array_values(array_filter(
+                (array) $request->file('evidence_files', []),
+                fn ($file): bool => $file instanceof UploadedFile,
+            ));
+
+            if ($request->has('keep_evidence') || $uploads !== [] || $request->has('evidence_files')) {
+                $prefix = "k3/patrol/{$unit->id}/";
+                $kept = array_values(array_filter(
+                    (array) ($validated['keep_evidence'] ?? []),
+                    fn (mixed $path): bool => is_string($path) && str_starts_with($path, $prefix) && Storage::disk('public')->exists($path),
+                ));
+                $room = max(0, self::MAX_EVIDENCE - count($kept));
+                foreach (array_slice($uploads, 0, $room) as $file) {
+                    $kept[] = $file->store("k3/patrol/{$unit->id}", 'public');
+                }
+                $newEvidence = array_slice(array_values(array_unique($kept)), 0, self::MAX_EVIDENCE);
+                $removedEvidence = array_values(array_diff($oldEvidence, $newEvidence));
+            } else {
+                $newEvidence = $oldEvidence;
+            }
+
             $record = K3PengusahaanPatrolSecurity::updateOrCreate(
                 [
                     'unit_id' => $unit->id,
@@ -172,22 +231,42 @@ class PengusahaanPatrolSecurityController extends Controller
                 [
                     'judul' => $validated['judul'] ?? 'PATROL CHECK SECURITY',
                     'catatan' => $validated['catatan'] ?? null,
+                    'evidence' => $newEvidence ?: null,
                     'input_by' => $user->id,
                 ]
             );
 
             $record->items()->delete();
 
-            $itemsToCreate = array_map(function (array $item, int $idx): array {
-                $scans = is_array($item['scans'] ?? null) ? $item['scans'] : [];
-                $total = array_sum(array_map('intval', $scans));
+            $computedTotals = array_map(function (array $item) use ($daysInMonth): array {
+                $rawScans = is_array($item['scans'] ?? null) ? $item['scans'] : [];
+                $scans = [];
+                $total = 0;
+                foreach ($rawScans as $day => $count) {
+                    $dayInt = (int) $day;
+                    if ($dayInt < 1 || $dayInt > $daysInMonth) {
+                        continue;
+                    }
+                    $val = max(0, (int) ($count ?? 0));
+                    $scans[(string) $dayInt] = $val;
+                    $total += $val;
+                }
+
+                return ['scans' => $scans, 'total' => $total];
+            }, $validated['items']);
+
+            $grandTotal = array_sum(array_column($computedTotals, 'total'));
+
+            $itemsToCreate = array_map(function (array $item, int $idx) use ($computedTotals, $grandTotal): array {
+                $total = $computedTotals[$idx]['total'];
+                $persentase = $grandTotal > 0 ? round(($total / $grandTotal) * 100, 2) : 0.0;
 
                 return [
                     'lokasi_kode' => $item['lokasi_kode'],
                     'lokasi_nama' => $item['lokasi_nama'] ?? $item['lokasi_kode'],
-                    'scans' => $scans,
+                    'scans' => $computedTotals[$idx]['scans'],
                     'total' => $total,
-                    'persentase' => isset($item['persentase']) ? (float) $item['persentase'] : 0,
+                    'persentase' => $persentase,
                     'sort_order' => $item['sort_order'] ?? $idx,
                 ];
             }, $validated['items'], array_keys($validated['items']));
@@ -198,9 +277,16 @@ class PengusahaanPatrolSecurityController extends Controller
                 ActivityEvent::Created,
                 "Menyimpan patrol check security unit {$unit->name} periode {$validated['month']}/{$validated['year']} dengan ".count($itemsToCreate).' titik lokasi.',
                 $record,
+                unit: $unit->id,
             );
         });
 
-        return redirect()->back()->with('success', 'Data patrol check security berhasil disimpan.');
+        if ($removedEvidence !== []) {
+            Storage::disk('public')->delete($removedEvidence);
+        }
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Data patrol check security berhasil disimpan.']);
+
+        return redirect()->back();
     }
 }

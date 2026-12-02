@@ -66,6 +66,7 @@ class Checklist5s5rForm extends PdmForm
         return [
             self::field('nama_pembangkit', 'Nama Pembangkit', group: 'A. IDENTITAS'),
             self::field('bulan', 'Bulan', group: 'A. IDENTITAS'),
+            self::field('eviden_foto', 'Eviden (Foto)', 'images', 'footer'),
         ];
     }
 

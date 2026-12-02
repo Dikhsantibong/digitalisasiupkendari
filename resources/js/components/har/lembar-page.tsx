@@ -3,9 +3,11 @@ import {
     CheckCheck,
     ChevronDown,
     Download,
+    ImagePlus,
     Plus,
     Save,
     Trash2,
+    X,
 } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import { toast } from 'sonner';
@@ -28,11 +30,14 @@ import { PdmCellSelect } from '@/components/pdm/cell-select';
 import { StatusBadge } from '@/components/status-badge';
 import { AutoWrapCellInput } from '@/components/ui/auto-wrap-input';
 import { Button } from '@/components/ui/button';
+import { FilePreviewThumb } from '@/components/ui/file-preview-thumb';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { usePermissions } from '@/hooks/use-permissions';
+import { showValidationErrors } from '@/lib/form-errors';
+import { prepareImageFiles } from '@/lib/image-upload';
 import { dashboard } from '@/routes';
 import harInput from '@/routes/har/input';
 import inputLembar from '@/routes/har/input/lembar';
@@ -97,11 +102,15 @@ export type HarLembarPageProps = {
     options: { units: IdName[]; years: number[]; machines: IdName[] };
     rows: Row[];
     catatan: string;
+    evidence?: { path: string; url: string }[];
+    supports_evidence?: boolean;
     summary: Summary;
     has_saved: boolean;
     can_write: boolean;
     can_manage_items?: boolean;
 };
+
+const MAX_EVIDENCE_PHOTOS = 6;
 
 const th = 'border border-black px-0.5 py-1 dark:border-white/60';
 const td = 'h-8 border border-black dark:border-white/60';
@@ -137,6 +146,8 @@ export function HarLembarPage({
     options,
     rows: initialRows,
     catatan: initialCatatan,
+    evidence: initialEvidence = [],
+    supports_evidence = false,
     summary,
     has_saved,
     can_write,
@@ -146,6 +157,9 @@ export function HarLembarPage({
         normalize(initialRows, lembar.lines),
     );
     const [catatan, setCatatan] = useState(initialCatatan);
+    const [keptEvidence, setKeptEvidence] =
+        useState<{ path: string; url: string }[]>(initialEvidence);
+    const [uploads, setUploads] = useState<File[]>([]);
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
     const compact = useCompactLayout();
@@ -366,22 +380,160 @@ export function HarLembarPage({
         );
     };
 
-    const save = (onSaved?: () => void) => {
-        setSaving(true);
-        router.post(
-            routes.store(lembar.key).url,
-            { ...query, rows, catatan },
-            {
-                preserveScroll: true,
-                onSuccess: (page) => {
-                    const props = page.props as unknown as HarLembarPageProps;
-                    setRows(normalize(props.rows, lembar.lines));
-                    setDirty(false);
-                    onSaved?.();
-                },
-                onFinish: () => setSaving(false),
-            },
+    const addEvidencePhotos = async (files: FileList | null) => {
+        if (!files || files.length === 0) {
+            return;
+        }
+
+        const room = MAX_EVIDENCE_PHOTOS - keptEvidence.length - uploads.length;
+
+        if (room <= 0) {
+            return;
+        }
+
+        const ready = await prepareImageFiles(files, room);
+
+        if (ready.length > 0) {
+            setUploads((current) =>
+                [...current, ...ready].slice(0, MAX_EVIDENCE_PHOTOS),
+            );
+            touch();
+        }
+    };
+
+    const evidenceBlock = () => {
+        if (!supports_evidence) {
+            return null;
+        }
+
+        const room = MAX_EVIDENCE_PHOTOS - keptEvidence.length - uploads.length;
+
+        return (
+            <div className="flex flex-col gap-2 rounded-lg border border-border bg-card p-3">
+                <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-foreground">
+                        Eviden Foto Patrol Check (maks. {MAX_EVIDENCE_PHOTOS}{' '}
+                        foto)
+                    </span>
+                    <span className="text-[11px] text-muted-foreground">
+                        {keptEvidence.length + uploads.length} /{' '}
+                        {MAX_EVIDENCE_PHOTOS}
+                    </span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                    {keptEvidence.map((item, idx) => (
+                        <div key={item.path} className="relative">
+                            <a
+                                href={item.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                title="Lihat foto eviden"
+                            >
+                                <img
+                                    src={item.url}
+                                    alt={`Eviden ${idx + 1}`}
+                                    className="size-20 rounded-md border border-border object-cover"
+                                />
+                            </a>
+                            {can_write && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setKeptEvidence((current) =>
+                                            current.filter((_, i) => i !== idx),
+                                        );
+                                        touch();
+                                    }}
+                                    className="absolute -top-1.5 -right-1.5 rounded-full bg-destructive p-0.5 text-white"
+                                    aria-label="Hapus foto eviden"
+                                >
+                                    <X className="size-3" />
+                                </button>
+                            )}
+                        </div>
+                    ))}
+                    {uploads.map((file, idx) => (
+                        <div key={`${file.name}-${idx}`} className="relative">
+                            <FilePreviewThumb
+                                file={file}
+                                alt={file.name}
+                                className="size-20 rounded-md border object-cover ring-2 ring-amber-400"
+                            />
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setUploads((current) =>
+                                        current.filter((_, i) => i !== idx),
+                                    );
+                                    touch();
+                                }}
+                                className="absolute -top-1.5 -right-1.5 rounded-full bg-destructive p-0.5 text-white"
+                                aria-label="Batalkan foto eviden"
+                            >
+                                <X className="size-3" />
+                            </button>
+                        </div>
+                    ))}
+                    {can_write && room > 0 && (
+                        <label className="flex size-20 cursor-pointer flex-col items-center justify-center gap-1 rounded-md border border-dashed border-input text-[11px] text-muted-foreground hover:bg-muted">
+                            <ImagePlus className="size-4" />
+                            Foto ({room})
+                            <input
+                                type="file"
+                                accept="image/*"
+                                multiple
+                                className="sr-only"
+                                onChange={(e) => {
+                                    const picked = e.target.files;
+                                    e.target.value = '';
+                                    void addEvidencePhotos(picked);
+                                }}
+                            />
+                        </label>
+                    )}
+                </div>
+            </div>
         );
+    };
+
+    const save = (onSaved?: () => void) => {
+        const hasFiles = uploads.length > 0;
+        const payload = hasFiles
+            ? {
+                  ...query,
+                  rows_json: JSON.stringify(rows),
+                  catatan,
+                  ...(supports_evidence
+                      ? {
+                            keep_evidence: keptEvidence.map((e) => e.path),
+                            evidence_files: uploads,
+                        }
+                      : {}),
+              }
+            : {
+                  ...query,
+                  rows,
+                  catatan,
+                  ...(supports_evidence
+                      ? { keep_evidence: keptEvidence.map((e) => e.path) }
+                      : {}),
+              };
+
+        setSaving(true);
+        router.post(routes.store(lembar.key).url, payload, {
+            forceFormData: hasFiles,
+            preserveScroll: true,
+            onSuccess: (page) => {
+                const props = page.props as unknown as HarLembarPageProps;
+                setRows(normalize(props.rows, lembar.lines));
+                setKeptEvidence(props.evidence ?? []);
+                setUploads([]);
+                setDirty(false);
+                onSaved?.();
+            },
+            onError: (errors) => showValidationErrors(errors),
+            onFinish: () => setSaving(false),
+        });
     };
 
     const cellEditor = (
@@ -502,7 +654,9 @@ export function HarLembarPage({
         const lineKey = lembar.lines[0]?.key ?? 'main';
         const labelFieldKey = before[0]?.key ?? 'peralatan';
         const checkedColumns = lembar.grid.filter((c) =>
-            rows.some((row) => lembar.lines.some((line) => row.cells[line.key]?.[c.key])),
+            rows.some((row) =>
+                lembar.lines.some((line) => row.cells[line.key]?.[c.key]),
+            ),
         );
 
         return (
@@ -513,12 +667,19 @@ export function HarLembarPage({
                         heading={`${lembar.title} ${periodLabel}`}
                         count={checkedColumns.length}
                         empty={`Belum ada ${lembar.title.toLowerCase()} ${periodLabel}. Tekan Tambah untuk mengisi.`}
-                        canWrite={can_write && !(lembar.per_machine && !filters.machine_id)}
+                        canWrite={
+                            can_write &&
+                            !(lembar.per_machine && !filters.machine_id)
+                        }
                         onAdd={() => {
                             const now = new Date();
                             const today =
-                                now.getFullYear() === filters.year && now.getMonth() + 1 === filters.month
-                                    ? lembar.grid.find((c) => c.label === String(now.getDate()))
+                                now.getFullYear() === filters.year &&
+                                now.getMonth() + 1 === filters.month
+                                    ? lembar.grid.find(
+                                          (c) =>
+                                              c.label === String(now.getDate()),
+                                      )
                                     : undefined;
 
                             if (today) {
@@ -536,7 +697,9 @@ export function HarLembarPage({
                                     <OperasiSelect
                                         label="Mesin"
                                         value={String(filters.machine_id ?? '')}
-                                        onChange={(v) => visit({ machine_id: Number(v) })}
+                                        onChange={(v) =>
+                                            visit({ machine_id: Number(v) })
+                                        }
                                         options={options.machines.map((m) => ({
                                             value: String(m.id),
                                             label: m.name,
@@ -545,25 +708,45 @@ export function HarLembarPage({
                                     />
                                 )}
 
-                                {lembar.per_machine && options.machines.length === 0 && (
-                                    <p className="text-[13px] text-amber-600">
-                                        Unit ini belum punya data mesin — tambahkan di
-                                        Master Mesin.
-                                    </p>
-                                )}
+                                {lembar.per_machine &&
+                                    options.machines.length === 0 && (
+                                        <p className="text-[13px] text-amber-600">
+                                            Unit ini belum punya data mesin —
+                                            tambahkan di Master Mesin.
+                                        </p>
+                                    )}
                             </>
                         }
                     >
                         {checkedColumns.map((c) => {
-                            const marks = rows.map((row) => row.cells[lineKey]?.[c.key]).filter(Boolean);
-                            const trouble = marks.filter((code) => code !== codes[0]).length;
+                            const marks = rows
+                                .map((row) => row.cells[lineKey]?.[c.key])
+                                .filter(Boolean);
+                            const trouble = marks.filter(
+                                (code) => code !== codes[0],
+                            ).length;
 
                             return (
                                 <MobileEntryCard
                                     key={c.key}
                                     title={`${c.sub ? `${c.sub}, ` : ''}${c.label} ${periodLabel}`}
-                                    badge={<EntryBadge tone={trouble > 0 ? 'danger' : 'done'}>{trouble > 0 ? `${trouble} ${codes[1] ?? 'T'}` : 'Normal'}</EntryBadge>}
-                                    meta={[['Diperiksa', `${marks.length} / ${rows.length} item`]]}
+                                    badge={
+                                        <EntryBadge
+                                            tone={
+                                                trouble > 0 ? 'danger' : 'done'
+                                            }
+                                        >
+                                            {trouble > 0
+                                                ? `${trouble} ${codes[1] ?? 'T'}`
+                                                : 'Normal'}
+                                        </EntryBadge>
+                                    }
+                                    meta={[
+                                        [
+                                            'Diperiksa',
+                                            `${marks.length} / ${rows.length} item`,
+                                        ],
+                                    ]}
                                     onClick={() => {
                                         setSelectedColumn(c.key);
                                         setCheckFormOpen(true);
@@ -574,137 +757,147 @@ export function HarLembarPage({
                     </MobileEntryList>
                 ) : (
                     <MobileFormScreen
-                        title={column ? `${column.sub ? `${column.sub}, ` : ''}${column.label} ${periodLabel}` : lembar.title}
+                        title={
+                            column
+                                ? `${column.sub ? `${column.sub}, ` : ''}${column.label} ${periodLabel}`
+                                : lembar.title
+                        }
                         subtitle={`${lembar.title}${machineName ? ` · ${machineName}` : ''}`}
                         onBack={() => setCheckFormOpen(false)}
                         canWrite={can_write}
                         onSave={() => save(() => setCheckFormOpen(false))}
                         saving={saving}
-                        saveDisabled={!dirty || (lembar.per_machine && !filters.machine_id)}
+                        saveDisabled={
+                            !dirty ||
+                            (lembar.per_machine && !filters.machine_id)
+                        }
                     >
-                    <DayStrip
-                        items={lembar.grid.map((c) => ({
-                            key: c.key,
-                            label: c.label,
-                            sub: c.sub ?? c.group,
-                            isRed: c.is_red,
-                            done: rows.some((row) =>
-                                lembar.lines.some(
-                                    (line) => row.cells[line.key]?.[c.key],
+                        <DayStrip
+                            items={lembar.grid.map((c) => ({
+                                key: c.key,
+                                label: c.label,
+                                sub: c.sub ?? c.group,
+                                isRed: c.is_red,
+                                done: rows.some((row) =>
+                                    lembar.lines.some(
+                                        (line) => row.cells[line.key]?.[c.key],
+                                    ),
                                 ),
-                            ),
-                        }))}
-                        value={column?.key ?? ''}
-                        onChange={setSelectedColumn}
-                    />
+                            }))}
+                            value={column?.key ?? ''}
+                            onChange={setSelectedColumn}
+                        />
 
-                    {column && (
-                        <>
-                            <div className="flex items-center justify-between gap-2 px-0.5">
-                                <p className="text-[13px] font-semibold text-foreground">
-                                    {column.sub ? `${column.sub}, ` : ''}
-                                    {column.label} {periodLabel}
-                                </p>
-                                {can_write && (
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={() =>
-                                            markColumnNormal(column.key)
-                                        }
-                                        className="border-emerald-600/40 text-emerald-700 dark:text-emerald-400"
-                                    >
-                                        <CheckCheck className="size-4" />
-                                        Semua Normal
-                                    </Button>
-                                )}
-                            </div>
+                        {column && (
+                            <>
+                                <div className="flex items-center justify-between gap-2 px-0.5">
+                                    <p className="text-[13px] font-semibold text-foreground">
+                                        {column.sub ? `${column.sub}, ` : ''}
+                                        {column.label} {periodLabel}
+                                    </p>
+                                    {can_write && (
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() =>
+                                                markColumnNormal(column.key)
+                                            }
+                                            className="border-emerald-600/40 text-emerald-700 dark:text-emerald-400"
+                                        >
+                                            <CheckCheck className="size-4" />
+                                            Semua Normal
+                                        </Button>
+                                    )}
+                                </div>
 
-                            {lembar.sections.map((section) => {
-                                const sectionEntries = rows
-                                    .map((row, index) => ({ row, index }))
-                                    .filter(
-                                        ({ row }) =>
-                                            row.section === section.key,
-                                    );
+                                {lembar.sections.map((section) => {
+                                    const sectionEntries = rows
+                                        .map((row, index) => ({ row, index }))
+                                        .filter(
+                                            ({ row }) =>
+                                                row.section === section.key,
+                                        );
 
-                                return (
-                                    <div
-                                        key={section.key}
-                                        className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3"
-                                    >
-                                        {section.title && (
-                                            <p className="text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">
-                                                {section.title}
-                                            </p>
-                                        )}
-                                        {sectionEntries.map(
-                                            ({ row, index }) => (
-                                                <div
-                                                    key={`${section.key}-${index}`}
-                                                    className="flex flex-col gap-2 border-t border-border pt-2 first-of-type:border-t-0 first-of-type:pt-0"
-                                                >
-                                                    <div className="flex items-center justify-between gap-3">
-                                                        <span className="min-w-0 flex-1 text-[13.5px] text-foreground">
-                                                            {String(
-                                                                row.fields[
-                                                                    labelFieldKey
-                                                                ] ?? '',
-                                                            )}
-                                                        </span>
-                                                        <ChoiceChips
-                                                            options={codes}
-                                                            value={
-                                                                row.cells[
-                                                                    lineKey
-                                                                ]?.[
-                                                                    column.key
-                                                                ] ?? ''
-                                                            }
-                                                            onChange={(v) =>
-                                                                setCell(
-                                                                    index,
-                                                                    lineKey,
-                                                                    column.key,
-                                                                    v,
-                                                                )
-                                                            }
-                                                            disabled={
-                                                                !can_write
-                                                            }
-                                                            tone={(code) =>
-                                                                code ===
-                                                                codes[0]
-                                                                    ? 'border-emerald-600 bg-emerald-600 text-white'
-                                                                    : 'border-rose-600 bg-rose-600 text-white'
-                                                            }
-                                                        />
+                                    return (
+                                        <div
+                                            key={section.key}
+                                            className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3"
+                                        >
+                                            {section.title && (
+                                                <p className="text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">
+                                                    {section.title}
+                                                </p>
+                                            )}
+                                            {sectionEntries.map(
+                                                ({ row, index }) => (
+                                                    <div
+                                                        key={`${section.key}-${index}`}
+                                                        className="flex flex-col gap-2 border-t border-border pt-2 first-of-type:border-t-0 first-of-type:pt-0"
+                                                    >
+                                                        <div className="flex items-center justify-between gap-3">
+                                                            <span className="min-w-0 flex-1 text-[13.5px] text-foreground">
+                                                                {String(
+                                                                    row.fields[
+                                                                        labelFieldKey
+                                                                    ] ?? '',
+                                                                )}
+                                                            </span>
+                                                            <ChoiceChips
+                                                                options={codes}
+                                                                value={
+                                                                    row.cells[
+                                                                        lineKey
+                                                                    ]?.[
+                                                                        column
+                                                                            .key
+                                                                    ] ?? ''
+                                                                }
+                                                                onChange={(v) =>
+                                                                    setCell(
+                                                                        index,
+                                                                        lineKey,
+                                                                        column.key,
+                                                                        v,
+                                                                    )
+                                                                }
+                                                                disabled={
+                                                                    !can_write
+                                                                }
+                                                                tone={(code) =>
+                                                                    code ===
+                                                                    codes[0]
+                                                                        ? 'border-emerald-600 bg-emerald-600 text-white'
+                                                                        : 'border-rose-600 bg-rose-600 text-white'
+                                                                }
+                                                            />
+                                                        </div>
                                                     </div>
-                                                </div>
-                                            ),
-                                        )}
-                                    </div>
-                                );
-                            })}
-                        </>
-                    )}
+                                                ),
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </>
+                        )}
 
-                    {lembar.note_label && (
-                        <label className="flex flex-col gap-1.5 text-[12px] text-muted-foreground">
-                            Catatan bulan ini
-                            <Textarea
-                                id="catatan"
-                                value={catatan}
-                                onChange={(e) => {
-                                    setCatatan(e.target.value);
-                                    touch();
-                                }}
-                                disabled={!can_write}
-                                rows={3}
-                                placeholder="Catatan teknis atau temuan selama patrol check…"
-                            />
-                        </label>
-                    )}
+                        {lembar.note_label && (
+                            <label className="flex flex-col gap-1.5 text-[12px] text-muted-foreground">
+                                Catatan bulan ini
+                                <Textarea
+                                    id="catatan"
+                                    value={catatan}
+                                    onChange={(e) => {
+                                        setCatatan(e.target.value);
+                                        touch();
+                                    }}
+                                    disabled={!can_write}
+                                    rows={3}
+                                    placeholder="Catatan teknis atau temuan selama patrol check…"
+                                />
+                            </label>
+                        )}
+
+                        {evidenceBlock()}
                     </MobileFormScreen>
                 )}
             </>
@@ -1685,6 +1878,8 @@ export function HarLembarPage({
                         />
                     </div>
                 )}
+
+                {evidenceBlock()}
             </div>
         </>
     );
