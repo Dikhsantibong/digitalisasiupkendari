@@ -2,6 +2,7 @@ import { Head, router } from '@inertiajs/react';
 import {
     CalendarCheck,
     Download,
+    Eraser,
     FileSpreadsheet,
     ImagePlus,
     Plus,
@@ -9,18 +10,19 @@ import {
     Trash2,
     X,
 } from 'lucide-react';
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
 import { EmployeePicPicker } from '@/components/jadwal/employee-picker';
 import type { EmployeeOption } from '@/components/jadwal/employee-picker';
+import { LogistikChecklist5s5rMobile } from '@/components/logistik/checklist-5s5r-mobile';
 import { LogistikSheetMobile } from '@/components/logistik/jadwal-sheet-mobile';
+import { LogistikPatrolCheckMobile } from '@/components/logistik/patrol-check-mobile';
 import {
     OPERASI_MONTHS,
     OperasiSelect,
 } from '@/components/operasi/filter-select';
 import { PageHeader } from '@/components/page-header';
-import { PdmCellSelect } from '@/components/pdm/cell-select';
 import { AutoWrapCellInput } from '@/components/ui/auto-wrap-input';
 import { Button } from '@/components/ui/button';
 import { FilePreviewThumb } from '@/components/ui/file-preview-thumb';
@@ -84,6 +86,8 @@ const normalize = (list: JadwalRow[]): JadwalRow[] =>
             ? {}
             : (row.days_manual ?? (Array.isArray(row.days) ? {} : row.days)),
         synced_days: row.synced_days ?? [],
+        day_notes:
+            !row.day_notes || Array.isArray(row.day_notes) ? {} : row.day_notes,
     }));
 
 const blankRow = (section: string | null = null): JadwalRow => ({
@@ -99,6 +103,19 @@ const blankRow = (section: string | null = null): JadwalRow => ({
     evidence: [],
     evidence_urls: [],
 });
+
+/** Sheets with the Isi Otomatis (Senin & Jumat) button — JadwalSheetController::AUTO_FILL_SHEETS. */
+const AUTO_FILL_SHEETS = ['5s5r', 'piket-patrol-check', 'piket'];
+
+/** Cell / palette colours of the Jadwal Shift codes (OF keeps the sheet's yellow). */
+const SHIFT_TONE: Record<string, string> = {
+    P: 'bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200',
+    OF: 'bg-[#ffc000]/70 text-slate-900',
+    S: 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-200',
+    I: 'bg-violet-100 text-violet-800 dark:bg-violet-900/40 dark:text-violet-200',
+    C: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200',
+    M: 'bg-slate-300 text-slate-900 dark:bg-slate-700 dark:text-slate-100',
+};
 
 /**
  * One Logistik & Gudang grid sheet (App\Support\LogistikJadwal) — the jadwal
@@ -126,6 +143,52 @@ export function LogistikJadwalSheetPage({
     const [autoFilling, setAutoFilling] = useState(false);
     const [exporting, setExporting] = useState(false);
     const compact = useCompactLayout();
+    // Jadwal Shift: pick a code in the palette, then click / drag the cells (as the Jadwal FLM).
+    const [shiftBrush, setShiftBrush] = useState<string>('P');
+    const painting = useRef(false);
+    const hasAutoFill = AUTO_FILL_SHEETS.includes(sheet.key);
+
+    useEffect(() => {
+        const stop = () => {
+            painting.current = false;
+        };
+        window.addEventListener('pointerup', stop);
+
+        return () => window.removeEventListener('pointerup', stop);
+    }, []);
+
+    useEffect(() => {
+        if (!can_write || sheet.layout !== 'shift') {
+            return;
+        }
+
+        const onKey = (e: KeyboardEvent) => {
+            const target = e.target as HTMLElement;
+
+            if (
+                e.ctrlKey ||
+                e.metaKey ||
+                e.altKey ||
+                ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) ||
+                target.isContentEditable
+            ) {
+                return;
+            }
+
+            const key = e.key.toUpperCase();
+
+            if (key === 'BACKSPACE' || key === 'DELETE') {
+                setShiftBrush('');
+            } else if (key === 'O') {
+                setShiftBrush('OF');
+            } else if (key in codes) {
+                setShiftBrush(key);
+            }
+        };
+        window.addEventListener('keydown', onKey);
+
+        return () => window.removeEventListener('keydown', onKey);
+    }, [can_write, sheet.layout, codes]);
 
     const routes = sheet.menu === 'input' ? inputSheet : jadwalSheet;
     const menuIndex =
@@ -187,6 +250,36 @@ export function LogistikJadwalSheetPage({
     };
 
     const code = (row: JadwalRow, col: number) => row.days[String(col)] ?? '';
+
+    const paintShift = (index: number, col: number) => {
+        if (!can_write || code(rows[index], col) === shiftBrush) {
+            return;
+        }
+
+        setCode(index, col, shiftBrush);
+    };
+
+    /** Isi Otomatis Jadwal Shift: every non-red day → P (Pagi), red days (Sabtu/Minggu/libur) → OF. */
+    const autoFillShiftPagi = () => {
+        setRows((current) =>
+            current.map((row) => {
+                if (row.nama.trim() === '') {
+                    return row;
+                }
+
+                const days: Record<string, string> = {};
+                columns.forEach((column) => {
+                    days[String(column.col)] = column.is_red ? 'OF' : 'P';
+                });
+
+                return { ...row, days_manual: { ...days }, days };
+            }),
+        );
+        setDirty(true);
+        toast.success(
+            'Jadwal diisi Pagi (P) untuk semua hari kerja, hari libur = OF. Klik Simpan untuk menyimpan.',
+        );
+    };
 
     const addRow = (section: string | null = null) => {
         setRows((current) => {
@@ -263,6 +356,29 @@ export function LogistikJadwalSheetPage({
     };
 
     const save = (onSaved?: () => void) => {
+        // Patrol: every Tidak Normal (T) needs its keterangan (user, 2026-12-03).
+        if (sheet.layout === 'patrol') {
+            const missing = rows.flatMap((row) =>
+                row.nama.trim() === ''
+                    ? []
+                    : Object.entries(row.days)
+                          .filter(
+                              ([col, value]) =>
+                                  value === 'T' &&
+                                  !(row.day_notes?.[col] ?? '').trim(),
+                          )
+                          .map(([col]) => `${row.nama} (tgl ${col})`),
+            );
+
+            if (missing.length > 0) {
+                toast.error(
+                    `Isi keterangan Tidak Normal: ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? ` dan ${missing.length - 3} lainnya` : ''}.`,
+                );
+
+                return;
+            }
+        }
+
         const hasFiles = Object.values(uploads).some(
             (files) => files.length > 0,
         );
@@ -274,6 +390,7 @@ export function LogistikJadwalSheetPage({
                 pic,
                 days,
                 days_manual,
+                day_notes,
                 target,
                 keterangan,
                 evidence,
@@ -283,6 +400,7 @@ export function LogistikJadwalSheetPage({
                 nama,
                 pic,
                 days: days_manual ?? days,
+                day_notes: day_notes ?? {},
                 target,
                 keterangan,
                 evidence,
@@ -322,7 +440,7 @@ export function LogistikJadwalSheetPage({
     };
 
     const autoFill = () => {
-        if (!can_write || sheet.key !== '5s5r') {
+        if (!can_write || !hasAutoFill) {
             return;
         }
 
@@ -926,17 +1044,30 @@ export function LogistikJadwalSheetPage({
                                 return (
                                     <td
                                         key={column.col}
-                                        className={`${td} p-0 ${column.is_holiday ? 'bg-red-500/80' : value === 'OF' ? 'bg-[#ffc000]/70' : ''}`}
-                                    >
-                                        <PdmCellSelect
-                                            value={value}
-                                            onChange={(next) =>
-                                                setCode(index, column.col, next)
+                                        onPointerDown={(e) => {
+                                            if (!can_write) {
+                                                return;
                                             }
-                                            options={Object.keys(codes)}
-                                            className="justify-center font-semibold"
-                                            disabled={!can_write}
-                                        />
+
+                                            e.preventDefault();
+                                            painting.current = true;
+                                            paintShift(index, column.col);
+                                        }}
+                                        onPointerEnter={() => {
+                                            if (can_write && painting.current) {
+                                                paintShift(index, column.col);
+                                            }
+                                        }}
+                                        title={
+                                            can_write
+                                                ? shiftBrush === ''
+                                                    ? `Klik / geser untuk menghapus kode tanggal ${column.col}`
+                                                    : `Klik / geser untuk mengisi ${shiftBrush} pada tanggal ${column.col}`
+                                                : undefined
+                                        }
+                                        className={`${td} h-7 min-w-7 p-0 text-center font-semibold select-none ${can_write ? 'cursor-pointer hover:ring-1 hover:ring-primary/50 hover:ring-inset' : ''} ${column.is_holiday ? 'bg-red-500/80' : value === 'OF' ? 'bg-[#ffc000]/70' : (SHIFT_TONE[value] ?? '')}`}
+                                    >
+                                        {value}
                                     </td>
                                 );
                             })}
@@ -1087,6 +1218,49 @@ export function LogistikJadwalSheetPage({
         );
     };
 
+    /** Keterangan of every Tidak Normal (T) day of a patrol row, one input per date. */
+    const troubleNotes = (index: number) => {
+        const row = rows[index];
+        const troubleCols = columns
+            .filter((column) => code(row, column.col) === 'T')
+            .map((column) => String(column.col));
+
+        if (troubleCols.length === 0) {
+            return <span className="text-muted-foreground">—</span>;
+        }
+
+        return (
+            <div className="flex flex-col gap-1">
+                {troubleCols.map((col) => {
+                    const note = row.day_notes?.[col] ?? '';
+
+                    return (
+                        <label key={col} className="flex items-center gap-1">
+                            <span className="w-10 shrink-0 text-[10px] font-semibold text-rose-700 dark:text-rose-300">
+                                Tgl {col}
+                            </span>
+                            <input
+                                value={note}
+                                onChange={(e) =>
+                                    updateRow(index, {
+                                        day_notes: {
+                                            ...(row.day_notes ?? {}),
+                                            [col]: e.target.value,
+                                        },
+                                    })
+                                }
+                                disabled={!can_write}
+                                placeholder="Kenapa tidak normal? (wajib)"
+                                maxLength={500}
+                                className={`h-6 min-w-0 flex-1 rounded border bg-background px-1.5 text-[11px] focus:ring-1 focus:ring-primary focus:outline-none ${note.trim() === '' ? 'border-rose-400' : 'border-input'}`}
+                            />
+                        </label>
+                    );
+                })}
+            </div>
+        );
+    };
+
     const renderPatrol = () => {
         const summaries = rows.map((row) => patrolSummary(row, columns.length));
         const sum = (
@@ -1112,6 +1286,9 @@ export function LogistikJadwalSheetPage({
                         </th>
                         <th colSpan={3} className={th}>
                             PELAKSANAAN
+                        </th>
+                        <th rowSpan={2} className={`${th} min-w-64`}>
+                            KETERANGAN TIDAK NORMAL
                         </th>
                         <th rowSpan={2} className={`${th} min-w-44`}>
                             EVIDEN (maks. {sheet.evidence} foto)
@@ -1183,6 +1360,9 @@ export function LogistikJadwalSheetPage({
                             >
                                 {summaries[index].hasil}
                             </td>
+                            <td className={`${td} p-1 align-top`}>
+                                {troubleNotes(index)}
+                            </td>
                             {evidenceCell(index)}
                             {removeButton(index)}
                         </tr>
@@ -1211,6 +1391,7 @@ export function LogistikJadwalSheetPage({
                                 ? `${Math.round((sum('realisasi') / sum('rencana')) * 100)}%`
                                 : '-'}
                         </td>
+                        <td className={td} />
                         <td className={td} />
                         {can_write && <td className={td} />}
                     </tr>
@@ -1702,10 +1883,19 @@ export function LogistikJadwalSheetPage({
 
     // Phones get a per-date card layout of the same sheet (same state & save).
     if (compact) {
+        // Patrol Checklist: the operator Patrol Check entry flow (user, 2026-12-03).
+        // Inspeksi 5S5R: the operator Program 5S 5R entry flow (user, 2026-12-03).
+        const MobileSheet =
+            sheet.layout === 'patrol'
+                ? LogistikPatrolCheckMobile
+                : sheet.layout === 'checklist'
+                  ? LogistikChecklist5s5rMobile
+                  : LogistikSheetMobile;
+
         return (
             <>
                 <Head title={sheet.title} />
-                <LogistikSheetMobile
+                <MobileSheet
                     sheet={sheet}
                     sections={sections}
                     codes={codes}
@@ -1742,7 +1932,9 @@ export function LogistikJadwalSheetPage({
             'Klik sel tanggal: kosong → 1 (rencana) → ✓ (realisasi). Target kosong = jumlah rencana.',
         pelaksana:
             'Klik sel baris RENCANA untuk menandai rencana, baris REALISASI untuk menandai terlaksana. Target kosong = jumlah rencana.',
-        shift: `Pilih kode per tanggal: ${Object.entries(codes)
+        shift: `Pilih kode di panel lalu klik / geser sel tanggal (seperti Jadwal FLM): ${Object.entries(
+            codes,
+        )
             .map(([key, label]) => `${key} = ${label}`)
             .join(' · ')}.`,
         ik: 'Klik sel bulan: kosong → 1 (rencana) → ✓ (realisasi). Rencana = IK yang dijadwalkan, Realisasi = IK yang selesai dibuat.',
@@ -1791,18 +1983,30 @@ export function LogistikJadwalSheetPage({
                                 <Download className="size-4 text-rose-600" />
                                 PDF
                             </Button>
-                            {can_write && sheet.key === '5s5r' && (
+                            {can_write && hasAutoFill && (
                                 <Button
                                     variant="outline"
                                     onClick={autoFill}
                                     disabled={saving || autoFilling}
                                     className="gap-1.5"
-                                    title="Isi otomatis RENCANA (R) sesuai Jadwal Shift Pagi (1 kali 1 hari)"
+                                    title="Isi otomatis RENCANA (R) setiap Senin & Jumat yang masuk Shift Pagi di Jadwal Shift"
                                 >
                                     <CalendarCheck className="size-4 text-primary" />
                                     {autoFilling
                                         ? 'Mengisi…'
-                                        : 'Isi Otomatis (Shift Pagi)'}
+                                        : 'Isi Otomatis (Senin & Jumat)'}
+                                </Button>
+                            )}
+                            {can_write && sheet.layout === 'shift' && (
+                                <Button
+                                    variant="outline"
+                                    onClick={autoFillShiftPagi}
+                                    disabled={saving}
+                                    className="gap-1.5"
+                                    title="Isi semua tanggal selain hari libur (Sabtu/Minggu/libur nasional) dengan P (Pagi); hari libur = OF"
+                                >
+                                    <CalendarCheck className="size-4 text-primary" />
+                                    Isi Otomatis (Pagi)
                                 </Button>
                             )}
                             {can_write && (
@@ -1865,6 +2069,43 @@ export function LogistikJadwalSheetPage({
                         'Belum ada data tersimpan untuk periode ini — isian bawaan sudah disiapkan. '}
                     {legend[sheet.layout]}
                 </p>
+
+                {can_write && sheet.layout === 'shift' && (
+                    <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border bg-card p-2">
+                        <span className="px-1.5 text-[12px] font-medium text-muted-foreground">
+                            Kode Shift:
+                        </span>
+                        {Object.entries(codes).map(([key, label]) => (
+                            <button
+                                key={key}
+                                type="button"
+                                onClick={() => setShiftBrush(key)}
+                                className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[12px] transition ${shiftBrush === key ? 'border-primary bg-primary/10 ring-2 ring-primary/30' : 'border-border hover:bg-muted'}`}
+                                title={`${label} — shortcut: ${key === 'OF' ? 'O' : key}`}
+                            >
+                                <span
+                                    className={`inline-flex h-5 min-w-6 items-center justify-center rounded border px-1 text-[10px] font-bold ${SHIFT_TONE[key] ?? ''}`}
+                                >
+                                    {key}
+                                </span>
+                                {label.split(' (')[0]}
+                            </button>
+                        ))}
+                        <button
+                            type="button"
+                            onClick={() => setShiftBrush('')}
+                            className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[12px] transition ${shiftBrush === '' ? 'border-primary bg-primary/10 ring-2 ring-primary/30' : 'border-border hover:bg-muted'}`}
+                            title="Shortcut: Backspace / Delete"
+                        >
+                            <Eraser className="size-3.5" />
+                            Hapus
+                        </button>
+                        <span className="ml-auto hidden px-1.5 text-[11px] text-muted-foreground lg:inline">
+                            Tip: klik atau geser sel jadwal; tekan P/O/S/I/C/M
+                            atau Backspace untuk hapus
+                        </span>
+                    </div>
+                )}
 
                 <div className="overflow-x-auto rounded-md border border-border bg-card">
                     {sheet.layout === 'kegiatan' && renderKegiatan()}

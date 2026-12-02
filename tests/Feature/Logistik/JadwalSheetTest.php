@@ -5,6 +5,7 @@ namespace Tests\Feature\Logistik;
 use App\Enums\AttendanceCodeType;
 use App\Enums\RoleName;
 use App\Enums\ScheduleGroupType;
+use App\Http\Controllers\Logistik\JadwalSheetController;
 use App\Models\AttendanceCode;
 use App\Models\Employee;
 use App\Models\Holiday;
@@ -350,5 +351,82 @@ class JadwalSheetTest extends TestCase
             ->firstOrFail();
 
         $this->assertSame(['1' => 'D', '4' => 'R'], $row->days);
+    }
+
+    public function test_auto_fill_piket_sheets_marks_only_monday_and_friday_morning_shifts(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $user = $this->userWithRole(RoleName::KoordinatorLogistik, $unit);
+        $period = ['unit_id' => $unit->id, 'month' => 12, 'year' => 2026];
+
+        $pagi = AttendanceCode::query()->firstOrCreate(
+            ['code' => 'P'],
+            ['label' => 'Pagi', 'type' => AttendanceCodeType::Shift, 'jam_mulai' => '08:00', 'jam_selesai' => '16:00', 'hitung_hadir' => true, 'sort_order' => 1, 'is_active' => true],
+        );
+        $employee = Employee::factory()->forUnit($unit)->create(['name' => 'Officer Logistik', 'position' => 'Officer Logistik', 'is_active' => true]);
+        $schedule = WorkSchedule::query()->create(['unit_id' => $unit->id, 'year' => 2026, 'month' => 12, 'group_type' => ScheduleGroupType::NonShift]);
+        // Senin 7, Selasa 8, Rabu 9, Jumat 11, Senin 14 Desember 2026 — all Pagi.
+        foreach (['07', '08', '09', '11', '14'] as $day) {
+            WorkScheduleEntry::query()->create(['work_schedule_id' => $schedule->id, 'employee_id' => $employee->id, 'work_date' => "2026-12-{$day}", 'attendance_code_id' => $pagi->id]);
+        }
+
+        foreach (['piket-patrol-check', 'piket', '5s5r'] as $sheet) {
+            $this->actingAs($user)
+                ->post(route('logistik.jadwal.sheet.auto-fill', ['jadwal' => $sheet]), $period + [
+                    'rows' => [['nama' => 'OFFICER LOGISTIK & GUDANG', 'employee_id' => $employee->id, 'days' => ['8' => 'R', '9' => 'D']]],
+                ])
+                ->assertRedirect();
+            $this->assertSame('success', session('inertia.flash_data')['toast']['type'] ?? null);
+
+            $row = LogistikJadwalRow::query()->where('unit_id', $unit->id)->where('jadwal', $sheet)->firstOrFail();
+            $this->assertSame(['7' => 'R', '9' => 'D', '11' => 'R', '14' => 'R'], $row->days, $sheet);
+        }
+
+        // Without a posted row the saved / default row is used, still Senin & Jumat only.
+        LogistikJadwalRow::query()->where('jadwal', 'piket')->delete();
+        $this->actingAs($user)->post(route('logistik.jadwal.sheet.auto-fill', ['jadwal' => 'piket']), $period)->assertRedirect();
+        $this->assertSame(['7' => 'R', '11' => 'R', '14' => 'R'], LogistikJadwalRow::query()->where('jadwal', 'piket')->firstOrFail()->days);
+    }
+
+    public function test_a_patrol_tidak_normal_keeps_its_keterangan_and_prints_it(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $user = $this->userWithRole(RoleName::KoordinatorLogistik, $unit);
+        $period = ['unit_id' => $unit->id, 'month' => 12, 'year' => 2026];
+
+        $this->actingAs($user)
+            ->post($this->routeFor('patrol-check', 'store'), $period + [
+                'rows' => [[
+                    'nama' => 'APAR & Proteksi Kebakaran',
+                    'days' => ['3' => 'T', '4' => 'N'],
+                    // The note of a day that is not T is dropped.
+                    'day_notes' => ['3' => ' Tekanan APAR di bawah batas ', '4' => 'tidak dipakai'],
+                ]],
+            ])
+            ->assertRedirect();
+
+        $row = LogistikJadwalRow::query()->where('jadwal', 'patrol-check')->firstOrFail();
+        $this->assertSame(['3' => 'Tekanan APAR di bawah batas'], $row->day_notes);
+
+        $this->actingAs($user)
+            ->get($this->routeFor('patrol-check', 'index', $period))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('rows.0.day_notes.3', 'Tekanan APAR di bawah batas'));
+
+        $controller = app(JadwalSheetController::class);
+        [$view, $data] = $controller->pdfView('patrol-check', $unit, 12, 2026);
+        $html = view($view, $data)->render();
+        $this->assertStringContainsString('KETERANGAN TIDAK NORMAL', $html);
+        $this->assertStringContainsString('Tekanan APAR di bawah batas', $html);
+    }
+
+    public function test_auto_fill_is_not_offered_on_the_other_sheets(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $user = $this->userWithRole(RoleName::KoordinatorLogistik, $unit);
+
+        $this->actingAs($user)
+            ->post('/logistik/jadwal/meeting/auto-fill', ['unit_id' => $unit->id, 'month' => 12, 'year' => 2026])
+            ->assertNotFound();
     }
 }

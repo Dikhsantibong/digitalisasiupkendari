@@ -2,6 +2,7 @@ import { Head, router } from '@inertiajs/react';
 import { Check, Download, FileSpreadsheet, ImagePlus, Plus, Save, Trash2, X } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import { toast } from 'sonner';
+import { isDailyCheckForm, LogistikDailyCheckFormMobile } from '@/components/logistik/daily-check-form-mobile';
 import { CompactField, MobileCompactRows } from '@/components/mobile/compact-rows';
 import { StickyActionBar } from '@/components/mobile/sticky-action-bar';
 import { OPERASI_MONTHS } from '@/components/operasi/filter-select';
@@ -284,6 +285,31 @@ export function LogistikFormInputPage({ form, unit, filters, options, rows: init
     });
 
     // Phones: one collapsed line per row, only the opened row renders its inputs.
+    // Phone: forms ticked N / T per date (Inventaris Lainnya) use the Patrol Check entry flow (user, 2026-12-03).
+    if (compact && isDailyCheckForm(columns)) {
+        return (
+            <>
+                <Head title={form.title} />
+                <LogistikDailyCheckFormMobile
+                    title={form.title}
+                    columns={columns}
+                    rows={rows}
+                    sectionKey={form.sections[0]?.key ?? ''}
+                    month={filters.month}
+                    year={filters.year}
+                    periodLabel={`${OPERASI_MONTHS[filters.month - 1]} ${filters.year}`}
+                    canWrite={can_write}
+                    dirty={dirty}
+                    saving={saving}
+                    onSetValue={setValue}
+                    onAddRow={addRow}
+                    onRemoveRow={removeRow}
+                    onSave={save}
+                />
+            </>
+        );
+    }
+
     if (compact) {
         const computedOf = (index: number) => computeRow(columns, rows[index].data);
         const single = form.sections.length === 1 && !form.sections[0].title;

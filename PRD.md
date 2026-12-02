@@ -864,10 +864,11 @@ Pemeliharaan (On Call) · Piket Patrol Check Harian · Meeting Pemeliharaan ·
 Pembuatan IK Pemeliharaan · Inventarisasi Tools & Material · Pemeriksaan Instalasi
 Blackstart.
 
-**Input (11):** Work Order · Service Request · Log Kegiatan (HARMES) · Lampiran Foto ·
+**Input (12):** Work Order · Service Request · Log Kegiatan (HARMES) · Lampiran Foto ·
 Instruksi Kerja (IK, editor visual §9.2) · Rekap Laporan Gangguan ·
 Laporan Kondisi Abnormal dan Gangguan Pembangkit · Program 5S 5R Pemeliharaan ·
-Laporan Patrol Check Pemeliharaan · Patrol Check Parameter Mesin · **Material &
+Laporan Patrol Check Pemeliharaan · **Laporan Pemeriksaan P0 - P5 (Job Card
+Pemeliharaan)** · Patrol Check Parameter Mesin · **Material &
 Peralatan** (sama seperti Operasi: daftar & stok disusun Koordinator Pemeliharaan,
 kelengkapan dicek Harmes/Harlist lewat `har.lapangan.material_peralatan`; tabel
 `har_material_peralatans`, ikut Laporan Pemeliharaan).
@@ -925,6 +926,42 @@ Detail penting:
   dapat **dilihat Pemeliharaan** (TL, Koordinator, Office, Staf HAR — `har.input.view|har.pengusahaan.view|har.laporan.view`)
   beserta PDF-nya, hanya-baca; menu **PTW Operasi** di grup Pemeliharaan (desktop) dan di menu HP Pemeliharaan.
   Penyimpanan tetap oleh Operasi/operator.
+- **Template Patrol Check Pemeliharaan** (2026-12-02, Master Data → *Template Patrol Check Pemeliharaan*,
+  `har/template-patrol-check`, `Har\PatrolCheckTemplateController`, tabel `har_patrol_check_templates` +
+  `machines.har_patrol_check_template_id`): daftar uraian **Laporan Patrol Check Pemeliharaan** per mesin, **terpisah**
+  dari Template Patrol Check Mesin Operasi (kedua halaman saling bertaut lewat tab *Operasi / Pemeliharaan*).
+  Template bawaan **Containerized / Cummins** (5 sistem, 29 peralatan — format lama, dipakai PLTD Poasia
+  Containerized & unit lain); template **PLTD Poasia (Mirrlees)** berisi **18 uraian pemeriksaan harian mesin**
+  (kebersihan mesin, warna gas buang, buang air kondensat tangki BBM, kebocoran pelumas/BBM/air pada cylinder head,
+  sambungan cyl. head & cyl. block, temperatur turbocharger, baut terminal baterai, saluran udara masuk, kebersihan
+  lingkungan, saluran gas buang, tegangan & kondisi battery, level oli & kondisi trafo, cubicle, transfer pump BBM &
+  filter ROT) dengan judul kolom **URAIAN PEMERIKSAAN**; migrasi memasangnya ke mesin unit `PLTD-POASIA` saja.
+  Kode tetap **N / T** per tanggal. **Bulan yang sudah tersimpan tetap memakai format saat diisi**
+  (`PatrolCheckPemeliharaanLembar::forMachine` memilih template yang cocok dengan baris tersimpan), sehingga data
+  Oktober–November PLTD Poasia tetap tampil, bisa diedit & dicetak; bulan baru memakai form 18 item (input, PDF, dan
+  Laporan Pemeliharaan). Super Admin (`setting.manage`) mengubah item / judul kolom / mesin pemakai, membuat (salin),
+  dan menghapus template (bukan bawaan; mesinnya kembali ke bawaan); pemegang Master Pemeliharaan hanya melihat.
+- **Laporan Pemeriksaan P0 - P5 / Job Card Pemeliharaan** (2026-12-02, `har/input/p0-p5`,
+  `Har\InspeksiP0P5Controller`, tabel `har_inspeksi_p0p5s`): seperti Patrol Check — tiap item diisi **N (normal) /
+  T (tidak normal)** — tetapi kolomnya hanya **tanggal yang direncanakan di Jadwal P0 - P5** mesin tersebut (kode P0–P5
+  tampil di kepala kolom), ditambah **Mulai / Selesai (WITA)** dan catatan per tanggal. Item **PLTD Poasia
+  Containerized** (& unit lain) 12 butir (Oil Engine Level, Coolant Level, Kebocoran, Kerusakan Fisik, Ketegangan Tali
+  Kipas, Suara Engine, Kondisi battery, Bahan bakar, Air Filter, Air filter restriction, Cleaning Body Engine, Tegangan
+  Battery); **PLTD Poasia** 14 butir (… kebocoran BBM & pelumas / air pendingin / gas buang, temperatur turbocharger,
+  kebersihan area mesin, level oli kompresor, kondisi kubikel, level oli & kondisi trafo …) — `App\Support\HarP0P5Items`.
+  **Sinkron dengan jadwal**: menyimpan satu tanggal menandai **Realisasi** Jadwal P0 - P5 dengan kode rencananya
+  (realisasi yang diketik manual di jadwal tidak ditimpa); mengosongkan tanggal menghapus isian & tanda realisasinya.
+  **Tugas otomatis**: tanggal terjadwal masuk sebagai tugas/pengingat ke akun Pemeliharaan unit (Harmes/Harlist &
+  Koordinator — `ScheduleCatalog` `har:p0-p5`, mode baru `assign_permissions`) dengan tombol **Isi Laporan P0 - P5**
+  yang membuka mesin & tanggalnya, berhenti setelah diisi. Akses: `har.input.*` atau `har.lapangan.patrol_check_pemeliharaan`.
+  **PDF / Laporan**: format **Job Card Pemeliharaan** (kop logo PLN Nusantara Power kiri & MKP kanan, "JASA PENDUKUNG
+  TEKNIS - 6 SITE UP KENDARI / {UNIT} / LAPORAN PROJECT", A. Tenaga Pelaksana dari data pegawai — no. 1 Koordinator
+  Pemeliharaan, lalu Harmes/Harlist unit; B. APD; C. Persyaratan; matriks tanggal 1–31 (kolom merah = Sabtu/Minggu/libur,
+  √ normal, X tidak normal), baris Mulai/Selesai; tanda tangan **Pelaksana = Koordinator Pemeliharaan, Mengetahui =
+  Project Leader, Disetujui = TL Pemeliharaan** memakai **QR tanda tangan terverifikasi** yang sama dengan laporan lain
+  (`SignatureQrService`, ref `jc{k|p|t}{id}` di `/verifikasi-ttd`). Job Card tiap mesin yang diperiksa ikut masuk
+  **Laporan Pemeliharaan**. Mobile: daftar tanggal terjadwal (badge kode & status) → layar form per tanggal (pilihan
+  ✓ Normal / ✗ Tidak Normal per item, *Semua Normal*, jam, catatan) sesuai pola entry-flow modul lain.
 - **Patrol Check Parameter Mesin dihapus dari Input Pemeliharaan** (2026-11-24): menu input (desktop & HP) dan
   bagian Laporan Pemeliharaan tidak lagi memuatnya karena pembacaan parameter mesin sudah ada di **Logsheet
   Operator**. Data lama tetap tersimpan.
@@ -1038,6 +1075,29 @@ Pembangkit · Maturity Level Logistik & Gudang (level 0–5) · Inventaris Lainn
 - Kolom terhitung (rumus, jumlah terisi, persen) dihitung ulang saat baca, tidak
   disimpan.
 - Input & jadwal tanpa tanda tangan (menyusul bersama fitur verifikasi).
+- **Isi Otomatis Senin & Jumat** (2026-12-03): tombol **Isi Otomatis (Senin & Jumat)** di Jadwal
+  **Pelaksanaan 5S5R**, **Piket Patrol Check** dan **Piket Patrol Check (On Call)**
+  (`logistik/jadwal/{5s5r|piket-patrol-check|piket}/auto-fill`, `JadwalSheetController::AUTO_FILL_SHEETS`)
+  mengisi `R` hanya pada **Senin & Jumat** yang masuk Shift Pagi di Jadwal Shift / Non Shift; `D`
+  (realisasi) & eviden tetap. Modul lain (Operasi, HAR, PdM) tidak berubah.
+- **Jadwal Shift Operator** (2026-12-03): input sel seperti **Jadwal FLM** — panel **Kode Shift**
+  (P / OF / S / I / C / M / Hapus, shortcut keyboard) lalu klik / geser sel tanggal (tanpa dropdown);
+  tombol **Isi Otomatis (Pagi)** mengisi semua hari kerja dengan `P`, hari libur (Sabtu/Minggu/libur
+  nasional) `OF` — lalu Simpan.
+- **Pemberitahuan jadwal** (2026-12-03): baris jadwal Logistik tanpa pegawai terpilih (mis. "OFFICER
+  LOGISTIK & GUDANG") kini tetap menjadi tugas & pengingat bagi akun Logistik unit
+  (`logistik.input.write`, mode katalog `assign_permissions`); baris dengan pegawai tetap ke pegawai itu.
+  Mengisi Patrol Checklist / Inspeksi 5S5R menyelesaikan tugas dan menandai Realisasi jadwalnya (sinkron).
+- **Patrol Checklist — Keterangan Tidak Normal** (2026-12-03): setiap tanggal bertanda **T** wajib
+  diberi keterangan (kolom *KETERANGAN TIDAK NORMAL* di desktop, kotak isian merah di HP; Simpan ditolak
+  bila kosong), disimpan di `logistik_jadwal_rows.day_notes` (tanggal → keterangan; hanya untuk hari T)
+  dan tampil sebagai tabel *Keterangan Tidak Normal* di PDF / Laporan Logistik.
+- **Layout HP** (2026-12-03): **Patrol Checklist** & **Inventaris Lainnya** memakai alur Patrol Check
+  operator (daftar tanggal terisi → layar form per tanggal, strip tanggal, *Semua Normal*, satu baris
+  per item dengan pilihan N / T; detail item Inventaris dilipat di bawah namanya); **Inspeksi 5S5R**
+  meniru Program 5S 5R operator (daftar pelaksanaan → layar per pelaksanaan, kartu ringkas + *Isi
+  Standar*, satu kartu per Ringkas/Rapi/Resik/Rawat/Rajin dengan centang per item & foto eviden).
+  Desktop tidak berubah.
 
 ### 8.9 PdM & Maturity Level
 
@@ -1867,6 +1927,11 @@ Aturan data:
 | 2026-12-02 | Penambahan halaman **Monitoring Logsheet** (`monitoring/logsheet`, layanan `LogsheetMonitoring`) untuk **Koordinator Operasi**, **TL Operasi**, **TL Ophar**, Project Leader, Super Admin, serta peran portal Operasi: menampilkan grafik **3D** (`LinesChart` / `BarsChart` / `Donut` dari `@/components/dashboard/charts`) perbandingan logsheet **per jam vs logsheet sebelumnya**, **tren harian bulan ini vs bulan lalu**, **perbandingan antar mesin**, **distribusi shift**, dan rekap tabel per mesin. **Review & perbaikan (2026-12-02)**: (1) akses dibuka juga untuk **Koordinator & TL Pemeliharaan** sesuai permintaan (kapabilitas `logsheet` = `operator.logsheet.view` atau bidang Pemeliharaan; menu sidebar & menu HP Pemeliharaan), tanpa tautan Logsheet Operator yang tidak bisa mereka buka (`can_open_logsheet`); (2) jam bacaan dari kolom TIME MySQL (`08:00:00`) kini dicocokkan ke slot lembar (`08:00`) — sebelumnya seluruh titik grafik per jam bernilai 0; (3) parameter yang punya bacaan pada mesin (mis. `LOAD` sebelum template Mirrlees memakai `L01_BEBAN`) ikut ditawarkan & dipilih bawaan, sehingga riwayat lama tetap terbanding; (4) angka berkoma desimal dibaca benar; (5) grafik harian memuat tanggal 31 bulan lalu walau bulan ini 30 hari. Tes `MonitoringTest` (14 tes) (§8.10) |
 | 2026-12-02 | **Perbaikan seluruh jadwal & isi otomatis 5S5R menjadi 1 kali 1 hari di Shift Pagi sesuai Jadwal Shift** (Operasi, Pemeliharaan/HAR, K3, PdM, dan Logistik & Gudang): (1) `ShiftScheduleLookup::morningShiftDays()` hanya mengambil hari kerja **Shift Pagi (`P`, `hitung_hadir = true`)** per pegawai, regu (1 regu Shift Pagi per hari via `dominantRegu`), dan jadwal Non-Shift; (2) **Jadwal 5S5R Operasi** (`operasi/jadwal/program-5s-5r`, tombol **Isi Otomatis (Shift Pagi)**) kini mengisi `RENCANA` & `TARGET` hanya untuk hari Shift Pagi (menghapus rencana lama Shift Sore/Malam saat diperbarui ulang, sambil menjaga `REALISASI` & baris custom); (3) tombol **Isi Otomatis (Shift Pagi)** ditambahkan ke **Jadwal 5S5R PdM** (`pdm/jadwal/program-5s-5r/auto-fill`) dan **Jadwal 5S5R Logistik & Gudang** (`logistik/jadwal/5s5r/auto-fill`) yang mengisi rencana sesuai Jadwal Shift/Non Shift tanpa menghapus realisasi maupun eviden; (4) **Program 5S 5R Input** Operasi & Pemeliharaan/HAR (`OperasiProgram5s5r::plannedSlots`, `HarProgram5s5r::plannedSlots`) diubah dari `daysInMonth × 3` menjadi **`daysInMonth` (1×/hari di Shift Pagi)**, halaman input bawaan membuka `Shift Pagi` (`0/1` per hari, penanda `Jadwal Rutin · 1×/hari` & `Opsional` pada Sore/Malam tanpa menghapus riwayat lama), sehingga **Rekap 5S5R K3 (`K3DivisionFeed`)** dan **Laporan K3** menghitung rencana 1×/hari; (5) butir bawaan `5S 5R` pada **Jadwal Kegiatan** Operasi, HAR, K3, PdM, dan Logistik dipindahkan dari `II. Mingguan` ke `I. Harian` (§8.2, §8.4, §8.6, §8.8, §8.9) |
 | 2026-12-02 | **Sinkronisasi otomatis penanda realisasi pada seluruh Jadwal** (Operasi, Pemeliharaan/HAR, K3 & Keamanan, PdM, dan Logistik & Gudang) melalui layanan terpusat `JadwalRealisasiSync`: ketika pelaksanaan lapangan (5S5R, FLM, Meeting Shift/Daily Meeting, Patrol Check HAR/K3, Inventarisasi Material & Peralatan, Inspeksi APAR/Hydrant/Fire Alarm/Air Limbah/K3, Checklist 5S5R PdM, dan Inspeksi 5S5R/Patrol Check Logistik) sudah diinputkan, sel jadwal otomatis menampilkan tanda **`✓` hijau** (serta terhitung pada kolom Realisasi, `% Kinerja`, PDF, dan Laporan Project) sambil tetap menjaga centang manual (`*_manual`) terpisah saat disimpan (§8.2, §8.4, §8.6, §8.8, §8.9) |
+
+| 2026-12-02 | **Template Patrol Check Pemeliharaan** terpisah dari template Operasi (Master Data, `har_patrol_check_templates`, `machines.har_patrol_check_template_id`): PLTD Poasia memakai form **18 uraian pemeriksaan harian mesin** (N/T, kolom *URAIAN PEMERIKSAAN*), PLTD Poasia Containerized & unit lain tetap format bawaan 5 sistem / 29 peralatan; bulan yang sudah tersimpan tetap memakai format lamanya (tampil, edit, PDF, Laporan Pemeliharaan). Perbaikan ikutan: `machines.har_patrol_check_template_id` masuk `Fillable`. Tes `Har\PatrolCheckTemplateTest` (§8.4) |
+| 2026-12-02 | **Laporan Pemeriksaan P0 - P5 / Job Card Pemeliharaan** di Input Pemeliharaan (`har/input/p0-p5`, `har_inspeksi_p0p5s`): N/T per item hanya pada tanggal Jadwal P0 - P5, sinkron dua arah dengan **Realisasi** jadwal, tugas & pengingat otomatis ke akun Pemeliharaan unit (mode katalog baru `assign_permissions`), PDF format Job Card (logo PLN NP & MKP, pelaksana dari data pegawai, TTD QR Koordinator Pemeliharaan / Project Leader / TL Pemeliharaan, verifikasi `jc…`), ikut Laporan Pemeliharaan, layout HP entry-flow. Tes `Har\InspeksiP0P5Test` (§8.4) |
+
+| 2026-12-03 | **Logistik & Gudang**: Isi Otomatis **Senin & Jumat** (Shift Pagi) untuk Jadwal 5S5R, Piket Patrol Check & Piket On Call; Jadwal Shift Operator diisi lewat panel kode seperti Jadwal FLM + **Isi Otomatis (Pagi)** (hari libur = OF); tugas/pengingat jadwal tanpa pegawai terpilih ke akun Logistik unit; **keterangan wajib untuk Tidak Normal** di Patrol Checklist (`day_notes`, desktop, HP, PDF); layout HP Patrol Checklist, Inventaris Lainnya & Inspeksi 5S5R disamakan dengan input operator. Tes `Logistik\JadwalSheetTest`, `Notifications\CrossModuleScheduleNotificationsTest` (§8.8) |
 
 ---
 

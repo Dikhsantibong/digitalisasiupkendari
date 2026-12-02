@@ -34,7 +34,7 @@ use Illuminate\Support\Carbon;
  * @property-read Unit $unit
  * @property-read Employee|null $employee
  */
-#[Fillable(['unit_id', 'jadwal', 'year', 'month', 'section', 'nama', 'pic', 'employee_id', 'days', 'target', 'keterangan', 'evidence', 'sort_order', 'input_by'])]
+#[Fillable(['unit_id', 'jadwal', 'year', 'month', 'section', 'nama', 'pic', 'employee_id', 'days', 'day_notes', 'target', 'keterangan', 'evidence', 'sort_order', 'input_by'])]
 class LogistikJadwalRow extends Model
 {
     /** @use HasFactory<LogistikJadwalRowFactory> */
@@ -59,6 +59,7 @@ class LogistikJadwalRow extends Model
             'month' => 'integer',
             'employee_id' => 'integer',
             'days' => 'array',
+            'day_notes' => 'array',
             'evidence' => 'array',
             'target' => 'integer',
             'sort_order' => 'integer',

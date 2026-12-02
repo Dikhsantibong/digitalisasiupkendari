@@ -69,6 +69,8 @@ class PatrolCheckTemplateController extends Controller
             'param_options' => OperasiPatrolCheckMesin::CHECKLIST_PARAMS,
             'default_monthly_items_count' => count(OperasiPatrolCheckMesin::DEFAULT_ITEMS),
             'can_manage' => $user->hasPermissionTo(PermissionName::SettingManage) && ! $user->isReadOnly(),
+            // Switch to the Template Patrol Check Pemeliharaan page (har.patrol-check-template.index).
+            'can_view_pemeliharaan' => $user->hasPermissionTo(PermissionName::HarMasterViewAny) || $user->hasPermissionTo(PermissionName::SettingManage),
         ]);
     }
 

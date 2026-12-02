@@ -46,6 +46,57 @@ class CrossModuleScheduleNotificationsTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_a_logistik_row_without_a_chosen_employee_reaches_the_unit_logistik_accounts_and_syncs_the_realisasi(): void
+    {
+        $now = Carbon::parse('2026-10-05 07:00', PresenceRecorder::TIMEZONE)->utc();
+        Carbon::setTestNow($now);
+
+        $officer = $this->userWithRole(RoleName::KoordinatorLogistik, $this->unit);
+        Employee::factory()->create(['unit_id' => $this->unit->id, 'user_id' => $officer->id, 'position' => 'Officer Logistik', 'is_active' => true]);
+        $operator = $this->userWithRole(RoleName::Operator, $this->unit);
+        Employee::factory()->create(['unit_id' => $this->unit->id, 'user_id' => $operator->id, 'is_active' => true]);
+
+        LogistikJadwalRow::query()->create([
+            'unit_id' => $this->unit->id,
+            'jadwal' => 'piket-patrol-check',
+            'year' => 2026,
+            'month' => 10,
+            'nama' => 'OFFICER LOGISTIK & GUDANG',
+            'employee_id' => null,
+            'days' => ['5' => 'R', '9' => 'R'],
+            'sort_order' => 0,
+            'input_by' => $officer->id,
+        ]);
+
+        $tracker = app(ScheduleTaskTracker::class);
+        $tasks = collect($tracker->forUser($officer, $now))->where('table_key', 'logistik:piket-patrol-check')->values();
+        $this->assertCount(1, $tasks);
+        $this->assertTrue($tasks[0]['requires_input']);
+        $this->assertFalse($tasks[0]['completed']);
+        $this->assertStringStartsWith('/logistik/input/lembar/patrol-check?', (string) $tasks[0]['url']);
+        $this->assertSame([], collect($tracker->forUser($operator, $now))->where('table_key', 'logistik:piket-patrol-check')->all());
+
+        // Filling the Patrol Checklist that day completes the task and marks the jadwal realisasi.
+        LogistikJadwalRow::query()->create([
+            'unit_id' => $this->unit->id,
+            'jadwal' => 'patrol-check',
+            'year' => 2026,
+            'month' => 10,
+            'nama' => 'APAR & Proteksi Kebakaran',
+            'days' => ['5' => 'N'],
+            'sort_order' => 0,
+            'input_by' => $officer->id,
+        ]);
+
+        $done = collect($tracker->forUser($officer, $now))->where('table_key', 'logistik:piket-patrol-check')->values();
+        $this->assertTrue($done[0]['completed']);
+
+        $this->actingAs($officer)
+            ->get(route('logistik.jadwal.sheet.index', ['jadwal' => 'piket-patrol-check', 'unit_id' => $this->unit->id, 'month' => 10, 'year' => 2026]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('rows.0.days.5', 'D')->where('rows.0.days.9', 'R'));
+    }
+
     public function test_logistik_5s5r_and_shift_track_employee_assignments_notify_and_complete(): void
     {
         $now = Carbon::parse('2026-10-05 07:00', PresenceRecorder::TIMEZONE)->utc();

@@ -4,6 +4,7 @@ import {
     ClipboardCheck,
     ClipboardList,
     FileWarning,
+    Gauge,
     FileText,
     Image,
     NotebookPen,
@@ -22,6 +23,7 @@ import harInstruksiKerja from '@/routes/har/input/instruksi-kerja';
 import harLaporanGangguan from '@/routes/har/input/laporan-gangguan';
 import harInputLembar from '@/routes/har/input/lembar';
 import harMaterialPeralatan from '@/routes/har/input/material-peralatan';
+import harInspeksiP0P5 from '@/routes/har/input/p0-p5';
 import harProgram5s5r from '@/routes/har/input/program-5s5r';
 import harServiceRequest from '@/routes/har/input/service-request';
 import harWorkOrder from '@/routes/har/input/work-order';
@@ -106,6 +108,14 @@ const INPUT_MENUS: InputCard[] = [
         icon: ShieldCheck,
         url: harInputLembar.index('patrol-check-pemeliharaan').url,
         buttonLabel: 'Buka Input Patrol Check',
+    },
+    {
+        title: 'Laporan Pemeriksaan P0 - P5',
+        description:
+            'Pemeriksaan / bersihkan mesin pada tanggal yang dijadwalkan di Jadwal P0 - P5 — N normal / T tidak normal; realisasi jadwal otomatis ditandai sesuai rencana.',
+        icon: Gauge,
+        url: harInspeksiP0P5.index().url,
+        buttonLabel: 'Buka Laporan P0 - P5',
     },
     // Patrol Check Parameter Mesin removed (user, 2026-11-24): the readings are in the Logsheet Operator.
     {

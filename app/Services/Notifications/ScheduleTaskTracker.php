@@ -189,7 +189,8 @@ class ScheduleTaskTracker
             }
             $reguCodes = array_values(array_unique($reguCodes));
 
-            if ($employeeId === null && $reguCodes === []) {
+            $unitAssign = $employeeId === null && $reguCodes === [] && isset($table['assign_permissions']);
+            if ($employeeId === null && $reguCodes === [] && ! $unitAssign) {
                 continue;
             }
 
@@ -205,6 +206,7 @@ class ScheduleTaskTracker
                 'details' => $details,
                 'employee_id' => $employeeId,
                 'regu_codes' => $reguCodes,
+                'unit_assign' => $unitAssign,
             ];
         }
 
@@ -236,6 +238,20 @@ class ScheduleTaskTracker
                 ->get()
                 ->groupBy(fn (Employee $e): string => $e->unit_id.'|'.strtoupper(trim((string) $e->regu)));
 
+        // `assign_permissions`: every active employee of the row's unit whose account holds one of them.
+        $unitAssignIds = collect($matchedRows)->where('unit_assign', true)->pluck('row.unit_id')->map(fn ($id): int => (int) $id)->unique()->values()->all();
+        $permissionEmployeesByUnit = $unitAssignIds === []
+            ? collect()
+            : Employee::query()
+                ->whereIn('unit_id', $unitAssignIds)
+                ->where('is_active', true)
+                ->whereNotNull('user_id')
+                ->with('user')
+                ->get()
+                ->filter(fn (Employee $e): bool => $e->user instanceof User
+                    && collect($table['assign_permissions'])->contains(fn ($permission): bool => $e->user->hasPermissionTo($permission)))
+                ->groupBy('unit_id');
+
         [$moduleLabel] = ScheduleCatalog::MODULES[$table['module']];
         $requiresInput = (bool) ($table['requires_input'] ?? false);
         $completionCache = [];
@@ -253,6 +269,26 @@ class ScheduleTaskTracker
                 fn (string $d): bool => $d !== '' && ! in_array(strtoupper($d), ['1', 'R', 'D', 'TRUE', 'X', 'V'], true),
             ));
             $title = $shown === [] ? $rawTitle : $rawTitle.' ('.implode(', ', $shown).')';
+
+            if ($entry['unit_assign']) {
+                foreach ($permissionEmployeesByUnit->get($rowUnitId, collect()) as $employee) {
+                    $user = $employee->user;
+                    $dedup = $table['key'].'|'.$rowUnitId.'|'.$user->id.'|'.$title;
+                    if (! $this->canAssignToUser($user, $rowUnitId) || isset($seenAssignment[$dedup])) {
+                        continue;
+                    }
+                    $seenAssignment[$dedup] = true;
+                    $regu = $employee->regu !== null && trim($employee->regu) !== '' ? strtoupper(trim($employee->regu)) : null;
+                    $completed = $this->checkCompleted($table['key'], $row, $user, $employee, $regu, $rowUnitId, $localDate, $requiresInput, $completionCache);
+
+                    $duties[] = [
+                        $user,
+                        $this->buildTaskPayload($table, $moduleLabel, $title, $rowUnitId, $unitName, $localDate, 'personal', $regu, null, $requiresInput, $completed, $user),
+                    ];
+                }
+
+                continue;
+            }
 
             if ($entry['employee_id'] !== null) {
                 /** @var Employee|null $employee */
@@ -467,7 +503,7 @@ class ScheduleTaskTracker
      */
     private function supportsAssignee(array $table): bool
     {
-        return isset($table['person']) || ! empty($table['regu_cell']) || isset($table['regu_column']);
+        return isset($table['person']) || ! empty($table['regu_cell']) || isset($table['regu_column']) || isset($table['assign_permissions']);
     }
 
     /**
@@ -525,6 +561,8 @@ class ScheduleTaskTracker
             'operasi:meeting-shift' => $this->isOperasiMeetingShiftCompleted($row, $regu, $unitId, $year, $month, $day, $dateString),
             'operasi:inventarisasi-tools' => $this->isOperasiInventarisCompleted($row, $unitId, $year, $month, $day, $dateString),
             'har:patrol-check' => $this->isHarPatrolCompleted($row, $unitId, $year, $month, $day),
+            // The Laporan P0 - P5 marks the realisasi of the planned date.
+            'har:p0-p5' => isset($row->realisasi) && self::cellValue($row->realisasi, $day) !== null,
             'har:meeting-pemeliharaan' => $this->isHarMeetingCompleted($row, $unitId, $day, $dateString),
             'pdm:patrol-check' => $this->isPdmPatrolCompleted($unitId, $year, $month, $dateString),
             'pdm:5s-5r' => $this->isPdm5s5rCompleted($row, $unitId, $year, $month, $day, $dateString),

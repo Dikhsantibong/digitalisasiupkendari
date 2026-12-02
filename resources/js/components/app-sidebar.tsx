@@ -94,6 +94,7 @@ import harInput from '@/routes/har/input';
 import harJadwal from '@/routes/har/jadwal';
 import harLaporan from '@/routes/har/laporan';
 import harMaster from '@/routes/har/master';
+import harPatrolCheckTemplate from '@/routes/har/patrol-check-template';
 import k3Formulir from '@/routes/k3/formulir';
 import k3Input from '@/routes/k3/input';
 import k3Jadwal from '@/routes/k3/jadwal';
@@ -364,6 +365,11 @@ export function AppSidebar() {
                     title: 'Master Pemeliharaan',
                     href: harMaster.index('maintenance-types'),
                     icon: Wrench,
+                },
+                (can('har.master.view_any') || can('setting.manage')) && {
+                    title: 'Template Patrol Check Pemeliharaan',
+                    href: harPatrolCheckTemplate.index(),
+                    icon: ClipboardCheck,
                 },
                 can('k3.master.view_any') && {
                     title: 'Master K3 & Keamanan',

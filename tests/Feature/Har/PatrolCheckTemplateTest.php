@@ -1,0 +1,207 @@
+<?php
+
+namespace Tests\Feature\Har;
+
+use App\Enums\RoleName;
+use App\Http\Controllers\Har\LembarController;
+use App\Models\HarLembarRow;
+use App\Models\HarPatrolCheckTemplate;
+use App\Models\Machine;
+use App\Models\Unit;
+use App\Support\HarLembar\HarLembars;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\InteractsWithAccessControl;
+use Tests\TestCase;
+
+/**
+ * Template Patrol Check PEMELIHARAAN (user 2026-12-02): PLTD Poasia's own
+ * 18-item form; Containerized / other machines keep the default format.
+ */
+class PatrolCheckTemplateTest extends TestCase
+{
+    use InteractsWithAccessControl, RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seedAccessControl();
+    }
+
+    private function lembarUrl(string $action, array $query = []): string
+    {
+        return route("har.input.lembar.{$action}", ['lembar' => 'patrol-check-pemeliharaan', ...$query]);
+    }
+
+    private function poasia(): HarPatrolCheckTemplate
+    {
+        return HarPatrolCheckTemplate::query()->where('code', 'pltd-poasia')->firstOrFail();
+    }
+
+    public function test_the_migration_seeds_the_default_and_the_poasia_eighteen_item_template(): void
+    {
+        $default = HarPatrolCheckTemplate::default();
+        $this->assertSame('containerized-default', $default->code);
+        $this->assertCount(29, $default->items);
+        $this->assertCount(5, $default->sections());
+
+        $poasia = $this->poasia();
+        $this->assertFalse($poasia->is_default);
+        $this->assertSame('URAIAN PEMERIKSAAN', $poasia->item_label);
+        $this->assertCount(18, $poasia->items);
+        $this->assertSame('Memeriksa kebersihan mesin (lap mesin)', $poasia->items[0]['peralatan']);
+        $this->assertSame('Memeriksa kondisi transfer pump BBM & filter ROT', $poasia->items[17]['peralatan']);
+    }
+
+    public function test_a_poasia_machine_gets_the_eighteen_items_and_other_machines_keep_the_default(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        [$mirrlees, $containerized] = Machine::factory()->forUnit($unit)->count(2)->create();
+        $mirrlees->update(['har_patrol_check_template_id' => $this->poasia()->id]);
+        $user = $this->userWithRole(RoleName::KoordinatorPemeliharaan, $unit);
+        $period = ['unit_id' => $unit->id, 'month' => 12, 'year' => 2026];
+
+        $this->actingAs($user)
+            ->get($this->lembarUrl('index', $period + ['machine_id' => $mirrlees->id]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('rows', 18)
+                ->where('rows.0.section', 'pemeriksaan')
+                ->where('rows.0.fields.peralatan', 'Memeriksa kebersihan mesin (lap mesin)')
+                ->where('lembar.fields.0.label', 'URAIAN PEMERIKSAAN'),
+            );
+
+        $this->actingAs($user)
+            ->get($this->lembarUrl('index', $period + ['machine_id' => $containerized->id]))
+            ->assertInertia(fn ($page) => $page
+                ->has('rows', 29)
+                ->where('rows.0.fields.peralatan', 'Lube Oil Line Pipe')
+                ->where('lembar.fields.0.label', 'PERALATAN'),
+            );
+
+        // Only the template's own items are saved for the Poasia machine.
+        $this->actingAs($user)
+            ->post($this->lembarUrl('store'), $period + [
+                'machine_id' => $mirrlees->id,
+                'rows' => [
+                    ['section' => 'pemeriksaan', 'fields' => ['peralatan' => 'Memeriksa warna gas buang mesin'], 'cells' => ['main' => ['d1' => 'N', 'd2' => 'T']]],
+                    ['section' => 'fuel', 'fields' => ['peralatan' => 'PT Pump'], 'cells' => ['main' => ['d1' => 'N']]],
+                ],
+            ])
+            ->assertSessionHasNoErrors();
+
+        $saved = HarLembarRow::query()->where('lembar', 'patrol-check-pemeliharaan')->sole();
+        $this->assertSame('Memeriksa warna gas buang mesin', $saved->fields['peralatan']);
+
+        $this->actingAs($user)
+            ->get($this->lembarUrl('index', $period + ['machine_id' => $mirrlees->id]))
+            ->assertInertia(fn ($page) => $page
+                ->has('rows', 18)
+                ->where('rows.1.cells.main.d2', 'T')
+                ->where('summary.rows.0', ['PEMERIKSAAN HARIAN MESIN', 1, 1]),
+            );
+    }
+
+    public function test_a_month_saved_in_the_old_format_keeps_it_for_a_poasia_machine(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $machine = Machine::factory()->forUnit($unit)->create();
+        $user = $this->userWithRole(RoleName::KoordinatorPemeliharaan, $unit);
+        $period = ['unit_id' => $unit->id, 'month' => 10, 'year' => 2026, 'machine_id' => $machine->id];
+
+        // Saved before the machine got the Poasia template.
+        $this->actingAs($user)
+            ->post($this->lembarUrl('store'), $period + ['rows' => [
+                ['section' => 'fuel', 'fields' => ['peralatan' => 'PT Pump'], 'cells' => ['main' => ['d3' => 'N']]],
+            ]])
+            ->assertSessionHasNoErrors();
+
+        $machine->update(['har_patrol_check_template_id' => $this->poasia()->id]);
+
+        $this->actingAs($user)
+            ->get($this->lembarUrl('index', $period))
+            ->assertInertia(fn ($page) => $page
+                ->has('rows', 29)
+                ->where('lembar.fields.0.label', 'PERALATAN'),
+            );
+
+        // Saving that month again keeps the old rows.
+        $this->actingAs($user)
+            ->post($this->lembarUrl('store'), $period + ['rows' => [
+                ['section' => 'fuel', 'fields' => ['peralatan' => 'PT Pump'], 'cells' => ['main' => ['d3' => 'N', 'd4' => 'T']]],
+            ]])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(['d3' => 'N', 'd4' => 'T'], HarLembarRow::query()->where('lembar', 'patrol-check-pemeliharaan')->sole()->cells['main']);
+
+        // A new month uses the Poasia form.
+        $this->actingAs($user)
+            ->get($this->lembarUrl('index', ['month' => 11] + $period))
+            ->assertInertia(fn ($page) => $page->has('rows', 18));
+
+        // The printed sheet follows the same format.
+        [, $data] = app(LembarController::class)->pdfView(HarLembars::find('patrol-check-pemeliharaan'), $unit, 11, 2026, $machine->fresh());
+        $this->assertSame('URAIAN PEMERIKSAAN', $data['lembar']->fields()[0]['label']);
+    }
+
+    public function test_super_admin_manages_templates_and_machine_assignment(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $machine = Machine::factory()->forUnit($unit)->create(['is_active' => true]);
+        $admin = $this->userWithRole(RoleName::SuperAdmin);
+
+        $this->actingAs($admin)
+            ->get(route('har.patrol-check-template.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('har/patrol-check-template/index')
+                ->where('can_manage', true)
+                ->has('templates', 2),
+            );
+
+        $this->actingAs($admin)
+            ->post(route('har.patrol-check-template.store'), ['name' => 'PLTD Kolaka', 'copy_from' => $this->poasia()->id])
+            ->assertRedirect();
+        $copy = HarPatrolCheckTemplate::query()->where('name', 'PLTD Kolaka')->sole();
+        $this->assertCount(18, $copy->items);
+
+        $this->actingAs($admin)
+            ->put(route('har.patrol-check-template.update', $copy), [
+                'name' => 'PLTD Kolaka',
+                'item_label' => 'URAIAN',
+                'items' => [
+                    ['key' => 'pemeriksaan', 'system' => 'PEMERIKSAAN HARIAN MESIN', 'peralatan' => 'Cek oli'],
+                    ['key' => '', 'system' => 'KELISTRIKAN', 'peralatan' => 'Cek battery'],
+                ],
+                'machine_ids' => [$machine->id],
+            ])
+            ->assertSessionHasNoErrors();
+
+        $copy->refresh();
+        $this->assertSame('kelistrikan', $copy->items[1]['key']);
+        $this->assertSame($copy->id, $machine->fresh()->har_patrol_check_template_id);
+
+        $this->actingAs($admin)->delete(route('har.patrol-check-template.destroy', $copy))->assertRedirect();
+        $this->assertNull($machine->fresh()->har_patrol_check_template_id);
+        $this->actingAs($admin)
+            ->delete(route('har.patrol-check-template.destroy', HarPatrolCheckTemplate::default()))
+            ->assertStatus(422);
+    }
+
+    public function test_pemeliharaan_staff_only_view_templates_and_others_are_forbidden(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $koordinator = $this->userWithRole(RoleName::KoordinatorPemeliharaan, $unit);
+
+        $this->actingAs($koordinator)
+            ->get(route('har.patrol-check-template.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('can_manage', false));
+        $this->actingAs($koordinator)
+            ->post(route('har.patrol-check-template.store'), ['name' => 'X'])
+            ->assertForbidden();
+
+        $this->actingAs($this->userWithRole(RoleName::Operator, $unit))
+            ->get(route('har.patrol-check-template.index'))
+            ->assertForbidden();
+    }
+}

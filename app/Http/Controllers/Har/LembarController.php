@@ -53,6 +53,8 @@ class LembarController extends Controller
 
         $saved = $this->savedRows($definition, $unit, $month, $year, $machine);
         $presentedSaved = $this->present($saved);
+        // Items per machine (Template Patrol Check Pemeliharaan); a month saved earlier keeps its own format.
+        $definition = $definition->forMachine($machine, $presentedSaved);
         $rows = $saved->isNotEmpty()
             ? ($definition->fixedItems() ? $this->mergeWithDefaults($definition, $presentedSaved) : $presentedSaved)
             : $definition->defaultRows();
@@ -122,6 +124,7 @@ class LembarController extends Controller
             : null;
         $period = $this->period($definition, $unit, $month, $year, $machine);
         $supportsEvidence = $definition->key() === 'patrol-check-pemeliharaan';
+        $definition = $definition->forMachine($machine, $this->present(HarLembarRow::query()->where($period)->orderBy('sort_order')->orderBy('id')->get()));
 
         $clean = array_values(array_filter(array_map(
             fn (array $row): ?array => $definition->sanitize($row, $month, $year),
@@ -208,6 +211,7 @@ class LembarController extends Controller
         $saved = $this->present($this->savedRows($definition, $unit, $month, $year, $machine));
         $meta = $this->meta($definition, $unit, $month, $year, $machine);
         $supportsEvidence = $definition->key() === 'patrol-check-pemeliharaan';
+        $definition = $definition->forMachine($machine, $saved);
 
         return ['har.lembar.pdf', [
             'lembar' => $definition,
@@ -301,7 +305,7 @@ class LembarController extends Controller
             return [new Collection, null];
         }
 
-        $machines = Machine::query()->where('unit_id', $unit->id)->orderBy('name')->get(['id', 'name', 'unit_id']);
+        $machines = Machine::query()->where('unit_id', $unit->id)->orderBy('name')->get(['id', 'name', 'unit_id', 'har_patrol_check_template_id']);
 
         return [$machines, $machines->firstWhere('id', $request->integer('machine_id')) ?? $machines->first()];
     }

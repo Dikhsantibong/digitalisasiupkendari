@@ -3,9 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Enums\ReportStatus;
+use App\Http\Controllers\Har\InspeksiP0P5Controller;
+use App\Models\HarInspeksiP0P5;
 use App\Models\OperatorMutasi;
 use App\Models\ReportWorkflow;
 use App\Models\ReportWorkflowStep;
+use App\Services\Reports\ReportSignatories;
 use App\Services\Reports\SignatureQrService;
 use App\Support\Indonesian;
 use Carbon\CarbonInterface;
@@ -26,6 +29,11 @@ class SignatureVerificationController extends Controller
 
         if (str_starts_with($ref, 'mt')) {
             return $this->verifyMutasi((int) substr($ref, 2), 'penerima', $ref, $token, $qr);
+        }
+
+        // Job Card Pemeliharaan P0 - P5 (user 2026-12-02): jc{k|p|t}{inspection id}.
+        if (str_starts_with($ref, 'jc')) {
+            return $this->verifyJobCard(substr($ref, 2, 1), (int) substr($ref, 3), $ref, $token, $qr);
         }
 
         if (str_starts_with($ref, 'w')) {
@@ -91,6 +99,54 @@ class SignatureVerificationController extends Controller
             'signerPosition' => 'Operator / Leader Shift (Regu '.($isPenerima ? $reguPenerima : $reguPenyerah).')',
             'signerRole' => $isPenerima ? 'Regu Penerima' : 'Regu Penyerah',
             'signedAt' => $signedAt?->timezone(config('app.timezone'))->format('d M Y, H:i \W\I\T\A'),
+            'note' => null,
+            'chain' => $chain,
+        ]);
+    }
+
+    private function verifyJobCard(string $role, int $inspectionId, string $ref, string $token, SignatureQrService $qr): View
+    {
+        $inspection = HarInspeksiP0P5::query()->with(['unit', 'machine'])->find($inspectionId);
+        $roleSpec = InspeksiP0P5Controller::SIGNER_ROLES[$role] ?? null;
+
+        if ($inspection === null || $roleSpec === null || $inspection->unit === null || ! $qr->verifyToken($ref, $inspection->id, $token)) {
+            return view('reports.signature-verify', $this->invalidPayload());
+        }
+
+        $signatories = app(ReportSignatories::class);
+        $month = $inspection->inspection_date;
+        $signedAt = HarInspeksiP0P5::query()->where('machine_id', $inspection->machine_id)
+            ->whereYear('inspection_date', $month->year)->whereMonth('inspection_date', $month->month)->max('updated_at');
+        $signedAtText = $signedAt !== null ? Carbon::parse($signedAt)->timezone(config('app.timezone'))->format('d M Y, H:i') : null;
+
+        $chain = [];
+        foreach (InspeksiP0P5Controller::SIGNER_ROLES as [$caption, $position]) {
+            $holder = $signatories->holder($inspection->unit, $position);
+            $chain[] = [
+                'caption' => rtrim($caption, ','),
+                'position' => $holder?->position ?? $position->value,
+                'name' => $holder?->name ?? '—',
+                'signed' => $holder !== null,
+                'signed_at' => $signedAtText,
+            ];
+        }
+
+        [$caption, $position] = $roleSpec;
+        $holder = $signatories->holder($inspection->unit, $position);
+
+        return view('reports.signature-verify', [
+            'found' => true,
+            'valid' => $holder !== null,
+            'statusBadge' => $holder !== null ? 'SAH & TERVERIFIKASI' : 'BELUM DISAHKAN',
+            'reason' => 'Job Card Pemeliharaan P0 - P5 tercatat di sistem KIT-SIPP.',
+            'documentTitle' => 'Job Card Pemeliharaan P0 - P5 — '.($inspection->machine?->name ?? 'Mesin'),
+            'unitName' => $inspection->unit->name,
+            'period' => Indonesian::monthName((int) $month->month).' '.$month->year,
+            'workflowStatus' => 'Tercatat',
+            'signerName' => $holder?->name ?? '—',
+            'signerPosition' => $holder?->position ?? $position->value,
+            'signerRole' => rtrim($caption, ','),
+            'signedAt' => $signedAtText !== null ? $signedAtText.' WITA' : null,
             'note' => null,
             'chain' => $chain,
         ]);

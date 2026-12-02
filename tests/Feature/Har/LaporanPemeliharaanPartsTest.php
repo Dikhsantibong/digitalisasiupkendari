@@ -67,7 +67,7 @@ class LaporanPemeliharaanPartsTest extends TestCase
 
         $this->actingAs($user)->post(route('har.input.lembar.store', ['lembar' => 'patrol-check-pemeliharaan']), $period + [
             'machine_id' => $machine->id,
-            'rows' => [['section' => 'fuel', 'fields' => ['peralatan' => 'PT Pump Patrol Uji'], 'cells' => ['main' => ['d3' => 'N']]]],
+            'rows' => [['section' => 'fuel', 'fields' => ['peralatan' => 'PT Pump'], 'cells' => ['main' => ['d3' => 'N']]]],
         ])->assertSessionHasNoErrors();
 
         $builder = app(HarDocumentBuilder::class);
@@ -83,7 +83,7 @@ class LaporanPemeliharaanPartsTest extends TestCase
         $this->assertCount(1, $parts->filter(fn (array $part): bool => str_starts_with($part['key'], 'laporan-gangguan-lh05')));
 
         $body = $builder->bodyHtml($data);
-        foreach (['Overhaul pompa transfer logbook', 'Peserta Meeting Uji', 'Gejala LH05 getaran tinggi', 'Ganti O ring rekap', 'Bocor BBM abnormal uji', 'PT Pump Patrol Uji', 'Mesin Uji #3'] as $text) {
+        foreach (['Overhaul pompa transfer logbook', 'Peserta Meeting Uji', 'Gejala LH05 getaran tinggi', 'Ganti O ring rekap', 'Bocor BBM abnormal uji', 'PT Pump', 'Mesin Uji #3'] as $text) {
             $this->assertStringContainsString($text, $body);
         }
         $this->assertStringNotContainsString('Gejala bulan lain', $body);

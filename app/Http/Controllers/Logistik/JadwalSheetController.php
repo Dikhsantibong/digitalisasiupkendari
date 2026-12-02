@@ -24,6 +24,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -101,6 +102,8 @@ class JadwalSheetController extends Controller
             'rows.*.employee_id' => ['nullable', 'integer', Rule::exists('employees', 'id')->where('unit_id', $unit->id)],
             'rows.*.days' => ['nullable', 'array'],
             'rows.*.days.*' => ['nullable', Rule::in(array_keys(LogistikJadwal::codes($jadwal)))],
+            'rows.*.day_notes' => ['nullable', 'array'],
+            'rows.*.day_notes.*' => ['nullable', 'string', 'max:500'],
             'rows.*.target' => ['nullable', 'integer', 'min:0', 'max:999'],
             'rows.*.keterangan' => ['nullable', 'string', 'max:255'],
             'rows.*.evidence' => ['nullable', 'array', 'max:'.LogistikJadwal::EVIDENCE_PER_ROW],
@@ -142,6 +145,12 @@ class JadwalSheetController extends Controller
                     ->mapWithKeys(fn (string $code, int|string $col): array => [(string) $col => $code]);
                 // A maturity item has a single level.
                 $days = ($maturity ? $days->take(-1) : $days)->all();
+                // Patrol: the reason of a Tidak Normal (T) day, kept only while that day is T.
+                $dayNotes = collect($row['day_notes'] ?? [])
+                    ->map(fn (?string $note): string => trim((string) $note))
+                    ->filter(fn (string $note, int|string $col): bool => $note !== '' && ($days[(string) $col] ?? null) === 'T')
+                    ->mapWithKeys(fn (string $note, int|string $col): array => [(string) $col => $note])
+                    ->all();
 
                 $uploads = array_values(array_filter([
                     ...(array) $request->file("evidence_files.{$index}", []),
@@ -169,6 +178,7 @@ class JadwalSheetController extends Controller
                     'pic' => $pic ?: null,
                     'employee_id' => $employeeId,
                     'days' => $days,
+                    'day_notes' => $dayNotes ?: null,
                     'target' => $row['target'] ?? null,
                     'keterangan' => $keterangan ?: null,
                     'evidence' => $evidence ?: null,
@@ -196,14 +206,21 @@ class JadwalSheetController extends Controller
         return back();
     }
 
+    /** The sheets with an Isi Otomatis button (5S5R, Piket Patrol Check, Piket On Call). */
+    public const AUTO_FILL_SHEETS = ['5s5r', 'piket-patrol-check', 'piket'];
+
+    /** ISO weekdays the Isi Otomatis marks: Senin & Jumat only (user, 2026-12-03). */
+    public const AUTO_FILL_WEEKDAYS = [1, 5];
+
     /**
-     * Auto-fill `R` (rencana) on Shift Pagi (1×/hari) from the unit's saved
-     * Jadwal Shift / Non-Shift WorkSchedule for the Logistik 5S5R sheet,
-     * keeping existing `D` (realisasi) and uploaded evidence intact.
+     * Auto-fill `R` (rencana) on the Senin & Jumat that are Shift Pagi days in
+     * the unit's saved Jadwal Shift / Non-Shift WorkSchedule, for the Logistik
+     * 5S5R, Piket Patrol Check and Piket On Call sheets, keeping existing `D`
+     * (realisasi) and uploaded evidence intact.
      */
     public function autoFill(Request $request, string $jadwal): RedirectResponse
     {
-        abort_unless($jadwal === '5s5r', 404);
+        abort_unless(in_array($jadwal, self::AUTO_FILL_SHEETS, true), 404);
         [$unit, $month, $year] = $this->logistikWriteTarget($request);
 
         $validated = $request->validate([
@@ -257,19 +274,23 @@ class JadwalSheetController extends Controller
                 ])->all();
         }
 
-        $defaultMorningDays = $shiftData['non_shift_days'] !== []
+        $mondayFriday = fn (array $days): array => array_values(array_filter(
+            $days,
+            fn (int $day): bool => in_array(Carbon::create($year, $month, $day)->dayOfWeekIso, self::AUTO_FILL_WEEKDAYS, true),
+        ));
+        $defaultMorningDays = $mondayFriday($shiftData['non_shift_days'] !== []
             ? $shiftData['non_shift_days']
-            : $shiftData['days'];
+            : $shiftData['days']);
 
         $before = $this->notifier->todayScheduleRecipientKeys("logistik:{$jadwal}", $unit->id, $month, $year);
 
-        DB::transaction(function () use ($sourceRows, $shiftData, $defaultMorningDays, $jadwal, $unit, $month, $year, $request): void {
+        DB::transaction(function () use ($sourceRows, $shiftData, $defaultMorningDays, $mondayFriday, $jadwal, $unit, $month, $year, $request): void {
             $this->periodQuery($jadwal, $unit, $month, $year)->delete();
 
             foreach ($sourceRows as $order => $row) {
                 $empId = ! empty($row['employee_id']) ? (int) $row['employee_id'] : null;
                 $targetDays = ($empId !== null && isset($shiftData['employees_in_schedule'][$empId]))
-                    ? ($shiftData['by_employee'][$empId] ?? [])
+                    ? $mondayFriday($shiftData['by_employee'][$empId] ?? [])
                     : $defaultMorningDays;
 
                 // Keep every 'D' (realisasi), clear stale 'R', and set 'R' on planned Shift Pagi days.
@@ -311,9 +332,10 @@ class JadwalSheetController extends Controller
         });
 
         $this->notifier->scheduleUpdated($unit, "logistik:{$jadwal}", $month, $year, $request->user(), $before);
-        $this->activityLogger->log(ActivityEvent::Updated, "Isi otomatis Jadwal 5S5R Logistik Shift Pagi {$unit->name} {$month}/{$year}", $unit, unit: $unit->id);
+        $title = LogistikJadwal::sheet($jadwal)['title'];
+        $this->activityLogger->log(ActivityEvent::Updated, "Isi otomatis {$title} (Senin & Jumat) {$unit->name} {$month}/{$year}", $unit, unit: $unit->id);
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => 'Rencana jadwal 5S5R Logistik (Shift Pagi, 1 kali/hari) berhasil diisi otomatis sesuai Jadwal Shift.']);
+        Inertia::flash('toast', ['type' => 'success', 'message' => "Rencana {$title} berhasil diisi otomatis setiap Senin & Jumat sesuai Jadwal Shift Pagi."]);
 
         return back();
     }
@@ -382,6 +404,7 @@ class JadwalSheetController extends Controller
                 'pic' => (string) ($r->pic ?? ''),
                 'employee_id' => $r->employee_id,
                 'days' => (array) ($r->days ?? []),
+                'day_notes' => (array) ($r->day_notes ?? []),
                 'target' => $r->target,
                 'keterangan' => (string) ($r->keterangan ?? ''),
                 'evidence' => array_values((array) ($r->evidence ?? [])),
@@ -411,6 +434,7 @@ class JadwalSheetController extends Controller
 
             return [
                 ...$row,
+                'day_notes' => (object) ($row['day_notes'] ?? []),
                 'days_manual' => (object) $manual,
                 'synced_days' => $syncedDays,
                 'days' => (object) $mergedDays,

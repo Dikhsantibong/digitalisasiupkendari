@@ -5,12 +5,14 @@ namespace App\Services\Har;
 use App\Enums\ReportModule;
 use App\Http\Controllers\Har\AbnormalGangguanController;
 use App\Http\Controllers\Har\DailyMeetingController;
+use App\Http\Controllers\Har\InspeksiP0P5Controller;
 use App\Http\Controllers\Har\LaporanGangguanController;
 use App\Http\Controllers\Har\LembarController;
 use App\Http\Controllers\Har\LogbookMutasiController;
 use App\Http\Controllers\Har\MaterialPeralatanController;
 use App\Http\Controllers\Har\Program5s5rController;
 use App\Http\Controllers\Har\TabelController;
+use App\Models\HarInspeksiP0P5;
 use App\Models\HarLaporanGangguan;
 use App\Models\HarLembarRow;
 use App\Models\HarMaterialPeralatan;
@@ -219,6 +221,21 @@ class HarDocumentBuilder
 
         // Patrol Check Parameter Mesin is no longer a Pemeliharaan input (user,
         // 2026-11-24): the machine readings live in the Logsheet Operator.
+
+        // Job Card Pemeliharaan P0 - P5 (user 2026-12-02): one per machine checked in the month.
+        $p0p5Machines = HarInspeksiP0P5::query()->where('unit_id', $unit->id)
+            ->whereYear('inspection_date', $year)->whereMonth('inspection_date', $month)
+            ->distinct()->pluck('machine_id');
+        foreach (Machine::query()->whereIn('id', $p0p5Machines)->orderBy('name')->get() as $p0p5Machine) {
+            $sources[] = [
+                'group' => 'input',
+                'key' => 'job-card-p0-p5-'.$p0p5Machine->id,
+                'title' => 'Job Card Pemeliharaan P0 - P5 — '.$p0p5Machine->name,
+                'orientation' => 'landscape',
+                'saved' => true,
+                'view' => fn (): array => app(InspeksiP0P5Controller::class)->pdfView($unit, $p0p5Machine, $month, $year),
+            ];
+        }
 
         $sources[] = [
             'group' => 'input',

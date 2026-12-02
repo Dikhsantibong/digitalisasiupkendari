@@ -17,6 +17,7 @@ use App\Http\Controllers\Har\HydrotestController;
 use App\Http\Controllers\Har\InjectorPressureController;
 use App\Http\Controllers\Har\InputHubController;
 use App\Http\Controllers\Har\InputLogistikController;
+use App\Http\Controllers\Har\InspeksiP0P5Controller;
 use App\Http\Controllers\Har\InstruksiKerjaController;
 use App\Http\Controllers\Har\JadwalController;
 use App\Http\Controllers\Har\JadwalHarianController;
@@ -37,6 +38,7 @@ use App\Http\Controllers\Har\MaterialPeralatanController;
 use App\Http\Controllers\Har\MeetingAttendanceController;
 use App\Http\Controllers\Har\MotorCurrentController;
 use App\Http\Controllers\Har\PatrolCheckParameterController;
+use App\Http\Controllers\Har\PatrolCheckTemplateController;
 use App\Http\Controllers\Har\PrelubeTestController;
 use App\Http\Controllers\Har\Program5s5rController;
 use App\Http\Controllers\Har\ScheduleController;
@@ -135,6 +137,11 @@ Route::middleware(['auth', 'verified'])
             Route::delete("pengusahaan/{$slug}/{record}", [$controller, 'destroy'])->name("pengusahaan.{$slug}.destroy")->whereNumber('record');
         }
 
+        // Laporan Pemeriksaan P0 - P5 (user 2026-12-02): N / T on the dates of the Jadwal P0 - P5, synced to its realisasi.
+        Route::get('input/p0-p5', [InspeksiP0P5Controller::class, 'index'])->name('input.p0-p5.index');
+        Route::post('input/p0-p5', [InspeksiP0P5Controller::class, 'store'])->name('input.p0-p5.store');
+        Route::get('input/p0-p5/pdf', [InspeksiP0P5Controller::class, 'pdf'])->name('input.p0-p5.pdf');
+
         Route::get('input/work-order', [WorkOrderController::class, 'index'])->name('input.work-order.index');
         Route::post('input/work-order', [WorkOrderController::class, 'store'])->name('input.work-order.store');
 
@@ -204,6 +211,12 @@ Route::middleware(['auth', 'verified'])
         Route::post('laporan/pengusahaan', [LaporanPengusahaanController::class, 'store'])->name('laporan.pengusahaan.store');
         Route::post('laporan/pengusahaan/muat-ulang', [LaporanPengusahaanController::class, 'regenerate'])->name('laporan.pengusahaan.regenerate');
         Route::get('laporan/pengusahaan/pdf', [LaporanPengusahaanController::class, 'pdf'])->name('laporan.pengusahaan.pdf');
+
+        // Template Patrol Check PEMELIHARAAN (Master Data, user 2026-12-02): item Laporan Patrol Check Pemeliharaan per mesin.
+        Route::get('template-patrol-check', [PatrolCheckTemplateController::class, 'index'])->name('patrol-check-template.index');
+        Route::post('template-patrol-check', [PatrolCheckTemplateController::class, 'store'])->name('patrol-check-template.store');
+        Route::put('template-patrol-check/{template}', [PatrolCheckTemplateController::class, 'update'])->whereNumber('template')->name('patrol-check-template.update');
+        Route::delete('template-patrol-check/{template}', [PatrolCheckTemplateController::class, 'destroy'])->whereNumber('template')->name('patrol-check-template.destroy');
 
         Route::get('master/{resource}', [MasterController::class, 'index'])->name('master.index');
         Route::post('master/{resource}', [MasterController::class, 'store'])->name('master.store');

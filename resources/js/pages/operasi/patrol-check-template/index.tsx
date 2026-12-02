@@ -1,4 +1,4 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import {
     ArrowDown,
     ArrowUp,
@@ -33,6 +33,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
+import harPatrolCheckTemplate from '@/routes/har/patrol-check-template';
 import patrolCheckTemplate from '@/routes/operasi/patrol-check-template';
 
 type PatrolFormat = 'monthly' | 'checklist';
@@ -86,6 +87,7 @@ type Props = {
     param_options: ParamOption[];
     default_monthly_items_count: number;
     can_manage: boolean;
+    can_view_pemeliharaan?: boolean;
 };
 
 type Tab = 'format' | 'items' | 'mesin';
@@ -112,6 +114,7 @@ export default function PatrolCheckTemplateIndex({
     param_options,
     default_monthly_items_count,
     can_manage,
+    can_view_pemeliharaan = false,
 }: Props) {
     const selectedFromQuery =
         typeof window !== 'undefined'
@@ -181,6 +184,19 @@ export default function PatrolCheckTemplateIndex({
                             Mesin tanpa template memakai template bawaan.
                         </p>
                     </div>
+                    {can_view_pemeliharaan && (
+                        <div className="inline-flex rounded-md border border-border p-0.5 text-[12.5px]">
+                            <span className="rounded bg-primary px-3 py-1.5 font-medium text-primary-foreground">
+                                Operasi
+                            </span>
+                            <Link
+                                href={harPatrolCheckTemplate.index().url}
+                                className="rounded px-3 py-1.5 text-muted-foreground hover:bg-muted"
+                            >
+                                Pemeliharaan
+                            </Link>
+                        </div>
+                    )}
                 </div>
 
                 <div className="grid gap-4 lg:grid-cols-[270px_minmax(0,1fr)]">

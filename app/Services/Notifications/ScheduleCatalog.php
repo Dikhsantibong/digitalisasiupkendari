@@ -53,6 +53,8 @@ use Illuminate\Database\Eloquent\Model;
  * `regu_cell` resolves cell codes ('A'–'D') to every active employee of that
  * regu in the unit; `regu_column` reads regu codes from a row attribute.
  * `cutoff` shifts a monthly table to the 16th-prev-month..15th cut-off window.
+ * `assign_permissions` gives a row without person/regu to every active
+ * employee of its unit whose account holds one of those permissions.
  * `requires_input` marks duties whose reminder repeats periodically until the
  * user records their input/realisation, and `action` maps to the direct input
  * form for field operators/technicians.
@@ -87,6 +89,7 @@ class ScheduleCatalog
      *     person?: string,
      *     regu_cell?: bool,
      *     regu_column?: string,
+     *     assign_permissions?: list<PermissionName>,
      *     requires_input?: bool,
      *     action?: array{route: string, params?: array<string, mixed>, permissions: list<PermissionName>, label: string, pass_day?: bool, pass_date?: bool},
      *     with?: list<string>,
@@ -198,7 +201,26 @@ class ScheduleCatalog
 
             // Pemeliharaan
             ['key' => 'har:harian', 'module' => 'har', 'label' => 'Kegiatan Harian', 'model' => HarJadwalHarian::class, 'route' => 'har.jadwal.harian.index', 'period' => 'month', 'cells' => ['jadwal'], 'title' => fn ($r): string => (string) $r->kegiatan],
-            ['key' => 'har:p0-p5', 'module' => 'har', 'label' => 'P0 - P5', 'model' => HarJadwalP0P5::class, 'route' => 'har.jadwal.p0-p5.index', 'period' => 'month', 'cells' => ['rencana'], 'with' => ['machine'], 'title' => fn ($r): string => (string) ($r->machine?->name ?? 'Mesin')],
+            [
+                // Laporan Pemeriksaan P0 - P5 (user 2026-12-02): a planned date is a task until its input marks the realisasi.
+                'key' => 'har:p0-p5',
+                'module' => 'har',
+                'label' => 'P0 - P5',
+                'model' => HarJadwalP0P5::class,
+                'route' => 'har.jadwal.p0-p5.index',
+                'period' => 'month',
+                'cells' => ['rencana'],
+                'with' => ['machine'],
+                'assign_permissions' => [PermissionName::HarLapanganPatrolCheckPemeliharaan, PermissionName::HarInputWrite],
+                'requires_input' => true,
+                'action' => [
+                    'route' => 'har.input.p0-p5.index',
+                    'permissions' => [PermissionName::HarLapanganPatrolCheckPemeliharaan, PermissionName::HarInputWrite, PermissionName::HarInputView],
+                    'label' => 'Isi Laporan P0 - P5',
+                    'pass_day' => true,
+                ],
+                'title' => fn ($r): string => (string) ($r->machine?->name ?? 'Mesin'),
+            ],
             [
                 'key' => 'har:meeting-pemeliharaan',
                 'module' => 'har',
@@ -403,6 +425,11 @@ class ScheduleCatalog
                 'where' => fn (Builder $q) => $q->where('jadwal', $sheet)->whereNotNull('nama')->where('nama', '!=', ''),
                 'title' => fn ($r): string => (string) $r->nama,
             ];
+
+            if ($layout !== 'shift') {
+                // A row without a chosen pegawai (e.g. "OFFICER LOGISTIK & GUDANG") still reaches the unit's Logistik accounts (user, 2026-12-03).
+                $entry['assign_permissions'] = [PermissionName::LogistikInputWrite];
+            }
 
             if ($layout === 'shift') {
                 $entry['person'] = 'employee_id';

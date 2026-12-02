@@ -97,6 +97,32 @@
     </table>
 
     @php
+        $notes = collect($rows)->flatMap(fn (array $row): array => collect((array) ($row['day_notes'] ?? []))
+            ->map(fn (string $note, int|string $col): array => ['col' => (int) $col, 'nama' => $row['nama'], 'note' => $note])
+            ->values()->all())->sortBy('col')->values();
+    @endphp
+    @if($notes->isNotEmpty())
+        <table class="grid" style="margin-top: 6px;">
+            <thead>
+                <tr>
+                    <th style="width: 40px;">TGL</th>
+                    <th style="width: 220px;">ITEM / AREA PEMERIKSAAN</th>
+                    <th>KETERANGAN TIDAK NORMAL</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach($notes as $note)
+                    <tr>
+                        <td class="c">{{ $note['col'] }}</td>
+                        <td>{{ $note['nama'] }}</td>
+                        <td>{{ $note['note'] }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    @endif
+
+    @php
         $photoRows = collect($rows)->filter(fn (array $row): bool => !empty($row['evidence_urls']))->values();
     @endphp
     @if($photoRows->isNotEmpty())

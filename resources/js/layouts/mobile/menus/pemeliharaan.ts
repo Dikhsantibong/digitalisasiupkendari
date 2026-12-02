@@ -34,6 +34,7 @@ import attachment from '@/routes/har/input/attachment';
 import rekapGangguan from '@/routes/har/input/laporan-gangguan';
 import harLembar from '@/routes/har/input/lembar';
 import materialPeralatan from '@/routes/har/input/material-peralatan';
+import inspeksiP0P5 from '@/routes/har/input/p0-p5';
 import program5s5r from '@/routes/har/input/program-5s5r';
 import serviceRequest from '@/routes/har/input/service-request';
 import workOrder from '@/routes/har/input/work-order';
@@ -366,6 +367,22 @@ export const PEMELIHARAAN_MENUS: MobileMenu[] = [
     ...toMenus(FORMULIR, 'har-formulir'),
     ...toMenus(INPUT_PENGUSAHAAN, 'har-input', 'har.pengusahaan.view'),
     ...toMenus(FORMULIR_PENGUSAHAAN, 'har-formulir', 'har.pengusahaan.view'),
+    // Laporan P0 - P5 (user 2026-12-02): N / T on the dates of the Jadwal P0 - P5.
+    {
+        key: 'har-laporan-p0-p5',
+        group: 'har-input',
+        title: 'Laporan P0 - P5',
+        short: 'Laporan P0-P5',
+        description: 'Pemeriksaan N / T sesuai Jadwal P0 - P5',
+        icon: Gauge,
+        tone: 'bg-orange-500/10 text-orange-600 dark:text-orange-400',
+        href: inspeksiP0P5.index().url,
+        component: 'har/input/p0-p5/index',
+        permission: [
+            'har.input.view',
+            'har.lapangan.patrol_check_pemeliharaan',
+        ],
+    },
     // Cross-division (user, 2026-11-24): the operators' FLM findings to close, and the Operasi PTW (read-only).
     {
         key: 'har-flm-operasi',

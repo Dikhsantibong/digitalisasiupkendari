@@ -40,6 +40,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $updated_at
  * @property int|null $logsheet_template_id
  * @property int|null $patrol_check_template_id
+ * @property int|null $har_patrol_check_template_id Template Patrol Check Pemeliharaan (null = bawaan)
  * @property-read Unit $unit
  * @property-read LogsheetTemplate|null $logsheetTemplate
  * @property-read OperasiPatrolCheckTemplate|null $patrolCheckTemplate
@@ -49,6 +50,7 @@ use Illuminate\Support\Carbon;
     'unit_id',
     'logsheet_template_id',
     'patrol_check_template_id',
+    'har_patrol_check_template_id',
     'name',
     'merk',
     'type',

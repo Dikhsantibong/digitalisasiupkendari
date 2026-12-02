@@ -3,12 +3,18 @@
 namespace App\Support\HarLembar;
 
 use App\Enums\PermissionName;
+use App\Models\HarPatrolCheckTemplate;
+use App\Models\Machine;
 use App\Support\Indonesian;
 
 /**
  * Laporan Patrol Check Pemeliharaan (Input Pemeliharaan, bulanan, per mesin):
  * per peralatan tiap sistem hasil pemeriksaan harian N (normal) atau T (tidak
  * normal), akhir pekan & hari libur merah, dengan catatan (Note).
+ *
+ * The items follow the machine's Template Patrol Check Pemeliharaan
+ * ({@see HarPatrolCheckTemplate}, user 2026-12-02): PLTD Poasia has its own
+ * 18-item form, every other machine the default 5-sistem format below.
  */
 class PatrolCheckPemeliharaanLembar extends HarLembar
 {
@@ -21,9 +27,69 @@ class PatrolCheckPemeliharaanLembar extends HarLembar
         'electrical' => ['ELECTRICAL SYSTEM', ['Battery', 'HMI Panel', 'GCP Panel', 'Transformer', 'Alternator Charging', 'Cubicle']],
     ];
 
+    /** @var list<array{key: string, title: string, items: list<array{peralatan: string}>}>|null */
+    private ?array $templateSections = null;
+
+    private ?string $itemLabel = null;
+
     public function key(): string
     {
         return 'patrol-check-pemeliharaan';
+    }
+
+    /**
+     * The machine's template; a month already saved in another template (e.g.
+     * the default format before PLTD Poasia got its own) keeps that one.
+     *
+     * @param  list<array<string, mixed>>  $savedRows
+     */
+    public function forMachine(?Machine $machine, array $savedRows = []): static
+    {
+        $own = HarPatrolCheckTemplate::forMachine($machine);
+        $default = HarPatrolCheckTemplate::default();
+        $candidates = array_values(array_filter([$own, $default]));
+
+        if ($candidates === []) {
+            return $this;
+        }
+
+        $chosen = $candidates[0];
+        if ($savedRows !== []) {
+            $savedKeys = array_map(fn (array $row): string => ($row['section'] ?? '').'::'.trim((string) ($row['fields']['peralatan'] ?? '')), $savedRows);
+            foreach ($candidates as $candidate) {
+                if (array_intersect($savedKeys, self::itemKeys($candidate->sections())) !== []) {
+                    $chosen = $candidate;
+                    break;
+                }
+            }
+        }
+
+        $sections = $chosen->sections();
+        if ($sections === []) {
+            return $this;
+        }
+
+        $copy = clone $this;
+        $copy->templateSections = $sections;
+        $copy->itemLabel = $chosen->item_label;
+
+        return $copy;
+    }
+
+    /**
+     * @param  list<array{key: string, items: list<array{peralatan: string}>}>  $sections
+     * @return list<string>
+     */
+    private static function itemKeys(array $sections): array
+    {
+        $keys = [];
+        foreach ($sections as $section) {
+            foreach ($section['items'] as $item) {
+                $keys[] = $section['key'].'::'.$item['peralatan'];
+            }
+        }
+
+        return $keys;
     }
 
     public function fieldPermission(): ?PermissionName
@@ -65,7 +131,7 @@ class PatrolCheckPemeliharaanLembar extends HarLembar
 
         $section = (string) ($sanitized['section'] ?? '');
         $peralatan = trim((string) ($sanitized['fields']['peralatan'] ?? ''));
-        $allowedItems = self::SYSTEMS[$section][1] ?? [];
+        $allowedItems = array_column(collect($this->sections())->firstWhere('key', $section)['items'] ?? [], 'peralatan');
 
         if (! in_array($peralatan, $allowedItems, true)) {
             return null;
@@ -88,7 +154,10 @@ class PatrolCheckPemeliharaanLembar extends HarLembar
 
     public function fields(): array
     {
-        return [self::field('peralatan', 'PERALATAN', 'text', 'before', 130)];
+        // A template with long uraian (PLTD Poasia) gets its own heading and a wider column.
+        return $this->itemLabel !== null && $this->itemLabel !== ''
+            ? [self::field('peralatan', $this->itemLabel, 'text', 'before', 260)]
+            : [self::field('peralatan', 'PERALATAN', 'text', 'before', 130)];
     }
 
     public function grid(int $month, int $year): array
@@ -113,6 +182,10 @@ class PatrolCheckPemeliharaanLembar extends HarLembar
 
     public function sections(): array
     {
+        if ($this->templateSections !== null) {
+            return $this->templateSections;
+        }
+
         return array_map(fn (string $key, array $system): array => [
             'key' => $key,
             'title' => $system[0],
@@ -126,9 +199,9 @@ class PatrolCheckPemeliharaanLembar extends HarLembar
         $count = fn ($sectionRows, string $code): int => collect($sectionRows)->sum(fn (array $row): int => count(array_filter($row['cells']['main'] ?? [], fn (string $value): bool => $value === $code)));
 
         $lines = [];
-        foreach (self::SYSTEMS as $key => $system) {
-            $sectionRows = $bySection->get($key, collect());
-            $lines[] = [$system[0], $count($sectionRows, 'N'), $count($sectionRows, 'T')];
+        foreach ($this->sections() as $section) {
+            $sectionRows = $bySection->get($section['key'], collect());
+            $lines[] = [$section['title'], $count($sectionRows, 'N'), $count($sectionRows, 'T')];
         }
         $lines[] = ['TOTAL', collect($lines)->sum(1), collect($lines)->sum(2)];
 

@@ -4,6 +4,7 @@ namespace App\Support\HarLembar;
 
 use App\Enums\PermissionName;
 use App\Models\Holiday;
+use App\Models\Machine;
 use Illuminate\Support\Carbon;
 
 /**
@@ -78,6 +79,19 @@ abstract class HarLembar
     }
 
     /** Satu dokumen per mesin (subject = id mesin). */
+    /**
+     * The definition for one machine: a lembar whose items depend on the
+     * machine (Patrol Check Pemeliharaan templates) returns a configured copy;
+     * the others are the same for every machine. `$savedRows` are the period's
+     * stored rows, so a month saved in an earlier format keeps it.
+     *
+     * @param  list<array<string, mixed>>  $savedRows
+     */
+    public function forMachine(?Machine $machine, array $savedRows = []): static
+    {
+        return $this;
+    }
+
     public function perMachine(): bool
     {
         return false;
