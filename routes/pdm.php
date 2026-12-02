@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Pdm\DocumentController;
 use App\Http\Controllers\Pdm\FormInputController;
+use App\Http\Controllers\Pdm\FormulirHubController;
 use App\Http\Controllers\Pdm\InputHubController;
 use App\Http\Controllers\Pdm\InstruksiKerjaController;
 use App\Http\Controllers\Pdm\JadwalController;
@@ -63,6 +64,16 @@ Route::middleware(['auth', 'verified'])
         Route::get('input/forms/{form}', [FormInputController::class, 'index'])->name('input.forms.index');
         Route::post('input/forms/{form}', [FormInputController::class, 'store'])->name('input.forms.store');
         Route::get('input/forms/{form}/pdf', [FormInputController::class, 'pdf'])->name('input.forms.pdf');
+
+        // Formulir PdM (user, 2026-12-03 — fase 1): the technical formulir per mesin & tanggal uji, moved from Akses 2 — Pengusahaan HAR.
+        Route::get('formulir', [FormulirHubController::class, 'index'])->name('formulir.index');
+        foreach (FormulirHubController::CONTROLLERS as $slug => $controller) {
+            Route::get("formulir/{$slug}", [$controller, 'index'])->name("formulir.{$slug}.index");
+            Route::post("formulir/{$slug}", [$controller, 'store'])->name("formulir.{$slug}.store");
+            Route::get("formulir/{$slug}/pdf", [$controller, 'pdf'])->name("formulir.{$slug}.pdf");
+            Route::delete("formulir/{$slug}/{record}", [$controller, 'destroy'])->name("formulir.{$slug}.destroy")->whereNumber('record');
+        }
+
         Route::get('laporan', [LaporanController::class, 'index'])->name('laporan.index');
         Route::get('laporan/dokumen', [DocumentController::class, 'edit'])->name('laporan.document.edit');
         Route::post('laporan/dokumen', [DocumentController::class, 'store'])->name('laporan.document.store');

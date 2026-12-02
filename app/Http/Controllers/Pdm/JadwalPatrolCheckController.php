@@ -135,9 +135,12 @@ class JadwalPatrolCheckController extends Controller
             ->orderBy('id')
             ->get();
 
+        $personnel = $this->personnel($unit);
+
         if ($savedRecords->isEmpty()) {
             $rows = [];
             $sortOrder = 0;
+            $number = 1;
 
             foreach (self::DEFAULT_STRUCTURE as $group) {
                 // Add category header row (e.g. I. HARMES)
@@ -156,13 +159,35 @@ class JadwalPatrolCheckController extends Controller
                     'sort_order' => $sortOrder++,
                 ];
 
+                // The unit's Harmes / Harlist personnel (Data Pegawai) fill their category (user, 2026-12-03).
+                $members = array_values(array_filter($personnel, fn (array $p): bool => $p['group'] === $group['kategori']));
+                foreach ($members as $member) {
+                    $rows[] = [
+                        'id' => null,
+                        'kategori' => $group['kategori'],
+                        'is_category_header' => false,
+                        'no_urut' => (string) $number++,
+                        'employee_id' => $member['id'],
+                        'nama' => $member['name'],
+                        'no_hp' => '',
+                        'target' => $targetWorkingDays,
+                        'realisasi' => 0,
+                        'jadwal' => [],
+                        'keterangan' => '',
+                        'sort_order' => $sortOrder++,
+                    ];
+                }
+                if ($members !== []) {
+                    continue;
+                }
+
                 // Add empty rows for personnel under this category
                 for ($i = 0; $i < $group['count']; $i++) {
                     $rows[] = [
                         'id' => null,
                         'kategori' => $group['kategori'],
                         'is_category_header' => false,
-                        'no_urut' => (string) ($group['start_num'] + $i),
+                        'no_urut' => (string) $number++,
                         'employee_id' => null,
                         'nama' => '',
                         'no_hp' => '',
@@ -218,6 +243,8 @@ class JadwalPatrolCheckController extends Controller
                     'position' => $e->position,
                     'has_signature' => ! empty($e->signature_path),
                 ])->all(),
+                // Names of the piket rows: the unit's pemeliharaan personnel (Harmes / Harlist first).
+                'personnel' => $personnel,
             ],
             'days' => $days,
             'target_working_days' => $targetWorkingDays,
@@ -243,6 +270,45 @@ class JadwalPatrolCheckController extends Controller
             ],
             'can_write' => $user->hasPermissionTo(PermissionName::PdmInputWrite),
         ]);
+    }
+
+    /**
+     * The unit's active pemeliharaan personnel for the piket rows (user,
+     * 2026-12-03): Harmes, Harlist, then the other Pemeliharaan staff, each
+     * with the category it starts in (`group`) — the page can move anyone
+     * between HARMES and HARLIS freely.
+     *
+     * @return list<array{id: int, name: string, position: string|null, group: string|null}>
+     */
+    private function personnel(Unit $unit): array
+    {
+        $rank = fn (string $position): int => match (true) {
+            str_contains($position, 'harmes') => 0,
+            str_contains($position, 'harlis') => 1,
+            default => 2,
+        };
+
+        return Employee::query()
+            ->where('unit_id', $unit->id)
+            ->where('is_active', true)
+            ->where(fn ($q) => $q->where('position', 'like', '%harmes%')
+                ->orWhere('position', 'like', '%harlis%')
+                ->orWhere('position', 'like', '%pemeliharaan%'))
+            ->where('position', 'not like', '%team leader%')
+            ->orderBy('name')
+            ->get(['id', 'name', 'position'])
+            ->sortBy(fn (Employee $e): int => $rank(strtolower((string) $e->position)), SORT_REGULAR)
+            ->values()
+            ->map(fn (Employee $e): array => [
+                'id' => $e->id,
+                'name' => $e->name,
+                'position' => $e->position,
+                'group' => match ($rank(strtolower((string) $e->position))) {
+                    0 => 'I. HARMES',
+                    1 => 'II. HARLIS',
+                    default => null,
+                },
+            ])->all();
     }
 
     public function store(Request $request): RedirectResponse

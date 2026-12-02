@@ -107,8 +107,9 @@ class FieldRoleTest extends TestCase
             // Every other HAR input & formulir page opens too, each through its own permission.
             $this->actingAs($user)->get(route('har.input.laporan-gangguan.index', $query))->assertOk();
             $this->actingAs($user)->get(route('har.input.work-order.index', $query))->assertOk();
-            $this->actingAs($user)->get(route('har.pengusahaan.prelube-test.index', $query))->assertOk();
             $this->actingAs($user)->get(route('har.formulir.logbook-mutasi.index', $query))->assertOk();
+            // The technical formulir (Prelube Test …) moved to the PdM module (user, 2026-12-03).
+            $this->actingAs($user)->get(route('pdm.formulir.prelube-test.index', $query))->assertForbidden();
 
             // The TL's hubs, jadwal, and the operator's own menus stay closed.
             $this->actingAs($user)->get(route('har.input.index'))->assertForbidden();

@@ -1,6 +1,8 @@
 ---
 paths:
   - 'app/Http/Controllers/Pdm/**'
+  - 'resources/js/pages/pdm/formulir/**'
+  - 'resources/js/components/pdm/formulir-page.tsx'
 ---
 
 # Pdm
@@ -16,3 +18,9 @@ Keputusan user (2026-09-19): inputan PdM TIDAK memuat tanda tangan (tanpa pilih 
 
 ## Form generik PdM: satu folder halaman per form
 FormInputController merender `pdm/input/{form-key}/index` (bukan satu halaman bersama). Tambah form baru di PdmForms::ALL WAJIB juga membuat `resources/js/pages/pdm/input/{key}/index.tsx` yang tipis: render `PdmFormInputPage` dari `components/pdm/form-input-page.tsx` + layout `pdmFormBreadcrumbs(key, title)`. Semua logika halaman ada di komponen bersama itu. URL/route tetap `pdm.input.forms.*` (/pdm/input/forms/{form}). config inertia.testing.ensure_pages_exist=true → tes gagal bila folder halaman lupa dibuat.
+
+## Patrol Check PdM (HP) & Piket Patrol Check: keputusan user 2026-12-03
+Di HP, form `patrol-check-pdm` memakai `components/pdm/patrol-check-pdm-mobile.tsx` (cabang compact `form-input-page.tsx`): hanya ✓ Normal / ✗ Tidak Normal yang memetakan ke kolom `ya` / `tidak` (memilih satu mengosongkan yang lain termasuk `na`), Semua Normal, dan Textarea `temuan` hanya saat Tidak Normal. Jangan ubah definisi `PatrolCheckPdmForm` demi layout HP. Jadwal Piket Patrol Check: nama dari `options.personnel` (pegawai Harmes/Harlist/Pemeliharaan, tanpa Team Leader); personil boleh dipindah bebas antar kategori I. HARMES / II. HARLIS — kategori tersimpan per baris, jangan dipaksa dari jabatan.
+
+## Formulir PdM (13 formulir teknis) — pindahan dari Pemeliharaan, 2026-12-03 (fase 1)
+Prelube, Hydrotest, Timing, Crankshaft, Counter Weight, Axial Conrod, Clearance, Combustion, Injector, Motor Current, Vibration, Lube, Battery kini modul PdM: controller `App\Http\Controllers\Pdm\Formulir\*` extends `PdmFormulirController` (slug, model, builder, rules, defaults), route `pdm.formulir.{slug}.*` (/pdm/formulir/{slug}, didaftarkan dari `FormulirHubController::CONTROLLERS`), halaman `pdm/formulir/{slug}/index` via `components/pdm/formulir-page.tsx` (`PdmFormulirPage`), hub `pdm/formulir/index`, menu dari `resources/js/lib/pdm-formulir-menus.ts` (sidebar PdM "Formulir" + grup HP `pdm-formulir`). Akses: buka `pdm.input.view`, simpan/hapus `pdm.input.write`, PDF juga `pdm.laporan.view` — bukan lagi har.pengusahaan.* / har.lapangan.*. URL lama /har/pengusahaan/{slug} hanya permanentRedirect. Fase 1 sengaja TIDAK mengganti model/tabel `Har*`, PDF builder `App\Services\Har\Har*PdfBuilder`, `HarReportBuilder::buildFormulirSections` (Laporan HAR), dan `JadwalRealisasiSync` — data lama tetap utuh; pindahkan di fase berikutnya bila diminta. Kop statis, penanda tangan Manager UL / TL Pemeliharaan / Staf Pemeliharaan unit tetap seperti sebelumnya.

@@ -1,6 +1,6 @@
 ---
 paths:
-  - 'resources/js/components/har/**, resources/js/components/pengusahaan/har-formulir.tsx, resources/js/pages/har/**'
+  - 'resources/js/components/har/**, resources/js/pages/har/**'
 ---
 
 # Pages Har

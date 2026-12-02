@@ -970,11 +970,9 @@ Detail penting:
 
 - **Input:** Work Order · Service Request · **Rencana & Realisasi** · **Laporan
   Kegiatan Pemeliharaan** · **Input Logistik**.
-- **Formulir teknis (13):** Checklist Prelube Test · Checklist Hydrotest · Timing
-  Injection Pump · Defleksi Crankshaft · Baut Counter Weight · Axial Conrod & Baut
-  Conrod · Clearance Valve · Tekanan Pembakaran · Tekanan Pengabutan Injektor ·
-  Arus Kerja Elektro Motor · Tekanan Vibrasi · Kualitas Pelumas · Tegangan
-  Baterai.
+- **Formulir teknis (13)** — sejak 2026-12-03 **dipindahkan ke modul PdM** (§8.9,
+  menu **PdM → Formulir**); Formulir Pemeliharaan Akses 2 tidak lagi memuatnya dan
+  link lama `/har/pengusahaan/{formulir}` diarahkan ke `/pdm/formulir/{formulir}`.
 
 Detail:
 - **Rencana & Realisasi** (FMKD-314-10.3.1-A1) — enam tab: HAR realisasi/rencana
@@ -1126,6 +1124,27 @@ PdM (segera hadir)*.
   juga di server).
 - Input PdM tanpa tanda tangan; Lembar Pengesahan Laporan PdM tetap ada (nama dari
   pegawai, tanpa TTD).
+- **Jadwal Piket Patrol Check PdM KIT — personil pemeliharaan** (2026-12-03): bulan
+  baru otomatis diisi pegawai aktif unit dari Data Pegawai (jabatan Harmes → I. HARMES,
+  Harlist → II. HARLIS; Team Leader dikecualikan; kosong → baris kosong seperti
+  sebelumnya). Nama dipilih lewat picker personil pemeliharaan, dan setiap personil
+  bebas **dirolling** antara HARMES ⇄ HARLIS (tombol pindah di desktop, pilihan
+  Kelompok di HP, atau ubah kategori di form edit); nomor urut disusun ulang otomatis.
+- **Formulir PdM — pindahan dari Pemeliharaan (fase 1, 2026-12-03)**: 13 formulir teknis
+  per mesin & tanggal uji (Checklist Prelube Test · Checklist Hydrotest · Timing Injection
+  Pump · Defleksi Crankshaft · Baut Counter Weight · Axial Conrod & Baut Conrod · Clearance
+  Valve · Tekanan Pembakaran · Tekanan Pengabutan Injektor · Arus Kerja Elektro Motor ·
+  Tekanan Vibrasi · Kualitas Pelumas · Tegangan Baterai) kini berada di menu **PdM →
+  Formulir** (`/pdm/formulir`, rute `pdm.formulir.{formulir}.*`, controller
+  `Pdm\Formulir\*`, halaman `pdm/formulir/{formulir}`), desktop & HP (grup "Formulir PdM").
+  Akses: lihat `pdm.input.view`, simpan/hapus `pdm.input.write`, cetak PDF juga
+  `pdm.laporan.view`; TL/Staf Pemeliharaan & Harmes/Harlist tidak lagi membukanya. Data
+  lama, kop, penanda tangan, dan PDF tidak berubah (tabel/model `har_*` dipertahankan
+  pada fase 1; Laporan Pemeliharaan masih membaca datanya).
+- **Layout HP Patrol Check PdM** (2026-12-03): seperti Patrol Check operator — item
+  dikelompokkan per Area/Objek, cukup pilih **✓ Normal / ✗ Tidak Normal** (= Ya /
+  Tidak), tombol **Semua Normal**, dan kotak **Temuan / keterangan** baru muncul saat
+  Tidak Normal. Data, simpan, PDF/Excel, dan tampilan desktop tidak berubah.
 
 ### 8.10 Monitoring & Portal Pemantauan
 
@@ -1932,6 +1951,8 @@ Aturan data:
 | 2026-12-02 | **Laporan Pemeriksaan P0 - P5 / Job Card Pemeliharaan** di Input Pemeliharaan (`har/input/p0-p5`, `har_inspeksi_p0p5s`): N/T per item hanya pada tanggal Jadwal P0 - P5, sinkron dua arah dengan **Realisasi** jadwal, tugas & pengingat otomatis ke akun Pemeliharaan unit (mode katalog baru `assign_permissions`), PDF format Job Card (logo PLN NP & MKP, pelaksana dari data pegawai, TTD QR Koordinator Pemeliharaan / Project Leader / TL Pemeliharaan, verifikasi `jc…`), ikut Laporan Pemeliharaan, layout HP entry-flow. Tes `Har\InspeksiP0P5Test` (§8.4) |
 
 | 2026-12-03 | **Logistik & Gudang**: Isi Otomatis **Senin & Jumat** (Shift Pagi) untuk Jadwal 5S5R, Piket Patrol Check & Piket On Call; Jadwal Shift Operator diisi lewat panel kode seperti Jadwal FLM + **Isi Otomatis (Pagi)** (hari libur = OF); tugas/pengingat jadwal tanpa pegawai terpilih ke akun Logistik unit; **keterangan wajib untuk Tidak Normal** di Patrol Checklist (`day_notes`, desktop, HP, PDF); layout HP Patrol Checklist, Inventaris Lainnya & Inspeksi 5S5R disamakan dengan input operator. Tes `Logistik\JadwalSheetTest`, `Notifications\CrossModuleScheduleNotificationsTest` (§8.8) |
+| 2026-12-03 | **PdM**: Jadwal Piket Patrol Check PdM KIT memakai personil pemeliharaan dari Data Pegawai (Harmes/Harlist otomatis per kelompok, picker nama) dan personil bebas dirolling HARMES ⇄ HARLIS; layout HP **Patrol Check PdM** seperti Patrol Check operator (Normal/Tidak Normal, Semua Normal, keterangan muncul saat Tidak Normal). Tes `Pdm\JadwalPiketPatrolCheckTest` (§8.9) |
+| 2026-12-03 | **Formulir teknis Pemeliharaan → modul PdM (fase 1)**: 13 formulir (Prelube Test … Tegangan Baterai) dipindahkan dari Formulir Pemeliharaan (Akses 2 HAR) ke **PdM → Formulir**: controller `App\Http\Controllers\Pdm\Formulir\*` (`PdmFormulirController`, hub `FormulirHubController`), rute/URL `pdm.formulir.*` (`/pdm/formulir/{formulir}`; URL lama di-redirect), halaman `pdm/formulir/*`, menu sidebar & HP PdM; akses memakai izin `pdm.input.view/write` (+ `pdm.laporan.view` untuk PDF). Data & tabel lama tetap. Tes `Pdm\PdmFormulirTest`, `Har\HarFormulirPengusahaanTest`, `Operator\FieldRoleTest` (§8.5, §8.9) |
 
 ---
 

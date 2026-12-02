@@ -3,18 +3,10 @@
 use App\Http\Controllers\Har\AbnormalGangguanController;
 use App\Http\Controllers\Har\ActivityController;
 use App\Http\Controllers\Har\AttachmentController;
-use App\Http\Controllers\Har\AxialConrodController;
-use App\Http\Controllers\Har\BatteryVoltageController;
-use App\Http\Controllers\Har\ClearanceValveController;
-use App\Http\Controllers\Har\CombustionPressureController;
-use App\Http\Controllers\Har\CounterWeightController;
-use App\Http\Controllers\Har\CrankshaftDeflectionController;
 use App\Http\Controllers\Har\DailyMeetingController;
 use App\Http\Controllers\Har\DocumentController;
 use App\Http\Controllers\Har\FlmOperasiController;
 use App\Http\Controllers\Har\FormulirController;
-use App\Http\Controllers\Har\HydrotestController;
-use App\Http\Controllers\Har\InjectorPressureController;
 use App\Http\Controllers\Har\InputHubController;
 use App\Http\Controllers\Har\InputLogistikController;
 use App\Http\Controllers\Har\InspeksiP0P5Controller;
@@ -32,21 +24,17 @@ use App\Http\Controllers\Har\LaporanKegiatanController;
 use App\Http\Controllers\Har\LaporanPengusahaanController;
 use App\Http\Controllers\Har\LembarController;
 use App\Http\Controllers\Har\LogbookMutasiController;
-use App\Http\Controllers\Har\LubeQualityController;
 use App\Http\Controllers\Har\MasterController;
 use App\Http\Controllers\Har\MaterialPeralatanController;
 use App\Http\Controllers\Har\MeetingAttendanceController;
-use App\Http\Controllers\Har\MotorCurrentController;
 use App\Http\Controllers\Har\PatrolCheckParameterController;
 use App\Http\Controllers\Har\PatrolCheckTemplateController;
-use App\Http\Controllers\Har\PrelubeTestController;
 use App\Http\Controllers\Har\Program5s5rController;
 use App\Http\Controllers\Har\ScheduleController;
 use App\Http\Controllers\Har\ServiceRequestController;
 use App\Http\Controllers\Har\TabelController;
-use App\Http\Controllers\Har\TimingInjectionPumpController;
-use App\Http\Controllers\Har\VibrationController;
 use App\Http\Controllers\Har\WorkOrderController;
+use App\Http\Controllers\Pdm\FormulirHubController;
 use App\Http\Controllers\PengusahaanController;
 use App\Support\HarLembar\HarLembars;
 use App\Support\HarTabel\HarTabels;
@@ -115,26 +103,9 @@ Route::middleware(['auth', 'verified'])
         Route::post('pengusahaan/input-logistik', [InputLogistikController::class, 'store'])->name('pengusahaan.input-logistik.store');
         Route::get('pengusahaan/input-logistik/pdf', [InputLogistikController::class, 'pdf'])->name('pengusahaan.input-logistik.pdf');
 
-        // Akses 2 — Pengusahaan (TL & Staf): formulir teknis pemeliharaan per mesin & tanggal uji.
-        foreach ([
-            'prelube-test' => PrelubeTestController::class,
-            'hydrotest' => HydrotestController::class,
-            'timing-injection-pump' => TimingInjectionPumpController::class,
-            'crankshaft-deflection' => CrankshaftDeflectionController::class,
-            'counter-weight' => CounterWeightController::class,
-            'axial-conrod' => AxialConrodController::class,
-            'clearance-valve' => ClearanceValveController::class,
-            'combustion-pressure' => CombustionPressureController::class,
-            'injector-pressure' => InjectorPressureController::class,
-            'motor-current' => MotorCurrentController::class,
-            'vibration' => VibrationController::class,
-            'lube-quality' => LubeQualityController::class,
-            'battery-voltage' => BatteryVoltageController::class,
-        ] as $slug => $controller) {
-            Route::get("pengusahaan/{$slug}", [$controller, 'index'])->name("pengusahaan.{$slug}.index");
-            Route::post("pengusahaan/{$slug}", [$controller, 'store'])->name("pengusahaan.{$slug}.store");
-            Route::get("pengusahaan/{$slug}/pdf", [$controller, 'pdf'])->name("pengusahaan.{$slug}.pdf");
-            Route::delete("pengusahaan/{$slug}/{record}", [$controller, 'destroy'])->name("pengusahaan.{$slug}.destroy")->whereNumber('record');
+        // Formulir teknis pindah ke PdM (user 2026-12-03, fase 1): link lama /har/pengusahaan/{formulir} diarahkan ke /pdm/formulir/{formulir}.
+        foreach (array_keys(FormulirHubController::CONTROLLERS) as $slug) {
+            Route::permanentRedirect("pengusahaan/{$slug}", "/pdm/formulir/{$slug}");
         }
 
         // Laporan Pemeriksaan P0 - P5 (user 2026-12-02): N / T on the dates of the Jadwal P0 - P5, synced to its realisasi.

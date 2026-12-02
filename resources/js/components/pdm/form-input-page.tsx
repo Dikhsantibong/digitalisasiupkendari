@@ -25,6 +25,7 @@ import { PdmCellSelect } from '@/components/pdm/cell-select';
 import { PdmDocumentHeader } from '@/components/pdm/document-header';
 import { PdmInputToolbar } from '@/components/pdm/input-toolbar';
 import type { PdmInputFilters } from '@/components/pdm/input-toolbar';
+import { PdmPatrolCheckMobile } from '@/components/pdm/patrol-check-pdm-mobile';
 import { Button } from '@/components/ui/button';
 import { FilePreviewThumb } from '@/components/ui/file-preview-thumb';
 import { Input } from '@/components/ui/input';
@@ -877,115 +878,147 @@ export function PdmFormInputPage({
                         </p>
                     )}
 
-                    {fieldBlock('header')}
+                    {form.key === 'patrol-check-pdm' && rows.checklist ? (
+                        // Patrol Check PdM on the phone: the operator Patrol Check layout (user, 2026-12-03).
+                        <PdmPatrolCheckMobile
+                            rows={rows.checklist}
+                            canWrite={can_write}
+                            onChange={(index, patch) => {
+                                setRows((current) => ({
+                                    ...current,
+                                    checklist: current.checklist.map(
+                                        (row, i) =>
+                                            i === index
+                                                ? { ...row, ...patch }
+                                                : row,
+                                    ),
+                                }));
+                                touch();
+                            }}
+                            header={fieldBlock('header')}
+                            footer={fieldBlock('footer')}
+                        />
+                    ) : (
+                        <>
+                            {fieldBlock('header')}
 
-                    <MobileCompactRows
-                        canWrite={can_write}
-                        focus={focus}
-                        onSave={(done) => save(done)}
-                        saving={saving}
-                        dirty={dirty}
-                        formSubtitle={form.title}
-                        rows={flat.map(({ section, row, i }, index) => {
-                            const summaryLine = rowSummary(
-                                section.columns,
-                                row,
-                            );
-                            const quick = tickOnly(section);
+                            <MobileCompactRows
+                                canWrite={can_write}
+                                focus={focus}
+                                onSave={(done) => save(done)}
+                                saving={saving}
+                                dirty={dirty}
+                                formSubtitle={form.title}
+                                rows={flat.map(({ section, row, i }, index) => {
+                                    const summaryLine = rowSummary(
+                                        section.columns,
+                                        row,
+                                    );
+                                    const quick = tickOnly(section);
 
-                            return {
-                                key: index,
-                                index,
-                                section: section.key,
-                                title: summaryLine.title,
-                                subtitle: quick
-                                    ? undefined
-                                    : summaryLine.subtitle,
-                                searchText: summaryLine.searchText,
-                                empty: summaryLine.empty,
-                                quick: quick
-                                    ? ticks(section, row, i)
-                                    : undefined,
-                                quickOnly: quick,
-                            };
-                        })}
-                        sections={form.sections.map((section) => ({
-                            key: section.key,
-                            title: section.title,
-                            action: can_write && !section.fixed && (
-                                <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    className="h-7 gap-1 text-xs"
-                                    onClick={() => addRow(section)}
-                                >
-                                    <Plus className="size-3.5" />
-                                    Tambah
-                                </Button>
-                            ),
-                            footer: section.totals &&
-                                section.totals.length > 0 && (
-                                    <p className="rounded-lg bg-muted/60 px-3 py-2 text-[12px]">
-                                        <span className="font-semibold">
-                                            Total
-                                        </span>{' '}
-                                        {section.totals
-                                            .map(
-                                                (key) =>
-                                                    `${section.columns.find((c) => c.key === key)?.label ?? key}: ${columnTotal(rows[section.key] ?? [], key)}`,
-                                            )
-                                            .join(' · ')}
+                                    return {
+                                        key: index,
+                                        index,
+                                        section: section.key,
+                                        title: summaryLine.title,
+                                        subtitle: quick
+                                            ? undefined
+                                            : summaryLine.subtitle,
+                                        searchText: summaryLine.searchText,
+                                        empty: summaryLine.empty,
+                                        quick: quick
+                                            ? ticks(section, row, i)
+                                            : undefined,
+                                        quickOnly: quick,
+                                    };
+                                })}
+                                sections={form.sections.map((section) => ({
+                                    key: section.key,
+                                    title: section.title,
+                                    action: can_write && !section.fixed && (
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            className="h-7 gap-1 text-xs"
+                                            onClick={() => addRow(section)}
+                                        >
+                                            <Plus className="size-3.5" />
+                                            Tambah
+                                        </Button>
+                                    ),
+                                    footer: section.totals &&
+                                        section.totals.length > 0 && (
+                                            <p className="rounded-lg bg-muted/60 px-3 py-2 text-[12px]">
+                                                <span className="font-semibold">
+                                                    Total
+                                                </span>{' '}
+                                                {section.totals
+                                                    .map(
+                                                        (key) =>
+                                                            `${section.columns.find((c) => c.key === key)?.label ?? key}: ${columnTotal(rows[section.key] ?? [], key)}`,
+                                                    )
+                                                    .join(' · ')}
+                                            </p>
+                                        ),
+                                }))}
+                                renderEditor={(index) => {
+                                    const { section, row, i } = flat[index];
+
+                                    return editable(section).map((column) => (
+                                        <CompactField
+                                            key={column.key}
+                                            label={`${column.group ? `${column.group} · ` : ''}${column.label}${column.unit ? ` (${column.unit})` : ''}`}
+                                        >
+                                            <div
+                                                className={
+                                                    column.type === 'check'
+                                                        ? ''
+                                                        : 'rounded-md border border-input bg-background'
+                                                }
+                                            >
+                                                {cellEditor(
+                                                    section,
+                                                    column,
+                                                    row,
+                                                    i,
+                                                )}
+                                            </div>
+                                        </CompactField>
+                                    ));
+                                }}
+                                onRemove={(index) => {
+                                    const { section, i } = flat[index];
+
+                                    if (!section.fixed) {
+                                        removeRow(section.key, i);
+                                    }
+                                }}
+                            />
+
+                            {document.summary && (
+                                <div className="flex flex-col gap-1.5 rounded-xl border border-border bg-card p-3 text-[12.5px]">
+                                    <p className="font-semibold">
+                                        {document.summary.title}
                                     </p>
-                                ),
-                        }))}
-                        renderEditor={(index) => {
-                            const { section, row, i } = flat[index];
+                                    {document.summary.rows.map((row, i) => (
+                                        <p
+                                            key={i}
+                                            className="text-muted-foreground"
+                                        >
+                                            {row
+                                                .map(
+                                                    (cell, j) =>
+                                                        `${document.summary?.columns[j]}: ${cell}`,
+                                                )
+                                                .join(' · ')}
+                                        </p>
+                                    ))}
+                                </div>
+                            )}
 
-                            return editable(section).map((column) => (
-                                <CompactField
-                                    key={column.key}
-                                    label={`${column.group ? `${column.group} · ` : ''}${column.label}${column.unit ? ` (${column.unit})` : ''}`}
-                                >
-                                    <div
-                                        className={
-                                            column.type === 'check'
-                                                ? ''
-                                                : 'rounded-md border border-input bg-background'
-                                        }
-                                    >
-                                        {cellEditor(section, column, row, i)}
-                                    </div>
-                                </CompactField>
-                            ));
-                        }}
-                        onRemove={(index) => {
-                            const { section, i } = flat[index];
-
-                            if (!section.fixed) {
-                                removeRow(section.key, i);
-                            }
-                        }}
-                    />
-
-                    {document.summary && (
-                        <div className="flex flex-col gap-1.5 rounded-xl border border-border bg-card p-3 text-[12.5px]">
-                            <p className="font-semibold">
-                                {document.summary.title}
-                            </p>
-                            {document.summary.rows.map((row, i) => (
-                                <p key={i} className="text-muted-foreground">
-                                    {row
-                                        .map(
-                                            (cell, j) =>
-                                                `${document.summary?.columns[j]}: ${cell}`,
-                                        )
-                                        .join(' · ')}
-                                </p>
-                            ))}
-                        </div>
+                            {fieldBlock('footer')}
+                        </>
                     )}
-
-                    {fieldBlock('footer')}
                 </div>
 
                 {can_write && (

@@ -125,6 +125,7 @@ import pengajuan from '@/routes/operator/pengajuan';
 import presensi from '@/routes/operator/presensi';
 import resumeOperator from '@/routes/operator/resume';
 import startStop from '@/routes/operator/start-stop';
+import pdmFormulir from '@/routes/pdm/formulir';
 import pdmInput from '@/routes/pdm/input';
 import pdmJadwal from '@/routes/pdm/jadwal';
 import pdmLaporan from '@/routes/pdm/laporan';
@@ -630,6 +631,12 @@ export function AppSidebar() {
                     title: 'Input',
                     href: pdmInput.index(),
                     icon: SquarePen,
+                },
+                // Formulir PdM (user, 2026-12-03): the technical formulir moved from Formulir Pemeliharaan.
+                can('pdm.input.view') && {
+                    title: 'Formulir',
+                    href: pdmFormulir.index(),
+                    icon: ClipboardCheck,
                 },
                 !laporanHub &&
                     can('pdm.laporan.view') && {

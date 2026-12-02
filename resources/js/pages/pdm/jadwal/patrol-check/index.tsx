@@ -2,8 +2,8 @@ import { Head, router } from '@inertiajs/react';
 import {
     Activity,
     ArrowLeft,
+    ArrowRightLeft,
     CheckCheck,
-    Download,
     FileSpreadsheet,
     Pencil,
     Plus,
@@ -17,7 +17,8 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { normalizeJadwalRows, toDayList } from '@/lib/day-list';
+import { EmployeePicPicker } from '@/components/jadwal/employee-picker';
+import { ChoiceChips } from '@/components/mobile/choice-chips';
 import { MobileTimelineForm, TimelineField } from '@/components/mobile/timeline-form';
 import {
     OPERASI_MONTHS,
@@ -38,6 +39,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { normalizeJadwalRows, toDayList } from '@/lib/day-list';
 import {
     buildDocumentHeader,
     createSheet,
@@ -48,7 +50,6 @@ import {
     SPECS,
     XLSX_COLORS,
 } from '@/lib/jadwal-excel';
-import type { StyleSpec } from '@/lib/jadwal-excel';
 import { dashboard } from '@/routes';
 import type { IdName } from '@/types';
 
@@ -58,6 +59,51 @@ type EmployeeOption = {
     nip: string | null;
     position: string | null;
     has_signature: boolean;
+};
+
+type PersonnelOption = {
+    id: number;
+    name: string;
+    position: string | null;
+    group: string | null;
+};
+
+const CATEGORIES = [
+    { key: 'I. HARMES', short: 'HARMES' },
+    { key: 'II. HARLIS', short: 'HARLIS' },
+] as const;
+
+/**
+ * Moves a personil row to the end of another category and renumbers every
+ * personil row 1..n in sheet order (user, 2026-12-03: roll Harmes / Harlis freely).
+ */
+const moveToCategory = (
+    list: PatrolCheckRow[],
+    rowIndex: number,
+    kategori: string,
+): PatrolCheckRow[] => {
+    const row = list[rowIndex];
+
+    if (!row || row.is_category_header) {
+        return list;
+    }
+
+    const rest = list.filter((_, i) => i !== rowIndex);
+    let insertAt = rest.length;
+
+    for (let i = rest.length - 1; i >= 0; i--) {
+        if (rest[i].kategori === kategori) {
+            insertAt = i + 1;
+            break;
+        }
+    }
+
+    rest.splice(insertAt, 0, { ...row, kategori });
+    let number = 1;
+
+    return rest.map((r) =>
+        r.is_category_header ? r : { ...r, no_urut: String(number++) },
+    );
 };
 
 type DayInfo = {
@@ -121,6 +167,8 @@ type Props = {
         units: IdName[];
         years: number[];
         employees: EmployeeOption[];
+        /** Pemeliharaan personnel (Harmes / Harlist first) for the piket names. */
+        personnel?: PersonnelOption[];
     };
     days: DayInfo[];
     target_working_days: number;
@@ -354,12 +402,13 @@ return;
 return;
 }
 
-        setRows((prev) =>
-            prev.map((r, idx) =>
+        const previousKategori = rows[editingRowIndex]?.kategori;
+        setRows((prev) => {
+            const edited = prev.map((r, idx) =>
                 idx === editingRowIndex
                     ? {
                           ...r,
-                          kategori: editForm.kategori,
+                          kategori: previousKategori ?? editForm.kategori,
                           no_urut: editForm.no_urut,
                           employee_id: editForm.employee_id,
                           nama: editForm.nama.trim(),
@@ -367,8 +416,13 @@ return;
                           target: Math.max(0, editForm.target),
                       }
                     : r,
-            ),
-        );
+            );
+
+            return previousKategori !== undefined &&
+                previousKategori !== editForm.kategori
+                ? moveToCategory(edited, editingRowIndex, editForm.kategori)
+                : edited;
+        });
 
         setEditDialogOpen(false);
         setEditingRowIndex(null);
@@ -423,6 +477,52 @@ return;
         toast.success(`Personil ${newNama} berhasil ditambahkan ke ${newCategory}.`);
     };
 
+    /** Roll a personil to the other category (HARMES ⇄ HARLIS). */
+    const handleMoveCategory = (rowIndex: number, kategori: string) => {
+        if (!can_write) {
+            return;
+        }
+
+        const row = rows[rowIndex];
+        setRows((prev) => moveToCategory(prev, rowIndex, kategori));
+        setDirty(true);
+        toast.success(
+            `${row?.nama || 'Personil'} dipindahkan ke ${kategori.replace(/^[IV]+\. /, '')}.`,
+        );
+    };
+
+    /** Pick the personil of a row from Data Pegawai pemeliharaan (or keep the typed name). */
+    const handlePickEmployee = (
+        rowIndex: number,
+        employeeId: number | null,
+        name: string,
+    ) => {
+        if (!can_write) {
+            return;
+        }
+
+        setRows((prev) =>
+            prev.map((r, idx) =>
+                idx === rowIndex
+                    ? {
+                          ...r,
+                          employee_id: employeeId,
+                          nama: employeeId ? name : r.nama,
+                      }
+                    : r,
+            ),
+        );
+        setDirty(true);
+    };
+
+    const personnelOptions = (options.personnel ?? []).length
+        ? (options.personnel ?? []).map((p) => ({
+              id: p.id,
+              name: p.name,
+              position: p.position,
+          }))
+        : options.employees;
+
     // Select employee in Add modal
     const handleSelectEmployeeAdd = (empIdStr: string) => {
         setNewEmployeeId(empIdStr);
@@ -431,7 +531,7 @@ return;
 return;
 }
 
-        const emp = options.employees.find((e) => String(e.id) === empIdStr);
+        const emp = personnelOptions.find((e) => String(e.id) === empIdStr);
 
         if (emp) {
             setNewNama(emp.name);
@@ -448,7 +548,7 @@ return;
             return;
         }
 
-        const emp = options.employees.find((e) => e.id === empId);
+        const emp = personnelOptions.find((e) => e.id === empId);
 
         if (emp) {
             setEditForm((prev) => ({
@@ -870,6 +970,30 @@ return { ...SPECS.cell, fill: baseBg };
                                 details={(row) => (
                                     <>
                                         <TimelineField label="Nama" value={row.nama} onChange={(v) => handleUpdateNama(rows.indexOf(row), v)} readOnly={!can_write} />
+                                        {can_write && (
+                                            <EmployeePicPicker
+                                                employees={personnelOptions}
+                                                employeeId={row.employee_id}
+                                                labelText={row.nama}
+                                                onSelect={(id, name) => handlePickEmployee(rows.indexOf(row), id, name)}
+                                                variant="badge"
+                                                placeholder="Pilih personil pemeliharaan"
+                                            />
+                                        )}
+                                        <div className="flex flex-col gap-1 text-[12px] text-muted-foreground">
+                                            Kelompok
+                                            <ChoiceChips
+                                                options={CATEGORIES.map((c) => c.key)}
+                                                labels={Object.fromEntries(CATEGORIES.map((c) => [c.key, c.short]))}
+                                                value={row.kategori}
+                                                onChange={(next) => {
+                                                    if (next && next !== row.kategori) {
+                                                        handleMoveCategory(rows.indexOf(row), next);
+                                                    }
+                                                }}
+                                                disabled={!can_write}
+                                            />
+                                        </div>
                                         <div className="grid grid-cols-2 gap-2">
                                             <TimelineField label="No. HP" value={row.no_hp || ''} onChange={(v) => handleUpdateNoHp(rows.indexOf(row), v)} readOnly={!can_write} />
                                             <TimelineField label="Target" type="number" value={row.target} onChange={(v) => handleUpdateTarget(rows.indexOf(row), Number(v))} readOnly={!can_write} />
@@ -988,14 +1112,25 @@ return { ...SPECS.cell, fill: baseBg };
 
                                         {/* Nama */}
                                         <td className="border-r border-border px-2 py-1 font-semibold text-foreground min-w-[180px] align-middle whitespace-normal">
-                                            <AutoWrapCellInput
-                                                value={row.nama}
-                                                onChange={(val) => handleUpdateNama(rIdx, val)}
-                                                placeholder="Nama Teknisi..."
-                                                emptyFallback="-"
-                                                className="font-semibold"
-                                                readOnly={!can_write}
-                                            />
+                                            <div className="flex items-center gap-1">
+                                                <AutoWrapCellInput
+                                                    value={row.nama}
+                                                    onChange={(val) => handleUpdateNama(rIdx, val)}
+                                                    placeholder="Nama Teknisi..."
+                                                    emptyFallback="-"
+                                                    className="min-w-0 flex-1 font-semibold"
+                                                    readOnly={!can_write}
+                                                />
+                                                {can_write && (
+                                                    <EmployeePicPicker
+                                                        employees={personnelOptions}
+                                                        employeeId={row.employee_id}
+                                                        labelText={row.nama}
+                                                        onSelect={(id, name) => handlePickEmployee(rIdx, id, name)}
+                                                        placeholder="Pilih personil pemeliharaan"
+                                                    />
+                                                )}
+                                            </div>
                                         </td>
 
                                         {/* No. Hp */}
@@ -1099,6 +1234,19 @@ return { ...SPECS.cell, fill: baseBg };
                                                         </button>
                                                         <button
                                                             type="button"
+                                                            onClick={() =>
+                                                                handleMoveCategory(
+                                                                    rIdx,
+                                                                    row.kategori === 'I. HARMES' ? 'II. HARLIS' : 'I. HARMES',
+                                                                )
+                                                            }
+                                                            className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                                                            title={`Pindahkan ke ${row.kategori === 'I. HARMES' ? 'HARLIS' : 'HARMES'}`}
+                                                        >
+                                                            <ArrowRightLeft className="size-3.5" />
+                                                        </button>
+                                                        <button
+                                                            type="button"
                                                             onClick={() => openEditRowModal(rIdx)}
                                                             className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
                                                             title="Ubah personil"
@@ -1171,7 +1319,7 @@ return { ...SPECS.cell, fill: baseBg };
                                 </SelectTrigger>
                                 <SelectContent>
                                     <SelectItem value="__none__" className="text-xs text-muted-foreground">-- Ketik Nama Manual / Pilih Pegawai --</SelectItem>
-                                    {options.employees.map((emp) => (
+                                    {personnelOptions.map((emp) => (
                                         <SelectItem key={emp.id} value={String(emp.id)} className="text-xs">
                                             {emp.name} ({emp.position || 'Pegawai'})
                                         </SelectItem>
@@ -1250,7 +1398,7 @@ return { ...SPECS.cell, fill: baseBg };
                                 </SelectTrigger>
                                 <SelectContent>
                                     <SelectItem value="__none__" className="text-xs text-muted-foreground">-- Ketik Nama Manual / Pilih Pegawai --</SelectItem>
-                                    {options.employees.map((emp) => (
+                                    {personnelOptions.map((emp) => (
                                         <SelectItem key={emp.id} value={String(emp.id)} className="text-xs">
                                             {emp.name} ({emp.position || 'Pegawai'})
                                         </SelectItem>

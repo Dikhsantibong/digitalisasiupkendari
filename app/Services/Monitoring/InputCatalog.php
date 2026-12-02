@@ -114,22 +114,7 @@ class InputCatalog
             $this->entry('har', 'har_instruksi_kerjas', 'Instruksi Kerja (IK)', 'har.input.instruksi-kerja.index', 'date', ['date' => 'tanggal']),
             $this->entry('har', 'har_laporan_gangguans', 'Formulir Laporan Gangguan', 'har.formulir.laporan-gangguan.index', 'date', ['date' => 'tanggal_laporan']),
 
-            // Pemeliharaan — Pengusahaan (TL & Staf): pengukuran & laporan kegiatan.
-            ...array_map(fn (array $m): array => $this->entry('har_pengusahaan', $m[0], $m[1], "har.pengusahaan.{$m[2]}.index", 'date', ['date' => 'test_date']), [
-                ['har_prelube_tests', 'Checklist Prelube Test', 'prelube-test'],
-                ['har_hydrotests', 'Checklist Hydrotest', 'hydrotest'],
-                ['har_timing_injection_pumps', 'Timing Injection Pump', 'timing-injection-pump'],
-                ['har_crankshaft_deflections', 'Defleksi Crankshaft', 'crankshaft-deflection'],
-                ['har_counter_weights', 'Baut Counter Weight', 'counter-weight'],
-                ['har_axial_conrods', 'Axial Conrod & Baut Conrod', 'axial-conrod'],
-                ['har_clearance_valves', 'Clearance Valve', 'clearance-valve'],
-                ['har_combustion_pressures', 'Tekanan Pembakaran', 'combustion-pressure'],
-                ['har_injector_pressures', 'Tekanan Pengabutan Injektor', 'injector-pressure'],
-                ['har_motor_currents', 'Arus Kerja Elektro Motor', 'motor-current'],
-                ['har_vibrations', 'Vibrasi', 'vibration'],
-                ['har_lube_qualities', 'Kualitas Pelumas', 'lube-quality'],
-                ['har_battery_voltages', 'Tegangan Baterai', 'battery-voltage'],
-            ]),
+            // Pemeliharaan — Pengusahaan (TL & Staf): laporan kegiatan.
             $this->entry('har_pengusahaan', 'har_laporan_kegiatans', 'Laporan Kegiatan', 'har.pengusahaan.laporan-kegiatan.index', 'month'),
             $this->entry('har_pengusahaan', 'maintenance_schedules', 'Rencana & Realisasi', 'har.pengusahaan.rencana-realisasi.index', 'month'),
 
@@ -207,6 +192,22 @@ class InputCatalog
                 ['pdm_realisasi_prediktifs', 'Realisasi Prediktif', 'pdm.input.realisasi-prediktif.index'],
             ]),
             ...array_map(fn ($form): array => $this->entry('pdm', 'pdm_form_documents', $form->title(), 'pdm.input.forms.index', 'month', ['where' => ['form' => $form->key()], 'params' => ['form' => $form->key()]]), PdmForms::all()),
+            // Formulir PdM (pindahan dari Pemeliharaan, 2026-12-03): pengukuran per mesin & tanggal uji.
+            ...array_map(fn (array $m): array => $this->entry('pdm', $m[0], $m[1], "pdm.formulir.{$m[2]}.index", 'date', ['date' => 'test_date']), [
+                ['har_prelube_tests', 'Checklist Prelube Test', 'prelube-test'],
+                ['har_hydrotests', 'Checklist Hydrotest', 'hydrotest'],
+                ['har_timing_injection_pumps', 'Timing Injection Pump', 'timing-injection-pump'],
+                ['har_crankshaft_deflections', 'Defleksi Crankshaft', 'crankshaft-deflection'],
+                ['har_counter_weights', 'Baut Counter Weight', 'counter-weight'],
+                ['har_axial_conrods', 'Axial Conrod & Baut Conrod', 'axial-conrod'],
+                ['har_clearance_valves', 'Clearance Valve', 'clearance-valve'],
+                ['har_combustion_pressures', 'Tekanan Pembakaran', 'combustion-pressure'],
+                ['har_injector_pressures', 'Tekanan Pengabutan Injektor', 'injector-pressure'],
+                ['har_motor_currents', 'Arus Kerja Elektro Motor', 'motor-current'],
+                ['har_vibrations', 'Vibrasi', 'vibration'],
+                ['har_lube_qualities', 'Kualitas Pelumas', 'lube-quality'],
+                ['har_battery_voltages', 'Tegangan Baterai', 'battery-voltage'],
+            ]),
         ];
 
         return array_values($entries);

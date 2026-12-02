@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { MobileMenu } from '@/layouts/mobile/types';
+import { PDM_FORMULIR_MENUS } from '@/lib/pdm-formulir-menus';
 import pdmForms from '@/routes/pdm/input/forms';
 import instruksiKerja from '@/routes/pdm/input/instruksi-kerja';
 import kesiapanApd from '@/routes/pdm/input/kesiapan-apd';
@@ -213,6 +214,19 @@ export const PDM_MENUS: MobileMenu[] = [
             permission: 'pdm.input.view',
         }),
     ),
+    // Formulir PdM (user, 2026-12-03): the technical formulir moved from Formulir Pemeliharaan.
+    ...PDM_FORMULIR_MENUS.map((menu): MobileMenu => ({
+        key: `pdm-formulir-${menu.slug}`,
+        group: 'pdm-formulir',
+        title: menu.title,
+        short: menu.short,
+        description: 'Formulir PdM',
+        icon: menu.icon,
+        tone: menu.tone,
+        href: menu.href,
+        component: `pdm/formulir/${menu.slug}/index`,
+        permission: 'pdm.input.view',
+    })),
     {
         key: 'pdm-laporan',
         group: 'pdm-laporan',
