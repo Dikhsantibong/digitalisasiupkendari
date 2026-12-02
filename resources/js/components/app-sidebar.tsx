@@ -239,6 +239,17 @@ export function AppSidebar() {
                 },
                 can('monitoring.view') &&
                     can([
+                        'operator.logsheet.view',
+                        'har.input.view',
+                        'har.laporan.view',
+                        'har.pengusahaan.view',
+                    ]) && {
+                        title: 'Monitoring Logsheet',
+                        href: monitoringRoutes.logsheet(),
+                        icon: NotebookPen,
+                    },
+                can('monitoring.view') &&
+                    can([
                         'operasi.input.view',
                         'operasi.laporan.view',
                         'operasi.pengusahaan.view',

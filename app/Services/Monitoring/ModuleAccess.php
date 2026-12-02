@@ -43,7 +43,7 @@ class ModuleAccess
     /**
      * Monitoring tabs/sections visible to the user based on their role/bidang permissions.
      *
-     * @return array{kehadiran: bool, patrol_check: bool, flm: bool, abnormal: bool, input: bool, laporan: bool}
+     * @return array{kehadiran: bool, logsheet: bool, patrol_check: bool, flm: bool, abnormal: bool, input: bool, laporan: bool}
      */
     public function capabilities(User $user): array
     {
@@ -51,6 +51,11 @@ class ModuleAccess
 
         return [
             'kehadiran' => true,
+            // Monitoring Logsheet: bidang Operasi (Koordinator / TL Operasi, TL Ophar) and Pemeliharaan
+            // (Koordinator / TL Pemeliharaan) — user, 2026-12-02.
+            'logsheet' => $all
+                || $user->hasPermissionTo(PermissionName::OperatorLogsheetView)
+                || $this->hasArea($user, 'pemeliharaan'),
             'patrol_check' => $all
                 || $this->hasArea($user, 'operasi')
                 || $this->hasArea($user, 'pemeliharaan')

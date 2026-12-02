@@ -9,6 +9,7 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Services\Monitoring\InputCatalog;
 use App\Services\Monitoring\InputCompleteness;
+use App\Services\Monitoring\LogsheetMonitoring;
 use App\Services\Monitoring\ModuleAccess;
 use App\Services\Monitoring\OperationalMonitoring;
 use App\Services\Monitoring\ReportMonitoring;
@@ -33,6 +34,7 @@ class MonitoringController extends Controller
         private readonly ReportMonitoring $reports,
         private readonly ModuleAccess $access,
         private readonly OperationalMonitoring $operational,
+        private readonly LogsheetMonitoring $logsheets,
     ) {}
 
     public function index(Request $request): Response
@@ -81,6 +83,43 @@ class MonitoringController extends Controller
             'capabilities' => $caps,
             'period_label' => Indonesian::monthName($filters['month']).' '.$filters['year'],
             ...$this->operational->attendance($units, $filters['month'], $filters['year']),
+        ]);
+    }
+
+    /**
+     * Monitoring Logsheet: 3D charts comparing current vs previous logsheets
+     * (hourly, daily across months, and across machines).
+     */
+    public function logsheet(Request $request): Response
+    {
+        $user = $request->user();
+        [$units, $filters, $options] = $this->scope($request);
+        $caps = $this->access->capabilities($user);
+        abort_unless($caps['logsheet'], 403);
+
+        $engineId = $request->integer('engine_id') ?: ($request->integer('machine_id') ?: null);
+        $lembar = trim($request->string('lembar')->toString()) ?: null;
+        $parameterId = $request->integer('parameter_id') ?: null;
+        $logDate = trim($request->string('log_date')->toString()) ?: null;
+        $compareDate = trim($request->string('compare_date')->toString()) ?: null;
+
+        return Inertia::render('monitoring/logsheet', [
+            'filters' => $filters,
+            'options' => $options,
+            'capabilities' => $caps,
+            // Koordinator / TL Pemeliharaan see the charts but not the Logsheet Operator pages.
+            'can_open_logsheet' => $user->hasPermissionTo(PermissionName::OperatorLogsheetView),
+            'period_label' => Indonesian::monthName($filters['month']).' '.$filters['year'],
+            ...$this->logsheets->build(
+                $units,
+                $filters['month'],
+                $filters['year'],
+                $engineId,
+                $lembar,
+                $parameterId,
+                $logDate,
+                $compareDate,
+            ),
         ]);
     }
 

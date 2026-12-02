@@ -5,6 +5,7 @@ import {
     ClipboardCheck,
     ClipboardList,
     FileCheck2,
+    NotebookPen,
     UserRoundCheck,
     UserX,
     Wrench,
@@ -56,6 +57,20 @@ type Props = {
             tukar_shift: number;
             pending_requests: number;
         };
+        logsheet?: {
+            total_machines: number;
+            sheets_filled: number;
+            prev_sheets_filled: number;
+            sheets_delta_percent: number | null;
+            slots_filled: number;
+            prev_slots_filled: number;
+            avg_load_kw: number | null;
+            prev_avg_load_kw: number | null;
+            peak_load_kw: number | null;
+            prev_peak_load_kw: number | null;
+            peak_delta_percent: number | null;
+            prev_period_label: string;
+        } | null;
         patrol_check?: {
             planned: number;
             done: number;
@@ -180,7 +195,7 @@ export default function MonitoringIndex({
                 />
 
                 {operational && (
-                    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
                         {operational.attendance && (
                             <Link
                                 href={monitoring.kehadiran({ query }).url}
@@ -211,6 +226,43 @@ export default function MonitoringIndex({
                                     </b>{' '}
                                     · Tukar Shift:{' '}
                                     <b>{operational.attendance.tukar_shift}</b>
+                                </p>
+                            </Link>
+                        )}
+                        {operational.logsheet && (
+                            <Link
+                                href={monitoring.logsheet({ query }).url}
+                                className="flex flex-col justify-between rounded-md border border-border bg-card p-4 transition hover:border-primary/40 hover:bg-muted/30"
+                            >
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[13px] font-medium text-muted-foreground">
+                                        Monitoring Logsheet
+                                    </span>
+                                    <NotebookPen className="size-4 text-primary" />
+                                </div>
+                                <p className="mt-1 text-2xl font-bold text-foreground tabular-nums">
+                                    {operational.logsheet.sheets_filled}
+                                    <span className="ml-1.5 text-xs font-medium text-muted-foreground">
+                                        lembar (
+                                        {operational.logsheet.total_machines}{' '}
+                                        mesin)
+                                    </span>
+                                </p>
+                                <p className="mt-1.5 text-[12px] text-muted-foreground">
+                                    Lalu:{' '}
+                                    <b>
+                                        {
+                                            operational.logsheet
+                                                .prev_sheets_filled
+                                        }
+                                    </b>{' '}
+                                    · Puncak:{' '}
+                                    <b>
+                                        {operational.logsheet.peak_load_kw ===
+                                        null
+                                            ? '—'
+                                            : `${operational.logsheet.peak_load_kw.toLocaleString('id-ID')} kW`}
+                                    </b>
                                 </p>
                             </Link>
                         )}

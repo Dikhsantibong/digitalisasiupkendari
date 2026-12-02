@@ -25,7 +25,7 @@ use Illuminate\Validation\ValidationException;
  * (P/S/M/OFF…) and the minutes late against its start. For a scheduled working
  * shift (`hitung_hadir = true` with `jam_mulai`), absen masuk opens 1 hour
  * before `jam_mulai` until half the shift duration, and absen pulang opens from
- * half the shift duration until 1 hour after `jam_selesai`. Outside a working
+ * half the shift duration until 5 hours after `jam_selesai`. Outside a working
  * shift (OFF, cuti, or not scheduled) the absen is still allowed anytime with
  * a mandatory note, e.g. "ganti shift".
  */
@@ -39,8 +39,8 @@ class PresenceRecorder
     /** Minutes before `jam_mulai` when check-in opens for a working shift. */
     public const CHECK_IN_BEFORE_MINUTES = 60;
 
-    /** Minutes after `jam_selesai` when check-out closes for a working shift. */
-    public const CHECK_OUT_AFTER_MINUTES = 60;
+    /** Minutes after `jam_selesai` when check-out closes for a working shift (5 hours). */
+    public const CHECK_OUT_AFTER_MINUTES = 300;
 
     /** From this hour (WITA) an absen belongs to tomorrow's Malam shift, which starts at 00:00. */
     public const NIGHT_SHIFT_FROM_HOUR = 20;
@@ -60,7 +60,7 @@ class PresenceRecorder
 
     /**
      * Scheduled check-in and check-out windows (WITA) for a working shift:
-     * check-in `[start - 1h, midpoint]`, check-out `[midpoint, end + 1h]`.
+     * check-in `[start - 1h, midpoint]`, check-out `[midpoint, end + 5h]`.
      * Returns null when the code is not a working shift or lacks `jam_mulai`.
      *
      * @return array{start: Carbon, end: Carbon, midpoint: Carbon, check_in_open: Carbon, check_in_close: Carbon, check_out_open: Carbon, check_out_close: Carbon}|null

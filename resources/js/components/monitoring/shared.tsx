@@ -5,6 +5,7 @@ import {
     ClipboardList,
     FileCheck2,
     LayoutDashboard,
+    NotebookPen,
     UserRoundCheck,
     Wrench,
 } from 'lucide-react';
@@ -32,6 +33,7 @@ export type MonitoringOptions = {
 
 export type MonitoringCapabilities = {
     kehadiran: boolean;
+    logsheet: boolean;
     patrol_check: boolean;
     flm: boolean;
     abnormal: boolean;
@@ -53,6 +55,13 @@ const PAGES = [
         icon: UserRoundCheck,
         route: monitoring.kehadiran,
         cap: 'kehadiran',
+    },
+    {
+        key: 'logsheet',
+        title: 'Logsheet',
+        icon: NotebookPen,
+        route: monitoring.logsheet,
+        cap: 'logsheet',
     },
     {
         key: 'patrol',

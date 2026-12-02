@@ -6,6 +6,7 @@ use App\Enums\AttendanceCodeType;
 use App\Enums\AttendanceRequestStatus;
 use App\Enums\AttendanceRequestType;
 use App\Enums\EmployeePosition;
+use App\Enums\LogsheetStatus;
 use App\Enums\PermissionName;
 use App\Enums\ReportModule;
 use App\Enums\ReportStatus;
@@ -17,12 +18,16 @@ use App\Models\DailyEngineReport;
 use App\Models\Employee;
 use App\Models\EmployeePresence;
 use App\Models\KondisiAbnormal;
+use App\Models\LogsheetParameter;
+use App\Models\LogsheetTemplate;
 use App\Models\Machine;
 use App\Models\Operasi5s5rJadwal;
 use App\Models\OperasiFlmMonitoring;
 use App\Models\OperasiPatrolCheckEntry;
 use App\Models\OperasiPatrolCheckJadwal;
 use App\Models\OperasiPatrolCheckMesin;
+use App\Models\OperatorLogsheet;
+use App\Models\OperatorLogsheetReading;
 use App\Models\ReportWorkflow;
 use App\Models\ServiceUnit;
 use App\Models\Unit;
@@ -30,6 +35,7 @@ use App\Models\WorkSchedule;
 use App\Services\Monitoring\InputCatalog;
 use App\Services\Monitoring\InputCompleteness;
 use App\Services\Monitoring\ReportMonitoring;
+use Database\Seeders\LogsheetParameterSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Route;
@@ -68,6 +74,8 @@ class MonitoringTest extends TestCase
 
         $this->actingAs($admin)->get(route('monitoring.index', $query))->assertOk()
             ->assertInertia(fn ($page) => $page->component('monitoring/index')->has('input.groups', count(InputCatalog::GROUPS))->has('laporan.counts'));
+        $this->actingAs($admin)->get(route('monitoring.logsheet', $query))->assertOk()
+            ->assertInertia(fn ($page) => $page->component('monitoring/logsheet')->has('kpis')->has('hourly_comparison')->has('daily_comparison')->has('machine_comparison'));
         $this->actingAs($admin)->get(route('monitoring.input', $query))->assertOk()
             ->assertInertia(fn ($page) => $page->component('monitoring/input')->has('entries')->has('units', 1)->where('units.0.name', 'PLTD Uji'));
         $this->actingAs($admin)->get(route('monitoring.laporan', $query))->assertOk()
@@ -80,6 +88,7 @@ class MonitoringTest extends TestCase
             $user = $this->userWithRole($role, $this->unit);
             $this->actingAs($user)->get(route('monitoring.index'))->assertForbidden();
             $this->actingAs($user)->get(route('monitoring.kehadiran'))->assertForbidden();
+            $this->actingAs($user)->get(route('monitoring.logsheet'))->assertForbidden();
             $this->actingAs($user)->get(route('monitoring.patrol-check'))->assertForbidden();
             $this->actingAs($user)->get(route('monitoring.flm'))->assertForbidden();
             $this->actingAs($user)->get(route('monitoring.abnormal'))->assertForbidden();
@@ -349,5 +358,223 @@ class MonitoringTest extends TestCase
                 ->where('summary.total', 1)
                 ->where('summary.abnormal_count', 1)
                 ->where('summary.tl_sr', 1));
+    }
+
+    public function test_operasi_and_pemeliharaan_leaders_access_monitoring_logsheet_while_other_roles_are_forbidden(): void
+    {
+        $query = ['month' => 8, 'year' => 2026];
+
+        foreach ([
+            RoleName::KoordinatorOperasi,
+            RoleName::TeamLeaderOperasi,
+            RoleName::TeamLeaderOphar,
+            RoleName::ProjectLeaderOperasi,
+            RoleName::SuperAdmin,
+        ] as $role) {
+            $user = $role === RoleName::SuperAdmin
+                ? $this->userWithRole($role)
+                : $this->userWithRole($role, $this->unit);
+
+            $this->actingAs($user)->get(route('monitoring.index', $query))->assertOk()
+                ->assertInertia(fn ($page) => $page->where('capabilities.logsheet', true));
+
+            $this->actingAs($user)->get(route('monitoring.logsheet', $query))->assertOk()
+                ->assertInertia(fn ($page) => $page
+                    ->component('monitoring/logsheet')
+                    ->where('capabilities.logsheet', true)
+                    ->where('can_open_logsheet', true));
+        }
+
+        // Koordinator & TL Pemeliharaan also monitor the logsheet (user, 2026-12-02),
+        // without links to the Logsheet Operator pages they cannot open.
+        foreach ([RoleName::KoordinatorPemeliharaan, RoleName::TeamLeaderPemeliharaan] as $role) {
+            $user = $this->userWithRole($role, $this->unit);
+            $this->actingAs($user)->get(route('monitoring.index', $query))->assertOk()
+                ->assertInertia(fn ($page) => $page->where('capabilities.logsheet', true));
+            $this->actingAs($user)->get(route('monitoring.logsheet', $query))->assertOk()
+                ->assertInertia(fn ($page) => $page
+                    ->component('monitoring/logsheet')
+                    ->where('can_open_logsheet', false));
+        }
+
+        foreach ([
+            RoleName::KoordinatorK3,
+            RoleName::TeamLeaderK3,
+            RoleName::KoordinatorLogistik,
+            RoleName::Operator,
+            RoleName::StafOperasi,
+        ] as $role) {
+            $user = $this->userWithRole($role, $this->unit);
+            $this->actingAs($user)->get(route('monitoring.logsheet', $query))->assertForbidden();
+        }
+    }
+
+    public function test_monitoring_logsheet_returns_3d_chart_series_and_compares_against_previous_logsheet_and_previous_month(): void
+    {
+        $this->seed(LogsheetParameterSeeder::class);
+        $loadParam = LogsheetParameter::query()->where('code', 'LOAD')->firstOrFail();
+
+        $m1 = Machine::factory()->create(['unit_id' => $this->unit->id, 'is_active' => true, 'name' => 'MESIN #1']);
+        $m2 = Machine::factory()->create(['unit_id' => $this->unit->id, 'is_active' => true, 'name' => 'MESIN #2']);
+
+        $otherUnit = Unit::factory()->create(['is_active' => true, 'name' => 'PLTD Lain']);
+        $mOther = Machine::factory()->create(['unit_id' => $otherUnit->id, 'is_active' => true, 'name' => 'MESIN LAIN']);
+
+        $createLog = function (Unit $unit, Machine $machine, string $date, string $shift, LogsheetStatus $status, array $slotValues) use ($loadParam): void {
+            $log = OperatorLogsheet::query()->create([
+                'unit_id' => $unit->id,
+                'engine_id' => $machine->id,
+                'log_date' => $date,
+                'shift' => $shift,
+                'operator_name' => 'Op Uji',
+                'status' => $status,
+            ]);
+
+            foreach ($slotValues as $slot => $val) {
+                OperatorLogsheetReading::query()->create([
+                    'logsheet_id' => $log->id,
+                    'time_slot' => $slot,
+                    'parameter_id' => $loadParam->id,
+                    'value' => $val,
+                ]);
+            }
+        };
+
+        // Previous month logsheet (2026-07-31)
+        $createLog($this->unit, $m1, '2026-07-31', 'B', LogsheetStatus::Submitted, [
+            '01:00' => '1000',
+            '02:00' => '1000',
+        ]);
+
+        // Selected month earlier logsheet (2026-08-05) -> avg 1300
+        $createLog($this->unit, $m1, '2026-08-05', 'A', LogsheetStatus::Submitted, [
+            '01:00' => '1200',
+            '02:00' => '1400',
+        ]);
+
+        // Selected month latest logsheet (2026-08-10) -> avg 1600
+        $createLog($this->unit, $m1, '2026-08-10', 'A', LogsheetStatus::Draft, [
+            '01:00' => '1500',
+            '02:00' => '1700',
+        ]);
+
+        // Second machine logsheet in unit
+        $createLog($this->unit, $m2, '2026-08-04', 'C', LogsheetStatus::Submitted, [
+            '01:00' => '900',
+        ]);
+
+        // Outside-scope unit logsheet (must never leak)
+        $createLog($otherUnit, $mOther, '2026-08-10', 'A', LogsheetStatus::Submitted, [
+            '01:00' => '9999',
+        ]);
+
+        $koordinator = $this->userWithRole(RoleName::KoordinatorOperasi, $this->unit);
+
+        // Default selection on latest August logsheet (2026-08-10) compared automatically with 2026-08-05
+        $this->actingAs($koordinator)
+            ->get(route('monitoring.logsheet', ['month' => 8, 'year' => 2026, 'engine_id' => $m1->id]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('monitoring/logsheet')
+                ->where('selection.engine_id', $m1->id)
+                ->where('selection.log_date', '2026-08-10')
+                ->where('selection.compare_date', '2026-08-05')
+                ->where('kpis.sheets_filled', 3)
+                ->where('kpis.prev_sheets_filled', 1)
+                ->where('hourly_comparison.has_data', true)
+                ->where('hourly_comparison.current_meta.date', '2026-08-10')
+                ->where('hourly_comparison.compare_meta.date', '2026-08-05')
+                ->where('hourly_comparison.current_meta.avg', 1600)
+                ->where('hourly_comparison.compare_meta.avg', 1300)
+                ->where('hourly_comparison.avg_delta_percent', 23.1)
+                ->where('hourly_comparison.series.0.values.0', 1500)
+                ->where('hourly_comparison.series.1.values.0', 1200)
+                ->where('daily_comparison.has_data', true)
+                ->where('machine_comparison.labels', ['MESIN #1', 'MESIN #2'])
+                ->has('shift_distribution', 2)
+                ->has('machine_rows', 2));
+
+        // Cross-month comparison: selecting 2026-08-05 compares automatically against 2026-07-31
+        $this->actingAs($koordinator)
+            ->get(route('monitoring.logsheet', ['month' => 8, 'year' => 2026, 'engine_id' => $m1->id, 'log_date' => '2026-08-05']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('hourly_comparison.current_meta.date', '2026-08-05')
+                ->where('hourly_comparison.compare_meta.date', '2026-07-31'));
+
+        // Ringkasan Monitoring card carries logsheet summary for Koordinator Operasi
+        $this->actingAs($koordinator)
+            ->get(route('monitoring.index', ['month' => 8, 'year' => 2026]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('operational.logsheet.sheets_filled', 3)
+                ->where('operational.logsheet.prev_sheets_filled', 1)
+                ->where('operational.logsheet.total_machines', 2));
+    }
+
+    public function test_monitoring_logsheet_reads_decimal_commas_and_keeps_the_31st_of_the_previous_month(): void
+    {
+        $this->seed(LogsheetParameterSeeder::class);
+        $loadParam = LogsheetParameter::query()->where('code', 'LOAD')->firstOrFail();
+        $machine = Machine::factory()->create(['unit_id' => $this->unit->id, 'is_active' => true, 'name' => 'MESIN #1']);
+
+        foreach (['2026-10-31' => '1000,5', '2026-11-03' => '1200,25'] as $date => $value) {
+            $log = OperatorLogsheet::query()->create([
+                'unit_id' => $this->unit->id, 'engine_id' => $machine->id, 'log_date' => $date,
+                'shift' => 'A', 'operator_name' => 'Op Uji', 'status' => LogsheetStatus::Submitted,
+            ]);
+            OperatorLogsheetReading::query()->create([
+                'logsheet_id' => $log->id, 'time_slot' => '01:00', 'parameter_id' => $loadParam->id, 'value' => $value,
+            ]);
+        }
+
+        $tl = $this->userWithRole(RoleName::TeamLeaderPemeliharaan, $this->unit);
+
+        // November (30 days) against October (31 days): the 31st of October is still on the chart.
+        $this->actingAs($tl)
+            ->get(route('monitoring.logsheet', ['month' => 11, 'year' => 2026, 'engine_id' => $machine->id]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('hourly_comparison.current_meta.date', '2026-11-03')
+                ->where('hourly_comparison.compare_meta.date', '2026-10-31')
+                ->where('hourly_comparison.current_meta.avg', 1200.25)
+                ->where('hourly_comparison.compare_meta.avg', 1000.5)
+                ->has('daily_comparison.labels', 31)
+                ->where('daily_comparison.metrics.avg.series.1.values.30', 1000.5)
+                ->where('kpis.avg_param', 1200.25));
+    }
+
+    public function test_monitoring_logsheet_keeps_readings_made_under_an_earlier_template_comparable(): void
+    {
+        $this->seed(LogsheetParameterSeeder::class);
+        $oldLoad = LogsheetParameter::query()->where('code', 'LOAD')->firstOrFail();
+
+        // The machine moved to its own template (its load is another parameter) after the readings were made.
+        $template = LogsheetTemplate::query()->create(['code' => 'mirrlees-uji', 'name' => 'Mirrlees Uji', 'is_default' => false]);
+        $newLoad = LogsheetParameter::factory()->create([
+            'template_id' => $template->id, 'code' => 'L01_BEBAN', 'name' => 'Beban', 'input_type' => 'number', 'is_active' => true,
+        ]);
+        $machine = Machine::factory()->create(['unit_id' => $this->unit->id, 'is_active' => true, 'name' => 'MIRRLEES #1', 'logsheet_template_id' => $template->id]);
+
+        $log = OperatorLogsheet::query()->create([
+            'unit_id' => $this->unit->id, 'engine_id' => $machine->id, 'log_date' => '2026-11-14',
+            'shift' => 'B', 'operator_name' => 'Op Uji', 'status' => LogsheetStatus::Submitted,
+        ]);
+        // Stored like a MySQL TIME column ("01:00:00"); the sheet slot is "01:00".
+        OperatorLogsheetReading::query()->create(['logsheet_id' => $log->id, 'time_slot' => '01:00:00', 'parameter_id' => $oldLoad->id, 'value' => '146']);
+
+        $koordinator = $this->userWithRole(RoleName::KoordinatorOperasi, $this->unit);
+
+        $this->actingAs($koordinator)
+            ->get(route('monitoring.logsheet', ['month' => 11, 'year' => 2026, 'engine_id' => $machine->id]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                // The old load parameter is offered and chosen because it holds the readings.
+                ->where('selection.parameter_id', $oldLoad->id)
+                ->where('logsheet_options.parameters', fn ($params) => collect($params)->pluck('id')->contains($oldLoad->id)
+                    && collect($params)->pluck('id')->contains($newLoad->id))
+                ->where('hourly_comparison.current_meta.avg', 146)
+                ->where('hourly_comparison.series.0.values.0', 146)
+                ->where('kpis.avg_param', 146));
     }
 }

@@ -12,6 +12,11 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { OperasiSelect } from '@/components/operasi/filter-select';
+import {
+    MachineStatusBadge,
+    MachineStatusBar,
+} from '@/components/operator/machine-status-bar';
+import type { MachineStatusInfo } from '@/components/operator/machine-status-bar';
 import { PageHeader } from '@/components/page-header';
 import { SummaryCard } from '@/components/summary-card';
 import { Button } from '@/components/ui/button';
@@ -75,7 +80,10 @@ type Props = {
     slots: string[];
     shifts: string[];
     options: { units: IdName[]; machines: IdName[] };
+    /** Operator / corrector permission; readings additionally need status OPS. */
     can_write: boolean;
+    /** Status mesin of the day (OPS / RSH / FO / MO / PO / MB), for every lembar. */
+    machine_status?: MachineStatusInfo;
     is_submitted: boolean;
     /** The machine's logsheet template (jenis mesin); the default one keeps the original sheet. */
     template?: { id: number; name: string; is_default: boolean } | null;
@@ -89,6 +97,14 @@ type Props = {
     lock_after_minutes?: number;
     /** TL / Project Leader: locked hours stay open for corrections. */
     can_correct?: boolean;
+};
+
+/** Pages rendered before the status existed (older props) behave as OPS. */
+const DEFAULT_MACHINE_STATUS: MachineStatusInfo = {
+    code: 'OPS',
+    label: 'Operasi',
+    note: null,
+    options: [],
 };
 
 type Sheet = {
@@ -203,22 +219,32 @@ export default function LogsheetInput({
     slots,
     shifts,
     options,
-    can_write,
+    can_write: canWritePermission,
+    machine_status = DEFAULT_MACHINE_STATUS,
     is_submitted,
     template,
     sheets = [],
     active_sheet = null,
     lembar_dipilih = false,
     locked_slots = [],
-    lock_after_minutes = 60,
+    lock_after_minutes = 90,
     can_correct = false,
 }: Props) {
+    // Status mesin (user, 2026-12-02): readings only while OPS — every edit control below follows can_write.
+    const operating = machine_status.code === 'OPS';
+    const can_write = canWritePermission && operating;
     const [shift, setShift] = useState(header.shift ?? '');
     const [open, setOpen] = useState(false);
     const [slot, setSlot] = useState<string>(slots[0] ?? '');
     const [form, setForm] = useState<Record<string, string>>({});
     const [saving, setSaving] = useState(false);
     const compact = useCompactLayout();
+    const lockDurationLabel =
+        lock_after_minutes >= 60
+            ? lock_after_minutes % 60 === 0
+                ? `${lock_after_minutes / 60} jam`
+                : `${Math.floor(lock_after_minutes / 60)} jam ${lock_after_minutes % 60} menit`
+            : `${lock_after_minutes} menit`;
     // Desktop: typed straight into the table; only the hours changed are sent on Simpan.
     const [grid, setGrid] = useState(() => gridOf(rows, parameters));
     const [dirtySlots, setDirtySlots] = useState<string[]>([]);
@@ -465,7 +491,7 @@ export default function LogsheetInput({
                         title="Logsheet Operator"
                         description={
                             can_write
-                                ? `Pembacaan parameter mesin per jam. Satu lembar per mesin per hari. Ketik langsung di tabel, lalu tekan Simpan. Jam yang sudah lewat lebih dari ${lock_after_minutes} menit terkunci.`
+                                ? `Pembacaan parameter mesin per jam. Satu lembar per mesin per hari. Ketik langsung di tabel, lalu tekan Simpan. Jam yang sudah lewat lebih dari ${lockDurationLabel} terkunci.`
                                 : 'Hasil inputan parameter mesin per jam dari operator. Satu lembar per mesin per hari (mode baca saja).'
                         }
                         actions={
@@ -754,6 +780,20 @@ export default function LogsheetInput({
                     </div>
                 )}
 
+                {!noEngine && (
+                    <MachineStatusBar
+                        status={machine_status}
+                        canChange={canWritePermission}
+                        target={{
+                            unit_id: filters.unit_id,
+                            engine_id: filters.engine_id,
+                            log_date: filters.log_date,
+                        }}
+                        multiSheet={multiSheet}
+                        compact={compact}
+                    />
+                )}
+
                 {!noEngine && !compact && stats.length > 0 && (
                     <div
                         className={
@@ -778,7 +818,7 @@ export default function LogsheetInput({
                     <p className="flex items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[12.5px] text-amber-800 dark:text-amber-300">
                         <Lock className="size-4 shrink-0" />
                         Mode koreksi: Anda dapat mengubah jam yang sudah
-                        terkunci (lewat {lock_after_minutes} menit).
+                        terkunci (lewat {lockDurationLabel}).
                     </p>
                 )}
 
@@ -829,6 +869,12 @@ export default function LogsheetInput({
                                             {sheet.interval}
                                         </span>
                                     )}
+                                    {!operating && (
+                                        <MachineStatusBadge
+                                            code={machine_status.code}
+                                            className="mt-1"
+                                        />
+                                    )}
                                 </button>
                             );
                         })}
@@ -867,6 +913,12 @@ export default function LogsheetInput({
                                             {sheet.interval ? sheet.name : ''}
                                         </span>
                                     </span>
+                                    {!operating && (
+                                        <MachineStatusBadge
+                                            code={machine_status.code}
+                                            className="shrink-0"
+                                        />
+                                    )}
                                     <span
                                         className={cn(
                                             'shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums',

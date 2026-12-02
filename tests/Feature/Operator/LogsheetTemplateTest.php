@@ -34,7 +34,7 @@ class LogsheetTemplateTest extends TestCase
         parent::setUp();
         $this->seedAccessControl();
         $this->seed(LogsheetParameterSeeder::class);
-        // Hours lock 60 min after their time (WITA): the tests start at 00:30 on the day they fill.
+        // Hours lock 90 min (1 hour 30 min) after their time (WITA): the tests start at 00:30 on the day they fill.
         $this->travelTo(Carbon::parse('2026-11-20 00:30', 'Asia/Makassar'));
         $this->mirrlees = LogsheetTemplate::query()->where('code', 'mirrlees-pltd-poasia')->sole();
     }

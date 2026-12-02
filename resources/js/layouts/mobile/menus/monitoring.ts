@@ -4,6 +4,7 @@ import {
     ClipboardList,
     FileCheck2,
     Gauge,
+    NotebookPen,
     UserRoundCheck,
     Wrench,
 } from 'lucide-react';
@@ -35,6 +36,25 @@ const KEHADIRAN: MobileMenu = {
     href: monitoring.kehadiran().url,
     component: 'monitoring/kehadiran',
     permission: 'monitoring.view',
+};
+
+const LOGSHEET: MobileMenu = {
+    key: 'mon-logsheet',
+    group: 'monitoring',
+    title: 'Monitoring Logsheet',
+    short: 'Logsheet',
+    description: 'Grafik 3D & perbandingan logsheet operator antar periode',
+    icon: NotebookPen,
+    tone: 'bg-cyan-500/10 text-cyan-600 dark:text-cyan-400',
+    href: monitoring.logsheet().url,
+    component: 'monitoring/logsheet',
+    // Bidang Operasi & Pemeliharaan (Koordinator / TL Pemeliharaan too), user 2026-12-02.
+    permission: [
+        'operator.logsheet.view',
+        'har.input.view',
+        'har.laporan.view',
+        'har.pengusahaan.view',
+    ],
 };
 
 const PATROL_CHECK: MobileMenu = {
@@ -105,6 +125,7 @@ const LAPORAN: MobileMenu = {
 export const MONITORING_ALL_MENUS: MobileMenu[] = [
     RINGKASAN,
     KEHADIRAN,
+    LOGSHEET,
     PATROL_CHECK,
     FLM,
     ABNORMAL,
@@ -113,7 +134,16 @@ export const MONITORING_ALL_MENUS: MobileMenu[] = [
 ];
 
 export const MONITORING_OPERASI_MENUS: MobileMenu[] = MONITORING_ALL_MENUS;
-export const MONITORING_HAR_MENUS: MobileMenu[] = MONITORING_ALL_MENUS;
+export const MONITORING_HAR_MENUS: MobileMenu[] = [
+    RINGKASAN,
+    KEHADIRAN,
+    LOGSHEET,
+    PATROL_CHECK,
+    FLM,
+    ABNORMAL,
+    KELENGKAPAN,
+    LAPORAN,
+];
 export const MONITORING_OPHAR_MENUS: MobileMenu[] = MONITORING_ALL_MENUS;
 
 export const MONITORING_K3_MENUS: MobileMenu[] = [

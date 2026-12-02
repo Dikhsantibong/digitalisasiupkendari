@@ -36,7 +36,7 @@ class AttendanceReminders
 
     public const CHECKOUT_AFTER_MINUTES = 15;
 
-    public const CHECKOUT_WINDOW_HOURS = 1;
+    public const CHECKOUT_WINDOW_HOURS = 5;
 
     public const TOMORROW_FROM_HOUR = 19;
 
@@ -123,7 +123,7 @@ class AttendanceReminders
      * user may not take the absen (operator.presensi).
      * - "segera": from 30 minutes before a working shift, not checked in yet;
      * - "terlambat": the shift has started and there is no absen masuk;
-     * - "pulang": checked in, the shift ended and no absen pulang (4 hours).
+     * - "pulang": checked in, the shift ended and no absen pulang (5 hours).
      *
      * @return array{kind: 'segera'|'terlambat'|'pulang', work_date: string, title: string, message: string, url: string}|null
      */

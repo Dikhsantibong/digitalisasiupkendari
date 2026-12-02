@@ -28,7 +28,7 @@ class LogsheetTest extends TestCase
 
         $this->seedAccessControl();
         $this->seed(LogsheetParameterSeeder::class);
-        // Hours lock 60 min after their time (WITA): the tests start at 00:30 on the day they fill.
+        // Hours lock 90 min (1 hour 30 min) after their time (WITA): the tests start at 00:30 on the day they fill.
         $this->travelTo(Carbon::parse('2026-08-10 00:30', 'Asia/Makassar'));
     }
 
@@ -220,19 +220,30 @@ class LogsheetTest extends TestCase
         $load = LogsheetParameter::query()->ofTemplate(LogsheetTemplate::default())->where('code', 'LOAD')->value('id');
         $period = ['unit_id' => $unit->id, 'engine_id' => $engine->id, 'log_date' => '2026-08-10'];
 
-        // 05:10 WITA: 01:00–04:00 are over (+60 min); 04:00 locks at 05:00, 05:00 at 06:00.
+        // 05:10 WITA: 01:00–03:00 are over (+90 min); 03:00 locks at 04:30, 04:00 locks at 05:30, 05:00 at 06:30.
         $this->travelTo(Carbon::parse('2026-08-10 05:10', 'Asia/Makassar'));
         $this->actingAs($operator)->get(route('operator.logsheet.index', $period))
-            ->assertInertia(fn ($page) => $page->where('locked_slots', ['01:00', '02:00', '03:00', '04:00'])->where('lock_after_minutes', 60));
+            ->assertInertia(fn ($page) => $page->where('locked_slots', ['01:00', '02:00', '03:00'])->where('lock_after_minutes', 90));
 
         $this->actingAs($operator)->post(route('operator.logsheet.store'), $period + ['time_slot' => '03:00', 'values' => ['p_'.$load => '100']])
             ->assertSessionHasErrors('time_slot');
+        $this->actingAs($operator)->post(route('operator.logsheet.store'), $period + ['time_slot' => '04:00', 'values' => ['p_'.$load => '100']])
+            ->assertSessionHasNoErrors();
+
+        // At 05:29 WITA (1h 29m after 04:00), 04:00 is still open.
+        $this->travelTo(Carbon::parse('2026-08-10 05:29', 'Asia/Makassar'));
+        $this->actingAs($operator)->post(route('operator.logsheet.store'), $period + ['time_slot' => '04:00', 'values' => ['p_'.$load => '105']])
+            ->assertSessionHasNoErrors();
+
+        // At 05:30 WITA (exact +90 min), 04:00 is locked while 05:00 stays open.
+        $this->travelTo(Carbon::parse('2026-08-10 05:30', 'Asia/Makassar'));
         $this->actingAs($operator)->post(route('operator.logsheet.sheet'), $period + ['sheet' => ['04:00' => ['p_'.$load => '100'], '05:00' => ['p_'.$load => '110']]])
             ->assertSessionHasErrors('sheet');
-        $this->assertSame(0, OperatorLogsheet::query()->count());
+        $this->actingAs($operator)->post(route('operator.logsheet.store'), $period + ['time_slot' => '04:00', 'values' => ['p_'.$load => '100']])
+            ->assertSessionHasErrors('time_slot');
 
         $this->actingAs($operator)->post(route('operator.logsheet.sheet'), $period + ['sheet' => ['05:00' => ['p_'.$load => '110']]])->assertSessionHasNoErrors();
-        $this->assertSame(1, OperatorLogsheet::query()->sole()->readings()->count());
+        $this->assertSame(2, OperatorLogsheet::query()->sole()->readings()->count());
 
         // A past day is locked whole for the operator.
         $this->travelTo(Carbon::parse('2026-08-11 08:00', 'Asia/Makassar'));

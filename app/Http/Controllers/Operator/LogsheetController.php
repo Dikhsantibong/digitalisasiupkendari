@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Operator;
 
 use App\Enums\ActivityEvent;
 use App\Enums\LogsheetStatus;
+use App\Enums\MachineStatus;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Controller;
 use App\Models\Employee;
@@ -53,9 +54,9 @@ class LogsheetController extends Controller
 
     /**
      * A reading hour stays open this many minutes after its time (WITA), then
-     * locks (user, 2026-11-24): e.g. the 05:00 reading can be filled until 06:00.
+     * locks (user, 2026-12-02): e.g. the 05:00 reading can be filled until 06:30.
      */
-    public const LOCK_AFTER_MINUTES = 60;
+    public const LOCK_AFTER_MINUTES = 90;
 
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
@@ -127,6 +128,14 @@ class LogsheetController extends Controller
                 'units' => $units->all(),
                 'machines' => $machines->map(fn (Machine $m): array => ['id' => $m->id, 'name' => $m->name])->all(),
             ],
+            // Status mesin (user, 2026-12-02): one status per machine per day for every lembar;
+            // readings are only filled while OPS. can_write stays the permission, the page locks the rest.
+            'machine_status' => [
+                'code' => ($logsheet?->currentMachineStatus() ?? MachineStatus::Ops)->value,
+                'label' => ($logsheet?->currentMachineStatus() ?? MachineStatus::Ops)->label(),
+                'note' => $logsheet?->machine_status_note,
+                'options' => MachineStatus::options(),
+            ],
             // The operator can always edit the sheet; TL/Manager never write.
             'can_write' => $this->writes($user),
             // TL & Project Leader may open locked hours to correct them.
@@ -156,6 +165,7 @@ class LogsheetController extends Controller
             'values.*' => ['nullable', 'max:60'],
         ]);
         $this->checkValues($validated['values'] ?? [], $parameters, 'values');
+        $this->ensureOperating($engine->id, $validated['log_date']);
         if (in_array($validated['time_slot'], $this->lockedSlots($validated['log_date'], [$validated['time_slot']], $user), true)) {
             throw ValidationException::withMessages(['time_slot' => "Jam {$validated['time_slot']} sudah lewat, tidak bisa diisi lagi."]);
         }
@@ -216,6 +226,7 @@ class LogsheetController extends Controller
         foreach ($validated['sheet'] as $slot => $values) {
             $this->checkValues($values, $parameters, "sheet.{$slot}");
         }
+        $this->ensureOperating($engine->id, $validated['log_date']);
         $locked = $this->lockedSlots($validated['log_date'], $slots, $user);
         if ($locked !== []) {
             throw ValidationException::withMessages(['sheet' => 'Jam '.implode(', ', $locked).' sudah lewat, tidak bisa diisi lagi.']);
@@ -245,6 +256,58 @@ class LogsheetController extends Controller
         );
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Logsheet tersimpan ('.count($slots).' jam).']);
+
+        return back();
+    }
+
+    /**
+     * Mark the machine's status for the day (OPS / RSH / FO / MO / PO / MB) —
+     * one status for every lembar of that machine and date. Readings already
+     * typed stay; while the status is not OPS no reading can be saved.
+     */
+    public function status(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($this->writes($user), 403);
+
+        [$unit, $engine] = $this->resolveTarget($request);
+        $validated = $request->validate([
+            'log_date' => ['required', 'date'],
+            'machine_status' => ['required', Rule::enum(MachineStatus::class)],
+            'machine_status_note' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $logDate = Carbon::parse($validated['log_date'])->toDateString();
+        $status = MachineStatus::from($validated['machine_status']);
+        $note = trim((string) ($validated['machine_status_note'] ?? ''));
+        $logsheet = $this->findOrNewSheet($engine->id, $logDate);
+
+        $logsheet->fill([
+            'unit_id' => $unit->id,
+            'engine_id' => $engine->id,
+            'machine_status' => $status,
+            // The reason belongs to a stop; back to OPS clears it.
+            'machine_status_note' => $status->allowsReadings() || $note === '' ? null : $note,
+        ]);
+        if (! $logsheet->exists) {
+            $logsheet->input_by = $user->id;
+            $logsheet->shift = $this->reguOf($user, $logDate);
+        }
+        $logsheet->save();
+
+        $this->activityLogger->log(
+            ActivityEvent::Updated,
+            "Menandai status mesin {$engine->name} {$logDate}: {$status->value} ({$status->label()})",
+            $logsheet,
+            unit: $unit->id,
+        );
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => $status->allowsReadings()
+                ? "Status {$engine->name} kembali OPS — logsheet dapat diisi."
+                : "Status {$engine->name} ditandai {$status->value} ({$status->label()}) — logsheet dikunci untuk semua lembar.",
+        ]);
 
         return back();
     }
@@ -526,6 +589,24 @@ class LogsheetController extends Controller
         $s = (string) $value;
 
         return str_contains($s, '.') ? rtrim(rtrim($s, '0'), '.') : $s;
+    }
+
+    /**
+     * Readings are only saved while the machine is OPS on that day.
+     *
+     * @throws ValidationException
+     */
+    private function ensureOperating(int $engineId, string $logDate): void
+    {
+        $status = OperatorLogsheet::query()
+            ->where('engine_id', $engineId)->whereDate('log_date', Carbon::parse($logDate)->toDateString())
+            ->first(['id', 'machine_status'])?->currentMachineStatus() ?? MachineStatus::Ops;
+
+        if (! $status->allowsReadings()) {
+            throw ValidationException::withMessages([
+                'machine_status' => "Mesin berstatus {$status->value} ({$status->label()}). Logsheet hanya dapat diisi saat status OPS.",
+            ]);
+        }
     }
 
     private function findOrNewSheet(int $engineId, string $logDate): OperatorLogsheet

@@ -41,6 +41,7 @@ class OperationalMonitoring
         private readonly AttendanceCalculator $calculator,
         private readonly PatrolCheckJadwalSync $patrolSync,
         private readonly ModuleAccess $access,
+        private readonly LogsheetMonitoring $logsheetMonitoring,
     ) {}
 
     /**
@@ -54,6 +55,10 @@ class OperationalMonitoring
         $caps = $this->access->capabilities($user);
         $areas = $this->access->areas($user);
         $attendance = $this->attendance($units, $month, $year);
+
+        $logsheet = $caps['logsheet']
+            ? $this->logsheetMonitoring->summary($units, $month, $year)
+            : null;
 
         $patrol = null;
         if ($caps['patrol_check']) {
@@ -76,6 +81,7 @@ class OperationalMonitoring
 
         return [
             'attendance' => $attendance['summary'],
+            'logsheet' => $logsheet,
             'patrol_check' => $patrol,
             'flm' => $flm,
             'abnormal' => $abnormal,

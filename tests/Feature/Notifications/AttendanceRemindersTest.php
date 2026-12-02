@@ -198,7 +198,8 @@ class AttendanceRemindersTest extends TestCase
 
         $this->assertNull($reminders->pendingFor($this->operator, $at('2026-10-05 13:00')), 'checked in');
         $this->assertSame('pulang', $reminders->pendingFor($this->operator, $at('2026-10-05 16:30'))['kind']);
-        $this->assertNull($reminders->pendingFor($this->operator, $at('2026-10-05 17:15')), 'checkout window over 1h after shift');
+        $this->assertSame('pulang', $reminders->pendingFor($this->operator, $at('2026-10-05 20:30'))['kind']);
+        $this->assertNull($reminders->pendingFor($this->operator, $at('2026-10-05 21:05')), 'checkout window over 5h after shift');
     }
 
     public function test_the_banner_is_shared_with_the_operator_only(): void

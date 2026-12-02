@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\LogsheetStatus;
+use App\Enums\MachineStatus;
 use App\Models\Concerns\BelongsToUnit;
 use Database\Factories\OperatorLogsheetFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -25,10 +26,12 @@ use Illuminate\Support\Carbon;
  * @property string|null $shift
  * @property LogsheetStatus $status
  * @property Carbon|null $submitted_at
+ * @property MachineStatus|null $machine_status null = belum ditandai (OPS)
+ * @property string|null $machine_status_note
  */
 #[Fillable([
     'unit_id', 'engine_id', 'log_date', 'operator_employee_id', 'operator_name',
-    'shift', 'status', 'submitted_at', 'input_by',
+    'shift', 'status', 'submitted_at', 'input_by', 'machine_status', 'machine_status_note',
 ])]
 class OperatorLogsheet extends Model
 {
@@ -45,8 +48,15 @@ class OperatorLogsheet extends Model
         return [
             'log_date' => 'date',
             'status' => LogsheetStatus::class,
+            'machine_status' => MachineStatus::class,
             'submitted_at' => 'datetime',
         ];
+    }
+
+    /** The machine's status on this day; a logsheet not marked yet is OPS. */
+    public function currentMachineStatus(): MachineStatus
+    {
+        return $this->machine_status ?? MachineStatus::Ops;
     }
 
     /**
