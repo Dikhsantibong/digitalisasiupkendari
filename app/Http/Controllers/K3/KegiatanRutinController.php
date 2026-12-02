@@ -64,6 +64,11 @@ class KegiatanRutinController extends BaseJadwalKegiatanController
         return K3KegiatanRutin::class;
     }
 
+    protected function kegiatanSyncModule(): ?string
+    {
+        return 'k3';
+    }
+
     protected function defaults(): array
     {
         return self::DEFAULT_KEGIATAN;

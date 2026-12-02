@@ -9,6 +9,11 @@ import {
 } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
 import {
+    EmployeePicPicker
+    
+} from '@/components/jadwal/employee-picker';
+import type {EmployeeOption} from '@/components/jadwal/employee-picker';
+import {
     K3InputExportButtons,
     K3MobilePdfButton,
 } from '@/components/k3/input-export-buttons';
@@ -18,10 +23,6 @@ import {
 } from '@/components/k3/mobile-page-shell';
 import { DayStrip } from '@/components/mobile/day-strip';
 import { StickyActionBar } from '@/components/mobile/sticky-action-bar';
-import {
-    EmployeePicPicker,
-    type EmployeeOption,
-} from '@/components/jadwal/employee-picker';
 import {
     OPERASI_MONTHS,
     OperasiSelect,
@@ -50,6 +51,8 @@ type ServerRow = {
     pic: string;
     rencana: number[];
     realisasi: number[];
+    realisasi_manual?: number[];
+    realisasi_input?: number[];
     keterangan: string;
 };
 
@@ -101,9 +104,11 @@ export default function TimeFrameInput({
 
     const signature = `${filters.unit_id}-${filters.month}-${filters.year}`;
     const [lastSignature, setLastSignature] = useState(signature);
+    const [lastInitialRows, setLastInitialRows] = useState(initialRows);
 
-    if (signature !== lastSignature) {
+    if (signature !== lastSignature || initialRows !== lastInitialRows) {
         setLastSignature(signature);
+        setLastInitialRows(initialRows);
         setRows(initialRows);
         setDirty(false);
     }
@@ -138,6 +143,35 @@ export default function TimeFrameInput({
             prev.map((r) => {
                 if (r.activity_type_id !== activityId) {
                     return r;
+                }
+
+                if (category === 'realisasi') {
+                    const synced = r.realisasi_input ?? [];
+
+                    if (synced.includes(day)) {
+                        return r;
+                    }
+
+                    const set = new Set(
+                        r.realisasi_manual ?? r.realisasi ?? [],
+                    );
+
+                    if (set.has(day)) {
+                        set.delete(day);
+                    } else {
+                        set.add(day);
+                    }
+
+                    const manual = Array.from(set).sort((a, b) => a - b);
+                    const realisasi = Array.from(
+                        new Set([...manual, ...synced]),
+                    ).sort((a, b) => a - b);
+
+                    return {
+                        ...r,
+                        realisasi_manual: manual,
+                        realisasi,
+                    };
                 }
 
                 const set = new Set(r[category] || []);
@@ -237,7 +271,7 @@ export default function TimeFrameInput({
                     pic: r.pic,
                     keterangan: r.keterangan,
                     rencana: r.rencana,
-                    realisasi: r.realisasi,
+                    realisasi: r.realisasi_manual ?? r.realisasi,
                 })),
             },
             {
@@ -262,6 +296,9 @@ export default function TimeFrameInput({
 
             const planned = row.rencana.includes(d.day);
             const realized = row.realisasi.includes(d.day);
+            const fromInput =
+                category === 'realisasi' &&
+                (row.realisasi_input ?? []).includes(d.day);
             const on = category === 'rencana' ? planned : realized;
 
             // Legend: green = Terealisasi (realised), yellow = Tidak Terealisasi
@@ -270,7 +307,9 @@ export default function TimeFrameInput({
 
             if (on) {
                 if (category === 'realisasi') {
-                    color = 'bg-emerald-400 text-black print-green-cell';
+                    color = fromInput
+                        ? 'bg-emerald-500/30 text-emerald-900 dark:text-emerald-100 print-green-cell'
+                        : 'bg-emerald-400 text-black print-green-cell';
                 } else {
                     color = realized
                         ? 'bg-emerald-400 text-black print-green-cell'
@@ -284,10 +323,14 @@ export default function TimeFrameInput({
                     onClick={() =>
                         toggleCell(row.activity_type_id, category, d.day)
                     }
-                    className={`border border-black text-center text-[11px] font-bold transition-colors select-none ${color || 'hover:bg-muted/40'} ${can_write ? 'cursor-pointer' : ''}`}
-                    title={`Tanggal ${d.day} (${d.dow}) — ${category === 'rencana' ? 'Rencana' : 'Realisasi'}: klik untuk ${on ? 'batalkan' : 'tandai (1)'}`}
+                    className={`border border-black text-center text-[11px] font-bold transition-colors select-none ${color || 'hover:bg-muted/40'} ${can_write && !fromInput ? 'cursor-pointer' : ''}`}
+                    title={
+                        fromInput
+                            ? `Tanggal ${d.day} (${d.dow}) — Otomatis terealisasi dari input`
+                            : `Tanggal ${d.day} (${d.dow}) — ${category === 'rencana' ? 'Rencana' : 'Realisasi'}: klik untuk ${on ? 'batalkan' : 'tandai (1)'}`
+                    }
                 >
-                    {on ? '1' : ''}
+                    {fromInput ? '✓' : on ? '1' : ''}
                 </td>
             );
         });

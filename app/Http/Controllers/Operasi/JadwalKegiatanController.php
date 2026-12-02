@@ -57,6 +57,11 @@ class JadwalKegiatanController extends BaseJadwalKegiatanController
         return OperasiJadwalKegiatan::class;
     }
 
+    protected function kegiatanSyncModule(): ?string
+    {
+        return 'operasi';
+    }
+
     protected function defaults(): array
     {
         return self::DEFAULT_KEGIATAN;

@@ -13,15 +13,16 @@ import {
 import { Fragment, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
+    EmployeePicPicker
+    
+} from '@/components/jadwal/employee-picker';
+import type {EmployeeOption} from '@/components/jadwal/employee-picker';
+import {
     K3MobileFilterCard,
     K3MobileHeader,
 } from '@/components/k3/mobile-page-shell';
 import { StickyActionBar } from '@/components/mobile/sticky-action-bar';
 import { MobileTimelineForm } from '@/components/mobile/timeline-form';
-import {
-    EmployeePicPicker,
-    type EmployeeOption,
-} from '@/components/jadwal/employee-picker';
 import {
     OPERASI_MONTHS,
     OperasiSelect,
@@ -58,11 +59,17 @@ type ServerRow = {
     uraian: string;
     rencana: number[];
     realisasi: number[];
+    realisasi_manual?: number[];
+    realisasi_input?: number[];
     paraf: string | null;
     sort_order: number;
 };
 
-type Row = ServerRow & { _key: number };
+type Row = ServerRow & {
+    _key: number;
+    realisasi_manual: number[];
+    realisasi_input: number[];
+};
 
 type Props = {
     unit: {
@@ -98,7 +105,12 @@ const PRINT_CSS = `
 `;
 
 const hydrate = (rows: ServerRow[]): Row[] =>
-    rows.map((r, i) => ({ ...r, _key: i }));
+    rows.map((r, i) => ({
+        ...r,
+        realisasi_manual: r.realisasi_manual ?? r.realisasi ?? [],
+        realisasi_input: r.realisasi_input ?? [],
+        _key: i,
+    }));
 
 export default function K3PekerjaanRutinPage({
     unit,
@@ -127,9 +139,11 @@ export default function K3PekerjaanRutinPage({
 
     const signature = `${filters.unit_id}-${filters.month}-${filters.year}`;
     const [lastSignature, setLastSignature] = useState(signature);
+    const [lastInitialRows, setLastInitialRows] = useState(initialRows);
 
-    if (signature !== lastSignature) {
+    if (signature !== lastSignature || initialRows !== lastInitialRows) {
         setLastSignature(signature);
+        setLastInitialRows(initialRows);
         setRows(hydrate(initialRows));
         setNextKey(initialRows.length);
         setDirty(false);
@@ -161,6 +175,31 @@ export default function K3PekerjaanRutinPage({
             prev.map((r) => {
                 if (r._key !== key) {
                     return r;
+                }
+
+                if (category === 'realisasi') {
+                    if (r.realisasi_input.includes(day)) {
+                        return r;
+                    }
+
+                    const set = new Set(r.realisasi_manual || []);
+
+                    if (set.has(day)) {
+                        set.delete(day);
+                    } else {
+                        set.add(day);
+                    }
+
+                    const manual = Array.from(set).sort((a, b) => a - b);
+                    const realisasi = Array.from(
+                        new Set([...manual, ...r.realisasi_input]),
+                    ).sort((a, b) => a - b);
+
+                    return {
+                        ...r,
+                        realisasi_manual: manual,
+                        realisasi,
+                    };
                 }
 
                 const set = new Set(r[category] || []);
@@ -255,6 +294,8 @@ export default function K3PekerjaanRutinPage({
                     uraian: trimmedUraian,
                     rencana: [],
                     realisasi: [],
+                    realisasi_manual: [],
+                    realisasi_input: [],
                     paraf: form.paraf.trim() || 'Empty',
                     sort_order: prev.length,
                 },
@@ -304,7 +345,7 @@ export default function K3PekerjaanRutinPage({
                     no_urut: idx + 1,
                     uraian: r.uraian,
                     rencana: r.rencana,
-                    realisasi: r.realisasi,
+                    realisasi: r.realisasi_manual,
                     paraf: r.paraf,
                     sort_order: idx,
                 })),
@@ -350,13 +391,16 @@ export default function K3PekerjaanRutinPage({
 
             const planned = row.rencana.includes(d.day);
             const realized = row.realisasi.includes(d.day);
+            const fromInput =
+                category === 'realisasi' && row.realisasi_input.includes(d.day);
             const on = category === 'rencana' ? planned : realized;
             let color = '';
 
             if (on) {
                 if (category === 'realisasi') {
-                    color =
-                        'bg-emerald-400 text-black print-green-cell font-bold';
+                    color = fromInput
+                        ? 'bg-emerald-500/30 text-emerald-900 dark:text-emerald-100 print-green-cell font-bold'
+                        : 'bg-emerald-400 text-black print-green-cell font-bold';
                 } else {
                     color = realized
                         ? 'bg-emerald-400 text-black print-green-cell font-bold'
@@ -370,12 +414,18 @@ export default function K3PekerjaanRutinPage({
                     onClick={() => toggleCell(row._key, category, d.day)}
                     className={`border border-black text-center text-[11px] transition-colors select-none ${
                         color || 'hover:bg-muted/40'
-                    } ${can_write ? 'cursor-pointer' : ''}`}
-                    title={`Tanggal ${d.day} (${d.dow}) — ${
-                        category === 'rencana' ? 'Rencana' : 'Realisasi'
-                    }: klik untuk ${on ? 'batalkan' : 'tandai (1)'}`}
+                    } ${can_write && !fromInput ? 'cursor-pointer' : ''}`}
+                    title={
+                        fromInput
+                            ? `Tanggal ${d.day} (${d.dow}) — Otomatis terealisasi dari input`
+                            : `Tanggal ${d.day} (${d.dow}) — ${
+                                  category === 'rencana'
+                                      ? 'Rencana'
+                                      : 'Realisasi'
+                              }: klik untuk ${on ? 'batalkan' : 'tandai (1)'}`
+                    }
                 >
-                    {on ? '1' : ''}
+                    {fromInput ? '✓' : on ? '1' : ''}
                 </td>
             );
         });
@@ -899,7 +949,9 @@ export default function K3PekerjaanRutinPage({
                                                             rowSpan={2}
                                                             className="min-w-60 border border-black px-2 py-1 text-left align-middle font-semibold [overflow-wrap:anywhere] whitespace-normal text-foreground"
                                                         >
-                                                            <div>{row.uraian}</div>
+                                                            <div>
+                                                                {row.uraian}
+                                                            </div>
                                                             <div className="no-print mt-1 font-normal">
                                                                 <EmployeePicPicker
                                                                     employees={

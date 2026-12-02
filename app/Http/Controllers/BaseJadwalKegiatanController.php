@@ -7,6 +7,7 @@ use App\Models\Holiday;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Services\Jadwal\JadwalRealisasiSync;
 use App\Support\JadwalKegiatanGroups;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
@@ -66,6 +67,12 @@ abstract class BaseJadwalKegiatanController extends Controller
         return 'reports.jadwal-kegiatan-pdf';
     }
 
+    /** Module key passed to {@see JadwalRealisasiSync::kegiatanDaysForRows()} (`operasi`|`har`|`k3`), or null. */
+    protected function kegiatanSyncModule(): ?string
+    {
+        return null;
+    }
+
     public function index(Request $request): Response
     {
         $user = $request->user();
@@ -82,7 +89,7 @@ abstract class BaseJadwalKegiatanController extends Controller
         [$days, $targetWorkingDays] = $this->buildDays($year, $month, withMeta: true);
 
         $saved = $this->records($unit->id, $month, $year);
-        $rows = $saved->isEmpty()
+        $baseRows = $saved->isEmpty()
             ? $this->defaultRows($targetWorkingDays)
             : $saved->map(fn (Model $r): array => [
                 'id' => $r->getKey(),
@@ -95,6 +102,25 @@ abstract class BaseJadwalKegiatanController extends Controller
                 'keterangan' => $r->keterangan ?? '',
                 'sort_order' => (int) $r->sort_order,
             ])->values()->all();
+
+        $syncModule = $this->kegiatanSyncModule();
+        $syncedByRow = $syncModule !== null
+            ? app(JadwalRealisasiSync::class)->kegiatanDaysForRows($syncModule, $unit->id, $year, $month, $baseRows)
+            : [];
+
+        $rows = array_map(function (array $row, int $idx) use ($syncedByRow): array {
+            $manual = array_values(array_map('intval', (array) ($row['jadwal'] ?? [])));
+            $fromInput = $syncedByRow[$idx] ?? [];
+            $merged = JadwalRealisasiSync::mergeDays($manual, $fromInput);
+
+            return [
+                ...$row,
+                'jadwal_manual' => $manual,
+                'jadwal_input' => $fromInput,
+                'jadwal' => $merged,
+                'realisasi_count' => count($merged),
+            ];
+        }, $baseRows, array_keys($baseRows));
 
         $now = Carbon::now();
 
@@ -213,12 +239,41 @@ abstract class BaseJadwalKegiatanController extends Controller
         [$days, $targetWorkingDays] = $this->buildDays($year, $month, withMeta: false);
         $records = $this->records($unit->id, $month, $year);
 
+        $syncModule = $this->kegiatanSyncModule();
         $groups = [];
         foreach (JadwalKegiatanGroups::GROUPS as $grup => [$roman, $label]) {
             $items = $records->filter(fn (Model $r): bool => JadwalKegiatanGroups::normalize((string) $r->grup) === $grup)->values();
-            $rows = $items->isEmpty() && $records->isEmpty()
-                ? array_map(fn (string $k, int $i): array => $this->pdfRow($i + 1, $k, [], JadwalKegiatanGroups::defaultTarget($grup, $targetWorkingDays), ''), $this->defaults()[$grup] ?? [], array_keys($this->defaults()[$grup] ?? []))
-                : $items->map(fn (Model $r, int $i): array => $this->pdfRow((int) ($r->no_urut ?: $i + 1), (string) $r->kegiatan, $r->jadwal ?? [], $r->target !== null ? (int) $r->target : JadwalKegiatanGroups::defaultTarget($grup, $targetWorkingDays), (string) ($r->keterangan ?? '')))->all();
+            $rawRows = $items->isEmpty() && $records->isEmpty()
+                ? array_map(fn (string $k, int $i): array => [
+                    'no_urut' => $i + 1,
+                    'kegiatan' => $k,
+                    'jadwal' => [],
+                    'target' => JadwalKegiatanGroups::defaultTarget($grup, $targetWorkingDays),
+                    'keterangan' => '',
+                ], $this->defaults()[$grup] ?? [], array_keys($this->defaults()[$grup] ?? []))
+                : $items->map(fn (Model $r, int $i): array => [
+                    'no_urut' => (int) ($r->no_urut ?: $i + 1),
+                    'kegiatan' => (string) $r->kegiatan,
+                    'jadwal' => $r->jadwal ?? [],
+                    'target' => $r->target !== null ? (int) $r->target : JadwalKegiatanGroups::defaultTarget($grup, $targetWorkingDays),
+                    'keterangan' => (string) ($r->keterangan ?? ''),
+                ])->all();
+
+            $syncedByRow = $syncModule !== null
+                ? app(JadwalRealisasiSync::class)->kegiatanDaysForRows($syncModule, $unit->id, $year, $month, $rawRows)
+                : [];
+
+            $rows = array_map(
+                fn (array $r, int $i): array => $this->pdfRow(
+                    $r['no_urut'],
+                    $r['kegiatan'],
+                    JadwalRealisasiSync::mergeDays((array) $r['jadwal'], $syncedByRow[$i] ?? []),
+                    $r['target'],
+                    $r['keterangan'],
+                ),
+                $rawRows,
+                array_keys($rawRows),
+            );
             $groups[] = ['roman' => $roman, 'label' => $label, 'rows' => $rows];
         }
 

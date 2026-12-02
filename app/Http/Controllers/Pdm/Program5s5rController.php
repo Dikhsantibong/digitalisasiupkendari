@@ -11,6 +11,7 @@ use App\Models\PdmJadwal5s5r;
 use App\Models\PdmJadwalMeta;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\Jadwal\JadwalRealisasiSync;
 use App\Services\Notifications\EventNotifier;
 use App\Services\Operasi\ShiftScheduleLookup;
 use App\Services\Pdm\PdmJadwalSigners;
@@ -40,6 +41,7 @@ class Program5s5rController extends Controller
         private readonly ActivityLogger $activityLogger,
         private readonly EventNotifier $notifier,
         private readonly ShiftScheduleLookup $shiftLookup,
+        private readonly JadwalRealisasiSync $realisasiSync,
     ) {}
 
     public function index(Request $request): Response
@@ -131,8 +133,10 @@ class Program5s5rController extends Controller
             ->orderBy('id')
             ->get();
 
+        $syncedDays = $this->realisasiSync->pdm5s5rDays($unit->id, $year, $month);
+
         if ($savedRecords->isEmpty()) {
-            $rows = collect(self::DEFAULT_URAIAN)->map(fn (string $uraian, int $idx): array => [
+            $baseRows = collect(self::DEFAULT_URAIAN)->map(fn (string $uraian, int $idx): array => [
                 'id' => null,
                 'no_urut' => $idx + 1,
                 'employee_id' => null,
@@ -144,7 +148,7 @@ class Program5s5rController extends Controller
                 'sort_order' => $idx,
             ])->all();
         } else {
-            $rows = $savedRecords->map(fn (PdmJadwal5s5r $r, int $idx): array => [
+            $baseRows = $savedRecords->map(fn (PdmJadwal5s5r $r, int $idx): array => [
                 'id' => $r->id,
                 'no_urut' => $r->no_urut ?? ($idx + 1),
                 'employee_id' => $r->employee_id,
@@ -156,6 +160,17 @@ class Program5s5rController extends Controller
                 'sort_order' => $r->sort_order ?? $idx,
             ])->all();
         }
+
+        $rows = array_map(function (array $row) use ($syncedDays): array {
+            $manual = array_values(array_map('intval', (array) ($row['realisasi'] ?? [])));
+
+            return [
+                ...$row,
+                'realisasi_manual' => $manual,
+                'realisasi_input' => $syncedDays,
+                'realisasi' => JadwalRealisasiSync::mergeDays($manual, $syncedDays),
+            ];
+        }, $baseRows);
 
         // Resolve signature preview URLs for UI
         $signatureMengetahui = $this->resolveSignatureUrl($meta->mengetahui_employee_id);
@@ -543,6 +558,7 @@ class Program5s5rController extends Controller
             ->first();
         $meta = app(PdmJadwalSigners::class)->apply($meta, $unit, '5s5r');
 
+        $syncedDays = $this->realisasiSync->pdm5s5rDays($unit->id, $year, $month);
         $rows = PdmJadwal5s5r::query()
             ->where('unit_id', $unit->id)
             ->where('year', $year)
@@ -550,6 +566,12 @@ class Program5s5rController extends Controller
             ->orderBy('sort_order')
             ->orderBy('id')
             ->get();
+
+        if ($syncedDays !== []) {
+            $rows->each(function (PdmJadwal5s5r $row) use ($syncedDays): void {
+                $row->realisasi = JadwalRealisasiSync::mergeDays((array) ($row->realisasi ?? []), $syncedDays);
+            });
+        }
 
         $signatureMengetahui = $this->resolveSignatureBase64($meta?->mengetahui_employee_id);
         $signatureDisetujui = $this->resolveSignatureBase64($meta?->disetujui_employee_id);

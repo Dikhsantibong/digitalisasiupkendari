@@ -12,6 +12,7 @@ use App\Models\Employee;
 use App\Models\LogistikJadwalRow;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\Jadwal\JadwalRealisasiSync;
 use App\Services\Notifications\EventNotifier;
 use App\Services\Operasi\ShiftScheduleLookup;
 use App\Support\Indonesian;
@@ -47,6 +48,7 @@ class JadwalSheetController extends Controller
         private readonly ActivityLogger $activityLogger,
         private readonly EventNotifier $notifier,
         private readonly ShiftScheduleLookup $shiftLookup,
+        private readonly JadwalRealisasiSync $realisasiSync,
     ) {}
 
     public function index(Request $request, string $jadwal): Response
@@ -391,12 +393,31 @@ class JadwalSheetController extends Controller
             }
         }
 
-        return array_map(fn (array $row): array => [
-            ...$row,
-            'days' => (object) $row['days'],
-            'evidence_urls' => array_values(array_filter(array_map(fn (string $path): ?string => $this->evidenceUrl($path, $embedEvidence), $row['evidence']))),
-            'summary' => LogistikJadwal::summary($jadwal, $row['days'], $row['target'], count($columns)),
-        ], $rows);
+        $syncedDays = in_array($jadwal, ['5s5r', 'piket-patrol-check'], true)
+            ? $this->realisasiSync->logistikSyncedDays($jadwal, $unit->id, $year, $month)
+            : [];
+
+        return array_map(function (array $row) use ($jadwal, $columns, $syncedDays): array {
+            $manual = (array) ($row['days'] ?? []);
+            $mergedDays = $syncedDays !== []
+                ? JadwalRealisasiSync::mergeDayMap($manual, $syncedDays, 'D')
+                : $manual;
+
+            if ($syncedDays !== []) {
+                foreach ($syncedDays as $day) {
+                    $mergedDays[(string) $day] = 'D';
+                }
+            }
+
+            return [
+                ...$row,
+                'days_manual' => (object) $manual,
+                'synced_days' => $syncedDays,
+                'days' => (object) $mergedDays,
+                'evidence_urls' => array_values(array_filter(array_map(fn (string $path): ?string => $this->evidenceUrl($path, $embedEvidence), $row['evidence']))),
+                'summary' => LogistikJadwal::summary($jadwal, $mergedDays, $row['target'], count($columns)),
+            ];
+        }, $rows);
     }
 
     /**

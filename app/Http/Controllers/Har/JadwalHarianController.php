@@ -57,6 +57,11 @@ class JadwalHarianController extends BaseJadwalKegiatanController
         return HarJadwalHarian::class;
     }
 
+    protected function kegiatanSyncModule(): ?string
+    {
+        return 'har';
+    }
+
     protected function defaults(): array
     {
         return self::DEFAULT_KEGIATAN;

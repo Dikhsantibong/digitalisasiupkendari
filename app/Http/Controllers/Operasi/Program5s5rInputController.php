@@ -14,6 +14,7 @@ use App\Models\OperasiReportDocument;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Services\Jadwal\JadwalRealisasiSync;
 use App\Services\Reports\ScopedHtmlFragment;
 use App\Support\Indonesian;
 use App\Support\JadwalPdf;
@@ -469,16 +470,33 @@ class Program5s5rInputController extends Controller
             ...JadwalPdf::logos(),
         ];
 
-        $jadwalRows = Operasi5s5rJadwal::query()
+        $rawRows = Operasi5s5rJadwal::query()
             ->where('unit_id', $unit->id)
             ->where('year', $year)
             ->where('month', $month)
             ->orderBy('sort_order')
             ->orderBy('id')
-            ->get()
-            ->map(function (Operasi5s5rJadwal $r): array {
+            ->get();
+
+        $syncedByRow = app(JadwalRealisasiSync::class)->operasi5s5rDaysForRows(
+            $unit->id,
+            $year,
+            $month,
+            $rawRows->map(fn (Operasi5s5rJadwal $r): array => [
+                'employee_id' => $r->employee_id,
+                'shift' => $r->shift,
+                'rencana' => $r->rencana ?? [],
+            ])->all(),
+        );
+
+        $jadwalRows = $rawRows
+            ->values()
+            ->map(function (Operasi5s5rJadwal $r, int $idx) use ($syncedByRow): array {
                 $rencana = array_map('intval', (array) ($r->rencana ?? []));
-                $realisasi = array_map('intval', (array) ($r->realisasi ?? []));
+                $realisasi = JadwalRealisasiSync::mergeDays(
+                    (array) ($r->realisasi ?? []),
+                    $syncedByRow[$idx] ?? [],
+                );
 
                 return [
                     'pelaksana' => $r->displayPelaksana(),

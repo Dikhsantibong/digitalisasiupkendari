@@ -54,6 +54,8 @@ type OperatorRow = {
     regu: string | null;
     rencana: Record<string, string | number>;
     realisasi: Record<string, string | number>;
+    realisasi_manual?: Record<string, string | number>;
+    realisasi_input?: number[];
 };
 
 type Props = {
@@ -148,9 +150,11 @@ export default function HarJadwalPatrolCheckPage({
 
     const signature = `${filters.unit_id}-${filters.month}-${filters.year}`;
     const [lastSignature, setLastSignature] = useState(signature);
+    const [lastInitialRows, setLastInitialRows] = useState(initialRows);
 
-    if (signature !== lastSignature) {
+    if (signature !== lastSignature || initialRows !== lastInitialRows) {
         setLastSignature(signature);
+        setLastInitialRows(initialRows);
         setRows(initialRows);
         setDirty(false);
     }
@@ -174,14 +178,42 @@ export default function HarJadwalPatrolCheckPage({
         day: number,
     ) => {
         if (!can_write) {
-return;
-}
+            return;
+        }
 
         setRows((prev) =>
             prev.map((r) => {
                 if (r.employee_id !== employeeId) {
-return r;
-}
+                    return r;
+                }
+
+                if (category === 'realisasi') {
+                    const synced = r.realisasi_input ?? [];
+
+                    if (synced.includes(day)) {
+                        return r;
+                    }
+
+                    const manual = { ...(r.realisasi_manual ?? r.realisasi) };
+                    const dayKey = String(day);
+
+                    if (manual[dayKey] && String(manual[dayKey]) === '1') {
+                        delete manual[dayKey];
+                    } else {
+                        manual[dayKey] = '1';
+                    }
+
+                    const merged = { ...manual };
+                    synced.forEach((d) => {
+                        merged[String(d)] = merged[String(d)] || '1';
+                    });
+
+                    return {
+                        ...r,
+                        realisasi_manual: manual,
+                        realisasi: merged,
+                    };
+                }
 
                 const nextMap = { ...r[category] };
                 const dayKey = String(day);
@@ -212,7 +244,11 @@ return r;
         setAutoFilling(true);
         router.post(
             patrolCheck.autoFill().url,
-            { unit_id: filters.unit_id, month: filters.month, year: filters.year },
+            {
+                unit_id: filters.unit_id,
+                month: filters.month,
+                year: filters.year,
+            },
             {
                 preserveScroll: true,
                 onSuccess: (page) => {
@@ -227,14 +263,14 @@ return r;
     // Auto rotate piket across non-red working days sequentially across operators
     const handleAutoRotate = () => {
         if (!can_write || rows.length === 0) {
-return;
-}
+            return;
+        }
 
         const workingDays = days.filter((d) => !d.is_red);
 
         if (workingDays.length === 0) {
-return;
-}
+            return;
+        }
 
         setRows((prev) => {
             const next = prev.map((r) => ({
@@ -255,14 +291,28 @@ return;
     // Copy entire Rencana to Realisasi
     const handleCopyRencanaToRealisasi = () => {
         if (!can_write) {
-return;
-}
+            return;
+        }
 
         setRows((prev) =>
-            prev.map((r) => ({
-                ...r,
-                realisasi: { ...r.rencana },
-            })),
+            prev.map((r) => {
+                const manual: Record<string, string | number> = {
+                    ...r.rencana,
+                };
+                const merged: Record<string, string | number> = { ...manual };
+
+                for (const d of r.realisasi_input ?? []) {
+                    if (!merged[String(d)]) {
+                        merged[String(d)] = '1';
+                    }
+                }
+
+                return {
+                    ...r,
+                    realisasi_manual: manual,
+                    realisasi: merged,
+                };
+            }),
         );
         setDirty(true);
     };
@@ -276,8 +326,8 @@ return;
     // Save changes
     const handleSave = () => {
         if (!can_write) {
-return;
-}
+            return;
+        }
 
         setSaving(true);
 
@@ -290,7 +340,7 @@ return;
                 rows: rows.map((r) => ({
                     employee_id: r.employee_id,
                     rencana: r.rencana,
-                    realisasi: r.realisasi,
+                    realisasi: r.realisasi_manual ?? r.realisasi,
                 })),
             },
             {
@@ -352,16 +402,16 @@ return;
         rows.forEach((r, idx) => {
             const rencanaCols = days.map((d) => {
                 if (d.is_red) {
-return 'OFF';
-}
+                    return 'OFF';
+                }
 
                 return String(r.rencana[String(d.day)] ?? '') === '1' ? 1 : '';
             });
 
             const realisasiCols = days.map((d) => {
                 if (d.is_red) {
-return 'OFF';
-}
+                    return 'OFF';
+                }
 
                 return String(r.realisasi[String(d.day)] ?? '') === '1'
                     ? 1
@@ -564,7 +614,9 @@ return 'OFF';
                                     className="gap-1.5 text-xs"
                                 >
                                     <CalendarCheck className="size-3.5 text-primary" />
-                                    {autoFilling ? 'Mengisi…' : 'Isi Otomatis (Jadwal Shift)'}
+                                    {autoFilling
+                                        ? 'Mengisi…'
+                                        : 'Isi Otomatis (Jadwal Shift)'}
                                 </Button>
                                 <Button
                                     variant="outline"
@@ -773,12 +825,31 @@ return 'OFF';
                                 days={days}
                                 rows={rows}
                                 rowKey={(row) => row.employee_id}
-                                title={(row) => `${row.name}${row.regu ? ` · Regu ${row.regu}` : ''}`}
-                                isOn={(row, category, day) => String(row[category as 'rencana' | 'realisasi'][String(day)] ?? '') === '1'}
-                                onToggle={(row, category, day) => toggleCell(row.employee_id, category as 'rencana' | 'realisasi', day)}
+                                title={(row) =>
+                                    `${row.name}${row.regu ? ` · Regu ${row.regu}` : ''}`
+                                }
+                                isOn={(row, category, day) =>
+                                    String(
+                                        row[
+                                            category as 'rencana' | 'realisasi'
+                                        ][String(day)] ?? '',
+                                    ) === '1'
+                                }
+                                onToggle={(row, category, day) =>
+                                    toggleCell(
+                                        row.employee_id,
+                                        category as 'rencana' | 'realisasi',
+                                        day,
+                                    )
+                                }
                                 lockRedDays
                                 summary={(row) => {
-                                    const count = (map: Record<string, string | number>) => Object.values(map).filter((v) => String(v) === '1').length;
+                                    const count = (
+                                        map: Record<string, string | number>,
+                                    ) =>
+                                        Object.values(map).filter(
+                                            (v) => String(v) === '1',
+                                        ).length;
 
                                     return `Rencana ${count(row.rencana)} · Realisasi ${count(row.realisasi)} dari target ${target_working_days} hari`;
                                 }}
@@ -876,9 +947,10 @@ return 'OFF';
                                                     </p>
                                                     <p className="text-xs text-muted-foreground">
                                                         Data nama diambil dari
-                                                        personil berposisi Operator
-                                                        pada unit yang bersangkutan
-                                                        (tidak termasuk Manager UL,
+                                                        personil berposisi
+                                                        Operator pada unit yang
+                                                        bersangkutan (tidak
+                                                        termasuk Manager UL,
                                                         Staf, dan Seluruh Team
                                                         Leader).
                                                     </p>
@@ -900,7 +972,8 @@ return 'OFF';
                                                         <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
                                                             {row.nip && (
                                                                 <span>
-                                                                    NIP. {row.nip}
+                                                                    NIP.{' '}
+                                                                    {row.nip}
                                                                 </span>
                                                             )}
                                                             {row.regu && (
@@ -908,7 +981,8 @@ return 'OFF';
                                                                     variant="outline"
                                                                     className="h-4 px-1 text-[9px] font-normal"
                                                                 >
-                                                                    Regu {row.regu}
+                                                                    Regu{' '}
+                                                                    {row.regu}
                                                                 </Badge>
                                                             )}
                                                         </div>
@@ -925,13 +999,16 @@ return 'OFF';
                                                         const val =
                                                             row.rencana[dKey];
                                                         const isPiket =
-                                                            String(val ?? '') ===
-                                                            '1';
+                                                            String(
+                                                                val ?? '',
+                                                            ) === '1';
 
                                                         if (day.is_red) {
                                                             return (
                                                                 <td
-                                                                    key={day.day}
+                                                                    key={
+                                                                        day.day
+                                                                    }
                                                                     className="print-red-cell border-r border-border bg-red-600 dark:bg-red-700"
                                                                 />
                                                             );
@@ -960,7 +1037,9 @@ return 'OFF';
                                                                         : undefined
                                                                 }
                                                             >
-                                                                {isPiket ? '1' : ''}
+                                                                {isPiket
+                                                                    ? '1'
+                                                                    : ''}
                                                             </td>
                                                         );
                                                     })}
@@ -970,7 +1049,8 @@ return 'OFF';
                                                         <>
                                                             <td
                                                                 rowSpan={
-                                                                    rows.length * 2
+                                                                    rows.length *
+                                                                    2
                                                                 }
                                                                 className="border-r border-border bg-background p-2 text-center align-middle text-sm font-extrabold text-foreground"
                                                             >
@@ -978,7 +1058,8 @@ return 'OFF';
                                                             </td>
                                                             <td
                                                                 rowSpan={
-                                                                    rows.length * 2
+                                                                    rows.length *
+                                                                    2
                                                                 }
                                                                 className="border-r border-border bg-background p-2 text-center align-middle text-sm font-extrabold text-foreground"
                                                             >
@@ -986,7 +1067,8 @@ return 'OFF';
                                                             </td>
                                                             <td
                                                                 rowSpan={
-                                                                    rows.length * 2
+                                                                    rows.length *
+                                                                    2
                                                                 }
                                                                 className="border-r border-border bg-background p-2 text-center align-middle text-sm font-extrabold text-foreground"
                                                             >
@@ -996,7 +1078,8 @@ return 'OFF';
                                                             </td>
                                                             <td
                                                                 rowSpan={
-                                                                    rows.length * 2
+                                                                    rows.length *
+                                                                    2
                                                                 }
                                                                 className="bg-background p-2 text-center align-middle text-base font-black"
                                                             >
@@ -1011,7 +1094,10 @@ return 'OFF';
                                                                               : 'text-amber-600 dark:text-amber-400'
                                                                     }
                                                                 >
-                                                                    {performance}%
+                                                                    {
+                                                                        performance
+                                                                    }
+                                                                    %
                                                                 </span>
                                                             </td>
                                                         </>
@@ -1031,14 +1117,21 @@ return 'OFF';
                                                         );
                                                         const val =
                                                             row.realisasi[dKey];
+                                                        const fromInput = (
+                                                            row.realisasi_input ??
+                                                            []
+                                                        ).includes(day.day);
                                                         const isPiket =
-                                                            String(val ?? '') ===
-                                                            '1';
+                                                            String(
+                                                                val ?? '',
+                                                            ) === '1';
 
                                                         if (day.is_red) {
                                                             return (
                                                                 <td
-                                                                    key={day.day}
+                                                                    key={
+                                                                        day.day
+                                                                    }
                                                                     className="print-red-cell border-r border-border bg-red-600 dark:bg-red-700"
                                                                 />
                                                             );
@@ -1055,19 +1148,27 @@ return 'OFF';
                                                                     )
                                                                 }
                                                                 className={`border-r border-border p-1 text-center font-bold transition-colors select-none ${
-                                                                    isPiket
-                                                                        ? 'print-piket-cell bg-[#00b0f0] text-black'
-                                                                        : 'bg-background hover:bg-sky-50 dark:hover:bg-sky-950/20'
-                                                                } ${can_write ? 'cursor-pointer' : 'cursor-default'}`}
+                                                                    fromInput
+                                                                        ? 'print-piket-cell bg-emerald-500/20 text-emerald-800 dark:bg-emerald-500/30 dark:text-emerald-200'
+                                                                        : isPiket
+                                                                          ? 'print-piket-cell bg-[#00b0f0] text-black'
+                                                                          : 'bg-background hover:bg-sky-50 dark:hover:bg-sky-950/20'
+                                                                } ${can_write && !fromInput ? 'cursor-pointer' : 'cursor-default'}`}
                                                                 title={
-                                                                    can_write
-                                                                        ? isPiket
-                                                                            ? 'Klik untuk membatalkan piket'
-                                                                            : 'Klik untuk menetapkan piket realisasi'
-                                                                        : undefined
+                                                                    fromInput
+                                                                        ? 'Otomatis dari input Patrol Check Pemeliharaan'
+                                                                        : can_write
+                                                                          ? isPiket
+                                                                              ? 'Klik untuk membatalkan piket'
+                                                                              : 'Klik untuk menetapkan piket realisasi'
+                                                                          : undefined
                                                                 }
                                                             >
-                                                                {isPiket ? '1' : ''}
+                                                                {fromInput
+                                                                    ? '✓'
+                                                                    : isPiket
+                                                                      ? '1'
+                                                                      : ''}
                                                             </td>
                                                         );
                                                     })}

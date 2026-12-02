@@ -9,6 +9,7 @@ use App\Models\Employee;
 use App\Models\Operasi5s5rJadwal;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\Jadwal\JadwalRealisasiSync;
 use App\Services\Notifications\EventNotifier;
 use App\Services\Operasi\ShiftScheduleLookup;
 use App\Services\Operator\AttendanceRoster;
@@ -43,6 +44,7 @@ class Program5s5rController extends Controller
         private readonly ActivityLogger $activityLogger,
         private readonly EventNotifier $notifier,
         private readonly ShiftScheduleLookup $shiftLookup,
+        private readonly JadwalRealisasiSync $realisasiSync,
     ) {}
 
     public function index(Request $request): Response
@@ -75,7 +77,7 @@ class Program5s5rController extends Controller
             ->orderBy('id')
             ->get();
 
-        $rows = $saved->isEmpty()
+        $baseRows = $saved->isEmpty()
             ? self::defaultRowsFor($unit->id, $shiftOperators)
             : $saved->map(fn (Operasi5s5rJadwal $r): array => [
                 'id' => $r->id,
@@ -86,6 +88,19 @@ class Program5s5rController extends Controller
                 'realisasi' => $r->realisasi ?? [],
                 'target' => $r->target,
             ])->all();
+
+        $syncedByRow = $this->realisasiSync->operasi5s5rDaysForRows($unit->id, $year, $month, $baseRows);
+        $rows = array_map(function (array $row, int $idx) use ($syncedByRow): array {
+            $manual = array_values(array_map('intval', (array) ($row['realisasi'] ?? [])));
+            $fromInput = $syncedByRow[$idx] ?? [];
+
+            return [
+                ...$row,
+                'realisasi_manual' => $manual,
+                'realisasi_input' => $fromInput,
+                'realisasi' => JadwalRealisasiSync::mergeDays($manual, $fromInput),
+            ];
+        }, $baseRows, array_keys($baseRows));
 
         $formatEmployee = fn (Employee $e): array => [
             'id' => $e->id,
@@ -318,32 +333,45 @@ class Program5s5rController extends Controller
             ->orderBy('id')
             ->get();
 
-        $rows = $saved->isEmpty()
+        $baseRows = $saved->isEmpty()
             ? array_map(fn (array $r): array => [
+                'employee_id' => $r['employee_id'],
                 'shift' => $r['shift'],
                 'pelaksana' => $r['pelaksana'],
                 'rencana' => [],
                 'realisasi' => [],
-                'rencana_count' => 0,
                 'target' => $r['target'],
-                'realisasi_count' => 0,
-                'performance' => 0,
             ], self::defaultRowsFor($unit->id))
-            : $saved->map(function (Operasi5s5rJadwal $r): array {
-                $rc = count($r->rencana ?? []);
-                $re = count($r->realisasi ?? []);
+            : $saved->map(fn (Operasi5s5rJadwal $r): array => [
+                'employee_id' => $r->employee_id,
+                'shift' => $r->shift,
+                'pelaksana' => $r->pelaksana,
+                'rencana' => $r->rencana ?? [],
+                'realisasi' => $r->realisasi ?? [],
+                'target' => $r->target,
+            ])->all();
 
-                return [
-                    'shift' => $r->shift,
-                    'pelaksana' => $r->pelaksana,
-                    'rencana' => $r->rencana ?? [],
-                    'realisasi' => $r->realisasi ?? [],
-                    'rencana_count' => $rc,
-                    'target' => $r->target,
-                    'realisasi_count' => $re,
-                    'performance' => $r->target > 0 ? (int) round(($re / $r->target) * 100) : 0,
-                ];
-            })->all();
+        $syncedByRow = $this->realisasiSync->operasi5s5rDaysForRows($unit->id, $year, $month, $baseRows);
+        $rows = array_map(function (array $r, int $idx) use ($syncedByRow): array {
+            $rencana = array_map('intval', (array) ($r['rencana'] ?? []));
+            $realisasi = JadwalRealisasiSync::mergeDays(
+                (array) ($r['realisasi'] ?? []),
+                $syncedByRow[$idx] ?? [],
+            );
+            $rc = count($rencana);
+            $re = count($realisasi);
+
+            return [
+                'shift' => $r['shift'],
+                'pelaksana' => $r['pelaksana'],
+                'rencana' => $rencana,
+                'realisasi' => $realisasi,
+                'rencana_count' => $rc,
+                'target' => $r['target'],
+                'realisasi_count' => $re,
+                'performance' => $r['target'] > 0 ? (int) round(($re / $r['target']) * 100) : 0,
+            ];
+        }, $baseRows, array_keys($baseRows));
 
         return ['operasi.jadwal.program-5s-5r-pdf', [
             'unit' => $unit, 'month' => $month, 'year' => $year, 'monthName' => JadwalPdf::monthName($month),

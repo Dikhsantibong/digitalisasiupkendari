@@ -13,8 +13,15 @@ import {
     Trash2,
 } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
-import { MobileTimelineForm, TimelineField } from '@/components/mobile/timeline-form';
-import { EmployeePicPicker, type EmployeeOption } from '@/components/jadwal/employee-picker';
+import {
+    EmployeePicPicker
+    
+} from '@/components/jadwal/employee-picker';
+import type {EmployeeOption} from '@/components/jadwal/employee-picker';
+import {
+    MobileTimelineForm,
+    TimelineField,
+} from '@/components/mobile/timeline-form';
 import {
     OPERASI_MONTHS,
     OperasiSelect,
@@ -55,6 +62,8 @@ type MeetingRow = {
     target: number;
     rencana: Record<string, string | number>;
     realisasi: Record<string, string | number>;
+    realisasi_manual?: Record<string, string | number>;
+    realisasi_input?: number[];
     keterangan?: string;
 };
 
@@ -147,9 +156,11 @@ export default function HarJadwalMeetingPemeliharaanPage({
 
     const signature = `${filters.unit_id}-${filters.month}-${filters.year}`;
     const [lastSignature, setLastSignature] = useState(signature);
+    const [lastInitialRows, setLastInitialRows] = useState(initialRows);
 
-    if (signature !== lastSignature) {
+    if (signature !== lastSignature || initialRows !== lastInitialRows) {
         setLastSignature(signature);
+        setLastInitialRows(initialRows);
         setRows(initialRows);
         setDirty(false);
     }
@@ -173,14 +184,43 @@ export default function HarJadwalMeetingPemeliharaanPage({
         day: number,
     ) => {
         if (!can_write) {
-return;
-}
+            return;
+        }
 
         setRows((prev) =>
             prev.map((r, idx) => {
                 if (idx !== rowIndex) {
-return r;
-}
+                    return r;
+                }
+
+                if (category === 'realisasi') {
+                    const synced = r.realisasi_input ?? [];
+
+                    if (synced.includes(day)) {
+                        return r;
+                    }
+
+                    const manual = { ...(r.realisasi_manual ?? r.realisasi) };
+                    const dayKey = String(day);
+                    const currentVal = Number(manual[dayKey] ?? 0);
+
+                    if (currentVal > 0) {
+                        delete manual[dayKey];
+                    } else {
+                        manual[dayKey] = 1;
+                    }
+
+                    const merged = { ...manual };
+                    synced.forEach((d) => {
+                        merged[String(d)] = merged[String(d)] || 1;
+                    });
+
+                    return {
+                        ...r,
+                        realisasi_manual: manual,
+                        realisasi: merged,
+                    };
+                }
 
                 const nextMap = { ...r[category] };
                 const dayKey = String(day);
@@ -204,8 +244,8 @@ return r;
     // Update target
     const handleTargetChange = (rowIndex: number, newTarget: number) => {
         if (!can_write) {
-return;
-}
+            return;
+        }
 
         setRows((prev) =>
             prev.map((r, idx) =>
@@ -218,8 +258,8 @@ return;
     // Update uraian
     const handleUraianChange = (rowIndex: number, newUraian: string) => {
         if (!can_write) {
-return;
-}
+            return;
+        }
 
         setRows((prev) =>
             prev.map((r, idx) =>
@@ -229,10 +269,13 @@ return;
         setDirty(true);
     };
 
-    const handleEmployeeChange = (rowIndex: number, employeeId: number | null) => {
+    const handleEmployeeChange = (
+        rowIndex: number,
+        employeeId: number | null,
+    ) => {
         if (!can_write) {
-return;
-}
+            return;
+        }
 
         setRows((prev) =>
             prev.map((r, idx) =>
@@ -245,8 +288,8 @@ return;
     // Add row
     const handleAddRow = () => {
         if (!can_write) {
-return;
-}
+            return;
+        }
 
         setRows((prev) => [
             ...prev,
@@ -257,6 +300,8 @@ return;
                 target: 1,
                 rencana: {},
                 realisasi: {},
+                realisasi_manual: {},
+                realisasi_input: [],
             },
         ]);
         setDirty(true);
@@ -265,8 +310,8 @@ return;
     // Remove row
     const handleRemoveRow = (rowIndex: number) => {
         if (!can_write || rows.length <= 1) {
-return;
-}
+            return;
+        }
 
         setRows((prev) => prev.filter((_, idx) => idx !== rowIndex));
         setDirty(true);
@@ -275,14 +320,28 @@ return;
     // Copy entire Rencana to Realisasi
     const handleCopyRencanaToRealisasi = () => {
         if (!can_write) {
-return;
-}
+            return;
+        }
 
         setRows((prev) =>
-            prev.map((r) => ({
-                ...r,
-                realisasi: { ...r.rencana },
-            })),
+            prev.map((r) => {
+                const manual: Record<string, string | number> = {
+                    ...r.rencana,
+                };
+                const merged: Record<string, string | number> = { ...manual };
+
+                for (const d of r.realisasi_input ?? []) {
+                    if (!merged[String(d)]) {
+                        merged[String(d)] = '1';
+                    }
+                }
+
+                return {
+                    ...r,
+                    realisasi_manual: manual,
+                    realisasi: merged,
+                };
+            }),
         );
         setDirty(true);
     };
@@ -296,8 +355,8 @@ return;
     // Save changes
     const handleSave = () => {
         if (!can_write) {
-return;
-}
+            return;
+        }
 
         setSaving(true);
 
@@ -313,7 +372,7 @@ return;
                     uraian: r.uraian,
                     target: r.target,
                     rencana: r.rencana,
-                    realisasi: r.realisasi,
+                    realisasi: r.realisasi_manual ?? r.realisasi,
                     keterangan: r.keterangan,
                 })),
             },
@@ -753,21 +812,62 @@ return;
                             <MobileTimelineForm<MeetingRow>
                                 days={days}
                                 rows={rows}
-                                rowKey={(row, index) => row.id ?? `new-${index}`}
+                                rowKey={(row, index) =>
+                                    row.id ?? `new-${index}`
+                                }
                                 title={(row) => row.uraian || 'Meeting baru'}
-                                isOn={(row, category, day) => Number(row[category as 'rencana' | 'realisasi'][String(day)] ?? 0) > 0}
-                                onToggle={(row, category, day) => toggleCell(rows.indexOf(row), category as 'rencana' | 'realisasi', day)}
+                                isOn={(row, category, day) =>
+                                    Number(
+                                        row[
+                                            category as 'rencana' | 'realisasi'
+                                        ][String(day)] ?? 0,
+                                    ) > 0
+                                }
+                                onToggle={(row, category, day) =>
+                                    toggleCell(
+                                        rows.indexOf(row),
+                                        category as 'rencana' | 'realisasi',
+                                        day,
+                                    )
+                                }
                                 details={(row, index) => (
                                     <>
-                                        <TimelineField label="Uraian Meeting" value={row.uraian} onChange={(v) => handleUraianChange(index, v)} readOnly={!can_write} />
-                                        <TimelineField label="Target (kali / bulan)" type="number" value={row.target} onChange={(v) => handleTargetChange(index, Number(v))} readOnly={!can_write} />
+                                        <TimelineField
+                                            label="Uraian Meeting"
+                                            value={row.uraian}
+                                            onChange={(v) =>
+                                                handleUraianChange(index, v)
+                                            }
+                                            readOnly={!can_write}
+                                        />
+                                        <TimelineField
+                                            label="Target (kali / bulan)"
+                                            type="number"
+                                            value={row.target}
+                                            onChange={(v) =>
+                                                handleTargetChange(
+                                                    index,
+                                                    Number(v),
+                                                )
+                                            }
+                                            readOnly={!can_write}
+                                        />
                                         <div className="space-y-1">
-                                            <span className="text-[11px] font-medium text-muted-foreground">PIC Pegawai</span>
+                                            <span className="text-[11px] font-medium text-muted-foreground">
+                                                PIC Pegawai
+                                            </span>
                                             <div>
                                                 <EmployeePicPicker
-                                                    employees={options.employees}
+                                                    employees={
+                                                        options.employees
+                                                    }
                                                     employeeId={row.employee_id}
-                                                    onSelect={(id) => handleEmployeeChange(index, id)}
+                                                    onSelect={(id) =>
+                                                        handleEmployeeChange(
+                                                            index,
+                                                            id,
+                                                        )
+                                                    }
                                                     disabled={!can_write}
                                                     variant="badge"
                                                 />
@@ -776,11 +876,18 @@ return;
                                     </>
                                 )}
                                 summary={(row) => {
-                                    const count = (map: Record<string, string | number>) => Object.values(map).filter((v) => Number(v) > 0).length;
+                                    const count = (
+                                        map: Record<string, string | number>,
+                                    ) =>
+                                        Object.values(map).filter(
+                                            (v) => Number(v) > 0,
+                                        ).length;
 
                                     return `Target ${row.target} · Rencana ${count(row.rencana)} · Realisasi ${count(row.realisasi)}`;
                                 }}
-                                onRemove={(_row, index) => handleRemoveRow(index)}
+                                onRemove={(_row, index) =>
+                                    handleRemoveRow(index)
+                                }
                                 readOnly={!can_write}
                                 editing={mobileEditing}
                                 onEditingChange={setMobileEditing}
@@ -891,7 +998,8 @@ return;
                                                 >
                                                     <div className="space-y-1">
                                                         {can_write &&
-                                                        calculatedRows.length > 1 ? (
+                                                        calculatedRows.length >
+                                                            1 ? (
                                                             <div className="flex items-center gap-1.5">
                                                                 <AutoWrapCellInput
                                                                     value={
@@ -924,7 +1032,9 @@ return;
                                                             </div>
                                                         ) : (
                                                             <AutoWrapCellInput
-                                                                value={row.uraian}
+                                                                value={
+                                                                    row.uraian
+                                                                }
                                                                 readOnly
                                                                 className="font-semibold"
                                                             />
@@ -937,7 +1047,9 @@ return;
                                                                 employeeId={
                                                                     row.employee_id
                                                                 }
-                                                                onSelect={(id) =>
+                                                                onSelect={(
+                                                                    id,
+                                                                ) =>
                                                                     handleEmployeeChange(
                                                                         rIndex,
                                                                         id,
@@ -957,7 +1069,9 @@ return;
 
                                                 {/* Days for Rencana */}
                                                 {days.map((day) => {
-                                                    const dKey = String(day.day);
+                                                    const dKey = String(
+                                                        day.day,
+                                                    );
                                                     const val = Number(
                                                         row.rencana[dKey] ?? 0,
                                                     );
@@ -1037,7 +1151,8 @@ return;
                                                 >
                                                     <span
                                                         className={
-                                                            row.performance >= 100
+                                                            row.performance >=
+                                                            100
                                                                 ? 'text-emerald-600 dark:text-emerald-400'
                                                                 : row.performance >=
                                                                     80
@@ -1058,9 +1173,16 @@ return;
 
                                                 {/* Days for Realisasi */}
                                                 {days.map((day) => {
-                                                    const dKey = String(day.day);
+                                                    const dKey = String(
+                                                        day.day,
+                                                    );
+                                                    const fromInput = (
+                                                        row.realisasi_input ??
+                                                        []
+                                                    ).includes(day.day);
                                                     const val = Number(
-                                                        row.realisasi[dKey] ?? 0,
+                                                        row.realisasi[dKey] ??
+                                                            0,
                                                     );
                                                     const isFilled = val > 0;
 
@@ -1075,19 +1197,25 @@ return;
                                                                 )
                                                             }
                                                             className={`border-r border-border p-1 text-center font-semibold transition-colors select-none ${
-                                                                isFilled
-                                                                    ? 'bg-emerald-100 font-bold text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300'
-                                                                    : 'bg-background text-foreground'
-                                                            } ${can_write ? 'cursor-pointer hover:bg-emerald-50 dark:hover:bg-emerald-950/20' : 'cursor-default'}`}
+                                                                fromInput
+                                                                    ? 'bg-emerald-500/20 font-bold text-emerald-800 dark:bg-emerald-500/30 dark:text-emerald-200'
+                                                                    : isFilled
+                                                                      ? 'bg-emerald-100 font-bold text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300'
+                                                                      : 'bg-background text-foreground'
+                                                            } ${can_write && !fromInput ? 'cursor-pointer hover:bg-emerald-50 dark:hover:bg-emerald-950/20' : 'cursor-default'}`}
                                                             title={
-                                                                can_write
-                                                                    ? isFilled
-                                                                        ? 'Klik untuk mengubah menjadi 0'
-                                                                        : 'Klik untuk menetapkan realisasi meeting (1)'
-                                                                    : undefined
+                                                                fromInput
+                                                                    ? 'Otomatis dari input Daily Meeting Pemeliharaan'
+                                                                    : can_write
+                                                                      ? isFilled
+                                                                          ? 'Klik untuk mengubah menjadi 0'
+                                                                          : 'Klik untuk menetapkan realisasi meeting (1)'
+                                                                      : undefined
                                                             }
                                                         >
-                                                            {val}
+                                                            {fromInput
+                                                                ? '✓'
+                                                                : val}
                                                         </td>
                                                     );
                                                 })}

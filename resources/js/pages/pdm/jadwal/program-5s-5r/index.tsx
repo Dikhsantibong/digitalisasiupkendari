@@ -17,11 +17,8 @@ import {
 } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import {
-    EmployeePicPicker
-    
-} from '@/components/jadwal/employee-picker';
-import type {EmployeeOption} from '@/components/jadwal/employee-picker';
+import { EmployeePicPicker } from '@/components/jadwal/employee-picker';
+import type { EmployeeOption } from '@/components/jadwal/employee-picker';
 import {
     MobileTimelineForm,
     RENC_REAL,
@@ -76,6 +73,8 @@ type Program5s5rRow = {
     uraian: string;
     rencana: number[];
     realisasi: number[];
+    realisasi_manual?: number[];
+    realisasi_input?: number[];
     target: number;
     keterangan?: string | null;
     sort_order?: number;
@@ -186,6 +185,31 @@ export default function PdmJadwalProgram5s5rIndex({
                     return r;
                 }
 
+                if (type === 'realisasi') {
+                    const synced = r.realisasi_input ?? [];
+
+                    if (synced.includes(day)) {
+                        return r;
+                    }
+
+                    const manualList = toDayList(
+                        r.realisasi_manual ?? r.realisasi,
+                    );
+                    const isMarked = manualList.includes(day);
+                    const nextManual = isMarked
+                        ? manualList.filter((d) => d !== day)
+                        : [...manualList, day].sort((a, b) => a - b);
+                    const nextReal = Array.from(
+                        new Set([...nextManual, ...synced]),
+                    ).sort((a, b) => a - b);
+
+                    return {
+                        ...r,
+                        realisasi_manual: nextManual,
+                        realisasi: nextReal,
+                    };
+                }
+
                 const currentList = toDayList(r[type]);
                 const isMarked = currentList.includes(day);
                 const nextList = isMarked
@@ -218,9 +242,22 @@ export default function PdmJadwalProgram5s5rIndex({
                     return r;
                 }
 
+                if (type === 'realisasi') {
+                    const synced = r.realisasi_input ?? [];
+                    const merged = Array.from(
+                        new Set([...workdays, ...synced]),
+                    ).sort((a, b) => a - b);
+
+                    return {
+                        ...r,
+                        realisasi_manual: workdays,
+                        realisasi: merged,
+                    };
+                }
+
                 return {
                     ...r,
-                    [type]: workdays,
+                    rencana: workdays,
                 };
             }),
         );
@@ -245,7 +282,8 @@ export default function PdmJadwalProgram5s5rIndex({
                 return {
                     ...r,
                     rencana: [],
-                    realisasi: [],
+                    realisasi_manual: [],
+                    realisasi: [...(r.realisasi_input ?? [])],
                 };
             }),
         );
@@ -370,6 +408,8 @@ export default function PdmJadwalProgram5s5rIndex({
             uraian: newUraian.trim(),
             rencana: [],
             realisasi: [],
+            realisasi_manual: [],
+            realisasi_input: [],
             target: newTarget,
             sort_order: rows.length,
         };
@@ -401,6 +441,7 @@ export default function PdmJadwalProgram5s5rIndex({
                 year: filters.year,
                 rows: rows.map((r, idx) => ({
                     ...r,
+                    realisasi: r.realisasi_manual ?? r.realisasi,
                     sort_order: idx,
                 })),
             },
@@ -436,6 +477,7 @@ export default function PdmJadwalProgram5s5rIndex({
                     .filter((r) => r.uraian.trim() !== '')
                     .map((r, idx) => ({
                         ...r,
+                        realisasi: r.realisasi_manual ?? r.realisasi,
                         sort_order: idx,
                     })),
             },
@@ -1309,6 +1351,10 @@ export default function PdmJadwalProgram5s5rIndex({
                                                             realList.includes(
                                                                 d.day,
                                                             );
+                                                        const fromInput = (
+                                                            row.realisasi_input ??
+                                                            []
+                                                        ).includes(d.day);
                                                         const isRed = d.is_red;
 
                                                         return (
@@ -1322,20 +1368,28 @@ export default function PdmJadwalProgram5s5rIndex({
                                                                     )
                                                                 }
                                                                 className={`w-8 min-w-8 border-r border-border p-0 text-center font-bold transition-colors ${
-                                                                    isRed
-                                                                        ? isMarked
-                                                                            ? 'bg-emerald-500 font-black text-white'
-                                                                            : 'bg-red-50 text-muted-foreground/40 dark:bg-red-950/30'
-                                                                        : isMarked
-                                                                          ? 'bg-emerald-200 font-black text-emerald-950 dark:bg-emerald-800 dark:text-emerald-100'
-                                                                          : 'text-muted-foreground/30 hover:bg-muted/40'
-                                                                } ${can_write ? 'cursor-pointer select-none' : ''}`}
-                                                                title={`Realisasi Hari ${d.day} (${d.dow}): Klik untuk centang`}
+                                                                    fromInput
+                                                                        ? 'bg-emerald-500/30 font-black text-emerald-900 dark:text-emerald-100'
+                                                                        : isRed
+                                                                          ? isMarked
+                                                                              ? 'bg-emerald-500 font-black text-white'
+                                                                              : 'bg-red-50 text-muted-foreground/40 dark:bg-red-950/30'
+                                                                          : isMarked
+                                                                            ? 'bg-emerald-200 font-black text-emerald-950 dark:bg-emerald-800 dark:text-emerald-100'
+                                                                            : 'text-muted-foreground/30 hover:bg-muted/40'
+                                                                } ${can_write && !fromInput ? 'cursor-pointer select-none' : 'select-none'}`}
+                                                                title={
+                                                                    fromInput
+                                                                        ? `Realisasi Hari ${d.day} (${d.dow}): Otomatis dari Inspeksi 5S5R PdM`
+                                                                        : `Realisasi Hari ${d.day} (${d.dow}): Klik untuk centang`
+                                                                }
                                                             >
                                                                 <div className="flex h-6 w-full items-center justify-center">
-                                                                    {isMarked
-                                                                        ? '1'
-                                                                        : ''}
+                                                                    {fromInput
+                                                                        ? '✓'
+                                                                        : isMarked
+                                                                          ? '1'
+                                                                          : ''}
                                                                 </div>
                                                             </td>
                                                         );

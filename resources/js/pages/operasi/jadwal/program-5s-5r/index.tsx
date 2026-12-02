@@ -68,9 +68,15 @@ type ServerRow = {
     pelaksana: string;
     rencana: number[];
     realisasi: number[];
+    realisasi_manual?: number[];
+    realisasi_input?: number[];
     target: number;
 };
-type Row = ServerRow & { _key: number };
+type Row = ServerRow & {
+    _key: number;
+    realisasi_manual: number[];
+    realisasi_input: number[];
+};
 type Cat = 'rencana' | 'realisasi';
 
 type Props = {
@@ -95,6 +101,8 @@ const hydrate = (rows: ServerRow[]): Row[] =>
         ...r,
         employee_id: r.employee_id ?? null,
         shift: r.shift ?? null,
+        realisasi_manual: r.realisasi_manual ?? r.realisasi ?? [],
+        realisasi_input: r.realisasi_input ?? [],
         _key: i,
     }));
 
@@ -268,9 +276,11 @@ export default function Program5s5rPage({
 
     const sig = `${filters.unit_id}-${filters.month}-${filters.year}`;
     const [last, setLast] = useState(sig);
+    const [lastInitial, setLastInitial] = useState(initial);
 
-    if (last !== sig) {
+    if (last !== sig || lastInitial !== initial) {
         setLast(sig);
+        setLastInitial(initial);
         setRows(hydrate(initial));
         setNextKey(initial.length);
         setDirty(false);
@@ -301,6 +311,27 @@ export default function Program5s5rPage({
             prev.map((r) => {
                 if (r._key !== key) {
                     return r;
+                }
+
+                if (cat === 'realisasi') {
+                    if (r.realisasi_input.includes(day)) {
+                        return r;
+                    }
+
+                    const ms = new Set(r.realisasi_manual);
+
+                    if (ms.has(day)) {
+                        ms.delete(day);
+                    } else {
+                        ms.add(day);
+                    }
+
+                    const manual = Array.from(ms).sort((a, b) => a - b);
+                    const realisasi = Array.from(
+                        new Set([...manual, ...r.realisasi_input]),
+                    ).sort((a, b) => a - b);
+
+                    return { ...r, realisasi_manual: manual, realisasi };
                 }
 
                 const s = new Set(r[cat]);
@@ -362,6 +393,8 @@ export default function Program5s5rPage({
                 pelaksana: '',
                 rencana: [],
                 realisasi: [],
+                realisasi_manual: [],
+                realisasi_input: [],
                 target: 4,
             },
         ]);
@@ -410,6 +443,8 @@ export default function Program5s5rPage({
             pelaksana: op.name,
             rencana: [],
             realisasi: [],
+            realisasi_manual: [],
+            realisasi_input: [],
             target: 4,
         }));
 
@@ -466,7 +501,7 @@ export default function Program5s5rPage({
                     shift: r.shift,
                     pelaksana: r.pelaksana.trim(),
                     rencana: r.rencana,
-                    realisasi: r.realisasi,
+                    realisasi: r.realisasi_manual,
                     target: r.target,
                 })),
             },
@@ -498,7 +533,7 @@ export default function Program5s5rPage({
                         shift: r.shift,
                         pelaksana: r.pelaksana.trim(),
                         rencana: r.rencana,
-                        realisasi: r.realisasi,
+                        realisasi: r.realisasi_manual,
                         target: r.target,
                     })),
             },
@@ -628,14 +663,29 @@ export default function Program5s5rPage({
     const dayCells = (r: Row, cat: Cat) =>
         days.map((d) => {
             const on = r[cat].includes(d);
+            const fromInput =
+                cat === 'realisasi' && r.realisasi_input.includes(d);
 
             return (
                 <td
                     key={`${cat}-${d}`}
                     onClick={() => toggle(r._key, cat, d)}
-                    className={`border border-black text-center text-[11px] font-bold select-none ${on ? 'p-done bg-slate-300 dark:bg-slate-600' : 'hover:bg-muted/40'} ${can_write ? 'cursor-pointer' : ''}`}
+                    title={
+                        fromInput
+                            ? 'Otomatis dari input Program 5S 5R Operasi'
+                            : on && cat === 'realisasi'
+                              ? 'Ditandai manual (klik untuk hapus)'
+                              : undefined
+                    }
+                    className={`border border-black text-center text-[11px] font-bold select-none ${
+                        fromInput
+                            ? 'p-done bg-emerald-500/20 text-emerald-800 dark:bg-emerald-500/30 dark:text-emerald-200'
+                            : on
+                              ? 'p-done bg-slate-300 dark:bg-slate-600'
+                              : 'hover:bg-muted/40'
+                    } ${can_write && !fromInput ? 'cursor-pointer' : ''}`}
                 >
-                    {on ? '1' : ''}
+                    {fromInput ? '✓' : on ? '1' : ''}
                 </td>
             );
         });
@@ -675,7 +725,9 @@ export default function Program5s5rPage({
                                 Pelaksana otomatis ditarik dari operator per
                                 shift (1 kali sehari di Shift Pagi sesuai Jadwal
                                 Shift) dan dapat di-custom. Klik sel RENCANA /
-                                REALISASI untuk mengisi 1.
+                                REALISASI untuk mengisi 1. Tanda ✓ hijau pada
+                                baris REALISASI terisi otomatis dari input
+                                pelaksanaan 5S5R.
                             </p>
                         </div>
                     </div>

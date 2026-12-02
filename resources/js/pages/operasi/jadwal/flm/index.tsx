@@ -70,10 +70,16 @@ type ServerRow = {
     label: string;
     row_type: RowType;
     days: Record<string, string>;
+    days_manual?: Record<string, string>;
+    realisasi_input?: number[];
     target: number;
 };
 
-type Row = ServerRow & { _key: number };
+type Row = ServerRow & {
+    _key: number;
+    days_manual: Record<string, string>;
+    realisasi_input: number[];
+};
 
 type Props = {
     unit: { id: number; name: string; service_unit_name: string | null };
@@ -148,7 +154,13 @@ const FIELDS: Record<RowType, DayValueField[]> = {
 };
 
 const hydrate = (rows: ServerRow[]): Row[] =>
-    rows.map((r, i) => ({ ...r, _key: i, days: { ...r.days } }));
+    rows.map((r, i) => ({
+        ...r,
+        _key: i,
+        days: { ...r.days },
+        days_manual: { ...(r.days_manual ?? r.days) },
+        realisasi_input: r.realisasi_input ?? [],
+    }));
 
 export default function OperasiFlmPage({
     unit,
@@ -186,9 +198,11 @@ export default function OperasiFlmPage({
 
     const signature = `${filters.unit_id}-${filters.month}-${filters.year}`;
     const [sig, setSig] = useState(signature);
+    const [lastInitial, setLastInitial] = useState(initialRows);
 
-    if (sig !== signature) {
+    if (sig !== signature || lastInitial !== initialRows) {
         setSig(signature);
+        setLastInitial(initialRows);
         setRows(hydrate(initialRows));
         setNextKey(initialRows.length);
         setDirty(false);
@@ -328,19 +342,24 @@ export default function OperasiFlmPage({
 
         setRows((p) =>
             p.map((r) => {
-                if (r._key !== key) {
+                if (r._key !== key || r.realisasi_input.includes(day)) {
                     return r;
                 }
 
-                const d = { ...r.days };
+                const manual = { ...r.days_manual };
 
-                if (d[String(day)]) {
-                    delete d[String(day)];
+                if (manual[String(day)]) {
+                    delete manual[String(day)];
                 } else {
-                    d[String(day)] = '1';
+                    manual[String(day)] = '1';
                 }
 
-                return { ...r, days: d };
+                const merged = { ...manual };
+                r.realisasi_input.forEach((d) => {
+                    merged[String(d)] = merged[String(d)] || '1';
+                });
+
+                return { ...r, days_manual: manual, days: merged };
             }),
         );
         setDirty(true);
@@ -383,6 +402,8 @@ export default function OperasiFlmPage({
                 label: form.label,
                 row_type: form.row_type,
                 days: {},
+                days_manual: {},
+                realisasi_input: [],
                 target: Number(form.target) || 0,
             },
         ]);
@@ -432,7 +453,7 @@ export default function OperasiFlmPage({
                     shift: r.shift,
                     label: r.label,
                     row_type: r.row_type,
-                    days: r.days,
+                    days: r.days_manual,
                     target: r.target,
                 })),
             },
@@ -464,7 +485,7 @@ export default function OperasiFlmPage({
                     shift: r.shift,
                     label: r.label,
                     row_type: r.row_type,
-                    days: r.days,
+                    days: r.days_manual,
                     target: r.target,
                 })),
             },
@@ -600,14 +621,28 @@ export default function OperasiFlmPage({
 
         if (r.row_type === 'mark') {
             const on = val !== '';
+            const fromInput = r.realisasi_input.includes(day);
 
             return (
                 <td
                     key={day}
                     onClick={() => toggleMark(r._key, day)}
-                    className={`border border-black text-center text-[11px] font-bold select-none ${on ? 'flm-done bg-slate-300 dark:bg-slate-600' : 'hover:bg-muted/40'} ${can_write ? 'cursor-pointer' : ''}`}
+                    title={
+                        fromInput
+                            ? 'Otomatis dari input Monitoring FLM'
+                            : on
+                              ? 'Ditandai manual (klik untuk hapus)'
+                              : undefined
+                    }
+                    className={`border border-black text-center text-[11px] font-bold select-none ${
+                        fromInput
+                            ? 'flm-done bg-emerald-500/20 text-emerald-800 dark:bg-emerald-500/30 dark:text-emerald-200'
+                            : on
+                              ? 'flm-done bg-slate-300 dark:bg-slate-600'
+                              : 'hover:bg-muted/40'
+                    } ${can_write && !fromInput ? 'cursor-pointer' : ''}`}
                 >
-                    {on ? '1' : ''}
+                    {fromInput ? '✓' : on ? '1' : ''}
                 </td>
             );
         }

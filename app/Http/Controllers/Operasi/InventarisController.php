@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\OperasiInventarisJadwal;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\Jadwal\JadwalRealisasiSync;
 use App\Services\Notifications\EventNotifier;
 use App\Support\JadwalPdf;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -28,6 +29,7 @@ class InventarisController extends Controller
     public function __construct(
         private readonly ActivityLogger $activityLogger,
         private readonly EventNotifier $notifier,
+        private readonly JadwalRealisasiSync $realisasiSync,
     ) {}
 
     public function index(Request $request): Response
@@ -45,10 +47,22 @@ class InventarisController extends Controller
         $daysInMonth = (int) Carbon::create($year, $month, 1)->daysInMonth;
 
         $saved = OperasiInventarisJadwal::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->orderBy('sort_order')->orderBy('id')->get();
+        $syncedDays = $this->realisasiSync->operasiInventarisDays($unit->id, $year, $month);
 
-        $rows = $saved->isEmpty()
+        $baseRows = $saved->isEmpty()
             ? [['id' => null, 'uraian' => 'Inventarisasi Tools & Material Operasi', 'shift' => 'JADWAL', 'rencana' => [], 'realisasi' => [], 'target' => 5]]
             : $saved->map(fn (OperasiInventarisJadwal $r): array => ['id' => $r->id, 'uraian' => $r->uraian, 'shift' => $r->shift ?? '', 'rencana' => $r->rencana ?? [], 'realisasi' => $r->realisasi ?? [], 'target' => $r->target])->all();
+
+        $rows = array_map(function (array $row) use ($syncedDays): array {
+            $manual = array_values(array_map('intval', (array) ($row['realisasi'] ?? [])));
+
+            return [
+                ...$row,
+                'realisasi_manual' => $manual,
+                'realisasi_input' => $syncedDays,
+                'realisasi' => JadwalRealisasiSync::mergeDays($manual, $syncedDays),
+            ];
+        }, $baseRows);
 
         return Inertia::render('operasi/jadwal/inventarisasi-tools/index', [
             'unit' => ['id' => $unit->id, 'name' => $unit->name],
@@ -129,16 +143,20 @@ class InventarisController extends Controller
     {
         $daysInMonth = (int) Carbon::create($year, $month, 1)->daysInMonth;
 
+        $syncedDays = $this->realisasiSync->operasiInventarisDays($unit->id, $year, $month);
+
         $rows = OperasiInventarisJadwal::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)
             ->orderBy('sort_order')->orderBy('id')->get()
-            ->map(function (OperasiInventarisJadwal $r): array {
-                $rc = count($r->rencana ?? []);
-                $re = count($r->realisasi ?? []);
+            ->map(function (OperasiInventarisJadwal $r) use ($syncedDays): array {
+                $rencana = array_map('intval', (array) ($r->rencana ?? []));
+                $realisasi = JadwalRealisasiSync::mergeDays((array) ($r->realisasi ?? []), $syncedDays);
+                $rc = count($rencana);
+                $re = count($realisasi);
 
                 return [
                     'pelaksana' => trim(($r->uraian ?? '').($r->shift ? ' — '.$r->shift : '')),
-                    'rencana' => $r->rencana ?? [],
-                    'realisasi' => $r->realisasi ?? [],
+                    'rencana' => $rencana,
+                    'realisasi' => $realisasi,
                     'rencana_count' => $rc,
                     'target' => $r->target,
                     'realisasi_count' => $re,

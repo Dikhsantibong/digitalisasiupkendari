@@ -84,11 +84,17 @@ type ServerRow = {
     target: number;
     realisasi_count: number;
     jadwal: number[];
+    jadwal_manual?: number[];
+    jadwal_input?: number[];
     keterangan?: string;
     sort_order: number;
 };
 
-type Row = ServerRow & { _key: number };
+type Row = ServerRow & {
+    _key: number;
+    jadwal_manual: number[];
+    jadwal_input: number[];
+};
 
 export type KegiatanJadwalProps = {
     unit: {
@@ -126,7 +132,12 @@ const PRINT_CSS = `
 `;
 
 const hydrate = (rows: ServerRow[]): Row[] =>
-    rows.map((r, i) => ({ ...r, _key: i }));
+    rows.map((r, i) => ({
+        ...r,
+        jadwal_manual: r.jadwal_manual ?? r.jadwal ?? [],
+        jadwal_input: r.jadwal_input ?? [],
+        _key: i,
+    }));
 
 /**
  * Jadwal Kegiatan per divisi (user, 2026-11-25): one monthly sheet of the
@@ -159,9 +170,11 @@ export function KegiatanJadwalPage({
 
     const signature = `${filters.unit_id}-${filters.month}-${filters.year}`;
     const [lastSignature, setLastSignature] = useState(signature);
+    const [lastInitialRows, setLastInitialRows] = useState(initialRows);
 
-    if (signature !== lastSignature) {
+    if (signature !== lastSignature || initialRows !== lastInitialRows) {
         setLastSignature(signature);
+        setLastInitialRows(initialRows);
         setRows(hydrate(initialRows));
         setNextKey(initialRows.length);
         setDirty(false);
@@ -187,11 +200,11 @@ export function KegiatanJadwalPage({
 
         setRows((prev) =>
             prev.map((r) => {
-                if (r._key !== key) {
+                if (r._key !== key || r.jadwal_input.includes(day)) {
                     return r;
                 }
 
-                const set = new Set(r.jadwal || []);
+                const set = new Set(r.jadwal_manual || []);
 
                 if (set.has(day)) {
                     set.delete(day);
@@ -199,9 +212,17 @@ export function KegiatanJadwalPage({
                     set.add(day);
                 }
 
-                const jadwal = Array.from(set).sort((a, b) => a - b);
+                const manual = Array.from(set).sort((a, b) => a - b);
+                const jadwal = Array.from(
+                    new Set([...manual, ...r.jadwal_input]),
+                ).sort((a, b) => a - b);
 
-                return { ...r, jadwal, realisasi_count: jadwal.length };
+                return {
+                    ...r,
+                    jadwal_manual: manual,
+                    jadwal,
+                    realisasi_count: jadwal.length,
+                };
             }),
         );
         setDirty(true);
@@ -228,11 +249,19 @@ export function KegiatanJadwalPage({
         }
 
         setRows((prev) =>
-            prev.map((r) => ({
-                ...r,
-                jadwal: [...workingDaysList],
-                realisasi_count: workingDaysList.length,
-            })),
+            prev.map((r) => {
+                const manual = [...workingDaysList];
+                const merged = Array.from(
+                    new Set([...manual, ...r.jadwal_input]),
+                ).sort((a, b) => a - b);
+
+                return {
+                    ...r,
+                    jadwal_manual: manual,
+                    jadwal: merged,
+                    realisasi_count: merged.length,
+                };
+            }),
         );
         setDirty(true);
     };
@@ -269,6 +298,8 @@ export function KegiatanJadwalPage({
                 target: defaultTargetFor(grup),
                 realisasi_count: 0,
                 jadwal: [],
+                jadwal_manual: [],
+                jadwal_input: [],
                 keterangan: '',
                 sort_order: prev.length,
             },
@@ -293,6 +324,8 @@ export function KegiatanJadwalPage({
                 target: Number(newTarget) || target_working_days,
                 realisasi_count: 0,
                 jadwal: [],
+                jadwal_manual: [],
+                jadwal_input: [],
                 keterangan: '',
                 sort_order: prev.length,
             },
@@ -358,7 +391,7 @@ export function KegiatanJadwalPage({
                     no_urut: idx + 1,
                     kegiatan: r.kegiatan.trim(),
                     target: r.target,
-                    jadwal: r.jadwal,
+                    jadwal: r.jadwal_manual,
                     keterangan: r.keterangan,
                 })),
             },
@@ -920,7 +953,7 @@ export function KegiatanJadwalPage({
                                                                         type="button"
                                                                         variant="ghost"
                                                                         size="sm"
-                                                                        className="no-print h-6 gap-1 text-xs font-medium not-italic text-foreground hover:bg-black/10 dark:hover:bg-white/10"
+                                                                        className="no-print h-6 gap-1 text-xs font-medium text-foreground not-italic hover:bg-black/10 dark:hover:bg-white/10"
                                                                         onClick={() =>
                                                                             handleAddInlineRow(
                                                                                 group.key,
@@ -1008,6 +1041,10 @@ export function KegiatanJadwalPage({
                                                                                 row.jadwal.includes(
                                                                                     d.day,
                                                                                 );
+                                                                            const fromInput =
+                                                                                row.jadwal_input.includes(
+                                                                                    d.day,
+                                                                                );
 
                                                                             return (
                                                                                 <td
@@ -1020,12 +1057,24 @@ export function KegiatanJadwalPage({
                                                                                             d.day,
                                                                                         )
                                                                                     }
-                                                                                    className={`border border-black text-center font-bold transition-colors select-none ${isDone ? 'bg-slate-200 text-foreground dark:bg-slate-700' : 'hover:bg-muted/40'} ${can_write ? 'cursor-pointer' : ''}`}
-                                                                                    title={`Tanggal ${d.day} (${d.dow}): ${isDone ? 'Terlaksana (1) - klik untuk batalkan' : 'Belum - klik untuk tandai (1)'}`}
+                                                                                    className={`border border-black text-center font-bold transition-colors select-none ${
+                                                                                        fromInput
+                                                                                            ? 'bg-emerald-500/20 text-emerald-800 dark:bg-emerald-500/30 dark:text-emerald-200'
+                                                                                            : isDone
+                                                                                              ? 'bg-slate-200 text-foreground dark:bg-slate-700'
+                                                                                              : 'hover:bg-muted/40'
+                                                                                    } ${can_write && !fromInput ? 'cursor-pointer' : ''}`}
+                                                                                    title={
+                                                                                        fromInput
+                                                                                            ? `Tanggal ${d.day} (${d.dow}): Otomatis terealisasi dari input`
+                                                                                            : `Tanggal ${d.day} (${d.dow}): ${isDone ? 'Terlaksana (1) - klik untuk batalkan' : 'Belum - klik untuk tandai (1)'}`
+                                                                                    }
                                                                                 >
-                                                                                    {isDone
-                                                                                        ? '1'
-                                                                                        : ''}
+                                                                                    {fromInput
+                                                                                        ? '✓'
+                                                                                        : isDone
+                                                                                          ? '1'
+                                                                                          : ''}
                                                                                 </td>
                                                                             );
                                                                         },

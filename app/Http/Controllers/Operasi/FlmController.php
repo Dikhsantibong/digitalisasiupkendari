@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\OperasiFlmJadwal;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\Jadwal\JadwalRealisasiSync;
 use App\Services\Notifications\EventNotifier;
 use App\Services\Operasi\ShiftScheduleLookup;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -30,6 +31,7 @@ class FlmController extends Controller
         private readonly ActivityLogger $activityLogger,
         private readonly EventNotifier $notifier,
         private readonly ShiftScheduleLookup $shiftLookup,
+        private readonly JadwalRealisasiSync $realisasiSync,
     ) {}
 
     public function index(Request $request): Response
@@ -57,12 +59,26 @@ class FlmController extends Controller
             ->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)
             ->orderBy('sort_order')->orderBy('id')->get();
 
-        $rows = $saved->isEmpty()
+        $baseRows = $saved->isEmpty()
             ? self::defaultRows($daysInMonth)
             : $saved->map(fn (OperasiFlmJadwal $r): array => [
                 'id' => $r->id, 'section' => $r->section, 'shift' => $r->shift ?? '', 'label' => $r->label,
                 'row_type' => $r->row_type, 'days' => $r->days ?? [], 'target' => $r->target,
             ])->all();
+
+        $flmSyncedDays = $this->realisasiSync->operasiFlmDays($unit->id, $year, $month);
+        $rows = array_map(function (array $row) use ($flmSyncedDays): array {
+            $manual = (array) ($row['days'] ?? []);
+            $isRutinMark = ($row['section'] ?? '') === 'rutin' && ($row['row_type'] ?? '') === 'mark';
+            $fromInput = $isRutinMark ? $flmSyncedDays : [];
+
+            return [
+                ...$row,
+                'days_manual' => $manual,
+                'realisasi_input' => $fromInput,
+                'days' => $isRutinMark ? JadwalRealisasiSync::mergeDayMap($manual, $fromInput, '1') : $manual,
+            ];
+        }, $baseRows);
 
         return Inertia::render('operasi/jadwal/flm/index', [
             'unit' => ['id' => $unit->id, 'name' => $unit->name, 'service_unit_name' => $unit->serviceUnit?->name],
@@ -291,7 +307,12 @@ class FlmController extends Controller
                 'row_type' => $r->row_type, 'days' => $r->days ?? [], 'target' => $r->target,
             ]);
 
-        $rows = $source->map(function (array $r) use ($daysInMonth): array {
+        $flmSyncedDays = $this->realisasiSync->operasiFlmDays($unit->id, $year, $month);
+        $rows = $source->map(function (array $r) use ($daysInMonth, $flmSyncedDays): array {
+            if ($r['section'] === 'rutin' && $r['row_type'] === 'mark') {
+                $r['days'] = JadwalRealisasiSync::mergeDayMap((array) $r['days'], $flmSyncedDays, '1');
+            }
+
             [$realisasi] = $this->analyse($r['row_type'], $r['days'], $daysInMonth);
             $r['realisasi'] = $realisasi;
             $r['percentage'] = $r['row_type'] === 'shift' ? null : ((int) $r['target'] > 0 ? (int) round(($realisasi / (int) $r['target']) * 100) : 0);

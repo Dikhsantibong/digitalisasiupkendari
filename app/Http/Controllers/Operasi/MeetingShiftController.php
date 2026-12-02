@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\OperasiMeetingShiftJadwal;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\Jadwal\JadwalRealisasiSync;
 use App\Services\Notifications\EventNotifier;
 use App\Support\JadwalPdf;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -28,6 +29,7 @@ class MeetingShiftController extends Controller
     public function __construct(
         private readonly ActivityLogger $activityLogger,
         private readonly EventNotifier $notifier,
+        private readonly JadwalRealisasiSync $realisasiSync,
     ) {}
 
     public function index(Request $request): Response
@@ -46,7 +48,7 @@ class MeetingShiftController extends Controller
 
         $saved = OperasiMeetingShiftJadwal::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->orderBy('sort_order')->orderBy('id')->get();
 
-        $rows = $saved->isEmpty()
+        $baseRows = $saved->isEmpty()
             ? [
                 ['id' => null, 'label' => 'Serah Terima Tugas (PAGI)', 'row_type' => 'mark', 'days' => [], 'target' => $daysInMonth],
                 ['id' => null, 'label' => 'Meeting Shift (PAGI)', 'row_type' => 'mark', 'days' => [], 'target' => $daysInMonth],
@@ -56,6 +58,21 @@ class MeetingShiftController extends Controller
                 ['id' => null, 'label' => 'SORE (15.00 - 23.00)', 'row_type' => 'shift', 'days' => [], 'target' => 0],
             ]
             : $saved->map(fn (OperasiMeetingShiftJadwal $r): array => ['id' => $r->id, 'label' => $r->label, 'row_type' => $r->row_type, 'days' => $r->days ?? [], 'target' => $r->target])->all();
+
+        $mutasiByPeriod = $this->realisasiSync->operasiMeetingShiftDaysByPeriod($unit->id, $year, $month);
+        $rows = array_map(function (array $row) use ($mutasiByPeriod): array {
+            $manual = (array) ($row['days'] ?? []);
+            $fromInput = ($row['row_type'] ?? '') === 'mark'
+                ? ($mutasiByPeriod[self::periodKeyForLabel((string) ($row['label'] ?? ''))] ?? [])
+                : [];
+
+            return [
+                ...$row,
+                'days_manual' => $manual,
+                'realisasi_input' => $fromInput,
+                'days' => $fromInput !== [] ? JadwalRealisasiSync::mergeDayMap($manual, $fromInput, '1') : $manual,
+            ];
+        }, $baseRows);
 
         return Inertia::render('operasi/jadwal/meeting-shift/index', [
             'unit' => ['id' => $unit->id, 'name' => $unit->name],
@@ -134,11 +151,16 @@ class MeetingShiftController extends Controller
     public function pdfView(Unit $unit, int $month, int $year): array
     {
         $daysInMonth = (int) Carbon::create($year, $month, 1)->daysInMonth;
+        $mutasiByPeriod = $this->realisasiSync->operasiMeetingShiftDaysByPeriod($unit->id, $year, $month);
 
         $rows = OperasiMeetingShiftJadwal::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)
             ->orderBy('sort_order')->orderBy('id')->get()
-            ->map(function (OperasiMeetingShiftJadwal $r): array {
-                $days = $r->days ?? [];
+            ->map(function (OperasiMeetingShiftJadwal $r) use ($mutasiByPeriod): array {
+                $days = (array) ($r->days ?? []);
+                if ($r->row_type === 'mark') {
+                    $synced = $mutasiByPeriod[self::periodKeyForLabel($r->label)] ?? [];
+                    $days = JadwalRealisasiSync::mergeDayMap($days, $synced, '1');
+                }
                 $re = count(array_filter($days, fn ($v): bool => trim((string) $v) !== ''));
 
                 return [
@@ -155,5 +177,17 @@ class MeetingShiftController extends Controller
             'unit' => $unit, 'month' => $month, 'year' => $year, 'monthName' => JadwalPdf::monthName($month),
             'daysInMonth' => $daysInMonth, 'rows' => $rows, ...JadwalPdf::logos(),
         ]];
+    }
+
+    private static function periodKeyForLabel(string $label): string
+    {
+        $upper = strtoupper(trim($label));
+
+        return match (true) {
+            str_contains($upper, 'PAGI') => 'pagi',
+            str_contains($upper, 'SORE') => 'sore',
+            str_contains($upper, 'MALAM') => 'malam',
+            default => 'all',
+        };
     }
 }

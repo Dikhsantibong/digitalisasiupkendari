@@ -80,6 +80,10 @@ const normalize = (list: JadwalRow[]): JadwalRow[] =>
     list.map((row) => ({
         ...row,
         days: Array.isArray(row.days) ? {} : row.days,
+        days_manual: Array.isArray(row.days_manual)
+            ? {}
+            : (row.days_manual ?? (Array.isArray(row.days) ? {} : row.days)),
+        synced_days: row.synced_days ?? [],
     }));
 
 const blankRow = (section: string | null = null): JadwalRow => ({
@@ -88,6 +92,8 @@ const blankRow = (section: string | null = null): JadwalRow => ({
     nama: '',
     pic: '',
     days: {},
+    days_manual: {},
+    synced_days: [],
     target: null,
     keterangan: '',
     evidence: [],
@@ -157,16 +163,27 @@ export function LogistikJadwalSheetPage({
         setDirty(true);
     };
 
-    const setCode = (index: number, col: number, code: string) => {
-        const days = { ...rows[index].days };
+    const setCode = (index: number, col: number, nextCode: string) => {
+        const targetRow = rows[index];
 
-        if (code === '') {
-            delete days[String(col)];
-        } else {
-            days[String(col)] = code;
+        if ((targetRow.synced_days ?? []).includes(col)) {
+            return;
         }
 
-        updateRow(index, { days });
+        const manual = { ...(targetRow.days_manual ?? targetRow.days) };
+
+        if (nextCode === '') {
+            delete manual[String(col)];
+        } else {
+            manual[String(col)] = nextCode;
+        }
+
+        const days = { ...manual };
+        (targetRow.synced_days ?? []).forEach((d) => {
+            days[String(d)] = 'D';
+        });
+
+        updateRow(index, { days_manual: manual, days });
     };
 
     const code = (row: JadwalRow, col: number) => row.days[String(col)] ?? '';
@@ -256,6 +273,7 @@ export function LogistikJadwalSheetPage({
                 nama,
                 pic,
                 days,
+                days_manual,
                 target,
                 keterangan,
                 evidence,
@@ -264,7 +282,7 @@ export function LogistikJadwalSheetPage({
                 employee_id: employee_id ?? null,
                 nama,
                 pic,
-                days,
+                days: days_manual ?? days,
                 target,
                 keterangan,
                 evidence,
@@ -409,19 +427,25 @@ export function LogistikJadwalSheetPage({
         cycle: 'rd' | 'patrol',
         content: ReactNode,
         className: string,
+        fromInput = false,
     ) => (
         <td
             key={column.col}
             onClick={() =>
                 can_write &&
+                !fromInput &&
                 setCode(
                     index,
                     column.col,
                     NEXT_CODE[cycle][code(rows[index], column.col)] ?? '',
                 )
             }
-            className={`${td} h-7 w-7 cursor-pointer text-center text-[11px] font-semibold select-none ${className}`}
-            title={`Tanggal ${column.col}`}
+            className={`${td} h-7 w-7 text-center text-[11px] font-semibold select-none ${can_write && !fromInput ? 'cursor-pointer' : ''} ${className}`}
+            title={
+                fromInput
+                    ? `Tanggal ${column.col} — Otomatis terealisasi dari input`
+                    : `Tanggal ${column.col}`
+            }
         >
             {content}
         </td>
@@ -430,14 +454,16 @@ export function LogistikJadwalSheetPage({
     /** Kegiatan & IK: one line per row; 1 = rencana, ✓ = realisasi. */
     const rdCell = (index: number, column: JadwalColumn) => {
         const value = code(rows[index], column.col);
-        const tone =
-            value === 'D'
-                ? 'bg-emerald-200 dark:bg-emerald-900'
-                : column.is_red
-                  ? 'bg-red-500/80 text-white'
-                  : value === 'R'
-                    ? 'bg-sky-100 dark:bg-sky-950'
-                    : 'hover:bg-muted';
+        const fromInput = (rows[index].synced_days ?? []).includes(column.col);
+        const tone = fromInput
+            ? 'bg-emerald-500/25 text-emerald-900 dark:bg-emerald-500/30 dark:text-emerald-100 font-bold'
+            : value === 'D'
+              ? 'bg-emerald-200 dark:bg-emerald-900'
+              : column.is_red
+                ? 'bg-red-500/80 text-white'
+                : value === 'R'
+                  ? 'bg-sky-100 dark:bg-sky-950'
+                  : 'hover:bg-muted';
 
         return toggleCell(
             index,
@@ -445,6 +471,7 @@ export function LogistikJadwalSheetPage({
             'rd',
             value === 'D' ? '✓' : value === 'R' ? '1' : '',
             tone,
+            fromInput,
         );
     };
 
@@ -768,22 +795,38 @@ export function LogistikJadwalSheetPage({
                                 </td>
                                 {columns.map((column) => {
                                     const done = code(row, column.col) === 'D';
+                                    const fromInput = (
+                                        row.synced_days ?? []
+                                    ).includes(column.col);
 
                                     return (
                                         <td
                                             key={column.col}
                                             onClick={() =>
                                                 can_write &&
+                                                !fromInput &&
                                                 setCode(
                                                     index,
                                                     column.col,
                                                     done ? 'R' : 'D',
                                                 )
                                             }
-                                            className={`${td} h-7 w-7 cursor-pointer text-center text-[11px] font-semibold select-none ${done ? 'bg-emerald-200 dark:bg-emerald-900' : column.is_red ? 'bg-red-50 dark:bg-red-950/40' : 'hover:bg-muted'}`}
-                                            title={`Realisasi tanggal ${column.col}`}
+                                            className={`${td} h-7 w-7 text-center text-[11px] font-semibold select-none ${can_write && !fromInput ? 'cursor-pointer' : ''} ${
+                                                fromInput
+                                                    ? 'bg-emerald-500/25 font-bold text-emerald-900 dark:bg-emerald-500/30 dark:text-emerald-100'
+                                                    : done
+                                                      ? 'bg-emerald-200 dark:bg-emerald-900'
+                                                      : column.is_red
+                                                        ? 'bg-red-50 dark:bg-red-950/40'
+                                                        : 'hover:bg-muted'
+                                            }`}
+                                            title={
+                                                fromInput
+                                                    ? `Realisasi tanggal ${column.col} — Otomatis terealisasi dari input`
+                                                    : `Realisasi tanggal ${column.col}`
+                                            }
                                         >
-                                            {done ? '1' : ''}
+                                            {fromInput ? '✓' : done ? '1' : ''}
                                         </td>
                                     );
                                 })}

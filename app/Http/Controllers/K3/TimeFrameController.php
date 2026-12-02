@@ -11,6 +11,7 @@ use App\Models\K3ActivityPlan;
 use App\Models\K3ActivityType;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\Jadwal\JadwalRealisasiSync;
 use App\Services\Notifications\EventNotifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -33,6 +34,7 @@ class TimeFrameController extends Controller
     public function __construct(
         private readonly ActivityLogger $activityLogger,
         private readonly EventNotifier $notifier,
+        private readonly JadwalRealisasiSync $realisasiSync,
     ) {}
 
     public function index(Request $request): Response
@@ -65,7 +67,7 @@ class TimeFrameController extends Controller
             ->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)
             ->get()->keyBy('k3_activity_type_id');
 
-        $rows = $types->map(function (K3ActivityType $type) use ($stored): array {
+        $baseRows = $types->map(function (K3ActivityType $type) use ($stored): array {
             $plan = $stored->get($type->id);
 
             return [
@@ -78,6 +80,19 @@ class TimeFrameController extends Controller
                 'keterangan' => $plan?->keterangan ?? '',
             ];
         })->all();
+
+        $syncedByRow = $this->realisasiSync->k3DaysForRows($unit->id, $year, $month, $baseRows);
+        $rows = array_map(function (array $row, int $idx) use ($syncedByRow): array {
+            $manual = array_values(array_map('intval', (array) ($row['realisasi'] ?? [])));
+            $fromInput = $syncedByRow[$idx] ?? [];
+
+            return [
+                ...$row,
+                'realisasi_manual' => $manual,
+                'realisasi_input' => $fromInput,
+                'realisasi' => JadwalRealisasiSync::mergeDays($manual, $fromInput),
+            ];
+        }, $baseRows, array_keys($baseRows));
 
         return Inertia::render('k3/input/time-frame/index', [
             'unit' => [

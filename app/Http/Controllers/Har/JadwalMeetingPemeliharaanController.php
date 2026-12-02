@@ -10,6 +10,7 @@ use App\Models\HarJadwalMeetingPemeliharaan;
 use App\Models\Holiday;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\Jadwal\JadwalRealisasiSync;
 use App\Services\Notifications\EventNotifier;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
@@ -26,6 +27,7 @@ class JadwalMeetingPemeliharaanController extends Controller
     public function __construct(
         private readonly ActivityLogger $activityLogger,
         private readonly EventNotifier $notifier,
+        private readonly JadwalRealisasiSync $realisasiSync,
     ) {}
 
     public function index(Request $request): Response
@@ -89,8 +91,10 @@ class JadwalMeetingPemeliharaanController extends Controller
             ->orderBy('id')
             ->get();
 
+        $syncedDays = $this->realisasiSync->harMeetingDays($unit->id, $year, $month);
+
         if ($savedRecords->isEmpty()) {
-            $rows = [
+            $baseRows = [
                 [
                     'id' => null,
                     'employee_id' => null,
@@ -102,7 +106,7 @@ class JadwalMeetingPemeliharaanController extends Controller
                 ],
             ];
         } else {
-            $rows = $savedRecords->map(fn (HarJadwalMeetingPemeliharaan $item): array => [
+            $baseRows = $savedRecords->map(fn (HarJadwalMeetingPemeliharaan $item): array => [
                 'id' => $item->id,
                 'employee_id' => $item->employee_id,
                 'uraian' => $item->uraian,
@@ -112,6 +116,17 @@ class JadwalMeetingPemeliharaanController extends Controller
                 'keterangan' => $item->keterangan ?? '',
             ])->all();
         }
+
+        $rows = array_map(function (array $row) use ($syncedDays): array {
+            $manual = (array) ($row['realisasi'] ?? []);
+
+            return [
+                ...$row,
+                'realisasi_manual' => $manual,
+                'realisasi_input' => $syncedDays,
+                'realisasi' => JadwalRealisasiSync::mergeDayMap($manual, $syncedDays, 1),
+            ];
+        }, $baseRows);
 
         return Inertia::render('har/jadwal/meeting-pemeliharaan/index', [
             'unit' => [
@@ -302,22 +317,26 @@ class JadwalMeetingPemeliharaanController extends Controller
             ->orderBy('id')
             ->get();
 
+        $syncedDays = $this->realisasiSync->harMeetingDays($unit->id, $year, $month);
+
         if ($records->isEmpty()) {
+            $mergedDefault = JadwalRealisasiSync::mergeDayMap([], $syncedDays, 1);
+            $totalRealDefault = array_sum(array_map('intval', $mergedDefault));
             $rows = [
                 [
                     'uraian' => 'Jadwal Meeting Pemeliharaan',
                     'target' => 1,
                     'rencana' => [],
-                    'realisasi' => [],
+                    'realisasi' => $mergedDefault,
                     'total_rencana' => 0,
-                    'total_realisasi' => 0,
-                    'performance' => 0,
+                    'total_realisasi' => $totalRealDefault,
+                    'performance' => $totalRealDefault > 0 ? round($totalRealDefault * 100) : 0,
                 ],
             ];
         } else {
-            $rows = $records->map(function (HarJadwalMeetingPemeliharaan $item): array {
+            $rows = $records->map(function (HarJadwalMeetingPemeliharaan $item) use ($syncedDays): array {
                 $rencana = $item->rencana ?? [];
-                $realisasi = $item->realisasi ?? [];
+                $realisasi = JadwalRealisasiSync::mergeDayMap((array) ($item->realisasi ?? []), $syncedDays, 1);
                 $totalRencana = array_sum(array_map('intval', $rencana));
                 $totalRealisasi = array_sum(array_map('intval', $realisasi));
                 $target = (int) ($item->target ?: 1);

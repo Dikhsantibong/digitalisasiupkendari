@@ -10,6 +10,7 @@ use App\Models\Holiday;
 use App\Models\K3PekerjaanRutin;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\Jadwal\JadwalRealisasiSync;
 use App\Services\Notifications\EventNotifier;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
@@ -47,6 +48,7 @@ class PekerjaanRutinController extends Controller
     public function __construct(
         private readonly ActivityLogger $activityLogger,
         private readonly EventNotifier $notifier,
+        private readonly JadwalRealisasiSync $realisasiSync,
     ) {}
 
     public function index(Request $request): Response
@@ -81,7 +83,7 @@ class PekerjaanRutinController extends Controller
             ->get();
 
         if ($savedRecords->isEmpty()) {
-            $rows = collect(self::DEFAULT_URAIAN)->map(fn (string $uraian, int $idx): array => [
+            $baseRows = collect(self::DEFAULT_URAIAN)->map(fn (string $uraian, int $idx): array => [
                 'id' => null,
                 'no_urut' => $idx + 1,
                 'employee_id' => null,
@@ -92,7 +94,7 @@ class PekerjaanRutinController extends Controller
                 'sort_order' => $idx,
             ])->all();
         } else {
-            $rows = $savedRecords->map(fn (K3PekerjaanRutin $r, int $idx): array => [
+            $baseRows = $savedRecords->map(fn (K3PekerjaanRutin $r, int $idx): array => [
                 'id' => $r->id,
                 'no_urut' => $r->no_urut ?: ($idx + 1),
                 'employee_id' => $r->employee_id,
@@ -103,6 +105,19 @@ class PekerjaanRutinController extends Controller
                 'sort_order' => $r->sort_order,
             ])->all();
         }
+
+        $syncedByRow = $this->realisasiSync->k3DaysForRows($unit->id, $year, $month, $baseRows);
+        $rows = array_map(function (array $row, int $idx) use ($syncedByRow): array {
+            $manual = array_values(array_map('intval', (array) ($row['realisasi'] ?? [])));
+            $fromInput = $syncedByRow[$idx] ?? [];
+
+            return [
+                ...$row,
+                'realisasi_manual' => $manual,
+                'realisasi_input' => $fromInput,
+                'realisasi' => JadwalRealisasiSync::mergeDays($manual, $fromInput),
+            ];
+        }, $baseRows, array_keys($baseRows));
 
         return Inertia::render('k3/jadwal/pekerjaan-rutin/index', [
             'unit' => [
@@ -268,9 +283,13 @@ class PekerjaanRutinController extends Controller
                 'paraf' => $r->paraf ?? 'Empty',
             ]);
 
-        $rows = $source->map(function (array $r): array {
+        $syncedByRow = $this->realisasiSync->k3DaysForRows($unit->id, $year, $month, $source->all());
+
+        $rows = $source->values()->map(function (array $r, int $idx) use ($syncedByRow): array {
+            $mergedReal = JadwalRealisasiSync::mergeDays((array) $r['realisasi'], $syncedByRow[$idx] ?? []);
             $target = count($r['rencana']);
-            $realisasi = count($r['realisasi']);
+            $realisasi = count($mergedReal);
+            $r['realisasi'] = $mergedReal;
             $r['target'] = $target;
             $r['realisasi_count'] = $realisasi;
             $r['performance'] = $target > 0 ? (int) round(($realisasi / $target) * 100) : 0;

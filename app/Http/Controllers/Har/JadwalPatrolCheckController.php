@@ -11,6 +11,7 @@ use App\Models\Holiday;
 use App\Models\Unit;
 use App\Models\WorkScheduleEntry;
 use App\Services\ActivityLogger;
+use App\Services\Jadwal\JadwalRealisasiSync;
 use App\Services\Notifications\EventNotifier;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Collection;
@@ -27,6 +28,7 @@ class JadwalPatrolCheckController extends Controller
     public function __construct(
         private readonly ActivityLogger $activityLogger,
         private readonly EventNotifier $notifier,
+        private readonly JadwalRealisasiSync $realisasiSync,
     ) {}
 
     public function index(Request $request): Response
@@ -84,7 +86,7 @@ class JadwalPatrolCheckController extends Controller
             ->get()
             ->keyBy('employee_id');
 
-        $rows = $operators->map(function (Employee $employee) use ($savedRecords): array {
+        $baseRows = $operators->map(function (Employee $employee) use ($savedRecords): array {
             $saved = $savedRecords->get($employee->id);
 
             return [
@@ -97,6 +99,19 @@ class JadwalPatrolCheckController extends Controller
                 'realisasi' => $saved?->realisasi ?? [],
             ];
         })->all();
+
+        $syncedByRow = $this->realisasiSync->harPatrolDaysForRows($unit->id, $year, $month, $baseRows);
+        $rows = array_map(function (array $row, int $idx) use ($syncedByRow): array {
+            $manual = (array) ($row['realisasi'] ?? []);
+            $fromInput = $syncedByRow[$idx] ?? [];
+
+            return [
+                ...$row,
+                'realisasi_manual' => $manual,
+                'realisasi_input' => $fromInput,
+                'realisasi' => JadwalRealisasiSync::mergeDayMap($manual, $fromInput, 1),
+            ];
+        }, $baseRows, array_keys($baseRows));
 
         return Inertia::render('har/jadwal/patrol-check/index', [
             'unit' => [
@@ -332,16 +347,8 @@ class JadwalPatrolCheckController extends Controller
             ->get()
             ->keyBy('employee_id');
 
-        $totalRencana = 0;
-        $totalRealisasi = 0;
-
-        $rows = $operators->map(function (Employee $employee) use ($savedRecords, &$totalRencana, &$totalRealisasi): array {
+        $baseRows = $operators->map(function (Employee $employee) use ($savedRecords): array {
             $saved = $savedRecords->get($employee->id);
-            $rencana = $saved?->rencana ?? [];
-            $realisasi = $saved?->realisasi ?? [];
-
-            $totalRencana += count($rencana);
-            $totalRealisasi += count($realisasi);
 
             return [
                 'employee_id' => $employee->id,
@@ -349,10 +356,28 @@ class JadwalPatrolCheckController extends Controller
                 'nip' => $employee->nip,
                 'position' => $employee->position,
                 'regu' => $employee->regu,
+                'rencana' => $saved?->rencana ?? [],
+                'realisasi' => $saved?->realisasi ?? [],
+            ];
+        })->all();
+
+        $syncedByRow = $this->realisasiSync->harPatrolDaysForRows($unit->id, $year, $month, $baseRows);
+        $totalRencana = 0;
+        $totalRealisasi = 0;
+
+        $rows = array_map(function (array $row, int $idx) use ($syncedByRow, &$totalRencana, &$totalRealisasi): array {
+            $rencana = (array) $row['rencana'];
+            $realisasi = JadwalRealisasiSync::mergeDayMap((array) $row['realisasi'], $syncedByRow[$idx] ?? [], 1);
+
+            $totalRencana += count($rencana);
+            $totalRealisasi += count($realisasi);
+
+            return [
+                ...$row,
                 'rencana' => $rencana,
                 'realisasi' => $realisasi,
             ];
-        })->all();
+        }, $baseRows, array_keys($baseRows));
 
         $performance = $targetWorkingDays > 0 ? round(($totalRealisasi / $targetWorkingDays) * 100) : 0;
 
