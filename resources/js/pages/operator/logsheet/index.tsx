@@ -1,5 +1,15 @@
 import { Head, router } from '@inertiajs/react';
-import { CheckCircle2, ChevronRight, Circle, Clock, FileDown, FileSpreadsheet, Lock, Plus, Save } from 'lucide-react';
+import {
+    CheckCircle2,
+    ChevronRight,
+    Circle,
+    Clock,
+    FileDown,
+    FileSpreadsheet,
+    Lock,
+    Plus,
+    Save,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { OperasiSelect } from '@/components/operasi/filter-select';
 import { PageHeader } from '@/components/page-header';
@@ -15,7 +25,13 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
-import { headerRows, referenceCells, referenceRows, summaryRows } from '@/lib/logsheet-layout';
+import { showValidationErrors } from '@/lib/form-errors';
+import {
+    headerRows,
+    referenceCells,
+    referenceRows,
+    summaryRows,
+} from '@/lib/logsheet-layout';
 import { downloadLogsheetWorkbook } from '@/lib/operator-logsheet-excel';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
@@ -41,9 +57,19 @@ type Row = { time_slot: string; values: Values; filled: boolean };
 type Stat = { label: string; value: string; unit?: string; hint?: string };
 
 type Props = {
-    filters: { unit_id: number; engine_id: number | null; log_date: string; lembar?: string | null };
+    filters: {
+        unit_id: number;
+        engine_id: number | null;
+        log_date: string;
+        lembar?: string | null;
+    };
     stats: Stat[];
-    header: { shift: string | null; status: string };
+    header: {
+        shift: string | null;
+        status: string;
+        input_by_name?: string | null;
+        updated_at?: string | null;
+    };
     parameters: Parameter[];
     rows: Row[];
     slots: string[];
@@ -65,15 +91,47 @@ type Props = {
     can_correct?: boolean;
 };
 
-type Sheet = { key: string; name: string; interval: string | null; summary: boolean; filled?: number; total?: number };
+type Sheet = {
+    key: string;
+    name: string;
+    interval: string | null;
+    summary: boolean;
+    filled?: number;
+    total?: number;
+};
 
-type Group = { name: string; group: string | null; members: Parameter[]; hasSub: boolean };
+type Group = {
+    name: string;
+    group: string | null;
+    members: Parameter[];
+    hasSub: boolean;
+};
 
 /** One logsheet cell by the parameter's input type: a number, a short text or a choice. */
-function CellInput({ parameter, value, onChange, label, className }: { parameter: Parameter; value: string; onChange: (value: string) => void; label: string; className: string }) {
-    if (parameter.input_type === 'choice' && (parameter.options ?? []).length > 0) {
+function CellInput({
+    parameter,
+    value,
+    onChange,
+    label,
+    className,
+}: {
+    parameter: Parameter;
+    value: string;
+    onChange: (value: string) => void;
+    label: string;
+    className: string;
+}) {
+    if (
+        parameter.input_type === 'choice' &&
+        (parameter.options ?? []).length > 0
+    ) {
         return (
-            <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} className={className}>
+            <select
+                value={value}
+                onChange={(e) => onChange(e.target.value)}
+                aria-label={label}
+                className={className}
+            >
                 <option value="">–</option>
                 {(parameter.options ?? []).map((option) => (
                     <option key={option} value={option}>
@@ -85,16 +143,34 @@ function CellInput({ parameter, value, onChange, label, className }: { parameter
     }
 
     if (parameter.input_type === 'text') {
-        return <input value={value} maxLength={60} onChange={(e) => onChange(e.target.value)} aria-label={label} className={className} />;
+        return (
+            <input
+                value={value}
+                maxLength={60}
+                onChange={(e) => onChange(e.target.value)}
+                aria-label={label}
+                className={className}
+            />
+        );
     }
 
-    return <input inputMode="decimal" value={value} onChange={(e) => onChange(e.target.value.replace(',', '.'))} aria-label={label} className={className} />;
+    return (
+        <input
+            inputMode="decimal"
+            value={value}
+            onChange={(e) => onChange(e.target.value.replace(',', '.'))}
+            aria-label={label}
+            className={className}
+        />
+    );
 }
 
-const toStr = (v: number | string | null | undefined) => (v === null || v === undefined ? '' : String(v));
+const toStr = (v: number | string | null | undefined) =>
+    v === null || v === undefined ? '' : String(v);
 
 /** Spreadsheet cells of the logsheet (same grid as the Patrol Check sheet). */
-const sheetTh = 'border border-black bg-yellow-300 px-1.5 py-1 text-[11px] font-bold text-black uppercase dark:border-white dark:bg-yellow-700 dark:text-yellow-50';
+const sheetTh =
+    'border border-black bg-yellow-300 px-1.5 py-1 text-[11px] font-bold text-black uppercase dark:border-white dark:bg-yellow-700 dark:text-yellow-50';
 const sheetSubTh = 'bg-yellow-200 text-[10px] dark:bg-yellow-800';
 const sheetJamTh = 'bg-yellow-400 dark:bg-yellow-600';
 const sheetTd = 'h-7 border border-black px-1.5 py-0.5 dark:border-white/60';
@@ -102,10 +178,41 @@ const sheetInput =
     'h-7 w-full min-w-12 border-0 bg-transparent px-1 text-center text-xs tabular-nums outline-none focus:bg-yellow-50 focus:ring-0 dark:focus:bg-yellow-950/40';
 
 /** Every hour's values as text, keyed by time slot then parameter key. */
-const gridOf = (rows: Row[], parameters: Parameter[]): Record<string, Record<string, string>> =>
-    Object.fromEntries(rows.map((row) => [row.time_slot, Object.fromEntries(parameters.map((p) => [`p_${p.id}`, toStr(row.values[`p_${p.id}`])]))]));
+const gridOf = (
+    rows: Row[],
+    parameters: Parameter[],
+): Record<string, Record<string, string>> =>
+    Object.fromEntries(
+        rows.map((row) => [
+            row.time_slot,
+            Object.fromEntries(
+                parameters.map((p) => [
+                    `p_${p.id}`,
+                    toStr(row.values[`p_${p.id}`]),
+                ]),
+            ),
+        ]),
+    );
 
-export default function LogsheetInput({ filters, stats, header, parameters, rows, slots, shifts, options, can_write, is_submitted, template, sheets = [], active_sheet = null, lembar_dipilih = false, locked_slots = [], lock_after_minutes = 60, can_correct = false }: Props) {
+export default function LogsheetInput({
+    filters,
+    stats,
+    header,
+    parameters,
+    rows,
+    slots,
+    shifts,
+    options,
+    can_write,
+    is_submitted,
+    template,
+    sheets = [],
+    active_sheet = null,
+    lembar_dipilih = false,
+    locked_slots = [],
+    lock_after_minutes = 60,
+    can_correct = false,
+}: Props) {
     const [shift, setShift] = useState(header.shift ?? '');
     const [open, setOpen] = useState(false);
     const [slot, setSlot] = useState<string>(slots[0] ?? '');
@@ -117,9 +224,25 @@ export default function LogsheetInput({ filters, stats, header, parameters, rows
     const [dirtySlots, setDirtySlots] = useState<string[]>([]);
     const [errors, setErrors] = useState<Record<string, string>>({});
 
+    const periodKey = `${filters.unit_id}-${filters.engine_id ?? ''}-${filters.log_date}-${filters.lembar ?? ''}`;
+    const [prevPeriodKey, setPrevPeriodKey] = useState(periodKey);
+
+    if (periodKey !== prevPeriodKey) {
+        setPrevPeriodKey(periodKey);
+        setShift(header.shift ?? '');
+        setGrid(gridOf(rows, parameters));
+        setDirtySlots([]);
+        setErrors({});
+    }
+
     const setCell = (slotValue: string, key: string, value: string) => {
-        setGrid((current) => ({ ...current, [slotValue]: { ...current[slotValue], [key]: value } }));
-        setDirtySlots((current) => (current.includes(slotValue) ? current : [...current, slotValue]));
+        setGrid((current) => ({
+            ...current,
+            [slotValue]: { ...current[slotValue], [key]: value },
+        }));
+        setDirtySlots((current) =>
+            current.includes(slotValue) ? current : [...current, slotValue],
+        );
     };
 
     const saveGrid = () => {
@@ -133,7 +256,9 @@ export default function LogsheetInput({ filters, stats, header, parameters, rows
                 log_date: filters.log_date,
                 lembar: filters.lembar ?? null,
                 shift: shift || null,
-                sheet: Object.fromEntries(dirtySlots.map((slotValue) => [slotValue, grid[slotValue]])),
+                sheet: Object.fromEntries(
+                    dirtySlots.map((slotValue) => [slotValue, grid[slotValue]]),
+                ),
             },
             {
                 preserveScroll: true,
@@ -154,10 +279,19 @@ export default function LogsheetInput({ filters, stats, header, parameters, rows
         for (const p of parameters) {
             const last = out[out.length - 1];
 
-            if (last && last.name === p.name && last.group === (p.group_label ?? null)) {
+            if (
+                last &&
+                last.name === p.name &&
+                last.group === (p.group_label ?? null)
+            ) {
                 last.members.push(p);
             } else {
-                out.push({ name: p.name, group: p.group_label ?? null, members: [p], hasSub: false });
+                out.push({
+                    name: p.name,
+                    group: p.group_label ?? null,
+                    members: [p],
+                    hasSub: false,
+                });
             }
         }
 
@@ -171,9 +305,18 @@ export default function LogsheetInput({ filters, stats, header, parameters, rows
     // Bearing Generator Temperatur is shown as its own block below the main
     // table (as in the Excel), not as an inline column.
     const BEARING = 'Bearing Generator Temperatur';
-    const mainGroups = useMemo(() => groups.filter((g) => g.name !== BEARING), [groups]);
-    const mainParameters = useMemo(() => parameters.filter((p) => p.name !== BEARING), [parameters]);
-    const bearingParam = useMemo(() => parameters.find((p) => p.name === BEARING) ?? null, [parameters]);
+    const mainGroups = useMemo(
+        () => groups.filter((g) => g.name !== BEARING),
+        [groups],
+    );
+    const mainParameters = useMemo(
+        () => parameters.filter((p) => p.name !== BEARING),
+        [parameters],
+    );
+    const bearingParam = useMemo(
+        () => parameters.find((p) => p.name === BEARING) ?? null,
+        [parameters],
+    );
 
     // Another jenis mesin (e.g. Mirrlees PLTD Poasia): its own grouped head + Normal / Alarm / Trip rows.
     const grouped = !!template && !template.is_default;
@@ -184,14 +327,24 @@ export default function LogsheetInput({ filters, stats, header, parameters, rows
     // Phone: a form with several lembar first shows the interval choice, then that lembar's hours.
     const choosingSheet = compact && multiSheet && !lembar_dipilih;
     // Logsheet Lokal 03: MIN / MAX / RATA2 of each column, live from what is typed.
-    const summaries = useMemo(() => (active_sheet?.summary ? summaryRows(parameters, grid) : []), [active_sheet, parameters, grid]);
+    const summaries = useMemo(
+        () => (active_sheet?.summary ? summaryRows(parameters, grid) : []),
+        [active_sheet, parameters, grid],
+    );
 
     const visit = (patch: Partial<Props['filters']>) => {
-        if (dirtySlots.length > 0 && !window.confirm('Isian yang belum disimpan akan hilang. Lanjutkan?')) {
+        if (
+            dirtySlots.length > 0 &&
+            !window.confirm('Isian yang belum disimpan akan hilang. Lanjutkan?')
+        ) {
             return;
         }
 
-        router.get(logsheet.index().url, { ...filters, ...patch }, { preserveScroll: true, replace: true });
+        router.get(
+            logsheet.index().url,
+            { ...filters, ...patch },
+            { preserveScroll: true, replace: true },
+        );
     };
 
     // Build the form values for a given time slot from whatever is already saved
@@ -215,7 +368,11 @@ export default function LogsheetInput({ filters, stats, header, parameters, rows
 
     const openFor = (row?: Row) => {
         const open = slots.filter((s) => !isLocked(s));
-        const target = row?.time_slot ?? open.find((s) => !rows.find((r) => r.time_slot === s)?.filled) ?? open[0] ?? '';
+        const target =
+            row?.time_slot ??
+            open.find((s) => !rows.find((r) => r.time_slot === s)?.filled) ??
+            open[0] ??
+            '';
         setSlot(target);
         setForm(valuesForSlot(target));
         setOpen(true);
@@ -237,6 +394,7 @@ export default function LogsheetInput({ filters, stats, header, parameters, rows
             {
                 preserveScroll: true,
                 onSuccess: () => setOpen(false),
+                onError: (errs) => showValidationErrors(errs),
                 onFinish: () => setSaving(false),
             },
         );
@@ -244,10 +402,23 @@ export default function LogsheetInput({ filters, stats, header, parameters, rows
 
     const noEngine = filters.engine_id === null;
     const [exporting, setExporting] = useState(false);
-    const engineName = options.machines.find((m) => m.id === filters.engine_id)?.name ?? '';
-    const unitName = options.units.find((u) => u.id === filters.unit_id)?.name ?? '';
-    const dateLabel = new Date(`${filters.log_date}T00:00:00`).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-    const exportName = `Logsheet_${unitName}_${engineName}_${filters.log_date.replaceAll('-', '')}${multiSheet && active_sheet ? `_${active_sheet.name}` : ''}`.replace(/[\s#]+/g, '_');
+    const engineName =
+        options.machines.find((m) => m.id === filters.engine_id)?.name ?? '';
+    const unitName =
+        options.units.find((u) => u.id === filters.unit_id)?.name ?? '';
+    const dateLabel = new Date(
+        `${filters.log_date}T00:00:00`,
+    ).toLocaleDateString('id-ID', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+    });
+    const exportName =
+        `Logsheet_${unitName}_${engineName}_${filters.log_date.replaceAll('-', '')}${multiSheet && active_sheet ? `_${active_sheet.name}` : ''}`.replace(
+            /[\s#]+/g,
+            '_',
+        );
 
     /** Excel of the saved sheet (same content as the PDF). */
     const exportExcel = async () => {
@@ -255,101 +426,350 @@ export default function LogsheetInput({ filters, stats, header, parameters, rows
 
         try {
             await downloadLogsheetWorkbook(
-                { unit: unitName, engine: engineName, hariTanggal: dateLabel, shift: header.shift, status: is_submitted ? 'Terkirim' : 'Draft', parameters, rows, stats, grouped, templateName: template?.name, sheet: multiSheet ? active_sheet : null, summaries: active_sheet?.summary ? summaryRows(parameters, gridOf(rows, parameters)) : [] },
+                {
+                    unit: unitName,
+                    engine: engineName,
+                    hariTanggal: dateLabel,
+                    shift: header.shift,
+                    status: is_submitted ? 'Terkirim' : 'Draft',
+                    parameters,
+                    rows,
+                    stats,
+                    grouped,
+                    templateName: template?.name,
+                    sheet: multiSheet ? active_sheet : null,
+                    summaries: active_sheet?.summary
+                        ? summaryRows(parameters, gridOf(rows, parameters))
+                        : [],
+                },
                 `${exportName}.xlsx`,
             );
         } finally {
             setExporting(false);
         }
     };
-    const filledCount = (row: Row) => parameters.filter((p) => toStr(row.values[`p_${p.id}`]) !== '').length;
+    const filledCount = (row: Row) =>
+        parameters.filter((p) => toStr(row.values[`p_${p.id}`]) !== '').length;
 
     return (
         <>
             <Head title="Logsheet Operator" />
-            <div className={cn('flex flex-1 flex-col gap-4 p-4 md:p-6', compact && 'gap-3 pb-28')}>
+            <div
+                className={cn(
+                    'flex flex-1 flex-col gap-4 p-4 md:p-6',
+                    compact && 'gap-3 pb-28',
+                )}
+            >
                 {!compact && (
-                <PageHeader
-                    title="Logsheet Operator"
-                    description={`Pembacaan parameter mesin per jam. Satu lembar per mesin per hari. Ketik langsung di tabel, lalu tekan Simpan. Jam yang sudah lewat lebih dari ${lock_after_minutes} menit terkunci.`}
-                    actions={
-                        can_write && !noEngine ? (
-                            <div className="flex flex-wrap items-center gap-3">
-                                {errors.sheet && <span className="text-[13px] text-destructive">{errors.sheet}</span>}
-                                {dirtySlots.length > 0 && <span className="text-[13px] text-amber-600">{dirtySlots.length} jam belum disimpan</span>}
-                                <Button onClick={saveGrid} disabled={saving || dirtySlots.length === 0}>
-                                    <Save className="size-4" />
-                                    {saving ? 'Menyimpan…' : 'Simpan'}
-                                </Button>
-                            </div>
-                        ) : undefined
-                    }
-                />
+                    <PageHeader
+                        title="Logsheet Operator"
+                        description={
+                            can_write
+                                ? `Pembacaan parameter mesin per jam. Satu lembar per mesin per hari. Ketik langsung di tabel, lalu tekan Simpan. Jam yang sudah lewat lebih dari ${lock_after_minutes} menit terkunci.`
+                                : 'Hasil inputan parameter mesin per jam dari operator. Satu lembar per mesin per hari (mode baca saja).'
+                        }
+                        actions={
+                            can_write && !noEngine ? (
+                                <div className="flex flex-wrap items-center gap-3">
+                                    {errors.sheet && (
+                                        <span className="text-[13px] text-destructive">
+                                            {errors.sheet}
+                                        </span>
+                                    )}
+                                    {dirtySlots.length > 0 && (
+                                        <span className="text-[13px] text-amber-600">
+                                            {dirtySlots.length} jam belum
+                                            disimpan
+                                        </span>
+                                    )}
+                                    <Button
+                                        onClick={saveGrid}
+                                        disabled={
+                                            saving || dirtySlots.length === 0
+                                        }
+                                    >
+                                        <Save className="size-4" />
+                                        {saving ? 'Menyimpan…' : 'Simpan'}
+                                    </Button>
+                                </div>
+                            ) : undefined
+                        }
+                    />
                 )}
 
                 {!noEngine && !compact && (
-                    <div className="flex flex-wrap gap-2">
-                        <Button variant="outline" size="sm" onClick={() => window.open(logsheet.pdf({ query: { unit_id: filters.unit_id, engine_id: filters.engine_id, log_date: filters.log_date, ...(multiSheet && filters.lembar ? { lembar: filters.lembar } : {}) } }).url, '_blank')} className="gap-1.5">
-                            <FileDown className="size-4 text-rose-600" />
-                            Export PDF
-                        </Button>
-                        <Button variant="outline" size="sm" onClick={exportExcel} disabled={exporting} className="gap-1.5">
-                            <FileSpreadsheet className="size-4 text-emerald-600" />
-                            {exporting ? 'Menyiapkan…' : 'Export Excel'}
-                        </Button>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap gap-2">
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() =>
+                                    window.open(
+                                        logsheet.pdf({
+                                            query: {
+                                                unit_id: filters.unit_id,
+                                                engine_id: filters.engine_id,
+                                                log_date: filters.log_date,
+                                                ...(multiSheet && filters.lembar
+                                                    ? { lembar: filters.lembar }
+                                                    : {}),
+                                            },
+                                        }).url,
+                                        '_blank',
+                                    )
+                                }
+                                className="gap-1.5"
+                            >
+                                <FileDown className="size-4 text-rose-600" />
+                                Export PDF
+                            </Button>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={exportExcel}
+                                disabled={exporting}
+                                className="gap-1.5"
+                            >
+                                <FileSpreadsheet className="size-4 text-emerald-600" />
+                                {exporting ? 'Menyiapkan…' : 'Export Excel'}
+                            </Button>
+                        </div>
+                        {(header.input_by_name ||
+                            header.updated_at ||
+                            header.shift) && (
+                            <p className="text-xs text-muted-foreground">
+                                {header.shift && (
+                                    <span className="font-medium text-foreground">
+                                        Shift {header.shift}
+                                    </span>
+                                )}
+                                {header.shift &&
+                                    (header.input_by_name ||
+                                        header.updated_at) &&
+                                    ' · '}
+                                {header.input_by_name && (
+                                    <>
+                                        Terakhir diperbarui oleh{' '}
+                                        <span className="font-medium text-foreground">
+                                            {header.input_by_name}
+                                        </span>
+                                    </>
+                                )}
+                                {header.updated_at &&
+                                    ` · ${header.updated_at} WITA`}
+                            </p>
+                        )}
                     </div>
                 )}
 
                 {compact ? (
-                    <OperasiSelect
-                        label="Mesin"
-                        value={filters.engine_id ? String(filters.engine_id) : ''}
-                        onChange={(value) => visit({ engine_id: Number(value), lembar: null })}
-                        options={options.machines.map((m) => ({ value: String(m.id), label: m.name }))}
-                        className="w-full"
-                    />
+                    <div className="flex flex-col gap-2">
+                        <div
+                            className={cn(
+                                'grid gap-2',
+                                options.units.length > 1
+                                    ? 'grid-cols-1 sm:grid-cols-3'
+                                    : 'grid-cols-2',
+                            )}
+                        >
+                            {options.units.length > 1 && (
+                                <OperasiSelect
+                                    label="Unit"
+                                    value={String(filters.unit_id)}
+                                    onChange={(value) =>
+                                        visit({
+                                            unit_id: Number(value),
+                                            engine_id: null,
+                                            lembar: null,
+                                        })
+                                    }
+                                    options={options.units.map((u) => ({
+                                        value: String(u.id),
+                                        label: u.name,
+                                    }))}
+                                    className="w-full"
+                                />
+                            )}
+                            <OperasiSelect
+                                label="Mesin"
+                                value={
+                                    filters.engine_id
+                                        ? String(filters.engine_id)
+                                        : ''
+                                }
+                                onChange={(value) =>
+                                    visit({
+                                        engine_id: Number(value),
+                                        lembar: null,
+                                    })
+                                }
+                                options={options.machines.map((m) => ({
+                                    value: String(m.id),
+                                    label: m.name,
+                                }))}
+                                className="w-full"
+                            />
+                            <label className="flex flex-col gap-1 text-[13px]">
+                                <span className="text-muted-foreground">
+                                    Tanggal
+                                </span>
+                                <Input
+                                    type="date"
+                                    value={filters.log_date}
+                                    onChange={(e) =>
+                                        visit({ log_date: e.target.value })
+                                    }
+                                    className="w-full"
+                                />
+                            </label>
+                        </div>
+                        {!noEngine && !choosingSheet && (
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() =>
+                                            window.open(
+                                                logsheet.pdf({
+                                                    query: {
+                                                        unit_id:
+                                                            filters.unit_id,
+                                                        engine_id:
+                                                            filters.engine_id,
+                                                        log_date:
+                                                            filters.log_date,
+                                                        ...(multiSheet &&
+                                                        filters.lembar
+                                                            ? {
+                                                                  lembar: filters.lembar,
+                                                              }
+                                                            : {}),
+                                                    },
+                                                }).url,
+                                                '_blank',
+                                            )
+                                        }
+                                        className="h-8 gap-1.5 text-xs"
+                                    >
+                                        <FileDown className="size-3.5 text-rose-600" />
+                                        PDF
+                                    </Button>
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={exportExcel}
+                                        disabled={exporting}
+                                        className="h-8 gap-1.5 text-xs"
+                                    >
+                                        <FileSpreadsheet className="size-3.5 text-emerald-600" />
+                                        {exporting ? 'Menyiapkan…' : 'Excel'}
+                                    </Button>
+                                </div>
+                                {(header.shift || header.input_by_name) && (
+                                    <span className="text-[11px] text-muted-foreground">
+                                        {header.shift
+                                            ? `Shift ${header.shift}`
+                                            : ''}
+                                        {header.shift && header.input_by_name
+                                            ? ' · '
+                                            : ''}
+                                        {header.input_by_name ?? ''}
+                                        {header.updated_at
+                                            ? ` (${header.updated_at})`
+                                            : ''}
+                                    </span>
+                                )}
+                            </div>
+                        )}
+                    </div>
                 ) : (
-                <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3">
-                    <OperasiSelect
-                        label="Unit"
-                        value={String(filters.unit_id)}
-                        onChange={(value) => visit({ unit_id: Number(value), engine_id: null, lembar: null })}
-                        options={options.units.map((u) => ({ value: String(u.id), label: u.name }))}
-                        className={compact ? 'w-full' : undefined}
-                    />
-                    <OperasiSelect
-                        label="Mesin"
-                        value={filters.engine_id ? String(filters.engine_id) : ''}
-                        onChange={(value) => visit({ engine_id: Number(value) })}
-                        options={options.machines.map((m) => ({ value: String(m.id), label: m.name }))}
-                        className={compact ? 'w-full' : undefined}
-                    />
-                    <label className="flex flex-col gap-1 text-[13px]">
-                        <span className="text-muted-foreground">Hari/Tanggal</span>
-                        <Input type="date" value={filters.log_date} onChange={(e) => visit({ log_date: e.target.value })} className={compact ? 'w-full' : 'w-40'} />
-                    </label>
-                    <label className="flex flex-col gap-1 text-[13px]">
-                        <span className="text-muted-foreground">Shift</span>
-                        <Select value={shift} onValueChange={setShift} disabled={!can_write}>
-                            <SelectTrigger className={compact ? 'w-full' : 'w-28'}>
-                                <SelectValue placeholder="Pilih" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {shifts.map((s) => (
-                                    <SelectItem key={s} value={s}>
-                                        Shift {s}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                    </label>
-                </div>
+                    <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3">
+                        <OperasiSelect
+                            label="Unit"
+                            value={String(filters.unit_id)}
+                            onChange={(value) =>
+                                visit({
+                                    unit_id: Number(value),
+                                    engine_id: null,
+                                    lembar: null,
+                                })
+                            }
+                            options={options.units.map((u) => ({
+                                value: String(u.id),
+                                label: u.name,
+                            }))}
+                            className={compact ? 'w-full' : undefined}
+                        />
+                        <OperasiSelect
+                            label="Mesin"
+                            value={
+                                filters.engine_id
+                                    ? String(filters.engine_id)
+                                    : ''
+                            }
+                            onChange={(value) =>
+                                visit({ engine_id: Number(value) })
+                            }
+                            options={options.machines.map((m) => ({
+                                value: String(m.id),
+                                label: m.name,
+                            }))}
+                            className={compact ? 'w-full' : undefined}
+                        />
+                        <label className="flex flex-col gap-1 text-[13px]">
+                            <span className="text-muted-foreground">
+                                Hari/Tanggal
+                            </span>
+                            <Input
+                                type="date"
+                                value={filters.log_date}
+                                onChange={(e) =>
+                                    visit({ log_date: e.target.value })
+                                }
+                                className={compact ? 'w-full' : 'w-40'}
+                            />
+                        </label>
+                        <label className="flex flex-col gap-1 text-[13px]">
+                            <span className="text-muted-foreground">Shift</span>
+                            <Select
+                                value={shift}
+                                onValueChange={setShift}
+                                disabled={!can_write}
+                            >
+                                <SelectTrigger
+                                    className={compact ? 'w-full' : 'w-28'}
+                                >
+                                    <SelectValue placeholder="Pilih" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {shifts.map((s) => (
+                                        <SelectItem key={s} value={s}>
+                                            Shift {s}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        </label>
+                    </div>
                 )}
 
                 {!noEngine && !compact && stats.length > 0 && (
-                    <div className={compact ? 'grid grid-cols-2 gap-3' : 'grid gap-4 sm:grid-cols-2 lg:grid-cols-4'}>
+                    <div
+                        className={
+                            compact
+                                ? 'grid grid-cols-2 gap-3'
+                                : 'grid gap-4 sm:grid-cols-2 lg:grid-cols-4'
+                        }
+                    >
                         {stats.map((stat) => (
-                            <SummaryCard key={stat.label} label={stat.label} value={stat.value} unit={stat.unit} hint={stat.hint} />
+                            <SummaryCard
+                                key={stat.label}
+                                label={stat.label}
+                                value={stat.value}
+                                unit={stat.unit}
+                                hint={stat.hint}
+                            />
                         ))}
                     </div>
                 )}
@@ -357,12 +777,20 @@ export default function LogsheetInput({ filters, stats, header, parameters, rows
                 {!noEngine && can_correct && (
                     <p className="flex items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[12.5px] text-amber-800 dark:text-amber-300">
                         <Lock className="size-4 shrink-0" />
-                        Mode koreksi: Anda dapat mengubah jam yang sudah terkunci (lewat {lock_after_minutes} menit).
+                        Mode koreksi: Anda dapat mengubah jam yang sudah
+                        terkunci (lewat {lock_after_minutes} menit).
                     </p>
                 )}
 
                 {!noEngine && multiSheet && !compact && (
-                    <div className={cn('gap-2', compact ? 'grid grid-cols-2' : 'flex flex-wrap')} role="tablist" aria-label="Lembar logsheet">
+                    <div
+                        className={cn(
+                            'gap-2',
+                            compact ? 'grid grid-cols-2' : 'flex flex-wrap',
+                        )}
+                        role="tablist"
+                        aria-label="Lembar logsheet"
+                    >
                         {sheets.map((sheet) => {
                             const selected = sheet.key === active_sheet?.key;
 
@@ -372,14 +800,35 @@ export default function LogsheetInput({ filters, stats, header, parameters, rows
                                     type="button"
                                     role="tab"
                                     aria-selected={selected}
-                                    onClick={() => !selected && visit({ lembar: sheet.key })}
+                                    onClick={() =>
+                                        !selected &&
+                                        visit({ lembar: sheet.key })
+                                    }
                                     className={cn(
                                         'flex min-w-0 shrink-0 flex-col items-start rounded-lg border px-3 py-2 text-left transition',
-                                        selected ? 'border-primary bg-primary/10 ring-1 ring-primary/30' : 'border-border bg-card hover:bg-muted/50',
+                                        selected
+                                            ? 'border-primary bg-primary/10 ring-1 ring-primary/30'
+                                            : 'border-border bg-card hover:bg-muted/50',
                                     )}
                                 >
-                                    <span className={cn('text-[13px] font-semibold', compact ? 'leading-tight' : 'whitespace-nowrap', selected ? 'text-primary' : 'text-foreground')}>{sheet.name}</span>
-                                    {sheet.interval && <span className="text-[11px] whitespace-nowrap text-muted-foreground">{sheet.interval}</span>}
+                                    <span
+                                        className={cn(
+                                            'text-[13px] font-semibold',
+                                            compact
+                                                ? 'leading-tight'
+                                                : 'whitespace-nowrap',
+                                            selected
+                                                ? 'text-primary'
+                                                : 'text-foreground',
+                                        )}
+                                    >
+                                        {sheet.name}
+                                    </span>
+                                    {sheet.interval && (
+                                        <span className="text-[11px] whitespace-nowrap text-muted-foreground">
+                                            {sheet.interval}
+                                        </span>
+                                    )}
                                 </button>
                             );
                         })}
@@ -392,9 +841,13 @@ export default function LogsheetInput({ filters, stats, header, parameters, rows
                     </div>
                 ) : choosingSheet ? (
                     <div className="flex flex-col gap-2">
-                        <p className="text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Pilih Lembar Logsheet</p>
+                        <p className="text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">
+                            Pilih Lembar Logsheet
+                        </p>
                         {sheets.map((sheet) => {
-                            const done = (sheet.total ?? 0) > 0 && sheet.filled === sheet.total;
+                            const done =
+                                (sheet.total ?? 0) > 0 &&
+                                sheet.filled === sheet.total;
 
                             return (
                                 <button
@@ -407,16 +860,23 @@ export default function LogsheetInput({ filters, stats, header, parameters, rows
                                         <Clock className="size-5" />
                                     </span>
                                     <span className="min-w-0 flex-1">
-                                        <span className="block text-[15px] font-semibold">{sheet.interval ?? sheet.name}</span>
-                                        <span className="block truncate text-[12px] text-muted-foreground">{sheet.interval ? sheet.name : ''}</span>
+                                        <span className="block text-[15px] font-semibold">
+                                            {sheet.interval ?? sheet.name}
+                                        </span>
+                                        <span className="block truncate text-[12px] text-muted-foreground">
+                                            {sheet.interval ? sheet.name : ''}
+                                        </span>
                                     </span>
                                     <span
                                         className={cn(
                                             'shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums',
-                                            done ? 'bg-emerald-600/10 text-emerald-700 dark:text-emerald-400' : 'bg-muted text-muted-foreground',
+                                            done
+                                                ? 'bg-emerald-600/10 text-emerald-700 dark:text-emerald-400'
+                                                : 'bg-muted text-muted-foreground',
                                         )}
                                     >
-                                        {sheet.filled ?? 0}/{sheet.total ?? 0} jam
+                                        {sheet.filled ?? 0}/{sheet.total ?? 0}{' '}
+                                        jam
                                     </span>
                                     <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
                                 </button>
@@ -429,39 +889,67 @@ export default function LogsheetInput({ filters, stats, header, parameters, rows
                             <div className="flex items-center gap-2 rounded-xl border border-primary/30 bg-primary/5 p-3">
                                 <Clock className="size-5 shrink-0 text-primary" />
                                 <span className="min-w-0 flex-1">
-                                    <span className="block text-[14px] font-semibold">{active_sheet.interval ?? active_sheet.name}</span>
-                                    <span className="block truncate text-[12px] text-muted-foreground">{active_sheet.interval ? active_sheet.name : ''}</span>
+                                    <span className="block text-[14px] font-semibold">
+                                        {active_sheet.interval ??
+                                            active_sheet.name}
+                                    </span>
+                                    <span className="block truncate text-[12px] text-muted-foreground">
+                                        {active_sheet.interval
+                                            ? active_sheet.name
+                                            : ''}
+                                    </span>
                                 </span>
-                                <Button variant="outline" size="sm" onClick={() => visit({ lembar: null })}>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => visit({ lembar: null })}
+                                >
                                     Ganti
                                 </Button>
                             </div>
                         )}
-                        <p className="flex items-center justify-between text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">
-                            Jam Pembacaan
-                            <span className="rounded-full bg-emerald-600/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 normal-case dark:text-emerald-400">
-                                {rows.filter((r) => r.filled).length}/{rows.length} jam terisi
-                            </span>
-                        </p>
+                        <div className="flex flex-wrap items-center justify-between gap-1 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">
+                            <span>Jam Pembacaan</span>
+                            <div className="flex items-center gap-2 normal-case">
+                                {!can_write && (
+                                    <span className="font-normal text-muted-foreground">
+                                        Ketuk jam terisi untuk melihat detail
+                                    </span>
+                                )}
+                                <span className="rounded-full bg-emerald-600/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                                    {rows.filter((r) => r.filled).length}/
+                                    {rows.length} jam terisi
+                                </span>
+                            </div>
+                        </div>
                         <div className="grid grid-cols-2 gap-2">
                             {rows.map((row) => {
                                 const filled = filledCount(row);
+                                const slotLocked = isLocked(row.time_slot);
+                                const tileDisabled =
+                                    !row.filled && (!can_write || slotLocked);
 
                                 return (
                                     <button
                                         key={row.time_slot}
                                         type="button"
-                                        disabled={!can_write || isLocked(row.time_slot)}
+                                        disabled={tileDisabled}
                                         onClick={() => openFor(row)}
                                         className={cn(
-                                            'relative flex items-center gap-2.5 rounded-xl border p-3 text-left transition active:scale-[0.98] disabled:active:scale-100',
+                                            'relative flex items-center gap-2.5 rounded-xl border p-3 text-left transition active:scale-[0.98] disabled:cursor-default disabled:active:scale-100',
                                             row.filled
                                                 ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40'
                                                 : 'border-border bg-card',
-                                            isLocked(row.time_slot) && !row.filled && 'bg-muted/60 opacity-70',
+                                            slotLocked &&
+                                                !row.filled &&
+                                                'bg-muted/60 opacity-70',
+                                            !can_write &&
+                                                !row.filled &&
+                                                'opacity-60',
                                         )}
                                     >
-                                        {isLocked(row.time_slot) && !row.filled ? (
+                                        {isLocked(row.time_slot) &&
+                                        !row.filled ? (
                                             <Lock className="size-5 shrink-0 text-muted-foreground" />
                                         ) : row.filled ? (
                                             <CheckCircle2 className="size-6 shrink-0 fill-emerald-600 text-white" />
@@ -472,7 +960,9 @@ export default function LogsheetInput({ filters, stats, header, parameters, rows
                                             <span
                                                 className={cn(
                                                     'block text-[15px] font-semibold tabular-nums',
-                                                    row.filled ? 'text-emerald-800 dark:text-emerald-300' : 'text-foreground',
+                                                    row.filled
+                                                        ? 'text-emerald-800 dark:text-emerald-300'
+                                                        : 'text-foreground',
                                                 )}
                                             >
                                                 {row.time_slot}
@@ -480,11 +970,20 @@ export default function LogsheetInput({ filters, stats, header, parameters, rows
                                             <span
                                                 className={cn(
                                                     'block text-[11px]',
-                                                    row.filled ? 'font-medium text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground',
+                                                    row.filled
+                                                        ? 'font-medium text-emerald-700 dark:text-emerald-400'
+                                                        : 'text-muted-foreground',
                                                 )}
                                             >
-                                                {row.filled ? `Sudah diisi · ${filled}/${parameters.length}` : isLocked(row.time_slot) ? 'Terkunci · lewat jam' : 'Belum diisi'}
-                                                {row.filled && isLocked(row.time_slot) ? ' · terkunci' : ''}
+                                                {row.filled
+                                                    ? `Sudah diisi · ${filled}/${parameters.length}`
+                                                    : isLocked(row.time_slot)
+                                                      ? 'Terkunci · lewat jam'
+                                                      : 'Belum diisi'}
+                                                {row.filled &&
+                                                isLocked(row.time_slot)
+                                                    ? ' · terkunci'
+                                                    : ''}
                                             </span>
                                         </span>
                                     </button>
@@ -495,12 +994,19 @@ export default function LogsheetInput({ filters, stats, header, parameters, rows
                 ) : grouped ? (
                     <div className="overflow-x-auto rounded-md border border-border bg-card">
                         <div className="border-b border-border px-3 py-1.5 text-[12px] text-muted-foreground">
-                            Form logsheet: <span className="font-medium text-foreground">{template?.name}</span>
+                            Form logsheet:{' '}
+                            <span className="font-medium text-foreground">
+                                {template?.name}
+                            </span>
                             {multiSheet && active_sheet && (
                                 <>
                                     {' · '}
-                                    <span className="font-medium text-foreground">{active_sheet.name}</span>
-                                    {active_sheet.interval ? ` (${active_sheet.interval})` : ''}
+                                    <span className="font-medium text-foreground">
+                                        {active_sheet.name}
+                                    </span>
+                                    {active_sheet.interval
+                                        ? ` (${active_sheet.interval})`
+                                        : ''}
                                 </>
                             )}
                         </div>
@@ -509,7 +1015,14 @@ export default function LogsheetInput({ filters, stats, header, parameters, rows
                                 {head.map((cells, level) => (
                                     <tr key={level}>
                                         {level === 0 && (
-                                            <th rowSpan={head.length + 1} className={cn(sheetTh, sheetJamTh, 'sticky left-0 z-20 w-16 min-w-16')}>
+                                            <th
+                                                rowSpan={head.length + 1}
+                                                className={cn(
+                                                    sheetTh,
+                                                    sheetJamTh,
+                                                    'sticky left-0 z-20 w-16 min-w-16',
+                                                )}
+                                            >
                                                 JAM
                                             </th>
                                         )}
@@ -518,7 +1031,13 @@ export default function LogsheetInput({ filters, stats, header, parameters, rows
                                                 key={`${level}-${i}`}
                                                 colSpan={cell.colspan}
                                                 rowSpan={cell.rowspan}
-                                                className={cn(sheetTh, level > 0 && sheetSubTh, cell.colspan === 1 ? 'min-w-14' : '')}
+                                                className={cn(
+                                                    sheetTh,
+                                                    level > 0 && sheetSubTh,
+                                                    cell.colspan === 1
+                                                        ? 'min-w-14'
+                                                        : '',
+                                                )}
                                             >
                                                 {cell.label}
                                             </th>
@@ -527,7 +1046,14 @@ export default function LogsheetInput({ filters, stats, header, parameters, rows
                                 ))}
                                 <tr>
                                     {parameters.map((p) => (
-                                        <th key={p.id} className={cn(sheetTh, sheetSubTh, 'font-medium normal-case')}>
+                                        <th
+                                            key={p.id}
+                                            className={cn(
+                                                sheetTh,
+                                                sheetSubTh,
+                                                'font-medium normal-case',
+                                            )}
+                                        >
                                             {p.unit_of_measure ?? '–'}
                                         </th>
                                     ))}
@@ -535,13 +1061,32 @@ export default function LogsheetInput({ filters, stats, header, parameters, rows
                             </thead>
                             <tbody>
                                 {references.map((reference) => (
-                                    <tr key={reference.field} className="bg-muted/60">
-                                        <td className={cn(sheetTd, 'sticky left-0 z-10 bg-muted text-[10px] font-semibold whitespace-nowrap uppercase')}>{reference.label}</td>
-                                        {referenceCells(parameters, reference.field).map((cell, i) => (
+                                    <tr
+                                        key={reference.field}
+                                        className="bg-muted/60"
+                                    >
+                                        <td
+                                            className={cn(
+                                                sheetTd,
+                                                'sticky left-0 z-10 bg-muted text-[10px] font-semibold whitespace-nowrap uppercase',
+                                            )}
+                                        >
+                                            {reference.label}
+                                        </td>
+                                        {referenceCells(
+                                            parameters,
+                                            reference.field,
+                                        ).map((cell, i) => (
                                             <td
                                                 key={i}
                                                 colSpan={cell.colspan}
-                                                className={cn(sheetTd, 'text-[11px] font-medium text-muted-foreground', cell.colspan > 1 ? 'text-center whitespace-normal' : 'whitespace-nowrap')}
+                                                className={cn(
+                                                    sheetTd,
+                                                    'text-[11px] font-medium text-muted-foreground',
+                                                    cell.colspan > 1
+                                                        ? 'text-center whitespace-normal'
+                                                        : 'whitespace-nowrap',
+                                                )}
                                             >
                                                 {cell.value}
                                             </td>
@@ -549,37 +1094,95 @@ export default function LogsheetInput({ filters, stats, header, parameters, rows
                                     </tr>
                                 ))}
                                 {rows.map((row) => {
-                                    const filledNow = Object.values(grid[row.time_slot] ?? {}).some((value) => value !== '');
+                                    const filledNow = Object.values(
+                                        grid[row.time_slot] ?? {},
+                                    ).some((value) => value !== '');
 
                                     return (
-                                        <tr key={row.time_slot} className="group hover:bg-muted/40">
+                                        <tr
+                                            key={row.time_slot}
+                                            className="group hover:bg-muted/40"
+                                        >
                                             <td
                                                 className={cn(
                                                     sheetTd,
                                                     'sticky left-0 z-10 font-semibold tabular-nums',
-                                                    filledNow ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-amber-50 dark:bg-card',
+                                                    filledNow
+                                                        ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
+                                                        : 'bg-amber-50 dark:bg-card',
                                                 )}
                                             >
                                                 {row.time_slot}
-                                                {dirtySlots.includes(row.time_slot) && <span className="ml-0.5 text-amber-600">•</span>}
-                                                {isLocked(row.time_slot) && <Lock className="ml-0.5 inline size-3 text-muted-foreground" aria-label="Terkunci" />}
+                                                {dirtySlots.includes(
+                                                    row.time_slot,
+                                                ) && (
+                                                    <span className="ml-0.5 text-amber-600">
+                                                        •
+                                                    </span>
+                                                )}
+                                                {isLocked(row.time_slot) && (
+                                                    <Lock
+                                                        className="ml-0.5 inline size-3 text-muted-foreground"
+                                                        aria-label="Terkunci"
+                                                    />
+                                                )}
                                             </td>
                                             {parameters.map((p) => {
                                                 const key = `p_${p.id}`;
-                                                const error = errors[`sheet.${row.time_slot}.${key}`];
+                                                const error =
+                                                    errors[
+                                                        `sheet.${row.time_slot}.${key}`
+                                                    ];
 
                                                 return (
-                                                    <td key={p.id} className={cn(sheetTd, 'p-0', error && 'bg-destructive/10', isLocked(row.time_slot) && 'bg-muted/50')} title={error}>
-                                                        {can_write && !isLocked(row.time_slot) ? (
+                                                    <td
+                                                        key={p.id}
+                                                        className={cn(
+                                                            sheetTd,
+                                                            'p-0',
+                                                            error &&
+                                                                'bg-destructive/10',
+                                                            isLocked(
+                                                                row.time_slot,
+                                                            ) && 'bg-muted/50',
+                                                        )}
+                                                        title={error}
+                                                    >
+                                                        {can_write &&
+                                                        !isLocked(
+                                                            row.time_slot,
+                                                        ) ? (
                                                             <CellInput
                                                                 parameter={p}
-                                                                value={grid[row.time_slot]?.[key] ?? ''}
-                                                                onChange={(value) => setCell(row.time_slot, key, value)}
+                                                                value={
+                                                                    grid[
+                                                                        row
+                                                                            .time_slot
+                                                                    ]?.[key] ??
+                                                                    ''
+                                                                }
+                                                                onChange={(
+                                                                    value,
+                                                                ) =>
+                                                                    setCell(
+                                                                        row.time_slot,
+                                                                        key,
+                                                                        value,
+                                                                    )
+                                                                }
                                                                 label={`${p.group_label ? `${p.group_label} ` : ''}${p.label} jam ${row.time_slot}`}
-                                                                className={sheetInput}
+                                                                className={
+                                                                    sheetInput
+                                                                }
                                                             />
                                                         ) : (
-                                                            <span className="block px-1.5 tabular-nums">{toStr(row.values[key])}</span>
+                                                            <span className="block px-1.5 tabular-nums">
+                                                                {toStr(
+                                                                    row.values[
+                                                                        key
+                                                                    ],
+                                                                )}
+                                                            </span>
                                                         )}
                                                     </td>
                                                 );
@@ -588,11 +1191,28 @@ export default function LogsheetInput({ filters, stats, header, parameters, rows
                                     );
                                 })}
                                 {summaries.map((summary) => (
-                                    <tr key={summary.label} className="bg-muted/60">
-                                        <td className={cn(sheetTd, 'sticky left-0 z-10 bg-muted text-[11px] font-bold')}>{summary.label}</td>
+                                    <tr
+                                        key={summary.label}
+                                        className="bg-muted/60"
+                                    >
+                                        <td
+                                            className={cn(
+                                                sheetTd,
+                                                'sticky left-0 z-10 bg-muted text-[11px] font-bold',
+                                            )}
+                                        >
+                                            {summary.label}
+                                        </td>
                                         {parameters.map((p) => (
-                                            <td key={p.id} className={cn(sheetTd, 'font-semibold tabular-nums')}>
-                                                {summary.values[`p_${p.id}`] ?? ''}
+                                            <td
+                                                key={p.id}
+                                                className={cn(
+                                                    sheetTd,
+                                                    'font-semibold tabular-nums',
+                                                )}
+                                            >
+                                                {summary.values[`p_${p.id}`] ??
+                                                    ''}
                                             </td>
                                         ))}
                                     </tr>
@@ -606,19 +1226,45 @@ export default function LogsheetInput({ filters, stats, header, parameters, rows
                         <table className="w-full border-collapse border-2 border-black text-center text-xs dark:border-white">
                             <thead>
                                 <tr>
-                                    <th rowSpan={2} className={cn(sheetTh, sheetJamTh, 'sticky left-0 z-20 w-16 min-w-16')}>
+                                    <th
+                                        rowSpan={2}
+                                        className={cn(
+                                            sheetTh,
+                                            sheetJamTh,
+                                            'sticky left-0 z-20 w-16 min-w-16',
+                                        )}
+                                    >
                                         JAM
                                     </th>
                                     {mainGroups.map((g) =>
                                         g.hasSub ? (
-                                            <th key={g.name} colSpan={g.members.length} className={sheetTh}>
+                                            <th
+                                                key={g.name}
+                                                colSpan={g.members.length}
+                                                className={sheetTh}
+                                            >
                                                 {g.name}
                                             </th>
                                         ) : (
-                                            <th key={g.name} rowSpan={2} className={cn(sheetTh, 'min-w-20 whitespace-nowrap')}>
+                                            <th
+                                                key={g.name}
+                                                rowSpan={2}
+                                                className={cn(
+                                                    sheetTh,
+                                                    'min-w-20 whitespace-nowrap',
+                                                )}
+                                            >
                                                 {g.name}
-                                                {g.members[0].unit_of_measure && (
-                                                    <span className="block text-[10px] font-medium normal-case">({g.members[0].unit_of_measure})</span>
+                                                {g.members[0]
+                                                    .unit_of_measure && (
+                                                    <span className="block text-[10px] font-medium normal-case">
+                                                        (
+                                                        {
+                                                            g.members[0]
+                                                                .unit_of_measure
+                                                        }
+                                                        )
+                                                    </span>
                                                 )}
                                             </th>
                                         ),
@@ -629,7 +1275,14 @@ export default function LogsheetInput({ filters, stats, header, parameters, rows
                                         .filter((g) => g.hasSub)
                                         .flatMap((g) =>
                                             g.members.map((m) => (
-                                                <th key={m.id} className={cn(sheetTh, sheetSubTh, 'min-w-12 whitespace-nowrap')}>
+                                                <th
+                                                    key={m.id}
+                                                    className={cn(
+                                                        sheetTh,
+                                                        sheetSubTh,
+                                                        'min-w-12 whitespace-nowrap',
+                                                    )}
+                                                >
                                                     {m.sub_channel}
                                                 </th>
                                             )),
@@ -638,37 +1291,96 @@ export default function LogsheetInput({ filters, stats, header, parameters, rows
                             </thead>
                             <tbody>
                                 {rows.map((row) => {
-                                    const filledNow = Object.values(grid[row.time_slot] ?? {}).some((value) => value !== '');
+                                    const filledNow = Object.values(
+                                        grid[row.time_slot] ?? {},
+                                    ).some((value) => value !== '');
 
                                     return (
-                                        <tr key={row.time_slot} className="group hover:bg-muted/40">
+                                        <tr
+                                            key={row.time_slot}
+                                            className="group hover:bg-muted/40"
+                                        >
                                             <td
                                                 className={cn(
                                                     sheetTd,
                                                     'sticky left-0 z-10 font-semibold tabular-nums',
-                                                    filledNow ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300' : 'bg-amber-50 dark:bg-card',
+                                                    filledNow
+                                                        ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
+                                                        : 'bg-amber-50 dark:bg-card',
                                                 )}
                                             >
                                                 {row.time_slot}
-                                                {dirtySlots.includes(row.time_slot) && <span className="ml-0.5 text-amber-600">•</span>}
-                                                {isLocked(row.time_slot) && <Lock className="ml-0.5 inline size-3 text-muted-foreground" aria-label="Terkunci" />}
+                                                {dirtySlots.includes(
+                                                    row.time_slot,
+                                                ) && (
+                                                    <span className="ml-0.5 text-amber-600">
+                                                        •
+                                                    </span>
+                                                )}
+                                                {isLocked(row.time_slot) && (
+                                                    <Lock
+                                                        className="ml-0.5 inline size-3 text-muted-foreground"
+                                                        aria-label="Terkunci"
+                                                    />
+                                                )}
                                             </td>
                                             {mainParameters.map((p) => {
                                                 const key = `p_${p.id}`;
-                                                const error = errors[`sheet.${row.time_slot}.${key}`];
+                                                const error =
+                                                    errors[
+                                                        `sheet.${row.time_slot}.${key}`
+                                                    ];
 
                                                 return (
-                                                    <td key={p.id} className={cn(sheetTd, 'p-0', error && 'bg-destructive/10', isLocked(row.time_slot) && 'bg-muted/50')} title={error}>
-                                                        {can_write && !isLocked(row.time_slot) ? (
+                                                    <td
+                                                        key={p.id}
+                                                        className={cn(
+                                                            sheetTd,
+                                                            'p-0',
+                                                            error &&
+                                                                'bg-destructive/10',
+                                                            isLocked(
+                                                                row.time_slot,
+                                                            ) && 'bg-muted/50',
+                                                        )}
+                                                        title={error}
+                                                    >
+                                                        {can_write &&
+                                                        !isLocked(
+                                                            row.time_slot,
+                                                        ) ? (
                                                             <input
                                                                 inputMode="decimal"
-                                                                value={grid[row.time_slot]?.[key] ?? ''}
-                                                                onChange={(e) => setCell(row.time_slot, key, e.target.value.replace(',', '.'))}
+                                                                value={
+                                                                    grid[
+                                                                        row
+                                                                            .time_slot
+                                                                    ]?.[key] ??
+                                                                    ''
+                                                                }
+                                                                onChange={(e) =>
+                                                                    setCell(
+                                                                        row.time_slot,
+                                                                        key,
+                                                                        e.target.value.replace(
+                                                                            ',',
+                                                                            '.',
+                                                                        ),
+                                                                    )
+                                                                }
                                                                 aria-label={`${p.label} jam ${row.time_slot}`}
-                                                                className={sheetInput}
+                                                                className={
+                                                                    sheetInput
+                                                                }
                                                             />
                                                         ) : (
-                                                            <span className="block px-1.5 tabular-nums">{toStr(row.values[key])}</span>
+                                                            <span className="block px-1.5 tabular-nums">
+                                                                {toStr(
+                                                                    row.values[
+                                                                        key
+                                                                    ],
+                                                                )}
+                                                            </span>
                                                         )}
                                                     </td>
                                                 );
@@ -686,14 +1398,35 @@ export default function LogsheetInput({ filters, stats, header, parameters, rows
                         <table className="w-full border-collapse border-2 border-black text-center text-xs dark:border-white">
                             <thead>
                                 <tr>
-                                    <th colSpan={rows.length + 1} className={cn(sheetTh, 'text-left')}>
-                                        BEARING GENERATOR TEMPERATUR{bearingParam.unit_of_measure ? ` (${bearingParam.unit_of_measure})` : ''}
+                                    <th
+                                        colSpan={rows.length + 1}
+                                        className={cn(sheetTh, 'text-left')}
+                                    >
+                                        BEARING GENERATOR TEMPERATUR
+                                        {bearingParam.unit_of_measure
+                                            ? ` (${bearingParam.unit_of_measure})`
+                                            : ''}
                                     </th>
                                 </tr>
                                 <tr>
-                                    <th className={cn(sheetTh, sheetJamTh, 'sticky left-0 z-20 w-16 min-w-16')}>JAM</th>
+                                    <th
+                                        className={cn(
+                                            sheetTh,
+                                            sheetJamTh,
+                                            'sticky left-0 z-20 w-16 min-w-16',
+                                        )}
+                                    >
+                                        JAM
+                                    </th>
                                     {rows.map((row) => (
-                                        <th key={row.time_slot} className={cn(sheetTh, sheetSubTh, 'min-w-12')}>
+                                        <th
+                                            key={row.time_slot}
+                                            className={cn(
+                                                sheetTh,
+                                                sheetSubTh,
+                                                'min-w-12',
+                                            )}
+                                        >
                                             {row.time_slot}
                                         </th>
                                     ))}
@@ -701,19 +1434,54 @@ export default function LogsheetInput({ filters, stats, header, parameters, rows
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td className={cn(sheetTd, 'sticky left-0 z-10 bg-card font-semibold')}>Suhu</td>
+                                    <td
+                                        className={cn(
+                                            sheetTd,
+                                            'sticky left-0 z-10 bg-card font-semibold',
+                                        )}
+                                    >
+                                        Suhu
+                                    </td>
                                     {rows.map((row) => (
-                                        <td key={row.time_slot} className={cn(sheetTd, 'p-0', isLocked(row.time_slot) && 'bg-muted/50')}>
-                                            {can_write && !isLocked(row.time_slot) ? (
+                                        <td
+                                            key={row.time_slot}
+                                            className={cn(
+                                                sheetTd,
+                                                'p-0',
+                                                isLocked(row.time_slot) &&
+                                                    'bg-muted/50',
+                                            )}
+                                        >
+                                            {can_write &&
+                                            !isLocked(row.time_slot) ? (
                                                 <input
                                                     inputMode="decimal"
-                                                    value={grid[row.time_slot]?.[`p_${bearingParam.id}`] ?? ''}
-                                                    onChange={(e) => setCell(row.time_slot, `p_${bearingParam.id}`, e.target.value.replace(',', '.'))}
+                                                    value={
+                                                        grid[row.time_slot]?.[
+                                                            `p_${bearingParam.id}`
+                                                        ] ?? ''
+                                                    }
+                                                    onChange={(e) =>
+                                                        setCell(
+                                                            row.time_slot,
+                                                            `p_${bearingParam.id}`,
+                                                            e.target.value.replace(
+                                                                ',',
+                                                                '.',
+                                                            ),
+                                                        )
+                                                    }
                                                     aria-label={`Bearing jam ${row.time_slot}`}
                                                     className={sheetInput}
                                                 />
                                             ) : (
-                                                <span className="block px-1.5 tabular-nums">{toStr(row.values[`p_${bearingParam.id}`])}</span>
+                                                <span className="block px-1.5 tabular-nums">
+                                                    {toStr(
+                                                        row.values[
+                                                            `p_${bearingParam.id}`
+                                                        ],
+                                                    )}
+                                                </span>
                                             )}
                                         </td>
                                     ))}
@@ -733,81 +1501,241 @@ export default function LogsheetInput({ filters, stats, header, parameters, rows
                 </div>
             )}
 
-            {can_write && compact && (
-                <Dialog open={open} onOpenChange={setOpen}>
-                    <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
-                        <DialogTitle>
-                            Isi Data Logsheet
-                            {multiSheet && active_sheet && <span className="block text-[13px] font-normal text-muted-foreground">{active_sheet.name}{active_sheet.interval ? ` · ${active_sheet.interval}` : ''}</span>}
-                        </DialogTitle>
-                        <div className="flex flex-col gap-4">
-                            <label className="flex flex-col gap-1 text-[13px]">
-                                <span className="text-muted-foreground">Jam</span>
-                                <Select value={slot} onValueChange={selectSlot}>
-                                    <SelectTrigger className={compact ? 'w-full' : 'w-40'}>
-                                        <SelectValue placeholder="Pilih jam" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {slots.map((s) => (
-                                            <SelectItem key={s} value={s} disabled={isLocked(s)}>
-                                                {s}
-                                                {isLocked(s) ? ' · terkunci' : ''}
-                                            </SelectItem>
+            {compact &&
+                (() => {
+                    const slotReadOnly = !can_write || isLocked(slot);
+
+                    return (
+                        <Dialog open={open} onOpenChange={setOpen}>
+                            <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+                                <DialogTitle>
+                                    {slotReadOnly
+                                        ? 'Detail Hasil Logsheet'
+                                        : 'Isi Data Logsheet'}
+                                    <span className="mt-0.5 block text-[12.5px] font-normal text-muted-foreground">
+                                        {dateLabel}
+                                        {header.shift
+                                            ? ` · Shift ${header.shift}`
+                                            : ''}
+                                        {multiSheet && active_sheet
+                                            ? ` · ${active_sheet.name}${active_sheet.interval ? ` (${active_sheet.interval})` : ''}`
+                                            : ''}
+                                    </span>
+                                </DialogTitle>
+                                <div className="flex flex-col gap-4">
+                                    <label className="flex flex-col gap-1 text-[13px]">
+                                        <span className="text-muted-foreground">
+                                            Jam
+                                        </span>
+                                        <Select
+                                            value={slot}
+                                            onValueChange={selectSlot}
+                                        >
+                                            <SelectTrigger
+                                                className={
+                                                    compact ? 'w-full' : 'w-40'
+                                                }
+                                            >
+                                                <SelectValue placeholder="Pilih jam" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                {slots.map((s) => {
+                                                    const slotFilled = Boolean(
+                                                        rows.find(
+                                                            (r) =>
+                                                                r.time_slot ===
+                                                                s,
+                                                        )?.filled,
+                                                    );
+                                                    const locked = isLocked(s);
+
+                                                    return (
+                                                        <SelectItem
+                                                            key={s}
+                                                            value={s}
+                                                            disabled={
+                                                                can_write
+                                                                    ? locked &&
+                                                                      !slotFilled
+                                                                    : !slotFilled
+                                                            }
+                                                        >
+                                                            {s}
+                                                            {slotFilled
+                                                                ? ' · terisi'
+                                                                : locked
+                                                                  ? ' · terkunci'
+                                                                  : ''}
+                                                        </SelectItem>
+                                                    );
+                                                })}
+                                            </SelectContent>
+                                        </Select>
+                                    </label>
+
+                                    <div className="grid gap-3 sm:grid-cols-2">
+                                        {groups.map((g) => (
+                                            <div
+                                                key={`${g.group ?? ''}|${g.name}`}
+                                                className="rounded-md border border-border p-2"
+                                            >
+                                                <div className="mb-1 text-[12px] font-medium text-foreground">
+                                                    {g.group
+                                                        ? `${g.group} — `
+                                                        : ''}
+                                                    {g.name}
+                                                    {g.members[0]
+                                                        .unit_of_measure
+                                                        ? ` (${g.members[0].unit_of_measure})`
+                                                        : ''}
+                                                </div>
+                                                <div
+                                                    className={
+                                                        g.members.length > 1
+                                                            ? 'grid grid-cols-3 gap-2'
+                                                            : ''
+                                                    }
+                                                >
+                                                    {g.members.map((m) => (
+                                                        <label
+                                                            key={m.id}
+                                                            className="flex flex-col gap-1 text-[12px]"
+                                                        >
+                                                            {m.sub_channel && (
+                                                                <span className="text-muted-foreground">
+                                                                    {
+                                                                        m.sub_channel
+                                                                    }
+                                                                </span>
+                                                            )}
+                                                            {slotReadOnly ? (
+                                                                <div className="rounded-md border border-border/70 bg-muted/40 px-2.5 py-2 text-sm font-medium text-foreground tabular-nums">
+                                                                    {form[
+                                                                        `p_${m.id}`
+                                                                    ] || '—'}
+                                                                </div>
+                                                            ) : m.input_type ===
+                                                                  'choice' ||
+                                                              m.input_type ===
+                                                                  'text' ? (
+                                                                <CellInput
+                                                                    parameter={
+                                                                        m
+                                                                    }
+                                                                    value={
+                                                                        form[
+                                                                            `p_${m.id}`
+                                                                        ] ?? ''
+                                                                    }
+                                                                    onChange={(
+                                                                        value,
+                                                                    ) =>
+                                                                        setForm(
+                                                                            (
+                                                                                current,
+                                                                            ) => ({
+                                                                                ...current,
+                                                                                [`p_${m.id}`]:
+                                                                                    value,
+                                                                            }),
+                                                                        )
+                                                                    }
+                                                                    label={
+                                                                        m.label
+                                                                    }
+                                                                    className="h-9 w-full rounded-md border border-input bg-transparent px-2 text-sm"
+                                                                />
+                                                            ) : (
+                                                                <Input
+                                                                    type="number"
+                                                                    step="any"
+                                                                    inputMode="decimal"
+                                                                    value={
+                                                                        form[
+                                                                            `p_${m.id}`
+                                                                        ] ?? ''
+                                                                    }
+                                                                    onChange={(
+                                                                        e,
+                                                                    ) =>
+                                                                        setForm(
+                                                                            (
+                                                                                current,
+                                                                            ) => ({
+                                                                                ...current,
+                                                                                [`p_${m.id}`]:
+                                                                                    e
+                                                                                        .target
+                                                                                        .value,
+                                                                            }),
+                                                                        )
+                                                                    }
+                                                                />
+                                                            )}
+                                                            {/* Numbered channels (A1…A8, B1…) show just their number (user, 2026-11-27); the normal-range text stays on single parameters. */}
+                                                            {m.normal_value &&
+                                                                g.members
+                                                                    .length ===
+                                                                    1 && (
+                                                                    <span className="text-[10px] text-muted-foreground">
+                                                                        Normal{' '}
+                                                                        {
+                                                                            m.normal_value
+                                                                        }
+                                                                    </span>
+                                                                )}
+                                                        </label>
+                                                    ))}
+                                                </div>
+                                            </div>
                                         ))}
-                                    </SelectContent>
-                                </Select>
-                            </label>
-
-                            <div className="grid gap-3 sm:grid-cols-2">
-                                {groups.map((g) => (
-                                    <div key={`${g.group ?? ''}|${g.name}`} className="rounded-md border border-border p-2">
-                                        <div className="mb-1 text-[12px] font-medium text-foreground">
-                                            {g.group ? `${g.group} — ` : ''}
-                                            {g.name}
-                                            {g.members[0].unit_of_measure ? ` (${g.members[0].unit_of_measure})` : ''}
-                                        </div>
-                                        <div className={g.members.length > 1 ? 'grid grid-cols-3 gap-2' : ''}>
-                                            {g.members.map((m) => (
-                                                <label key={m.id} className="flex flex-col gap-1 text-[12px]">
-                                                    {m.sub_channel && <span className="text-muted-foreground">{m.sub_channel}</span>}
-                                                    {m.input_type === 'choice' || m.input_type === 'text' ? (
-                                                        <CellInput
-                                                            parameter={m}
-                                                            value={form[`p_${m.id}`] ?? ''}
-                                                            onChange={(value) => setForm((current) => ({ ...current, [`p_${m.id}`]: value }))}
-                                                            label={m.label}
-                                                            className="h-9 w-full rounded-md border border-input bg-transparent px-2 text-sm"
-                                                        />
-                                                    ) : (
-                                                        <Input
-                                                            type="number"
-                                                            step="any"
-                                                            inputMode="decimal"
-                                                            value={form[`p_${m.id}`] ?? ''}
-                                                            onChange={(e) => setForm((current) => ({ ...current, [`p_${m.id}`]: e.target.value }))}
-                                                        />
-                                                    )}
-                                                    {/* Numbered channels (A1…A8, B1…) show just their number (user, 2026-11-27); the normal-range text stays on single parameters. */}
-                                                    {m.normal_value && g.members.length === 1 && <span className="text-[10px] text-muted-foreground">Normal {m.normal_value}</span>}
-                                                </label>
-                                            ))}
-                                        </div>
                                     </div>
-                                ))}
-                            </div>
 
-                            <div className={cn('flex justify-end gap-2', compact && 'sticky -bottom-6 -mx-6 border-t border-border bg-background px-6 py-3 [&>button]:flex-1')}>
-                                <Button variant="secondary" type="button" onClick={() => setOpen(false)}>
-                                    Batal
-                                </Button>
-                                <Button type="button" onClick={save} disabled={saving || slot === ''}>
-                                    {saving ? 'Menyimpan…' : 'Simpan'}
-                                </Button>
-                            </div>
-                        </div>
-                    </DialogContent>
-                </Dialog>
-            )}
+                                    <div
+                                        className={cn(
+                                            'flex justify-end gap-2',
+                                            compact &&
+                                                'sticky -bottom-6 -mx-6 border-t border-border bg-background px-6 py-3 [&>button]:flex-1',
+                                        )}
+                                    >
+                                        {slotReadOnly ? (
+                                            <Button
+                                                variant="secondary"
+                                                type="button"
+                                                onClick={() => setOpen(false)}
+                                            >
+                                                Tutup
+                                            </Button>
+                                        ) : (
+                                            <>
+                                                <Button
+                                                    variant="secondary"
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setOpen(false)
+                                                    }
+                                                >
+                                                    Batal
+                                                </Button>
+                                                <Button
+                                                    type="button"
+                                                    onClick={save}
+                                                    disabled={
+                                                        saving || slot === ''
+                                                    }
+                                                >
+                                                    {saving
+                                                        ? 'Menyimpan…'
+                                                        : 'Simpan'}
+                                                </Button>
+                                            </>
+                                        )}
+                                    </div>
+                                </div>
+                            </DialogContent>
+                        </Dialog>
+                    );
+                })()}
         </>
     );
 }

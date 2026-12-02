@@ -58,6 +58,14 @@ class OperatorLogsheet extends Model
     }
 
     /**
+     * @return BelongsTo<User, $this>
+     */
+    public function inputBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'input_by');
+    }
+
+    /**
      * @return HasMany<OperatorLogsheetReading, $this>
      */
     public function readings(): HasMany

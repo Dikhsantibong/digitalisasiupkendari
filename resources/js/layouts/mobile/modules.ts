@@ -27,6 +27,7 @@ import {
 } from '@/layouts/mobile/menus/project-leader';
 import {
     NON_SHIFT_ATTENDANCE_MENUS,
+    OPERATOR_LOGSHEET_MENUS,
     UMUM_MENUS,
 } from '@/layouts/mobile/menus/umum';
 import type { MobileMenu, MobileModule } from '@/layouts/mobile/types';
@@ -158,6 +159,7 @@ export const MOBILE_MODULES: MobileModule[] = [
         homeHref: dashboard().url,
         menus: [
             ...NON_SHIFT_ATTENDANCE_MENUS,
+            ...OPERATOR_LOGSHEET_MENUS,
             ...MONITORING_OPERASI_MENUS,
             ...OPERASI_PROJECT_MENUS,
         ],
@@ -172,6 +174,7 @@ export const MOBILE_MODULES: MobileModule[] = [
         homeComponents: ['dashboard'],
         homeHref: dashboard().url,
         menus: [
+            ...OPERATOR_LOGSHEET_MENUS,
             ...MONITORING_OPHAR_MENUS,
             ...OPERASI_PENGUSAHAAN_MENUS,
             ...HAR_PENGUSAHAAN_MENUS,
@@ -186,7 +189,11 @@ export const MOBILE_MODULES: MobileModule[] = [
         roles: ['tl_operasi'],
         homeComponents: ['dashboard'],
         homeHref: dashboard().url,
-        menus: [...MONITORING_OPERASI_MENUS, ...OPERASI_PENGUSAHAAN_MENUS],
+        menus: [
+            ...OPERATOR_LOGSHEET_MENUS,
+            ...MONITORING_OPERASI_MENUS,
+            ...OPERASI_PENGUSAHAAN_MENUS,
+        ],
     },
     {
         // Staf Operasi (Akses 2 + absen non shift): input harian, berita acara, laporan & absen.

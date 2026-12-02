@@ -90,6 +90,8 @@ class LogsheetController extends Controller
                 // A new sheet takes the operator's regu that day, so the phone needs no Shift picker.
                 'shift' => $logsheet?->shift ?? $this->reguOf($user, $logDate),
                 'status' => ($logsheet?->status ?? LogsheetStatus::Draft)->value,
+                'input_by_name' => $logsheet?->operator_name ?: $logsheet?->inputBy?->name,
+                'updated_at' => $logsheet?->updated_at?->timezone('Asia/Makassar')->format('d/m/Y H:i'),
             ],
             'parameters' => $parameters->map(fn (LogsheetParameter $p): array => [
                 'id' => $p->id,
@@ -304,7 +306,7 @@ class LogsheetController extends Controller
         $slots = $this->slotsOf($engine, $lembar);
 
         $logsheet = $engine === null ? null : OperatorLogsheet::query()
-            ->with('readings')
+            ->with(['readings', 'inputBy:id,name'])
             ->where('engine_id', $engine->id)->whereDate('log_date', $logDate)->first();
 
         $stored = $logsheet?->readings->groupBy(fn ($r): string => substr((string) $r->time_slot, 0, 5)) ?? collect();

@@ -309,4 +309,84 @@ class LogsheetTest extends TestCase
         $this->actingAs($operator)->get(route('operator.logsheet.pdf', ['unit_id' => $foreign->unit_id, 'engine_id' => $foreign->id, 'log_date' => '2026-08-10']))->assertForbidden();
         $this->actingAs($this->userWithRole(RoleName::SiteLeader, $unit))->get(route('operator.logsheet.pdf', $query))->assertForbidden();
     }
+
+    public function test_koordinator_tl_operasi_and_tl_ophar_can_view_operator_logsheet_results_and_pdf(): void
+    {
+        $unit = Unit::factory()->create(['name' => 'PLTD Poasia', 'is_active' => true]);
+        $engine = $this->engineForUnit($unit);
+        $operator = $this->userWithRole(RoleName::Operator, $unit);
+        $parameter = LogsheetParameter::query()->ofTemplate(LogsheetTemplate::default())->where('code', 'LOAD')->firstOrFail();
+
+        $this->actingAs($operator)->post(route('operator.logsheet.store'), [
+            'unit_id' => $unit->id,
+            'engine_id' => $engine->id,
+            'log_date' => '2026-08-10',
+            'shift' => 'A',
+            'time_slot' => '01:00',
+            'values' => ['p_'.$parameter->id => '345.5'],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $query = ['unit_id' => $unit->id, 'engine_id' => $engine->id, 'log_date' => '2026-08-10'];
+
+        // Koordinator Operasi: read-only access to operator logsheet & PDF.
+        $koordinator = $this->userWithRole(RoleName::KoordinatorOperasi, $unit);
+        $this->actingAs($koordinator)->get(route('operator.logsheet.index', $query))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('can_write', false)
+                ->where('can_correct', false)
+                ->where('header.shift', 'A')
+                ->where('header.input_by_name', $operator->name)
+                ->where('rows.0.values.p_'.$parameter->id, '345.5')
+                ->where('rows.0.filled', true),
+            );
+        $this->actingAs($koordinator)->get(route('operator.logsheet.pdf', $query))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+        $this->actingAs($koordinator)->post(route('operator.logsheet.sheet'), $query + ['sheet' => ['01:00' => ['p_'.$parameter->id => '100']]])
+            ->assertForbidden();
+
+        // TL Operasi & TL Ophar: view results + PDF + correction mode.
+        foreach ([RoleName::TeamLeaderOperasi, RoleName::TeamLeaderOphar] as $role) {
+            $leader = $this->userWithRole($role, $unit);
+            $this->actingAs($leader)->get(route('operator.logsheet.index', $query))
+                ->assertOk()
+                ->assertInertia(fn ($page) => $page
+                    ->where('can_write', true)
+                    ->where('can_correct', true)
+                    ->where('header.input_by_name', $operator->name)
+                    ->where('rows.0.values.p_'.$parameter->id, '345.5'),
+                );
+            $this->actingAs($leader)->get(route('operator.logsheet.pdf', $query))
+                ->assertOk()
+                ->assertHeader('content-type', 'application/pdf');
+        }
+
+        // Foreign unit remains scoped out on index and forbidden on PDF/store.
+        $otherUnit = Unit::factory()->create(['is_active' => true]);
+        $otherEngine = $this->engineForUnit($otherUnit);
+        $this->actingAs($koordinator)
+            ->get(route('operator.logsheet.index', ['unit_id' => $otherUnit->id, 'engine_id' => $otherEngine->id]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('filters.unit_id', $unit->id)->has('options.units', 1));
+        $this->actingAs($koordinator)
+            ->get(route('operator.logsheet.pdf', ['unit_id' => $otherUnit->id, 'engine_id' => $otherEngine->id]))
+            ->assertForbidden();
+        $this->actingAs($this->userWithRole(RoleName::TeamLeaderOperasi, $unit))
+            ->get(route('operator.logsheet.pdf', ['unit_id' => $otherUnit->id, 'engine_id' => $otherEngine->id]))
+            ->assertForbidden();
+
+        // Migration restores operator.logsheet.view cleanly if detached without stripping other permissions.
+        $viewPermission = Permission::query()->where('name', 'operator.logsheet.view')->firstOrFail();
+        $koordinatorRole = Role::query()->where('name', RoleName::KoordinatorOperasi->value)->firstOrFail();
+        $koordinatorRole->permissions()->detach($viewPermission->id);
+        $koordinator->forgetAccessCache();
+        $this->actingAs($koordinator->fresh())->get(route('operator.logsheet.index', $query))->assertForbidden();
+
+        $migration = require database_path('migrations/2026_12_02_173000_ensure_operator_logsheet_view_for_operasi_leaders.php');
+        $migration->up();
+        $koordinator->forgetAccessCache();
+
+        $this->actingAs($koordinator->fresh())->get(route('operator.logsheet.index', $query))->assertOk();
+    }
 }

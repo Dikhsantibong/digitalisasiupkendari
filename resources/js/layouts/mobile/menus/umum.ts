@@ -61,7 +61,7 @@ export const UMUM_MENUS: MobileMenu[] = [
         tone: 'bg-sky-500/10 text-sky-600 dark:text-sky-400',
         href: logsheet.index().url,
         component: 'operator/logsheet/index',
-        permission: ['operator.logsheet.view', 'operator.logsheet.write'],
+        permission: 'operator.logsheet.view',
     },
     {
         key: 'start-stop',
@@ -140,4 +140,9 @@ export const UMUM_MENUS: MobileMenu[] = [
 /** Attendance subset of Umum menus for non-shift unit accounts (Koordinator, Office, PIC PdM, Staf). */
 export const NON_SHIFT_ATTENDANCE_MENUS: MobileMenu[] = UMUM_MENUS.filter(
     (menu) => ['presensi', 'pengajuan', 'resume'].includes(menu.key),
+);
+
+/** Logsheet Operator card for Operasi leaders (Koordinator Operasi, TL Operasi, TL Ophar). */
+export const OPERATOR_LOGSHEET_MENUS: MobileMenu[] = UMUM_MENUS.filter(
+    (menu) => menu.key === 'logsheet',
 );
