@@ -2,6 +2,7 @@ import { Head, router } from '@inertiajs/react';
 import {
     Activity,
     ArrowLeft,
+    CalendarCheck,
     Check,
     CheckCheck,
     FileSpreadsheet,
@@ -16,9 +17,16 @@ import {
 } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { normalizeRencRealRows, toDayList } from '@/lib/day-list';
-import { MobileTimelineForm, RENC_REAL, TimelineField } from '@/components/mobile/timeline-form';
-import { EmployeePicPicker, type EmployeeOption } from '@/components/jadwal/employee-picker';
+import {
+    EmployeePicPicker
+    
+} from '@/components/jadwal/employee-picker';
+import type {EmployeeOption} from '@/components/jadwal/employee-picker';
+import {
+    MobileTimelineForm,
+    RENC_REAL,
+    TimelineField,
+} from '@/components/mobile/timeline-form';
 import {
     OPERASI_MONTHS,
     OperasiSelect,
@@ -37,6 +45,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { normalizeRencRealRows, toDayList } from '@/lib/day-list';
 import {
     buildDocumentHeader,
     createSheet,
@@ -118,11 +127,14 @@ export default function PdmJadwalProgram5s5rIndex({
     rows: initialRows,
     can_write,
 }: Props) {
-    const [rows, setRows] = useState<Program5s5rRow[]>(() => normalizeRencRealRows(initialRows));
+    const [rows, setRows] = useState<Program5s5rRow[]>(() =>
+        normalizeRencRealRows(initialRows),
+    );
     const [dirty, setDirty] = useState(false);
     const compact = useCompactLayout();
     const [mobileEditing, setMobileEditing] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
+    const [autoFilling, setAutoFilling] = useState(false);
 
     // Modal States
     const [addDialogOpen, setAddDialogOpen] = useState(false);
@@ -147,7 +159,8 @@ export default function PdmJadwalProgram5s5rIndex({
         employee_id: null,
     });
 
-    const month_name = OPERASI_MONTHS[filters.month - 1] ?? `Bulan ${filters.month}`;
+    const month_name =
+        OPERASI_MONTHS[filters.month - 1] ?? `Bulan ${filters.month}`;
 
     const visit = (patch: Partial<Props['filters']>) => {
         router.get(
@@ -158,16 +171,20 @@ export default function PdmJadwalProgram5s5rIndex({
     };
 
     // Toggle a day in Rencana or Realisasi
-    const handleToggleDay = (rowIndex: number, type: 'rencana' | 'realisasi', day: number) => {
+    const handleToggleDay = (
+        rowIndex: number,
+        type: 'rencana' | 'realisasi',
+        day: number,
+    ) => {
         if (!can_write) {
-return;
-}
+            return;
+        }
 
         setRows((prev) =>
             prev.map((r, idx) => {
                 if (idx !== rowIndex) {
-return r;
-}
+                    return r;
+                }
 
                 const currentList = toDayList(r[type]);
                 const isMarked = currentList.includes(day);
@@ -185,18 +202,21 @@ return r;
     };
 
     // Quick Action: Toggle all workdays for Rencana or Realisasi
-    const handleCheckAllWorkdays = (rowIndex: number, type: 'rencana' | 'realisasi') => {
+    const handleCheckAllWorkdays = (
+        rowIndex: number,
+        type: 'rencana' | 'realisasi',
+    ) => {
         if (!can_write) {
-return;
-}
+            return;
+        }
 
         const workdays = days.filter((d) => !d.is_red).map((d) => d.day);
 
         setRows((prev) =>
             prev.map((r, idx) => {
                 if (idx !== rowIndex) {
-return r;
-}
+                    return r;
+                }
 
                 return {
                     ...r,
@@ -205,20 +225,22 @@ return r;
             }),
         );
         setDirty(true);
-        toast.success(`Semua hari kerja ${type.toUpperCase()} berhasil diceklis.`);
+        toast.success(
+            `Semua hari kerja ${type.toUpperCase()} berhasil diceklis.`,
+        );
     };
 
     // Clear all days for an item
     const handleClearAllDays = (rowIndex: number) => {
         if (!can_write) {
-return;
-}
+            return;
+        }
 
         setRows((prev) =>
             prev.map((r, idx) => {
                 if (idx !== rowIndex) {
-return r;
-}
+                    return r;
+                }
 
                 return {
                     ...r,
@@ -234,11 +256,13 @@ return r;
     // Update target inline
     const handleUpdateTarget = (rowIndex: number, target: number) => {
         if (!can_write) {
-return;
-}
+            return;
+        }
 
         setRows((prev) =>
-            prev.map((r, idx) => (idx === rowIndex ? { ...r, target: Math.max(0, target) } : r)),
+            prev.map((r, idx) =>
+                idx === rowIndex ? { ...r, target: Math.max(0, target) } : r,
+            ),
         );
         setDirty(true);
     };
@@ -246,8 +270,8 @@ return;
     // Update uraian inline
     const handleUpdateUraian = (rowIndex: number, uraian: string) => {
         if (!can_write) {
-return;
-}
+            return;
+        }
 
         setRows((prev) =>
             prev.map((r, idx) => (idx === rowIndex ? { ...r, uraian } : r)),
@@ -258,14 +282,14 @@ return;
     // Delete a row
     const handleDeleteRow = (rowIndex: number) => {
         if (!can_write) {
-return;
-}
+            return;
+        }
 
         const targetRow = rows[rowIndex];
 
         if (!targetRow) {
-return;
-}
+            return;
+        }
 
         setRows((prev) => prev.filter((_, idx) => idx !== rowIndex));
         setDirty(true);
@@ -273,13 +297,18 @@ return;
     };
 
     // Update employee PIC inline
-    const handleUpdateEmployeeId = (rowIndex: number, employeeId: number | null) => {
+    const handleUpdateEmployeeId = (
+        rowIndex: number,
+        employeeId: number | null,
+    ) => {
         if (!can_write) {
             return;
         }
 
         setRows((prev) =>
-            prev.map((r, idx) => (idx === rowIndex ? { ...r, employee_id: employeeId } : r)),
+            prev.map((r, idx) =>
+                idx === rowIndex ? { ...r, employee_id: employeeId } : r,
+            ),
         );
         setDirty(true);
     };
@@ -289,8 +318,8 @@ return;
         const row = rows[rowIndex];
 
         if (!row) {
-return;
-}
+            return;
+        }
 
         setEditingRowIndex(rowIndex);
         setEditForm({
@@ -305,8 +334,8 @@ return;
     // Save Edit Row
     const handleSaveEditRow = () => {
         if (editingRowIndex === null || !editForm.uraian.trim()) {
-return;
-}
+            return;
+        }
 
         setRows((prev) =>
             prev.map((r, idx) =>
@@ -331,8 +360,8 @@ return;
     // Handle adding a new row
     const handleAddRow = () => {
         if (!newUraian.trim()) {
-return;
-}
+            return;
+        }
 
         const newRow: Program5s5rRow = {
             id: null,
@@ -379,12 +408,45 @@ return;
                 preserveScroll: true,
                 onSuccess: () => {
                     setDirty(false);
-                    toast.success('Jadwal Pelaksanaan 5S5R PdM Pembangkit berhasil disimpan.');
+                    toast.success(
+                        'Jadwal Pelaksanaan 5S5R PdM Pembangkit berhasil disimpan.',
+                    );
                 },
                 onError: () => {
                     toast.error('Gagal menyimpan jadwal ke server.');
                 },
                 onFinish: () => setIsSaving(false),
+            },
+        );
+    };
+
+    const handleAutoFill = () => {
+        if (!can_write) {
+            return;
+        }
+
+        setAutoFilling(true);
+        router.post(
+            '/pdm/jadwal/program-5s-5r/auto-fill',
+            {
+                unit_id: filters.unit_id,
+                month: filters.month,
+                year: filters.year,
+                rows: rows
+                    .filter((r) => r.uraian.trim() !== '')
+                    .map((r, idx) => ({
+                        ...r,
+                        sort_order: idx,
+                    })),
+            },
+            {
+                preserveScroll: true,
+                onSuccess: (page) => {
+                    const next = (page.props as unknown as Props).rows;
+                    setRows(normalizeRencRealRows(next));
+                    setDirty(false);
+                },
+                onFinish: () => setAutoFilling(false),
             },
         );
     };
@@ -423,7 +485,10 @@ return;
             const realList = r.realisasi || [];
             const target = r.target;
             const realisasi = realList.length;
-            const kinerja = target > 0 ? `${Math.round((realisasi / target) * 100)}%` : '0%';
+            const kinerja =
+                target > 0
+                    ? `${Math.round((realisasi / target) * 100)}%`
+                    : '0%';
 
             // Row 1: RENCANA
             const rowRencana: (string | number)[] = [
@@ -468,8 +533,8 @@ return;
 
         paintSheet(ws, headerRows.length, totalCols, (r, c) => {
             if (r < 4) {
-return null;
-}
+                return null;
+            }
 
             // Orange headers
             if (r === headerTop || r === headerBottom) {
@@ -501,12 +566,26 @@ return null;
                 if (c >= dayStart && c <= dayEnd) {
                     const day = days[c - dayStart];
                     const val = headerRows[r]?.[c];
-                    const bg = day?.is_red ? XLSX_COLORS.redLight : XLSX_COLORS.white;
+                    const bg = day?.is_red
+                        ? XLSX_COLORS.redLight
+                        : XLSX_COLORS.white;
 
                     if (val === 1) {
                         return isRencanaRow
-                            ? { fill: XLSX_COLORS.amber, bold: true, align: 'center', valign: 'center', border: true }
-                            : { fill: XLSX_COLORS.emerald, bold: true, align: 'center', valign: 'center', border: true };
+                            ? {
+                                  fill: XLSX_COLORS.amber,
+                                  bold: true,
+                                  align: 'center',
+                                  valign: 'center',
+                                  border: true,
+                              }
+                            : {
+                                  fill: XLSX_COLORS.emerald,
+                                  bold: true,
+                                  align: 'center',
+                                  valign: 'center',
+                                  border: true,
+                              };
                     }
 
                     return { ...SPECS.cell, fill: bg };
@@ -584,13 +663,27 @@ return null;
     // Overall KPI statistics
     const stats = useMemo(() => {
         const totalItems = rows.length;
-        const totalRencana = rows.reduce((acc, r) => acc + (r.rencana || []).length, 0);
-        const totalRealisasi = rows.reduce((acc, r) => acc + (r.realisasi || []).length, 0);
+        const totalRencana = rows.reduce(
+            (acc, r) => acc + (r.rencana || []).length,
+            0,
+        );
+        const totalRealisasi = rows.reduce(
+            (acc, r) => acc + (r.realisasi || []).length,
+            0,
+        );
         const totalTarget = rows.reduce((acc, r) => acc + r.target, 0);
         const avgKinerja =
-            totalTarget > 0 ? Math.round((totalRealisasi / totalTarget) * 100) : 0;
+            totalTarget > 0
+                ? Math.round((totalRealisasi / totalTarget) * 100)
+                : 0;
 
-        return { totalItems, totalRencana, totalRealisasi, totalTarget, avgKinerja };
+        return {
+            totalItems,
+            totalRencana,
+            totalRealisasi,
+            totalTarget,
+            avgKinerja,
+        };
     }, [rows]);
 
     return (
@@ -598,9 +691,9 @@ return null;
             <Head title={`Jadwal Pelaksanaan 5S5R PdM - ${unit.name}`} />
             <style>{PRINT_CSS}</style>
 
-            <div className="flex flex-1 flex-col gap-4 p-4 md:p-6 print-container">
+            <div className="print-container flex flex-1 flex-col gap-4 p-4 md:p-6">
                 {/* Header & Actions */}
-                <div className="flex flex-wrap items-center justify-between gap-3 no-print">
+                <div className="no-print flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <div className="flex items-center gap-2">
                             <Button
@@ -616,18 +709,23 @@ return null;
                                 Jadwal Pelaksanaan 5S5R PdM Pembangkit
                             </h1>
                         </div>
-                        <p className="mt-0.5 text-xs text-muted-foreground pl-10">
-                            Unit: <strong className="text-foreground">{unit.name}</strong> • Periode:{' '}
+                        <p className="mt-0.5 pl-10 text-xs text-muted-foreground">
+                            Unit:{' '}
+                            <strong className="text-foreground">
+                                {unit.name}
+                            </strong>{' '}
+                            • Periode:{' '}
                             <strong className="text-foreground">
                                 {month_name} {filters.year}
                             </strong>{' '}
-                            • Ringkas, Rapi, Resik, Rawat, Rajin di Lingkungan PdM
+                            • Ringkas, Rapi, Resik, Rawat, Rajin di Lingkungan
+                            PdM
                         </p>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
                         {dirty && (
-                            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-medium text-amber-800 border border-amber-300 dark:bg-amber-950/50 dark:border-amber-700 dark:text-amber-300">
+                            <span className="rounded-full border border-amber-300 bg-amber-100 px-2.5 py-0.5 text-[11px] font-medium text-amber-800 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
                                 Ada perubahan belum disimpan
                             </span>
                         )}
@@ -635,7 +733,7 @@ return null;
                             variant="outline"
                             size="sm"
                             onClick={handleExportExcel}
-                            className="h-8 gap-1.5 text-xs text-emerald-700 dark:text-emerald-400 border-emerald-600/30 hover:bg-emerald-50 dark:hover:bg-emerald-950/30"
+                            className="h-8 gap-1.5 border-emerald-600/30 text-xs text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/30"
                         >
                             <FileSpreadsheet className="size-3.5" />
                             Unduh Excel
@@ -666,21 +764,38 @@ return null;
                             </Button>
                         )}
                         {can_write && (
-                            <Button
-                                size="sm"
-                                onClick={handleSave}
-                                disabled={isSaving}
-                                className="h-8 gap-1.5 text-xs font-semibold"
-                            >
-                                <Save className="size-3.5" />
-                                {isSaving ? 'Menyimpan...' : 'Simpan Jadwal'}
-                            </Button>
+                            <>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={handleAutoFill}
+                                    disabled={isSaving || autoFilling}
+                                    className="h-8 gap-1.5 text-xs"
+                                    title="Isi otomatis RENCANA sesuai Jadwal Shift Pagi (1 kali 1 hari)"
+                                >
+                                    <CalendarCheck className="size-3.5 text-primary" />
+                                    {autoFilling
+                                        ? 'Mengisi...'
+                                        : 'Isi Otomatis (Shift Pagi)'}
+                                </Button>
+                                <Button
+                                    size="sm"
+                                    onClick={handleSave}
+                                    disabled={isSaving || autoFilling}
+                                    className="h-8 gap-1.5 text-xs font-semibold"
+                                >
+                                    <Save className="size-3.5" />
+                                    {isSaving
+                                        ? 'Menyimpan...'
+                                        : 'Simpan Jadwal'}
+                                </Button>
+                            </>
                         )}
                     </div>
                 </div>
 
                 {/* Filter Bar */}
-                <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3 shadow-xs no-print">
+                <div className="no-print flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3 shadow-xs">
                     <OperasiSelect
                         label="Unit Pembangkit"
                         value={String(filters.unit_id)}
@@ -711,34 +826,46 @@ return null;
                 </div>
 
                 {/* KPI Overview Cards */}
-                <div className="grid grid-cols-2 gap-3 md:grid-cols-4 no-print">
-                    <Card className="py-2.5 px-3">
+                <div className="no-print grid grid-cols-2 gap-3 md:grid-cols-4">
+                    <Card className="px-3 py-2.5">
                         <div className="flex items-center gap-2">
                             <Sparkles className="size-4 text-primary" />
-                            <span className="text-xs text-muted-foreground">Total Kegiatan 5S5R</span>
+                            <span className="text-xs text-muted-foreground">
+                                Total Kegiatan 5S5R
+                            </span>
                         </div>
-                        <div className="mt-1 text-lg font-bold">{stats.totalItems} Uraian</div>
+                        <div className="mt-1 text-lg font-bold">
+                            {stats.totalItems} Uraian
+                        </div>
                     </Card>
-                    <Card className="py-2.5 px-3">
+                    <Card className="px-3 py-2.5">
                         <div className="flex items-center gap-2">
                             <Activity className="size-4 text-amber-600" />
-                            <span className="text-xs text-muted-foreground">Total Checklist Rencana</span>
+                            <span className="text-xs text-muted-foreground">
+                                Total Checklist Rencana
+                            </span>
                         </div>
-                        <div className="mt-1 text-lg font-bold">{stats.totalRencana} Hari</div>
+                        <div className="mt-1 text-lg font-bold">
+                            {stats.totalRencana} Hari
+                        </div>
                     </Card>
-                    <Card className="py-2.5 px-3">
+                    <Card className="px-3 py-2.5">
                         <div className="flex items-center gap-2">
                             <Check className="size-4 text-emerald-600" />
-                            <span className="text-xs text-muted-foreground">Total Realisasi Terlaksana</span>
+                            <span className="text-xs text-muted-foreground">
+                                Total Realisasi Terlaksana
+                            </span>
                         </div>
                         <div className="mt-1 text-lg font-bold text-emerald-600 dark:text-emerald-400">
                             {stats.totalRealisasi} Hari
                         </div>
                     </Card>
-                    <Card className="py-2.5 px-3">
+                    <Card className="px-3 py-2.5">
                         <div className="flex items-center gap-2">
                             <UserCheck className="size-4 text-blue-600" />
-                            <span className="text-xs text-muted-foreground">Rata-rata Kinerja</span>
+                            <span className="text-xs text-muted-foreground">
+                                Rata-rata Kinerja
+                            </span>
                         </div>
                         <div className="mt-1 text-lg font-bold text-emerald-600 dark:text-emerald-400">
                             {stats.avgKinerja}%
@@ -747,17 +874,19 @@ return null;
                 </div>
 
                 {/* Main Table Wrapper */}
-                <div className="rounded-md border border-border bg-card shadow-xs overflow-hidden">
+                <div className="overflow-hidden rounded-md border border-border bg-card shadow-xs">
                     {/* Header in View */}
-                    <div className="border-b border-border p-4 text-center bg-muted/10">
-                        <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                            Jasa Pendukung Teknis UP Kendari 11 Site &amp; 6 Site -KIT
+                    <div className="border-b border-border bg-muted/10 p-4 text-center">
+                        <div className="text-xs font-bold tracking-wider text-muted-foreground uppercase">
+                            Jasa Pendukung Teknis UP Kendari 11 Site &amp; 6
+                            Site -KIT
                         </div>
-                        <div className="text-sm font-semibold uppercase text-foreground">
+                        <div className="text-sm font-semibold text-foreground uppercase">
                             Laporan Project Sentral PLTD/PLTG/PLTM {unit.name}
                         </div>
-                        <div className="text-base font-bold uppercase tracking-tight text-foreground mt-0.5">
-                            Jadwal Pelaksanaan 5S5R PdM Pembangkit - {month_name} {filters.year}
+                        <div className="mt-0.5 text-base font-bold tracking-tight text-foreground uppercase">
+                            Jadwal Pelaksanaan 5S5R PdM Pembangkit -{' '}
+                            {month_name} {filters.year}
                         </div>
                     </div>
 
@@ -765,294 +894,470 @@ return null;
                         {compact ? (
                             <div className="p-3">
                                 <MobileTimelineForm<Program5s5rRow>
-                                days={days}
-                                rows={rows}
-                                rowKey={(row, index) => row.id ?? `new-${index}`}
-                                title={(row) => row.uraian || 'Program baru'}
-                                categories={RENC_REAL}
-                                isOn={(row, category, day) => toDayList(category === 'rencana' ? row.rencana : row.realisasi).includes(day)}
-                                onToggle={(row, category, day) => handleToggleDay(rows.indexOf(row), category as 'rencana' | 'realisasi', day)}
-                                details={(row, index) => (
-                                    <>
-                                        <TimelineField label="Uraian" value={row.uraian} onChange={(v) => handleUpdateUraian(index, v)} readOnly={!can_write} />
-                                        <TimelineField label="Target" type="number" value={row.target} onChange={(v) => handleUpdateTarget(index, Number(v))} readOnly={!can_write} />
-                                        <div className="space-y-1">
-                                            <span className="text-[11px] font-medium text-muted-foreground">PIC Pegawai</span>
-                                            <div>
-                                                <EmployeePicPicker
-                                                    employees={options.employees}
-                                                    employeeId={row.employee_id}
-                                                    onSelect={(id) => handleUpdateEmployeeId(index, id)}
-                                                    disabled={!can_write}
-                                                    variant="badge"
-                                                />
+                                    days={days}
+                                    rows={rows}
+                                    rowKey={(row, index) =>
+                                        row.id ?? `new-${index}`
+                                    }
+                                    title={(row) =>
+                                        row.uraian || 'Program baru'
+                                    }
+                                    categories={RENC_REAL}
+                                    isOn={(row, category, day) =>
+                                        toDayList(
+                                            category === 'rencana'
+                                                ? row.rencana
+                                                : row.realisasi,
+                                        ).includes(day)
+                                    }
+                                    onToggle={(row, category, day) =>
+                                        handleToggleDay(
+                                            rows.indexOf(row),
+                                            category as 'rencana' | 'realisasi',
+                                            day,
+                                        )
+                                    }
+                                    details={(row, index) => (
+                                        <>
+                                            <TimelineField
+                                                label="Uraian"
+                                                value={row.uraian}
+                                                onChange={(v) =>
+                                                    handleUpdateUraian(index, v)
+                                                }
+                                                readOnly={!can_write}
+                                            />
+                                            <TimelineField
+                                                label="Target"
+                                                type="number"
+                                                value={row.target}
+                                                onChange={(v) =>
+                                                    handleUpdateTarget(
+                                                        index,
+                                                        Number(v),
+                                                    )
+                                                }
+                                                readOnly={!can_write}
+                                            />
+                                            <div className="space-y-1">
+                                                <span className="text-[11px] font-medium text-muted-foreground">
+                                                    PIC Pegawai
+                                                </span>
+                                                <div>
+                                                    <EmployeePicPicker
+                                                        employees={
+                                                            options.employees
+                                                        }
+                                                        employeeId={
+                                                            row.employee_id
+                                                        }
+                                                        onSelect={(id) =>
+                                                            handleUpdateEmployeeId(
+                                                                index,
+                                                                id,
+                                                            )
+                                                        }
+                                                        disabled={!can_write}
+                                                        variant="badge"
+                                                    />
+                                                </div>
                                             </div>
-                                        </div>
-                                    </>
-                                )}
-                                summary={(row) => `Target ${row.target} · Rencana ${toDayList(row.rencana).length} · Realisasi ${toDayList(row.realisasi).length}`}
-                                onRemove={(_row, index) => handleDeleteRow(index)}
-                                readOnly={!can_write}
-                                editing={mobileEditing}
-                                onEditingChange={setMobileEditing}
-                                empty="Belum ada program 5S 5R."
-                            />
+                                        </>
+                                    )}
+                                    summary={(row) =>
+                                        `Target ${row.target} · Rencana ${toDayList(row.rencana).length} · Realisasi ${toDayList(row.realisasi).length}`
+                                    }
+                                    onRemove={(_row, index) =>
+                                        handleDeleteRow(index)
+                                    }
+                                    readOnly={!can_write}
+                                    editing={mobileEditing}
+                                    onEditingChange={setMobileEditing}
+                                    empty="Belum ada program 5S 5R."
+                                />
                             </div>
                         ) : (
-                        <table className="excel-sheet w-full min-w-[1550px] border-collapse text-xs">
-                            <thead>
-                                <tr className="border-b border-border bg-[#ed7d31] text-white">
-                                    <th rowSpan={2} className="w-10 min-w-10 border-r border-[#d96a20] px-2 py-2 text-center font-bold">
-                                        No.
-                                    </th>
-                                    <th rowSpan={2} className="w-[280px] min-w-[280px] whitespace-normal border-r border-[#d96a20] px-3 py-2 text-left font-bold">
-                                        URAIAN
-                                    </th>
-                                    <th rowSpan={2} className="w-24 min-w-24 border-r border-[#d96a20] px-2 py-2 text-center font-bold">
-                                        RENCANA / REALISASI
-                                    </th>
-                                    {days.map((d) => (
+                            <table className="excel-sheet w-full min-w-[1550px] border-collapse text-xs">
+                                <thead>
+                                    <tr className="border-b border-border bg-[#ed7d31] text-white">
                                         <th
-                                            key={`dow-${d.day}`}
-                                            className="w-8 min-w-8 border-r border-[#d96a20] py-1 text-center font-bold text-[10px]"
+                                            rowSpan={2}
+                                            className="w-10 min-w-10 border-r border-[#d96a20] px-2 py-2 text-center font-bold"
                                         >
-                                            {d.dow}
+                                            No.
                                         </th>
-                                    ))}
-                                    <th rowSpan={2} className="w-16 min-w-16 border-r border-[#d96a20] px-1 py-2 text-center font-bold">
-                                        RENCANA
-                                    </th>
-                                    <th rowSpan={2} className="w-14 min-w-14 border-r border-[#d96a20] px-1 py-2 text-center font-bold">
-                                        TARGET
-                                    </th>
-                                    <th rowSpan={2} className="w-16 min-w-16 border-r border-[#d96a20] px-1 py-2 text-center font-bold">
-                                        REALISASI
-                                    </th>
-                                    <th rowSpan={2} className="w-16 min-w-16 border-r border-[#d96a20] px-1 py-2 text-center font-bold">
-                                        A. KINERJA
-                                    </th>
-                                    <th rowSpan={2} className="w-20 min-w-20 px-2 py-2 text-center font-bold no-print">
-                                        Aksi
-                                    </th>
-                                </tr>
-                                <tr className="border-b border-border bg-[#ed7d31] text-white text-[11px]">
-                                    {days.map((d) => (
                                         <th
-                                            key={`num-${d.day}`}
-                                            title={d.holiday || (d.is_weekend ? 'Akhir Pekan' : `Hari ke-${d.day}`)}
-                                            className="w-8 min-w-8 border-r border-[#d96a20] py-0.5 text-center font-bold"
+                                            rowSpan={2}
+                                            className="w-[280px] min-w-[280px] border-r border-[#d96a20] px-3 py-2 text-left font-bold whitespace-normal"
                                         >
-                                            {d.day}
+                                            URAIAN
                                         </th>
-                                    ))}
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {rows.map((row, rIdx) => {
-                                    const rencList = toDayList(row.rencana);
-                                    const realList = toDayList(row.realisasi);
-                                    const target = row.target;
-                                    const realisasi = realList.length;
-                                    const kinerja = target > 0 ? Math.round((realisasi / target) * 100) : 0;
+                                        <th
+                                            rowSpan={2}
+                                            className="w-24 min-w-24 border-r border-[#d96a20] px-2 py-2 text-center font-bold"
+                                        >
+                                            RENCANA / REALISASI
+                                        </th>
+                                        {days.map((d) => (
+                                            <th
+                                                key={`dow-${d.day}`}
+                                                className="w-8 min-w-8 border-r border-[#d96a20] py-1 text-center text-[10px] font-bold"
+                                            >
+                                                {d.dow}
+                                            </th>
+                                        ))}
+                                        <th
+                                            rowSpan={2}
+                                            className="w-16 min-w-16 border-r border-[#d96a20] px-1 py-2 text-center font-bold"
+                                        >
+                                            RENCANA
+                                        </th>
+                                        <th
+                                            rowSpan={2}
+                                            className="w-14 min-w-14 border-r border-[#d96a20] px-1 py-2 text-center font-bold"
+                                        >
+                                            TARGET
+                                        </th>
+                                        <th
+                                            rowSpan={2}
+                                            className="w-16 min-w-16 border-r border-[#d96a20] px-1 py-2 text-center font-bold"
+                                        >
+                                            REALISASI
+                                        </th>
+                                        <th
+                                            rowSpan={2}
+                                            className="w-16 min-w-16 border-r border-[#d96a20] px-1 py-2 text-center font-bold"
+                                        >
+                                            A. KINERJA
+                                        </th>
+                                        <th
+                                            rowSpan={2}
+                                            className="no-print w-20 min-w-20 px-2 py-2 text-center font-bold"
+                                        >
+                                            Aksi
+                                        </th>
+                                    </tr>
+                                    <tr className="border-b border-border bg-[#ed7d31] text-[11px] text-white">
+                                        {days.map((d) => (
+                                            <th
+                                                key={`num-${d.day}`}
+                                                title={
+                                                    d.holiday ||
+                                                    (d.is_weekend
+                                                        ? 'Akhir Pekan'
+                                                        : `Hari ke-${d.day}`)
+                                                }
+                                                className="w-8 min-w-8 border-r border-[#d96a20] py-0.5 text-center font-bold"
+                                            >
+                                                {d.day}
+                                            </th>
+                                        ))}
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {rows.map((row, rIdx) => {
+                                        const rencList = toDayList(row.rencana);
+                                        const realList = toDayList(
+                                            row.realisasi,
+                                        );
+                                        const target = row.target;
+                                        const realisasi = realList.length;
+                                        const kinerja =
+                                            target > 0
+                                                ? Math.round(
+                                                      (realisasi / target) *
+                                                          100,
+                                                  )
+                                                : 0;
 
-                                    return (
-                                        <Fragment key={`item-${rIdx}`}>
-                                            {/* Sub-row 1: RENCANA */}
-                                            <tr className="border-b border-border/40 hover:bg-muted/10 transition-colors">
-                                                {/* No Urut (rowSpan 2) */}
-                                                <td rowSpan={2} className="border-r border-border px-1 py-1.5 text-center text-muted-foreground font-medium w-10 min-w-10">
-                                                    {row.no_urut}
-                                                </td>
-
-                                                {/* Uraian (rowSpan 2) */}
-                                                <td rowSpan={2} className="border-r border-border px-2 py-1 font-semibold text-foreground w-[280px] min-w-[280px] align-middle whitespace-normal">
-                                                    <AutoWrapCellInput
-                                                        value={row.uraian}
-                                                        onChange={(val) => handleUpdateUraian(rIdx, val)}
-                                                        placeholder="Uraian kegiatan 5S5R..."
-                                                        className="font-semibold"
-                                                        readOnly={!can_write}
-                                                    />
-                                                    <div className="no-print mt-1">
-                                                        <EmployeePicPicker
-                                                            employees={options.employees}
-                                                            employeeId={row.employee_id}
-                                                            onSelect={(id) => handleUpdateEmployeeId(rIdx, id)}
-                                                            disabled={!can_write}
-                                                            variant="badge"
-                                                        />
-                                                    </div>
-                                                </td>
-
-                                                {/* Label RENCANA */}
-                                                <td className="border-r border-border px-2 py-1 text-center font-bold text-[11px] text-amber-700 dark:text-amber-400 bg-amber-50/50 dark:bg-amber-950/20 w-24 min-w-24">
-                                                    RENCANA
-                                                </td>
-
-                                                {/* Days for RENCANA */}
-                                                {days.map((d) => {
-                                                    const isMarked = rencList.includes(d.day);
-                                                    const isRed = d.is_red;
-
-                                                    return (
-                                                        <td
-                                                            key={`renc-${d.day}`}
-                                                            onClick={() => handleToggleDay(rIdx, 'rencana', d.day)}
-                                                            className={`border-r border-border p-0 text-center font-bold transition-colors w-8 min-w-8 ${
-                                                                isRed
-                                                                    ? isMarked
-                                                                        ? 'bg-amber-400 text-black font-black'
-                                                                        : 'bg-red-50 dark:bg-red-950/30 text-muted-foreground/40'
-                                                                    : isMarked
-                                                                    ? 'bg-amber-200 dark:bg-amber-800 text-amber-950 dark:text-amber-100 font-black'
-                                                                    : 'text-muted-foreground/30 hover:bg-muted/40'
-                                                            } ${can_write ? 'cursor-pointer select-none' : ''}`}
-                                                            title={`Rencana Hari ${d.day} (${d.dow}): Klik untuk centang`}
-                                                        >
-                                                            <div className="flex h-6 w-full items-center justify-center">
-                                                                {isMarked ? '1' : ''}
-                                                            </div>
-                                                        </td>
-                                                    );
-                                                })}
-
-                                                {/* Total Rencana (rowSpan 2) */}
-                                                <td rowSpan={2} className="border-r border-border px-1 py-1 text-center font-bold text-foreground w-16 min-w-16">
-                                                    {rencList.length}
-                                                </td>
-
-                                                {/* Target (rowSpan 2, Red Number) */}
-                                                <td rowSpan={2} className="border-r border-border px-1 py-1 text-center font-bold text-red-600 dark:text-red-400 w-14 min-w-14">
-                                                    {can_write ? (
-                                                        <input
-                                                            type="number"
-                                                            min={0}
-                                                            max={31}
-                                                            value={row.target}
-                                                            onChange={(e) =>
-                                                                handleUpdateTarget(rIdx, parseInt(e.target.value) || 0)
-                                                            }
-                                                            className="h-6 w-11 rounded border border-input/60 bg-background text-center text-xs font-bold text-red-600 dark:text-red-400 hover:border-border focus:border-primary focus:outline-none"
-                                                        />
-                                                    ) : (
-                                                        row.target
-                                                    )}
-                                                </td>
-
-                                                {/* Total Realisasi (rowSpan 2) */}
-                                                <td rowSpan={2} className="border-r border-border px-1 py-1 text-center font-bold text-foreground w-16 min-w-16">
-                                                    {realisasi}
-                                                </td>
-
-                                                {/* A. Kinerja (rowSpan 2) */}
-                                                <td rowSpan={2} className="border-r border-border px-1 py-1 text-center font-bold w-16 min-w-16">
-                                                    <span
-                                                        className={
-                                                            kinerja >= 80
-                                                                ? 'text-emerald-600 dark:text-emerald-400 font-bold'
-                                                                : kinerja > 0
-                                                                ? 'text-amber-600 dark:text-amber-400 font-bold'
-                                                                : 'text-muted-foreground font-medium'
-                                                        }
+                                        return (
+                                            <Fragment key={`item-${rIdx}`}>
+                                                {/* Sub-row 1: RENCANA */}
+                                                <tr className="border-b border-border/40 transition-colors hover:bg-muted/10">
+                                                    {/* No Urut (rowSpan 2) */}
+                                                    <td
+                                                        rowSpan={2}
+                                                        className="w-10 min-w-10 border-r border-border px-1 py-1.5 text-center font-medium text-muted-foreground"
                                                     >
-                                                        {kinerja}%
-                                                    </span>
-                                                </td>
+                                                        {row.no_urut}
+                                                    </td>
 
-                                                {/* Quick Actions (rowSpan 2) */}
-                                                <td rowSpan={2} className="px-1 py-1 text-center no-print w-20 min-w-20">
-                                                    <div className="flex items-center justify-center gap-1">
-                                                        {can_write && (
-                                                            <>
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => handleCheckAllWorkdays(rIdx, 'rencana')}
-                                                                    className="rounded p-1 text-amber-600 hover:bg-amber-100 dark:hover:bg-amber-950/40"
-                                                                    title="Check semua hari kerja (Rencana)"
-                                                                >
-                                                                    <CheckCheck className="size-3.5" />
-                                                                </button>
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => handleClearAllDays(rIdx)}
-                                                                    className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-                                                                    title="Hapus semua checklist"
-                                                                >
-                                                                    <RotateCcw className="size-3.5" />
-                                                                </button>
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => openEditRowModal(rIdx)}
-                                                                    className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-                                                                    title="Ubah uraian"
-                                                                >
-                                                                    <Pencil className="size-3.5" />
-                                                                </button>
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => handleDeleteRow(rIdx)}
-                                                                    className="rounded p-1 text-destructive/70 hover:bg-destructive/10 hover:text-destructive"
-                                                                    title="Hapus baris"
-                                                                >
-                                                                    <Trash2 className="size-3.5" />
-                                                                </button>
-                                                            </>
+                                                    {/* Uraian (rowSpan 2) */}
+                                                    <td
+                                                        rowSpan={2}
+                                                        className="w-[280px] min-w-[280px] border-r border-border px-2 py-1 align-middle font-semibold whitespace-normal text-foreground"
+                                                    >
+                                                        <AutoWrapCellInput
+                                                            value={row.uraian}
+                                                            onChange={(val) =>
+                                                                handleUpdateUraian(
+                                                                    rIdx,
+                                                                    val,
+                                                                )
+                                                            }
+                                                            placeholder="Uraian kegiatan 5S5R..."
+                                                            className="font-semibold"
+                                                            readOnly={
+                                                                !can_write
+                                                            }
+                                                        />
+                                                        <div className="no-print mt-1">
+                                                            <EmployeePicPicker
+                                                                employees={
+                                                                    options.employees
+                                                                }
+                                                                employeeId={
+                                                                    row.employee_id
+                                                                }
+                                                                onSelect={(
+                                                                    id,
+                                                                ) =>
+                                                                    handleUpdateEmployeeId(
+                                                                        rIdx,
+                                                                        id,
+                                                                    )
+                                                                }
+                                                                disabled={
+                                                                    !can_write
+                                                                }
+                                                                variant="badge"
+                                                            />
+                                                        </div>
+                                                    </td>
+
+                                                    {/* Label RENCANA */}
+                                                    <td className="w-24 min-w-24 border-r border-border bg-amber-50/50 px-2 py-1 text-center text-[11px] font-bold text-amber-700 dark:bg-amber-950/20 dark:text-amber-400">
+                                                        RENCANA
+                                                    </td>
+
+                                                    {/* Days for RENCANA */}
+                                                    {days.map((d) => {
+                                                        const isMarked =
+                                                            rencList.includes(
+                                                                d.day,
+                                                            );
+                                                        const isRed = d.is_red;
+
+                                                        return (
+                                                            <td
+                                                                key={`renc-${d.day}`}
+                                                                onClick={() =>
+                                                                    handleToggleDay(
+                                                                        rIdx,
+                                                                        'rencana',
+                                                                        d.day,
+                                                                    )
+                                                                }
+                                                                className={`w-8 min-w-8 border-r border-border p-0 text-center font-bold transition-colors ${
+                                                                    isRed
+                                                                        ? isMarked
+                                                                            ? 'bg-amber-400 font-black text-black'
+                                                                            : 'bg-red-50 text-muted-foreground/40 dark:bg-red-950/30'
+                                                                        : isMarked
+                                                                          ? 'bg-amber-200 font-black text-amber-950 dark:bg-amber-800 dark:text-amber-100'
+                                                                          : 'text-muted-foreground/30 hover:bg-muted/40'
+                                                                } ${can_write ? 'cursor-pointer select-none' : ''}`}
+                                                                title={`Rencana Hari ${d.day} (${d.dow}): Klik untuk centang`}
+                                                            >
+                                                                <div className="flex h-6 w-full items-center justify-center">
+                                                                    {isMarked
+                                                                        ? '1'
+                                                                        : ''}
+                                                                </div>
+                                                            </td>
+                                                        );
+                                                    })}
+
+                                                    {/* Total Rencana (rowSpan 2) */}
+                                                    <td
+                                                        rowSpan={2}
+                                                        className="w-16 min-w-16 border-r border-border px-1 py-1 text-center font-bold text-foreground"
+                                                    >
+                                                        {rencList.length}
+                                                    </td>
+
+                                                    {/* Target (rowSpan 2, Red Number) */}
+                                                    <td
+                                                        rowSpan={2}
+                                                        className="w-14 min-w-14 border-r border-border px-1 py-1 text-center font-bold text-red-600 dark:text-red-400"
+                                                    >
+                                                        {can_write ? (
+                                                            <input
+                                                                type="number"
+                                                                min={0}
+                                                                max={31}
+                                                                value={
+                                                                    row.target
+                                                                }
+                                                                onChange={(e) =>
+                                                                    handleUpdateTarget(
+                                                                        rIdx,
+                                                                        parseInt(
+                                                                            e
+                                                                                .target
+                                                                                .value,
+                                                                        ) || 0,
+                                                                    )
+                                                                }
+                                                                className="h-6 w-11 rounded border border-input/60 bg-background text-center text-xs font-bold text-red-600 hover:border-border focus:border-primary focus:outline-none dark:text-red-400"
+                                                            />
+                                                        ) : (
+                                                            row.target
                                                         )}
-                                                    </div>
-                                                </td>
-                                            </tr>
+                                                    </td>
 
-                                            {/* Sub-row 2: REALISASI */}
-                                            <tr className="border-b border-border hover:bg-muted/10 transition-colors">
-                                                {/* Label REALISASI */}
-                                                <td className="border-r border-border px-2 py-1 text-center font-bold text-[11px] text-emerald-700 dark:text-emerald-400 bg-emerald-50/50 dark:bg-emerald-950/20 w-24 min-w-24">
-                                                    REALISASI
-                                                </td>
+                                                    {/* Total Realisasi (rowSpan 2) */}
+                                                    <td
+                                                        rowSpan={2}
+                                                        className="w-16 min-w-16 border-r border-border px-1 py-1 text-center font-bold text-foreground"
+                                                    >
+                                                        {realisasi}
+                                                    </td>
 
-                                                {/* Days for REALISASI */}
-                                                {days.map((d) => {
-                                                    const isMarked = realList.includes(d.day);
-                                                    const isRed = d.is_red;
-
-                                                    return (
-                                                        <td
-                                                            key={`real-${d.day}`}
-                                                            onClick={() => handleToggleDay(rIdx, 'realisasi', d.day)}
-                                                            className={`border-r border-border p-0 text-center font-bold transition-colors w-8 min-w-8 ${
-                                                                isRed
-                                                                    ? isMarked
-                                                                        ? 'bg-emerald-500 text-white font-black'
-                                                                        : 'bg-red-50 dark:bg-red-950/30 text-muted-foreground/40'
-                                                                    : isMarked
-                                                                    ? 'bg-emerald-200 dark:bg-emerald-800 text-emerald-950 dark:text-emerald-100 font-black'
-                                                                    : 'text-muted-foreground/30 hover:bg-muted/40'
-                                                            } ${can_write ? 'cursor-pointer select-none' : ''}`}
-                                                            title={`Realisasi Hari ${d.day} (${d.dow}): Klik untuk centang`}
+                                                    {/* A. Kinerja (rowSpan 2) */}
+                                                    <td
+                                                        rowSpan={2}
+                                                        className="w-16 min-w-16 border-r border-border px-1 py-1 text-center font-bold"
+                                                    >
+                                                        <span
+                                                            className={
+                                                                kinerja >= 80
+                                                                    ? 'font-bold text-emerald-600 dark:text-emerald-400'
+                                                                    : kinerja >
+                                                                        0
+                                                                      ? 'font-bold text-amber-600 dark:text-amber-400'
+                                                                      : 'font-medium text-muted-foreground'
+                                                            }
                                                         >
-                                                            <div className="flex h-6 w-full items-center justify-center">
-                                                                {isMarked ? '1' : ''}
-                                                            </div>
-                                                        </td>
-                                                    );
-                                                })}
-                                            </tr>
-                                        </Fragment>
-                                    );
-                                })}
-                            </tbody>
-                        </table>
+                                                            {kinerja}%
+                                                        </span>
+                                                    </td>
+
+                                                    {/* Quick Actions (rowSpan 2) */}
+                                                    <td
+                                                        rowSpan={2}
+                                                        className="no-print w-20 min-w-20 px-1 py-1 text-center"
+                                                    >
+                                                        <div className="flex items-center justify-center gap-1">
+                                                            {can_write && (
+                                                                <>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() =>
+                                                                            handleCheckAllWorkdays(
+                                                                                rIdx,
+                                                                                'rencana',
+                                                                            )
+                                                                        }
+                                                                        className="rounded p-1 text-amber-600 hover:bg-amber-100 dark:hover:bg-amber-950/40"
+                                                                        title="Check semua hari kerja (Rencana)"
+                                                                    >
+                                                                        <CheckCheck className="size-3.5" />
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() =>
+                                                                            handleClearAllDays(
+                                                                                rIdx,
+                                                                            )
+                                                                        }
+                                                                        className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                                                                        title="Hapus semua checklist"
+                                                                    >
+                                                                        <RotateCcw className="size-3.5" />
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() =>
+                                                                            openEditRowModal(
+                                                                                rIdx,
+                                                                            )
+                                                                        }
+                                                                        className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                                                                        title="Ubah uraian"
+                                                                    >
+                                                                        <Pencil className="size-3.5" />
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() =>
+                                                                            handleDeleteRow(
+                                                                                rIdx,
+                                                                            )
+                                                                        }
+                                                                        className="rounded p-1 text-destructive/70 hover:bg-destructive/10 hover:text-destructive"
+                                                                        title="Hapus baris"
+                                                                    >
+                                                                        <Trash2 className="size-3.5" />
+                                                                    </button>
+                                                                </>
+                                                            )}
+                                                        </div>
+                                                    </td>
+                                                </tr>
+
+                                                {/* Sub-row 2: REALISASI */}
+                                                <tr className="border-b border-border transition-colors hover:bg-muted/10">
+                                                    {/* Label REALISASI */}
+                                                    <td className="w-24 min-w-24 border-r border-border bg-emerald-50/50 px-2 py-1 text-center text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/20 dark:text-emerald-400">
+                                                        REALISASI
+                                                    </td>
+
+                                                    {/* Days for REALISASI */}
+                                                    {days.map((d) => {
+                                                        const isMarked =
+                                                            realList.includes(
+                                                                d.day,
+                                                            );
+                                                        const isRed = d.is_red;
+
+                                                        return (
+                                                            <td
+                                                                key={`real-${d.day}`}
+                                                                onClick={() =>
+                                                                    handleToggleDay(
+                                                                        rIdx,
+                                                                        'realisasi',
+                                                                        d.day,
+                                                                    )
+                                                                }
+                                                                className={`w-8 min-w-8 border-r border-border p-0 text-center font-bold transition-colors ${
+                                                                    isRed
+                                                                        ? isMarked
+                                                                            ? 'bg-emerald-500 font-black text-white'
+                                                                            : 'bg-red-50 text-muted-foreground/40 dark:bg-red-950/30'
+                                                                        : isMarked
+                                                                          ? 'bg-emerald-200 font-black text-emerald-950 dark:bg-emerald-800 dark:text-emerald-100'
+                                                                          : 'text-muted-foreground/30 hover:bg-muted/40'
+                                                                } ${can_write ? 'cursor-pointer select-none' : ''}`}
+                                                                title={`Realisasi Hari ${d.day} (${d.dow}): Klik untuk centang`}
+                                                            >
+                                                                <div className="flex h-6 w-full items-center justify-center">
+                                                                    {isMarked
+                                                                        ? '1'
+                                                                        : ''}
+                                                                </div>
+                                                            </td>
+                                                        );
+                                                    })}
+                                                </tr>
+                                            </Fragment>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
                         )}
                     </div>
                 </div>
 
                 {/* Table Bottom Action: Tambah Kegiatan */}
                 {can_write && (
-                    <div className="flex items-center justify-between no-print">
+                    <div className="no-print flex items-center justify-between">
                         <Button
                             variant="outline"
                             size="sm"
                             onClick={() => setAddDialogOpen(true)}
-                            className="gap-1.5 text-xs border-dashed"
+                            className="gap-1.5 border-dashed text-xs"
                         >
                             <Plus className="size-3.5" />
                             Tambah Kegiatan 5S5R
@@ -1065,9 +1370,12 @@ return null;
             <Dialog open={addDialogOpen} onOpenChange={setAddDialogOpen}>
                 <DialogContent className="max-w-md">
                     <DialogHeader>
-                        <DialogTitle className="text-base font-bold">Tambah Kegiatan 5S5R</DialogTitle>
+                        <DialogTitle className="text-base font-bold">
+                            Tambah Kegiatan 5S5R
+                        </DialogTitle>
                         <DialogDescription className="text-xs">
-                            Masukkan uraian kegiatan 5S5R dan target pelaksanaan dalam satu bulan.
+                            Masukkan uraian kegiatan 5S5R dan target pelaksanaan
+                            dalam satu bulan.
                         </DialogDescription>
                     </DialogHeader>
                     <div className="space-y-3 py-2 text-xs">
@@ -1081,18 +1389,24 @@ return null;
                             />
                         </div>
                         <div>
-                            <Label className="text-xs">Target Pelaksanaan (Kali)</Label>
+                            <Label className="text-xs">
+                                Target Pelaksanaan (Kali)
+                            </Label>
                             <Input
                                 type="number"
                                 min={1}
                                 max={31}
                                 value={newTarget}
-                                onChange={(e) => setNewTarget(parseInt(e.target.value) || 4)}
+                                onChange={(e) =>
+                                    setNewTarget(parseInt(e.target.value) || 4)
+                                }
                                 className="mt-1 h-8 text-xs"
                             />
                         </div>
                         <div>
-                            <Label className="text-xs">PIC Pegawai (Opsional)</Label>
+                            <Label className="text-xs">
+                                PIC Pegawai (Opsional)
+                            </Label>
                             <div className="mt-1">
                                 <EmployeePicPicker
                                     employees={options.employees}
@@ -1104,10 +1418,18 @@ return null;
                         </div>
                     </div>
                     <DialogFooter>
-                        <Button variant="outline" size="sm" onClick={() => setAddDialogOpen(false)}>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setAddDialogOpen(false)}
+                        >
                             Batal
                         </Button>
-                        <Button size="sm" onClick={handleAddRow} disabled={!newUraian.trim()}>
+                        <Button
+                            size="sm"
+                            onClick={handleAddRow}
+                            disabled={!newUraian.trim()}
+                        >
                             Tambahkan
                         </Button>
                     </DialogFooter>
@@ -1118,9 +1440,12 @@ return null;
             <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
                 <DialogContent className="max-w-md">
                     <DialogHeader>
-                        <DialogTitle className="text-base font-bold">Ubah Detail Kegiatan</DialogTitle>
+                        <DialogTitle className="text-base font-bold">
+                            Ubah Detail Kegiatan
+                        </DialogTitle>
                         <DialogDescription className="text-xs">
-                            Perbarui nomor urut, uraian kegiatan, atau target pelaksanaan.
+                            Perbarui nomor urut, uraian kegiatan, atau target
+                            pelaksanaan.
                         </DialogDescription>
                     </DialogHeader>
                     <div className="space-y-3 py-2 text-xs">
@@ -1134,14 +1459,17 @@ return null;
                                     onChange={(e) =>
                                         setEditForm((prev) => ({
                                             ...prev,
-                                            no_urut: parseInt(e.target.value) || 1,
+                                            no_urut:
+                                                parseInt(e.target.value) || 1,
                                         }))
                                     }
-                                    className="mt-1 h-8 text-xs text-center"
+                                    className="mt-1 h-8 text-center text-xs"
                                 />
                             </div>
                             <div className="col-span-3">
-                                <Label className="text-xs">Target Pelaksanaan (Kali)</Label>
+                                <Label className="text-xs">
+                                    Target Pelaksanaan (Kali)
+                                </Label>
                                 <Input
                                     type="number"
                                     min={0}
@@ -1150,7 +1478,8 @@ return null;
                                     onChange={(e) =>
                                         setEditForm((prev) => ({
                                             ...prev,
-                                            target: parseInt(e.target.value) || 0,
+                                            target:
+                                                parseInt(e.target.value) || 0,
                                         }))
                                     }
                                     className="mt-1 h-8 text-xs"
@@ -1162,20 +1491,28 @@ return null;
                             <Input
                                 value={editForm.uraian}
                                 onChange={(e) =>
-                                    setEditForm((prev) => ({ ...prev, uraian: e.target.value }))
+                                    setEditForm((prev) => ({
+                                        ...prev,
+                                        uraian: e.target.value,
+                                    }))
                                 }
                                 placeholder="Uraian kegiatan..."
                                 className="mt-1 h-8 text-xs"
                             />
                         </div>
                         <div>
-                            <Label className="text-xs">PIC Pegawai (Opsional)</Label>
+                            <Label className="text-xs">
+                                PIC Pegawai (Opsional)
+                            </Label>
                             <div className="mt-1">
                                 <EmployeePicPicker
                                     employees={options.employees}
                                     employeeId={editForm.employee_id}
                                     onSelect={(id) =>
-                                        setEditForm((prev) => ({ ...prev, employee_id: id }))
+                                        setEditForm((prev) => ({
+                                            ...prev,
+                                            employee_id: id,
+                                        }))
                                     }
                                     variant="badge"
                                 />
@@ -1183,7 +1520,11 @@ return null;
                         </div>
                     </div>
                     <DialogFooter>
-                        <Button variant="outline" size="sm" onClick={() => setEditDialogOpen(false)}>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setEditDialogOpen(false)}
+                        >
                             Batal
                         </Button>
                         <Button
@@ -1204,6 +1545,9 @@ PdmJadwalProgram5s5rIndex.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
         { title: 'Jadwal PdM & Maturity Level', href: '/pdm/jadwal' },
-        { title: 'Jadwal Pelaksanaan 5S5R PdM Pembangkit', href: '/pdm/jadwal/program-5s-5r' },
+        {
+            title: 'Jadwal Pelaksanaan 5S5R PdM Pembangkit',
+            href: '/pdm/jadwal/program-5s-5r',
+        },
     ],
 };

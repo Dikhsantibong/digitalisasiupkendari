@@ -89,11 +89,11 @@ final class OperasiProgram5s5r
     }
 
     /**
-     * Total slot rencana per program dalam sebulan (jumlah hari × 3 shift).
+     * Total slot rencana per program dalam sebulan: 1 kali 1 hari di Shift Pagi.
      */
     public static function plannedSlots(int $month, int $year): int
     {
-        return self::daysInMonth($month, $year) * count(self::SHIFTS);
+        return self::daysInMonth($month, $year);
     }
 
     public static function slotKey(int $day, string $shift): string

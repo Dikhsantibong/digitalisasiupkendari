@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\PermissionName;
 use App\Enums\RoleName;
 use App\Enums\RoleScope;
+use App\Enums\UnitTlStructure;
 use App\Models\Permission;
 use App\Models\ServiceUnit;
 use App\Models\Unit;
@@ -30,7 +31,20 @@ class AccessControl
     private array $unitIds = [];
 
     /** @var array<int, list<int>> */
+    private array $assignedUnitIds = [];
+
+    /** @var array<int, list<int>> */
     private array $serviceUnitIds = [];
+
+    /**
+     * Team Leaders who see every unit of their UL when they sit in the UL's
+     * own unit (TL structure Terpisah: PLTD Poasia, Wua-Wua, Bau-Bau, Kolaka) —
+     * e.g. TL Operasi PLTD Poasia also sees PLTD Poasia Containerized (user,
+     * 2026-12-02). TL Ophar keeps its one unit.
+     *
+     * @var list<RoleName>
+     */
+    public const UL_WIDE_TEAM_LEADERS = [RoleName::TeamLeaderOperasi, RoleName::TeamLeaderPemeliharaan];
 
     /** @var array<int, bool> */
     private array $globalAccess = [];
@@ -97,6 +111,35 @@ class AccessControl
         return $this->serviceUnitIds[$user->getKey()] ??= $this->resolveServiceUnitIds($user);
     }
 
+    /**
+     * The units the user is assigned to (directly or through a UL role), without
+     * the UL-wide view of the Team Leaders: decisions that belong to a unit's
+     * own leaders (pengajuan absensi, serah terima mutasi) stay with them.
+     *
+     * @return list<int>
+     */
+    public function assignedUnitIds(User $user): array
+    {
+        return $this->assignedUnitIds[$user->getKey()] ??= $this->hasGlobalAccess($user)
+            ? $this->accessibleUnitIds($user)
+            : $this->resolveAssignedUnitIds($user);
+    }
+
+    public function isAssignedToUnit(User $user, Unit|int|null $unit): bool
+    {
+        if ($unit === null) {
+            return $this->hasGlobalAccess($user);
+        }
+
+        if ($this->hasGlobalAccess($user)) {
+            return true;
+        }
+
+        $unitId = $unit instanceof Unit ? $unit->getKey() : $unit;
+
+        return in_array((int) $unitId, $this->assignedUnitIds($user), strict: true);
+    }
+
     public function canAccessUnit(User $user, Unit|int|null $unit): bool
     {
         if ($unit === null) {
@@ -138,6 +181,7 @@ class AccessControl
             $this->roleNames[$key],
             $this->permissionNames[$key],
             $this->unitIds[$key],
+            $this->assignedUnitIds[$key],
             $this->serviceUnitIds[$key],
             $this->globalAccess[$key],
         );
@@ -148,6 +192,7 @@ class AccessControl
         $this->roleNames = [];
         $this->permissionNames = [];
         $this->unitIds = [];
+        $this->assignedUnitIds = [];
         $this->serviceUnitIds = [];
         $this->globalAccess = [];
     }
@@ -188,6 +233,42 @@ class AccessControl
             return Unit::query()->pluck('id')->all();
         }
 
+        $assigned = $this->assignedUnitIds[$user->getKey()] ??= $this->resolveAssignedUnitIds($user);
+
+        // TL Operasi / TL Pemeliharaan of a UL's own unit (structure Terpisah) also see the UL's other units.
+        $ulWideUnitIds = $user->roleAssignments()
+            ->whereNotNull('unit_id')
+            ->whereHas('role', fn ($q) => $q->whereIn('name', array_map(fn (RoleName $r): string => $r->value, self::UL_WIDE_TEAM_LEADERS)))
+            ->pluck('unit_id');
+
+        $ulUnitIds = $ulWideUnitIds->isEmpty()
+            ? collect()
+            : Unit::query()
+                ->whereIn('id', $ulWideUnitIds)
+                ->whereNotNull('service_unit_id')
+                ->get(['id', 'service_unit_id', 'tl_structure'])
+                // Only a unit explicitly set Terpisah in Master Unit (tlStructure() also falls back to it when empty).
+                ->filter(fn (Unit $unit): bool => $unit->getAttribute('tl_structure') === UnitTlStructure::Terpisah)
+                ->pluck('service_unit_id')
+                ->unique()
+                ->pipe(fn ($serviceUnitIds) => $serviceUnitIds->isEmpty()
+                    ? collect()
+                    : Unit::query()->whereIn('service_unit_id', $serviceUnitIds)->pluck('id'));
+
+        return collect($assigned)->merge($ulUnitIds)
+            ->unique()
+            ->values()
+            ->map(fn (int|string $id): int => (int) $id)
+            ->all();
+    }
+
+    /**
+     * Units of the user's assignments: unit roles, plus every unit of a UL role.
+     *
+     * @return list<int>
+     */
+    private function resolveAssignedUnitIds(User $user): array
+    {
         $assignments = $user->roleAssignments()->get(['unit_id', 'service_unit_id']);
 
         $directUnitIds = $assignments->pluck('unit_id')->filter()->unique();

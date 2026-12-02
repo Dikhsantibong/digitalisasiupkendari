@@ -673,9 +673,9 @@ export default function Program5s5rPage({
                             </div>
                             <p className="text-xs text-muted-foreground">
                                 Pelaksana otomatis ditarik dari operator per
-                                shift dan dapat di-custom (pilih pegawai atau
-                                ketik manual). Klik sel RENCANA / REALISASI
-                                untuk mengisi 1.
+                                shift (1 kali sehari di Shift Pagi sesuai Jadwal
+                                Shift) dan dapat di-custom. Klik sel RENCANA /
+                                REALISASI untuk mengisi 1.
                             </p>
                         </div>
                     </div>
@@ -712,10 +712,12 @@ export default function Program5s5rPage({
                                     onClick={handleAutoFill}
                                     disabled={saving || autoFilling}
                                     className="gap-1.5 text-xs"
-                                    title="Isi otomatis RENCANA sesuai Jadwal Shift (1 shift 1 kali)"
+                                    title="Isi otomatis RENCANA sesuai Jadwal Shift Pagi (1 kali 1 hari)"
                                 >
                                     <CalendarCheck className="size-3.5 text-primary" />
-                                    {autoFilling ? 'Mengisi…' : 'Isi Otomatis'}
+                                    {autoFilling
+                                        ? 'Mengisi…'
+                                        : 'Isi Otomatis (Shift Pagi)'}
                                 </Button>
                                 <Button
                                     variant="outline"

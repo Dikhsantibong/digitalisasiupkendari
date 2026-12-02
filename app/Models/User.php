@@ -239,6 +239,23 @@ class User extends Authenticatable implements PasskeyUser
         return $this->accessControl()->canAccessUnit($this, $unit);
     }
 
+    /**
+     * Units of the user's own assignments, without the UL-wide view of a TL
+     * Operasi / TL Pemeliharaan ({@see AccessControl::assignedUnitIds()}).
+     *
+     * @return list<int>
+     */
+    public function assignedUnitIds(): array
+    {
+        return $this->accessControl()->assignedUnitIds($this);
+    }
+
+    /** Whether the unit is one of the user's own assignments (not only seen through the UL). */
+    public function isAssignedToUnit(Unit|int|null $unit): bool
+    {
+        return $this->accessControl()->isAssignedToUnit($this, $unit);
+    }
+
     public function canAccessServiceUnit(ServiceUnit|int|null $serviceUnit): bool
     {
         return $this->accessControl()->canAccessServiceUnit($this, $serviceUnit);

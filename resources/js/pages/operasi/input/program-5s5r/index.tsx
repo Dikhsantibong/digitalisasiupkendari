@@ -161,7 +161,7 @@ export default function OperasiProgram5s5rInput({
         filters.day || initialDays[0]?.day || 1,
     );
     const [selectedShift, setSelectedShift] = useState<string>(
-        filters.shift || user_context?.shift || options.shifts[0] || 'Pagi',
+        filters.shift || 'Pagi',
     );
     const [uploads, setUploads] = useState<Record<string, File[]>>({});
     const [dirtySlots, setDirtySlots] = useState<Record<string, boolean>>({});
@@ -942,7 +942,7 @@ export default function OperasiProgram5s5rInput({
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6 print:p-0">
                 <PageHeader
                     title="Program 5S 5R Pengoperasian KIT"
-                    description={`Pelaksanaan Ringkas, Rapi, Resik, Rawat, Rajin per shift per hari — ${unit.name} · ${periodLabel}.`}
+                    description={`Pelaksanaan Ringkas, Rapi, Resik, Rawat, Rajin 1 kali sehari (Shift Pagi) — ${unit.name} · ${periodLabel}.`}
                     actions={
                         <div className="flex flex-wrap gap-2 print:hidden">
                             {can('operasi.input.view') && (
@@ -1156,7 +1156,9 @@ export default function OperasiProgram5s5rInput({
                                                   : 'text-muted-foreground/60'
                                         }`}
                                     >
-                                        {filledShifts}/3
+                                        {filledShifts > 0
+                                            ? `${filledShifts}/1`
+                                            : '0/1'}
                                     </span>
                                 </button>
                             );
@@ -1177,8 +1179,7 @@ export default function OperasiProgram5s5rInput({
                                     ? (uploads[slot.slot_key]?.length ?? 0)
                                     : 0);
                             const isDone = savedCount > 0 || photoCount > 0;
-                            const isUserShift =
-                                user_context.shift === shiftName;
+                            const isMorningShift = shiftName === 'Pagi';
 
                             return (
                                 <button
@@ -1192,16 +1193,23 @@ export default function OperasiProgram5s5rInput({
                                     }`}
                                 >
                                     <div>
-                                        <div className="flex items-center gap-2">
+                                        <div className="flex flex-wrap items-center gap-1.5">
                                             <span className="text-sm font-bold text-foreground">
                                                 Shift {shiftName}
                                             </span>
-                                            {isUserShift && (
+                                            {isMorningShift ? (
                                                 <Badge
                                                     variant="secondary"
                                                     className="px-1.5 py-0 text-[10px]"
                                                 >
-                                                    Shift Aktif
+                                                    Jadwal Rutin · 1×/hari
+                                                </Badge>
+                                            ) : (
+                                                <Badge
+                                                    variant="outline"
+                                                    className="px-1.5 py-0 text-[10px] text-muted-foreground"
+                                                >
+                                                    Opsional
                                                 </Badge>
                                             )}
                                         </div>

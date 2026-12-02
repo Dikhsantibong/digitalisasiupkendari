@@ -1,5 +1,6 @@
 import { Head, router } from '@inertiajs/react';
 import {
+    CalendarCheck,
     Download,
     FileSpreadsheet,
     ImagePlus,
@@ -116,6 +117,7 @@ export function LogistikJadwalSheetPage({
     const [uploads, setUploads] = useState<Record<number, File[]>>({});
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
+    const [autoFilling, setAutoFilling] = useState(false);
     const [exporting, setExporting] = useState(false);
     const compact = useCompactLayout();
 
@@ -299,6 +301,59 @@ export function LogistikJadwalSheetPage({
             onError: (errors) => showValidationErrors(errors),
             onFinish: () => setSaving(false),
         });
+    };
+
+    const autoFill = () => {
+        if (!can_write || sheet.key !== '5s5r') {
+            return;
+        }
+
+        const cleanRows = rows
+            .filter((r) => r.nama.trim() !== '')
+            .map(
+                ({
+                    section,
+                    employee_id,
+                    nama,
+                    pic,
+                    days,
+                    target,
+                    keterangan,
+                    evidence,
+                }) => ({
+                    section,
+                    employee_id: employee_id ?? null,
+                    nama,
+                    pic,
+                    days,
+                    target,
+                    keterangan,
+                    evidence,
+                }),
+            );
+
+        setAutoFilling(true);
+        router.post(
+            jadwalSheet.autoFill(sheet.key, { query }).url,
+            {
+                rows: cleanRows,
+            },
+            {
+                preserveScroll: true,
+                onSuccess: (page) => {
+                    setRows(
+                        normalize(
+                            (
+                                page.props as unknown as LogistikJadwalSheetPageProps
+                            ).rows,
+                        ),
+                    );
+                    setDirty(false);
+                },
+                onError: (errors) => showValidationErrors(errors),
+                onFinish: () => setAutoFilling(false),
+            },
+        );
     };
 
     const exportExcel = async () => {
@@ -1693,10 +1748,24 @@ export function LogistikJadwalSheetPage({
                                 <Download className="size-4 text-rose-600" />
                                 PDF
                             </Button>
+                            {can_write && sheet.key === '5s5r' && (
+                                <Button
+                                    variant="outline"
+                                    onClick={autoFill}
+                                    disabled={saving || autoFilling}
+                                    className="gap-1.5"
+                                    title="Isi otomatis RENCANA (R) sesuai Jadwal Shift Pagi (1 kali 1 hari)"
+                                >
+                                    <CalendarCheck className="size-4 text-primary" />
+                                    {autoFilling
+                                        ? 'Mengisi…'
+                                        : 'Isi Otomatis (Shift Pagi)'}
+                                </Button>
+                            )}
                             {can_write && (
                                 <Button
                                     onClick={() => save()}
-                                    disabled={saving || !dirty}
+                                    disabled={saving || autoFilling || !dirty}
                                     className="gap-1.5"
                                 >
                                     <Save className="size-4" />

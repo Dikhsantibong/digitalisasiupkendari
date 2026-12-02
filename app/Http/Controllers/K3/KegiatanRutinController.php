@@ -23,6 +23,7 @@ class KegiatanRutinController extends BaseJadwalKegiatanController
         'harian' => [
             'Absensi',
             'Daily Meeting / Safety Briefing',
+            '5S 5R',
             'Pemeriksaan APD Personil',
             'Inspeksi Area Pembangkit',
             'Pemeriksaan Material & Peralatan K3',
@@ -37,7 +38,6 @@ class KegiatanRutinController extends BaseJadwalKegiatanController
             'Evaluasi Temuan dan Pelaporan',
         ],
         'mingguan' => [
-            '5S 5R',
             'Laporan peralatan, material dan tools K3L KIT',
             'Laporan checklist patrol chek K3L KIT',
             'Laporan peralatan dan APD K3L KIT',

@@ -33,6 +33,7 @@ class JadwalHarianController extends Controller
             'items' => [
                 'Absensi',
                 'Daily Meeting / Safety Breefing',
+                '5S 5R',
                 'Pengukuran Kualitas Air',
                 'Pengukuran Kualitas Pelumas',
                 'Pengukuran Vibrasi',
@@ -52,7 +53,6 @@ class JadwalHarianController extends Controller
                 'kegiatan' => 'Mingguan',
             ],
             'items' => [
-                '5S 5R',
                 'Laporan peralatan, material dan tools PdM KIT',
                 'Laporan cheklist Patrol chek PdM KIT',
                 'Laporan hasil pemeriksaan Pdm KIT',

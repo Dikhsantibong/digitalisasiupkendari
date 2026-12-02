@@ -31,6 +31,7 @@ import type {
     MonitoringOptions,
 } from '@/components/monitoring/shared';
 import { OperasiSelect } from '@/components/operasi/filter-select';
+import { MachineStatusBadge } from '@/components/operator/machine-status-bar';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -43,6 +44,10 @@ type HourlyMeta = {
     shift: string | null;
     operator_name: string | null;
     status: string | null;
+    /** Status mesin of that logsheet (OPS / RSH / FO / MO / PO / MB); null = no logsheet. */
+    machine_status?: string | null;
+    machine_status_label?: string | null;
+    machine_status_note?: string | null;
     filled_slots: number;
     avg: number | null;
     peak: number | null;
@@ -69,6 +74,11 @@ type MachineRow = {
     last_log_label: string | null;
     last_shift: string | null;
     last_status: string | null;
+    machine_status?: string | null;
+    machine_status_label?: string | null;
+    machine_status_note?: string | null;
+    /** Days per status mesin this month, e.g. { OPS: 12, FO: 2 }. */
+    status_days?: Record<string, number>;
     url: string;
 };
 
@@ -163,10 +173,22 @@ type Props = {
         };
     };
     shift_distribution: Datum[];
+    /** Logsheets per status mesin this month (machine × day). */
+    machine_status_distribution?: Datum[];
     machine_rows: MachineRow[];
 };
 
 type ChartViewMode = 'lines' | 'bars';
+
+/** Donut colour of each status mesin (same family as the logsheet badges). */
+const STATUS_DONUT_COLOR: Record<string, string> = {
+    OPS: 'text-emerald-500',
+    RSH: 'text-sky-500',
+    FO: 'text-rose-500',
+    MO: 'text-amber-500',
+    PO: 'text-orange-500',
+    MB: 'text-slate-400',
+};
 type DailyMetricKey = 'avg' | 'peak' | 'slots';
 type MachineMetricKey = 'avg_load' | 'peak_load' | 'days_filled';
 
@@ -319,13 +341,30 @@ function MetaStrip({
                     />
                     {title}: {meta.label}
                 </span>
-                {meta.status && (
-                    <span className="rounded bg-background px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
-                        {meta.status}
-                        {meta.shift ? ` · Shift ${meta.shift}` : ''}
-                    </span>
-                )}
+                <span className="flex flex-wrap items-center gap-1.5">
+                    {meta.machine_status && (
+                        <MachineStatusBadge
+                            code={meta.machine_status}
+                            className="py-0.5"
+                        />
+                    )}
+                    {meta.status && (
+                        <span className="rounded bg-background px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                            {meta.status}
+                            {meta.shift ? ` · Shift ${meta.shift}` : ''}
+                        </span>
+                    )}
+                </span>
             </div>
+            {meta.machine_status && meta.machine_status !== 'OPS' && (
+                <p className="text-[11.5px] text-amber-700 dark:text-amber-300">
+                    Mesin {meta.machine_status_label}
+                    {meta.machine_status_note
+                        ? ` — ${meta.machine_status_note}`
+                        : ''}
+                    : logsheet tidak diisi saat mesin tidak OPS.
+                </p>
+            )}
             <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-muted-foreground tabular-nums">
                 <span>
                     Slot terisi:{' '}
@@ -377,6 +416,7 @@ export default function MonitoringLogsheet({
     daily_comparison,
     machine_comparison,
     shift_distribution,
+    machine_status_distribution = [],
     machine_rows,
 }: Props) {
     const [hourlyView, setHourlyView] = useState<ChartViewMode>('lines');
@@ -814,9 +854,25 @@ export default function MonitoringLogsheet({
                     </Panel>
 
                     <Panel
+                        title="Status Mesin"
+                        subtitle={`${selection.current_period_label} · hari per status (semua mesin)`}
+                        className="lg:col-span-4"
+                    >
+                        <Donut
+                            data={machine_status_distribution}
+                            centerLabel="Hari"
+                            colors={machine_status_distribution.map(
+                                (d) =>
+                                    STATUS_DONUT_COLOR[d.label.split(' ')[0]] ??
+                                    'text-slate-400',
+                            )}
+                        />
+                    </Panel>
+
+                    <Panel
                         title="Perbandingan Antar Mesin"
                         subtitle={`${selection.current_period_label} vs ${selection.prev_period_label}`}
-                        className="lg:col-span-12"
+                        className="lg:col-span-8"
                         action={
                             machine_comparison.labels.length > 0 ? (
                                 <div
@@ -905,6 +961,9 @@ export default function MonitoringLogsheet({
                                             Mesin
                                         </th>
                                         <th className="h-9 px-3 text-xs font-semibold tracking-wide whitespace-nowrap text-muted-foreground uppercase">
+                                            Status Mesin
+                                        </th>
+                                        <th className="h-9 px-3 text-xs font-semibold tracking-wide whitespace-nowrap text-muted-foreground uppercase">
                                             Hari Terisi
                                         </th>
                                         <th className="h-9 px-3 text-xs font-semibold tracking-wide whitespace-nowrap text-muted-foreground uppercase">
@@ -931,7 +990,7 @@ export default function MonitoringLogsheet({
                                         <tr>
                                             <td
                                                 colSpan={
-                                                    6 +
+                                                    7 +
                                                     ((options.units?.length ??
                                                         0) > 1
                                                         ? 1
@@ -967,6 +1026,56 @@ export default function MonitoringLogsheet({
                                                     <div className="text-[11px] font-normal text-muted-foreground">
                                                         {row.template_name}
                                                     </div>
+                                                </td>
+                                                <td className="px-3 py-2">
+                                                    {row.machine_status ? (
+                                                        <div className="flex flex-col gap-1">
+                                                            <span
+                                                                className="flex items-center gap-1.5"
+                                                                title={
+                                                                    row.machine_status_note ??
+                                                                    undefined
+                                                                }
+                                                            >
+                                                                <MachineStatusBadge
+                                                                    code={
+                                                                        row.machine_status
+                                                                    }
+                                                                />
+                                                                <span className="text-[11.5px] text-muted-foreground">
+                                                                    {
+                                                                        row.machine_status_label
+                                                                    }
+                                                                </span>
+                                                            </span>
+                                                            {row.status_days &&
+                                                                Object.keys(
+                                                                    row.status_days,
+                                                                ).length >
+                                                                    1 && (
+                                                                    <span className="text-[11px] text-muted-foreground tabular-nums">
+                                                                        {Object.entries(
+                                                                            row.status_days,
+                                                                        )
+                                                                            .map(
+                                                                                ([
+                                                                                    code,
+                                                                                    days,
+                                                                                ]) =>
+                                                                                    `${code} ${days}`,
+                                                                            )
+                                                                            .join(
+                                                                                ' · ',
+                                                                            )}{' '}
+                                                                        hari
+                                                                    </span>
+                                                                )}
+                                                        </div>
+                                                    ) : (
+                                                        <span className="text-xs text-muted-foreground">
+                                                            —
+                                                        </span>
+                                                    )}
                                                 </td>
                                                 <td className="px-3 py-2 tabular-nums">
                                                     <span className="font-semibold text-foreground">

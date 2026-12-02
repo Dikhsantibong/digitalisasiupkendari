@@ -244,10 +244,18 @@ class Program5s5rInputTest extends TestCase
             ->get(route('har.input.program-5s5r.index', ['unit_id' => $unit->id, 'month' => 11, 'year' => 2026, 'day' => 24]))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('filters.shift', 'Malam')
+                ->where('filters.shift', 'Pagi')
                 ->where('user_context.shift', 'Malam')
                 ->where('user_context.operator_name', 'Andi Har')
                 ->where('user_context.regu', 'Shift C'),
+            );
+
+        $this->actingAs($user)
+            ->get(route('har.input.program-5s5r.index', ['unit_id' => $unit->id, 'month' => 11, 'year' => 2026, 'day' => 24, 'shift' => 'Malam']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('filters.shift', 'Malam')
+                ->where('user_context.shift', 'Malam'),
             );
     }
 

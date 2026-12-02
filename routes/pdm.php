@@ -37,6 +37,7 @@ Route::middleware(['auth', 'verified'])
         Route::get('jadwal/patrol-check/pdf', [JadwalPatrolCheckController::class, 'pdf'])->name('jadwal.patrol-check.pdf');
         Route::get('jadwal/program-5s-5r', [Program5s5rController::class, 'index'])->name('jadwal.program-5s-5r.index');
         Route::post('jadwal/program-5s-5r', [Program5s5rController::class, 'store'])->name('jadwal.program-5s-5r.store');
+        Route::post('jadwal/program-5s-5r/auto-fill', [Program5s5rController::class, 'autoFill'])->name('jadwal.program-5s-5r.auto-fill');
         Route::get('jadwal/program-5s-5r/pdf', [Program5s5rController::class, 'pdf'])->name('jadwal.program-5s-5r.pdf');
         Route::get('jadwal/meeting', [JadwalMeetingController::class, 'index'])->name('jadwal.meeting.index');
         Route::post('jadwal/meeting', [JadwalMeetingController::class, 'store'])->name('jadwal.meeting.store');

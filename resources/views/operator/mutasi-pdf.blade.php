@@ -64,7 +64,8 @@
         <tbody>
             @foreach($mesin as $i => $m)
                 <tr class="row">
-                    <td>{{ $m['nama'] }}</td>
+                    @php $statusMesin = isset($m['machine_id']) ? (($logsheetStatus ?? [])[(int) $m['machine_id']] ?? null) : null; @endphp
+                    <td>{{ $m['nama'] }}@if($statusMesin) <b>({{ $statusMesin['code'] }})</b>@endif</td>
                     <td class="c">{!! $cell($m['level_bbm'] ?? null) !!}</td>
                     <td class="c">{!! $cell($m['tambah_pelumas'] ?? null) !!}</td>
                     @foreach(['normal', 'rendah', 'tinggi'] as $level)

@@ -2,10 +2,16 @@
 
 namespace Tests\Feature\Logistik;
 
+use App\Enums\AttendanceCodeType;
 use App\Enums\RoleName;
+use App\Enums\ScheduleGroupType;
+use App\Models\AttendanceCode;
+use App\Models\Employee;
 use App\Models\Holiday;
 use App\Models\LogistikJadwalRow;
 use App\Models\Unit;
+use App\Models\WorkSchedule;
+use App\Models\WorkScheduleEntry;
 use App\Support\LogistikJadwal;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -282,5 +288,67 @@ class JadwalSheetTest extends TestCase
         $this->actingAs($this->userWithRole(RoleName::Operator, $unit))
             ->post($this->routeFor('meeting', 'store'), ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026, 'rows' => []])
             ->assertForbidden();
+    }
+
+    public function test_auto_fill_5s5r_uses_morning_shift_schedule_and_preserves_done_marks(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $user = $this->userWithRole(RoleName::KoordinatorLogistik, $unit);
+        $period = ['unit_id' => $unit->id, 'month' => 12, 'year' => 2026];
+
+        $this->actingAs($user)
+            ->post(route('logistik.jadwal.sheet.auto-fill', ['jadwal' => '5s5r']), $period)
+            ->assertRedirect();
+        $this->assertSame('warning', session('inertia.flash_data')['toast']['type'] ?? null);
+
+        $pagi = AttendanceCode::query()->firstOrCreate(
+            ['code' => 'P'],
+            ['label' => 'Pagi', 'type' => AttendanceCodeType::Shift, 'jam_mulai' => '08:00', 'jam_selesai' => '16:00', 'hitung_hadir' => true, 'sort_order' => 1, 'is_active' => true],
+        );
+        $malam = AttendanceCode::query()->firstOrCreate(
+            ['code' => 'M'],
+            ['label' => 'Malam', 'type' => AttendanceCodeType::Shift, 'jam_mulai' => '22:00', 'jam_selesai' => '08:00', 'hitung_hadir' => true, 'sort_order' => 3, 'is_active' => true],
+        );
+        $off = AttendanceCode::query()->firstOrCreate(
+            ['code' => 'OFF'],
+            ['label' => 'Libur', 'type' => AttendanceCodeType::Absence, 'jam_mulai' => null, 'jam_selesai' => null, 'hitung_hadir' => false, 'sort_order' => 4, 'is_active' => true],
+        );
+
+        $empLogistik = Employee::factory()->forUnit($unit)->create(['name' => 'Petugas Gudang', 'is_active' => true]);
+        $schedule = WorkSchedule::query()->create([
+            'unit_id' => $unit->id,
+            'year' => 2026,
+            'month' => 12,
+            'group_type' => ScheduleGroupType::NonShift,
+        ]);
+
+        WorkScheduleEntry::query()->create(['work_schedule_id' => $schedule->id, 'employee_id' => $empLogistik->id, 'work_date' => '2026-12-01', 'attendance_code_id' => $pagi->id]);
+        WorkScheduleEntry::query()->create(['work_schedule_id' => $schedule->id, 'employee_id' => $empLogistik->id, 'work_date' => '2026-12-02', 'attendance_code_id' => $malam->id]);
+        WorkScheduleEntry::query()->create(['work_schedule_id' => $schedule->id, 'employee_id' => $empLogistik->id, 'work_date' => '2026-12-04', 'attendance_code_id' => $pagi->id]);
+        WorkScheduleEntry::query()->create(['work_schedule_id' => $schedule->id, 'employee_id' => $empLogistik->id, 'work_date' => '2026-12-05', 'attendance_code_id' => $off->id]);
+
+        $this->actingAs($user)
+            ->post(route('logistik.jadwal.sheet.auto-fill', ['jadwal' => '5s5r']), $period + [
+                'rows' => [
+                    [
+                        'section' => 'harian',
+                        'nama' => 'Pelaksanaan Program 5S 5R Area Gudang',
+                        'pic' => 'Petugas Gudang',
+                        'employee_id' => $empLogistik->id,
+                        'days' => ['1' => 'D', '2' => 'R', '5' => 'R'],
+                    ],
+                ],
+            ])
+            ->assertRedirect();
+        $this->assertSame('success', session('inertia.flash_data')['toast']['type'] ?? null);
+
+        $row = LogistikJadwalRow::query()
+            ->where('unit_id', $unit->id)
+            ->where('jadwal', '5s5r')
+            ->where('year', 2026)
+            ->where('month', 12)
+            ->firstOrFail();
+
+        $this->assertSame(['1' => 'D', '4' => 'R'], $row->days);
     }
 }

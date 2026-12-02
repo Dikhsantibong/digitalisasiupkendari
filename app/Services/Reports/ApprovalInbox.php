@@ -105,7 +105,7 @@ class ApprovalInbox
         $restrictOwnRegu = ! $user->hasPermissionTo(PermissionName::OperatorAbsensiWrite) && ! empty($ownRegu);
 
         return OperatorMutasi::query()
-            ->whereIn('unit_id', $user->accessibleUnitIds())
+            ->whereIn('unit_id', $user->assignedUnitIds())
             ->whereNotNull('diserahkan_at')
             ->whereNull('diterima_at')
             ->when($restrictOwnRegu, fn ($q) => $q->where(fn ($sub) => $sub->whereNull('regu_penyerah')->orWhere('regu_penyerah', '!=', $ownRegu)))
@@ -153,7 +153,7 @@ class ApprovalInbox
 
         return AttendanceRequest::query()
             ->where('status', AttendanceRequestStatus::MenungguPersetujuan)
-            ->whereIn('unit_id', $user->accessibleUnitIds())
+            ->whereIn('unit_id', $user->assignedUnitIds())
             ->when($own !== null, fn ($q) => $q->where('employee_id', '!=', $own))
             ->with([
                 'employee:id,name,regu,position,division,user_id',

@@ -137,8 +137,8 @@ class K3DivisionFeed
      * (Ringkas … Rajin) the rencana, realisasi and kinerja, with the temuan
      * and the number of eviden photos.
      *
-     * - Operasi & Pemeliharaan (Program 5S 5R): rencana = days in month × 3 shifts,
-     *   realisasi = day-shift slots the program was filled in.
+     * - Operasi & Pemeliharaan (Program 5S 5R): rencana = jumlah hari dalam
+     *   bulan (1 kali sehari di Shift Pagi), realisasi = slot hari-shift yang diisi.
      * - PdM (Laporan Inspeksi Checklist 5S5R): the rencana & realisasi columns.
      * - Logistik & Gudang (Laporan Inspeksi Checklist 5S5R): per item the
      *   target (15 pelaksanaan) against the slots marked D.

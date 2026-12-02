@@ -1,6 +1,5 @@
 import { Head, router } from '@inertiajs/react';
-import type {
-    Users} from 'lucide-react';
+import type { Users } from 'lucide-react';
 import {
     Activity,
     CalendarClock,
@@ -55,73 +54,85 @@ const AVAILABLE_TARGETS: string[] = [
 const JADWAL_LIST: JadwalCard[] = [
     {
         title: 'Jadwal Kegiatan Operasi',
-        description: 'Kegiatan operasi harian, mingguan, bulanan, dan non rutin per bulan — klik tanggal untuk menandai pelaksanaan (realisasi & kinerja).',
+        description:
+            'Kegiatan operasi harian, mingguan, bulanan, dan non rutin per bulan — klik tanggal untuk menandai pelaksanaan (realisasi & kinerja).',
         icon: CalendarDays,
         target: '/operasi/jadwal/kegiatan',
     },
     {
         title: 'Jadwal FLM',
-        description: 'Jadwal pemeliharaan tingkat pertama (First Line Maintenance) oleh tim operasi pembangkit.',
+        description:
+            'Jadwal pemeliharaan tingkat pertama (First Line Maintenance) oleh tim operasi pembangkit.',
         icon: Wrench,
         target: '/operasi/jadwal/flm',
     },
     {
         title: 'Jadwal Program 5S 5R',
-        description: 'Jadwal pelaksanaan program Ringkas, Rapi, Resik, Rawat, Rajin di area kerja pembangkit.',
+        description:
+            'Jadwal pelaksanaan 5S 5R (1 kali sehari di Shift Pagi) — rencana otomatis dari Jadwal Shift Pagi operator.',
         icon: Sparkles,
         target: '/operasi/jadwal/program-5s-5r',
     },
     {
         title: 'Jadwal Patrol Check',
-        description: 'Patrol check mesin 1 shift 1 kali — rencana otomatis dari Jadwal Shift operator, realisasi tercentang dari input Patrol Check Mesin.',
+        description:
+            'Patrol check mesin 1 shift 1 kali — rencana otomatis dari Jadwal Shift operator, realisasi tercentang dari input Patrol Check Mesin.',
         icon: ShieldCheck,
         target: '/operasi/jadwal/patrol-check',
     },
     {
         title: 'Jadwal Meeting Shift',
-        description: 'Jadwal briefing serah terima (handover), koordinasi, dan evaluasi operasional antar shift.',
+        description:
+            'Jadwal briefing serah terima (handover), koordinasi, dan evaluasi operasional antar shift.',
         icon: CalendarClock,
         target: '/operasi/jadwal/meeting-shift',
     },
     {
         title: 'Jadwal Inventarisasi Tools & Material Operasi',
-        description: 'Pemeriksaan dan pendataan rutin ketersediaan tools kerja, APD, dan material operasional.',
+        description:
+            'Pemeriksaan dan pendataan rutin ketersediaan tools kerja, APD, dan material operasional.',
         icon: PackageCheck,
         target: '/operasi/jadwal/inventarisasi-tools',
     },
     {
         title: 'Jadwal Pembuatan IK',
-        description: 'Penyusunan dan pemutakhiran Instruksi Kerja (IK) operasi — matriks tahunan per bulan.',
+        description:
+            'Penyusunan dan pemutakhiran Instruksi Kerja (IK) operasi — matriks tahunan per bulan.',
         icon: FileText,
         target: '/operasi/jadwal/pembuatan-ik',
     },
     {
         title: 'Jadwal Pembuatan Data Teknis Pembangkit',
-        description: 'Penyusunan dokumen data teknis pembangkit (jadwal, laporan, checklist) — matriks tahunan per bulan.',
+        description:
+            'Penyusunan dokumen data teknis pembangkit (jadwal, laporan, checklist) — matriks tahunan per bulan.',
         icon: FileText,
         target: '/operasi/jadwal/pembuatan-data-teknis',
     },
     {
         title: 'Jadwal Pemeriksaan Instalasi Blackstart',
-        description: 'Jadwal pengujian dan inspeksi kesiapan fasilitas suplai darurat Blackstart Diesel Generator.',
+        description:
+            'Jadwal pengujian dan inspeksi kesiapan fasilitas suplai darurat Blackstart Diesel Generator.',
         icon: ZapOff,
         target: '/operasi/jadwal/blackstart',
     },
     {
         title: 'Jadwal Commissioning Test Mesin',
-        description: 'Jadwal pelaksanaan commissioning test pembebanan mesin pembangkit 50%, 75%, dan 100% dari Master Data Mesin — matriks tahunan per minggu.',
+        description:
+            'Jadwal pelaksanaan commissioning test pembebanan mesin pembangkit 50%, 75%, dan 100% dari Master Data Mesin — matriks tahunan per minggu.',
         icon: Activity,
         target: '/operasi/jadwal/commissioning-test',
     },
     {
         title: 'Jadwal Commissioning Test Peralatan Non Mesin',
-        description: 'Jadwal uji kelayakan peralatan bantu (auxiliary), proteksi, dan instrumentasi kelistrikan.',
+        description:
+            'Jadwal uji kelayakan peralatan bantu (auxiliary), proteksi, dan instrumentasi kelistrikan.',
         icon: Sliders,
         target: '/operasi/jadwal/commissioning-test-peralatan',
     },
     {
         title: 'Jadwal Pelaksanaan Performance Test Mesin',
-        description: 'Jadwal pelaksanaan uji unjuk kerja (performance test) pembebanan mesin pembangkit 50%, 75%, dan 100% — matriks tahunan per minggu.',
+        description:
+            'Jadwal pelaksanaan uji unjuk kerja (performance test) pembebanan mesin pembangkit 50%, 75%, dan 100% — matriks tahunan per minggu.',
         icon: Activity,
         target: '/operasi/jadwal/performance-test',
     },
@@ -150,26 +161,37 @@ export default function OperasiJadwalIndex({ filters, options }: Props) {
                         label="Unit"
                         value={String(filters.unit_id)}
                         onChange={(value) => visit({ unit_id: Number(value) })}
-                        options={options.units.map((u) => ({ value: String(u.id), label: u.name }))}
+                        options={options.units.map((u) => ({
+                            value: String(u.id),
+                            label: u.name,
+                        }))}
                     />
                     <OperasiSelect
                         label="Bulan"
                         value={String(filters.month)}
                         onChange={(value) => visit({ month: Number(value) })}
-                        options={OPERASI_MONTHS.map((label, index) => ({ value: String(index + 1), label }))}
+                        options={OPERASI_MONTHS.map((label, index) => ({
+                            value: String(index + 1),
+                            label,
+                        }))}
                     />
                     <OperasiSelect
                         label="Tahun"
                         value={String(filters.year)}
                         onChange={(value) => visit({ year: Number(value) })}
-                        options={options.years.map((y) => ({ value: String(y), label: String(y) }))}
+                        options={options.years.map((y) => ({
+                            value: String(y),
+                            label: String(y),
+                        }))}
                     />
                 </div>
 
                 <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
                     {JADWAL_LIST.map((item) => {
                         const Icon = item.icon;
-                        const isAvailable = AVAILABLE_TARGETS.includes(item.target);
+                        const isAvailable = AVAILABLE_TARGETS.includes(
+                            item.target,
+                        );
 
                         return (
                             <div
@@ -192,11 +214,17 @@ export default function OperasiJadwalIndex({ filters, options }: Props) {
                                             <Icon className="size-5" />
                                         </div>
                                         {isAvailable ? (
-                                            <Badge variant="outline" className="border-emerald-500/30 bg-emerald-500/10 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                                            <Badge
+                                                variant="outline"
+                                                className="border-emerald-500/30 bg-emerald-500/10 text-[11px] font-medium text-emerald-600 dark:text-emerald-400"
+                                            >
                                                 Tersedia
                                             </Badge>
                                         ) : (
-                                            <Badge variant="outline" className="text-[11px] font-normal text-muted-foreground">
+                                            <Badge
+                                                variant="outline"
+                                                className="text-[11px] font-normal text-muted-foreground"
+                                            >
                                                 Sementara Disusun
                                             </Badge>
                                         )}
@@ -213,7 +241,13 @@ export default function OperasiJadwalIndex({ filters, options }: Props) {
                                     {isAvailable ? (
                                         <Button
                                             className="w-full justify-center gap-2"
-                                            onClick={() => router.get(item.target, { unit_id: filters.unit_id, month: filters.month, year: filters.year })}
+                                            onClick={() =>
+                                                router.get(item.target, {
+                                                    unit_id: filters.unit_id,
+                                                    month: filters.month,
+                                                    year: filters.year,
+                                                })
+                                            }
                                         >
                                             <Icon className="size-4" />
                                             Buka Jadwal
@@ -230,7 +264,8 @@ export default function OperasiJadwalIndex({ filters, options }: Props) {
                                                 Input Jadwal
                                             </Button>
                                             <p className="text-center text-[11px] text-muted-foreground italic">
-                                                * Tombol belum difungsikan (tabel sedang disusun)
+                                                * Tombol belum difungsikan
+                                                (tabel sedang disusun)
                                             </p>
                                         </>
                                     )}

@@ -13,6 +13,7 @@ use App\Models\LogistikJadwalRow;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\Notifications\EventNotifier;
+use App\Services\Operasi\ShiftScheduleLookup;
 use App\Support\Indonesian;
 use App\Support\JadwalPdf;
 use App\Support\LogistikJadwal;
@@ -45,6 +46,7 @@ class JadwalSheetController extends Controller
     public function __construct(
         private readonly ActivityLogger $activityLogger,
         private readonly EventNotifier $notifier,
+        private readonly ShiftScheduleLookup $shiftLookup,
     ) {}
 
     public function index(Request $request, string $jadwal): Response
@@ -188,6 +190,128 @@ class JadwalSheetController extends Controller
         $this->activityLogger->log(ActivityEvent::Updated, "Menyimpan {$title} {$unit->name} {$month}/{$year}", $unit, unit: $unit->id);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => "{$title} berhasil disimpan."]);
+
+        return back();
+    }
+
+    /**
+     * Auto-fill `R` (rencana) on Shift Pagi (1×/hari) from the unit's saved
+     * Jadwal Shift / Non-Shift WorkSchedule for the Logistik 5S5R sheet,
+     * keeping existing `D` (realisasi) and uploaded evidence intact.
+     */
+    public function autoFill(Request $request, string $jadwal): RedirectResponse
+    {
+        abort_unless($jadwal === '5s5r', 404);
+        [$unit, $month, $year] = $this->logistikWriteTarget($request);
+
+        $validated = $request->validate([
+            'rows' => ['nullable', 'array', 'max:200'],
+            'rows.*.section' => ['nullable', 'string', 'max:50'],
+            'rows.*.nama' => ['nullable', 'string', 'max:255'],
+            'rows.*.pic' => ['nullable', 'string', 'max:150'],
+            'rows.*.employee_id' => ['nullable', 'integer', Rule::exists('employees', 'id')->where('unit_id', $unit->id)],
+            'rows.*.days' => ['nullable', 'array'],
+            'rows.*.target' => ['nullable', 'integer', 'min:0', 'max:999'],
+            'rows.*.keterangan' => ['nullable', 'string', 'max:255'],
+            'rows.*.evidence' => ['nullable', 'array', 'max:'.LogistikJadwal::EVIDENCE_PER_ROW],
+        ]);
+
+        $shiftData = $this->shiftLookup->morningShiftDays($unit->id, $year, $month);
+        if (! $shiftData['has_schedule'] || ! $shiftData['has_morning_entries']) {
+            Inertia::flash('toast', [
+                'type' => 'warning',
+                'message' => "Jadwal Shift Pagi unit {$unit->name} untuk periode {$month}/{$year} belum diisi.",
+            ]);
+
+            return back();
+        }
+
+        $postedRows = collect($validated['rows'] ?? [])
+            ->filter(fn (array $r): bool => trim((string) ($r['nama'] ?? '')) !== '')
+            ->values()
+            ->all();
+
+        if ($postedRows !== []) {
+            $sourceRows = $postedRows;
+        } else {
+            $saved = $this->saved($jadwal, $unit, $month, $year);
+            $officer = $this->officerEmployee($unit);
+            $columns = LogistikJadwal::columns($jadwal, $month, $year);
+
+            $sourceRows = $saved->isEmpty()
+                ? array_map(fn (array $row): array => [
+                    ...$row,
+                    'employee_id' => $officer?->id,
+                ], LogistikJadwal::defaultRows($jadwal, $columns, (string) ($officer?->name ?? '')))
+                : $saved->map(fn (LogistikJadwalRow $r): array => [
+                    'section' => $r->section,
+                    'nama' => (string) ($r->nama ?? ''),
+                    'pic' => (string) ($r->pic ?? ''),
+                    'employee_id' => $r->employee_id,
+                    'days' => (array) ($r->days ?? []),
+                    'target' => $r->target,
+                    'keterangan' => (string) ($r->keterangan ?? ''),
+                    'evidence' => array_values((array) ($r->evidence ?? [])),
+                ])->all();
+        }
+
+        $defaultMorningDays = $shiftData['non_shift_days'] !== []
+            ? $shiftData['non_shift_days']
+            : $shiftData['days'];
+
+        $before = $this->notifier->todayScheduleRecipientKeys("logistik:{$jadwal}", $unit->id, $month, $year);
+
+        DB::transaction(function () use ($sourceRows, $shiftData, $defaultMorningDays, $jadwal, $unit, $month, $year, $request): void {
+            $this->periodQuery($jadwal, $unit, $month, $year)->delete();
+
+            foreach ($sourceRows as $order => $row) {
+                $empId = ! empty($row['employee_id']) ? (int) $row['employee_id'] : null;
+                $targetDays = ($empId !== null && isset($shiftData['employees_in_schedule'][$empId]))
+                    ? ($shiftData['by_employee'][$empId] ?? [])
+                    : $defaultMorningDays;
+
+                // Keep every 'D' (realisasi), clear stale 'R', and set 'R' on planned Shift Pagi days.
+                $days = [];
+                foreach ((array) ($row['days'] ?? []) as $col => $code) {
+                    if (strtoupper(trim((string) $code)) === 'D') {
+                        $days[(string) $col] = 'D';
+                    }
+                }
+                foreach ($targetDays as $day) {
+                    $colKey = (string) $day;
+                    if (! isset($days[$colKey])) {
+                        $days[$colKey] = 'R';
+                    }
+                }
+                ksort($days, SORT_NUMERIC);
+
+                $nama = trim((string) ($row['nama'] ?? ''));
+                $pic = trim((string) ($row['pic'] ?? ''));
+                $keterangan = trim((string) ($row['keterangan'] ?? ''));
+
+                LogistikJadwalRow::query()->create([
+                    'unit_id' => $unit->id,
+                    'jadwal' => $jadwal,
+                    'year' => $year,
+                    'month' => $this->storedMonth($jadwal, $month),
+                    'section' => $row['section'] ?? null,
+                    'nama' => $nama ?: null,
+                    'pic' => $pic ?: null,
+                    'employee_id' => $empId,
+                    'days' => $days,
+                    'target' => null,
+                    'keterangan' => $keterangan ?: null,
+                    'evidence' => ! empty($row['evidence']) ? array_values((array) $row['evidence']) : null,
+                    'sort_order' => $order,
+                    'input_by' => $request->user()->id,
+                ]);
+            }
+        });
+
+        $this->notifier->scheduleUpdated($unit, "logistik:{$jadwal}", $month, $year, $request->user(), $before);
+        $this->activityLogger->log(ActivityEvent::Updated, "Isi otomatis Jadwal 5S5R Logistik Shift Pagi {$unit->name} {$month}/{$year}", $unit, unit: $unit->id);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Rencana jadwal 5S5R Logistik (Shift Pagi, 1 kali/hari) berhasil diisi otomatis sesuai Jadwal Shift.']);
 
         return back();
     }

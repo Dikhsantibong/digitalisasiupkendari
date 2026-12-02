@@ -134,17 +134,17 @@ class K3DivisionFeedTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->component('k3/input/rekap-5s5r/index')
                 ->has('programs', 4)
-                // Operasi: August 2026 has 31 days × 3 shifts = 93 slots; Ringkas filled in 2 of them.
+                // Operasi: August 2026 has 31 days × 1/day (Shift Pagi) = 31 slots; Ringkas filled in 2 of them.
                 ->where('programs.0.sumber', 'Operasi')
                 ->where('programs.0.saved', true)
                 ->where('programs.0.rows.0.program', 'Ringkas (Seiri)')
-                ->where('programs.0.rows.0.rencana', 93)
+                ->where('programs.0.rows.0.rencana', 31)
                 ->where('programs.0.rows.0.realisasi', 2)
-                ->where('programs.0.rows.0.kinerja', '2%')
+                ->where('programs.0.rows.0.kinerja', '6%')
                 ->where('programs.0.rows.0.catatan', 'Tgl 2 (Sore) · kondisi akhir Baik · progres 76-100%')
                 ->where('programs.0.rows.1.realisasi', 0)
                 ->where('programs.0.rows.2.realisasi', 1)
-                ->where('programs.0.total', ['rencana' => 465, 'realisasi' => 3, 'kinerja' => '1%'])
+                ->where('programs.0.total', ['rencana' => 155, 'realisasi' => 3, 'kinerja' => '2%'])
                 ->where('programs.0.temuan', ['Tgl 1 (Pagi) — Resik (Seiso): Lantai genset dibersihkan'])
                 // Pemeliharaan.
                 ->where('programs.1.sumber', 'Pemeliharaan')

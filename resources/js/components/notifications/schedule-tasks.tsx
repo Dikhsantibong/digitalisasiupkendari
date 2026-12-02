@@ -4,6 +4,7 @@ import {
     BellRing,
     CalendarCheck2,
     CheckCircle2,
+    ChevronDown,
     Clock,
     ShieldAlert,
     X,
@@ -45,7 +46,11 @@ function isSameUrlPath(urlA: string | null, currentPath: string): boolean {
 
     try {
         const parsed = new URL(urlA, window.location.origin);
-        return parsed.pathname.replace(/\/+$/, '') === currentPath.replace(/\/+$/, '');
+
+        return (
+            parsed.pathname.replace(/\/+$/, '') ===
+            currentPath.replace(/\/+$/, '')
+        );
     } catch {
         return false;
     }
@@ -64,6 +69,7 @@ export function ScheduleTaskBanner({ className }: { className?: string } = {}) {
     const [snoozedUntil, setSnoozedUntil] = useState<number>(() => {
         try {
             const raw = window.sessionStorage.getItem(SNOOZE_STORAGE_KEY);
+
             return raw ? Number(raw) : 0;
         } catch {
             return 0;
@@ -74,6 +80,7 @@ export function ScheduleTaskBanner({ className }: { className?: string } = {}) {
     useEffect(() => {
         const timer = window.setInterval(() => {
             setNowMs(Date.now());
+
             if (document.visibilityState === 'visible') {
                 router.reload({ only: ['scheduleTasks'] });
             }
@@ -91,6 +98,7 @@ export function ScheduleTaskBanner({ className }: { className?: string } = {}) {
     const onTargetInputPage = tasks.some((t) =>
         isSameUrlPath(t.url, currentPath),
     );
+
     if (onTargetInputPage) {
         return null;
     }
@@ -108,11 +116,13 @@ export function ScheduleTaskBanner({ className }: { className?: string } = {}) {
 
     const dismiss = () => {
         const until = Date.now() + SNOOZE_MS;
+
         try {
             window.sessionStorage.setItem(SNOOZE_STORAGE_KEY, String(until));
         } catch {
             // Storage blocked: snoozed in memory only.
         }
+
         setSnoozedUntil(until);
     };
 
@@ -136,8 +146,8 @@ export function ScheduleTaskBanner({ className }: { className?: string } = {}) {
                     </p>
                     <p className="mt-0.5 leading-snug opacity-90">
                         {labels}
-                        {extraCount} · {primary.unit_name}. Pemberitahuan akan terus
-                        muncul hingga penginputan selesai.
+                        {extraCount} · {primary.unit_name}. Pemberitahuan akan
+                        terus muncul hingga penginputan selesai.
                     </p>
                 </div>
                 <button
@@ -174,8 +184,11 @@ export function ScheduleTaskBanner({ className }: { className?: string } = {}) {
 }
 
 /**
- * Live card showing all today's scheduled duties assigned directly to the signed-in user
+ * Live card showing today's scheduled duties assigned directly to the signed-in user
  * (personally or via their regu) on Mobile Home and Desktop Dashboard.
+ *
+ * Full task cards are shown only for duties not yet inputted (and standby/on-call
+ * entries); duties already inputted are collapsed into a compact emerald panel.
  */
 export function TodayScheduleCard({
     variant = 'desktop',
@@ -185,15 +198,99 @@ export function TodayScheduleCard({
     className?: string;
 }) {
     const { props } = usePage();
+    const [showCompleted, setShowCompleted] = useState(false);
     const tasks = (props.scheduleTasks ?? []) as ScheduleTaskItem[];
 
     if (tasks.length === 0) {
         return null;
     }
 
-    const pendingCount = tasks.filter(
-        (t) => t.requires_input && !t.completed,
-    ).length;
+    const pendingTasks = tasks.filter((t) => t.requires_input && !t.completed);
+    const standbyTasks = tasks.filter((t) => !t.requires_input);
+    const completedTasks = tasks.filter((t) => t.requires_input && t.completed);
+    const activeTasks = [...pendingTasks, ...standbyTasks];
+    const pendingCount = pendingTasks.length;
+
+    if (activeTasks.length === 0) {
+        return (
+            <section
+                aria-label="Tugas Jadwal Hari Ini"
+                className={cn(
+                    'flex flex-col border border-emerald-200/90 bg-emerald-50/70 text-card-foreground dark:border-emerald-800/70 dark:bg-emerald-950/25',
+                    variant === 'mobile'
+                        ? 'rounded-2xl px-3.5 py-2.5 shadow-sm'
+                        : 'rounded-lg px-3.5 py-2.5 shadow-xs',
+                    className,
+                )}
+            >
+                <div className="flex items-center justify-between gap-2.5">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                        <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                            <CheckCircle2 className="size-4" />
+                        </span>
+                        <div className="min-w-0">
+                            <p className="text-[13px] leading-tight font-semibold text-emerald-950 dark:text-emerald-100">
+                                Tugas jadwal hari ini sudah diinputkan
+                            </p>
+                            <p className="truncate text-[11.5px] leading-tight text-emerald-800/80 dark:text-emerald-200/80">
+                                {completedTasks.map((t) => t.label).join(' · ')}
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-1.5">
+                        <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 tabular-nums dark:text-emerald-200">
+                            {completedTasks.length} selesai
+                        </span>
+                        <button
+                            type="button"
+                            onClick={() => setShowCompleted((v) => !v)}
+                            aria-expanded={showCompleted}
+                            aria-label="Lihat detail tugas sudah diinput"
+                            className="inline-flex size-7 items-center justify-center rounded-lg text-emerald-800 transition hover:bg-emerald-500/15 dark:text-emerald-200"
+                        >
+                            <ChevronDown
+                                className={cn(
+                                    'size-4 transition-transform',
+                                    showCompleted && 'rotate-180',
+                                )}
+                            />
+                        </button>
+                    </div>
+                </div>
+
+                {showCompleted && (
+                    <div className="mt-2 divide-y divide-emerald-200/50 border-t border-emerald-200/70 pt-2 dark:divide-emerald-800/40 dark:border-emerald-800/60">
+                        {completedTasks.map((task) => (
+                            <div
+                                key={task.id}
+                                className="flex items-center justify-between gap-2 py-0.5 text-[12px]"
+                            >
+                                <div className="flex min-w-0 items-center gap-1.5">
+                                    <span className="truncate font-medium text-emerald-950 dark:text-emerald-100">
+                                        {task.label}
+                                    </span>
+                                    {task.regu && (
+                                        <span className="shrink-0 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800 dark:text-emerald-200">
+                                            Regu {task.regu}
+                                        </span>
+                                    )}
+                                </div>
+                                {task.url && (
+                                    <Link
+                                        href={task.url}
+                                        className="shrink-0 font-semibold text-emerald-800 underline-offset-2 hover:underline dark:text-emerald-200"
+                                    >
+                                        Buka
+                                    </Link>
+                                )}
+                            </div>
+                        ))}
+                    </div>
+                )}
+            </section>
+        );
+    }
 
     return (
         <section
@@ -203,7 +300,8 @@ export function TodayScheduleCard({
                 variant === 'mobile'
                     ? 'gap-2.5 rounded-2xl border-border/60 p-3.5 shadow-sm'
                     : 'gap-3 rounded-lg border-border p-4 shadow-xs',
-                pendingCount > 0 && 'border-amber-300/80 dark:border-amber-700/70',
+                pendingCount > 0 &&
+                    'border-amber-300/80 dark:border-amber-700/70',
                 className,
             )}
         >
@@ -214,7 +312,7 @@ export function TodayScheduleCard({
                             'flex size-8 shrink-0 items-center justify-center rounded-xl',
                             pendingCount > 0
                                 ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                                : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+                                : 'bg-sky-500/15 text-sky-700 dark:text-sky-300',
                         )}
                     >
                         <CalendarCheck2 className="size-4" />
@@ -231,8 +329,8 @@ export function TodayScheduleCard({
                             Tugas Jadwal Hari Ini
                         </h2>
                         <p className="text-[12px] text-muted-foreground">
-                            Penugasan sesuai jadwal hari ini pada akun &amp; regu
-                            Anda
+                            Penugasan sesuai jadwal hari ini pada akun &amp;
+                            regu Anda
                         </p>
                     </div>
                 </div>
@@ -242,12 +340,12 @@ export function TodayScheduleCard({
                         'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold tabular-nums',
                         pendingCount > 0
                             ? 'bg-amber-500/15 text-amber-800 dark:text-amber-200'
-                            : 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200',
+                            : 'bg-sky-500/15 text-sky-800 dark:text-sky-200',
                     )}
                 >
                     {pendingCount > 0
                         ? `${pendingCount} belum diinput`
-                        : 'Semua tugas selesai / aktif'}
+                        : `${standbyTasks.length} siaga hari ini`}
                 </span>
             </div>
 
@@ -255,13 +353,12 @@ export function TodayScheduleCard({
                 className={cn(
                     'flex flex-col gap-2',
                     variant === 'desktop' &&
-                        tasks.length > 1 &&
+                        activeTasks.length > 1 &&
                         'grid grid-cols-1 gap-2.5 md:grid-cols-2',
                 )}
             >
-                {tasks.map((task) => {
+                {activeTasks.map((task) => {
                     const isPending = task.requires_input && !task.completed;
-                    const isDone = task.requires_input && task.completed;
 
                     return (
                         <div
@@ -270,9 +367,7 @@ export function TodayScheduleCard({
                                 'flex flex-col justify-between gap-2.5 rounded-xl border p-3 sm:flex-row sm:items-center',
                                 isPending
                                     ? 'border-amber-300/80 bg-amber-50/60 dark:border-amber-800 dark:bg-amber-950/20'
-                                    : isDone
-                                      ? 'border-emerald-200 bg-emerald-50/40 dark:border-emerald-900 dark:bg-emerald-950/20'
-                                      : 'border-sky-200 bg-sky-50/40 dark:border-sky-900 dark:bg-sky-950/20',
+                                    : 'border-sky-200 bg-sky-50/40 dark:border-sky-900 dark:bg-sky-950/20',
                             )}
                         >
                             <div className="min-w-0 flex-1 space-y-1">
@@ -289,12 +384,6 @@ export function TodayScheduleCard({
                                         <span className="inline-flex items-center gap-1 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10.5px] font-semibold text-amber-900 dark:text-amber-200">
                                             <Clock className="size-3" />
                                             Belum Dikerjakan
-                                        </span>
-                                    )}
-                                    {isDone && (
-                                        <span className="inline-flex items-center gap-1 rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10.5px] font-semibold text-emerald-800 dark:text-emerald-200">
-                                            <CheckCircle2 className="size-3" />
-                                            Sudah Diinput
                                         </span>
                                     )}
                                     {!task.requires_input && (
@@ -335,6 +424,33 @@ export function TodayScheduleCard({
                     );
                 })}
             </div>
+
+            {completedTasks.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-emerald-200/80 bg-emerald-50/60 px-2.5 py-1.5 text-[11.5px] text-emerald-900 dark:border-emerald-800/70 dark:bg-emerald-950/20 dark:text-emerald-200">
+                    <CheckCircle2 className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                    <span className="font-semibold">
+                        Sudah diinput ({completedTasks.length}):
+                    </span>
+                    {completedTasks.map((task) =>
+                        task.url ? (
+                            <Link
+                                key={task.id}
+                                href={task.url}
+                                className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium hover:bg-emerald-500/25"
+                            >
+                                {task.label}
+                            </Link>
+                        ) : (
+                            <span
+                                key={task.id}
+                                className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium"
+                            >
+                                {task.label}
+                            </span>
+                        ),
+                    )}
+                </div>
+            )}
         </section>
     );
 }

@@ -21,6 +21,7 @@ class JadwalKegiatanController extends BaseJadwalKegiatanController
             'Absensi',
             'Daily Meeting / Safety Briefing',
             'Serah terima shift (Lembar Mutasi)',
+            '5S 5R area operasi',
             'Patrol check mesin & alat bantu',
             'Pencatatan logsheet operator',
             'Pengecekan level BBM, pelumas & air pendingin',
@@ -31,7 +32,6 @@ class JadwalKegiatanController extends BaseJadwalKegiatanController
             'Laporan harian operasi',
         ],
         'mingguan' => [
-            '5S 5R area operasi',
             'First Line Maintenance (FLM)',
             'Meeting shift operator',
             'Laporan material & peralatan operasi',

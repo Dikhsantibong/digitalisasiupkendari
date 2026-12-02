@@ -15,6 +15,7 @@ use App\Services\Notifications\EventNotifier;
 use App\Services\Operator\AttendanceRoster;
 use App\Services\Operator\MutasiAbnormalFindings;
 use App\Services\Operator\MutasiFlmFindings;
+use App\Services\Operator\MutasiMachineStatus;
 use App\Services\Operator\MutasiPatrolFindings;
 use App\Services\Operator\MutasiStartStop;
 use App\Services\Reports\SignatureQrService;
@@ -47,6 +48,7 @@ class MutasiController extends Controller
     public function __construct(
         private readonly ActivityLogger $activityLogger,
         private readonly MutasiStartStop $startStop,
+        private readonly MutasiMachineStatus $machineStatus,
         private readonly MutasiPatrolFindings $patrolFindings,
         private readonly MutasiFlmFindings $flmFindings,
         private readonly MutasiAbnormalFindings $abnormalFindings,
@@ -106,6 +108,8 @@ class MutasiController extends Controller
             'mutasi' => $mutasi ? $this->present($mutasi) : $this->draft($unit, $tanggal, $shift),
             // Start / stop of the machines in this shift, read from Start Stop Engine (user, 2026-11-24).
             'start_stop' => $this->startStop->events($unit->id, $tanggal, $shift),
+            // Status mesin marked on the Logsheet Operator that day, machine id => OPS / RSH / FO / MO / PO / MB (user, 2026-12-02).
+            'logsheet_status' => (object) $this->machineStatus->forDate($unit->id, $tanggal),
             // Abnormal (TN / T) Patrol Check Mesin findings of this shift, handed over.
             'patrol_findings' => $this->patrolFindings->findings($unit->id, $tanggal, $shift),
             // Monitoring FLM findings synchronized to this shift window.
@@ -359,6 +363,7 @@ class MutasiController extends Controller
             'parafPenyerah' => $signerPenyerah['qr'],
             'parafPenerima' => $signerPenerima['qr'],
             'startStop' => $this->startStop->events($unit->id, $mutasi->tanggal->toDateString(), $mutasi->shift),
+            'logsheetStatus' => $this->machineStatus->forDate($unit->id, $mutasi->tanggal->toDateString()),
             'patrolFindings' => $this->patrolFindings->findings($unit->id, $mutasi->tanggal->toDateString(), $mutasi->shift),
             'flmFindings' => $this->flmFindings->findings($unit->id, $mutasi->tanggal->toDateString(), $mutasi->shift),
             'abnormalFindings' => $this->abnormalFindings->findings($unit->id, $mutasi->tanggal->toDateString(), $mutasi->shift),
@@ -379,6 +384,9 @@ class MutasiController extends Controller
             ->orderByDesc('tanggal')->orderByDesc('id')->first();
         $previousMesin = collect($previous?->mesin ?? [])->keyBy(fn (array $m): string => (string) ($m['machine_id'] ?? $m['nama']));
 
+        // A new sheet starts from the status marked on the logsheet that day, else the previous sheet's.
+        $logsheetStatus = $this->machineStatus->forDate($unit->id, $tanggal);
+
         $mesin = Machine::query()->where('unit_id', $unit->id)->where('is_active', true)->orderBy('name')->get(['id', 'name'])
             ->map(fn (Machine $machine): array => [
                 'machine_id' => $machine->id,
@@ -387,7 +395,8 @@ class MutasiController extends Controller
                 'tambah_bbm' => null,
                 'tambah_pelumas' => null,
                 'pelumas' => null,
-                'status' => $previousMesin->get((string) $machine->id)['status'] ?? null,
+                'status' => MutasiMachineStatus::mutasiStatusFor($logsheetStatus[$machine->id]['code'] ?? null)
+                    ?? $previousMesin->get((string) $machine->id)['status'] ?? null,
             ])->values()->all();
 
         return [

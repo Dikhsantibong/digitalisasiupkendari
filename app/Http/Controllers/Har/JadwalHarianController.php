@@ -21,6 +21,7 @@ class JadwalHarianController extends BaseJadwalKegiatanController
         'harian' => [
             'Absensi',
             'Daily Meeting / Safety Breefing',
+            '5S 5R area pemeliharaan',
             'Pengecekan kebocoran air, oli, bbm & udara',
             'Pengecekan terminasi battery & pengukuran tegangan battery',
             'Pengecekan sensor & terminasi socket pada sensor',
@@ -33,7 +34,6 @@ class JadwalHarianController extends BaseJadwalKegiatanController
             'Analisis Data dan Pelaporan',
         ],
         'mingguan' => [
-            '5S 5R area pemeliharaan',
             'Meeting pemeliharaan',
             'Patrol check pemeliharaan',
             'Laporan material, peralatan & tools pemeliharaan',

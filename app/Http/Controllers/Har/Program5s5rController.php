@@ -65,7 +65,7 @@ class Program5s5rController extends Controller
         $requestedShift = trim((string) $request->query('shift', ''));
         $activeShift = in_array($requestedShift, HarProgram5s5r::SHIFTS, true)
             ? $requestedShift
-            : $userContext['shift'];
+            : 'Pagi';
 
         $hasSaved = HarProgram5s5rItem::query()
             ->where('unit_id', $unit->id)

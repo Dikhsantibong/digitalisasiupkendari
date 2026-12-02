@@ -239,10 +239,18 @@ class OperasiProgram5s5rInputTest extends TestCase
             ->get(route('operasi.input.program-5s5r.index', ['unit_id' => $unit->id, 'month' => 11, 'year' => 2026, 'day' => 24]))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('filters.shift', 'Sore')
+                ->where('filters.shift', 'Pagi')
                 ->where('user_context.shift', 'Sore')
                 ->where('user_context.operator_name', 'Budi Santoso')
                 ->where('user_context.regu', 'Shift B'),
+            );
+
+        $this->actingAs($user)
+            ->get(route('operasi.input.program-5s5r.index', ['unit_id' => $unit->id, 'month' => 11, 'year' => 2026, 'day' => 24, 'shift' => 'Sore']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('filters.shift', 'Sore')
+                ->where('user_context.shift', 'Sore'),
             );
     }
 

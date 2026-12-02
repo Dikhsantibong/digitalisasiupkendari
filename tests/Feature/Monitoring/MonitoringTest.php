@@ -7,6 +7,7 @@ use App\Enums\AttendanceRequestStatus;
 use App\Enums\AttendanceRequestType;
 use App\Enums\EmployeePosition;
 use App\Enums\LogsheetStatus;
+use App\Enums\MachineStatus;
 use App\Enums\PermissionName;
 use App\Enums\ReportModule;
 use App\Enums\ReportStatus;
@@ -576,5 +577,37 @@ class MonitoringTest extends TestCase
                 ->where('hourly_comparison.current_meta.avg', 146)
                 ->where('hourly_comparison.series.0.values.0', 146)
                 ->where('kpis.avg_param', 146));
+    }
+
+    public function test_monitoring_logsheet_shows_the_status_mesin(): void
+    {
+        $this->seed(LogsheetParameterSeeder::class);
+        $load = LogsheetParameter::query()->where('code', 'LOAD')->firstOrFail();
+        $machine = Machine::factory()->create(['unit_id' => $this->unit->id, 'is_active' => true, 'name' => 'MESIN #1']);
+
+        foreach (['2026-08-03' => [MachineStatus::Ops, null], '2026-08-04' => [MachineStatus::Fo, 'Trip governor'], '2026-08-05' => [null, null]] as $date => [$status, $note]) {
+            $log = OperatorLogsheet::query()->create([
+                'unit_id' => $this->unit->id, 'engine_id' => $machine->id, 'log_date' => $date, 'shift' => 'A',
+                'status' => LogsheetStatus::Draft, 'machine_status' => $status, 'machine_status_note' => $note,
+            ]);
+            OperatorLogsheetReading::query()->create(['logsheet_id' => $log->id, 'time_slot' => '01:00', 'parameter_id' => $load->id, 'value' => '100']);
+        }
+
+        $koordinator = $this->userWithRole(RoleName::KoordinatorOperasi, $this->unit);
+
+        $this->actingAs($koordinator)
+            ->get(route('monitoring.logsheet', ['month' => 8, 'year' => 2026, 'engine_id' => $machine->id, 'log_date' => '2026-08-04', 'compare_date' => '2026-08-03']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('hourly_comparison.current_meta.machine_status', 'FO')
+                ->where('hourly_comparison.current_meta.machine_status_note', 'Trip governor')
+                ->where('hourly_comparison.compare_meta.machine_status', 'OPS')
+                // A sheet never marked counts as OPS: 2 OPS + 1 FO.
+                ->where('machine_status_distribution', [
+                    ['label' => 'OPS — Operasi', 'value' => 2],
+                    ['label' => 'FO — Forced Outage', 'value' => 1],
+                ])
+                ->where('machine_rows.0.machine_status', 'OPS')
+                ->where('machine_rows.0.status_days', ['OPS' => 2, 'FO' => 1]));
     }
 }

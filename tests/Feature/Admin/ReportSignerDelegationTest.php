@@ -114,7 +114,9 @@ class ReportSignerDelegationTest extends TestCase
         $this->actingAs($this->admin)->delete(route('admin.report-signers.destroy', $delegation))->assertRedirect();
 
         $this->assertDatabaseCount('report_signer_delegations', 0);
-        $this->assertFalse($this->tlPoasia->fresh()->canAccessUnit($this->containerized));
+        // The role assignment the delegation granted is gone. (A TL of the UL's own unit still sees the
+        // UL's other units — user, 2026-12-02 — so the check is on the assignment, not on visibility.)
+        $this->assertFalse($this->tlPoasia->fresh()->isAssignedToUnit($this->containerized));
         $this->assertTrue($this->tlPoasia->fresh()->canAccessUnit($this->poasia), 'The signer keeps the access of their own unit.');
         $this->assertNull(app(ReportSignatories::class)->holder($this->containerized, EmployeePosition::TeamLeaderPemeliharaan));
     }
@@ -135,7 +137,8 @@ class ReportSignerDelegationTest extends TestCase
     {
         $this->delegate(grantAccess: false)->assertSessionHasNoErrors();
 
-        $this->assertFalse($this->tlPoasia->fresh()->canAccessUnit($this->containerized));
+        // No role assignment is granted on the delegated unit.
+        $this->assertFalse($this->tlPoasia->fresh()->isAssignedToUnit($this->containerized));
         $this->assertSame('Budi TL Poasia', app(ReportSignatories::class)->holder($this->containerized, EmployeePosition::TeamLeaderPemeliharaan)?->name);
     }
 

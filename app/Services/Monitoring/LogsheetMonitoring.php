@@ -2,6 +2,7 @@
 
 namespace App\Services\Monitoring;
 
+use App\Enums\MachineStatus;
 use App\Models\LogsheetParameter;
 use App\Models\LogsheetTemplate;
 use App\Models\Machine;
@@ -163,7 +164,7 @@ class LogsheetMonitoring
             ->whereDate('log_date', '>=', $monthStart->toDateString())
             ->whereDate('log_date', '<=', $monthEnd->toDateString())
             ->orderByDesc('log_date')
-            ->get(['id', 'unit_id', 'engine_id', 'log_date', 'shift', 'operator_name', 'status']);
+            ->get(['id', 'unit_id', 'engine_id', 'log_date', 'shift', 'operator_name', 'status', 'machine_status', 'machine_status_note']);
 
         $prevUnitLogs = OperatorLogsheet::query()
             ->whereIn('unit_id', $unitIds)
@@ -171,7 +172,7 @@ class LogsheetMonitoring
             ->whereDate('log_date', '>=', $prevStart->toDateString())
             ->whereDate('log_date', '<=', $prevEnd->toDateString())
             ->orderByDesc('log_date')
-            ->get(['id', 'unit_id', 'engine_id', 'log_date', 'shift', 'operator_name', 'status']);
+            ->get(['id', 'unit_id', 'engine_id', 'log_date', 'shift', 'operator_name', 'status', 'machine_status', 'machine_status_note']);
 
         $activeMachine = $this->resolveActiveMachine($machines, $currentUnitLogs, $engineId);
         $template = $this->resolveTemplate($activeMachine, $templates, $defaultTemplate);
@@ -192,7 +193,7 @@ class LogsheetMonitoring
             ->where('engine_id', $activeMachine->id)
             ->orderByDesc('log_date')
             ->limit(45)
-            ->get(['id', 'log_date', 'shift', 'operator_name', 'status']);
+            ->get(['id', 'log_date', 'shift', 'operator_name', 'status', 'machine_status']);
 
         $resolvedLogDate = $this->resolveLogDate(
             $logDate,
@@ -226,6 +227,7 @@ class LogsheetMonitoring
         );
 
         $shiftDistribution = $this->buildShiftDistribution($currentUnitLogs);
+        $machineStatusDistribution = $this->buildMachineStatusDistribution($currentUnitLogs);
 
         [$machineComparison, $machineRows, $unitSlotTotals] = $this->buildMachineComparison(
             $machines,
@@ -310,6 +312,8 @@ class LogsheetMonitoring
             'daily_comparison' => $dailyComparison,
             'machine_comparison' => $machineComparison,
             'shift_distribution' => $shiftDistribution,
+            // Status mesin (OPS / RSH / FO / MO / PO / MB) of the month's logsheets, machine × day.
+            'machine_status_distribution' => $machineStatusDistribution,
             'machine_rows' => $machineRows,
         ];
     }
@@ -652,6 +656,9 @@ class LogsheetMonitoring
                 'shift' => $currentLog?->shift,
                 'operator_name' => $currentLog?->operator_name,
                 'status' => $currentLog?->status?->label(),
+                'machine_status' => $currentLog?->currentMachineStatus()->value,
+                'machine_status_label' => $currentLog?->currentMachineStatus()->label(),
+                'machine_status_note' => $currentLog?->machine_status_note,
                 'filled_slots' => $currentSlotCount,
                 'avg' => $currentAvg,
                 'peak' => $currentPeak,
@@ -662,6 +669,9 @@ class LogsheetMonitoring
                 'shift' => $compareLog?->shift,
                 'operator_name' => $compareLog?->operator_name,
                 'status' => $compareLog?->status?->label(),
+                'machine_status' => $compareLog?->currentMachineStatus()->value,
+                'machine_status_label' => $compareLog?->currentMachineStatus()->label(),
+                'machine_status_note' => $compareLog?->machine_status_note,
                 'filled_slots' => $compareSlotCount,
                 'avg' => $compareAvg,
                 'peak' => $comparePeak,
@@ -870,6 +880,10 @@ class LogsheetMonitoring
                 'last_log_label' => $latestLog ? $this->shortDate($latestLog->log_date->toDateString()).' '.$latestLog->log_date->year : null,
                 'last_shift' => $latestLog?->shift,
                 'last_status' => $latestLog?->status?->label(),
+                'machine_status' => $latestLog?->currentMachineStatus()->value,
+                'machine_status_label' => $latestLog?->currentMachineStatus()->label(),
+                'machine_status_note' => $latestLog?->machine_status_note,
+                'status_days' => $this->statusDays($mCurrLogs),
                 'url' => route('operator.logsheet.index', array_filter([
                     'unit_id' => $machine->unit_id,
                     'engine_id' => $machine->id,
@@ -942,6 +956,41 @@ class LogsheetMonitoring
         }
 
         return $result;
+    }
+
+    /**
+     * Logsheets per status mesin (machine × day), in the enum order; empty statuses left out.
+     *
+     * @param  Collection<int, OperatorLogsheet>  $logs
+     * @return list<array{label: string, value: int}>
+     */
+    private function buildMachineStatusDistribution(Collection $logs): array
+    {
+        $days = $this->statusDays($logs);
+
+        return array_values(array_map(
+            fn (string $code): array => ['label' => $code.' — '.MachineStatus::from($code)->label(), 'value' => $days[$code]],
+            array_keys($days),
+        ));
+    }
+
+    /**
+     * Days per status mesin (a logsheet not marked = OPS), e.g. ['OPS' => 12, 'FO' => 2].
+     *
+     * @param  Collection<int, OperatorLogsheet>  $logs
+     * @return array<string, int>
+     */
+    private function statusDays(Collection $logs): array
+    {
+        $counts = [];
+        foreach (MachineStatus::cases() as $status) {
+            $count = $logs->filter(fn (OperatorLogsheet $l): bool => $l->currentMachineStatus() === $status)->count();
+            if ($count > 0) {
+                $counts[$status->value] = $count;
+            }
+        }
+
+        return $counts;
     }
 
     /**
@@ -1193,8 +1242,8 @@ class LogsheetMonitoring
                 'unit_of_measure' => '',
                 'avg_delta_percent' => null,
                 'peak_delta_percent' => null,
-                'current_meta' => ['date' => $today, 'label' => $this->longDate($today), 'shift' => null, 'operator_name' => null, 'status' => null, 'filled_slots' => 0, 'avg' => null, 'peak' => null],
-                'compare_meta' => ['date' => $yesterday, 'label' => $this->longDate($yesterday), 'shift' => null, 'operator_name' => null, 'status' => null, 'filled_slots' => 0, 'avg' => null, 'peak' => null],
+                'current_meta' => ['date' => $today, 'label' => $this->longDate($today), 'shift' => null, 'operator_name' => null, 'status' => null, 'filled_slots' => 0, 'avg' => null, 'peak' => null, 'machine_status' => null, 'machine_status_label' => null, 'machine_status_note' => null],
+                'compare_meta' => ['date' => $yesterday, 'label' => $this->longDate($yesterday), 'shift' => null, 'operator_name' => null, 'status' => null, 'filled_slots' => 0, 'avg' => null, 'peak' => null, 'machine_status' => null, 'machine_status_label' => null, 'machine_status_note' => null],
             ],
             'daily_comparison' => [
                 'has_data' => false,
@@ -1215,6 +1264,7 @@ class LogsheetMonitoring
                 ],
             ],
             'shift_distribution' => [],
+            'machine_status_distribution' => [],
             'machine_rows' => [],
         ];
     }

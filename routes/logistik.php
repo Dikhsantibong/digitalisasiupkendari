@@ -27,6 +27,7 @@ Route::middleware(['auth', 'verified'])
         Route::get('jadwal', [JadwalController::class, 'index'])->name('jadwal.index');
         Route::get('jadwal/{jadwal}', [JadwalSheetController::class, 'index'])->name('jadwal.sheet.index')->whereIn('jadwal', LogistikJadwal::keysFor('jadwal'));
         Route::post('jadwal/{jadwal}', [JadwalSheetController::class, 'store'])->name('jadwal.sheet.store')->whereIn('jadwal', LogistikJadwal::keysFor('jadwal'));
+        Route::post('jadwal/{jadwal}/auto-fill', [JadwalSheetController::class, 'autoFill'])->name('jadwal.sheet.auto-fill')->whereIn('jadwal', ['5s5r']);
         Route::get('jadwal/{jadwal}/pdf', [JadwalSheetController::class, 'pdf'])->name('jadwal.sheet.pdf')->whereIn('jadwal', LogistikJadwal::keysFor('jadwal'));
         Route::get('input', [InputHubController::class, 'index'])->name('input.index');
         Route::get('input/instruksi-kerja', [InstruksiKerjaController::class, 'index'])->name('input.instruksi-kerja.index');

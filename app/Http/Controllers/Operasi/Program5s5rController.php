@@ -169,9 +169,9 @@ class Program5s5rController extends Controller
     }
 
     /**
-     * Auto-fill only `rencana` (and `target` = planned days) for shift operator rows
-     * from the unit's Shift WorkSchedule working days (`hitung_hadir = true`), keeping
-     * `realisasi` and custom non-shift rows untouched.
+     * Auto-fill only `rencana` (and `target` = planned days) for 5S5R on
+     * Shift Pagi (1×/day) from the unit's WorkSchedule (`hitung_hadir = true`
+     * and Shift Pagi), keeping `realisasi` and custom non-shift rows untouched.
      */
     public function autoFill(Request $request): RedirectResponse
     {
@@ -199,12 +199,12 @@ class Program5s5rController extends Controller
 
         $month = (int) $validated['month'];
         $year = (int) $validated['year'];
-        $shiftData = $this->shiftLookup->workingShiftDays($unit->id, $year, $month);
+        $shiftData = $this->shiftLookup->morningShiftDays($unit->id, $year, $month);
 
-        if (! $shiftData['has_schedule']) {
+        if (! $shiftData['has_schedule'] || ! $shiftData['has_morning_entries']) {
             return back()->with('toast', [
                 'type' => 'warning',
-                'message' => "Jadwal Shift unit {$unit->name} untuk periode {$month}/{$year} belum diisi.",
+                'message' => "Jadwal Shift Pagi unit {$unit->name} untuk periode {$month}/{$year} belum diisi.",
             ]);
         }
 
@@ -251,8 +251,8 @@ class Program5s5rController extends Controller
                 if ($empId !== null && isset($shiftData['employees_in_schedule'][$empId])) {
                     $rencana = $clean($shiftData['by_employee'][$empId] ?? []);
                     $target = count($rencana);
-                } elseif ($regu !== '' && isset($shiftData['by_regu'][$regu])) {
-                    $rencana = $clean($shiftData['by_regu'][$regu]);
+                } elseif ($regu !== '') {
+                    $rencana = $clean($shiftData['by_regu'][$regu] ?? []);
                     $target = count($rencana);
                 } else {
                     $rencana = $clean($row['rencana'] ?? []);
@@ -277,9 +277,9 @@ class Program5s5rController extends Controller
         });
 
         $this->notifier->scheduleUpdated($unit, 'operasi:5s-5r', $month, $year, $user, $before);
-        $this->activityLogger->log(ActivityEvent::Updated, "Isi otomatis Jadwal 5S5R {$unit->name} {$month}/{$year}", $unit, unit: $unit->id);
+        $this->activityLogger->log(ActivityEvent::Updated, "Isi otomatis Jadwal 5S5R Shift Pagi {$unit->name} {$month}/{$year}", $unit, unit: $unit->id);
 
-        return back()->with('toast', ['type' => 'success', 'message' => 'Rencana jadwal 5S5R berhasil diisi otomatis sesuai Jadwal Shift.']);
+        return back()->with('toast', ['type' => 'success', 'message' => 'Rencana jadwal 5S5R (Shift Pagi, 1 kali/hari) berhasil diisi otomatis sesuai Jadwal Shift.']);
     }
 
     public function pdf(Request $request): HttpResponse

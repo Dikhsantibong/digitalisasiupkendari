@@ -166,7 +166,7 @@ class Program5s5rJadwalTest extends TestCase
             ->assertSessionHasErrors('rows.0.employee_id');
     }
 
-    public function test_auto_fill_fills_only_rencana_from_working_shift_days_and_preserves_realisasi_and_custom_rows(): void
+    public function test_auto_fill_fills_only_rencana_from_morning_shift_days_and_preserves_realisasi_and_custom_rows(): void
     {
         $unit = Unit::factory()->create(['is_active' => true]);
         $user = $this->userWithRole(RoleName::KoordinatorOperasi, $unit);
@@ -184,6 +184,10 @@ class Program5s5rJadwalTest extends TestCase
         $pagi = AttendanceCode::query()->firstOrCreate(
             ['code' => 'P'],
             ['label' => 'Pagi', 'type' => AttendanceCodeType::Shift, 'jam_mulai' => '08:00', 'jam_selesai' => '16:00', 'hitung_hadir' => true, 'sort_order' => 1, 'is_active' => true],
+        );
+        $sore = AttendanceCode::query()->firstOrCreate(
+            ['code' => 'S'],
+            ['label' => 'Sore', 'type' => AttendanceCodeType::Shift, 'jam_mulai' => '16:00', 'jam_selesai' => '22:00', 'hitung_hadir' => true, 'sort_order' => 2, 'is_active' => true],
         );
         $malam = AttendanceCode::query()->firstOrCreate(
             ['code' => 'M'],
@@ -204,10 +208,12 @@ class Program5s5rJadwalTest extends TestCase
             'group_type' => ScheduleGroupType::Shift,
         ]);
 
+        // Only Shift Pagi ('P') dates count: Op A gets [1], Op B gets [3]; Sore ('S'), Malam ('M'), and OFF are excluded.
         WorkScheduleEntry::query()->create(['work_schedule_id' => $schedule->id, 'employee_id' => $opA->id, 'work_date' => '2026-12-01', 'attendance_code_id' => $pagi->id, 'regu' => 'A']);
         WorkScheduleEntry::query()->create(['work_schedule_id' => $schedule->id, 'employee_id' => $opA->id, 'work_date' => '2026-12-02', 'attendance_code_id' => $malam->id, 'regu' => 'A']);
         WorkScheduleEntry::query()->create(['work_schedule_id' => $schedule->id, 'employee_id' => $opA->id, 'work_date' => '2026-12-03', 'attendance_code_id' => $off->id, 'regu' => 'A']);
         WorkScheduleEntry::query()->create(['work_schedule_id' => $schedule->id, 'employee_id' => $opB->id, 'work_date' => '2026-12-01', 'attendance_code_id' => $off->id, 'regu' => 'B']);
+        WorkScheduleEntry::query()->create(['work_schedule_id' => $schedule->id, 'employee_id' => $opB->id, 'work_date' => '2026-12-02', 'attendance_code_id' => $sore->id, 'regu' => 'B']);
         WorkScheduleEntry::query()->create(['work_schedule_id' => $schedule->id, 'employee_id' => $opB->id, 'work_date' => '2026-12-03', 'attendance_code_id' => $pagi->id, 'regu' => 'B']);
 
         $this->actingAs($user)
@@ -216,8 +222,9 @@ class Program5s5rJadwalTest extends TestCase
                 'month' => 12,
                 'year' => 2026,
                 'rows' => [
-                    ['employee_id' => $opA->id, 'shift' => 'A', 'pelaksana' => 'Op A', 'rencana' => [], 'realisasi' => [1], 'target' => 4],
-                    ['employee_id' => $opB->id, 'shift' => 'B', 'pelaksana' => 'Op B', 'rencana' => [], 'realisasi' => [], 'target' => 4],
+                    ['employee_id' => $opA->id, 'shift' => 'A', 'pelaksana' => 'Op A', 'rencana' => [1, 2], 'realisasi' => [1], 'target' => 4],
+                    ['employee_id' => $opB->id, 'shift' => 'B', 'pelaksana' => 'Op B', 'rencana' => [2, 3], 'realisasi' => [], 'target' => 4],
+                    ['employee_id' => null, 'shift' => 'A', 'pelaksana' => 'Regu A', 'rencana' => [], 'realisasi' => [], 'target' => 0],
                     ['employee_id' => null, 'shift' => null, 'pelaksana' => 'Tim Custom', 'rencana' => [10, 20], 'realisasi' => [10], 'target' => 2],
                 ],
             ])
@@ -225,16 +232,19 @@ class Program5s5rJadwalTest extends TestCase
             ->assertSessionHas('toast.type', 'success');
 
         $saved = Operasi5s5rJadwal::query()->where('unit_id', $unit->id)->where('year', 2026)->where('month', 12)->orderBy('sort_order')->get();
-        $this->assertCount(3, $saved);
-        $this->assertSame([1, 2], $saved[0]->rencana);
+        $this->assertCount(4, $saved);
+        $this->assertSame([1], $saved[0]->rencana);
         $this->assertSame([1], $saved[0]->realisasi);
-        $this->assertSame(2, $saved[0]->target);
+        $this->assertSame(1, $saved[0]->target);
 
         $this->assertSame([3], $saved[1]->rencana);
         $this->assertSame(1, $saved[1]->target);
 
-        $this->assertSame([10, 20], $saved[2]->rencana);
-        $this->assertSame([10], $saved[2]->realisasi);
-        $this->assertSame(2, $saved[2]->target);
+        $this->assertSame([1], $saved[2]->rencana);
+        $this->assertSame(1, $saved[2]->target);
+
+        $this->assertSame([10, 20], $saved[3]->rencana);
+        $this->assertSame([10], $saved[3]->realisasi);
+        $this->assertSame(2, $saved[3]->target);
     }
 }

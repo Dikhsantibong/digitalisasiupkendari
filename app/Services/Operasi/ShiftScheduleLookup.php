@@ -50,6 +50,131 @@ class ShiftScheduleLookup
     }
 
     /**
+     * Resolve Shift Pagi ('P') working days (`hitung_hadir = true`) per employee
+     * and per regu ('A'–'D') for a unit & month (used for 1×/day Shift Pagi 5S5R
+     * auto-fill). Optionally includes Non-Shift WorkSchedule entries (office hours
+     * on code 'P') for non-shift modules such as PdM and Logistik.
+     *
+     * @return array{
+     *     has_schedule: bool,
+     *     has_morning_entries: bool,
+     *     by_employee: array<int, list<int>>,
+     *     employees_in_schedule: array<int, true>,
+     *     by_regu: array<string, list<int>>,
+     *     days: list<int>,
+     *     non_shift_days: list<int>,
+     * }
+     */
+    public function morningShiftDays(int $unitId, int $year, int $month, bool $includeNonShift = true): array
+    {
+        $groupTypes = $includeNonShift
+            ? [ScheduleGroupType::Shift->value, ScheduleGroupType::NonShift->value]
+            : [ScheduleGroupType::Shift->value];
+
+        $schedules = WorkSchedule::query()
+            ->with(['entries.attendanceCode', 'entries.employee:id,regu,is_shift_leader'])
+            ->where('unit_id', $unitId)
+            ->where('year', $year)
+            ->where('month', $month)
+            ->whereIn('group_type', $groupTypes)
+            ->get();
+
+        $entriesExist = $schedules->contains(
+            fn (WorkSchedule $s): bool => $s->entries->contains(fn (WorkScheduleEntry $e): bool => $e->attendanceCode !== null),
+        );
+
+        if (! $entriesExist) {
+            return [
+                'has_schedule' => false,
+                'has_morning_entries' => false,
+                'by_employee' => [],
+                'employees_in_schedule' => [],
+                'by_regu' => [],
+                'days' => [],
+                'non_shift_days' => [],
+            ];
+        }
+
+        $byEmployee = [];
+        $employeesInSchedule = [];
+        $shiftMorningDays = [];
+        $nonShiftMorningDays = [];
+        /** @var array<int, list<WorkScheduleEntry>> $shiftEntriesByDay */
+        $shiftEntriesByDay = [];
+        $hasMorningEntries = false;
+
+        foreach ($schedules as $schedule) {
+            $isShiftSchedule = $schedule->group_type === ScheduleGroupType::Shift;
+
+            foreach ($schedule->entries as $entry) {
+                if ($entry->attendanceCode === null) {
+                    continue;
+                }
+
+                $employeeId = (int) $entry->employee_id;
+                $employeesInSchedule[$employeeId] = true;
+
+                if (! $entry->attendanceCode->hitung_hadir || ! $this->matchesPeriod($entry, 'Pagi')) {
+                    continue;
+                }
+
+                $hasMorningEntries = true;
+                $day = (int) $entry->work_date->day;
+                $byEmployee[$employeeId][] = $day;
+
+                if ($isShiftSchedule) {
+                    $shiftMorningDays[] = $day;
+                    $shiftEntriesByDay[$day][] = $entry;
+                } else {
+                    $nonShiftMorningDays[] = $day;
+                }
+            }
+        }
+
+        $daysInMonth = (int) Carbon::create($year, $month, 1)->daysInMonth;
+        $byRegu = [];
+        for ($d = 1; $d <= $daysInMonth; $d++) {
+            if (empty($shiftEntriesByDay[$d])) {
+                continue;
+            }
+            $picked = $this->dominantRegu(collect($shiftEntriesByDay[$d]));
+            if ($picked !== null) {
+                $byRegu[$picked][] = $d;
+            }
+        }
+
+        $normalizeList = static function (array $list): array {
+            $unique = array_values(array_unique($list));
+            sort($unique);
+
+            return $unique;
+        };
+
+        $normalizedByEmployee = [];
+        foreach ($byEmployee as $empId => $list) {
+            $normalizedByEmployee[$empId] = $normalizeList($list);
+        }
+
+        $normalizedByRegu = [];
+        foreach ($byRegu as $regu => $list) {
+            $normalizedByRegu[$regu] = $normalizeList($list);
+        }
+
+        $normalizedShiftDays = $normalizeList($shiftMorningDays);
+        $normalizedNonShiftDays = $normalizeList($nonShiftMorningDays);
+
+        return [
+            'has_schedule' => true,
+            'has_morning_entries' => $hasMorningEntries,
+            'by_employee' => $normalizedByEmployee,
+            'employees_in_schedule' => $employeesInSchedule,
+            'by_regu' => $normalizedByRegu,
+            'days' => $normalizedShiftDays !== [] ? $normalizedShiftDays : $normalizedNonShiftDays,
+            'non_shift_days' => $normalizedNonShiftDays,
+        ];
+    }
+
+    /**
      * Resolve working shift days (`hitung_hadir = true`, e.g. P / S / M) per employee ID
      * and per regu ('A'–'D') for a unit & month.
      *

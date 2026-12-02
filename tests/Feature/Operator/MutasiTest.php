@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Operator;
 
+use App\Enums\LogsheetStatus;
+use App\Enums\MachineStatus;
 use App\Enums\RoleName;
 use App\Models\Employee;
 use App\Models\KondisiAbnormal;
@@ -9,6 +11,7 @@ use App\Models\Machine;
 use App\Models\OperasiFlmMonitoring;
 use App\Models\OperasiPatrolCheckEntry;
 use App\Models\OperasiPatrolCheckMesin;
+use App\Models\OperatorLogsheet;
 use App\Models\OperatorMutasi;
 use App\Models\OperatorStartStop;
 use App\Models\ServiceUnit;
@@ -53,6 +56,31 @@ class MutasiTest extends TestCase
         ]);
 
         return $user;
+    }
+
+    public function test_the_status_mesin_of_the_logsheet_shows_on_the_lembar_mutasi(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $fo = Machine::factory()->create(['unit_id' => $unit->id, 'is_active' => true, 'name' => 'Mesin A']);
+        $ops = Machine::factory()->create(['unit_id' => $unit->id, 'is_active' => true, 'name' => 'Mesin B']);
+        Machine::factory()->create(['unit_id' => $unit->id, 'is_active' => true, 'name' => 'Mesin C']); // no logsheet
+
+        OperatorLogsheet::query()->create(['unit_id' => $unit->id, 'engine_id' => $fo->id, 'log_date' => '2026-09-09', 'status' => LogsheetStatus::Draft, 'machine_status' => MachineStatus::Fo, 'machine_status_note' => 'Trip']);
+        OperatorLogsheet::query()->create(['unit_id' => $unit->id, 'engine_id' => $ops->id, 'log_date' => '2026-09-09', 'status' => LogsheetStatus::Draft]);
+
+        $this->actingAs($this->leader($unit))
+            ->get(route('operator.mutasi.index', ['unit_id' => $unit->id, 'tanggal' => '2026-09-09', 'shift' => 'sore']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('logsheet_status.'.$fo->id.'.code', 'FO')
+                ->where('logsheet_status.'.$fo->id.'.note', 'Trip')
+                // A logsheet never marked is OPS; a machine without a logsheet has no status.
+                ->where('logsheet_status.'.$ops->id.'.code', 'OPS')
+                ->missing('logsheet_status.'.($ops->id + 1))
+                // A new sheet starts from it: FO → gangguan, OPS → operasi.
+                ->where('mutasi.mesin.0.status', 'gangguan')
+                ->where('mutasi.mesin.1.status', 'operasi')
+                ->where('mutasi.mesin.2.status', null));
     }
 
     public function test_only_the_leader_shift_fills_the_sheet_other_operators_read_it(): void

@@ -66,7 +66,7 @@ class Program5s5rInputController extends Controller
         $requestedShift = trim((string) $request->query('shift', ''));
         $activeShift = in_array($requestedShift, OperasiProgram5s5r::SHIFTS, true)
             ? $requestedShift
-            : $userContext['shift'];
+            : 'Pagi';
 
         $hasSaved = OperasiProgram5s5rItem::query()
             ->where('unit_id', $unit->id)

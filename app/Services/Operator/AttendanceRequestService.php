@@ -82,7 +82,8 @@ class AttendanceRequestService
      */
     public function canApproveAny(User $user, Unit|int $unit): bool
     {
-        if ($user->isReadOnly() || ! $user->canAccessUnit($unit)) {
+        // Only in the user's own units: a TL Operasi / Pemeliharaan sees the whole UL but decides for its unit (2026-12-02).
+        if ($user->isReadOnly() || ! $user->isAssignedToUnit($unit)) {
             return false;
         }
 
@@ -99,7 +100,7 @@ class AttendanceRequestService
      */
     public function canApprove(User $user, AttendanceRequest $request): bool
     {
-        if ($user->isReadOnly() || ! $user->canAccessUnit($request->unit_id)) {
+        if ($user->isReadOnly() || ! $user->isAssignedToUnit($request->unit_id)) {
             return false;
         }
 

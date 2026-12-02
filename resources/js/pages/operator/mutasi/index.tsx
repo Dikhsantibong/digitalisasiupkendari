@@ -32,6 +32,7 @@ import {
     MobileFormScreen,
 } from '@/components/mobile/entry-flow';
 import { OperasiSelect } from '@/components/operasi/filter-select';
+import { MachineStatusBadge } from '@/components/operator/machine-status-bar';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -138,6 +139,12 @@ type Mutasi = {
     carried_from: string | null;
 };
 
+type LogsheetMachineStatus = {
+    code: string;
+    label: string;
+    note: string | null;
+};
+
 type Props = {
     unit: IdName;
     filters: { unit_id: number; tanggal: string; shift: string };
@@ -157,6 +164,8 @@ type Props = {
     flm_findings?: FlmFinding[];
     /** Laporan Kondisi Abnormal & Gangguan synchronized to this shift window (read-only). */
     abnormal_findings?: AbnormalFinding[];
+    /** Status mesin marked on the Logsheet Operator that day, by machine id (user, 2026-12-02). */
+    logsheet_status?: Record<string, LogsheetMachineStatus>;
     riwayat: {
         id: number;
         tanggal: string;
@@ -306,8 +315,25 @@ function MutasiForm({
     patrol_findings = [],
     flm_findings = [],
     abnormal_findings = [],
+    logsheet_status = {},
 }: Props) {
     const compact = useCompactLayout();
+    // The machine's status from the Logsheet Operator (OPS / RSH / FO / MO / PO / MB), shown by its name.
+    const statusTag = (machineId: number | null | undefined) => {
+        const status =
+            machineId !== null && machineId !== undefined
+                ? logsheet_status[String(machineId)]
+                : undefined;
+
+        return status ? (
+            <span
+                title={`Status mesin di logsheet: ${status.label}${status.note ? ` — ${status.note}` : ''}`}
+                className="ml-1.5 inline-flex align-middle"
+            >
+                <MachineStatusBadge code={status.code} />
+            </span>
+        ) : null;
+    };
     // Phone: a sheet opens on its own screen (?form=1); without it the page is the list of sheets.
     const formOpen =
         typeof window !== 'undefined' &&
@@ -889,6 +915,7 @@ function MutasiForm({
                                         >
                                             <p className="font-semibold text-foreground">
                                                 {m.nama}
+                                                {statusTag(m.machine_id)}
                                             </p>
                                             <div className="grid grid-cols-2 gap-2">
                                                 <FuelInput
@@ -990,6 +1017,9 @@ function MutasiForm({
                                                     >
                                                         <td className="border border-border p-2 font-semibold">
                                                             {m.nama}
+                                                            {statusTag(
+                                                                m.machine_id,
+                                                            )}
                                                         </td>
                                                         <td className="border border-border p-1.5">
                                                             <FuelInput
@@ -1595,6 +1625,9 @@ function MutasiForm({
                                                             )}
                                                         >
                                                             {m.nama}
+                                                            {statusTag(
+                                                                m.machine_id,
+                                                            )}
                                                         </td>
                                                         <td className={paperTd}>
                                                             <PaperFuel
@@ -2498,6 +2531,9 @@ function MutasiForm({
                                                         <span className="font-semibold uppercase">
                                                             {m.nama}
                                                         </span>
+                                                        {statusTag(
+                                                            m.machine_id,
+                                                        )}
                                                     </td>
                                                     {options.status_mesin.map(
                                                         (st) => (

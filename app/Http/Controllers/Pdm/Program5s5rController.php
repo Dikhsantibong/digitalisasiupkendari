@@ -12,6 +12,7 @@ use App\Models\PdmJadwalMeta;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\Notifications\EventNotifier;
+use App\Services\Operasi\ShiftScheduleLookup;
 use App\Services\Pdm\PdmJadwalSigners;
 use App\Support\JadwalPdf;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -38,6 +39,7 @@ class Program5s5rController extends Controller
     public function __construct(
         private readonly ActivityLogger $activityLogger,
         private readonly EventNotifier $notifier,
+        private readonly ShiftScheduleLookup $shiftLookup,
     ) {}
 
     public function index(Request $request): Response
@@ -320,6 +322,143 @@ class Program5s5rController extends Controller
         return back()->with('toast', [
             'type' => 'success',
             'message' => 'Jadwal Pelaksanaan 5S5R PdM Pembangkit berhasil disimpan.',
+        ]);
+    }
+
+    /**
+     * Auto-fill `rencana` (and `target` = planned days) on Shift Pagi (1×/hari)
+     * from the unit's saved Jadwal Shift / Non-Shift WorkSchedule, keeping
+     * existing `realisasi` and `meta` untouched.
+     */
+    public function autoFill(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->hasPermissionTo(PermissionName::PdmInputWrite), 403);
+
+        $unit = Unit::query()->findOrFail($request->integer('unit_id'));
+        abort_unless($user->canAccessUnit($unit), 403);
+
+        $validated = $request->validate([
+            'unit_id' => ['required', 'integer', 'exists:units,id'],
+            'month' => ['required', 'integer', 'between:1,12'],
+            'year' => ['required', 'integer', 'between:2000,2100'],
+            'rows' => ['nullable', 'array'],
+            'rows.*.no_urut' => ['nullable', 'integer'],
+            'rows.*.employee_id' => ['nullable', 'integer', Rule::exists('employees', 'id')->where('unit_id', $unit->id)],
+            'rows.*.uraian' => ['nullable', 'string', 'max:255'],
+            'rows.*.rencana' => ['nullable', 'array'],
+            'rows.*.realisasi' => ['nullable', 'array'],
+            'rows.*.target' => ['nullable', 'integer', 'min:0'],
+            'rows.*.keterangan' => ['nullable', 'string', 'max:255'],
+            'rows.*.sort_order' => ['nullable', 'integer'],
+        ]);
+
+        $month = (int) $validated['month'];
+        $year = (int) $validated['year'];
+        $shiftData = $this->shiftLookup->morningShiftDays($unit->id, $year, $month);
+
+        if (! $shiftData['has_schedule'] || ! $shiftData['has_morning_entries']) {
+            return back()->with('toast', [
+                'type' => 'warning',
+                'message' => "Jadwal Shift Pagi unit {$unit->name} untuk periode {$month}/{$year} belum diisi.",
+            ]);
+        }
+
+        $postedRows = collect($validated['rows'] ?? [])
+            ->filter(fn (array $r): bool => trim((string) ($r['uraian'] ?? '')) !== '')
+            ->values()
+            ->all();
+
+        if ($postedRows !== []) {
+            $sourceRows = $postedRows;
+        } else {
+            $saved = PdmJadwal5s5r::query()
+                ->where('unit_id', $unit->id)
+                ->where('year', $year)
+                ->where('month', $month)
+                ->orderBy('sort_order')
+                ->orderBy('id')
+                ->get();
+
+            $sourceRows = $saved->isEmpty()
+                ? collect(self::DEFAULT_URAIAN)->map(fn (string $uraian, int $idx): array => [
+                    'no_urut' => $idx + 1,
+                    'employee_id' => null,
+                    'uraian' => $uraian,
+                    'rencana' => [],
+                    'realisasi' => [],
+                    'target' => 0,
+                    'keterangan' => null,
+                    'sort_order' => $idx,
+                ])->all()
+                : $saved->map(fn (PdmJadwal5s5r $r, int $idx): array => [
+                    'no_urut' => $r->no_urut ?? ($idx + 1),
+                    'employee_id' => $r->employee_id,
+                    'uraian' => $r->uraian,
+                    'rencana' => $r->rencana ?? [],
+                    'realisasi' => $r->realisasi ?? [],
+                    'target' => $r->target,
+                    'keterangan' => $r->keterangan,
+                    'sort_order' => $r->sort_order ?? $idx,
+                ])->all();
+        }
+
+        $daysInMonth = (int) Carbon::create($year, $month, 1)->daysInMonth;
+        $cleanDays = fn ($arr): array => collect($arr ?? [])
+            ->map(fn ($d): int => (int) $d)
+            ->filter(fn (int $d): bool => $d >= 1 && $d <= $daysInMonth)
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+
+        $defaultMorningDays = $shiftData['non_shift_days'] !== []
+            ? $shiftData['non_shift_days']
+            : $shiftData['days'];
+
+        $before = $this->notifier->todayScheduleRecipientKeys('pdm:5s-5r', $unit->id, $month, $year);
+
+        DB::transaction(function () use ($sourceRows, $shiftData, $defaultMorningDays, $user, $unit, $month, $year, $cleanDays): void {
+            PdmJadwal5s5r::query()
+                ->where('unit_id', $unit->id)
+                ->where('year', $year)
+                ->where('month', $month)
+                ->delete();
+
+            foreach ($sourceRows as $idx => $r) {
+                $empId = ! empty($r['employee_id']) ? (int) $r['employee_id'] : null;
+                $rencana = ($empId !== null && isset($shiftData['employees_in_schedule'][$empId]))
+                    ? $cleanDays($shiftData['by_employee'][$empId] ?? [])
+                    : $cleanDays($defaultMorningDays);
+
+                PdmJadwal5s5r::query()->create([
+                    'unit_id' => $unit->id,
+                    'year' => $year,
+                    'month' => $month,
+                    'no_urut' => $r['no_urut'] ?? ($idx + 1),
+                    'employee_id' => $empId,
+                    'uraian' => trim((string) $r['uraian']),
+                    'rencana' => $rencana,
+                    'realisasi' => $cleanDays($r['realisasi'] ?? []),
+                    'target' => count($rencana),
+                    'keterangan' => $r['keterangan'] ?? null,
+                    'sort_order' => (int) ($r['sort_order'] ?? $idx),
+                    'input_by' => $user->id,
+                ]);
+            }
+        });
+
+        $this->notifier->scheduleUpdated($unit, 'pdm:5s-5r', $month, $year, $user, $before);
+        $this->activityLogger->log(
+            ActivityEvent::Updated,
+            "Isi otomatis Jadwal 5S5R PdM Shift Pagi {$unit->name} {$month}/{$year}",
+            $unit,
+            unit: $unit->id,
+        );
+
+        return back()->with('toast', [
+            'type' => 'success',
+            'message' => 'Rencana jadwal 5S5R PdM (Shift Pagi, 1 kali/hari) berhasil diisi otomatis sesuai Jadwal Shift.',
         ]);
     }
 
