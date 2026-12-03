@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 #[Fillable([
     'unit_id', 'year', 'month', 'no_urut', 'lokasi', 'tanggal_periksa',
-    'kondisi', 'panel_indikator', 'keterangan', 'sort_order', 'input_by',
+    'kondisi', 'panel_indikator', 'keterangan', 'foto_eviden', 'sort_order', 'input_by',
 ])]
 class K3FireAlarmInspection extends Model
 {

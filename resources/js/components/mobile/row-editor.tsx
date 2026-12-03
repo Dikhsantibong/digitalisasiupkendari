@@ -31,7 +31,8 @@ export type RowField<R> = {
         | 'check'
         | 'select'
         | 'dropdown'
-        | 'display';
+        | 'display'
+        | 'custom';
     options?: string[];
     /** For `select`: text per option and the colour of the selected chip. */
     optionLabels?: Record<string, string>;
@@ -45,6 +46,12 @@ export type RowField<R> = {
     display?: (row: R) => ReactNode;
     /** Hides the field for this row. */
     hidden?: (row: R) => boolean;
+    /** For `custom`: renders the field's own input (e.g. a photo upload); `set` stores the row value. */
+    render?: (
+        row: R,
+        set: (value: string) => void,
+        disabled: boolean,
+    ) => ReactNode;
     /** Maps an input value to the row value (e.g. number or 1/0); defaults per type. */
     parse?: (value: string | boolean) => unknown;
 };
@@ -122,6 +129,14 @@ export function MobileRowFields<R>({
         const disabled = !canWrite;
 
         switch (field.type) {
+            case 'custom':
+                return field.render
+                    ? field.render(
+                          row,
+                          (next) => set(index, field, next),
+                          disabled,
+                      )
+                    : null;
             case 'display':
                 return (
                     <span className="flex min-h-9 items-center rounded-md bg-muted/60 px-2.5 text-xs text-foreground">

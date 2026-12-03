@@ -1040,6 +1040,14 @@ Detail penting:
   Ketua/Tim Inspeksi di bagian lipat opsional; subjudul APAR tanpa "-";
   Kesiapan APD tanpa tombol Cetak; kartu Air Limbah memakai kartu entri standar
   (ketuk untuk ubah, Hapus di layar form). Desktop tidak berubah.
+- **Jadwal K3 di HP** (2026-12-03): tombol PDF tidak tampil di bar bawah HP
+  (On Call, Kegiatan Rutin, Pekerjaan Rutin, Patrol Check, Instruksi Kerja,
+  Pembuatan IK); `KegiatanJadwalPage` memakai opsi `phonePdf: false` untuk K3 saja.
+- **Foto diunggah, bukan link** (2026-12-03): Daftar CCTV (Foto Terpasang &
+  Foto Tampilan) dan **eviden foto Inspeksi Fire Alarm** (kolom baru
+  `k3_fire_alarm_inspections.foto_eviden`) diunggah lewat `K3PhotoField`
+  (`k3.input.cctv.upload`, `k3.input.fire-alarm.upload`, izin `k3.input.write`,
+  gambar maks 10MB, disimpan di `k3/cctv` & `k3/fire-alarm`) — desktop & HP.
 
 ### 8.7 K3 & Keamanan — Akses 2 (Pengusahaan)
 
@@ -1963,6 +1971,7 @@ Aturan data:
 | 2026-12-03 | **Formulir teknis Pemeliharaan → modul PdM (fase 1)**: 13 formulir (Prelube Test … Tegangan Baterai) dipindahkan dari Formulir Pemeliharaan (Akses 2 HAR) ke **PdM → Formulir**: controller `App\Http\Controllers\Pdm\Formulir\*` (`PdmFormulirController`, hub `FormulirHubController`), rute/URL `pdm.formulir.*` (`/pdm/formulir/{formulir}`; URL lama di-redirect), halaman `pdm/formulir/*`, menu sidebar & HP PdM; akses memakai izin `pdm.input.view/write` (+ `pdm.laporan.view` untuk PDF). Data & tabel lama tetap. Tes `Pdm\PdmFormulirTest`, `Har\HarFormulirPengusahaanTest`, `Operator\FieldRoleTest` (§8.5, §8.9) |
 | 2026-12-03 | **Penyempurnaan fitur Download & Gabung Logsheet Operator per hari (seluruh mesin) & per periode** bagi **Koordinator Operasi, TL Operasi, TL Ophar, Project Leader (`project_leader_operasi`), Super Admin**, serta seluruh peran dengan izin `operator.logsheet.view`: (1) tombol **Export PDF / Export Excel** di desktop dan HP membuka dialog `LogsheetExportDialog` dengan 4 preset cepat (*Lembar Aktif*, *1 Hari · Semua Mesin*, *Periode 7 Hari*, *1 Bulan Penuh*), pilihan cakupan mesin (*Semua Mesin*, *Mesin Aktif*, *Pilih Mesin*), cakupan lembar form mesin (*Semua Lembar / Gabung* vs *Lembar Aktif*), periode (*1 Hari*, *Rentang Tanggal* maks. 31 hari, atau *Bulanan*), filter hanya lembar terisi / berstatus mesin non-OPS, serta halaman/sheet **Rekapitulasi** otomatis; (2) layanan `LogsheetExportBuilder` merender PDF gabungan (DomPDF bertahap + penggabung FPDI `MergedReportPdf` lengkap footer & nomor halaman) via `/operator/logsheet/pdf`, menyediakan endpoint JSON `/operator/logsheet/export-data` untuk membuat file Excel multi-sheet (`downloadMergedLogsheetWorkbook`) yang tetap menghormati batasan unit, serta migrasi idempoten menjamin izin `operator.logsheet.view` terpasang untuk `project_leader_operasi`. Tes `Operator\LogsheetExportTest` (§8.1) |
 | 2026-12-03 | **Layout HP Input K3 & Keamanan** disamakan dengan input HP Operasi: tombol PDF disembunyikan di HP, bar Tambah/Simpan(Tersimpan) seragam (Fasilitas Darurat, Inventaris APD, Patroli), daftar kosong Kecelakaan & Kondisi K3 tanpa kartu kosong, label form Inspeksi + detail tim dilipat, subjudul APAR, Kesiapan APD tanpa Cetak, kartu Air Limbah standar. Hanya cabang HP; desktop tetap (§8.6) |
+| 2026-12-03 | **K3**: tombol PDF dihapus dari bar HP Jadwal K3; **foto CCTV (terpasang/tampilan) diunggah** (bukan link) dan **eviden foto Inspeksi Fire Alarm** ditambahkan (kolom `foto_eviden`, rute upload per input, komponen `K3PhotoField`, tipe field `custom` di `MobileRowEditor`). Tes `K3\K3PhotoUploadTest` (§8.6) |
 
 ---
 

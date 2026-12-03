@@ -9,6 +9,7 @@ import {
     K3MobileFilterCard,
     K3MobileHeader,
 } from '@/components/k3/mobile-page-shell';
+import { K3PhotoField } from '@/components/k3/photo-field';
 import { MobileRowEditor } from '@/components/mobile/row-editor';
 import type { RowField } from '@/components/mobile/row-editor';
 import {
@@ -32,6 +33,7 @@ type Row = {
     kondisi: string;
     panel_indikator: string;
     keterangan: string;
+    foto_eviden: string;
 };
 
 type Props = {
@@ -49,12 +51,14 @@ const empty = (): Row => ({
     kondisi: '',
     panel_indikator: '',
     keterangan: '',
+    foto_eviden: '',
 });
 const toRow = (r: Partial<Row> & { id: number }): Row => ({
     ...empty(),
     ...r,
     id: r.id,
     tanggal_periksa: (r.tanggal_periksa as string) ?? '',
+    foto_eviden: (r.foto_eviden as string) ?? '',
 });
 
 export default function FireAlarmInput({
@@ -140,7 +144,7 @@ export default function FireAlarmInput({
         );
     };
 
-    const cols = can_write ? 7 : 6;
+    const cols = can_write ? 8 : 7;
 
     const mobileFields: RowField<Row>[] = [
         { key: 'lokasi', label: 'Lokasi', span: 1 },
@@ -167,6 +171,21 @@ export default function FireAlarmInput({
             span: 1,
         },
         { key: 'keterangan', label: 'Keterangan', type: 'textarea', span: 2 },
+        {
+            key: 'foto_eviden',
+            label: 'Eviden Foto',
+            type: 'custom',
+            render: (row, set, disabled) => (
+                <K3PhotoField
+                    value={row.foto_eviden}
+                    onChange={set}
+                    uploadUrl={fireAlarm.upload().url}
+                    label="Eviden foto"
+                    canWrite={!disabled}
+                />
+            ),
+            span: 2,
+        },
     ];
 
     if (compact) {
@@ -207,7 +226,15 @@ export default function FireAlarmInput({
                         fields={mobileFields}
                         title={(r) => r.lokasi || 'Lokasi belum diisi'}
                         subtitle={(r) =>
-                            `${r.kondisi || '-'} · Panel ${r.panel_indikator || '-'}`
+                            [
+                                r.kondisi,
+                                r.panel_indikator
+                                    ? `Panel ${r.panel_indikator}`
+                                    : null,
+                                r.foto_eviden ? 'Ada foto' : null,
+                            ]
+                                .filter(Boolean)
+                                .join(' · ') || 'Belum diperiksa'
                         }
                         onChange={(i, k, v) => update(i, k, String(v ?? ''))}
                         onRemove={removeRow}
@@ -309,7 +336,15 @@ export default function FireAlarmInput({
                         fields={mobileFields}
                         title={(r) => r.lokasi || 'Lokasi belum diisi'}
                         subtitle={(r) =>
-                            `${r.kondisi || '-'} · Panel ${r.panel_indikator || '-'}`
+                            [
+                                r.kondisi,
+                                r.panel_indikator
+                                    ? `Panel ${r.panel_indikator}`
+                                    : null,
+                                r.foto_eviden ? 'Ada foto' : null,
+                            ]
+                                .filter(Boolean)
+                                .join(' · ') || 'Belum diperiksa'
                         }
                         onChange={(i, k, v) => update(i, k, String(v ?? ''))}
                         onRemove={removeRow}
@@ -327,6 +362,7 @@ export default function FireAlarmInput({
                                     <th>Kondisi</th>
                                     <th>Panel Indikator</th>
                                     <th className="text-left">Keterangan</th>
+                                    <th>Eviden Foto</th>
                                     {can_write && (
                                         <th className="w-12">Aksi</th>
                                     )}
@@ -369,6 +405,24 @@ export default function FireAlarmInput({
                                             </td>
                                             <td className="min-w-[180px]">
                                                 {cell(i, 'keterangan')}
+                                            </td>
+                                            <td className="min-w-[120px]">
+                                                <K3PhotoField
+                                                    value={rows[i].foto_eviden}
+                                                    onChange={(url) =>
+                                                        update(
+                                                            i,
+                                                            'foto_eviden',
+                                                            url,
+                                                        )
+                                                    }
+                                                    uploadUrl={
+                                                        fireAlarm.upload().url
+                                                    }
+                                                    label="Eviden foto"
+                                                    canWrite={can_write}
+                                                    size="sm"
+                                                />
                                             </td>
                                             {can_write && (
                                                 <td className="text-center">

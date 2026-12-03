@@ -124,9 +124,11 @@ Route::middleware(['auth', 'verified'])
 
         Route::get('input/cctv', [CctvListController::class, 'index'])->name('input.cctv.index');
         Route::post('input/cctv', [CctvListController::class, 'store'])->name('input.cctv.store');
+        Route::post('input/cctv/upload', [CctvListController::class, 'upload'])->name('input.cctv.upload');
 
         Route::get('input/fire-alarm', [FireAlarmInspectionController::class, 'index'])->name('input.fire-alarm.index');
         Route::post('input/fire-alarm', [FireAlarmInspectionController::class, 'store'])->name('input.fire-alarm.store');
+        Route::post('input/fire-alarm/upload', [FireAlarmInspectionController::class, 'upload'])->name('input.fire-alarm.upload');
 
         Route::get('input/rambu', [RambuInspectionController::class, 'index'])->name('input.rambu.index');
         Route::post('input/rambu', [RambuInspectionController::class, 'store'])->name('input.rambu.store');

@@ -15,3 +15,9 @@ Decided by the user on 2026-12-03, for the compact branch only; desktop JSX stay
 - An empty month shows "Belum ada data. Tekan Tambah untuk mengisi." and never blank placeholder cards. Accident and Kondisi K3 drop the hydrated blank rows on compact.
 - Lists use MobileEntryCard: tap to edit, Hapus on the form screen. Subtitles skip empty values instead of printing "-".
 - No unit or person dropdowns on the phone. Optional header fields (e.g. Inspeksi Ketua/Tim) sit in a collapsed <details>.
+
+## K3 photos are uploaded, never typed as links
+Decided by the user on 2026-12-03 (Daftar CCTV, eviden Inspeksi Fire Alarm). A photo column uses components/k3/photo-field.tsx (K3PhotoField).
+- It posts to the controller's own `upload` action (route `k3.input.{slug}.upload`, K3InputWrite permission, image max 10MB, stored under k3/{slug}). This follows Kondisi K3.
+- The row stores the returned media URL.
+- On the phone, use a RowField with type 'custom' and render it. On desktop, use size="sm" in the table cell.

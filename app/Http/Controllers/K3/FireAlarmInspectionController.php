@@ -5,9 +5,11 @@ namespace App\Http\Controllers\K3;
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\PublicMediaController;
 use App\Models\K3FireAlarmInspection;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -68,6 +70,7 @@ class FireAlarmInspectionController extends Controller
             'rows.*.kondisi' => ['nullable', 'string', 'max:255'],
             'rows.*.panel_indikator' => ['nullable', 'string', 'max:255'],
             'rows.*.keterangan' => ['nullable', 'string', 'max:500'],
+            'rows.*.foto_eviden' => ['nullable', 'string', 'max:1000'],
         ]);
 
         $month = (int) $validated['month'];
@@ -83,6 +86,7 @@ class FireAlarmInspectionController extends Controller
                     'kondisi' => $row['kondisi'] ?? null,
                     'panel_indikator' => $row['panel_indikator'] ?? null,
                     'keterangan' => $row['keterangan'] ?? null,
+                    'foto_eviden' => $row['foto_eviden'] ?? null,
                     'sort_order' => $index,
                     'input_by' => $user->id,
                 ];
@@ -109,5 +113,22 @@ class FireAlarmInspectionController extends Controller
         $this->activityLogger->log(ActivityEvent::Updated, "Menyimpan Inspeksi Fire Alarm {$unit->name} {$month}/{$year}", $unit, unit: $unit->id);
 
         return back()->with('toast', ['type' => 'success', 'message' => 'Inspeksi Fire Alarm berhasil disimpan.']);
+    }
+
+    /**
+     * Uploads one photo of the Inspeksi Fire Alarm (user, 2026-12-03: photos are uploaded,
+     * not typed as links). Returns the public media URL stored in the row.
+     */
+    public function upload(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->hasPermissionTo(PermissionName::K3InputWrite), 403);
+
+        $request->validate([
+            'file' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
+        ]);
+
+        $path = $request->file('file')->store('k3/fire-alarm', 'public');
+
+        return response()->json(['url' => PublicMediaController::url($path), 'path' => $path]);
     }
 }

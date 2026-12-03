@@ -43,7 +43,10 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
-import { useCompactLayout } from '@/hooks/use-mobile-module';
+import {
+    useCompactLayout,
+    useSimplifiedMobileInput,
+} from '@/hooks/use-mobile-module';
 import { dashboard } from '@/routes';
 import jadwal from '@/routes/k3/jadwal';
 import onCall from '@/routes/k3/jadwal/on-call';
@@ -259,6 +262,8 @@ export default function JadwalOnCallPage({
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
     const compact = useCompactLayout();
+    // Phone (user, 2026-12-03): no PDF in the bar inside the shell — print from desktop.
+    const simplified = useSimplifiedMobileInput();
     // Phone: the schedule opens read-only; "Ubah Jadwal" switches to the input layout.
     const [mobileEditing, setMobileEditing] = useState(false);
 
@@ -678,15 +683,17 @@ export default function JadwalOnCallPage({
                     )}
 
                     <StickyActionBar>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() => window.open(pdfUrl, '_blank')}
-                            className="gap-1.5"
-                        >
-                            <Download className="size-4 text-rose-600" />
-                            PDF
-                        </Button>
+                        {!simplified && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => window.open(pdfUrl, '_blank')}
+                                className="gap-1.5"
+                            >
+                                <Download className="size-4 text-rose-600" />
+                                PDF
+                            </Button>
+                        )}
                         {can_write && (
                             <Button
                                 type="button"

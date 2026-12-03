@@ -9,6 +9,7 @@ import {
     K3MobileFilterCard,
     K3MobileHeader,
 } from '@/components/k3/mobile-page-shell';
+import { K3PhotoField } from '@/components/k3/photo-field';
 import { MobileRowEditor } from '@/components/mobile/row-editor';
 import type { RowField } from '@/components/mobile/row-editor';
 import {
@@ -171,16 +172,34 @@ export default function CctvInput({
         },
         {
             key: 'foto_terpasang',
-            label: 'Foto Terpasang (URL)',
-            placeholder: 'https://…',
+            label: 'Foto Terpasang',
+            type: 'custom',
+            render: (row, set, disabled) => (
+                <K3PhotoField
+                    value={row.foto_terpasang}
+                    onChange={set}
+                    uploadUrl={cctv.upload().url}
+                    label="Foto terpasang"
+                    canWrite={!disabled}
+                />
+            ),
             group: 'Dokumentasi',
-            span: 1,
+            span: 2,
         },
         {
             key: 'foto_tampilan',
-            label: 'Foto Tampilan (URL)',
-            placeholder: 'https://…',
-            span: 1,
+            label: 'Foto Tampilan',
+            type: 'custom',
+            render: (row, set, disabled) => (
+                <K3PhotoField
+                    value={row.foto_tampilan}
+                    onChange={set}
+                    uploadUrl={cctv.upload().url}
+                    label="Foto tampilan"
+                    canWrite={!disabled}
+                />
+            ),
+            span: 2,
         },
         { key: 'keterangan', label: 'Keterangan', type: 'textarea', span: 2 },
     ];
@@ -344,8 +363,8 @@ export default function CctvInput({
                                         Titik Lokasi CCTV
                                     </th>
                                     <th>Status</th>
-                                    <th>Foto Terpasang (URL)</th>
-                                    <th>Foto Tampilan (URL)</th>
+                                    <th>Foto Terpasang</th>
+                                    <th>Foto Tampilan</th>
                                     <th className="text-left">Keterangan</th>
                                     {can_write && (
                                         <th className="w-12">Aksi</th>
@@ -425,20 +444,28 @@ export default function CctvInput({
                                                 )}
                                             </td>
                                             <td className="min-w-[140px]">
-                                                {cell(
-                                                    i,
-                                                    'foto_terpasang',
-                                                    'text',
-                                                    'https://…',
-                                                )}
+                                                <K3PhotoField
+                                                    value={rows[i].foto_terpasang}
+                                                    onChange={(url) =>
+                                                        update(i, 'foto_terpasang', url)
+                                                    }
+                                                    uploadUrl={cctv.upload().url}
+                                                    label="Foto terpasang"
+                                                    canWrite={can_write}
+                                                    size="sm"
+                                                />
                                             </td>
                                             <td className="min-w-[140px]">
-                                                {cell(
-                                                    i,
-                                                    'foto_tampilan',
-                                                    'text',
-                                                    'https://…',
-                                                )}
+                                                <K3PhotoField
+                                                    value={rows[i].foto_tampilan}
+                                                    onChange={(url) =>
+                                                        update(i, 'foto_tampilan', url)
+                                                    }
+                                                    uploadUrl={cctv.upload().url}
+                                                    label="Foto tampilan"
+                                                    canWrite={can_write}
+                                                    size="sm"
+                                                />
                                             </td>
                                             <td className="min-w-[160px]">
                                                 {cell(i, 'keterangan')}

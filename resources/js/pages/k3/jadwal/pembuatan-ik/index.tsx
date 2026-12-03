@@ -45,7 +45,10 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
-import { useCompactLayout } from '@/hooks/use-mobile-module';
+import {
+    useCompactLayout,
+    useSimplifiedMobileInput,
+} from '@/hooks/use-mobile-module';
 import type { StyleSpec } from '@/lib/jadwal-excel';
 import {
     buildDocumentHeader,
@@ -177,6 +180,8 @@ export default function K3JadwalPembuatanIk({
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
     const compact = useCompactLayout();
+    // Phone (user, 2026-12-03): no PDF in the bar inside the shell — print from desktop.
+    const simplified = useSimplifiedMobileInput();
     // Phone: the schedule opens read-only; "Ubah Jadwal" switches to the input layout.
     const [mobileEditing, setMobileEditing] = useState(false);
 
@@ -705,20 +710,22 @@ export default function K3JadwalPembuatanIk({
                     )}
 
                     <StickyActionBar>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() =>
-                                window.open(
-                                    `${pembuatanIk.pdf().url}?unit_id=${filters.unit_id}&year=${filters.year}`,
-                                    '_blank',
-                                )
-                            }
-                            className="gap-1.5"
-                        >
-                            <Download className="size-4 text-rose-600" />
-                            PDF
-                        </Button>
+                        {!simplified && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() =>
+                                    window.open(
+                                        `${pembuatanIk.pdf().url}?unit_id=${filters.unit_id}&year=${filters.year}`,
+                                        '_blank',
+                                    )
+                                }
+                                className="gap-1.5"
+                            >
+                                <Download className="size-4 text-rose-600" />
+                                PDF
+                            </Button>
+                        )}
                         {can_write && (
                             <Button
                                 type="button"

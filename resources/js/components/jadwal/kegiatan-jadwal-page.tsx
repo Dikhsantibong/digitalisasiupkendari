@@ -46,7 +46,10 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
-import { useCompactLayout } from '@/hooks/use-mobile-module';
+import {
+    useCompactLayout,
+    useSimplifiedMobileInput,
+} from '@/hooks/use-mobile-module';
 import { KEGIATAN_GROUPS } from '@/lib/jadwal-kegiatan';
 import type { KegiatanGrup } from '@/lib/jadwal-kegiatan';
 import type { IdName } from '@/types';
@@ -65,6 +68,8 @@ export type KegiatanJadwalConfig = {
     subject: string;
     placeholder: string;
     routes: { index: string; store: string; pdf: string; back: string };
+    /** PDF in the phone bar inside the shell (default on; K3 turns it off, user 2026-12-03). */
+    phonePdf?: boolean;
 };
 
 type DayInfo = {
@@ -160,6 +165,8 @@ export function KegiatanJadwalPage({
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
     const compact = useCompactLayout();
+    const simplified = useSimplifiedMobileInput();
+    const showPhonePdf = !simplified || config.phonePdf !== false;
     // Phone: the schedule opens read-only; "Ubah Jadwal" switches to the input layout.
     const [mobileEditing, setMobileEditing] = useState(false);
 
@@ -539,20 +546,22 @@ export function KegiatanJadwalPage({
                     )}
 
                     <StickyActionBar>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() =>
-                                window.open(
-                                    `${config.routes.pdf}?unit_id=${filters.unit_id}&month=${filters.month}&year=${filters.year}`,
-                                    '_blank',
-                                )
-                            }
-                            className="gap-1.5"
-                        >
-                            <Download className="size-4 text-rose-600" />
-                            PDF
-                        </Button>
+                        {showPhonePdf && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() =>
+                                    window.open(
+                                        `${config.routes.pdf}?unit_id=${filters.unit_id}&month=${filters.month}&year=${filters.year}`,
+                                        '_blank',
+                                    )
+                                }
+                                className="gap-1.5"
+                            >
+                                <Download className="size-4 text-rose-600" />
+                                PDF
+                            </Button>
+                        )}
                         {can_write && (
                             <Button
                                 type="button"

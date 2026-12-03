@@ -22,6 +22,7 @@ export default function K3KegiatanRutinPage(props: KegiatanJadwalProps) {
                     pdf: kegiatanRutin.pdf().url,
                     back: jadwal.index().url,
                 },
+                phonePdf: false,
             }}
         />
     );
