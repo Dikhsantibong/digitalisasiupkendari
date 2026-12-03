@@ -68,6 +68,8 @@ const toRow = (r: Partial<Row> & { id: number }): Row => ({
     id: r.id,
     tanggal: (r.tanggal as string) ?? '',
     status: (r.status as string) || 'on',
+    foto_terpasang: (r.foto_terpasang as string) ?? '',
+    foto_tampilan: (r.foto_tampilan as string) ?? '',
 });
 
 export default function CctvInput({
@@ -229,13 +231,13 @@ export default function CctvInput({
 
                     <div className="flex justify-end">
                         <K3MobilePdfButton
-                                input="cctv"
-                                query={{
-                                    unit_id: filters.unit_id,
-                                    month: filters.month,
-                                    year: filters.year,
-                                }}
-                            />
+                            input="cctv"
+                            query={{
+                                unit_id: filters.unit_id,
+                                month: filters.month,
+                                year: filters.year,
+                            }}
+                        />
                     </div>
                     <MobileRowEditor<Row>
                         rows={rows}
@@ -256,8 +258,6 @@ export default function CctvInput({
                             formSubtitle: 'Laporan CCTV',
                         }}
                     />
-
-
                 </div>
             </>
         );
@@ -445,11 +445,19 @@ export default function CctvInput({
                                             </td>
                                             <td className="min-w-[140px]">
                                                 <K3PhotoField
-                                                    value={rows[i].foto_terpasang}
-                                                    onChange={(url) =>
-                                                        update(i, 'foto_terpasang', url)
+                                                    value={
+                                                        rows[i].foto_terpasang
                                                     }
-                                                    uploadUrl={cctv.upload().url}
+                                                    onChange={(url) =>
+                                                        update(
+                                                            i,
+                                                            'foto_terpasang',
+                                                            url,
+                                                        )
+                                                    }
+                                                    uploadUrl={
+                                                        cctv.upload().url
+                                                    }
                                                     label="Foto terpasang"
                                                     canWrite={can_write}
                                                     size="sm"
@@ -457,11 +465,19 @@ export default function CctvInput({
                                             </td>
                                             <td className="min-w-[140px]">
                                                 <K3PhotoField
-                                                    value={rows[i].foto_tampilan}
-                                                    onChange={(url) =>
-                                                        update(i, 'foto_tampilan', url)
+                                                    value={
+                                                        rows[i].foto_tampilan
                                                     }
-                                                    uploadUrl={cctv.upload().url}
+                                                    onChange={(url) =>
+                                                        update(
+                                                            i,
+                                                            'foto_tampilan',
+                                                            url,
+                                                        )
+                                                    }
+                                                    uploadUrl={
+                                                        cctv.upload().url
+                                                    }
                                                     label="Foto tampilan"
                                                     canWrite={can_write}
                                                     size="sm"

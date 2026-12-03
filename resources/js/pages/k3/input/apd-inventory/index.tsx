@@ -9,6 +9,7 @@ import {
     K3MobileFilterCard,
     K3MobileHeader,
 } from '@/components/k3/mobile-page-shell';
+import { K3PhotoField } from '@/components/k3/photo-field';
 import { MobileRowEditor } from '@/components/mobile/row-editor';
 import type { RowField } from '@/components/mobile/row-editor';
 import { StickyActionBar } from '@/components/mobile/sticky-action-bar';
@@ -21,6 +22,7 @@ import { AutoWrapCellInput } from '@/components/ui/auto-wrap-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { showValidationErrors } from '@/lib/form-errors';
 import { dashboard } from '@/routes';
 import k3Input from '@/routes/k3/input';
 import apdInventory from '@/routes/k3/input/apd-inventory';
@@ -166,6 +168,7 @@ export default function ApdInventoryInput({
                     setDirty(false);
                     onSaved?.();
                 },
+                onError: (errs) => showValidationErrors(errs),
                 onFinish: () => setSaving(false),
             },
         );
@@ -179,7 +182,22 @@ export default function ApdInventoryInput({
         { key: 'satuan', label: 'Satuan', span: 1 },
         { key: 'lokasi', label: 'Lokasi', span: 1 },
         { key: 'keterangan', label: 'Keterangan', span: 1 },
-        { key: 'foto', label: 'Foto (URL)', placeholder: 'https://…', span: 2 },
+        {
+            key: 'foto',
+            label: 'Foto',
+            type: 'custom',
+            group: 'Dokumentasi',
+            render: (row, set, disabled) => (
+                <K3PhotoField
+                    value={row.foto}
+                    onChange={set}
+                    uploadUrl={apdInventory.upload().url}
+                    label="Foto APD"
+                    canWrite={!disabled}
+                />
+            ),
+            span: 2,
+        },
     ];
 
     if (compact) {
@@ -432,7 +450,7 @@ export default function ApdInventoryInput({
                                     <th className="w-24">Satuan</th>
                                     <th className="text-left">Lokasi</th>
                                     <th className="text-left">Keterangan</th>
-                                    <th className="text-left">Foto (URL)</th>
+                                    <th>Foto</th>
                                     {can_write && (
                                         <th className="w-12">Aksi</th>
                                     )}
@@ -596,24 +614,28 @@ export default function ApdInventoryInput({
                                                                 />
                                                             </td>
                                                             <td className="min-w-[140px] align-middle whitespace-normal">
-                                                                <AutoWrapCellInput
+                                                                <K3PhotoField
                                                                     value={
                                                                         row.foto
                                                                     }
                                                                     onChange={(
-                                                                        val,
+                                                                        url,
                                                                     ) =>
                                                                         updateText(
                                                                             row._key,
                                                                             'foto',
-                                                                            val,
+                                                                            url,
                                                                         )
                                                                     }
-                                                                    placeholder="https://…"
-                                                                    emptyFallback="-"
-                                                                    readOnly={
-                                                                        !can_write
+                                                                    uploadUrl={
+                                                                        apdInventory.upload()
+                                                                            .url
                                                                     }
+                                                                    label="Foto APD"
+                                                                    canWrite={
+                                                                        can_write
+                                                                    }
+                                                                    size="sm"
                                                                 />
                                                             </td>
                                                             {can_write && (

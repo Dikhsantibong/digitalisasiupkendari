@@ -60,8 +60,10 @@ export function K3PhotoField({
         try {
             const response = await fetch(uploadUrl, {
                 method: 'POST',
+                credentials: 'same-origin',
                 headers: {
                     Accept: 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
                     'X-XSRF-TOKEN': decodeURIComponent(
                         document.cookie
                             .split('; ')
@@ -73,16 +75,27 @@ export function K3PhotoField({
             });
 
             if (!response.ok) {
-                throw new Error('Upload failed');
+                const body = (await response.json().catch(() => null)) as {
+                    message?: string;
+                    errors?: Record<string, string[]>;
+                } | null;
+                const serverMessage =
+                    body?.errors?.file?.[0] ?? body?.message ?? null;
+
+                throw new Error(serverMessage || 'Upload failed');
             }
 
             const data = (await response.json()) as { url: string };
             onChange(data.url);
             toast.success(`${label} berhasil diunggah.`);
-        } catch {
-            toast.error(
-                `Gagal mengunggah ${label}. Gunakan gambar JPG/PNG/WEBP (maks 10MB).`,
-            );
+        } catch (err) {
+            const message =
+                err instanceof Error &&
+                err.message &&
+                err.message !== 'Upload failed'
+                    ? err.message
+                    : `Gagal mengunggah ${label}. Gunakan gambar JPG/PNG/WEBP (maks 10MB).`;
+            toast.error(message);
         } finally {
             setUploading(false);
             reset();

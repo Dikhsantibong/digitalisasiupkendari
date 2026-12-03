@@ -9,6 +9,7 @@ import {
     K3MobileFilterCard,
     K3MobileHeader,
 } from '@/components/k3/mobile-page-shell';
+import { K3PhotoField } from '@/components/k3/photo-field';
 import { MobileRowEditor } from '@/components/mobile/row-editor';
 import type { RowField } from '@/components/mobile/row-editor';
 import {
@@ -20,6 +21,7 @@ import { AutoWrapCellInput } from '@/components/ui/auto-wrap-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { showValidationErrors } from '@/lib/form-errors';
 import { dashboard } from '@/routes';
 import k3Input from '@/routes/k3/input';
 import hydrant from '@/routes/k3/input/hydrant';
@@ -63,6 +65,7 @@ const toRow = (r: Partial<Row> & { id: number }): Row => ({
     ...r,
     id: r.id,
     tanggal: (r.tanggal as string) ?? '',
+    foto: (r.foto as string) ?? '',
 });
 
 export default function HydrantInput({
@@ -119,6 +122,7 @@ export default function HydrantInput({
                     setDirty(false);
                     onSaved?.();
                 },
+                onError: (errs) => showValidationErrors(errs),
                 onFinish: () => setSaving(false),
             },
         );
@@ -199,8 +203,17 @@ export default function HydrantInput({
         { key: 'keterangan', label: 'Keterangan', span: 1 },
         {
             key: 'foto',
-            label: 'Foto (URL)',
-            placeholder: 'https://…',
+            label: 'Foto',
+            type: 'custom',
+            render: (row, set, disabled) => (
+                <K3PhotoField
+                    value={row.foto}
+                    onChange={set}
+                    uploadUrl={hydrant.upload().url}
+                    label="Foto hydrant"
+                    canWrite={!disabled}
+                />
+            ),
             group: 'Dokumentasi',
             span: 2,
         },
@@ -231,13 +244,13 @@ export default function HydrantInput({
 
                     <div className="flex justify-end">
                         <K3MobilePdfButton
-                                input="hydrant"
-                                query={{
-                                    unit_id: filters.unit_id,
-                                    month: filters.month,
-                                    year: filters.year,
-                                }}
-                            />
+                            input="hydrant"
+                            query={{
+                                unit_id: filters.unit_id,
+                                month: filters.month,
+                                year: filters.year,
+                            }}
+                        />
                     </div>
                     <MobileRowEditor<Row>
                         rows={rows}
@@ -258,8 +271,6 @@ export default function HydrantInput({
                             formSubtitle: 'Inspeksi Hydrant',
                         }}
                     />
-
-
                 </div>
             </>
         );
@@ -367,7 +378,7 @@ export default function HydrantInput({
                                     <th>Box</th>
                                     <th>Tekanan</th>
                                     <th className="text-left">Keterangan</th>
-                                    <th>Foto (URL)</th>
+                                    <th>Foto</th>
                                     {can_write && (
                                         <th className="w-12">Aksi</th>
                                     )}
@@ -417,12 +428,18 @@ export default function HydrantInput({
                                                 {cell(i, 'keterangan')}
                                             </td>
                                             <td className="min-w-[140px]">
-                                                {cell(
-                                                    i,
-                                                    'foto',
-                                                    'text',
-                                                    'https://…',
-                                                )}
+                                                <K3PhotoField
+                                                    value={rows[i].foto}
+                                                    onChange={(url) =>
+                                                        update(i, 'foto', url)
+                                                    }
+                                                    uploadUrl={
+                                                        hydrant.upload().url
+                                                    }
+                                                    label="Foto hydrant"
+                                                    canWrite={can_write}
+                                                    size="sm"
+                                                />
                                             </td>
                                             {can_write && (
                                                 <td className="text-center">

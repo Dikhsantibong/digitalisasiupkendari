@@ -21,6 +21,10 @@ class PublicMediaController extends Controller
         'har-lembar/',
         'logistik/',
         'pdm/',
+        'k3/cctv/',
+        'k3/fire-alarm/',
+        'k3/hydrant/',
+        'k3/apd-inventory/',
         'k3/kondisi-k3/',
         'k3/patrol/',
     ];

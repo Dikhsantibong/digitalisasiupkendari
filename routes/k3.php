@@ -121,6 +121,7 @@ Route::middleware(['auth', 'verified'])
 
         Route::get('input/hydrant', [HydrantInspectionController::class, 'index'])->name('input.hydrant.index');
         Route::post('input/hydrant', [HydrantInspectionController::class, 'store'])->name('input.hydrant.store');
+        Route::post('input/hydrant/upload', [HydrantInspectionController::class, 'upload'])->name('input.hydrant.upload');
 
         Route::get('input/cctv', [CctvListController::class, 'index'])->name('input.cctv.index');
         Route::post('input/cctv', [CctvListController::class, 'store'])->name('input.cctv.store');
@@ -148,6 +149,7 @@ Route::middleware(['auth', 'verified'])
 
         Route::get('input/apd-inventory', [ApdInventoryController::class, 'index'])->name('input.apd-inventory.index');
         Route::post('input/apd-inventory', [ApdInventoryController::class, 'store'])->name('input.apd-inventory.store');
+        Route::post('input/apd-inventory/upload', [ApdInventoryController::class, 'upload'])->name('input.apd-inventory.upload');
 
         Route::get('input/air-limbah', [AirLimbahController::class, 'index'])->name('input.air-limbah.index');
         Route::post('input/air-limbah', [AirLimbahController::class, 'store'])->name('input.air-limbah.store');

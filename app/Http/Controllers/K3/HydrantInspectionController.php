@@ -5,9 +5,11 @@ namespace App\Http\Controllers\K3;
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\PublicMediaController;
 use App\Models\K3HydrantInspection;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -117,5 +119,22 @@ class HydrantInspectionController extends Controller
         $this->activityLogger->log(ActivityEvent::Updated, "Menyimpan Inspeksi Hydrant {$unit->name} {$month}/{$year}", $unit, unit: $unit->id);
 
         return back()->with('toast', ['type' => 'success', 'message' => 'Inspeksi Hydrant berhasil disimpan.']);
+    }
+
+    /**
+     * Uploads one photo of the Inspeksi Hydrant. Returns the public media URL
+     * stored in the row.
+     */
+    public function upload(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->hasPermissionTo(PermissionName::K3InputWrite), 403);
+
+        $request->validate([
+            'file' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
+        ]);
+
+        $path = $request->file('file')->store('k3/hydrant', 'public');
+
+        return response()->json(['url' => PublicMediaController::url($path), 'path' => $path]);
     }
 }
