@@ -19,6 +19,7 @@ use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\Operasi\IkhtisarSentralSheet;
 use App\Services\Operasi\OperasiCalculator;
+use App\Services\Reports\UlReportScope;
 use App\Support\Indonesian;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
@@ -173,12 +174,12 @@ class PengusahaanDailyReportController extends Controller
     private function figures(Unit $unit, int $month, int $year, Collection $machines, Collection $lubricants): array
     {
         // Ambil data ikhtisar sentral yang tersimpan
-        $ikhtisar = OperasiIkhtisarSentral::query()
+        $ikhtisar = UlReportScope::first(OperasiIkhtisarSentral::query()
             ->with('mesins')
             ->where('unit_id', $unit->id)
             ->where('month', $month)
             ->where('year', $year)
-            ->first();
+        );
 
         $stored = $ikhtisar === null ? null : [
             'kwh_pemakaian_sendiri' => (float) $ikhtisar->kwh_pemakaian_sendiri,

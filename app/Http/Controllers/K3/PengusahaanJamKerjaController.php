@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\K3PengusahaanJamKerja;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\Reports\UlReportScope;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -38,11 +39,11 @@ class PengusahaanJamKerjaController extends Controller
         $month = max(1, min(12, (int) ($request->integer('month') ?: $now->month)));
         $year = (int) ($request->integer('year') ?: $now->year);
 
-        $record = K3PengusahaanJamKerja::query()
+        $record = UlReportScope::first(K3PengusahaanJamKerja::query()
             ->where('unit_id', $unit->id)
             ->where('year', $year)
             ->where('month', $month)
-            ->first();
+        );
 
         $history = K3PengusahaanJamKerja::query()
             ->where('unit_id', $unit->id)

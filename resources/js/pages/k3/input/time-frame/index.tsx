@@ -6,6 +6,7 @@ import {
     Printer,
     RotateCcw,
     Save,
+    Trash2,
 } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
 import {
@@ -230,6 +231,27 @@ export default function TimeFrameInput({
                           ...r,
                           employee_id: employeeId,
                           pic: employeeId ? employeeName : r.pic,
+                      }
+                    : r,
+            ),
+        );
+        setDirty(true);
+    };
+
+    const clearRow = (activityId: number) => {
+        if (!can_write) {
+            return;
+        }
+
+        setRows((prev) =>
+            prev.map((r) =>
+                r.activity_type_id === activityId
+                    ? {
+                          ...r,
+                          rencana: [],
+                          realisasi_manual: [],
+                          realisasi: [...(r.realisasi_input ?? [])],
+                          keterangan: '',
                       }
                     : r,
             ),
@@ -856,6 +878,14 @@ export default function TimeFrameInput({
                                             >
                                                 KETERANGAN
                                             </th>
+                                            {can_write && (
+                                                <th
+                                                    rowSpan={2}
+                                                    className="no-print w-12 border border-black p-1 text-center font-bold text-foreground"
+                                                >
+                                                    Aksi
+                                                </th>
+                                            )}
                                         </tr>
                                         <tr>
                                             {days.map((d) => (
@@ -873,7 +903,10 @@ export default function TimeFrameInput({
                                         {rows.length === 0 ? (
                                             <tr>
                                                 <td
-                                                    colSpan={days.length + 8}
+                                                    colSpan={
+                                                        days.length +
+                                                        (can_write ? 9 : 8)
+                                                    }
                                                     className="border border-black p-6 text-center text-xs text-muted-foreground"
                                                 >
                                                     Belum ada master jenis
@@ -1020,6 +1053,27 @@ export default function TimeFrameInput({
                                                                     }
                                                                 />
                                                             </td>
+                                                            {can_write && (
+                                                                <td
+                                                                    rowSpan={2}
+                                                                    className="no-print border border-black p-1 text-center align-middle"
+                                                                >
+                                                                    <Button
+                                                                        type="button"
+                                                                        variant="ghost"
+                                                                        size="icon"
+                                                                        onClick={() =>
+                                                                            clearRow(
+                                                                                row.activity_type_id,
+                                                                            )
+                                                                        }
+                                                                        className="size-7 text-muted-foreground hover:text-destructive"
+                                                                        title="Hapus isian baris"
+                                                                    >
+                                                                        <Trash2 className="size-3.5" />
+                                                                    </Button>
+                                                                </td>
+                                                            )}
                                                         </tr>
                                                         {/* REAL */}
                                                         <tr className="transition-colors hover:bg-muted/10">

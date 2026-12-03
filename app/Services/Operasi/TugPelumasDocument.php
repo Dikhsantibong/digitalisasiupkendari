@@ -6,6 +6,7 @@ use App\Enums\TugJenis;
 use App\Models\Machine;
 use App\Models\OperasiPemakaianPelumas;
 use App\Models\Unit;
+use App\Services\Reports\UlReportScope;
 
 /**
  * TUG 9 Pelumas — Bon Pemakaian Energi Primer (Pelumas): one column per jenis
@@ -37,7 +38,7 @@ class TugPelumasDocument extends TugDocument
 
     protected function source(Unit $unit, Machine $machine, int $month, int $year): array
     {
-        $sheet = OperasiPemakaianPelumas::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year)->first();
+        $sheet = UlReportScope::first(OperasiPemakaianPelumas::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year));
         $readings = $sheet?->raw_readings ?? [];
 
         return [

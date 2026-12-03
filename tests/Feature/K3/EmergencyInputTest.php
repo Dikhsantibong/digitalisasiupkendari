@@ -63,6 +63,34 @@ class EmergencyInputTest extends TestCase
         $this->assertDatabaseHas('emergency_facility_checks', ['emergency_equipment_id' => $equipment->id, 'week' => 2]);
     }
 
+    public function test_saving_cleared_row_deletes_the_record(): void
+    {
+        $unit = Unit::factory()->create();
+        $equipment = EmergencyEquipment::factory()->forUnit($unit)->create();
+        $user = $this->userWithRole(RoleName::KoordinatorK3, $unit);
+
+        EmergencyFacilityCheck::query()->create([
+            'unit_id' => $unit->id, 'year' => 2026, 'month' => 8, 'week' => null,
+            'emergency_equipment_id' => $equipment->id, 'jml_total' => 5, 'jml_ready' => 5, 'jml_not_ready' => 0,
+        ]);
+        EmergencyFacilityCheck::query()->create([
+            'unit_id' => $unit->id, 'year' => 2026, 'month' => 8, 'week' => 2,
+            'emergency_equipment_id' => $equipment->id, 'jml_total' => 5, 'jml_ready' => 4, 'jml_not_ready' => 1,
+        ]);
+
+        $cleared = ['equipment_id' => $equipment->id, 'jml_total' => 0, 'jml_ready' => 0, 'jml_not_ready' => 0, 'kendala' => '', 'tindak_lanjut' => ''];
+
+        $this->actingAs($user)->post(route('k3.input.emergency.store'), [
+            'unit_id' => $unit->id, 'month' => 8, 'year' => 2026, 'week' => 'bulanan', 'rows' => [$cleared],
+        ])->assertRedirect();
+        $this->actingAs($user)->post(route('k3.input.emergency.store'), [
+            'unit_id' => $unit->id, 'month' => 8, 'year' => 2026, 'week' => '2', 'rows' => [$cleared],
+        ])->assertRedirect();
+
+        $this->assertDatabaseMissing('emergency_facility_checks', ['emergency_equipment_id' => $equipment->id, 'week' => null]);
+        $this->assertDatabaseMissing('emergency_facility_checks', ['emergency_equipment_id' => $equipment->id, 'week' => 2]);
+    }
+
     public function test_a_user_cannot_save_for_a_foreign_unit(): void
     {
         $ownUnit = Unit::factory()->create();

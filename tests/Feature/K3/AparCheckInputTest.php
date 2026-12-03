@@ -70,6 +70,29 @@ class AparCheckInputTest extends TestCase
         $this->assertSame('Perlu Isi Ulang', $check->fresh()->kondisi_tabung);
     }
 
+    public function test_saving_cleared_row_deletes_the_record(): void
+    {
+        $unit = Unit::factory()->create();
+        $ext = FireExtinguisher::factory()->forUnit($unit)->create();
+        $user = $this->userWithRole(RoleName::KoordinatorK3, $unit);
+
+        FireExtinguisherCheck::query()->create([
+            'unit_id' => $unit->id, 'year' => 2026, 'month' => 8,
+            'fire_extinguisher_id' => $ext->id, 'kondisi_tabung' => 'Baik',
+        ]);
+
+        $this->actingAs($user)->post(route('k3.input.apar-check.store'), [
+            'unit_id' => $unit->id, 'month' => 8, 'year' => 2026,
+            'rows' => [[
+                'extinguisher_id' => $ext->id, 'tgl_periksa' => null, 'kondisi_tabung' => null,
+                'kondisi_nozzle' => null, 'indikator_tekanan' => null, 'kondisi_pin_segel' => null,
+                'exp_date' => null, 'keterangan' => '',
+            ]],
+        ])->assertRedirect();
+
+        $this->assertDatabaseMissing('fire_extinguisher_checks', ['fire_extinguisher_id' => $ext->id]);
+    }
+
     public function test_a_user_cannot_save_for_a_foreign_unit(): void
     {
         $ownUnit = Unit::factory()->create();

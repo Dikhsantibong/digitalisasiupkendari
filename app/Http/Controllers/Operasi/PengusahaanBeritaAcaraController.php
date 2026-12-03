@@ -14,6 +14,7 @@ use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\Operasi\BeritaAcaraBuilder;
 use App\Services\Operasi\DocumentGridBuilder;
+use App\Services\Reports\UlReportScope;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -332,12 +333,12 @@ class PengusahaanBeritaAcaraController extends Controller
 
     private function existingRecord(int $unitId, BeritaAcaraType $type, int $month, int $year): ?DocumentRecord
     {
-        return DocumentRecord::query()
+        return UlReportScope::first(DocumentRecord::query()
             ->where('unit_id', $unitId)
             ->where('type', $type->value)
             ->where('month', $month)
             ->where('year', $year)
-            ->first();
+        );
     }
 
     /**

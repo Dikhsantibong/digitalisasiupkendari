@@ -296,6 +296,23 @@ export function PdmFormulirPage({
             rowsOf(table).filter((_, i) => i !== index),
         );
 
+    const clearRow = (table: FormulirTable, index: number) =>
+        setValue(
+            table.key,
+            rowsOf(table).map((row, i) => {
+                if (i !== index) {
+                    return row;
+                }
+
+                const cleared = { ...row };
+                table.columns.forEach((column) => {
+                    cleared[column.key] = '';
+                });
+
+                return cleared;
+            }),
+        );
+
     const reset = () => {
         if (
             window.confirm(
@@ -429,9 +446,18 @@ export function PdmFormulirPage({
                         machines.length > 0 && (
                             <OperasiSelect
                                 label="Mesin"
-                                value={filters.machine_id ? String(filters.machine_id) : ''}
-                                onChange={(value) => visit({ machine_id: Number(value) })}
-                                options={machines.map((m) => ({ value: String(m.id), label: m.name }))}
+                                value={
+                                    filters.machine_id
+                                        ? String(filters.machine_id)
+                                        : ''
+                                }
+                                onChange={(value) =>
+                                    visit({ machine_id: Number(value) })
+                                }
+                                options={machines.map((m) => ({
+                                    value: String(m.id),
+                                    label: m.name,
+                                }))}
                                 className="w-full"
                             />
                         )
@@ -442,9 +468,28 @@ export function PdmFormulirPage({
                             key={item.id}
                             title={formatDate(item.test_date)}
                             subtitle={machineName}
-                            badge={<EntryBadge tone="done">Tersimpan</EntryBadge>}
-                            meta={[['Diperbarui', item.updated_at ? new Date(item.updated_at).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '']]}
-                            onClick={() => visit({ test_date: item.test_date, form: 1 })}
+                            badge={
+                                <EntryBadge tone="done">Tersimpan</EntryBadge>
+                            }
+                            meta={[
+                                [
+                                    'Diperbarui',
+                                    item.updated_at
+                                        ? new Date(
+                                              item.updated_at,
+                                          ).toLocaleString('id-ID', {
+                                              day: 'numeric',
+                                              month: 'short',
+                                              year: 'numeric',
+                                              hour: '2-digit',
+                                              minute: '2-digit',
+                                          })
+                                        : '',
+                                ],
+                            ]}
+                            onClick={() =>
+                                visit({ test_date: item.test_date, form: 1 })
+                            }
                         />
                     ))}
                 </MobileEntryList>
@@ -463,7 +508,9 @@ export function PdmFormulirPage({
                     compact && 'pb-28',
                 )}
                 screen={{
-                    title: has_saved ? formatDate(filters.test_date) : 'Formulir baru',
+                    title: has_saved
+                        ? formatDate(filters.test_date)
+                        : 'Formulir baru',
                     subtitle: `${document.title} · ${machineName}`,
                     onBack: () => visit({ form: null }),
                     canWrite: can_write,
@@ -493,9 +540,7 @@ export function PdmFormulirPage({
                                     variant="outline"
                                     size="icon"
                                     onClick={() =>
-                                        router.get(
-                                            pdmFormulir.index().url,
-                                        )
+                                        router.get(pdmFormulir.index().url)
                                     }
                                     title="Kembali ke Formulir PdM"
                                     className="shrink-0"
@@ -552,9 +597,7 @@ export function PdmFormulirPage({
                                 variant="outline"
                                 size="icon"
                                 onClick={() =>
-                                    router.get(
-                                        pdmFormulir.index().url,
-                                    )
+                                    router.get(pdmFormulir.index().url)
                                 }
                                 title="Kembali"
                                 className="size-8 shrink-0"
@@ -829,27 +872,51 @@ export function PdmFormulirPage({
                                 {compact ? (
                                     <MobileRowEditor<FormRow>
                                         rows={rowsOf(table)}
-                                        fields={table.columns.map(
-                                            (column): RowField<FormRow> => ({
-                                                key: column.key,
-                                                label: column.label,
-                                                type:
-                                                    column.type === 'select'
-                                                        ? 'dropdown'
-                                                        : (column.type ??
-                                                          'text'),
-                                                options: column.options
-                                                    ? [...column.options]
-                                                    : undefined,
-                                                optionLabels:
-                                                    column.optionLabels,
-                                                optionTone: (option) =>
-                                                    CHIP_TONE[option] ??
-                                                    'border-primary bg-primary text-primary-foreground',
-                                                placeholder: column.placeholder,
-                                                parse: (value) => String(value),
-                                            }),
-                                        )}
+                                        fields={[
+                                            ...(table.rowHeader !== 'No'
+                                                ? [
+                                                      {
+                                                          key: '__row_label__',
+                                                          label: table.rowHeader,
+                                                          type: 'display' as const,
+                                                          span: 2 as const,
+                                                          display: (
+                                                              row: FormRow,
+                                                              index: number,
+                                                          ) =>
+                                                              table.rowLabel(
+                                                                  row,
+                                                                  index,
+                                                              ),
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...table.columns.map(
+                                                (
+                                                    column,
+                                                ): RowField<FormRow> => ({
+                                                    key: column.key,
+                                                    label: column.label,
+                                                    type:
+                                                        column.type === 'select'
+                                                            ? 'dropdown'
+                                                            : (column.type ??
+                                                              'text'),
+                                                    options: column.options
+                                                        ? [...column.options]
+                                                        : undefined,
+                                                    optionLabels:
+                                                        column.optionLabels,
+                                                    optionTone: (option) =>
+                                                        CHIP_TONE[option] ??
+                                                        'border-primary bg-primary text-primary-foreground',
+                                                    placeholder:
+                                                        column.placeholder,
+                                                    parse: (value) =>
+                                                        String(value),
+                                                }),
+                                            ),
+                                        ]}
                                         title={(row, index) =>
                                             table.rowLabel(row, index)
                                         }
@@ -914,15 +981,14 @@ export function PdmFormulirPage({
                                                             </th>
                                                         ),
                                                     )}
-                                                    {table.addable &&
-                                                        can_write && (
-                                                            <th
-                                                                className={cn(
-                                                                    xlTh,
-                                                                    'w-10',
-                                                                )}
-                                                            />
-                                                        )}
+                                                    {can_write && (
+                                                        <th
+                                                            className={cn(
+                                                                xlTh,
+                                                                'w-10',
+                                                            )}
+                                                        />
+                                                    )}
                                                 </tr>
                                             </thead>
                                             <tbody>
@@ -994,30 +1060,38 @@ export function PdmFormulirPage({
                                                                     </td>
                                                                 ),
                                                             )}
-                                                            {table.addable &&
-                                                                can_write && (
-                                                                    <td
-                                                                        className={cn(
-                                                                            xlTd,
-                                                                            'text-center',
-                                                                        )}
+                                                            {can_write && (
+                                                                <td
+                                                                    className={cn(
+                                                                        xlTd,
+                                                                        'text-center',
+                                                                    )}
+                                                                >
+                                                                    <Button
+                                                                        variant="ghost"
+                                                                        size="icon"
+                                                                        onClick={() =>
+                                                                            table.addable
+                                                                                ? removeRow(
+                                                                                      table,
+                                                                                      index,
+                                                                                  )
+                                                                                : clearRow(
+                                                                                      table,
+                                                                                      index,
+                                                                                  )
+                                                                        }
+                                                                        className="size-7 rounded-none text-muted-foreground hover:text-destructive"
+                                                                        title={
+                                                                            table.addable
+                                                                                ? 'Hapus baris'
+                                                                                : 'Hapus isian baris'
+                                                                        }
                                                                     >
-                                                                        <Button
-                                                                            variant="ghost"
-                                                                            size="icon"
-                                                                            onClick={() =>
-                                                                                removeRow(
-                                                                                    table,
-                                                                                    index,
-                                                                                )
-                                                                            }
-                                                                            className="size-7 rounded-none text-muted-foreground hover:text-destructive"
-                                                                            title="Hapus baris"
-                                                                        >
-                                                                            <Trash2 className="size-4" />
-                                                                        </Button>
-                                                                    </td>
-                                                                )}
+                                                                        <Trash2 className="size-4" />
+                                                                    </Button>
+                                                                </td>
+                                                            )}
                                                         </tr>
                                                     ),
                                                 )}

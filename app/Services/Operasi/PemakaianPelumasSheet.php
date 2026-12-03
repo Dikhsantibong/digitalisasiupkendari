@@ -6,6 +6,7 @@ use App\Models\LubricantType;
 use App\Models\Machine;
 use App\Models\OperasiPemakaianPelumas;
 use App\Models\Unit;
+use App\Services\Reports\UlReportScope;
 use Illuminate\Support\Carbon;
 
 /**
@@ -87,7 +88,7 @@ class PemakaianPelumasSheet
     {
         $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
         $columns = $this->columns($unit);
-        $record = OperasiPemakaianPelumas::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year)->first();
+        $record = UlReportScope::first(OperasiPemakaianPelumas::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year));
         $total = $this->sanitize($record?->raw_readings ?? [], $columns, $daysInMonth);
         $ganti = $this->sanitize($record?->readings_ganti ?? [], $columns, $daysInMonth);
 

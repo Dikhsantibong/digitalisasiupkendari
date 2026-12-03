@@ -43,3 +43,31 @@ Keputusan user (2026-11-18): the Laporan UL "pengusahaan" chain is only TL Opera
 
 ## TL structure per unit: Terpisah / TL Ophar / Containerized
 Keputusan user (2026-11-18): units.tl_structure (App\Enums\UnitTlStructure). Terpisah only PLTD-POASIA, PLTD-WUAWUA, PLTD-BAUBAU, PLTD-KOLAKA (TL Operasi + TL Pemeliharaan + TL K3); Ophar = every other unit (EmployeePosition::TeamLeaderOphar / role tl_ophar = union of tl_operasi + tl_pemeliharaan permissions, holds Operasi AND Pemeliharaan incl. Logistik & PdM; TL K3 stays); Containerized (name contains "containerized") = no TL, the Project Leader takes every TL step. Never look up a TL by position text: ask ReportSignatories::holder(unit, TeamLeaderOperasi|Pemeliharaan|K3) and print ReportSignatories::positionLabel(); both map through effectivePosition() (UnitTlStructure::holderPosition), which also reads the column when the unit was loaded without it. Keep ReportModule/UlReportWorkflow asking the classic TL jabatan. DB default 'terpisah' (factories/tests behave as before); real units set by migration 2026_11_18_155423 (TL Operasi employee+account → TL Ophar keeping e-mail, TL Pemeliharaan + containerized TL deactivated not deleted, unsigned steps moved). New units: UnitRequest suggests the structure from the name; UnitAccountProvisioner (create_accounts checkbox) makes Akun Unit, Project Leader, TL by structure, Koordinator/Office/PIC with employees; initial password "password" for now (user 2026-11-19, UnitAccountProvisioner::INITIAL_PASSWORD), list flashed as provisioned_accounts. Seeders (Organization/Employee/DemoAccount/DummyMasterAlignment) follow the structure.
+
+## Laporan per bidang are per UL (UlReportScope)
+Decided by the user on 2026-12-04. Laporan Operasi, Laporan Pemeliharaan and Laporan K3 & KAM (the `*.laporan.pengusahaan.*` documents) are filed per UL, not per unit.
+
+**One table for the whole UL.** Every active unit of the UL is combined into one table with no per-unit grouping: the induk unit's machines first, then the next unit's. The report prints the UL name ("UL PLTD Poasia" → "PLTD Poasia").
+
+**Filed on the induk unit.** The document, workflow and signers live on the UL's induk unit (its first active unit by id).
+- Controllers resolve the induk unit through `Concerns\ResolvesUlReport` (`ulTarget`, `ulIndukForUnit`).
+- `service_unit_id` selects the UL. An old `unit_id` opens that unit's UL.
+- A unit outside any UL keeps its own report.
+
+**Build inside `UlReportScope::run($induk, fn)`.** Always build these documents inside `run()`.
+- During the build, a global scope on input models widens `unit_id = induk` to every unit of the UL. Machines, feeders, aux sources, fuel tanks and kWh meters are ordered unit by unit.
+- Signer, account, document and workflow models are never widened (`UlReportScope::UNSCOPED`).
+- The scope is inactive everywhere else, so menus and inputs stay per unit.
+
+**Records kept once per unit and month go through `UlReportScope::first($query)`, never `->first()`.** This covers readings, OperasiRekap, K3 forms with items and similar records. Inside `run()` it combines the units' records:
+- Keyed arrays are merged.
+- Lists and relations are appended.
+- Amounts are added, except keys in `NOT_SUMMED`.
+- Text is taken from the first unit that has it.
+
+**Do not write to the database while building.** Writes inside `run()` would be widened too.
+
+**Landing pages filter by UL.** The Laporan pages of Operasi, HAR and K3 filter by "Unit Layanan (UL)" through `components/laporan/ul-laporan-filters.tsx`. The Laporan Project and the Resume stay per unit: pick the unit with `ProjectUnitSelect` inside the Project card.
+
+**Bump `BODY_VERSION` when you change what is combined.**
+- UlReportScope re-adds its global scope (and the Unit rename listener) on every run(): Laravel drops global scopes when models are re-booted (between tests, long-lived workers), so never cache "registered" in a static flag. Keyed arrays merge induk-first (mergeKeyed); lists are concatenated.

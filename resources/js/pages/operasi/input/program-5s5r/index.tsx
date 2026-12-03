@@ -12,6 +12,7 @@ import {
     Printer,
     Save,
     Sparkles,
+    Trash2,
     X,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -360,6 +361,78 @@ export default function OperasiProgram5s5rInput({
             [slotKey]: (current[slotKey] ?? []).filter((_, i) => i !== index),
         }));
         markSlotDirty(slotKey);
+    };
+
+    const clearProgramRow = (day: number, shift: string, program: string) => {
+        if (!can_write) {
+            return;
+        }
+
+        const blankTindakan = Object.fromEntries(
+            options.tindakan.map((t) => [t.key, false]),
+        );
+
+        setRow(day, shift, program, {
+            detail: null,
+            pic: null,
+            kondisi_awal: null,
+            progres: null,
+            kondisi_akhir: null,
+            jumlah: null,
+            keterangan: null,
+            ...blankTindakan,
+        });
+    };
+
+    const clearSlot = (slot: ShiftSlot) => {
+        if (
+            !can_write ||
+            !window.confirm(
+                `Hapus seluruh isian 5S 5R tanggal ${slot.date_label} Shift ${slot.shift}? Tekan Simpan untuk menyimpan perubahan.`,
+            )
+        ) {
+            return;
+        }
+
+        const blankTindakan = Object.fromEntries(
+            options.tindakan.map((t) => [t.key, false]),
+        );
+
+        setDays((current) =>
+            current.map((d) =>
+                d.day !== slot.day
+                    ? d
+                    : {
+                          ...d,
+                          shifts: d.shifts.map((s) =>
+                              s.shift !== slot.shift
+                                  ? s
+                                  : {
+                                        ...s,
+                                        evidence: [],
+                                        rows: s.rows.map((r) => ({
+                                            ...r,
+                                            detail: null,
+                                            pic: null,
+                                            kondisi_awal: null,
+                                            progres: null,
+                                            kondisi_akhir: null,
+                                            jumlah: null,
+                                            keterangan: null,
+                                            ...blankTindakan,
+                                        })),
+                                    },
+                          ),
+                      },
+            ),
+        );
+        setUploads((current) => {
+            const next = { ...current };
+            delete next[slot.slot_key];
+
+            return next;
+        });
+        markSlotDirty(slot.slot_key);
     };
 
     const save = (onSaved?: () => void) => {
@@ -1335,6 +1408,14 @@ export default function OperasiProgram5s5rInput({
                                     <th className={`${th} w-48`} rowSpan={2}>
                                         Eviden Shift
                                     </th>
+                                    {can_write && (
+                                        <th
+                                            className={`${th} w-14`}
+                                            rowSpan={2}
+                                        >
+                                            Aksi
+                                        </th>
+                                    )}
                                 </tr>
                                 <tr className="bg-slate-200 text-slate-900">
                                     <th className={`${th} w-28`}>
@@ -1656,6 +1737,25 @@ export default function OperasiProgram5s5rInput({
                                                 </div>
                                             </td>
                                         )}
+                                        {can_write && (
+                                            <td className={`${td} text-center`}>
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        clearProgramRow(
+                                                            activeSlot.day,
+                                                            activeSlot.shift,
+                                                            row.program,
+                                                        )
+                                                    }
+                                                    className="text-destructive hover:opacity-80"
+                                                    aria-label={`Hapus isian ${programs[row.program]?.label}`}
+                                                    title="Hapus isian baris"
+                                                >
+                                                    <Trash2 className="mx-auto size-4" />
+                                                </button>
+                                            </td>
+                                        )}
                                     </tr>
                                 ))}
                             </tbody>
@@ -1785,6 +1885,20 @@ export default function OperasiProgram5s5rInput({
                                                             ? 'Sedang Dibuka'
                                                             : 'Buka Shift'}
                                                     </Button>
+                                                    {can_write && (
+                                                        <Button
+                                                            type="button"
+                                                            size="sm"
+                                                            variant="ghost"
+                                                            className="ml-1 h-7 text-xs text-destructive hover:text-destructive"
+                                                            onClick={() =>
+                                                                clearSlot(slot)
+                                                            }
+                                                        >
+                                                            <Trash2 className="size-3.5" />
+                                                            Hapus
+                                                        </Button>
+                                                    )}
                                                 </td>
                                             </tr>
                                         );

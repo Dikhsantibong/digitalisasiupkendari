@@ -1,0 +1,1 @@
+import{Ia as e}from"./app-FW32ABb6.js";function t(t,n=`Gagal menyimpan data. Periksa kembali isian Anda.`){let r=Object.values(t).flatMap(e=>Array.isArray(e)?e:[e]).find(e=>typeof e==`string`&&e.trim()!==``);e.error(r??n)}export{t};

@@ -3,9 +3,12 @@ import { Building2, FilePen } from 'lucide-react';
 import { LaporanExportButtons } from '@/components/laporan/laporan-export-buttons';
 import { ResumeCard } from '@/components/laporan/resume-card';
 import {
-    OPERASI_MONTHS,
-    OperasiSelect,
-} from '@/components/operasi/filter-select';
+    ProjectUnitSelect,
+    UlPeriodFilterBar,
+    ulReportQuery,
+    unitReportQuery,
+} from '@/components/laporan/ul-laporan-filters';
+import type { UlLaporanFilters } from '@/components/laporan/ul-laporan-filters';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { usePermissions } from '@/hooks/use-permissions';
@@ -16,8 +19,8 @@ import pengusahaan from '@/routes/har/laporan/pengusahaan';
 import type { IdName } from '@/types';
 
 type Props = {
-    filters: { unit_id: number; month: number; year: number };
-    options: { units: IdName[]; years: number[] };
+    filters: UlLaporanFilters;
+    options: { uls: IdName[]; units: IdName[]; years: number[] };
 };
 
 export default function HarLaporanIndex({ filters, options }: Props) {
@@ -30,13 +33,9 @@ export default function HarLaporanIndex({ filters, options }: Props) {
         );
     };
 
-    const query = {
-        query: {
-            unit_id: filters.unit_id,
-            month: filters.month,
-            year: filters.year,
-        },
-    };
+    // Laporan Project: per unit. Laporan per bidang: per UL (every unit combined).
+    const query = { query: unitReportQuery(filters) };
+    const bidangQuery = { query: ulReportQuery(filters) };
 
     return (
         <>
@@ -44,38 +43,16 @@ export default function HarLaporanIndex({ filters, options }: Props) {
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 <PageHeader
                     title="Laporan Pemeliharaan Pembangkit"
-                    description="Pilih unit & periode, lalu buka dokumen laporan pemeliharaan pembangkit untuk dilihat, diedit & dicetak."
+                    description="Pilih UL & periode, lalu buka dokumen laporan pemeliharaan pembangkit untuk dilihat, diedit & dicetak."
                 />
 
-                <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3">
-                    <OperasiSelect
-                        label="Unit"
-                        value={String(filters.unit_id)}
-                        onChange={(value) => visit({ unit_id: Number(value) })}
-                        options={options.units.map((u) => ({
-                            value: String(u.id),
-                            label: u.name,
-                        }))}
-                    />
-                    <OperasiSelect
-                        label="Bulan"
-                        value={String(filters.month)}
-                        onChange={(value) => visit({ month: Number(value) })}
-                        options={OPERASI_MONTHS.map((label, index) => ({
-                            value: String(index + 1),
-                            label,
-                        }))}
-                    />
-                    <OperasiSelect
-                        label="Tahun"
-                        value={String(filters.year)}
-                        onChange={(value) => visit({ year: Number(value) })}
-                        options={options.years.map((y) => ({
-                            value: String(y),
-                            label: String(y),
-                        }))}
-                    />
-                </div>
+                <UlPeriodFilterBar
+                    filters={filters}
+                    uls={options.uls}
+                    units={options.units}
+                    years={options.years}
+                    onChange={visit}
+                />
 
                 <div className="flex flex-col gap-4">
                     <div className="grid gap-4 md:grid-cols-2">
@@ -92,6 +69,14 @@ export default function HarLaporanIndex({ filters, options }: Props) {
                                         Call, Patrol Cek, Meeting, Pembuatan
                                         IK).
                                     </p>
+                                    <div className="mt-3">
+                                        <ProjectUnitSelect
+                                            filters={filters}
+                                            uls={options.uls}
+                                            units={options.units}
+                                            onChange={visit}
+                                        />
+                                    </div>
                                 </div>
                                 <div className="flex flex-wrap gap-2">
                                     <Button
@@ -131,7 +116,7 @@ export default function HarLaporanIndex({ filters, options }: Props) {
                                     <Button
                                         onClick={() =>
                                             router.get(
-                                                pengusahaan.edit(query).url,
+                                                pengusahaan.edit(bidangQuery).url,
                                             )
                                         }
                                         className="max-w-full max-sm:h-auto max-sm:py-2 max-sm:text-left max-sm:whitespace-normal"
@@ -141,17 +126,20 @@ export default function HarLaporanIndex({ filters, options }: Props) {
                                         &amp; Cetak)
                                     </Button>
                                     <LaporanExportButtons
-                                        editUrl={pengusahaan.edit(query).url}
+                                        editUrl={pengusahaan.edit(bidangQuery).url}
                                         component="har/laporan/pengusahaan"
-                                        pdfUrl={pengusahaan.pdf(query).url}
-                                        baseName={`Laporan-Pengusahaan-${filters.unit_id}-${filters.month}-${filters.year}`}
+                                        pdfUrl={pengusahaan.pdf(bidangQuery).url}
+                                        baseName={`Laporan-Pemeliharaan-UL-${filters.service_unit_id ?? filters.unit_id}-${filters.month}-${filters.year}`}
                                     />
                                 </div>
                             </div>
                         )}
                     </div>
 
-                    <ResumeCard module="pemeliharaan" filters={filters} />
+                    <ResumeCard
+                        module="pemeliharaan"
+                        filters={unitReportQuery(filters)}
+                    />
                 </div>
             </div>
         </>

@@ -9,6 +9,7 @@ use App\Models\K3PengusahaanJamKerja;
 use App\Models\K3PengusahaanJamKerjaBulanan;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\Reports\UlReportScope;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -39,24 +40,24 @@ class PengusahaanJamKerjaBulananController extends Controller
         $month = max(1, min(12, (int) ($request->integer('month') ?: $now->month)));
         $year = (int) ($request->integer('year') ?: $now->year);
 
-        $record = K3PengusahaanJamKerjaBulanan::query()
+        $record = UlReportScope::first(K3PengusahaanJamKerjaBulanan::query()
             ->where('unit_id', $unit->id)
             ->where('year', $year)
             ->where('month', $month)
-            ->first();
+        );
 
-        $detailRecord = K3PengusahaanJamKerja::query()
+        $detailRecord = UlReportScope::first(K3PengusahaanJamKerja::query()
             ->where('unit_id', $unit->id)
             ->where('year', $year)
             ->where('month', $month)
-            ->first();
+        );
 
         $prevDate = Carbon::createFromDate($year, $month, 1)->subMonth();
-        $prevRecord = K3PengusahaanJamKerjaBulanan::query()
+        $prevRecord = UlReportScope::first(K3PengusahaanJamKerjaBulanan::query()
             ->where('unit_id', $unit->id)
             ->where('year', $prevDate->year)
             ->where('month', $prevDate->month)
-            ->first();
+        );
         $komulatifLalu = $prevRecord ? (float) $prevRecord->jam_kerja_komulatif_bulan_ini : null;
 
         $history = K3PengusahaanJamKerjaBulanan::query()

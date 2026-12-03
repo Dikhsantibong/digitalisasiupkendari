@@ -11,6 +11,7 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\Operasi\PemakaianBbmSheet;
+use App\Services\Reports\UlReportScope;
 use App\Support\Indonesian;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
@@ -173,6 +174,6 @@ class PengusahaanPemakaianBbmController extends Controller
 
     private function record(Unit $unit, int $month, int $year): ?OperasiPemakaianBbm
     {
-        return OperasiPemakaianBbm::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year)->first();
+        return UlReportScope::first(OperasiPemakaianBbm::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year));
     }
 }

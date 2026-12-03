@@ -8,7 +8,14 @@ import laporan from '@/routes/har/laporan';
 import pengusahaan from '@/routes/har/laporan/pengusahaan';
 
 type Props = {
-    filters: { unit_id: number; month: number; year: number };
+    /** Per UL (2026-12-04): unit_id is the UL's induk unit the document is filed on. */
+    filters: {
+        unit_id: number;
+        service_unit_id: number | null;
+        ul_name: string;
+        month: number;
+        year: number;
+    };
     document_number: string;
     content: string;
     content_styles: string;
@@ -39,7 +46,7 @@ export default function HarLaporanPengusahaan({
         <>
             <Head title="Dokumen Laporan Pemeliharaan" />
             <DocumentEditor
-                title="Laporan Pemeliharaan"
+                title={`Laporan Pemeliharaan — ${filters.ul_name}`}
                 description="Laporan bulanan terisi otomatis. Edit sebagai teks (seperti Word) atau spreadsheet (seperti Excel), simpan, lalu unduh PDF atau Excel."
                 backUrl={laporan.index().url}
                 backLabel="Kembali"

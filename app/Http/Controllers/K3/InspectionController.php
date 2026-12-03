@@ -128,14 +128,23 @@ class InspectionController extends Controller
                 ],
             );
 
+            $clean = fn (mixed $v): ?string => $v !== null && trim((string) $v) !== '' ? trim((string) $v) : null;
             $inspection->results()->delete();
             foreach ($validated['rows'] ?? [] as $i => $row) {
+                $attrs = [
+                    'kondisi' => $clean($row['kondisi'] ?? null),
+                    'tindak_lanjut' => $clean($row['tindak_lanjut'] ?? null),
+                    'nilai' => $clean($row['nilai'] ?? null),
+                    'catatan' => $clean($row['catatan'] ?? null),
+                ];
+
+                if (collect($attrs)->every(fn (?string $v): bool => $v === null)) {
+                    continue;
+                }
+
                 $inspection->results()->create([
                     'item_ref' => $row['item_ref'],
-                    'kondisi' => $row['kondisi'] ?? null,
-                    'tindak_lanjut' => $row['tindak_lanjut'] ?? null,
-                    'nilai' => $row['nilai'] ?? null,
-                    'catatan' => $row['catatan'] ?? null,
+                    ...$attrs,
                     'sort_order' => $i,
                 ]);
             }

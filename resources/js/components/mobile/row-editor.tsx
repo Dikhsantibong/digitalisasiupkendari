@@ -43,7 +43,7 @@ export type RowField<R> = {
     /** Grid width inside the expanded mobile card: `1` (half-row) or `2` (full-row). */
     span?: 1 | 2;
     /** For `display`: the text to show; defaults to the raw value. */
-    display?: (row: R) => ReactNode;
+    display?: (row: R, index: number) => ReactNode;
     /** Hides the field for this row. */
     hidden?: (row: R) => boolean;
     /** For `custom`: renders the field's own input (e.g. a photo upload); `set` stores the row value. */
@@ -139,9 +139,9 @@ export function MobileRowFields<R>({
                     : null;
             case 'display':
                 return (
-                    <span className="flex min-h-9 items-center rounded-md bg-muted/60 px-2.5 text-xs text-foreground">
+                    <span className="flex min-h-9 items-center rounded-md border border-border/70 bg-muted/60 px-2.5 py-2 text-xs leading-snug font-medium break-words whitespace-normal text-foreground">
                         {field.display
-                            ? field.display(row)
+                            ? field.display(row, index)
                             : String(value ?? '—')}
                     </span>
                 );
@@ -164,7 +164,7 @@ export function MobileRowFields<R>({
                         tone={field.optionTone}
                         value={
                             field.display
-                                ? String(field.display(row))
+                                ? String(field.display(row, index))
                                 : String(value ?? '')
                         }
                         onChange={(v) => set(index, field, v)}
@@ -173,7 +173,7 @@ export function MobileRowFields<R>({
                 );
             case 'dropdown': {
                 const strVal = field.display
-                    ? String(field.display(row))
+                    ? String(field.display(row, index))
                     : String(value ?? '');
                 const baseOptions = field.options ?? [];
                 const mergedOptions =
@@ -504,7 +504,12 @@ export function MobileRowEditor<R>({
                                 {index + 1}
                             </span>
                             <span className="min-w-0 flex-1">
-                                <span className="block truncate text-[14px] font-medium text-foreground">
+                                <span
+                                    className={cn(
+                                        'block text-[14px] leading-snug font-medium text-foreground',
+                                        !isOpen && 'truncate',
+                                    )}
+                                >
                                     {title(row, index)}
                                 </span>
                                 {subtitle && (

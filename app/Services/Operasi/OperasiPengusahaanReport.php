@@ -18,6 +18,7 @@ use App\Models\OperasiPemakaianPelumasItem;
 use App\Models\OperasiResourcePembangkit;
 use App\Models\Unit;
 use App\Services\K3\K3PengusahaanReport;
+use App\Services\Reports\UlReportScope;
 use Illuminate\Support\Carbon;
 
 /**
@@ -141,7 +142,7 @@ class OperasiPengusahaanReport
         [$peak, $peakDay] = $this->unitPeak($engines);
 
         $receipts = FuelReceipt::query()->where('unit_id', $unit->id)->whereYear('report_date', $year)->whereMonth('report_date', $month)->get();
-        $resource = OperasiResourcePembangkit::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->orderByDesc('tanggal')->first();
+        $resource = UlReportScope::first(OperasiResourcePembangkit::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->orderByDesc('tanggal'));
         $gangguan = EngineStatusLog::query()->where('unit_id', $unit->id)->whereYear('report_date', $year)->whereMonth('report_date', $month)
             ->whereHas('statusCode', fn ($q) => $q->where('category', StatusCodeCategory::Gangguan->value))->count();
         $feeders = $this->meterTotals(DailyFeederReading::class, 'feeder_id', 'stand_akhir', $unit, $month, $year);
@@ -462,7 +463,7 @@ class OperasiPengusahaanReport
      */
     private function pemakaianPelumas(Unit $unit, int $month, int $year): array
     {
-        $items = OperasiPemakaianPelumas::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->first()
+        $items = UlReportScope::first(OperasiPemakaianPelumas::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month))
             ?->items()->orderBy('lubricant_name')->orderBy('machine_name')->get() ?? collect();
 
         $rows = [];

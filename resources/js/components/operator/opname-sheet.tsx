@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Save } from 'lucide-react';
+import { Save, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { EntryBadge, MobileEntryCard, MobileEntryList, MobileFormScreen } from '@/components/mobile/entry-flow';
 import { OperasiSelect } from '@/components/operasi/filter-select';
@@ -94,6 +94,21 @@ export function OpnameSheetPage({
         setDraft((current) => ({
             ...current,
             [section]: { ...current[section], [item]: { ...current[section]?.[item], [field]: value } },
+        }));
+        setDirty(true);
+    };
+    const clearItem = (section: Section, item: Item) => {
+        const clearedFields = section.groups
+            .find((g) => g.key === item.group)
+            ?.fields.filter((f) => !f.computed)
+            .map((f) => [f.key, ''] as const) ?? [];
+
+        setDraft((current) => ({
+            ...current,
+            [section.key]: {
+                ...current[section.key],
+                [item.key]: Object.fromEntries(clearedFields),
+            },
         }));
         setDirty(true);
     };
@@ -380,6 +395,7 @@ export function OpnameSheetPage({
                                                     : columns.map(({ field }) => (
                                                           <th key={field.key} className={cn(xlTh, 'min-w-24')}>{field.label}</th>
                                                       ))}
+                                                {can_write && <th rowSpan={grouped ? 2 : 1} className={cn(xlTh, 'w-10')}>Aksi</th>}
                                             </tr>
                                             {grouped && (
                                                 <tr>
@@ -392,7 +408,7 @@ export function OpnameSheetPage({
                                         <tbody>
                                             {section.items.length === 0 && (
                                                 <tr>
-                                                    <td colSpan={columns.length + 1} className="border border-black p-4 text-center text-[13px] text-muted-foreground dark:border-white/60">
+                                                    <td colSpan={columns.length + (can_write ? 2 : 1)} className="border border-black p-4 text-center text-[13px] text-muted-foreground dark:border-white/60">
                                                         Belum ada di master unit ini.
                                                     </td>
                                                 </tr>
@@ -408,6 +424,20 @@ export function OpnameSheetPage({
                                                             {group === item.group ? fieldInput(section, item, field, xlCell) : <span className="block text-center text-muted-foreground">–</span>}
                                                         </td>
                                                     ))}
+                                                    {can_write && (
+                                                        <td className={cn(xlTd, 'text-center')}>
+                                                            <Button
+                                                                type="button"
+                                                                variant="ghost"
+                                                                size="icon"
+                                                                onClick={() => clearItem(section, item)}
+                                                                className="size-7 rounded-none text-muted-foreground hover:text-destructive"
+                                                                title="Hapus isian baris"
+                                                            >
+                                                                <Trash2 className="size-3.5" />
+                                                            </Button>
+                                                        </td>
+                                                    )}
                                                 </tr>
                                             ))}
                                             {section.totals.length > 0 && section.items.length > 0 && (
@@ -427,6 +457,7 @@ export function OpnameSheetPage({
                                                             </td>
                                                         );
                                                     })}
+                                                    {can_write && <td className={xlTd} />}
                                                 </tr>
                                             )}
                                         </tbody>

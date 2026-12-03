@@ -26,6 +26,7 @@ use App\Models\K3PengusahaanPatrolSecurity;
 use App\Models\K3PengusahaanPemeriksaanP3k;
 use App\Models\K3PengusahaanTimeFrame;
 use App\Models\Unit;
+use App\Services\Reports\UlReportScope;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
@@ -193,7 +194,7 @@ class K3PengusahaanReport
     /** @return array<string, mixed> */
     private function jamKerja(Unit $unit, int $month, int $year): array
     {
-        $r = K3PengusahaanJamKerja::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->first();
+        $r = UlReportScope::first(K3PengusahaanJamKerja::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month));
         $v = fn (string $f): string => $r ? $this->num($r->getAttribute($f)) : '-';
 
         $rows = [
@@ -225,7 +226,7 @@ class K3PengusahaanReport
     /** @return array<string, mixed> */
     private function jamKerjaBulanan(Unit $unit, int $month, int $year): array
     {
-        $r = K3PengusahaanJamKerjaBulanan::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->first();
+        $r = UlReportScope::first(K3PengusahaanJamKerjaBulanan::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month));
         $v = fn (string $f): string => $r ? $this->num($r->getAttribute($f)) : '-';
         $lines = [
             'Jam kerja kumulatif s/d bulan lalu' => 'jam_kerja_komulatif_bulan_lalu',
@@ -567,7 +568,7 @@ class K3PengusahaanReport
     {
         $items = K3PengusahaanMetodePengujian::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)
             ->orderBy('sort_order')->get();
-        $meta = K3PengusahaanMetodePengujianMeta::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->first();
+        $meta = UlReportScope::first(K3PengusahaanMetodePengujianMeta::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month));
         $tests = ['uji_visual', 'uji_fungsi', 'uji_beban', 'uji_hydro', 'ndt', 'uji_ultrasonic_thickness', 'uji_ketahanan'];
         $rows = $items->values()->map(fn ($it, int $i): array => [
             $this->cell((string) ($it->no_urut ?: $i + 1), 'c'),
@@ -664,7 +665,7 @@ class K3PengusahaanReport
      */
     private function record(string $model, Unit $unit, int $month, int $year): ?Model
     {
-        return $model::query()->with('items')->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->latest('id')->first();
+        return UlReportScope::first($model::query()->with('items')->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->latest('id'));
     }
 
     /** @return list<array<string, mixed>> */

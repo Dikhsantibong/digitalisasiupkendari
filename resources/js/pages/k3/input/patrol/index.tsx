@@ -1,6 +1,6 @@
 import { Head, router } from '@inertiajs/react';
 import { Camera, Eye, Save, Trash2 } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import DataGrid, { textEditor } from 'react-data-grid';
 import type { Column, ColumnOrColumnGroup } from 'react-data-grid';
 import 'react-data-grid/lib/styles.css';
@@ -116,6 +116,31 @@ export default function PatrolInput({
         );
     };
 
+    const clearRow = useCallback(
+        (locationId: number) => {
+            setRows((current) =>
+                current.map((row) => {
+                    if (row.location_id !== locationId) {
+                        return row;
+                    }
+
+                    const cleared: GridRow = {
+                        location_id: row.location_id,
+                        location_name: row.location_name,
+                    };
+
+                    for (let d = 1; d <= days; d++) {
+                        cleared[`day_${d}`] = null;
+                    }
+
+                    return cleared;
+                }),
+            );
+            setDirty(true);
+        },
+        [days],
+    );
+
     const columns = useMemo<readonly ColumnOrColumnGroup<GridRow>[]>(() => {
         const cols: Column<GridRow>[] = [
             {
@@ -149,8 +174,31 @@ export default function PatrolInput({
             });
         }
 
+        if (can_write) {
+            // Beside the frozen location columns so it stays in view over the 31 days (user, 2026-12-04).
+            cols.splice(2, 0, {
+                key: 'actions',
+                name: 'Aksi',
+                width: 56,
+                frozen: true,
+                headerCellClass: 'rdg-sub-header',
+                cellClass: 'text-center',
+                renderCell: ({ row }) => (
+                    <button
+                        type="button"
+                        onClick={() => clearRow(row.location_id)}
+                        aria-label="Hapus isian baris"
+                        title="Hapus isian baris"
+                        className="text-destructive hover:opacity-80"
+                    >
+                        <Trash2 className="mx-auto size-4" />
+                    </button>
+                ),
+            });
+        }
+
         return cols;
-    }, [days, can_write]);
+    }, [days, can_write, clearRow]);
 
     const { onSelectedCellChange, onPaste } = useExcelPaste<GridRow>({
         columns,

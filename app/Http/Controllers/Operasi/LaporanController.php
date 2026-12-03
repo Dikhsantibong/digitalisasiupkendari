@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Operasi;
 
 use App\Enums\PermissionName;
+use App\Http\Controllers\Concerns\ResolvesUlReport;
 use App\Http\Controllers\Controller;
 use App\Models\Machine;
 use App\Models\Unit;
@@ -21,6 +22,8 @@ use Inertia\Response;
  */
 class LaporanController extends Controller
 {
+    use ResolvesUlReport;
+
     public function __construct(
         private readonly ReportRegistry $registry,
         private readonly DocumentGridBuilder $gridBuilder,
@@ -33,19 +36,11 @@ class LaporanController extends Controller
         // and the Laporan Pengusahaan (Akses 2), each card behind its permission.
         abort_unless($user->hasPermissionTo(PermissionName::OperasiLaporanView) || $user->hasPermissionTo(PermissionName::OperasiPengusahaanView), 403);
 
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        $unit = $units->firstWhere('id', (int) $request->integer('unit_id')) ?? $units->first();
-
+        $props = $this->ulIndexProps($request);
         $now = Carbon::now();
 
         return Inertia::render('operasi/laporan/index', [
-            'filters' => [
-                'unit_id' => $unit->id,
-                'month' => (int) ($request->integer('month') ?: $now->month),
-                'year' => (int) ($request->integer('year') ?: $now->year),
-            ],
+            'filters' => $props['filters'],
             'reports' => $this->registry->all()
                 ->map(fn (OperasiReport $report): array => [
                     'code' => $report->code(),
@@ -56,7 +51,8 @@ class LaporanController extends Controller
                 ->values()
                 ->all(),
             'options' => [
-                'units' => $units->all(),
+                'uls' => $props['uls'],
+                'units' => $props['units'],
                 'years' => range($now->year - 3, $now->year + 1),
             ],
         ]);

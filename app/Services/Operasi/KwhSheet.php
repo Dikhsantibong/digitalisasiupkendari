@@ -7,6 +7,7 @@ use App\Models\DailyEngineReport;
 use App\Models\Machine;
 use App\Models\OperasiPemakaianBbm;
 use App\Models\Unit;
+use App\Services\Reports\UlReportScope;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 
@@ -275,7 +276,7 @@ class KwhSheet
         $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
         $energi = $this->energi($unit, $month, $year, $basis);
         $fuels = array_map(fn (array $fuel): array => ['code' => $fuel['code'], 'name' => $fuel['name']], $this->fuels->forUnit($unit));
-        $readings = OperasiPemakaianBbm::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year)->first()?->raw_readings ?? [];
+        $readings = UlReportScope::first(OperasiPemakaianBbm::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year))?->raw_readings ?? [];
         $machineIds = array_merge(...array_map(fn (array $group): array => array_column($group['machines'], 'id'), $energi['groups'] ?: [['machines' => []]]));
         $ratio = fn (float $liter, float $kwh): float => $kwh > 0 ? round($liter / $kwh, 4) : 0.0;
 

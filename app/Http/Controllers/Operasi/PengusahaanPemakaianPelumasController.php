@@ -11,6 +11,7 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\Operasi\PemakaianPelumasSheet;
+use App\Services\Reports\UlReportScope;
 use App\Support\Indonesian;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
@@ -254,10 +255,10 @@ class PengusahaanPemakaianPelumasController extends Controller
 
     private function record(Unit $unit, int $month, int $year): ?OperasiPemakaianPelumas
     {
-        return OperasiPemakaianPelumas::query()
+        return UlReportScope::first(OperasiPemakaianPelumas::query()
             ->where('unit_id', $unit->id)
             ->where('month', $month)
             ->where('year', $year)
-            ->first();
+        );
     }
 }

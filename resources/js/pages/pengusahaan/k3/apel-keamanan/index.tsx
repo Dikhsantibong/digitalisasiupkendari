@@ -8,6 +8,7 @@ import {
     Save,
     Shield,
     Sparkles,
+    Trash2,
     UserCheck,
     Users,
 } from 'lucide-react';
@@ -168,6 +169,29 @@ export default function PengusahaanApelKeamananPage(props: Props) {
         setItems((prev) =>
             prev.map((it) =>
                 it._key === key ? { ...it, [field]: value } : it,
+            ),
+        );
+        setDirty(true);
+    };
+
+    const clearItem = (key: number) => {
+        if (!can_write) {
+            return;
+        }
+
+        setItems((prev) =>
+            prev.map((it) =>
+                it._key === key
+                    ? {
+                          ...it,
+                          tim_regu: '',
+                          waktu_apel: '',
+                          jumlah_personil: 0,
+                          kelengkapan_atribut: '',
+                          paraf_komandan_regu: '',
+                          keterangan: '',
+                      }
+                    : it,
             ),
         );
         setDirty(true);
@@ -413,6 +437,14 @@ export default function PengusahaanApelKeamananPage(props: Props) {
                         }
                         canWrite={can_write}
                         fields={[
+                            {
+                                key: 'tanggal',
+                                label: 'Hari / Tanggal',
+                                type: 'display',
+                                span: 2,
+                                display: (it) =>
+                                    `Hari #${it.hari_ke}${it.tanggal ? ` · ${isoToDmy(it.tanggal)}` : ''}`,
+                            },
                             {
                                 key: 'tim_regu',
                                 label: 'Tim / Regu',
@@ -918,6 +950,11 @@ export default function PengusahaanApelKeamananPage(props: Props) {
                                 <th className="min-w-[100px] border border-black px-2 py-1.5 text-center dark:border-border">
                                     KET.
                                 </th>
+                                {can_write && (
+                                    <th className="no-print w-10 border border-black px-1 py-1.5 text-center dark:border-border">
+                                        AKSI
+                                    </th>
+                                )}
                             </tr>
                         </thead>
                         <tbody>

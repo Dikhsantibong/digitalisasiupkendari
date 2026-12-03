@@ -1,5 +1,6 @@
 import { Head, router } from '@inertiajs/react';
-import { useMemo, useState } from 'react';
+import { Trash2 } from 'lucide-react';
+import { useCallback, useMemo, useState } from 'react';
 import DataGrid, { textEditor } from 'react-data-grid';
 import type { Column, ColumnOrColumnGroup } from 'react-data-grid';
 import 'react-data-grid/lib/styles.css';
@@ -78,6 +79,26 @@ export default function AparCheckInput({
         );
     };
 
+    const clearRow = useCallback((extinguisherId: number) => {
+        setRows((current) =>
+            current.map((row) =>
+                row.extinguisher_id === extinguisherId
+                    ? {
+                          ...row,
+                          tgl_periksa: null,
+                          kondisi_tabung: null,
+                          kondisi_nozzle: null,
+                          indikator_tekanan: null,
+                          kondisi_pin_segel: null,
+                          exp_date: null,
+                          keterangan: null,
+                      }
+                    : row,
+            ),
+        );
+        setDirty(true);
+    }, []);
+
     const columns = useMemo<readonly ColumnOrColumnGroup<GridRow>[]>(() => {
         const editable = (
             key: keyof RowData,
@@ -92,7 +113,7 @@ export default function AparCheckInput({
             headerCellClass: 'rdg-sub-header',
         });
 
-        return [
+        const cols: Column<GridRow>[] = [
             {
                 key: 'label',
                 name: 'APAR/APAB',
@@ -109,7 +130,30 @@ export default function AparCheckInput({
             editable('exp_date', 'Exp Date', 110),
             editable('keterangan', 'Keterangan', 180),
         ];
-    }, [can_write]);
+
+        if (can_write) {
+            cols.push({
+                key: 'actions',
+                name: 'Aksi',
+                width: 64,
+                headerCellClass: 'rdg-sub-header',
+                cellClass: 'text-center',
+                renderCell: ({ row }) => (
+                    <button
+                        type="button"
+                        onClick={() => clearRow(row.extinguisher_id)}
+                        aria-label="Hapus isian baris"
+                        title="Hapus isian baris"
+                        className="text-destructive hover:opacity-80"
+                    >
+                        <Trash2 className="mx-auto size-4" />
+                    </button>
+                ),
+            });
+        }
+
+        return cols;
+    }, [can_write, clearRow]);
 
     const { onSelectedCellChange, onPaste } = useExcelPaste<GridRow>({
         columns,
@@ -152,6 +196,12 @@ export default function AparCheckInput({
     };
 
     const mobileFields: RowField<GridRow>[] = [
+        {
+            key: 'label',
+            label: 'Identitas APAR / APAB',
+            type: 'display',
+            span: 2,
+        },
         {
             key: 'tgl_periksa',
             label: 'Tanggal Periksa',

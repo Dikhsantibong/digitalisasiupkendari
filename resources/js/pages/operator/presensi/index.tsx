@@ -9,9 +9,11 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { EmptyState } from '@/components/empty-state';
+import { GeoPermissionHelp } from '@/components/operator/geo-permission-help';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
-import { distanceMeters, geolocationErrorMessage } from '@/lib/geo';
+import { useGeolocation } from '@/hooks/use-geolocation';
+import { distanceMeters } from '@/lib/geo';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import presensi from '@/routes/operator/presensi';
@@ -65,8 +67,6 @@ type Props = {
     timezone: string;
 };
 
-type Position = { latitude: number; longitude: number; accuracy: number };
-
 export default function Presensi({
     employee,
     shift,
@@ -77,13 +77,9 @@ export default function Presensi({
 }: Props) {
     const errors = usePage().props.errors as Record<string, string>;
     const [now, setNow] = useState(() => new Date());
-    const [position, setPosition] = useState<Position | null>(null);
-    const [geoError, setGeoError] = useState<string | null>(null);
     const [submitting, setSubmitting] = useState(false);
     const [note, setNote] = useState('');
 
-    const geoSupported =
-        typeof navigator !== 'undefined' && 'geolocation' in navigator;
     const hasOffice =
         office !== null &&
         office.latitude !== null &&
@@ -95,42 +91,12 @@ export default function Presensi({
         return () => window.clearInterval(timer);
     }, []);
 
-    useEffect(() => {
-        if (!hasOffice || !geoSupported) {
-            return;
-        }
-
-        const watch = navigator.geolocation.watchPosition(
-            (p) => {
-                setGeoError(null);
-                setPosition({
-                    latitude: p.coords.latitude,
-                    longitude: p.coords.longitude,
-                    accuracy: p.coords.accuracy,
-                });
-            },
-            (error) => setGeoError(geolocationErrorMessage(error)),
-            { enableHighAccuracy: true, maximumAge: 10_000, timeout: 20_000 },
-        );
-
-        return () => navigator.geolocation.clearWatch(watch);
-    }, [hasOffice, geoSupported]);
-
-    const refresh = () => {
-        setPosition(null);
-        navigator.geolocation.getCurrentPosition(
-            (p) => {
-                setGeoError(null);
-                setPosition({
-                    latitude: p.coords.latitude,
-                    longitude: p.coords.longitude,
-                    accuracy: p.coords.accuracy,
-                });
-            },
-            (error) => setGeoError(geolocationErrorMessage(error)),
-            { enableHighAccuracy: true, maximumAge: 0, timeout: 20_000 },
-        );
-    };
+    // Location is asked again automatically and follows the permission (user, 2026-12-04).
+    const geo = useGeolocation(hasOffice);
+    const position = geo.position;
+    const geoError = geo.error;
+    const geoSupported = geo.supported;
+    const refresh = geo.request;
 
     const time = (iso: string | null) =>
         iso
@@ -408,10 +374,12 @@ export default function Presensi({
                                     <p className="text-rose-700 dark:text-rose-300">
                                         Browser ini tidak mendukung lokasi.
                                     </p>
-                                ) : geoError ? (
-                                    <p className="text-rose-700 dark:text-rose-300">
-                                        {geoError}
-                                    </p>
+                                ) : geoError && !position ? (
+                                    <GeoPermissionHelp
+                                        error={geoError}
+                                        requesting={geo.requesting}
+                                        onRequest={refresh}
+                                    />
                                 ) : distance === null ? (
                                     <p className="text-muted-foreground">
                                         Mendeteksi lokasi Anda…

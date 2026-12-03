@@ -9,7 +9,6 @@ import {
     RotateCcw,
     Save,
     Trash2,
-    X,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
@@ -47,6 +46,7 @@ import {
     useCompactLayout,
     useSimplifiedMobileInput,
 } from '@/hooks/use-mobile-module';
+import { rowsReadyToSave } from '@/lib/inline-rows';
 import { dashboard } from '@/routes';
 import jadwal from '@/routes/k3/jadwal';
 import onCall from '@/routes/k3/jadwal/on-call';
@@ -79,6 +79,9 @@ type ServerRow = {
 
 type Row = ServerRow & { _key: number };
 
+const inlineInput =
+    'w-full min-w-0 rounded-sm bg-transparent px-1.5 py-1 text-xs outline-none placeholder:text-muted-foreground/50 focus:bg-primary/5 focus:ring-1 focus:ring-primary/40';
+
 type Props = {
     unit: {
         id: number;
@@ -99,14 +102,6 @@ type Props = {
     days: DayInfo[];
     rows: ServerRow[];
     can_write: boolean;
-};
-
-type SelectedCell = {
-    rowKey: number;
-    date: string;
-    dayNum: number;
-    personName: string;
-    currentValue: string;
 };
 
 const SHIFT_OPTIONS = [
@@ -280,9 +275,6 @@ export default function JadwalOnCallPage({
         nilai: '100000',
     });
 
-    // Cell Shift Picker state
-    const [activeCell, setActiveCell] = useState<SelectedCell | null>(null);
-
     const signature = `${filters.unit_id}-${filters.month}-${filters.year}`;
     const [lastSignature, setLastSignature] = useState(signature);
 
@@ -291,7 +283,6 @@ export default function JadwalOnCallPage({
         setRows(hydrate(initialRows));
         setNextKey(initialRows.length);
         setDirty(false);
-        setActiveCell(null);
     }
 
     const monthLabel = useMemo(
@@ -349,6 +340,19 @@ export default function JadwalOnCallPage({
             return;
         }
 
+        const ready = rowsReadyToSave(
+            rows,
+            (r) => r.nama,
+            (r) =>
+                Object.keys(r.schedule).length > 0 ||
+                (r.kode_prk ?? '').trim() !== '',
+            'Nama personil',
+        );
+
+        if (ready === null) {
+            return;
+        }
+
         setSaving(true);
         router.post(
             onCall.store().url,
@@ -356,10 +360,10 @@ export default function JadwalOnCallPage({
                 unit_id: filters.unit_id,
                 month: filters.month,
                 year: filters.year,
-                rows: rows.map((r, i) => ({
+                rows: ready.map((r, i) => ({
                     id: r.id,
                     employee_id: r.employee_id,
-                    nama: r.nama,
+                    nama: r.nama.trim(),
                     kode_prk: r.kode_prk || null,
                     jabatan: r.jabatan || null,
                     schedule: r.schedule,
@@ -391,7 +395,6 @@ export default function JadwalOnCallPage({
     const handleReset = () => {
         setRows(hydrate(initialRows));
         setDirty(false);
-        setActiveCell(null);
         toast.info('Perubahan dibatalkan ke data terakhir yang tersimpan.');
     };
 
@@ -498,36 +501,73 @@ export default function JadwalOnCallPage({
         );
     };
 
+    /** Desktop: Tambah adds an empty row typed in place, like Excel (user, 2026-12-04). */
+    const addBlankRow = () => {
+        setRows((prev) => [
+            ...prev,
+            {
+                _key: nextKey,
+                id: null,
+                employee_id: null,
+                nama: '',
+                kode_prk: '',
+                jabatan: 'Petugas K3L',
+                schedule: {},
+                total: 0,
+                nilai: 100000,
+                rupiah: 0,
+                sort_order: prev.length,
+            },
+        ]);
+        setNextKey((k) => k + 1);
+        setDirty(true);
+    };
+
+    /** Desktop inline edit; a name matching an employee links that employee. */
+    const updatePerson = (
+        key: number,
+        field: 'nama' | 'kode_prk' | 'jabatan' | 'nilai',
+        value: string,
+    ) => {
+        setRows((prev) =>
+            prev.map((r) => {
+                if (r._key !== key) {
+                    return r;
+                }
+
+                if (field === 'nilai') {
+                    const nilai = Number(value) || 0;
+
+                    return { ...r, nilai, rupiah: r.total * nilai };
+                }
+
+                if (field === 'nama') {
+                    const emp = options.employees.find(
+                        (e) =>
+                            e.name.toLowerCase() === value.trim().toLowerCase(),
+                    );
+
+                    return {
+                        ...r,
+                        nama: value,
+                        employee_id: emp ? emp.id : null,
+                        jabatan:
+                            emp?.position && !r.jabatan.trim()
+                                ? emp.position
+                                : r.jabatan,
+                    };
+                }
+
+                return { ...r, [field]: value };
+            }),
+        );
+        setDirty(true);
+    };
+
     const handleDeletePerson = (key: number) => {
         setRows(rows.filter((r) => r._key !== key));
         setDirty(true);
-
-        if (activeCell?.rowKey === key) {
-            setActiveCell(null);
-        }
-
         toast.info('Personil dihapus dari tabel sementara.');
-    };
-
-    const handleCellClick = (
-        rowKey: number,
-        date: string,
-        dayNum: number,
-        personName: string,
-    ) => {
-        if (!can_write) {
-            return;
-        }
-
-        const row = rows.find((r) => r._key === rowKey);
-        const curVal = row?.schedule[date] || '';
-        setActiveCell({
-            rowKey,
-            date,
-            dayNum,
-            personName,
-            currentValue: curVal,
-        });
     };
 
     const setShift = (rowKey: number, date: string, code: string) => {
@@ -558,15 +598,6 @@ export default function JadwalOnCallPage({
         );
 
         setDirty(true);
-    };
-
-    const applyShiftCode = (code: string) => {
-        if (!activeCell) {
-            return;
-        }
-
-        setShift(activeCell.rowKey, activeCell.date, code);
-        setActiveCell(null);
     };
 
     const handlePrint = () => {
@@ -778,7 +809,11 @@ export default function JadwalOnCallPage({
                                         <Button
                                             variant="outline"
                                             size="sm"
-                                            onClick={openAddPersonModal}
+                                            onClick={
+                                                compact
+                                                    ? openAddPersonModal
+                                                    : addBlankRow
+                                            }
                                             className="gap-1.5"
                                         >
                                             <Plus className="size-4" />
@@ -967,6 +1002,11 @@ export default function JadwalOnCallPage({
                             </div>
                         ) : (
                             <div className="overflow-x-auto">
+                                <datalist id="oncall-employee-list">
+                                    {options.employees.map((emp) => (
+                                        <option key={emp.id} value={emp.name} />
+                                    ))}
+                                </datalist>
                                 <table className="excel-sheet w-full border-collapse text-left text-xs">
                                     <thead>
                                         <tr className="border-b border-slate-300 bg-slate-100 text-center font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200">
@@ -1057,14 +1097,73 @@ export default function JadwalOnCallPage({
                                                     <td className="border-r border-border px-2 py-2 text-center font-medium text-muted-foreground">
                                                         {index + 1}
                                                     </td>
-                                                    <td className="border-r border-border px-3 py-2 font-semibold text-foreground">
-                                                        {row.nama}
+                                                    <td className="border-r border-border p-1 font-semibold text-foreground">
+                                                        <input
+                                                            value={row.nama}
+                                                            list="oncall-employee-list"
+                                                            readOnly={
+                                                                !can_write
+                                                            }
+                                                            placeholder="Nama personil…"
+                                                            aria-label="Nama personil"
+                                                            onChange={(e) =>
+                                                                updatePerson(
+                                                                    row._key,
+                                                                    'nama',
+                                                                    e.target
+                                                                        .value,
+                                                                )
+                                                            }
+                                                            className={
+                                                                inlineInput
+                                                            }
+                                                        />
                                                     </td>
-                                                    <td className="border-r border-border px-2 py-2 text-center font-mono text-[11px] text-muted-foreground">
-                                                        {row.kode_prk || '-'}
+                                                    <td className="border-r border-border p-1 text-center font-mono text-[11px] text-muted-foreground">
+                                                        <input
+                                                            value={
+                                                                row.kode_prk ??
+                                                                ''
+                                                            }
+                                                            readOnly={
+                                                                !can_write
+                                                            }
+                                                            placeholder="-"
+                                                            aria-label="Kode PRK"
+                                                            onChange={(e) =>
+                                                                updatePerson(
+                                                                    row._key,
+                                                                    'kode_prk',
+                                                                    e.target
+                                                                        .value,
+                                                                )
+                                                            }
+                                                            className={`${inlineInput} text-center`}
+                                                        />
                                                     </td>
-                                                    <td className="border-r border-border px-2 py-2 text-muted-foreground">
-                                                        {row.jabatan || '-'}
+                                                    <td className="border-r border-border p-1 text-muted-foreground">
+                                                        <input
+                                                            value={
+                                                                row.jabatan ??
+                                                                ''
+                                                            }
+                                                            readOnly={
+                                                                !can_write
+                                                            }
+                                                            placeholder="-"
+                                                            aria-label="Jabatan"
+                                                            onChange={(e) =>
+                                                                updatePerson(
+                                                                    row._key,
+                                                                    'jabatan',
+                                                                    e.target
+                                                                        .value,
+                                                                )
+                                                            }
+                                                            className={
+                                                                inlineInput
+                                                            }
+                                                        />
                                                     </td>
 
                                                     {/* Date cells */}
@@ -1087,14 +1186,6 @@ export default function JadwalOnCallPage({
                                                         return (
                                                             <td
                                                                 key={d.date}
-                                                                onClick={() =>
-                                                                    handleCellClick(
-                                                                        row._key,
-                                                                        d.date,
-                                                                        d.day,
-                                                                        row.nama,
-                                                                    )
-                                                                }
                                                                 className={`border-r border-border p-0 text-center font-mono text-xs font-bold transition-all ${
                                                                     can_write
                                                                         ? 'cursor-pointer hover:ring-2 hover:ring-primary/50'
@@ -1116,7 +1207,78 @@ export default function JadwalOnCallPage({
                                                                               : 'text-muted-foreground/30'
                                                                     }`}
                                                                 >
-                                                                    {val || ''}
+                                                                    {can_write ? (
+                                                                        <select
+                                                                            value={
+                                                                                val
+                                                                            }
+                                                                            aria-label={`Kode shift ${row.nama || 'personil'} tanggal ${d.day}`}
+                                                                            title={
+                                                                                SHIFT_OPTIONS.find(
+                                                                                    (
+                                                                                        o,
+                                                                                    ) =>
+                                                                                        o.code ===
+                                                                                        val,
+                                                                                )
+                                                                                    ?.label ??
+                                                                                d.date
+                                                                            }
+                                                                            onChange={(
+                                                                                e,
+                                                                            ) =>
+                                                                                setShift(
+                                                                                    row._key,
+                                                                                    d.date,
+                                                                                    e
+                                                                                        .target
+                                                                                        .value,
+                                                                                )
+                                                                            }
+                                                                            className="size-full min-h-[30px] cursor-pointer appearance-none bg-transparent text-center font-mono text-xs font-bold text-inherit outline-none focus:bg-primary/10"
+                                                                        >
+                                                                            <option value="" />
+                                                                            {val &&
+                                                                                !SHIFT_OPTIONS.some(
+                                                                                    (
+                                                                                        o,
+                                                                                    ) =>
+                                                                                        o.code ===
+                                                                                        val,
+                                                                                ) && (
+                                                                                    <option
+                                                                                        value={
+                                                                                            val
+                                                                                        }
+                                                                                    >
+                                                                                        {
+                                                                                            val
+                                                                                        }
+                                                                                    </option>
+                                                                                )}
+                                                                            {SHIFT_OPTIONS.map(
+                                                                                (
+                                                                                    opt,
+                                                                                ) => (
+                                                                                    <option
+                                                                                        key={
+                                                                                            opt.code
+                                                                                        }
+                                                                                        value={
+                                                                                            opt.code
+                                                                                        }
+                                                                                    >
+                                                                                        {
+                                                                                            opt.code
+                                                                                        }
+                                                                                    </option>
+                                                                                ),
+                                                                            )}
+                                                                        </select>
+                                                                    ) : (
+                                                                        val ||
+                                                                        ''
+                                                                    )}
                                                                 </div>
                                                             </td>
                                                         );
@@ -1128,12 +1290,32 @@ export default function JadwalOnCallPage({
                                                     </td>
 
                                                     {/* Nilai */}
-                                                    <td className="border-r border-border px-2 py-2 text-right font-mono text-xs">
-                                                        {row.nilai
-                                                            ? row.nilai.toLocaleString(
-                                                                  'id-ID',
-                                                              )
-                                                            : '0'}
+                                                    <td className="border-r border-border p-1 text-right font-mono text-xs">
+                                                        {can_write ? (
+                                                            <input
+                                                                type="number"
+                                                                min={0}
+                                                                value={
+                                                                    row.nilai
+                                                                }
+                                                                aria-label="Nilai"
+                                                                onChange={(e) =>
+                                                                    updatePerson(
+                                                                        row._key,
+                                                                        'nilai',
+                                                                        e.target
+                                                                            .value,
+                                                                    )
+                                                                }
+                                                                className={`${inlineInput} text-right font-mono`}
+                                                            />
+                                                        ) : row.nilai ? (
+                                                            row.nilai.toLocaleString(
+                                                                'id-ID',
+                                                            )
+                                                        ) : (
+                                                            '0'
+                                                        )}
                                                     </td>
 
                                                     {/* Rupiah */}
@@ -1149,19 +1331,6 @@ export default function JadwalOnCallPage({
                                                     {can_write && (
                                                         <td className="px-2 py-2 text-center">
                                                             <div className="flex items-center justify-center gap-1">
-                                                                <Button
-                                                                    variant="ghost"
-                                                                    size="icon"
-                                                                    className="size-7 text-muted-foreground hover:text-foreground"
-                                                                    onClick={() =>
-                                                                        openEditPersonModal(
-                                                                            row,
-                                                                        )
-                                                                    }
-                                                                    title="Ubah data personil"
-                                                                >
-                                                                    <Pencil className="size-3.5" />
-                                                                </Button>
                                                                 <Button
                                                                     variant="ghost"
                                                                     size="icon"
@@ -1314,74 +1483,6 @@ export default function JadwalOnCallPage({
                     </div>
                 </div>
             )}
-
-            {/* Shift Picker Dialog Modal */}
-            <Dialog
-                open={activeCell !== null}
-                onOpenChange={(open) => !open && setActiveCell(null)}
-            >
-                <DialogContent className="sm:max-w-md">
-                    <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2">
-                            <PhoneCall className="size-5 text-primary" />
-                            Pilih Status / Kode Shift
-                        </DialogTitle>
-                        <DialogDescription>
-                            {activeCell && (
-                                <span>
-                                    Personil:{' '}
-                                    <strong>{activeCell.personName}</strong> ·
-                                    Tanggal: <strong>{activeCell.date}</strong>{' '}
-                                    (Tgl {activeCell.dayNum})
-                                </span>
-                            )}
-                        </DialogDescription>
-                    </DialogHeader>
-
-                    <div className="grid grid-cols-2 gap-2 py-2">
-                        {SHIFT_OPTIONS.map((opt) => (
-                            <button
-                                key={opt.code}
-                                type="button"
-                                onClick={() => applyShiftCode(opt.code)}
-                                className={`flex items-center justify-between rounded-lg border border-border p-2.5 text-left text-xs transition-all hover:ring-2 hover:ring-primary ${
-                                    activeCell?.currentValue === opt.code
-                                        ? 'ring-2 ring-primary'
-                                        : ''
-                                } ${opt.bg}`}
-                            >
-                                <span className="text-sm font-extrabold">
-                                    {opt.code}
-                                </span>
-                                <span className="text-[10px] leading-tight font-medium opacity-90">
-                                    {opt.label}
-                                </span>
-                            </button>
-                        ))}
-                    </div>
-
-                    <DialogFooter className="gap-2 sm:gap-0">
-                        <Button
-                            type="button"
-                            variant="destructive"
-                            size="sm"
-                            onClick={() => applyShiftCode('')}
-                            className="gap-1.5"
-                        >
-                            <X className="size-4" />
-                            Kosongkan Sel
-                        </Button>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setActiveCell(null)}
-                        >
-                            Tutup
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
 
             {/* Add / Edit Personil Modal */}
             <Dialog open={personModalOpen} onOpenChange={setPersonModalOpen}>

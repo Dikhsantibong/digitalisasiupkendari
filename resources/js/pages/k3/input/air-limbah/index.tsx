@@ -2,7 +2,6 @@ import { Head, router } from '@inertiajs/react';
 import {
     ArrowLeft,
     Droplets,
-    Pencil,
     Plus,
     Printer,
     RotateCcw,
@@ -31,14 +30,6 @@ import {
 import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
@@ -236,6 +227,18 @@ export default function AirLimbahPage({
             return;
         }
 
+        const blankIndex = rowsToSave.findIndex(
+            (r) => !r.area_penyiraman.trim(),
+        );
+
+        if (blankIndex !== -1) {
+            toast.error(
+                `Area penyiraman pada baris #${blankIndex + 1} wajib diisi.`,
+            );
+
+            return;
+        }
+
         setSaving(true);
         router.post(
             airLimbah.store().url,
@@ -417,6 +420,59 @@ export default function AirLimbahPage({
         );
         setDirty(true);
         toast.info('Baris dihapus dari daftar sementara.');
+    };
+
+    const addInlineRow = () => {
+        const padMonth = String(filters.month).padStart(2, '0');
+        const defaultDate = `${filters.year}-${padMonth}-01`;
+
+        setRows((current) => [
+            ...current,
+            {
+                _key: nextKey,
+                id: null,
+                no_urut: current.length + 1,
+                area_penyiraman: '',
+                tanggal: defaultDate,
+                waktu_penyiraman: '16.00 WITA',
+                metode_pemanfaatan: 'Penyiraman Tanaman',
+                debit_awal: 0,
+                debit_akhir: 1,
+                debit_jumlah: 1,
+                frekuensi: '1',
+                pic: 'K3L',
+                keterangan: '',
+                sort_order: current.length,
+            },
+        ]);
+        setNextKey((k) => k + 1);
+        setDirty(true);
+    };
+
+    const updateInlineRow = (
+        key: number,
+        field: keyof ServerRow,
+        value: string | number | null,
+    ) => {
+        setRows((current) =>
+            current.map((r) => {
+                if (r._key !== key) {
+                    return r;
+                }
+
+                const next = { ...r, [field]: value };
+
+                if (field === 'debit_awal' || field === 'debit_akhir') {
+                    const awal = Number(next.debit_awal) || 0;
+                    const akhir = Number(next.debit_akhir) || 0;
+                    next.debit_jumlah =
+                        Math.round(Math.max(0, akhir - awal) * 100) / 100;
+                }
+
+                return next;
+            }),
+        );
+        setDirty(true);
     };
 
     const handlePrint = () => {
@@ -775,11 +831,11 @@ export default function AirLimbahPage({
                                     <Button
                                         variant="outline"
                                         size="sm"
-                                        onClick={openCreateModal}
+                                        onClick={addInlineRow}
                                         className="gap-1.5"
                                     >
                                         <Plus className="size-4" />
-                                        Tambah Catatan
+                                        Tambah Baris
                                     </Button>
                                     <Button
                                         size="sm"
@@ -874,6 +930,13 @@ export default function AirLimbahPage({
                         </div>
 
                         {/* Table View */}
+                        {can_write && (
+                            <datalist id="default-areas-list">
+                                {defaultAreas.map((area) => (
+                                    <option key={area} value={area} />
+                                ))}
+                            </datalist>
+                        )}
                         <div className="overflow-x-auto">
                             <table className="excel-sheet w-full border-collapse text-left text-xs">
                                 <thead>
@@ -892,19 +955,19 @@ export default function AirLimbahPage({
                                         </th>
                                         <th
                                             rowSpan={2}
-                                            className="min-w-[120px] border-r border-slate-300 px-3 py-2.5 dark:border-slate-700"
+                                            className="min-w-[130px] border-r border-slate-300 px-3 py-2.5 dark:border-slate-700"
                                         >
                                             Tanggal
                                         </th>
                                         <th
                                             rowSpan={2}
-                                            className="min-w-[110px] border-r border-slate-300 px-3 py-2.5 dark:border-slate-700"
+                                            className="min-w-[115px] border-r border-slate-300 px-3 py-2.5 dark:border-slate-700"
                                         >
                                             Waktu Penyiraman
                                         </th>
                                         <th
                                             rowSpan={2}
-                                            className="min-w-[160px] border-r border-slate-300 px-3 py-2.5 dark:border-slate-700"
+                                            className="min-w-[165px] border-r border-slate-300 px-3 py-2.5 dark:border-slate-700"
                                         >
                                             Metode Pemanfaatan
                                         </th>
@@ -923,14 +986,14 @@ export default function AirLimbahPage({
                                         </th>
                                         <th
                                             rowSpan={2}
-                                            className="w-20 border-r border-slate-300 px-3 py-2.5 dark:border-slate-700"
+                                            className="w-24 border-r border-slate-300 px-3 py-2.5 dark:border-slate-700"
                                         >
                                             PIC
                                         </th>
                                         {can_write && (
                                             <th
                                                 rowSpan={2}
-                                                className="w-24 px-3 py-2.5 text-center"
+                                                className="w-12 px-2 py-2.5 text-center"
                                             >
                                                 Aksi
                                             </th>
@@ -960,74 +1023,254 @@ export default function AirLimbahPage({
                                             </td>
                                         </tr>
                                     ) : (
-                                        rows.map((row, index) => (
-                                            <tr
-                                                key={row._key}
-                                                className="transition-colors hover:bg-muted/40"
-                                            >
-                                                <td className="border-r border-border px-3 py-3 text-center font-medium text-muted-foreground">
-                                                    {index + 1}
-                                                </td>
-                                                <td className="border-r border-border px-3 py-3 font-medium text-foreground">
-                                                    {row.area_penyiraman}
-                                                </td>
-                                                <td className="border-r border-border px-3 py-3 text-center text-muted-foreground">
-                                                    {formatIndoDate(
-                                                        row.tanggal,
-                                                    )}
-                                                </td>
-                                                <td className="border-r border-border px-3 py-3 text-center">
-                                                    <Badge
-                                                        variant="secondary"
-                                                        className="font-mono text-[11px]"
-                                                    >
-                                                        {row.waktu_penyiraman ||
-                                                            '-'}
-                                                    </Badge>
-                                                </td>
-                                                <td className="border-r border-border px-3 py-3">
-                                                    <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-                                                        <Droplets className="size-3.5 text-blue-500" />
-                                                        {row.metode_pemanfaatan}
-                                                    </span>
-                                                </td>
-                                                <td className="border-r border-border px-3 py-3 text-center font-mono">
-                                                    {row.debit_awal}
-                                                </td>
-                                                <td className="border-r border-border px-3 py-3 text-center font-mono">
-                                                    {row.debit_akhir}
-                                                </td>
-                                                <td className="border-r border-border bg-primary/5 px-3 py-3 text-center font-mono font-bold text-primary">
-                                                    {row.debit_jumlah}
-                                                </td>
-                                                <td className="border-r border-border px-3 py-3 text-center font-medium">
-                                                    {row.frekuensi}
-                                                </td>
-                                                <td className="border-r border-border px-3 py-3 text-center">
-                                                    <Badge
-                                                        variant="outline"
-                                                        className="font-semibold text-emerald-600 dark:text-emerald-400"
-                                                    >
-                                                        {row.pic || 'K3L'}
-                                                    </Badge>
-                                                </td>
-                                                {can_write && (
-                                                    <td className="px-3 py-3 text-center">
-                                                        <div className="flex items-center justify-center gap-1">
-                                                            <Button
-                                                                variant="ghost"
-                                                                size="icon"
-                                                                className="size-7 text-muted-foreground hover:text-foreground"
-                                                                onClick={() =>
-                                                                    openEditModal(
-                                                                        row,
+                                        rows.map((row, index) => {
+                                            const cellInput =
+                                                'h-8 w-full rounded-none border-0 bg-transparent px-2 text-xs shadow-none focus:bg-yellow-50/70 focus-visible:ring-1 dark:focus:bg-yellow-950/30';
+
+                                            return (
+                                                <tr
+                                                    key={row._key}
+                                                    className="transition-colors hover:bg-muted/40"
+                                                >
+                                                    <td className="border-r border-border px-3 py-2 text-center font-medium text-muted-foreground">
+                                                        {index + 1}
+                                                    </td>
+                                                    <td className="border-r border-border p-0.5 font-medium text-foreground">
+                                                        {can_write ? (
+                                                            <Input
+                                                                type="text"
+                                                                list="default-areas-list"
+                                                                value={
+                                                                    row.area_penyiraman
+                                                                }
+                                                                onChange={(e) =>
+                                                                    updateInlineRow(
+                                                                        row._key,
+                                                                        'area_penyiraman',
+                                                                        e.target
+                                                                            .value,
                                                                     )
                                                                 }
-                                                                title="Ubah data baris"
+                                                                placeholder="Nama area penyiraman…"
+                                                                className={`${cellInput} font-medium`}
+                                                            />
+                                                        ) : (
+                                                            <span className="block px-2.5 py-2">
+                                                                {
+                                                                    row.area_penyiraman
+                                                                }
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                    <td className="border-r border-border p-0.5 text-center text-muted-foreground">
+                                                        {can_write ? (
+                                                            <Input
+                                                                type="date"
+                                                                value={
+                                                                    row.tanggal ??
+                                                                    ''
+                                                                }
+                                                                onChange={(e) =>
+                                                                    updateInlineRow(
+                                                                        row._key,
+                                                                        'tanggal',
+                                                                        e.target
+                                                                            .value ||
+                                                                            null,
+                                                                    )
+                                                                }
+                                                                className={`${cellInput} text-center`}
+                                                            />
+                                                        ) : (
+                                                            <span className="block px-2.5 py-2">
+                                                                {formatIndoDate(
+                                                                    row.tanggal,
+                                                                )}
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                    <td className="border-r border-border p-0.5 text-center">
+                                                        {can_write ? (
+                                                            <Input
+                                                                type="text"
+                                                                value={
+                                                                    row.waktu_penyiraman
+                                                                }
+                                                                onChange={(e) =>
+                                                                    updateInlineRow(
+                                                                        row._key,
+                                                                        'waktu_penyiraman',
+                                                                        e.target
+                                                                            .value,
+                                                                    )
+                                                                }
+                                                                placeholder="16.00 WITA"
+                                                                className={`${cellInput} text-center font-mono`}
+                                                            />
+                                                        ) : (
+                                                            <Badge
+                                                                variant="secondary"
+                                                                className="font-mono text-[11px]"
                                                             >
-                                                                <Pencil className="size-3.5" />
-                                                            </Button>
+                                                                {row.waktu_penyiraman ||
+                                                                    '-'}
+                                                            </Badge>
+                                                        )}
+                                                    </td>
+                                                    <td className="border-r border-border p-0.5">
+                                                        {can_write ? (
+                                                            <Input
+                                                                type="text"
+                                                                value={
+                                                                    row.metode_pemanfaatan
+                                                                }
+                                                                onChange={(e) =>
+                                                                    updateInlineRow(
+                                                                        row._key,
+                                                                        'metode_pemanfaatan',
+                                                                        e.target
+                                                                            .value,
+                                                                    )
+                                                                }
+                                                                placeholder="Penyiraman Tanaman"
+                                                                className={
+                                                                    cellInput
+                                                                }
+                                                            />
+                                                        ) : (
+                                                            <span className="inline-flex items-center gap-1.5 px-2.5 py-2 text-muted-foreground">
+                                                                <Droplets className="size-3.5 text-blue-500" />
+                                                                {
+                                                                    row.metode_pemanfaatan
+                                                                }
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                    <td className="border-r border-border p-0.5 text-center font-mono">
+                                                        {can_write ? (
+                                                            <Input
+                                                                type="number"
+                                                                step="0.01"
+                                                                min="0"
+                                                                value={
+                                                                    row.debit_awal
+                                                                }
+                                                                onChange={(e) =>
+                                                                    updateInlineRow(
+                                                                        row._key,
+                                                                        'debit_awal',
+                                                                        e.target
+                                                                            .value ===
+                                                                            ''
+                                                                            ? 0
+                                                                            : parseFloat(
+                                                                                  e
+                                                                                      .target
+                                                                                      .value,
+                                                                              ) ||
+                                                                              0,
+                                                                    )
+                                                                }
+                                                                className={`${cellInput} text-center font-mono`}
+                                                            />
+                                                        ) : (
+                                                            <span className="block px-2 py-2">
+                                                                {row.debit_awal}
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                    <td className="border-r border-border p-0.5 text-center font-mono">
+                                                        {can_write ? (
+                                                            <Input
+                                                                type="number"
+                                                                step="0.01"
+                                                                min="0"
+                                                                value={
+                                                                    row.debit_akhir
+                                                                }
+                                                                onChange={(e) =>
+                                                                    updateInlineRow(
+                                                                        row._key,
+                                                                        'debit_akhir',
+                                                                        e.target
+                                                                            .value ===
+                                                                            ''
+                                                                            ? 0
+                                                                            : parseFloat(
+                                                                                  e
+                                                                                      .target
+                                                                                      .value,
+                                                                              ) ||
+                                                                              0,
+                                                                    )
+                                                                }
+                                                                className={`${cellInput} text-center font-mono`}
+                                                            />
+                                                        ) : (
+                                                            <span className="block px-2 py-2">
+                                                                {
+                                                                    row.debit_akhir
+                                                                }
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                    <td className="border-r border-border bg-primary/5 px-2 py-2 text-center font-mono font-bold text-primary">
+                                                        {row.debit_jumlah}
+                                                    </td>
+                                                    <td className="border-r border-border p-0.5 text-center font-medium">
+                                                        {can_write ? (
+                                                            <Input
+                                                                type="text"
+                                                                value={
+                                                                    row.frekuensi
+                                                                }
+                                                                onChange={(e) =>
+                                                                    updateInlineRow(
+                                                                        row._key,
+                                                                        'frekuensi',
+                                                                        e.target
+                                                                            .value,
+                                                                    )
+                                                                }
+                                                                placeholder="1"
+                                                                className={`${cellInput} text-center font-medium`}
+                                                            />
+                                                        ) : (
+                                                            <span className="block px-2 py-2">
+                                                                {row.frekuensi}
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                    <td className="border-r border-border p-0.5 text-center">
+                                                        {can_write ? (
+                                                            <Input
+                                                                type="text"
+                                                                value={row.pic}
+                                                                onChange={(e) =>
+                                                                    updateInlineRow(
+                                                                        row._key,
+                                                                        'pic',
+                                                                        e.target
+                                                                            .value,
+                                                                    )
+                                                                }
+                                                                placeholder="K3L"
+                                                                className={`${cellInput} text-center font-semibold text-emerald-700 dark:text-emerald-400`}
+                                                            />
+                                                        ) : (
+                                                            <Badge
+                                                                variant="outline"
+                                                                className="font-semibold text-emerald-600 dark:text-emerald-400"
+                                                            >
+                                                                {row.pic ||
+                                                                    'K3L'}
+                                                            </Badge>
+                                                        )}
+                                                    </td>
+                                                    {can_write && (
+                                                        <td className="px-2 py-1 text-center">
                                                             <Button
+                                                                type="button"
                                                                 variant="ghost"
                                                                 size="icon"
                                                                 className="size-7 text-destructive hover:bg-destructive/10"
@@ -1040,11 +1283,11 @@ export default function AirLimbahPage({
                                                             >
                                                                 <Trash2 className="size-3.5" />
                                                             </Button>
-                                                        </div>
-                                                    </td>
-                                                )}
-                                            </tr>
-                                        ))
+                                                        </td>
+                                                    )}
+                                                </tr>
+                                            );
+                                        })
                                     )}
                                 </tbody>
                                 {rows.length > 0 && (
@@ -1080,7 +1323,7 @@ export default function AirLimbahPage({
                 </div>
             )}
 
-            {/* Modal Dialog for Create & Edit — phones: its own screen; Simpan adds the row and saves (user, 2026-11-27) */}
+            {/* Phones: the entry form is its own screen; desktop edits inline like Excel (user, 2026-12-04). */}
             {compact ? (
                 modalOpen && (
                     <MobileFormScreen
@@ -1108,41 +1351,7 @@ export default function AirLimbahPage({
                         {modalBody}
                     </MobileFormScreen>
                 )
-            ) : (
-            <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-                <DialogContent className="sm:max-w-lg">
-                    <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2">
-                            <Droplets className="size-5 text-blue-500" />
-                            {editingKey === null
-                                ? 'Tambah Catatan Pemanfaatan Air Limbah'
-                                : 'Ubah Catatan Air Limbah'}
-                        </DialogTitle>
-                        <DialogDescription>
-                            Isi detail volume dan waktu pemanfaatan air limbah
-                            untuk penyiraman tanaman.
-                        </DialogDescription>
-                    </DialogHeader>
-
-                    {modalBody}
-
-                    <DialogFooter className="gap-2 sm:gap-0">
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={() => setModalOpen(false)}
-                        >
-                            Batal
-                        </Button>
-                        <Button type="button" onClick={() => handleFormSubmit()}>
-                            {editingKey === null
-                                ? 'Tambahkan ke Tabel'
-                                : 'Simpan Perubahan'}
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
-            )}
+            ) : null}
 
             {/* Print View Container */}
             <div className="print-container hidden print:block">

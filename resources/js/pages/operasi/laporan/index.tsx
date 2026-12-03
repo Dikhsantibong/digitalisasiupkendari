@@ -4,9 +4,12 @@ import { EmptyState } from '@/components/empty-state';
 import { LaporanExportButtons } from '@/components/laporan/laporan-export-buttons';
 import { ResumeCard } from '@/components/laporan/resume-card';
 import {
-    OPERASI_MONTHS,
-    OperasiSelect,
-} from '@/components/operasi/filter-select';
+    ProjectUnitSelect,
+    UlPeriodFilterBar,
+    ulReportQuery,
+    unitReportQuery,
+} from '@/components/laporan/ul-laporan-filters';
+import type { UlLaporanFilters } from '@/components/laporan/ul-laporan-filters';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { usePermissions } from '@/hooks/use-permissions';
@@ -23,16 +26,17 @@ type ReportDef = {
     requires_engine: boolean;
 };
 
-type Filters = {
-    unit_id: number;
-    month: number;
-    year: number;
-};
+type Filters = UlLaporanFilters;
 
 type Props = {
     filters: Filters;
     reports: ReportDef[];
-    options: { units: IdName[]; machines?: IdName[]; years: number[] };
+    options: {
+        uls: IdName[];
+        units: IdName[];
+        machines?: IdName[];
+        years: number[];
+    };
 };
 
 export default function LaporanIndex({ filters, reports, options }: Props) {
@@ -45,11 +49,9 @@ export default function LaporanIndex({ filters, reports, options }: Props) {
         );
     };
 
-    const reportQuery = () => ({
-        unit_id: filters.unit_id,
-        month: filters.month,
-        year: filters.year,
-    });
+    // Laporan Project: per unit. Laporan Operasi: per UL (every unit combined).
+    const reportQuery = () => unitReportQuery(filters);
+    const bidangQuery = () => ulReportQuery(filters);
 
     const openDocument = (report: ReportDef) => {
         router.get(document.edit(report.code, { query: reportQuery() }).url);
@@ -61,38 +63,16 @@ export default function LaporanIndex({ filters, reports, options }: Props) {
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 <PageHeader
                     title="Laporan Operasi Pembangkit"
-                    description="Pilih unit dan periode, lalu satu klik untuk melihat & mencetak."
+                    description="Pilih UL dan periode, lalu satu klik untuk melihat & mencetak."
                 />
 
-                <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3">
-                    <OperasiSelect
-                        label="Unit"
-                        value={String(filters.unit_id)}
-                        onChange={(value) => visit({ unit_id: Number(value) })}
-                        options={options.units.map((u) => ({
-                            value: String(u.id),
-                            label: u.name,
-                        }))}
-                    />
-                    <OperasiSelect
-                        label="Bulan"
-                        value={String(filters.month)}
-                        onChange={(value) => visit({ month: Number(value) })}
-                        options={OPERASI_MONTHS.map((label, index) => ({
-                            value: String(index + 1),
-                            label,
-                        }))}
-                    />
-                    <OperasiSelect
-                        label="Tahun"
-                        value={String(filters.year)}
-                        onChange={(value) => visit({ year: Number(value) })}
-                        options={options.years.map((y) => ({
-                            value: String(y),
-                            label: String(y),
-                        }))}
-                    />
-                </div>
+                <UlPeriodFilterBar
+                    filters={filters}
+                    uls={options.uls}
+                    units={options.units}
+                    years={options.years}
+                    onChange={visit}
+                />
 
                 {reports.length === 0 ? (
                     <EmptyState
@@ -115,6 +95,14 @@ export default function LaporanIndex({ filters, reports, options }: Props) {
                                             <p className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
                                                 {report.description}
                                             </p>
+                                            <div className="mt-3">
+                                                <ProjectUnitSelect
+                                                    filters={filters}
+                                                    uls={options.uls}
+                                                    units={options.units}
+                                                    onChange={visit}
+                                                />
+                                            </div>
                                         </div>
                                         <div className="flex flex-wrap gap-2">
                                             <Button
@@ -150,9 +138,9 @@ export default function LaporanIndex({ filters, reports, options }: Props) {
                                             pelumas, feeder, pasokan cadangan,
                                             star-stop, resource pembangkit dan
                                             status berita acara — terisi
-                                            otomatis dari input Operasi
-                                            (gabungan Portrait &amp;
-                                            Landscape).
+                                            otomatis dari input Operasi seluruh
+                                            unit dalam UL (gabungan Portrait
+                                            &amp; Landscape).
                                         </p>
                                     </div>
                                     <div className="flex flex-wrap gap-2">
@@ -160,7 +148,7 @@ export default function LaporanIndex({ filters, reports, options }: Props) {
                                             onClick={() =>
                                                 router.get(
                                                     pengusahaan.edit({
-                                                        query: reportQuery(),
+                                                        query: bidangQuery(),
                                                     }).url,
                                                 )
                                             }
@@ -171,17 +159,20 @@ export default function LaporanIndex({ filters, reports, options }: Props) {
                                             Edit &amp; Cetak)
                                         </Button>
                                         <LaporanExportButtons
-                                            editUrl={pengusahaan.edit({ query: reportQuery() }).url}
+                                            editUrl={pengusahaan.edit({ query: bidangQuery() }).url}
                                             component="operasi/laporan/pengusahaan"
-                                            pdfUrl={pengusahaan.pdf({ query: reportQuery() }).url}
-                                            baseName={`Laporan-Pengusahaan-Operasi-${filters.unit_id}-${filters.month}-${filters.year}`}
+                                            pdfUrl={pengusahaan.pdf({ query: bidangQuery() }).url}
+                                            baseName={`Laporan-Operasi-UL-${filters.service_unit_id ?? filters.unit_id}-${filters.month}-${filters.year}`}
                                         />
                                     </div>
                                 </div>
                             )}
                         </div>
 
-                        <ResumeCard module="operasi" filters={filters} />
+                        <ResumeCard
+                            module="operasi"
+                            filters={unitReportQuery(filters)}
+                        />
                     </div>
                 )}
             </div>

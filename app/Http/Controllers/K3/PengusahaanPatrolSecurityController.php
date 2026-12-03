@@ -10,6 +10,7 @@ use App\Models\K3PengusahaanPatrolSecurity;
 use App\Models\K3PengusahaanPatrolSecurityItem;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\Reports\UlReportScope;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -55,12 +56,12 @@ class PengusahaanPatrolSecurityController extends Controller
             }
         }
 
-        $record = K3PengusahaanPatrolSecurity::query()
+        $record = UlReportScope::first(K3PengusahaanPatrolSecurity::query()
             ->with('items')
             ->where('unit_id', $unit->id)
             ->where('year', $year)
             ->where('month', $month)
-            ->first();
+        );
 
         $hasSaved = $record !== null;
 
@@ -194,11 +195,11 @@ class PengusahaanPatrolSecurityController extends Controller
         $removedEvidence = [];
 
         DB::transaction(function () use ($validated, $unit, $user, $request, $daysInMonth, &$removedEvidence): void {
-            $existing = K3PengusahaanPatrolSecurity::query()
+            $existing = UlReportScope::first(K3PengusahaanPatrolSecurity::query()
                 ->where('unit_id', $unit->id)
                 ->where('year', $validated['year'])
                 ->where('month', $validated['month'])
-                ->first();
+            );
             $oldEvidence = array_values(array_filter((array) ($existing?->evidence ?? []), 'is_string'));
 
             $uploads = array_values(array_filter(

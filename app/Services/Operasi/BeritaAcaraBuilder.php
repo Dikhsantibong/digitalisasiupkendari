@@ -19,6 +19,7 @@ use App\Models\Machine;
 use App\Models\PhysicalStockTake;
 use App\Models\Unit;
 use App\Services\Reports\ReportSignatories;
+use App\Services\Reports\UlReportScope;
 use App\Support\Indonesian;
 use Illuminate\Support\Carbon;
 
@@ -149,12 +150,12 @@ class BeritaAcaraBuilder
             $pengiriman = 0.0;
             $administrasi = $stock - $pemakaian - $pengiriman;
 
-            $fisik = PhysicalStockTake::query()
+            $fisik = UlReportScope::first(PhysicalStockTake::query()
                 ->where('unit_id', $unit->id)
                 ->where('item_type', StockItemType::Lubricant->value)
                 ->where('lubricant_type_id', $lubricant->id)
                 ->whereHas('reportPeriod', fn ($q) => $q->where('month', $month)->where('year', $year))
-                ->first();
+            );
 
             $fisikLiter = (float) ($fisik?->physical_qty_liter ?? 0);
 

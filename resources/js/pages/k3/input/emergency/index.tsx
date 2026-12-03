@@ -1,5 +1,6 @@
 import { Head, router } from '@inertiajs/react';
-import { useMemo, useState } from 'react';
+import { Trash2 } from 'lucide-react';
+import { useCallback, useMemo, useState } from 'react';
 import DataGrid, { textEditor } from 'react-data-grid';
 import type { Column, ColumnOrColumnGroup } from 'react-data-grid';
 import 'react-data-grid/lib/styles.css';
@@ -91,6 +92,25 @@ export default function EmergencyInput({
         );
     };
 
+    const clearRow = useCallback((equipmentId: number) => {
+        setRows((current) =>
+            current.map((row) =>
+                row.equipment_id === equipmentId
+                    ? {
+                          ...row,
+                          jml_total: 0,
+                          jml_ready: 0,
+                          jml_not_ready: 0,
+                          persen_kesiapan: '—',
+                          kendala: '',
+                          tindak_lanjut: '',
+                      }
+                    : row,
+            ),
+        );
+        setDirty(true);
+    }, []);
+
     const columns = useMemo<readonly ColumnOrColumnGroup<GridRow>[]>(() => {
         const editable = (
             key: keyof RowData,
@@ -106,11 +126,12 @@ export default function EmergencyInput({
             cellClass: 'text-center',
         });
 
-        return [
+        const cols: Column<GridRow>[] = [
             {
                 key: 'equipment_name',
                 name: 'Fasilitas Darurat',
-                minWidth: 220,
+                // Shares the free width so the Aksi column stays in view (user, 2026-12-04).
+                width: 'minmax(240px, 2fr)',
                 frozen: true,
                 headerCellClass: 'rdg-group-header',
                 cellClass: 'font-medium',
@@ -129,7 +150,7 @@ export default function EmergencyInput({
             {
                 key: 'kendala',
                 name: 'Kendala',
-                width: 180,
+                width: 'minmax(140px, 1fr)',
                 editable: can_write,
                 renderEditCell: textEditor,
                 headerCellClass: 'rdg-sub-header',
@@ -137,13 +158,36 @@ export default function EmergencyInput({
             {
                 key: 'tindak_lanjut',
                 name: 'Tindak Lanjut',
-                width: 180,
+                width: 'minmax(140px, 1fr)',
                 editable: can_write,
                 renderEditCell: textEditor,
                 headerCellClass: 'rdg-sub-header',
             },
         ];
-    }, [can_write]);
+
+        if (can_write) {
+            cols.push({
+                key: 'actions',
+                name: 'Aksi',
+                width: 64,
+                headerCellClass: 'rdg-sub-header',
+                cellClass: 'text-center',
+                renderCell: ({ row }) => (
+                    <button
+                        type="button"
+                        onClick={() => clearRow(row.equipment_id)}
+                        aria-label="Hapus isian baris"
+                        title="Hapus isian baris"
+                        className="text-destructive hover:opacity-80"
+                    >
+                        <Trash2 className="mx-auto size-4" />
+                    </button>
+                ),
+            });
+        }
+
+        return cols;
+    }, [can_write, clearRow]);
 
     const { onSelectedCellChange, onPaste } = useExcelPaste<GridRow>({
         columns,
@@ -184,6 +228,12 @@ export default function EmergencyInput({
     };
 
     const mobileFields: RowField<GridRow>[] = [
+        {
+            key: 'equipment_name',
+            label: 'Nama Fasilitas Darurat',
+            type: 'display',
+            span: 2,
+        },
         {
             key: 'jml_total',
             label: 'Jumlah Total',
@@ -259,46 +309,45 @@ export default function EmergencyInput({
                         </div>
                     ) : (
                         <>
-                        <div className="flex justify-end">
-                            <K3MobilePdfButton
-                                input="emergency"
-                                query={{
-                                    unit_id: filters.unit_id,
-                                    month: filters.month,
-                                    year: filters.year,
-                                    week: filters.week,
+                            <div className="flex justify-end">
+                                <K3MobilePdfButton
+                                    input="emergency"
+                                    query={{
+                                        unit_id: filters.unit_id,
+                                        month: filters.month,
+                                        year: filters.year,
+                                        week: filters.week,
+                                    }}
+                                />
+                            </div>
+                            <MobileRowEditor<GridRow>
+                                rows={rows}
+                                rowKey={(row) => row.equipment_id}
+                                title={(row) => row.equipment_name}
+                                subtitle={(row) =>
+                                    `Ready ${row.jml_ready ?? 0}/${row.jml_total ?? 0} · ${readiness(row)}`
+                                }
+                                canWrite={can_write}
+                                fields={mobileFields}
+                                onChange={(index, key, value) => {
+                                    setRows((current) =>
+                                        current.map((row, i) =>
+                                            i === index
+                                                ? { ...row, [key]: value }
+                                                : row,
+                                        ),
+                                    );
+                                    setDirty(true);
+                                }}
+                                flow={{
+                                    onSave: (done) => save(done),
+                                    saving,
+                                    dirty: dirty,
+                                    formSubtitle: 'Kondisi Darurat',
                                 }}
                             />
-                        </div>
-                        <MobileRowEditor<GridRow>
-                            rows={rows}
-                            rowKey={(row) => row.equipment_id}
-                            title={(row) => row.equipment_name}
-                            subtitle={(row) =>
-                                `Ready ${row.jml_ready ?? 0}/${row.jml_total ?? 0} · ${readiness(row)}`
-                            }
-                            canWrite={can_write}
-                            fields={mobileFields}
-                            onChange={(index, key, value) => {
-                                setRows((current) =>
-                                    current.map((row, i) =>
-                                        i === index
-                                            ? { ...row, [key]: value }
-                                            : row,
-                                    ),
-                                );
-                                setDirty(true);
-                            }}
-                            flow={{
-                                onSave: (done) => save(done),
-                                saving,
-                                dirty: dirty,
-                                formSubtitle: 'Kondisi Darurat',
-                            }}
-                        />
                         </>
                     )}
-
                 </div>
             ) : (
                 <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">

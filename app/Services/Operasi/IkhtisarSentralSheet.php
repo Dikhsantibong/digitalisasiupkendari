@@ -11,6 +11,7 @@ use App\Models\OperasiPemakaianBbm;
 use App\Models\OperasiPemakaianPelumas;
 use App\Models\OperasiRekap;
 use App\Models\Unit;
+use App\Services\Reports\UlReportScope;
 use Illuminate\Support\Carbon;
 
 /**
@@ -64,8 +65,8 @@ class IkhtisarSentralSheet
         $harian = collect($this->kwh->harian($unit, $month, $year))->keyBy('machine.id');
         $refs = array_map(fn (array $m): array => ['id' => $m['id']], $machines);
         $jamOperasi = $this->jam->summarize($this->jam->readings($unit, JamMesinJenis::Operasi, $month, $year, $refs), $refs)['totals_by_machine'];
-        $bbm = OperasiPemakaianBbm::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year)->first()?->raw_readings ?? [];
-        $pelumas = OperasiPemakaianPelumas::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year)->first()?->raw_readings ?? [];
+        $bbm = UlReportScope::first(OperasiPemakaianBbm::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year))?->raw_readings ?? [];
+        $pelumas = UlReportScope::first(OperasiPemakaianPelumas::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year))?->raw_readings ?? [];
         $sum = fn (mixed $days): float => round(array_sum(array_map('floatval', (array) $days)), 2);
         $codes = array_column($this->fuels($unit), 'code');
 
@@ -150,7 +151,7 @@ class IkhtisarSentralSheet
     private function previousClosing(Unit $unit, int $month, int $year, array $lubricants, array $codes): array
     {
         $previous = Carbon::create($year, $month, 1)->subMonth();
-        $record = OperasiIkhtisarSentral::query()->with('mesins')->where('unit_id', $unit->id)->where('month', $previous->month)->where('year', $previous->year)->first();
+        $record = UlReportScope::first(OperasiIkhtisarSentral::query()->with('mesins')->where('unit_id', $unit->id)->where('month', $previous->month)->where('year', $previous->year));
 
         $closing = [];
         foreach ($codes as $code) {

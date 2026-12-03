@@ -45,6 +45,7 @@ import {
     useSimplifiedMobileInput,
 } from '@/hooks/use-mobile-module';
 import { showValidationErrors } from '@/lib/form-errors';
+import { rowsReadyToSave } from '@/lib/inline-rows';
 import { dashboard } from '@/routes';
 import jadwal from '@/routes/k3/jadwal';
 import patrolCheck from '@/routes/k3/jadwal/patrol-check';
@@ -290,6 +291,28 @@ export default function K3PatrolCheckPage({
         setForm({ uraian: '', bobot_sla: 0, employee_id: null });
     };
 
+    /** Desktop: Tambah adds an empty row typed in place, like Excel (user, 2026-12-04). */
+    const addBlankRow = () => {
+        setRows((prev) => [
+            ...prev,
+            {
+                _key: nextKey,
+                id: null,
+                employee_id: null,
+                no_urut: null,
+                uraian: '',
+                rencana: [],
+                realisasi: [],
+                realisasi_manual: [],
+                realisasi_input: [],
+                bobot_sla: 0,
+                keterangan: '',
+            },
+        ]);
+        setNextKey((k) => k + 1);
+        setDirty(true);
+    };
+
     const handleRemove = (key: number) => {
         if (!can_write) {
             return;
@@ -309,6 +332,20 @@ export default function K3PatrolCheckPage({
             return;
         }
 
+        const ready = rowsReadyToSave(
+            rows,
+            (r) => r.uraian,
+            (r) =>
+                r.rencana.length > 0 ||
+                r.realisasi_manual.length > 0 ||
+                (r.keterangan ?? '').trim() !== '',
+            'Uraian pekerjaan',
+        );
+
+        if (ready === null) {
+            return;
+        }
+
         setSaving(true);
         router.post(
             patrolCheck.store().url,
@@ -316,7 +353,7 @@ export default function K3PatrolCheckPage({
                 unit_id: filters.unit_id,
                 month: filters.month,
                 year: filters.year,
-                rows: rows.map((r, idx) => ({
+                rows: ready.map((r, idx) => ({
                     id: r.id,
                     employee_id: r.employee_id ?? null,
                     no_urut: idx + 1,
@@ -643,7 +680,11 @@ export default function K3PatrolCheckPage({
                                         <Button
                                             variant="outline"
                                             size="sm"
-                                            onClick={() => setIsAddOpen(true)}
+                                            onClick={
+                                                compact
+                                                    ? () => setIsAddOpen(true)
+                                                    : addBlankRow
+                                            }
                                             className="gap-1.5 text-xs"
                                         >
                                             <Plus className="size-3.5" />

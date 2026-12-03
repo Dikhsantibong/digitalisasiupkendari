@@ -116,14 +116,27 @@ class EmergencyFacilityController extends Controller
 
         DB::transaction(function () use ($validated, $unit, $month, $year, $week, $user): void {
             foreach ($validated['rows'] ?? [] as $row) {
+                $jmlTotal = (int) ($row['jml_total'] ?? 0);
+                $jmlReady = (int) ($row['jml_ready'] ?? 0);
+                $jmlNotReady = (int) ($row['jml_not_ready'] ?? 0);
+                $kendala = isset($row['kendala']) && trim((string) $row['kendala']) !== '' ? trim((string) $row['kendala']) : null;
+                $tindakLanjut = isset($row['tindak_lanjut']) && trim((string) $row['tindak_lanjut']) !== '' ? trim((string) $row['tindak_lanjut']) : null;
+                $key = ['unit_id' => $unit->id, 'emergency_equipment_id' => (int) $row['equipment_id'], 'year' => $year, 'month' => $month, 'week' => $week];
+
+                if ($jmlTotal === 0 && $jmlReady === 0 && $jmlNotReady === 0 && $kendala === null && $tindakLanjut === null) {
+                    EmergencyFacilityCheck::query()->where($key)->delete();
+
+                    continue;
+                }
+
                 EmergencyFacilityCheck::query()->updateOrCreate(
-                    ['unit_id' => $unit->id, 'emergency_equipment_id' => (int) $row['equipment_id'], 'year' => $year, 'month' => $month, 'week' => $week],
+                    $key,
                     [
-                        'jml_total' => (int) ($row['jml_total'] ?? 0),
-                        'jml_ready' => (int) ($row['jml_ready'] ?? 0),
-                        'jml_not_ready' => (int) ($row['jml_not_ready'] ?? 0),
-                        'kendala' => $row['kendala'] ?? null,
-                        'tindak_lanjut' => $row['tindak_lanjut'] ?? null,
+                        'jml_total' => $jmlTotal,
+                        'jml_ready' => $jmlReady,
+                        'jml_not_ready' => $jmlNotReady,
+                        'kendala' => $kendala,
+                        'tindak_lanjut' => $tindakLanjut,
                         'input_by' => $user->id,
                     ],
                 );

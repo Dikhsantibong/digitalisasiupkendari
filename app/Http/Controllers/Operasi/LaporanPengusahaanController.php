@@ -8,6 +8,7 @@ use App\Enums\ReportModule;
 use App\Http\Controllers\Concerns\DefersReportDocument;
 use App\Http\Controllers\Concerns\EmbedsReportLogo;
 use App\Http\Controllers\Concerns\InteractsWithReportWorkflow;
+use App\Http\Controllers\Concerns\ResolvesUlReport;
 use App\Http\Controllers\Controller;
 use App\Models\OperasiReportDocument;
 use App\Models\Unit;
@@ -15,6 +16,7 @@ use App\Services\ActivityLogger;
 use App\Services\Operasi\DocumentGridBuilder;
 use App\Services\Operasi\OperasiPengusahaanDocument;
 use App\Services\Reports\OrientationPdfMerger;
+use App\Services\Reports\UlReportScope;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -28,16 +30,20 @@ use Inertia\Response as InertiaResponse;
  * viewed by TL / Staf Operasi & Manager UL (operasi.pengusahaan.view), edited
  * and saved by TL / Staf (operasi.pengusahaan.write). Saved as an
  * operasi_report_documents row with report_code "pengusahaan".
+ *
+ * Per UL (user, 2026-12-04): one report combines every unit of the UL,
+ * stored and approved on its induk unit ({@see ResolvesUlReport}).
  */
 class LaporanPengusahaanController extends Controller
 {
     use DefersReportDocument;
     use EmbedsReportLogo;
     use InteractsWithReportWorkflow;
+    use ResolvesUlReport;
 
     public const REPORT_CODE = 'pengusahaan';
 
-    private const BODY_VERSION = 4;
+    private const BODY_VERSION = 5;
 
     private const FOOTER = 'PT PLN NUSANTARA POWER UP KENDARI - LAPORAN OPERASI';
 
@@ -52,16 +58,16 @@ class LaporanPengusahaanController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::OperasiPengusahaanView), 403);
 
-        [$unit, $month, $year] = $this->target($request);
+        [$unit, $ul, $month, $year] = $this->ulTarget($request);
         $record = $this->currentRecord($unit->id, $month, $year);
 
         // Laporan Pengusahaan approval: Staf mengajukan → Team Leader menyetujui → Manager UL mengesahkan.
         $workflow = $this->reportWorkflows()->present($user, ReportModule::OperasiPengusahaan, $unit, $month, $year);
 
         return Inertia::render('operasi/laporan/pengusahaan', [
-            'filters' => ['unit_id' => $unit->id, 'month' => $month, 'year' => $year],
+            'filters' => $this->ulFilters($unit, $ul, $month, $year),
             // The document body is built from every input of the month: loaded right after the page opens.
-            ...$this->deferredDocument(function () use ($month, $record, $request, $unit, $year): array {
+            ...$this->deferredDocument(fn (): array => UlReportScope::run($unit, function () use ($month, $record, $request, $unit, $year): array {
                 $data = $this->document->build($unit, $month, $year, $request->user());
 
                 return [
@@ -73,10 +79,10 @@ class LaporanPengusahaanController extends Controller
                     'letterhead' => $this->document->letterhead($data),
                     'grid' => $record?->content_grid ?? $this->document->grid($data),
                 ];
-            }),
+            })),
             'format' => $record?->format ?? 'html',
             'has_saved' => $record !== null,
-            'pdf_url' => route('operasi.laporan.pengusahaan.pdf', ['unit_id' => $unit->id, 'month' => $month, 'year' => $year]),
+            'pdf_url' => route('operasi.laporan.pengusahaan.pdf', $ul !== null ? ['service_unit_id' => $ul->id, 'month' => $month, 'year' => $year] : ['unit_id' => $unit->id, 'month' => $month, 'year' => $year]),
             'can_write' => $user->hasPermissionTo(PermissionName::OperasiPengusahaanWrite) && ! $user->isReadOnly() && $workflow['editable'],
             'workflow' => $workflow,
         ]);
@@ -87,7 +93,13 @@ class LaporanPengusahaanController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::OperasiPengusahaanView), 403);
 
-        [$unit, $month, $year] = $this->target($request);
+        [$unit, , $month, $year] = $this->ulTarget($request);
+
+        return UlReportScope::run($unit, fn (): Response => $this->renderPdf($request, $merger, $unit, $month, $year));
+    }
+
+    private function renderPdf(Request $request, OrientationPdfMerger $merger, Unit $unit, int $month, int $year): Response
+    {
         $data = $this->document->build($unit, $month, $year, $request->user());
         $record = $this->currentRecord($unit->id, $month, $year);
         $styles = $this->document->styles($data);
@@ -126,12 +138,11 @@ class LaporanPengusahaanController extends Controller
             'content_grid' => ['required_if:format,grid', 'nullable', 'array'],
         ]);
 
-        $unit = Unit::query()->findOrFail($validated['unit_id']);
-        abort_unless($user->canAccessUnit($unit), 403);
+        [$unit] = $this->ulIndukForUnit((int) $validated['unit_id'], $user);
         [$month, $year] = [(int) $validated['month'], (int) $validated['year']];
         $this->ensureReportEditable(ReportModule::OperasiPengusahaan, $unit, $month, $year);
 
-        $data = $this->document->build($unit, $month, $year, $request->user());
+        $data = UlReportScope::run($unit, fn (): array => $this->document->build($unit, $month, $year, $request->user()));
         $record = $this->recordFor($unit->id, $month, $year, $user->id);
         $record->document_number = $data['document']['number'];
         $record->format = $validated['format'];
@@ -156,16 +167,20 @@ class LaporanPengusahaanController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::OperasiPengusahaanWrite), 403);
 
-        [$unit, $month, $year] = $this->target($request);
+        [$unit, , $month, $year] = $this->ulTarget($request);
         $this->ensureReportEditable(ReportModule::OperasiPengusahaan, $unit, $month, $year);
-        $data = $this->document->build($unit, $month, $year, $request->user());
+        [$data, $html, $grid] = UlReportScope::run($unit, function () use ($month, $request, $unit, $year): array {
+            $data = $this->document->build($unit, $month, $year, $request->user());
+
+            return [$data, $this->document->bodyHtml($data), $this->document->grid($data)];
+        });
 
         $record = $this->recordFor($unit->id, $month, $year, $user->id);
         $record->document_number = $data['document']['number'];
         $record->format = 'html';
         $record->content_version = self::BODY_VERSION;
-        $record->content_html = $this->document->bodyHtml($data);
-        $record->content_grid = $this->document->grid($data);
+        $record->content_html = $html;
+        $record->content_grid = $grid;
         $record->snapshot = $data['report'];
         $record->save();
 
@@ -173,29 +188,6 @@ class LaporanPengusahaanController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Dokumen Laporan Operasi dimuat ulang dari data terbaru.']);
 
         return back();
-    }
-
-    /**
-     * @return array{0: Unit, 1: int, 2: int}
-     */
-    private function target(Request $request): array
-    {
-        $user = $request->user();
-
-        if ($request->filled('unit_id')) {
-            $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-            abort_unless($user->canAccessUnit($unit), 403);
-        } else {
-            $unit = Unit::query()->visibleTo($user)->where('is_active', true)->orderBy('name')->first();
-            abort_if($unit === null, 403, 'Anda belum ditugaskan pada unit manapun.');
-        }
-
-        $now = now();
-        $month = (int) ($request->integer('month') ?: $now->month);
-        $year = (int) ($request->integer('year') ?: $now->year);
-        abort_unless($month >= 1 && $month <= 12 && $year >= 2000 && $year <= 2100, 404);
-
-        return [$unit, $month, $year];
     }
 
     private function recordFor(int $unitId, int $month, int $year, int $userId): OperasiReportDocument

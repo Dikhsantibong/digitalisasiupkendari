@@ -6,6 +6,7 @@ use App\Enums\TugJenis;
 use App\Models\Machine;
 use App\Models\OperasiPemakaianBbm;
 use App\Models\Unit;
+use App\Services\Reports\UlReportScope;
 
 /**
  * TUG 9 BBM — Bon Pemakaian Energi Primer (HSD/MFO/Batubara): one column per
@@ -37,7 +38,7 @@ class TugBbmDocument extends TugDocument
 
     protected function source(Unit $unit, Machine $machine, int $month, int $year): array
     {
-        $sheet = OperasiPemakaianBbm::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year)->first();
+        $sheet = UlReportScope::first(OperasiPemakaianBbm::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year));
         $readings = $sheet?->raw_readings ?? [];
 
         return [

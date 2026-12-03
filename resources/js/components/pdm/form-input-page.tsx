@@ -235,6 +235,27 @@ export function PdmFormInputPage({
         touch();
     };
 
+    const clearFixedRow = (section: PdmFormSection, index: number) => {
+        setRows((current) => ({
+            ...current,
+            [section.key]: current[section.key].map((row, i) => {
+                if (i !== index) {
+                    return row;
+                }
+
+                const cleared = { ...row };
+                section.columns.forEach((column) => {
+                    if (column.type !== 'readonly') {
+                        cleared[column.key] = null;
+                    }
+                });
+
+                return cleared;
+            }),
+        }));
+        touch();
+    };
+
     const save = (onSaved?: () => void) => {
         const imageFields = form.fields.filter((f) => f.type === 'images');
         const payload = {
@@ -589,6 +610,11 @@ export function PdmFormInputPage({
             }
         });
         const canAdd = can_write && !section.fixed;
+        const hasActionCol =
+            canAdd ||
+            (can_write &&
+                !!section.fixed &&
+                section.columns.some((c) => c.type !== 'readonly'));
 
         return (
             <div key={section.key} className="flex flex-col gap-1.5">
@@ -667,7 +693,7 @@ export function PdmFormInputPage({
                                         </th>
                                     ),
                                 )}
-                                {canAdd && (
+                                {hasActionCol && (
                                     <th
                                         rowSpan={headRows}
                                         className="w-9 border border-slate-400 p-1"
@@ -963,28 +989,52 @@ export function PdmFormInputPage({
                                 }))}
                                 renderEditor={(index) => {
                                     const { section, row, i } = flat[index];
+                                    const readonlyCols = section.columns.filter(
+                                        (column) =>
+                                            column.type === 'readonly' &&
+                                            String(
+                                                row[column.key] ?? '',
+                                            ).trim() !== '',
+                                    );
 
-                                    return editable(section).map((column) => (
-                                        <CompactField
-                                            key={column.key}
-                                            label={`${column.group ? `${column.group} · ` : ''}${column.label}${column.unit ? ` (${column.unit})` : ''}`}
-                                        >
-                                            <div
-                                                className={
-                                                    column.type === 'check'
-                                                        ? ''
-                                                        : 'rounded-md border border-input bg-background'
-                                                }
-                                            >
-                                                {cellEditor(
-                                                    section,
-                                                    column,
-                                                    row,
-                                                    i,
-                                                )}
-                                            </div>
-                                        </CompactField>
-                                    ));
+                                    return (
+                                        <>
+                                            {readonlyCols.map((column) => (
+                                                <CompactField
+                                                    key={column.key}
+                                                    label={`${column.group ? `${column.group} · ` : ''}${column.label}${column.unit ? ` (${column.unit})` : ''}`}
+                                                >
+                                                    <div className="rounded-md border border-border/70 bg-muted/60 px-2.5 py-2 text-xs leading-snug font-medium break-words whitespace-normal text-foreground">
+                                                        {String(
+                                                            row[column.key],
+                                                        )}
+                                                    </div>
+                                                </CompactField>
+                                            ))}
+                                            {editable(section).map((column) => (
+                                                <CompactField
+                                                    key={column.key}
+                                                    label={`${column.group ? `${column.group} · ` : ''}${column.label}${column.unit ? ` (${column.unit})` : ''}`}
+                                                >
+                                                    <div
+                                                        className={
+                                                            column.type ===
+                                                            'check'
+                                                                ? ''
+                                                                : 'rounded-md border border-input bg-background'
+                                                        }
+                                                    >
+                                                        {cellEditor(
+                                                            section,
+                                                            column,
+                                                            row,
+                                                            i,
+                                                        )}
+                                                    </div>
+                                                </CompactField>
+                                            ))}
+                                        </>
+                                    );
                                 }}
                                 onRemove={(index) => {
                                     const { section, i } = flat[index];

@@ -75,6 +75,28 @@ class InspectionInputTest extends TestCase
         $this->assertSame('Rusak', $inspection->fresh()->results->first()->kondisi);
     }
 
+    public function test_saving_cleared_row_omits_blank_results(): void
+    {
+        $unit = Unit::factory()->create();
+        InspectionChecklist::factory()->forUnit($unit)->create(['form_code' => 'tempat-kerja', 'item_text' => 'APAR tersedia']);
+        $user = $this->userWithRole(RoleName::KoordinatorK3, $unit);
+
+        $this->actingAs($user)->post(route('k3.input.inspection.store'), [
+            'unit_id' => $unit->id, 'year' => 2026, 'month' => 8, 'form_code' => 'tempat-kerja',
+            'rows' => [['item_ref' => 'APAR tersedia', 'kondisi' => 'Baik']],
+        ])->assertRedirect();
+
+        $inspection = Inspection::query()->where('unit_id', $unit->id)->firstOrFail();
+        $this->assertSame(1, $inspection->results()->count());
+
+        $this->actingAs($user)->post(route('k3.input.inspection.store'), [
+            'unit_id' => $unit->id, 'year' => 2026, 'month' => 8, 'form_code' => 'tempat-kerja',
+            'rows' => [['item_ref' => 'APAR tersedia', 'kondisi' => '', 'tindak_lanjut' => null, 'nilai' => '', 'catatan' => '']],
+        ])->assertRedirect();
+
+        $this->assertSame(0, $inspection->fresh()->results()->count());
+    }
+
     public function test_a_user_cannot_save_for_a_foreign_unit(): void
     {
         $ownUnit = Unit::factory()->create();

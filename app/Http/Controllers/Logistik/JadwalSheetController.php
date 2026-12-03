@@ -420,7 +420,7 @@ class JadwalSheetController extends Controller
             ? $this->realisasiSync->logistikSyncedDays($jadwal, $unit->id, $year, $month)
             : [];
 
-        return array_map(function (array $row) use ($jadwal, $columns, $syncedDays): array {
+        return array_map(function (array $row) use ($jadwal, $columns, $syncedDays, $embedEvidence): array {
             $manual = (array) ($row['days'] ?? []);
             $mergedDays = $syncedDays !== []
                 ? JadwalRealisasiSync::mergeDayMap($manual, $syncedDays, 'D')

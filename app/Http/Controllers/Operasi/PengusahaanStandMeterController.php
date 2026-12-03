@@ -15,6 +15,7 @@ use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\Operasi\UnitFuelTypes;
 use App\Services\Reports\ReportSignatories;
+use App\Services\Reports\UlReportScope;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -57,12 +58,12 @@ class PengusahaanStandMeterController extends Controller
         $fuelName = in_array($requested, $codes, true) ? $requested : ($codes[0] ?? 'HSD');
 
         // Query existing record
-        $record = OperasiStandMeter::query()
+        $record = UlReportScope::first(OperasiStandMeter::query()
             ->where('unit_id', $unit->id)
             ->where('fuel_name', $fuelName)
             ->where('month', $month)
             ->where('year', $year)
-            ->first();
+        );
 
         $machines = Machine::query()
             ->where('unit_id', $unit->id)
@@ -238,12 +239,12 @@ class PengusahaanStandMeterController extends Controller
         $year = (int) $request->integer('year', Carbon::now()->year);
         $fuelName = strtoupper($request->string('fuel', 'HSD')->trim()->value());
 
-        $record = OperasiStandMeter::query()
+        $record = UlReportScope::first(OperasiStandMeter::query()
             ->where('unit_id', $unit->id)
             ->where('fuel_name', $fuelName)
             ->where('month', $month)
             ->where('year', $year)
-            ->first();
+        );
 
         $monthNames = [
             1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',

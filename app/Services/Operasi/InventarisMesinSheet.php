@@ -6,6 +6,7 @@ use App\Enums\MesinHarianJenis;
 use App\Models\Machine;
 use App\Models\OperasiRekap;
 use App\Models\Unit;
+use App\Services\Reports\UlReportScope;
 use Illuminate\Support\Carbon;
 
 /**
@@ -22,7 +23,7 @@ class InventarisMesinSheet
 
     public function record(Unit $unit, int $month, int $year): ?OperasiRekap
     {
-        return OperasiRekap::query()->where('unit_id', $unit->id)->where('jenis', self::JENIS)->where('month', $month)->where('year', $year)->first();
+        return UlReportScope::first(OperasiRekap::query()->where('unit_id', $unit->id)->where('jenis', self::JENIS)->where('month', $month)->where('year', $year));
     }
 
     /**

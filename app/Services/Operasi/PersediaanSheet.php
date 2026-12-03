@@ -7,6 +7,7 @@ use App\Models\OperasiPemakaianBbm;
 use App\Models\OperasiPemakaianPelumas;
 use App\Models\OperasiPersediaan;
 use App\Models\Unit;
+use App\Services\Reports\UlReportScope;
 use Illuminate\Support\Carbon;
 
 /**
@@ -100,12 +101,12 @@ class PersediaanSheet
 
     public function record(Unit $unit, PersediaanJenis $jenis, int $month, int $year): ?OperasiPersediaan
     {
-        return OperasiPersediaan::query()
+        return UlReportScope::first(OperasiPersediaan::query()
             ->where('unit_id', $unit->id)
             ->where('jenis', $jenis)
             ->where('month', $month)
             ->where('year', $year)
-            ->first();
+        );
     }
 
     /**
@@ -117,7 +118,7 @@ class PersediaanSheet
     public function pemakaian(Unit $unit, PersediaanJenis $jenis, int $month, int $year, array $items): array
     {
         $model = $jenis === PersediaanJenis::Bbm ? OperasiPemakaianBbm::class : OperasiPemakaianPelumas::class;
-        $readings = $model::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year)->first()?->raw_readings ?? [];
+        $readings = UlReportScope::first($model::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year))?->raw_readings ?? [];
         $usage = [];
 
         foreach ($items as $item) {

@@ -9,6 +9,7 @@ use App\Models\K3PengusahaanBukuTamu;
 use App\Models\K3PengusahaanBukuTamuItem;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\Reports\UlReportScope;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -39,12 +40,12 @@ class PengusahaanBukuTamuController extends Controller
         $month = max(1, min(12, (int) ($request->integer('month') ?: $now->month)));
         $year = (int) ($request->integer('year') ?: $now->year);
 
-        $record = K3PengusahaanBukuTamu::query()
+        $record = UlReportScope::first(K3PengusahaanBukuTamu::query()
             ->with('items')
             ->where('unit_id', $unit->id)
             ->where('year', $year)
             ->where('month', $month)
-            ->first();
+        );
 
         $hasSaved = $record !== null;
 

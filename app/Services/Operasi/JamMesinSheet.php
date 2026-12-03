@@ -7,6 +7,7 @@ use App\Models\EngineStatusLog;
 use App\Models\Machine;
 use App\Models\OperasiJamMesin;
 use App\Models\Unit;
+use App\Services\Reports\UlReportScope;
 use Illuminate\Support\Carbon;
 
 /**
@@ -107,12 +108,12 @@ class JamMesinSheet
 
     public function record(Unit $unit, JamMesinJenis $jenis, int $month, int $year): ?OperasiJamMesin
     {
-        return OperasiJamMesin::query()
+        return UlReportScope::first(OperasiJamMesin::query()
             ->where('unit_id', $unit->id)
             ->where('jenis', $jenis)
             ->where('month', $month)
             ->where('year', $year)
-            ->first();
+        );
     }
 
     /**

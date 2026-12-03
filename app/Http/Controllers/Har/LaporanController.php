@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Har;
 
 use App\Enums\PermissionName;
+use App\Http\Controllers\Concerns\ResolvesUlReport;
 use App\Http\Controllers\Controller;
 use App\Models\Unit;
 use App\Services\Har\HarReportBuilder;
@@ -17,6 +18,8 @@ use Inertia\Response;
  */
 class LaporanController extends Controller
 {
+    use ResolvesUlReport;
+
     public function __construct(private readonly HarReportBuilder $builder) {}
 
     public function index(Request $request): Response
@@ -26,19 +29,12 @@ class LaporanController extends Controller
         // and the Laporan Pengusahaan (Akses 2), each card behind its permission.
         abort_unless($user->hasPermissionTo(PermissionName::HarLaporanView) || $user->hasPermissionTo(PermissionName::HarPengusahaanView), 403);
 
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        $unit = $units->firstWhere('id', (int) $request->integer('unit_id')) ?? $units->first();
+        $props = $this->ulIndexProps($request);
         $now = Carbon::now();
 
         return Inertia::render('har/laporan/index', [
-            'filters' => [
-                'unit_id' => $unit->id,
-                'month' => (int) ($request->integer('month') ?: $now->month),
-                'year' => (int) ($request->integer('year') ?: $now->year),
-            ],
-            'options' => ['units' => $units->all(), 'years' => range($now->year - 3, $now->year + 1)],
+            'filters' => $props['filters'],
+            'options' => ['uls' => $props['uls'], 'units' => $props['units'], 'years' => range($now->year - 3, $now->year + 1)],
         ]);
     }
 

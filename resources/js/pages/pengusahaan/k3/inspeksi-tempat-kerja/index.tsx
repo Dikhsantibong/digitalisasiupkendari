@@ -7,6 +7,7 @@ import {
     RotateCcw,
     Save,
     Sparkles,
+    Trash2,
     XCircle,
 } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
@@ -231,6 +232,19 @@ export default function PengusahaanInspeksiTempatKerjaPage(props: Props) {
 
         setItems((prev) =>
             prev.map((it) => (it._key === key ? { ...it, comment } : it)),
+        );
+        setDirty(true);
+    };
+
+    const clearItem = (key: number) => {
+        if (!can_write) {
+            return;
+        }
+
+        setItems((prev) =>
+            prev.map((it) =>
+                it._key === key ? { ...it, status: null, comment: '' } : it,
+            ),
         );
         setDirty(true);
     };
@@ -1000,6 +1014,11 @@ export default function PengusahaanInspeksiTempatKerjaPage(props: Props) {
                                 <th className="w-48 border border-black px-2 py-1 text-center dark:border-border">
                                     COMMENT
                                 </th>
+                                {can_write && (
+                                    <th className="no-print w-10 border border-black px-1 py-1 text-center dark:border-border">
+                                        AKSI
+                                    </th>
+                                )}
                             </tr>
                         </thead>
                         <tbody>
@@ -1008,7 +1027,7 @@ export default function PengusahaanInspeksiTempatKerjaPage(props: Props) {
                                     <React.Fragment key={category}>
                                         <tr className="bg-muted/20 font-bold">
                                             <td
-                                                colSpan={6}
+                                                colSpan={can_write ? 7 : 6}
                                                 className="border border-black px-2 py-1.5 dark:border-border"
                                             >
                                                 {category}
@@ -1068,6 +1087,24 @@ export default function PengusahaanInspeksiTempatKerjaPage(props: Props) {
                                                         it.comment
                                                     )}
                                                 </td>
+                                                {can_write && (
+                                                    <td className="no-print border border-black px-1 py-1 text-center align-middle dark:border-border">
+                                                        <Button
+                                                            type="button"
+                                                            variant="ghost"
+                                                            size="icon"
+                                                            onClick={() =>
+                                                                clearItem(
+                                                                    it._key,
+                                                                )
+                                                            }
+                                                            className="size-6 text-muted-foreground hover:text-destructive"
+                                                            title="Hapus isian baris"
+                                                        >
+                                                            <Trash2 className="size-3.5" />
+                                                        </Button>
+                                                    </td>
+                                                )}
                                             </tr>
                                         ))}
                                     </React.Fragment>

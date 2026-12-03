@@ -42,6 +42,7 @@ import {
     useCompactLayout,
     useSimplifiedMobileInput,
 } from '@/hooks/use-mobile-module';
+import { rowsReadyToSave } from '@/lib/inline-rows';
 import { dashboard } from '@/routes';
 import jadwal from '@/routes/k3/jadwal';
 import instruksiKerja from '@/routes/k3/jadwal/instruksi-kerja';
@@ -237,6 +238,27 @@ export default function K3InstruksiKerjaPage({
         });
     };
 
+    /** Desktop: Tambah adds an empty row typed in place, like Excel (user, 2026-12-04). */
+    const addBlankRow = () => {
+        setRows((prev) => [
+            ...prev,
+            {
+                _key: nextKey,
+                id: null,
+                no_urut: null,
+                kegiatan: '',
+                waktu: '08:00-08:30',
+                pic: '',
+                peserta: 'seluruh Personel',
+                rencana: [],
+                realisasi: [],
+                keterangan: '',
+            },
+        ]);
+        setNextKey((k) => k + 1);
+        setDirty(true);
+    };
+
     const handleRemove = (key: number) => {
         if (!can_write) {
             return;
@@ -256,6 +278,20 @@ export default function K3InstruksiKerjaPage({
             return;
         }
 
+        const ready = rowsReadyToSave(
+            rows,
+            (r) => r.kegiatan,
+            (r) =>
+                r.rencana.length > 0 ||
+                r.realisasi.length > 0 ||
+                (r.keterangan ?? '').trim() !== '',
+            'Kegiatan',
+        );
+
+        if (ready === null) {
+            return;
+        }
+
         setSaving(true);
         router.post(
             instruksiKerja.store().url,
@@ -263,7 +299,7 @@ export default function K3InstruksiKerjaPage({
                 unit_id: filters.unit_id,
                 month: filters.month,
                 year: filters.year,
-                rows: rows.map((r, idx) => ({
+                rows: ready.map((r, idx) => ({
                     id: r.id,
                     no_urut: idx + 1,
                     kegiatan: r.kegiatan,
@@ -533,7 +569,11 @@ export default function K3InstruksiKerjaPage({
                                         <Button
                                             variant="outline"
                                             size="sm"
-                                            onClick={() => setIsAddOpen(true)}
+                                            onClick={
+                                                compact
+                                                    ? () => setIsAddOpen(true)
+                                                    : addBlankRow
+                                            }
                                             className="gap-1.5 text-xs"
                                         >
                                             <Plus className="size-3.5" />

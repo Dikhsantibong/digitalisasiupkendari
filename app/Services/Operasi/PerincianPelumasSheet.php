@@ -7,6 +7,7 @@ use App\Models\Machine;
 use App\Models\OperasiPemakaianPelumas;
 use App\Models\OperasiRekap;
 use App\Models\Unit;
+use App\Services\Reports\UlReportScope;
 use Illuminate\Support\Carbon;
 
 /**
@@ -89,7 +90,7 @@ class PerincianPelumasSheet
         }
 
         $machines = Machine::query()->where('unit_id', $unit->id)->where('is_active', true)->orderBy('name')->get(['id', 'name', 'merk', 'type', 'serial_number']);
-        $readings = OperasiPemakaianPelumas::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year)->first()?->raw_readings ?? [];
+        $readings = UlReportScope::first(OperasiPemakaianPelumas::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year))?->raw_readings ?? [];
         $pemakaian = [];
         foreach ($machines as $machine) {
             foreach ($keys as $key) {
@@ -97,10 +98,10 @@ class PerincianPelumasSheet
             }
         }
 
-        $record = OperasiRekap::query()->where('unit_id', $unit->id)->where('jenis', $rekapJenis)->where('month', $month)->where('year', $year)->first();
+        $record = UlReportScope::first(OperasiRekap::query()->where('unit_id', $unit->id)->where('jenis', $rekapJenis)->where('month', $month)->where('year', $year));
 
         // The liters counted in the BA Pemeriksaan Fisik Pelumas are the default sisa fisik.
-        $counted = OperasiRekap::query()->where('unit_id', $unit->id)->where('jenis', BaFisikPelumasSheet::JENIS)->where('month', $month)->where('year', $year)->first()?->overrides['items'] ?? [];
+        $counted = UlReportScope::first(OperasiRekap::query()->where('unit_id', $unit->id)->where('jenis', BaFisikPelumasSheet::JENIS)->where('month', $month)->where('year', $year))?->overrides['items'] ?? [];
         $baFisik = [];
         foreach ($keys as $key) {
             if (is_numeric($counted[$key]['liter'] ?? null)) {

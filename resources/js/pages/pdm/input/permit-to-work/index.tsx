@@ -1,5 +1,5 @@
 import { Head, router } from '@inertiajs/react';
-import { Download, FileSpreadsheet, Plus, Save } from 'lucide-react';
+import { Download, FileSpreadsheet, Plus, Save, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { ChoiceChips } from '@/components/mobile/choice-chips';
@@ -67,6 +67,15 @@ export default function PdmPermitToWorkInput({ unit, kop_lines, filters, options
     const addRow = () => {
         setFocus({ index: rows.length, nonce: (focus?.nonce ?? 0) + 1 });
         setRows((current) => [...current, { id: null, no_urut: current.length + 1, uraian: '', tanggal: null, status: 'open' }]);
+        setDirty(true);
+    };
+
+    const removeRow = (index: number) => {
+        setRows((current) =>
+            current
+                .filter((_, i) => i !== index)
+                .map((row, i) => ({ ...row, no_urut: i + 1 })),
+        );
         setDirty(true);
     };
 
@@ -171,6 +180,7 @@ export default function PdmPermitToWorkInput({ unit, kop_lines, filters, options
                                     </CompactField>
                                 </>
                             )}
+                            onRemove={removeRow}
                         />
                     </>
                 ) : (
@@ -178,13 +188,14 @@ export default function PdmPermitToWorkInput({ unit, kop_lines, filters, options
                     <table className="excel-sheet w-full min-w-[720px] border-collapse text-xs">
                         <thead className="bg-[#ed7d31] text-center text-[11px] font-semibold text-slate-900">
                             <tr>
-                                <th colSpan={5} className="border border-slate-500 p-1 text-sm">LAPORAN PTW PEMBANGKIT</th>
+                                <th colSpan={can_write ? 6 : 5} className="border border-slate-500 p-1 text-sm">LAPORAN PTW PEMBANGKIT</th>
                             </tr>
                             <tr>
                                 <th rowSpan={2} className="w-12 border border-slate-500 p-1">NO</th>
                                 <th rowSpan={2} className="border border-slate-500 p-1">URAIAN</th>
                                 <th rowSpan={2} className="w-40 border border-slate-500 p-1">TANGGAL</th>
                                 <th colSpan={2} className="border border-slate-500 p-1">STATUS</th>
+                                {can_write && <th rowSpan={2} className="w-12 border border-slate-500 p-1">AKSI</th>}
                             </tr>
                             <tr>
                                 <th className="w-24 border border-slate-500 p-1">OPEN</th>
@@ -214,12 +225,26 @@ export default function PdmPermitToWorkInput({ unit, kop_lines, filters, options
                                             />
                                         </td>
                                     ))}
+                                    {can_write && (
+                                        <td className="border border-border p-0 text-center">
+                                            <Button
+                                                variant="ghost"
+                                                size="icon"
+                                                className="size-7 text-muted-foreground hover:text-destructive"
+                                                onClick={() => removeRow(index)}
+                                                title="Hapus baris"
+                                            >
+                                                <Trash2 className="size-3.5" />
+                                            </Button>
+                                        </td>
+                                    )}
                                 </tr>
                             ))}
                             <tr className="bg-muted/50 font-semibold">
                                 <td colSpan={3} className="border border-border p-1 text-center">TOTAL</td>
                                 <td className="border border-border p-1 text-center">{totalOpen}</td>
                                 <td className="border border-border p-1 text-center">{totalClose}</td>
+                                {can_write && <td className="border border-border p-1" />}
                             </tr>
                         </tbody>
                     </table>

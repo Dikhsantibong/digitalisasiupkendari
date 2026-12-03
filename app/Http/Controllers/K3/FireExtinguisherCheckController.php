@@ -96,20 +96,27 @@ class FireExtinguisherCheckController extends Controller
         $year = (int) $validated['year'];
 
         DB::transaction(function () use ($validated, $unit, $month, $year, $user): void {
+            $clean = fn (mixed $v): ?string => $v !== null && trim((string) $v) !== '' ? trim((string) $v) : null;
+
             foreach ($validated['rows'] ?? [] as $row) {
-                FireExtinguisherCheck::query()->updateOrCreate(
-                    ['unit_id' => $unit->id, 'fire_extinguisher_id' => (int) $row['extinguisher_id'], 'year' => $year, 'month' => $month],
-                    [
-                        'tgl_periksa' => $row['tgl_periksa'] ?? null,
-                        'kondisi_tabung' => $row['kondisi_tabung'] ?? null,
-                        'kondisi_nozzle' => $row['kondisi_nozzle'] ?? null,
-                        'indikator_tekanan' => $row['indikator_tekanan'] ?? null,
-                        'kondisi_pin_segel' => $row['kondisi_pin_segel'] ?? null,
-                        'exp_date' => $row['exp_date'] ?? null,
-                        'keterangan' => $row['keterangan'] ?? null,
-                        'input_by' => $user->id,
-                    ],
-                );
+                $attrs = [
+                    'tgl_periksa' => $clean($row['tgl_periksa'] ?? null),
+                    'kondisi_tabung' => $clean($row['kondisi_tabung'] ?? null),
+                    'kondisi_nozzle' => $clean($row['kondisi_nozzle'] ?? null),
+                    'indikator_tekanan' => $clean($row['indikator_tekanan'] ?? null),
+                    'kondisi_pin_segel' => $clean($row['kondisi_pin_segel'] ?? null),
+                    'exp_date' => $clean($row['exp_date'] ?? null),
+                    'keterangan' => $clean($row['keterangan'] ?? null),
+                ];
+                $key = ['unit_id' => $unit->id, 'fire_extinguisher_id' => (int) $row['extinguisher_id'], 'year' => $year, 'month' => $month];
+
+                if (collect($attrs)->every(fn (?string $v): bool => $v === null)) {
+                    FireExtinguisherCheck::query()->where($key)->delete();
+
+                    continue;
+                }
+
+                FireExtinguisherCheck::query()->updateOrCreate($key, [...$attrs, 'input_by' => $user->id]);
             }
         });
 

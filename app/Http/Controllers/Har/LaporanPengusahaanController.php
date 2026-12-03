@@ -9,6 +9,7 @@ use App\Http\Controllers\Concerns\DefersReportDocument;
 use App\Http\Controllers\Concerns\EmbedsReportLogo;
 use App\Http\Controllers\Concerns\InteractsWithReportWorkflow;
 use App\Http\Controllers\Concerns\RendersReportPdf;
+use App\Http\Controllers\Concerns\ResolvesUlReport;
 use App\Http\Controllers\Controller;
 use App\Models\HarDocumentRecord;
 use App\Models\ReportPeriod;
@@ -17,6 +18,7 @@ use App\Services\ActivityLogger;
 use App\Services\Har\HarDocumentBuilder;
 use App\Services\Har\HarDocumentGridBuilder;
 use App\Services\Operasi\DocumentGridBuilder;
+use App\Services\Reports\UlReportScope;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -29,9 +31,10 @@ class LaporanPengusahaanController extends Controller
     use EmbedsReportLogo;
     use InteractsWithReportWorkflow;
     use RendersReportPdf;
+    use ResolvesUlReport;
 
-    /** v8 = Lembar Pengesahan removed from the Laporan Pemeliharaan. */
-    private const BODY_VERSION = 8;
+    /** v8 = Lembar Pengesahan removed; v9 = one report per UL (every unit of the UL combined, 2026-12-04). */
+    private const BODY_VERSION = 9;
 
     public function __construct(
         private readonly HarDocumentBuilder $builder,
@@ -45,12 +48,7 @@ class LaporanPengusahaanController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::HarPengusahaanView), 403);
 
-        $unit = $this->resolveUnit($request);
-        $now = now();
-        [$month, $year] = [
-            (int) ($request->integer('month') ?: $now->month),
-            (int) ($request->integer('year') ?: $now->year),
-        ];
+        [$unit, $ul, $month, $year] = $this->ulTarget($request);
 
         $record = $this->currentRecord($unit->id, $month, $year);
 
@@ -58,9 +56,9 @@ class LaporanPengusahaanController extends Controller
         $workflow = $this->reportWorkflows()->present($user, ReportModule::HarPengusahaan, $unit, $month, $year);
 
         return Inertia::render('har/laporan/pengusahaan', [
-            'filters' => ['unit_id' => $unit->id, 'month' => $month, 'year' => $year],
+            'filters' => $this->ulFilters($unit, $ul, $month, $year),
             // The document body is built from every input of the month: loaded right after the page opens.
-            ...$this->deferredDocument(function () use ($month, $record, $unit, $year): array {
+            ...$this->deferredDocument(fn (): array => UlReportScope::run($unit, function () use ($month, $record, $unit, $year): array {
                 $data = $this->builder->build($unit, $month, $year);
 
                 return [
@@ -70,12 +68,12 @@ class LaporanPengusahaanController extends Controller
                     'letterhead' => $this->builder->letterhead($data),
                     'grid' => $record?->content_grid ?? $this->gridBuilder->build($data),
                 ];
-            }),
+            })),
             'format' => $record?->format ?? 'html',
             'has_saved' => $record !== null,
-            'pdf_url' => route('har.laporan.pengusahaan.pdf', [
-                'unit_id' => $unit->id, 'month' => $month, 'year' => $year,
-            ]),
+            'pdf_url' => route('har.laporan.pengusahaan.pdf', $ul !== null
+                ? ['service_unit_id' => $ul->id, 'month' => $month, 'year' => $year]
+                : ['unit_id' => $unit->id, 'month' => $month, 'year' => $year]),
             'can_write' => $user->hasPermissionTo(PermissionName::HarPengusahaanWrite) && ! $user->isReadOnly() && $workflow['editable'],
             'workflow' => $workflow,
         ]);
@@ -86,17 +84,16 @@ class LaporanPengusahaanController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::HarPengusahaanView), 403);
 
-        $unit = $this->resolveUnit($request);
-        [$month, $year] = [(int) $request->integer('month'), (int) $request->integer('year')];
-
-        $data = $this->builder->build($unit, $month, $year);
+        [$unit, , $month, $year] = $this->ulTarget($request);
         $record = $this->currentRecord($unit->id, $month, $year);
 
-        if ($record !== null && $record->format === 'grid' && ! empty($record->content_grid)) {
-            $content = $this->builder->letterhead($data).$this->grids->gridToHtml($record->content_grid);
-        } else {
-            $content = $record?->content_html ?? $this->builder->pengusahaanBodyHtml($data);
-        }
+        $content = UlReportScope::run($unit, function () use ($month, $record, $unit, $year): string {
+            $data = $this->builder->build($unit, $month, $year);
+
+            return ($record !== null && $record->format === 'grid' && ! empty($record->content_grid))
+                ? $this->builder->letterhead($data).$this->grids->gridToHtml($record->content_grid)
+                : ($record?->content_html ?? $this->builder->pengusahaanBodyHtml($data));
+        });
 
         return $this->streamReportPdf(
             $request,
@@ -120,14 +117,13 @@ class LaporanPengusahaanController extends Controller
             'content_grid' => ['required_if:format,grid', 'nullable', 'array'],
         ]);
 
-        $unit = Unit::query()->findOrFail($validated['unit_id']);
-        abort_unless($user->canAccessUnit($unit), 403);
+        [$unit] = $this->ulIndukForUnit((int) $validated['unit_id'], $user);
 
         $month = (int) $validated['month'];
         $year = (int) $validated['year'];
         $this->ensureReportEditable(ReportModule::HarPengusahaan, $unit, $month, $year);
 
-        $data = $this->builder->build($unit, $month, $year);
+        $data = UlReportScope::run($unit, fn (): array => $this->builder->build($unit, $month, $year));
         $period = ReportPeriod::query()
             ->where('unit_id', $unit->id)->where('month', $month)->where('year', $year)->first();
 
@@ -167,11 +163,14 @@ class LaporanPengusahaanController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::HarPengusahaanWrite), 403);
 
-        $unit = $this->resolveUnit($request);
-        [$month, $year] = [(int) $request->integer('month'), (int) $request->integer('year')];
+        [$unit, , $month, $year] = $this->ulTarget($request);
         $this->ensureReportEditable(ReportModule::HarPengusahaan, $unit, $month, $year);
 
-        $data = $this->builder->build($unit, $month, $year);
+        [$data, $html, $grid] = UlReportScope::run($unit, function () use ($month, $unit, $year): array {
+            $data = $this->builder->build($unit, $month, $year);
+
+            return [$data, $this->builder->pengusahaanBodyHtml($data), $this->gridBuilder->build($data)];
+        });
         $period = ReportPeriod::query()
             ->where('unit_id', $unit->id)->where('month', $month)->where('year', $year)->first();
 
@@ -185,8 +184,8 @@ class LaporanPengusahaanController extends Controller
         $record->document_number = $data['document']['number'] ?? 'FMKD-314-10.3.3';
         $record->format = 'html';
         $record->content_version = self::BODY_VERSION;
-        $record->content_html = $this->builder->pengusahaanBodyHtml($data);
-        $record->content_grid = $this->gridBuilder->build($data);
+        $record->content_html = $html;
+        $record->content_grid = $grid;
         $record->snapshot = $data['report'];
         $record->save();
 
@@ -215,22 +214,5 @@ class LaporanPengusahaanController extends Controller
         $record = $this->existingRecord($unitId, $month, $year);
 
         return $record !== null && (int) $record->content_version === self::BODY_VERSION ? $record : null;
-    }
-
-    private function resolveUnit(Request $request): Unit
-    {
-        $user = $request->user();
-
-        if ($request->filled('unit_id')) {
-            $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-            abort_unless($user->canAccessUnit($unit), 403);
-
-            return $unit;
-        }
-
-        $unit = Unit::query()->visibleTo($user)->orderBy('name')->first();
-        abort_if($unit === null, 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        return $unit;
     }
 }

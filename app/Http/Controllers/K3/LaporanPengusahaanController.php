@@ -8,6 +8,7 @@ use App\Enums\ReportModule;
 use App\Http\Controllers\Concerns\DefersReportDocument;
 use App\Http\Controllers\Concerns\EmbedsReportLogo;
 use App\Http\Controllers\Concerns\InteractsWithReportWorkflow;
+use App\Http\Controllers\Concerns\ResolvesUlReport;
 use App\Http\Controllers\Controller;
 use App\Models\K3DocumentRecord;
 use App\Models\Unit;
@@ -16,6 +17,7 @@ use App\Services\K3\K3DocumentBuilder;
 use App\Services\K3\K3DocumentGridBuilder;
 use App\Services\Operasi\DocumentGridBuilder;
 use App\Services\Reports\OrientationPdfMerger;
+use App\Services\Reports\UlReportScope;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -28,9 +30,10 @@ class LaporanPengusahaanController extends Controller
     use DefersReportDocument;
     use EmbedsReportLogo;
     use InteractsWithReportWorkflow;
+    use ResolvesUlReport;
 
-    /** v2 = Lembar Pengesahan removed from the Laporan K3. */
-    private const BODY_VERSION = 2;
+    /** v2 = Lembar Pengesahan removed; v3 = one report per UL (every unit of the UL combined, 2026-12-04). */
+    private const BODY_VERSION = 3;
 
     private const FOOTER = 'PT PLN NUSANTARA POWER UP KENDARI - LAPORAN KINERJA K3 & KAM';
 
@@ -46,12 +49,7 @@ class LaporanPengusahaanController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanView), 403);
 
-        $unit = $this->resolveUnit($request);
-        $now = now();
-        [$month, $year] = [
-            (int) ($request->integer('month') ?: $now->month),
-            (int) ($request->integer('year') ?: $now->year),
-        ];
+        [$unit, $ul, $month, $year] = $this->ulTarget($request);
 
         $record = $this->currentRecord($unit->id, $month, $year);
 
@@ -59,9 +57,9 @@ class LaporanPengusahaanController extends Controller
         $workflow = $this->reportWorkflows()->present($user, ReportModule::K3Pengusahaan, $unit, $month, $year);
 
         return Inertia::render('k3/laporan/pengusahaan', [
-            'filters' => ['unit_id' => $unit->id, 'month' => $month, 'year' => $year],
+            'filters' => $this->ulFilters($unit, $ul, $month, $year),
             // The document body is built from every input of the month: loaded right after the page opens.
-            ...$this->deferredDocument(function () use ($month, $record, $unit, $year): array {
+            ...$this->deferredDocument(fn (): array => UlReportScope::run($unit, function () use ($month, $record, $unit, $year): array {
                 $data = $this->builder->buildPengusahaan($unit, $month, $year);
 
                 return [
@@ -71,12 +69,12 @@ class LaporanPengusahaanController extends Controller
                     'letterhead' => $this->builder->letterhead($data),
                     'grid' => $record?->content_grid ?? $this->gridBuilder->buildPengusahaan($data),
                 ];
-            }),
+            })),
             'format' => $record?->format ?? 'html',
             'has_saved' => $record !== null,
-            'pdf_url' => route('k3.laporan.pengusahaan.pdf', [
-                'unit_id' => $unit->id, 'month' => $month, 'year' => $year,
-            ]),
+            'pdf_url' => route('k3.laporan.pengusahaan.pdf', $ul !== null
+                ? ['service_unit_id' => $ul->id, 'month' => $month, 'year' => $year]
+                : ['unit_id' => $unit->id, 'month' => $month, 'year' => $year]),
             'can_write' => $user->hasPermissionTo(PermissionName::K3PengusahaanWrite) && ! $user->isReadOnly() && $workflow['editable'],
             'workflow' => $workflow,
         ]);
@@ -87,22 +85,18 @@ class LaporanPengusahaanController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanView), 403);
 
-        $unit = $this->resolveUnit($request);
-        $now = now();
-        [$month, $year] = [
-            (int) ($request->integer('month') ?: $now->month),
-            (int) ($request->integer('year') ?: $now->year),
-        ];
+        [$unit, , $month, $year] = $this->ulTarget($request);
 
-        $data = $this->builder->buildPengusahaan($unit, $month, $year);
         $record = $this->currentRecord($unit->id, $month, $year);
         $styles = $this->builder->pengusahaanStyles();
+        $data = UlReportScope::run($unit, fn (): array => $this->builder->buildPengusahaan($unit, $month, $year));
+        $bodyHtml = $record?->content_html ?? UlReportScope::run($unit, fn (): string => $this->builder->pengusahaanBodyHtml($data));
 
         if ($record !== null && $record->format === 'grid' && ! empty($record->content_grid)) {
             $body = $this->embedAssets($this->builder->letterhead($data).$this->grids->gridToHtml($record->content_grid));
             $pdf = $merger->render($styles, $body, [['show' => '', 'orientation' => 'landscape']], [], self::FOOTER);
         } else {
-            $body = $this->embedAssets($record?->content_html ?? $this->builder->pengusahaanBodyHtml($data));
+            $body = $this->embedAssets($bodyHtml);
             // Portrait cover & narrow sections, landscape wide tables (and the photo
             // appendix of documents saved before the report moved to pengusahaan data).
             $segments = array_values(array_filter([
@@ -135,14 +129,13 @@ class LaporanPengusahaanController extends Controller
             'content_grid' => ['required_if:format,grid', 'nullable', 'array'],
         ]);
 
-        $unit = Unit::query()->findOrFail($validated['unit_id']);
-        abort_unless($user->canAccessUnit($unit), 403);
+        [$unit] = $this->ulIndukForUnit((int) $validated['unit_id'], $user);
 
         $month = (int) $validated['month'];
         $year = (int) $validated['year'];
         $this->ensureReportEditable(ReportModule::K3Pengusahaan, $unit, $month, $year);
 
-        $data = $this->builder->buildPengusahaan($unit, $month, $year);
+        $data = UlReportScope::run($unit, fn (): array => $this->builder->buildPengusahaan($unit, $month, $year));
 
         $record = K3DocumentRecord::query()->firstOrNew([
             'unit_id' => $unit->id, 'type' => 'pengusahaan', 'month' => $month, 'year' => $year,
@@ -179,11 +172,14 @@ class LaporanPengusahaanController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanWrite), 403);
 
-        $unit = $this->resolveUnit($request);
-        [$month, $year] = [(int) $request->integer('month'), (int) $request->integer('year')];
+        [$unit, , $month, $year] = $this->ulTarget($request);
         $this->ensureReportEditable(ReportModule::K3Pengusahaan, $unit, $month, $year);
 
-        $data = $this->builder->buildPengusahaan($unit, $month, $year);
+        [$data, $html, $grid] = UlReportScope::run($unit, function () use ($month, $unit, $year): array {
+            $data = $this->builder->buildPengusahaan($unit, $month, $year);
+
+            return [$data, $this->builder->pengusahaanBodyHtml($data), $this->gridBuilder->buildPengusahaan($data)];
+        });
 
         $record = K3DocumentRecord::query()->firstOrNew([
             'unit_id' => $unit->id, 'type' => 'pengusahaan', 'month' => $month, 'year' => $year,
@@ -194,8 +190,8 @@ class LaporanPengusahaanController extends Controller
         $record->document_number = $data['document']['number'] ?? 'FMKD-314-10.3.3';
         $record->format = 'html';
         $record->content_version = self::BODY_VERSION;
-        $record->content_html = $this->builder->pengusahaanBodyHtml($data);
-        $record->content_grid = $this->gridBuilder->buildPengusahaan($data);
+        $record->content_html = $html;
+        $record->content_grid = $grid;
         $record->snapshot = $data['report'];
         $record->save();
 
@@ -224,22 +220,5 @@ class LaporanPengusahaanController extends Controller
         $record = $this->existingRecord($unitId, $month, $year);
 
         return $record !== null && (int) $record->content_version === self::BODY_VERSION ? $record : null;
-    }
-
-    private function resolveUnit(Request $request): Unit
-    {
-        $user = $request->user();
-
-        if ($request->filled('unit_id')) {
-            $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-            abort_unless($user->canAccessUnit($unit), 403);
-
-            return $unit;
-        }
-
-        $unit = Unit::query()->visibleTo($user)->orderBy('name')->first();
-        abort_if($unit === null, 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        return $unit;
     }
 }

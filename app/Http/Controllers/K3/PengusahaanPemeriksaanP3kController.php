@@ -11,6 +11,7 @@ use App\Models\K3PengusahaanPemeriksaanP3kItem;
 use App\Models\P3kBox;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\Reports\UlReportScope;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -41,12 +42,12 @@ class PengusahaanPemeriksaanP3kController extends Controller
         $month = max(1, min(12, (int) ($request->integer('month') ?: $now->month)));
         $year = (int) ($request->integer('year') ?: $now->year);
 
-        $record = K3PengusahaanPemeriksaanP3k::query()
+        $record = UlReportScope::first(K3PengusahaanPemeriksaanP3k::query()
             ->with('items')
             ->where('unit_id', $unit->id)
             ->where('year', $year)
             ->where('month', $month)
-            ->first();
+        );
 
         $hasSaved = $record !== null;
 

@@ -618,7 +618,7 @@ Layer input lapangan operator — modul tersendiri (bukan sub-Operasi).
 
 | Menu | Fungsi | Siapa |
 |---|---|---|
-| **Absensi** (presensi) | Absen masuk/pulang dengan lokasi GPS di dalam radius unit (Shift & Non Shift); jadwal kerja mengikuti jendela **absen masuk 1 jam sebelum `jam_mulai` s/d setengah durasi kerja** (khusus **shift Malam** dibuka **pukul 21:00 WITA** malam sebelumnya, sejak 2026-12-01) dan **absen pulang setengah durasi kerja s/d 1 jam setelah `jam_selesai`** (`PresenceRecorder::shiftWindows`; hari `OFF`/belum dijadwalkan tetap bebas waktu dengan catatan wajib) | Operator, Project Leader, seluruh Koordinator/Office/PIC PdM, Staf Operasi/HAR/K3, Harmes, Harlist/ASME (seluruh **Team Leader** tidak memiliki fitur absen) |
+| **Absensi** (presensi) | Absen masuk/pulang dengan lokasi GPS di dalam radius unit (Shift & Non Shift); jadwal kerja mengikuti jendela **absen masuk 1 jam sebelum `jam_mulai` s/d setengah durasi kerja** (khusus **shift Malam** dibuka **pukul 21:00 WITA** malam sebelumnya, sejak 2026-12-01) dan **absen pulang setengah durasi kerja s/d 1 jam setelah `jam_selesai`** (`PresenceRecorder::shiftWindows`; hari `OFF`/belum dijadwalkan tetap bebas waktu dengan catatan wajib) | Operator, Project Leader, seluruh Koordinator/Office/PIC PdM, Staf Operasi/HAR/K3, Harmes, Harlist/ASME (seluruh **Team Leader** tidak memiliki fitur absen). **Izin lokasi (2026-12-04)**: halaman meminta izin lokasi otomatis saat dibuka dan setiap kali browser masih bisa menampilkan permintaan; bila izin diblokir/GPS mati, tampil tombol **Minta Izin Lokasi** + langkah singkat mengizinkan lokasi, dan lokasi terbaca otomatis begitu izin diberikan atau pengguna kembali ke halaman (tanpa muat ulang; `hooks/use-geolocation.ts`, `GeoPermissionHelp`) |
 | **Logsheet Mesin** | Satu lembar per mesin per hari; tabel slot waktu × parameter; tombol **Isi Data** → pilih jam → isi parameter → simpan (upsert per slot); **Kirim** mengunci lembar; **Status Mesin** (sejak 2026-12-02): pilihan **OPS** (Operasi), **RSH** (Reserve Shutdown), **FO** (Forced Outage), **MO** (Maintenance Outage), **PO** (Planned Outage), **MB** (Mothballed) per mesin per tanggal — **satu status berlaku untuk semua lembar** mesin itu pada tanggal tsb. (tiap lembar diberi label status); logsheet **hanya dapat diisi saat OPS** (selain OPS form terkunci & simpan ditolak, data yang sudah terisi tetap), keterangan opsional untuk status non-OPS; logsheet lama tanpa status = OPS | Operator & PL tulis; TL/Koordinator/Manager UL lihat |
 | **Start Stop Engine** | Catat start/stop mesin beserta penyebab; stop karena gangguan = Jumlah Kali Gangguan | Operator & PL |
 | **Opname BBM** | Per unit + tanggal: **Opname Fisik** (tangki Storage & Setlink: cm, liter) dan **Opname Administrasi** (tangki Service: cm, liter; Flowmeter BBM per mesin: stand awal, stand akhir, pemakaian) | Operator & PL tulis; TL/Koordinator/Manager UL lihat |
@@ -1048,6 +1048,15 @@ Detail penting:
   `k3_fire_alarm_inspections.foto_eviden`) diunggah lewat `K3PhotoField`
   (`k3.input.cctv.upload`, `k3.input.fire-alarm.upload`, izin `k3.input.write`,
   gambar maks 10MB, disimpan di `k3/cctv` & `k3/fire-alarm`) — desktop & HP.
+- **Input desktop seperti Excel + aksi Hapus** (2026-12-04): setiap tabel input K3 di
+  desktop punya kolom **Aksi/Hapus** (baris master — Kesiapan Fasilitas Darurat, APAR,
+  Inspeksi, Patroli — dikosongkan lalu dihapus saat Simpan; baris bebas dibuang). Kolom
+  Aksi Kesiapan Darurat & Patroli selalu terlihat. Tombol **Tambah** di Jadwal K3
+  (Instruksi Kerja, Patrol Check, Pekerjaan Rutin, Pembuatan IK, On Call) menambah baris
+  kosong yang langsung diketik di tabel; On Call: nama/kode/jabatan/nilai diketik di sel dan
+  kode shift dipilih dari dropdown sel. Baris kosong tak tersentuh diabaikan saat Simpan;
+  baris berisi tanpa nama ditolak dengan pesan. **HP tetap memakai dialog/form** seperti
+  sebelumnya. Program 5S5R (HAR & Operasi) juga mendapat Hapus per program & per shift.
 
 ### 8.7 K3 & Keamanan — Akses 2 (Pengusahaan)
 
@@ -1460,10 +1469,27 @@ lingkup unit).
 | Laporan K3 Lingkungan Pembangkit | K3 (Akses 1) | Koordinator/Office K3 | Semua input & formulir (formulir portrait, tabel lain landscape), Dokumen IK, matriks Pembuatan IK tahunan |
 | Laporan Logistik & Gudang | Logistik | Office Logistik | I Sampul · II Lembar Pengesahan · III Daftar Isi · IV Jadwal · V Input |
 | Laporan PdM & Maturity Level | PdM | PIC PdM | I Sampul · II Daftar Isi · III Lembar Pengesahan · IV Jadwal · V Input |
-| Laporan Operasi / Laporan Pemeliharaan / Laporan K3 & KAM | Akses 2 | Staf divisi | Buku menu divisi (Akses 2) sesuai urutan arsip unit |
+| Laporan Operasi / Laporan Pemeliharaan / Laporan K3 & KAM (laporan per bidang) | Akses 2 | Staf divisi | Buku menu divisi (Akses 2) sesuai urutan arsip unit — **per UL** sejak 2026-12-04: data seluruh unit aktif UL digabung dalam satu tabel tanpa sekat per unit, atas nama UL (lihat di bawah) |
 | Resume Bulanan per modul | Semua modul | Otomatis | KPI & arah data, grafik 3D, tabel (§8.11) |
 | SLA per divisi & Laporan SLA Gabungan | Semua divisi | Otomatis (Super Admin) | Lembar SLA kontrak, pencapaian dari inputan, Denda/Tidak Denda; gabungan: sampul + 6 divisi + rekap (§8.12) |
 | Laporan UL: Pengusahaan Pembangkit, Logistik, K3L (+ PPT bulanan) | UL | Admin UL (dokumen editable) | I Sampul · II Daftar Isi · III Lembar Pengesahan · bagian per laporan (akumulasi seluruh unit, perbandingan per unit, grafik 3D) · Status Laporan & Kelengkapan Input (§8.13) |
+
+**Laporan per bidang = per UL** (keputusan user 2026-12-04): Laporan Operasi, Laporan
+Pemeliharaan dan Laporan K3 & KAM (kartu kedua di menu Laporan masing-masing bidang) tidak lagi
+per unit, melainkan per **UL**. Isinya gabungan seluruh unit aktif dalam UL tersebut **tanpa
+pengelompokan per unit**: mis. Kinerja Pembangkitan UL PLTD Poasia memuat mesin PLTD Poasia lalu
+langsung dilanjutkan mesin PLTD Poasia Containerized (unit induk dulu, lalu unit berikutnya), dengan
+kop/nama sentral atas nama UL ("UL PLTD Poasia" → "PLTD Poasia"). Record yang disimpan sekali per
+unit per bulan (pemakaian BBM/pelumas, jam mesin, formulir K3 beserta itemnya, dll.) digabung:
+pembacaan per mesin/jenis disatukan, item disambung, jumlah dijumlahkan. Dokumen, workflow
+(ajukan → setujui → sahkan) dan penanda tangan disimpan pada **unit induk UL** (unit aktif pertama,
+sama seperti Laporan UL); dokumen lama per unit tidak dipakai lagi (versi body dinaikkan: Operasi
+v5, Pemeliharaan v9, K3 v3) sehingga isi dibangun ulang per UL. Tautan lama `unit_id` membuka UL unit
+tersebut; pengguna salah satu unit UL dapat membuka laporan UL-nya. Halaman menu Laporan Operasi,
+Laporan Pemeliharaan dan Laporan K3 kini memfilter **Unit Layanan (UL)** + Bulan + Tahun; **Laporan
+Project** (Akses 1) dan Resume Bulanan tetap per unit — unitnya dipilih di dalam kartu Laporan
+Project ("Unit Pembangkit", tampil bila UL berisi lebih dari satu unit). Halaman input/menu bidang
+tetap per unit seperti semula.
 
 Prinsip isi laporan:
 - Setiap tabel laporan = view PDF halaman aslinya, disisipkan dengan CSS
@@ -1973,6 +1999,11 @@ Aturan data:
 | 2026-12-03 | **Penggantian seluruh input foto berbasis URL di modul K3 menjadi upload foto langsung (`K3PhotoField`) & perbaikan akses media**: (1) **Inspeksi Hydrant** (`k3/input/hydrant`, `k3.input.hydrant.upload`) dan **Daftar Inventaris APD** (`k3/input/apd-inventory`, `k3.input.apd-inventory.upload`) kini mengunggah foto langsung (desktop & HP, kompresi otomatis di browser, pratinjau/ganti/hapus) menggantikan input teks URL; (2) daftar awalan terizinkan `PublicMediaController::ALLOWED_PREFIXES` dilengkapi dengan `k3/cctv/`, `k3/fire-alarm/`, `k3/hydrant/`, dan `k3/apd-inventory/` sehingga seluruh foto unggahan K3 (termasuk Daftar CCTV dan Inspeksi Fire Alarm) tampil lancar tanpa galat 403. Tes `K3\K3PhotoUploadTest` (§8.6) |
 | 2026-12-03 | **Layout HP Input K3 & Keamanan** disamakan dengan input HP Operasi: tombol PDF disembunyikan di HP, bar Tambah/Simpan(Tersimpan) seragam (Fasilitas Darurat, Inventaris APD, Patroli), daftar kosong Kecelakaan & Kondisi K3 tanpa kartu kosong, label form Inspeksi + detail tim dilipat, subjudul APAR, Kesiapan APD tanpa Cetak, kartu Air Limbah standar. Hanya cabang HP; desktop tetap (§8.6) |
 | 2026-12-03 | **K3**: tombol PDF dihapus dari bar HP Jadwal K3; **foto CCTV (terpasang/tampilan) diunggah** (bukan link) dan **eviden foto Inspeksi Fire Alarm** ditambahkan (kolom `foto_eviden`, rute upload per input, komponen `K3PhotoField`, tipe field `custom` di `MobileRowEditor`). Tes `K3\K3PhotoUploadTest` (§8.6) |
+| 2026-12-04 | **Tampilan kotak nama item pada form input HP** (tidak lagi terpotong `...` hanya di bilah judul atas): (1) komponen `MobileRowFields` (`case 'display'`) diperjelas dengan bingkai, pembungkusan multi-baris (`whitespace-normal break-words`), dan callback `display(row, index)` serta judul kartu accordion melebar penuh saat dibuka; (2) kotak identitas penuh ditambahkan di bagian atas kartu isian HP untuk **Kesiapan Fasilitas Darurat K3** (`equipment_name`), **Inspeksi Checklist K3** (`item_ref`), **Inspeksi APAR/APAB K3** (`label`), **Laporan Apel Satuan Keamanan** (`Hari / Tanggal`), **Material & Peralatan mode pengecekan lapangan** (`nama_item`), **Form Input PdM** (kolom `readonly` tampil di kotak atas via `PdmFormInputPage`), dan **Formulir Pengujian PdM** (label baris `Silinder` / `Sel` / `Titik` / `Mode · Item`) (§8.6, §8.9) |
+| 2026-12-04 | **Input desktop seperti Excel & aksi Hapus**: seluruh tabel input K3 desktop memiliki aksi Hapus (Kesiapan Fasilitas Darurat — kolom fleksibel agar Aksi terlihat; Patroli — Aksi dibekukan di kiri); Program 5S5R HAR & Operasi: Hapus per program & per shift tersimpan; Tambah di Jadwal K3 (Instruksi Kerja, Patrol Check, Pekerjaan Rutin, Pembuatan IK, On Call) menambah baris inline di desktop (helper `lib/inline-rows.ts` `rowsReadyToSave`), On Call memakai dropdown kode shift per sel; dialog hanya di HP. Perbaikan sisa kode AI sebelumnya (dialog desktop Air Limbah, tipe `Slot` 5S5R). Tes `K3\*`, `Jadwal\*`, `Har\Program5s5rInputTest`, `Operasi\*Program5s5r*` (§8.6) |
+| 2026-12-04 | **Laporan per bidang per UL**: Laporan Operasi, Laporan Pemeliharaan & Laporan K3 & KAM dibangun per UL — seluruh unit aktif UL digabung tanpa sekat per unit (mesin unit induk lalu unit berikutnya, atas nama UL), record per unit (pembacaan, item formulir) digabung lewat `UlReportScope` (`run()` memperluas `unit_id = induk` ke seluruh unit UL hanya selama dokumen dibangun; `first()` menggabungkan record per unit); dokumen/workflow disimpan di unit induk UL (`ResolvesUlReport`), BODY_VERSION naik. Menu Laporan Operasi/Pemeliharaan/K3 memfilter **UL**; Laporan Project & Resume tetap per unit (pilih unit di kartu Laporan Project). Tes `Reports\LaporanBidangPerUlTest` (§9.1) |
+| 2026-12-04 | **Absensi: izin lokasi diminta ulang otomatis**: pesan mati "Izin lokasi ditolak" diganti — hook `useGeolocation` meminta lokasi saat halaman Absensi dibuka, memantau perubahan izin (`navigator.permissions`), membaca ulang saat pengguna kembali ke halaman/tab, dan mencoba ulang otomatis saat GPS timeout; komponen `GeoPermissionHelp` menampilkan tombol **Minta Izin Lokasi** serta langkah mengizinkan lokasi (izin situs diblokir vs Lokasi/GPS HP mati). Catatan: browser tidak mengizinkan situs memunculkan ulang dialog izin yang sudah diblokir — pengguna mengizinkan sekali lewat ikon gembok, lalu lokasi terbaca otomatis. Tes `Operator\PresensiTest` (§8) |
+| 2026-12-04 | **Perbaikan error 500 Jadwal Logistik (Patrol Check / Inspeksi 5S5R)**: variabel `$embedEvidence` tidak ikut ke closure baris di `Logistik\JadwalSheetController::rows()` sehingga halaman jadwal yang memiliki foto bukti gagal dibuka; kini diteruskan. Tes `PatrolAnd5s5rMediaTest` |
 
 ---
 

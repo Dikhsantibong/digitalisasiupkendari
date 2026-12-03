@@ -21,3 +21,10 @@ Decided by the user on 2026-12-03 (Daftar CCTV, eviden Inspeksi Fire Alarm). A p
 - It posts to the controller's own `upload` action (route `k3.input.{slug}.upload`, K3InputWrite permission, image max 10MB, stored under k3/{slug}). This follows Kondisi K3.
 - The row stores the returned media URL.
 - On the phone, use a RowField with type 'custom' and render it. On desktop, use size="sm" in the table cell.
+
+## Every desktop input row has a Hapus action
+Decided by the user on 2026-12-04. Every desktop input table, in K3 and elsewhere, has an Aksi column with a trash button.
+- Fixed master rows (Kesiapan Fasilitas Darurat, APAR, Inspeksi, Patroli) clear the row's values. The backend deletes or skips blank rows on save.
+- Free rows remove the row.
+- Keep the column visible. react-data-grid virtualizes off-screen columns, so give wide text columns flexible widths (`minmax(...)`) or freeze Aksi next to the frozen leading columns.
+- New rows are added inline on desktop (see jadwal.md). Entry dialogs and forms are for the phone only.

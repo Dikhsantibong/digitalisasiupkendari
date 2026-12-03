@@ -11,6 +11,7 @@ use App\Models\OperasiMesinHarian;
 use App\Models\OperatorLogsheetReading;
 use App\Models\OperatorStartStop;
 use App\Models\Unit;
+use App\Services\Reports\UlReportScope;
 use Illuminate\Support\Carbon;
 
 /**
@@ -47,7 +48,7 @@ class MesinHarianSheet
 
     public function record(Unit $unit, MesinHarianJenis $jenis, int $month, int $year): ?OperasiMesinHarian
     {
-        return OperasiMesinHarian::query()->where('unit_id', $unit->id)->where('jenis', $jenis)->where('month', $month)->where('year', $year)->first();
+        return UlReportScope::first(OperasiMesinHarian::query()->where('unit_id', $unit->id)->where('jenis', $jenis)->where('month', $month)->where('year', $year));
     }
 
     /**
@@ -249,13 +250,13 @@ class MesinHarianSheet
     public function dayaMampu(Unit $unit, int $month, int $year, array $machines): array
     {
         $saved = $this->record($unit, MesinHarianJenis::BebanTinggi, $month, $year)?->params['daya_mampu'] ?? null;
-        $previous = OperasiMesinHarian::query()
+        $previous = UlReportScope::first(OperasiMesinHarian::query()
             ->where('unit_id', $unit->id)
             ->where('jenis', MesinHarianJenis::BebanTinggi)
             ->where(fn ($query) => $query->where('year', '<', $year)->orWhere(fn ($q) => $q->where('year', $year)->where('month', '<', $month)))
             ->orderByDesc('year')
             ->orderByDesc('month')
-            ->first()?->params['daya_mampu'] ?? [];
+        )?->params['daya_mampu'] ?? [];
 
         $result = [];
         foreach ($machines as $machine) {

@@ -49,6 +49,7 @@ import {
     useCompactLayout,
     useSimplifiedMobileInput,
 } from '@/hooks/use-mobile-module';
+import { rowsReadyToSave } from '@/lib/inline-rows';
 import type { StyleSpec } from '@/lib/jadwal-excel';
 import {
     buildDocumentHeader,
@@ -322,6 +323,22 @@ export default function K3JadwalPembuatanIk({
         setNewPic('');
     };
 
+    /** Desktop: Tambah adds an empty row typed in place, like Excel (user, 2026-12-04). */
+    const addBlankRow = () => {
+        setRows((prev) => [
+            ...prev,
+            {
+                id: null,
+                no_urut: prev.length + 1,
+                instruksi_kerja: '',
+                pic_pembuat: '',
+                rencana_bulan: [],
+                realisasi_bulan: [],
+            },
+        ]);
+        setDirty(true);
+    };
+
     // Remove IK row
     const handleRemoveRow = (rowIndex: number) => {
         if (!can_write) {
@@ -348,6 +365,21 @@ export default function K3JadwalPembuatanIk({
             return;
         }
 
+        const ready = rowsReadyToSave(
+            rows,
+            (r) => r.instruksi_kerja,
+            (r) =>
+                r.rencana_bulan.length > 0 ||
+                r.realisasi_bulan.length > 0 ||
+                (r.pic_pembuat ?? '').trim() !== '' ||
+                (r.keterangan ?? '').trim() !== '',
+            'Nama instruksi kerja',
+        );
+
+        if (ready === null) {
+            return;
+        }
+
         setSaving(true);
 
         router.post(
@@ -355,7 +387,7 @@ export default function K3JadwalPembuatanIk({
             {
                 unit_id: filters.unit_id,
                 year: filters.year,
-                rows: rows.map((r, idx) => ({
+                rows: ready.map((r, idx) => ({
                     id: r.id,
                     no_urut: idx + 1,
                     instruksi_kerja: r.instruksi_kerja,
@@ -791,7 +823,11 @@ export default function K3JadwalPembuatanIk({
                                         <Button
                                             variant="outline"
                                             size="sm"
-                                            onClick={() => setIsAddOpen(true)}
+                                            onClick={
+                                                compact
+                                                    ? () => setIsAddOpen(true)
+                                                    : addBlankRow
+                                            }
                                             className="gap-1.5"
                                         >
                                             <Plus className="size-3.5" />

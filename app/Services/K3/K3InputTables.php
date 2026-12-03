@@ -27,6 +27,7 @@ use App\Models\K3RambuInspection;
 use App\Models\PatrolLocation;
 use App\Models\SecurityPatrol;
 use App\Models\Unit;
+use App\Services\Reports\UlReportScope;
 use App\Support\Indonesian;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
@@ -251,9 +252,9 @@ class K3InputTables
 
         $tables = [];
         foreach ($formCodes as $code) {
-            $inspection = Inspection::query()->with('results')
+            $inspection = UlReportScope::first(Inspection::query()->with('results')
                 ->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->where('form_code', $code)
-                ->first();
+            );
             $stored = $inspection?->results->keyBy('item_ref') ?? collect();
 
             $items = InspectionChecklist::query()

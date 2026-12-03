@@ -10,6 +10,7 @@ use App\Models\K3PengusahaanInspeksiTempatKerja;
 use App\Models\K3PengusahaanInspeksiTempatKerjaItem;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\Reports\UlReportScope;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -40,12 +41,12 @@ class PengusahaanInspeksiTempatKerjaController extends Controller
         $month = max(1, min(12, (int) ($request->integer('month') ?: $now->month)));
         $year = (int) ($request->integer('year') ?: $now->year);
 
-        $record = K3PengusahaanInspeksiTempatKerja::query()
+        $record = UlReportScope::first(K3PengusahaanInspeksiTempatKerja::query()
             ->with('items')
             ->where('unit_id', $unit->id)
             ->where('year', $year)
             ->where('month', $month)
-            ->first();
+        );
 
         $hasSaved = $record !== null;
 

@@ -7,9 +7,12 @@ import {
 import { LaporanExportButtons } from '@/components/laporan/laporan-export-buttons';
 import { ResumeCard } from '@/components/laporan/resume-card';
 import {
-    OPERASI_MONTHS,
-    OperasiSelect,
-} from '@/components/operasi/filter-select';
+    ProjectUnitSelect,
+    UlPeriodFilterBar,
+    ulReportQuery,
+    unitReportQuery,
+} from '@/components/laporan/ul-laporan-filters';
+import type { UlLaporanFilters } from '@/components/laporan/ul-laporan-filters';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
@@ -21,8 +24,8 @@ import pengusahaan from '@/routes/k3/laporan/pengusahaan';
 import type { IdName } from '@/types';
 
 type Props = {
-    filters: { unit_id: number; month: number; year: number };
-    options: { units: IdName[]; years: number[] };
+    filters: UlLaporanFilters;
+    options: { uls: IdName[]; units: IdName[]; years: number[] };
 };
 
 export default function K3LaporanIndex({ filters, options }: Props) {
@@ -36,13 +39,9 @@ export default function K3LaporanIndex({ filters, options }: Props) {
         );
     };
 
-    const query = {
-        query: {
-            unit_id: filters.unit_id,
-            month: filters.month,
-            year: filters.year,
-        },
-    };
+    // Laporan Project: per unit. Laporan per bidang: per UL (every unit combined).
+    const query = { query: unitReportQuery(filters) };
+    const bidangQuery = { query: ulReportQuery(filters) };
 
     if (compact) {
         return (
@@ -52,9 +51,22 @@ export default function K3LaporanIndex({ filters, options }: Props) {
                     <K3MobileHeader title="Laporan K3 Lingkungan Pembangkit" />
 
                     <K3MobileFilterCard
-                        unitId={filters.unit_id}
-                        units={options.units}
-                        onUnitChange={(v) => visit({ unit_id: v })}
+                        unitId={filters.service_unit_id ?? filters.unit_id}
+                        units={
+                            options.uls.length > 0 ? options.uls : options.units
+                        }
+                        unitLabel={
+                            options.uls.length > 0
+                                ? 'Unit Layanan (UL)'
+                                : 'Unit'
+                        }
+                        onUnitChange={(v) =>
+                            visit(
+                                options.uls.length > 0
+                                    ? { service_unit_id: v }
+                                    : { unit_id: v },
+                            )
+                        }
                         month={filters.month}
                         onMonthChange={(v) => visit({ month: v })}
                         year={filters.year}
@@ -84,7 +96,9 @@ export default function K3LaporanIndex({ filters, options }: Props) {
                             <button
                                 type="button"
                                 onClick={() =>
-                                    router.get(pengusahaan.edit(query).url)
+                                    router.get(
+                                        pengusahaan.edit(bidangQuery).url,
+                                    )
                                 }
                                 className="flex items-center gap-3 rounded-xl border border-border bg-card p-3 text-left transition active:scale-[0.99]"
                             >
@@ -99,7 +113,10 @@ export default function K3LaporanIndex({ filters, options }: Props) {
                         )}
                     </div>
 
-                    <ResumeCard module="k3" filters={filters} />
+                    <ResumeCard
+                        module="k3"
+                        filters={unitReportQuery(filters)}
+                    />
                 </div>
             </>
         );
@@ -111,38 +128,16 @@ export default function K3LaporanIndex({ filters, options }: Props) {
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 <PageHeader
                     title="Laporan K3 Lingkungan Pembangkit"
-                    description="Pilih unit & periode, lalu lihat & cetak laporan K3 lingkungan pembangkit, atau buka dokumen untuk diedit."
+                    description="Pilih UL & periode, lalu lihat & cetak laporan K3 lingkungan pembangkit, atau buka dokumen untuk diedit."
                 />
 
-                <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3">
-                    <OperasiSelect
-                        label="Unit"
-                        value={String(filters.unit_id)}
-                        onChange={(value) => visit({ unit_id: Number(value) })}
-                        options={options.units.map((u) => ({
-                            value: String(u.id),
-                            label: u.name,
-                        }))}
-                    />
-                    <OperasiSelect
-                        label="Bulan"
-                        value={String(filters.month)}
-                        onChange={(value) => visit({ month: Number(value) })}
-                        options={OPERASI_MONTHS.map((label, index) => ({
-                            value: String(index + 1),
-                            label,
-                        }))}
-                    />
-                    <OperasiSelect
-                        label="Tahun"
-                        value={String(filters.year)}
-                        onChange={(value) => visit({ year: Number(value) })}
-                        options={options.years.map((y) => ({
-                            value: String(y),
-                            label: String(y),
-                        }))}
-                    />
-                </div>
+                <UlPeriodFilterBar
+                    filters={filters}
+                    uls={options.uls}
+                    units={options.units}
+                    years={options.years}
+                    onChange={visit}
+                />
 
                 <div className="flex flex-col gap-4">
                     <div className="grid gap-4 md:grid-cols-2">
@@ -161,6 +156,14 @@ export default function K3LaporanIndex({ filters, options }: Props) {
                                         (tabel) dengan nomor halaman daftar isi
                                         otomatis.
                                     </p>
+                                    <div className="mt-3">
+                                        <ProjectUnitSelect
+                                            filters={filters}
+                                            uls={options.uls}
+                                            units={options.units}
+                                            onChange={visit}
+                                        />
+                                    </div>
                                 </div>
                                 <div className="flex flex-wrap gap-2">
                                     <Button
@@ -202,7 +205,8 @@ export default function K3LaporanIndex({ filters, options }: Props) {
                                     <Button
                                         onClick={() =>
                                             router.get(
-                                                pengusahaan.edit(query).url,
+                                                pengusahaan.edit(bidangQuery)
+                                                    .url,
                                             )
                                         }
                                     >
@@ -210,17 +214,24 @@ export default function K3LaporanIndex({ filters, options }: Props) {
                                         Buka Dokumen (Lihat, Edit &amp; Cetak)
                                     </Button>
                                     <LaporanExportButtons
-                                        editUrl={pengusahaan.edit(query).url}
+                                        editUrl={
+                                            pengusahaan.edit(bidangQuery).url
+                                        }
                                         component="k3/laporan/pengusahaan"
-                                        pdfUrl={pengusahaan.pdf(query).url}
-                                        baseName={`Laporan-Pengusahaan-K3-${filters.unit_id}-${filters.month}-${filters.year}`}
+                                        pdfUrl={
+                                            pengusahaan.pdf(bidangQuery).url
+                                        }
+                                        baseName={`Laporan-K3-KAM-UL-${filters.service_unit_id ?? filters.unit_id}-${filters.month}-${filters.year}`}
                                     />
                                 </div>
                             </div>
                         )}
                     </div>
 
-                    <ResumeCard module="k3" filters={filters} />
+                    <ResumeCard
+                        module="k3"
+                        filters={unitReportQuery(filters)}
+                    />
                 </div>
             </div>
         </>

@@ -1,5 +1,5 @@
 import { Head, router } from '@inertiajs/react';
-import { CheckCheck, FileDown, Save } from 'lucide-react';
+import { CheckCheck, FileDown, Save, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { ChoiceChips } from '@/components/mobile/choice-chips';
 import {
@@ -138,6 +138,14 @@ export default function InspeksiP0P5Index({
     const allNormal = (day: number) =>
         update(day, {
             results: Object.fromEntries(items.map((i) => [i, 'N' as Code])),
+        });
+
+    const clearDay = (day: number) =>
+        update(day, {
+            results: {},
+            mulai: '',
+            selesai: '',
+            catatan: '',
         });
 
     const save = (onSaved?: () => void) => {
@@ -472,15 +480,28 @@ export default function InspeksiP0P5Index({
                                                 {d.code ?? '—'}
                                             </div>
                                             {can_write && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                        allNormal(d.day)
-                                                    }
-                                                    className="mt-1 block w-full text-[10.5px] text-emerald-700 hover:underline"
-                                                >
-                                                    Semua N
-                                                </button>
+                                                <div className="mt-1 flex flex-col items-center gap-0.5">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            allNormal(d.day)
+                                                        }
+                                                        className="block w-full text-[10.5px] text-emerald-700 hover:underline"
+                                                    >
+                                                        Semua N
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            clearDay(d.day)
+                                                        }
+                                                        title="Hapus isian tanggal ini"
+                                                        className="inline-flex items-center gap-0.5 text-[10px] text-destructive hover:underline"
+                                                    >
+                                                        <Trash2 className="size-2.5" />
+                                                        Hapus
+                                                    </button>
+                                                </div>
                                             )}
                                         </th>
                                     ))}

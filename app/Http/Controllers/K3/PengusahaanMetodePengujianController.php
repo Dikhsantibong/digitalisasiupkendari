@@ -11,6 +11,7 @@ use App\Models\K3PengusahaanMetodePengujian;
 use App\Models\K3PengusahaanMetodePengujianMeta;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\Reports\UlReportScope;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -246,11 +247,11 @@ class PengusahaanMetodePengujianController extends Controller
 
     private function findMeta(Unit $unit, int $month, int $year): ?K3PengusahaanMetodePengujianMeta
     {
-        return K3PengusahaanMetodePengujianMeta::query()
+        return UlReportScope::first(K3PengusahaanMetodePengujianMeta::query()
             ->where('unit_id', $unit->id)
             ->where('year', $year)
             ->where('month', $month)
-            ->first();
+        );
     }
 
     /**

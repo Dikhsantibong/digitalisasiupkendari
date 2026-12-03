@@ -27,6 +27,7 @@ import {
     OPERASI_MONTHS,
     OperasiSelect,
 } from '@/components/operasi/filter-select';
+import { AutoWrapCellInput } from '@/components/ui/auto-wrap-input';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -43,6 +44,7 @@ import {
     useCompactLayout,
     useSimplifiedMobileInput,
 } from '@/hooks/use-mobile-module';
+import { rowsReadyToSave } from '@/lib/inline-rows';
 import { dashboard } from '@/routes';
 import jadwal from '@/routes/k3/jadwal';
 import pekerjaanRutin from '@/routes/k3/jadwal/pekerjaan-rutin';
@@ -249,6 +251,39 @@ export default function K3PekerjaanRutinPage({
         setDirty(true);
     };
 
+    /** Desktop: Tambah adds an empty row typed in place, like Excel (user, 2026-12-04). */
+    const addBlankRow = () => {
+        setRows((prev) => [
+            ...prev,
+            {
+                _key: nextKey,
+                id: null,
+                employee_id: null,
+                no_urut: prev.length + 1,
+                uraian: '',
+                rencana: [],
+                realisasi: [],
+                realisasi_manual: [],
+                realisasi_input: [],
+                paraf: 'Empty',
+                sort_order: prev.length,
+            },
+        ]);
+        setNextKey((k) => k + 1);
+        setDirty(true);
+    };
+
+    const updateText = (
+        key: number,
+        field: 'uraian' | 'paraf',
+        value: string,
+    ) => {
+        setRows((prev) =>
+            prev.map((r) => (r._key === key ? { ...r, [field]: value } : r)),
+        );
+        setDirty(true);
+    };
+
     const openCreateModal = () => {
         setEditingKey(null);
         setForm({ uraian: '', paraf: 'Empty', employee_id: null });
@@ -337,6 +372,17 @@ export default function K3PekerjaanRutinPage({
             return;
         }
 
+        const ready = rowsReadyToSave(
+            rows,
+            (r) => r.uraian,
+            (r) => r.rencana.length > 0 || r.realisasi_manual.length > 0,
+            'Uraian pekerjaan',
+        );
+
+        if (ready === null) {
+            return;
+        }
+
         setSaving(true);
         router.post(
             pekerjaanRutin.store().url,
@@ -344,14 +390,14 @@ export default function K3PekerjaanRutinPage({
                 unit_id: filters.unit_id,
                 month: filters.month,
                 year: filters.year,
-                rows: rows.map((r, idx) => ({
+                rows: ready.map((r, idx) => ({
                     id: r.id,
                     employee_id: r.employee_id ?? null,
                     no_urut: idx + 1,
-                    uraian: r.uraian,
+                    uraian: r.uraian.trim(),
                     rencana: r.rencana,
                     realisasi: r.realisasi_manual,
-                    paraf: r.paraf,
+                    paraf: r.paraf?.trim() || 'Empty',
                     sort_order: idx,
                 })),
             },
@@ -614,7 +660,11 @@ export default function K3PekerjaanRutinPage({
                                         <Button
                                             variant="outline"
                                             size="sm"
-                                            onClick={openCreateModal}
+                                            onClick={
+                                                compact
+                                                    ? openCreateModal
+                                                    : addBlankRow
+                                            }
                                             className="gap-1.5 text-xs"
                                         >
                                             <Plus className="size-3.5" />
@@ -954,11 +1004,27 @@ export default function K3PekerjaanRutinPage({
                                                         </td>
                                                         <td
                                                             rowSpan={2}
-                                                            className="min-w-60 border border-black px-2 py-1 text-left align-middle font-semibold [overflow-wrap:anywhere] whitespace-normal text-foreground"
+                                                            className="min-w-60 border border-black p-1 text-left align-middle font-semibold [overflow-wrap:anywhere] whitespace-normal text-foreground"
                                                         >
-                                                            <div>
-                                                                {row.uraian}
-                                                            </div>
+                                                            <AutoWrapCellInput
+                                                                value={
+                                                                    row.uraian
+                                                                }
+                                                                onChange={(
+                                                                    val,
+                                                                ) =>
+                                                                    updateText(
+                                                                        row._key,
+                                                                        'uraian',
+                                                                        val,
+                                                                    )
+                                                                }
+                                                                placeholder="Uraian pekerjaan…"
+                                                                ariaLabel="Uraian pekerjaan"
+                                                                readOnly={
+                                                                    !can_write
+                                                                }
+                                                            />
                                                             <div className="no-print mt-1 font-normal">
                                                                 <EmployeePicPicker
                                                                     employees={
@@ -1009,10 +1075,30 @@ export default function K3PekerjaanRutinPage({
                                                         </td>
                                                         <td
                                                             rowSpan={2}
-                                                            className="border border-black text-center text-xs text-muted-foreground"
+                                                            className="border border-black p-1 text-center text-xs text-muted-foreground"
                                                         >
-                                                            {row.paraf ||
-                                                                'Empty'}
+                                                            <AutoWrapCellInput
+                                                                value={
+                                                                    row.paraf ??
+                                                                    ''
+                                                                }
+                                                                onChange={(
+                                                                    val,
+                                                                ) =>
+                                                                    updateText(
+                                                                        row._key,
+                                                                        'paraf',
+                                                                        val,
+                                                                    )
+                                                                }
+                                                                emptyFallback="Empty"
+                                                                placeholder="Empty"
+                                                                ariaLabel="Paraf"
+                                                                className="text-center"
+                                                                readOnly={
+                                                                    !can_write
+                                                                }
+                                                            />
                                                         </td>
                                                         {can_write && (
                                                             <td
@@ -1020,18 +1106,6 @@ export default function K3PekerjaanRutinPage({
                                                                 className="no-print border border-black p-1 text-center"
                                                             >
                                                                 <div className="flex items-center justify-center gap-1">
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() =>
-                                                                            openEditModal(
-                                                                                row,
-                                                                            )
-                                                                        }
-                                                                        className="rounded p-1 text-primary transition-colors hover:bg-primary/10"
-                                                                        title="Edit Uraian / Paraf"
-                                                                    >
-                                                                        <Pencil className="size-3.5" />
-                                                                    </button>
                                                                     <button
                                                                         type="button"
                                                                         onClick={() =>

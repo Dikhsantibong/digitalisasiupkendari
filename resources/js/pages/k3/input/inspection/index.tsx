@@ -1,6 +1,6 @@
 import { Head, router } from '@inertiajs/react';
-import { ChevronDown } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { ChevronDown, Trash2 } from 'lucide-react';
+import { useCallback, useMemo, useState } from 'react';
 import DataGrid, { textEditor } from 'react-data-grid';
 import type { Column, ColumnOrColumnGroup } from 'react-data-grid';
 import 'react-data-grid/lib/styles.css';
@@ -123,6 +123,23 @@ export default function InspectionInput({
         setDirty(true);
     };
 
+    const clearRow = useCallback((rowKey: number) => {
+        setRows((current) =>
+            current.map((row) =>
+                row._key === rowKey
+                    ? {
+                          ...row,
+                          kondisi: null,
+                          tindak_lanjut: null,
+                          nilai: null,
+                          catatan: null,
+                      }
+                    : row,
+            ),
+        );
+        setDirty(true);
+    }, []);
+
     const columns = useMemo<readonly ColumnOrColumnGroup<GridRow>[]>(() => {
         const editable = (
             key: keyof RowData,
@@ -137,7 +154,7 @@ export default function InspectionInput({
             headerCellClass: 'rdg-sub-header',
         });
 
-        return [
+        const cols: Column<GridRow>[] = [
             {
                 key: 'item_ref',
                 name: 'Item Pemeriksaan',
@@ -150,7 +167,30 @@ export default function InspectionInput({
             editable('nilai', 'Nilai', 90),
             editable('catatan', 'Catatan', 180),
         ];
-    }, [can_write]);
+
+        if (can_write) {
+            cols.push({
+                key: 'actions',
+                name: 'Aksi',
+                width: 64,
+                headerCellClass: 'rdg-sub-header',
+                cellClass: 'text-center',
+                renderCell: ({ row }) => (
+                    <button
+                        type="button"
+                        onClick={() => clearRow(row._key)}
+                        aria-label="Hapus isian baris"
+                        title="Hapus isian baris"
+                        className="text-destructive hover:opacity-80"
+                    >
+                        <Trash2 className="mx-auto size-4" />
+                    </button>
+                ),
+            });
+        }
+
+        return cols;
+    }, [can_write, clearRow]);
 
     const { onSelectedCellChange, onPaste } = useExcelPaste<GridRow>({
         columns,
@@ -193,6 +233,12 @@ export default function InspectionInput({
     };
 
     const mobileFields: RowField<GridRow>[] = [
+        {
+            key: 'item_ref',
+            label: 'Item Pemeriksaan',
+            type: 'display',
+            span: 2,
+        },
         {
             key: 'kondisi',
             label: 'Kondisi',
@@ -279,62 +325,64 @@ export default function InspectionInput({
                                         <ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" />
                                     </summary>
                                     <div className="mt-2.5 grid grid-cols-2 gap-2.5">
-                                    <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
-                                        Ketua Tim
-                                        <Input
-                                            value={header.ketua_tim ?? ''}
-                                            onChange={(e) =>
-                                                setHeaderField(
-                                                    'ketua_tim',
-                                                    e.target.value,
-                                                )
-                                            }
-                                            disabled={!can_write}
-                                            className="h-9 text-xs"
-                                        />
-                                    </label>
-                                    <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
-                                        Tim Inspeksi
-                                        <Input
-                                            value={header.inspector_team ?? ''}
-                                            onChange={(e) =>
-                                                setHeaderField(
-                                                    'inspector_team',
-                                                    e.target.value,
-                                                )
-                                            }
-                                            disabled={!can_write}
-                                            className="h-9 text-xs"
-                                        />
-                                    </label>
-                                    <label className="flex flex-col gap-1 text-[12px] text-muted-foreground col-span-2">
-                                        Keterangan
-                                        <Input
-                                            value={header.keterangan ?? ''}
-                                            onChange={(e) =>
-                                                setHeaderField(
-                                                    'keterangan',
-                                                    e.target.value,
-                                                )
-                                            }
-                                            disabled={!can_write}
-                                            className="h-9 text-xs"
-                                        />
-                                    </label>
+                                        <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
+                                            Ketua Tim
+                                            <Input
+                                                value={header.ketua_tim ?? ''}
+                                                onChange={(e) =>
+                                                    setHeaderField(
+                                                        'ketua_tim',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                disabled={!can_write}
+                                                className="h-9 text-xs"
+                                            />
+                                        </label>
+                                        <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
+                                            Tim Inspeksi
+                                            <Input
+                                                value={
+                                                    header.inspector_team ?? ''
+                                                }
+                                                onChange={(e) =>
+                                                    setHeaderField(
+                                                        'inspector_team',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                disabled={!can_write}
+                                                className="h-9 text-xs"
+                                            />
+                                        </label>
+                                        <label className="col-span-2 flex flex-col gap-1 text-[12px] text-muted-foreground">
+                                            Keterangan
+                                            <Input
+                                                value={header.keterangan ?? ''}
+                                                onChange={(e) =>
+                                                    setHeaderField(
+                                                        'keterangan',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                disabled={!can_write}
+                                                className="h-9 text-xs"
+                                            />
+                                        </label>
                                     </div>
                                 </details>
                             </div>
 
                             <div className="flex justify-end">
                                 <K3MobilePdfButton
-                                input="inspections"
-                                query={{
-                                    unit_id: filters.unit_id,
-                                    month: filters.month,
-                                    year: filters.year,
-                                    form_code: filters.form_code,
-                                }}
-                            />
+                                    input="inspections"
+                                    query={{
+                                        unit_id: filters.unit_id,
+                                        month: filters.month,
+                                        year: filters.year,
+                                        form_code: filters.form_code,
+                                    }}
+                                />
                             </div>
                             <MobileRowEditor<GridRow>
                                 rows={rows}
@@ -369,7 +417,6 @@ export default function InspectionInput({
                             />
                         </>
                     )}
-
                 </div>
             </>
         );

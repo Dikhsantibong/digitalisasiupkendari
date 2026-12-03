@@ -6,6 +6,7 @@ use App\Enums\MesinHarianJenis;
 use App\Models\OperasiPemakaianBbm;
 use App\Models\OperasiRekap;
 use App\Models\Unit;
+use App\Services\Reports\UlReportScope;
 use Illuminate\Support\Carbon;
 
 /**
@@ -49,7 +50,7 @@ class KinerjaTermalSheet
 
     public function record(Unit $unit, int $month, int $year): ?OperasiRekap
     {
-        return OperasiRekap::query()->where('unit_id', $unit->id)->where('jenis', self::JENIS)->where('month', $month)->where('year', $year)->first();
+        return UlReportScope::first(OperasiRekap::query()->where('unit_id', $unit->id)->where('jenis', self::JENIS)->where('month', $month)->where('year', $year));
     }
 
     /**
@@ -157,7 +158,7 @@ class KinerjaTermalSheet
      */
     private function litersByMachine(Unit $unit, int $month, int $year): array
     {
-        $record = OperasiPemakaianBbm::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year)->first();
+        $record = UlReportScope::first(OperasiPemakaianBbm::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year));
         $liters = [];
         foreach ($record?->raw_readings ?? [] as $key => $days) {
             $machineId = (int) substr((string) $key, (int) strrpos((string) $key, '_') + 1);

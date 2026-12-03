@@ -8,7 +8,14 @@ import laporan from '@/routes/operasi/laporan';
 import pengusahaan from '@/routes/operasi/laporan/pengusahaan';
 
 type Props = {
-    filters: { unit_id: number; month: number; year: number };
+    /** Per UL (2026-12-04): unit_id is the UL's induk unit the document is filed on. */
+    filters: {
+        unit_id: number;
+        service_unit_id: number | null;
+        ul_name: string;
+        month: number;
+        year: number;
+    };
     document_number: string;
     content: string;
     content_styles: string;
@@ -35,13 +42,20 @@ export default function OperasiLaporanPengusahaan({
     can_write,
     workflow,
 }: Props) {
-    const backUrl = laporan.index({ query: filters }).url;
+    const backUrl = laporan.index({
+        query: {
+            service_unit_id: filters.service_unit_id ?? undefined,
+            unit_id: filters.unit_id,
+            month: filters.month,
+            year: filters.year,
+        },
+    }).url;
 
     return (
         <>
             <Head title="Dokumen Laporan Operasi" />
             <DocumentEditor
-                title="Laporan Operasi"
+                title={`Laporan Operasi — ${filters.ul_name}`}
                 description="Laporan terisi otomatis dari menu Operasi (Ikhtisar Sentral s/d TUG 9), dalam satu PDF portrait & landscape. Simpan, lalu ajukan: Staf mengajukan → Team Leader menyetujui → Manager UL mengesahkan. Selama proses persetujuan dokumen dikunci."
                 backUrl={backUrl}
                 backLabel="Kembali"
