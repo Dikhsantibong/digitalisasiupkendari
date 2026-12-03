@@ -479,12 +479,16 @@ export default function PatrolInput({
                         />
                         {can_write && (
                             <Button
+                                size="lg"
                                 onClick={() => save()}
-                                disabled={saving}
-                                className="gap-1.5"
+                                disabled={saving || !dirty}
                             >
                                 <Save className="size-4" />
-                                {saving ? 'Menyimpan…' : 'Simpan'}
+                                {saving
+                                    ? 'Menyimpan…'
+                                    : dirty
+                                      ? 'Simpan'
+                                      : 'Tersimpan'}
                             </Button>
                         )}
                     </StickyActionBar>

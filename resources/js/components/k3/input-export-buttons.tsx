@@ -2,6 +2,7 @@ import { Download, FileSpreadsheet } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { useSimplifiedMobileInput } from '@/hooks/use-mobile-module';
 import { downloadK3InputWorkbook } from '@/lib/k3-input-excel';
 import type { K3InputExport } from '@/lib/k3-input-excel';
 import exportRoutes from '@/routes/k3/input/export';
@@ -9,7 +10,10 @@ import exportRoutes from '@/routes/k3/input/export';
 type Query = Record<string, string | number | null | undefined>;
 
 /**
- * Mobile sticky-bar PDF button without Excel export clutter.
+ * Mobile sticky-bar PDF button without Excel export clutter. Inside the phone
+ * shell's input pages it is not shown (user, 2026-12-03: the K3 inputs follow
+ * the Operasi input layout — list + Tambah / Simpan only); the PDF stays on
+ * desktop and in the Laporan.
  */
 export function K3MobilePdfButton({
     input,
@@ -22,12 +26,17 @@ export function K3MobilePdfButton({
     pdfUrl?: string;
     label?: string;
 }) {
+    const simplified = useSimplifiedMobileInput();
     const cleanQuery = Object.fromEntries(
         Object.entries(query).filter(
             ([, value]) =>
                 value !== null && value !== undefined && value !== '',
         ),
     ) as Record<string, string | number>;
+
+    if (simplified) {
+        return <span data-mobile-hidden hidden />;
+    }
 
     return (
         <Button

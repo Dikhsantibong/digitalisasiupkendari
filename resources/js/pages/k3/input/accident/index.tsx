@@ -108,6 +108,17 @@ export default function AccidentInput({
         setDirty(false);
     }
 
+    // Phone (user, 2026-12-03): an empty month shows the empty state like the Operasi inputs, not a blank card.
+    const [phoneCleared, setPhoneCleared] = useState<string | null>(null);
+
+    if (compact && initialRows.length === 0 && phoneCleared !== signature) {
+        setPhoneCleared(signature);
+
+        if (!dirty) {
+            setRows([]);
+        }
+    }
+
     const gridHeight = Math.min(Math.max(rows.length, 3) * 35 + 44, 520);
 
     const visit = (patch: Partial<Props['filters']>) => {

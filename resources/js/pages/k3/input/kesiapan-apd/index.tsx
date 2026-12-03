@@ -335,28 +335,16 @@ export default function K3KesiapanApdPage({
                     />
 
                     {can_write && (
-                        <div className="grid grid-cols-2 gap-2">
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                onClick={setAllApdLayak}
-                                className="h-9 justify-center gap-1.5 text-xs"
-                            >
-                                <CheckCircle2 className="size-3.5 text-emerald-600" />
-                                Set APD Layak
-                            </Button>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                onClick={() => window.print()}
-                                className="h-9 justify-center gap-1.5 text-xs"
-                            >
-                                <Printer className="size-3.5" />
-                                Cetak
-                            </Button>
-                        </div>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={setAllApdLayak}
+                            className="h-9 w-full justify-center gap-1.5 text-xs"
+                        >
+                            <CheckCircle2 className="size-3.5 text-emerald-600" />
+                            Tandai Semua APD Layak
+                        </Button>
                     )}
 
                     <div className="flex flex-col gap-4">

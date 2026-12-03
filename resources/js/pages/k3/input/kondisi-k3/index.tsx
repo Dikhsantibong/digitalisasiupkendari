@@ -139,6 +139,26 @@ export default function K3KondisiK3Page({
         setDirty(false);
     }
 
+    // Phone (user, 2026-12-03): the blank template rows of an unsaved month are not listed
+    // as "Temuan belum diisi" cards — the list shows its empty state like the Operasi inputs.
+    const [phoneCleared, setPhoneCleared] = useState<string | null>(null);
+
+    if (compact && phoneCleared !== signature) {
+        setPhoneCleared(signature);
+
+        if (!dirty) {
+            setRows((current) =>
+                current.filter(
+                    (r) =>
+                        (r.temuan ?? '').trim() !== '' ||
+                        (r.kondisi ?? '').trim() !== '' ||
+                        !!r.eviden_sebelum ||
+                        !!r.eviden_sesudah,
+                ),
+            );
+        }
+    }
+
     const monthName =
         OPERASI_MONTHS[filters.month - 1] ?? `Bulan ${filters.month}`;
 
@@ -479,7 +499,7 @@ export default function K3KondisiK3Page({
 
                     {rows.length === 0 ? (
                         <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
-                            Belum ada temuan pada periode ini.
+                            Belum ada data. Tekan Tambah untuk mengisi.
                         </div>
                     ) : (
                         <div className="flex flex-col gap-3">

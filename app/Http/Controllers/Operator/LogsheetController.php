@@ -17,10 +17,8 @@ use App\Models\User;
 use App\Models\WorkScheduleEntry;
 use App\Services\ActivityLogger;
 use App\Services\Operasi\LogsheetAggregator;
-use App\Services\Operator\LogsheetLayout;
-use App\Support\Indonesian;
-use App\Support\JadwalPdf;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Services\Operator\LogsheetExportBuilder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
@@ -58,7 +56,10 @@ class LogsheetController extends Controller
      */
     public const LOCK_AFTER_MINUTES = 90;
 
-    public function __construct(private readonly ActivityLogger $activityLogger) {}
+    public function __construct(
+        private readonly ActivityLogger $activityLogger,
+        private readonly LogsheetExportBuilder $exportBuilder,
+    ) {}
 
     public function index(Request $request): Response
     {
@@ -313,48 +314,47 @@ class LogsheetController extends Controller
     }
 
     /**
-     * PDF (A4 landscape) of one machine's logsheet for one day: every time slot
-     * × every parameter, like the paper logsheet.
+     * PDF (A4 landscape) of one machine's logsheet, a merged single-day PDF across
+     * all/selected machines, or a multi-day period PDF with an automatic Rekapitulasi page.
      */
     public function pdf(Request $request): HttpResponse
+    {
+        $unit = $this->resolveExportUnit($request);
+        $options = $this->exportBuilder->resolveOptions($request, $unit);
+        $dataset = $this->exportBuilder->buildDataset($unit, $options);
+        $binary = $this->exportBuilder->renderPdf($unit, $dataset, $options);
+        $filename = $dataset['meta']['filename_base'].'.pdf';
+
+        return response($binary, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => ($request->boolean('download') ? 'attachment' : 'inline').'; filename="'.$filename.'"',
+        ]);
+    }
+
+    /**
+     * JSON dataset for client-side multi-sheet Excel export (1 day all machines or period range).
+     */
+    public function exportData(Request $request): JsonResponse
+    {
+        $unit = $this->resolveExportUnit($request);
+        $options = $this->exportBuilder->resolveOptions($request, $unit);
+        $dataset = $this->exportBuilder->buildDataset($unit, $options);
+
+        return response()->json($this->exportBuilder->toExcelJson($dataset));
+    }
+
+    private function resolveExportUnit(Request $request): Unit
     {
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::OperatorLogsheetView), 403);
 
-        [$unit, $engine] = $this->resolveTarget($request);
-        $logDate = ($request->date('log_date') ?? Carbon::now('Asia/Makassar'))->toDateString();
-        $lembar = $this->lembarOf($request, $engine);
-        [$parameters, $logsheet, $rows] = $this->sheet($engine, $logDate, $lembar);
-        $date = Carbon::parse($logDate);
-        $template = LogsheetTemplate::forMachine($engine);
-        $activeSheet = $template?->sheet($lembar);
+        $unit = $request->filled('unit_id')
+            ? Unit::query()->findOrFail($request->integer('unit_id'))
+            : Unit::query()->visibleTo($user)->orderBy('name')->firstOrFail();
 
-        $pdf = Pdf::loadView('operator.logsheet-pdf', [
-            'unit' => $unit,
-            'engine' => $engine,
-            'hariTanggal' => Indonesian::dayName($date).', '.Indonesian::longDate($date),
-            'shift' => $logsheet?->shift,
-            'status' => $logsheet?->status === LogsheetStatus::Submitted ? 'Terkirim' : 'Draft',
-            'parameters' => $parameters,
-            'headerRows' => LogsheetLayout::headerRows($parameters),
-            'referenceRows' => LogsheetLayout::referenceRows($parameters),
-            'templateName' => $template?->name,
-            'sheetInfo' => $template !== null && count($template->sheetList()) > 1 ? $activeSheet : null,
-            'summaryRows' => ($activeSheet['summary'] ?? false) ? LogsheetLayout::summaryRows($parameters, $rows) : [],
-            // The default (Cummins) sheet keeps its flat head; other jenis mesin print the grouped one.
-            'groupedHead' => $template !== null && ! $template->is_default,
-            'rows' => $rows,
-            'stats' => $this->dayStats($parameters, $logsheet, count($this->slotsOf($engine, $lembar))),
-            ...JadwalPdf::logos(),
-        ])->setPaper('a4', 'landscape');
+        abort_unless($user->canAccessUnit($unit), 403);
 
-        $suffix = $template !== null && count($template->sheetList()) > 1 ? '_'.str_replace(' ', '_', $activeSheet['name']) : '';
-        $filename = sprintf('Logsheet_%s_%s_%s%s.pdf', str_replace(' ', '_', $unit->name), str_replace([' ', '#'], ['_', ''], $engine->name), $date->format('Ymd'), $suffix);
-
-        return response($pdf->output(), 200, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => ($request->boolean('download') ? 'attachment' : 'inline').'; filename="'.$filename.'"',
-        ]);
+        return $unit;
     }
 
     /**

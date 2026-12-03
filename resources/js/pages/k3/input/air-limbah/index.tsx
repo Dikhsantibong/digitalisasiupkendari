@@ -19,7 +19,10 @@ import {
     K3MobileFilterCard,
     K3MobileHeader,
 } from '@/components/k3/mobile-page-shell';
-import { MobileFormScreen } from '@/components/mobile/entry-flow';
+import {
+    MobileEntryCard,
+    MobileFormScreen,
+} from '@/components/mobile/entry-flow';
 import { StickyActionBar } from '@/components/mobile/sticky-action-bar';
 import {
     OPERASI_MONTHS,
@@ -655,68 +658,35 @@ export default function AirLimbahPage({
                     ) : (
                         <div className="flex flex-col gap-2.5">
                             {rows.map((row, index) => (
-                                <div
+                                <MobileEntryCard
                                     key={row._key}
-                                    className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3"
-                                >
-                                    <div className="flex items-start justify-between gap-2">
-                                        <div className="min-w-0 flex-1">
-                                            <div className="text-[14px] font-semibold text-foreground">
-                                                {index + 1}.{' '}
-                                                {row.area_penyiraman ||
-                                                    'Area belum diisi'}
-                                            </div>
-                                            <div className="text-[12px] text-muted-foreground">
-                                                {formatIndoDate(row.tanggal)} ·{' '}
-                                                {row.waktu_penyiraman || '-'} ·
-                                                PIC {row.pic || 'K3L'}
-                                            </div>
-                                        </div>
+                                    leading={index + 1}
+                                    title={
+                                        row.area_penyiraman ||
+                                        'Area belum diisi'
+                                    }
+                                    subtitle={[
+                                        row.tanggal
+                                            ? formatIndoDate(row.tanggal)
+                                            : null,
+                                        row.waktu_penyiraman,
+                                    ]
+                                        .filter(Boolean)
+                                        .join(' · ')}
+                                    badge={
                                         <Badge
                                             variant="secondary"
-                                            className="shrink-0 font-mono text-xs font-bold text-primary"
+                                            className="font-mono text-xs font-bold text-primary"
                                         >
                                             {row.debit_jumlah}
                                         </Badge>
-                                    </div>
-                                    <div className="flex items-center justify-between gap-2 text-[12px] text-muted-foreground">
-                                        <span>
-                                            Flow: {row.debit_awal} →{' '}
-                                            {row.debit_akhir} · {row.frekuensi}
-                                            x/bln
-                                        </span>
-                                        {can_write && (
-                                            <div className="flex items-center gap-1">
-                                                <Button
-                                                    type="button"
-                                                    variant="ghost"
-                                                    size="icon"
-                                                    className="size-8 text-primary"
-                                                    onClick={() =>
-                                                        openEditModal(row)
-                                                    }
-                                                    aria-label="Edit catatan"
-                                                >
-                                                    <Pencil className="size-4" />
-                                                </Button>
-                                                <Button
-                                                    type="button"
-                                                    variant="ghost"
-                                                    size="icon"
-                                                    className="size-8 text-destructive"
-                                                    onClick={() =>
-                                                        handleDeleteRow(
-                                                            row._key,
-                                                        )
-                                                    }
-                                                    aria-label="Hapus catatan"
-                                                >
-                                                    <Trash2 className="size-4" />
-                                                </Button>
-                                            </div>
-                                        )}
-                                    </div>
-                                </div>
+                                    }
+                                    onClick={
+                                        can_write
+                                            ? () => openEditModal(row)
+                                            : undefined
+                                    }
+                                />
                             ))}
                         </div>
                     )}
@@ -1117,6 +1087,15 @@ export default function AirLimbahPage({
                         title={editingKey === null ? 'Catatan air limbah baru' : 'Ubah catatan air limbah'}
                         subtitle="Pemanfaatan Air Limbah"
                         onBack={() => setModalOpen(false)}
+                        onDelete={
+                            editingKey === null
+                                ? undefined
+                                : () => {
+                                      handleDeleteRow(editingKey);
+                                      setModalOpen(false);
+                                  }
+                        }
+                        deleteLabel="Hapus catatan"
                         onSave={() => {
                             const next = handleFormSubmit();
 

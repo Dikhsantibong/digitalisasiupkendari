@@ -7,3 +7,11 @@ paths:
 
 ## K3 input pages: one folder per route slug
 As in har/input, every K3 input page is resources/js/pages/k3/input/{route-slug}/index.tsx, and its controller renders 'k3/input/{route-slug}/index'. The folder is named after the URL slug (accident, apar-check, attachment, certificate, inspection, patrol, …), not a plural. The hub stays at k3/input/index.tsx. When adding or renaming a page, also update its component string in layouts/mobile/menus/k3-project.ts and in the tests' ->component() assertions; route names and URLs are independent of the folder.
+
+## K3 phone inputs follow the Operasi phone inputs
+Decided by the user on 2026-12-03, for the compact branch only; desktop JSX stays as it is.
+- No PDF/Export on the phone list: K3MobilePdfButton renders a hidden marker inside the shell.
+- The bottom bar is Tambah (outline lg) / Simpan (lg). Simpan is disabled when not dirty and reads "Tersimpan".
+- An empty month shows "Belum ada data. Tekan Tambah untuk mengisi." and never blank placeholder cards. Accident and Kondisi K3 drop the hydrated blank rows on compact.
+- Lists use MobileEntryCard: tap to edit, Hapus on the form screen. Subtitles skip empty values instead of printing "-".
+- No unit or person dropdowns on the phone. Optional header fields (e.g. Inspeksi Ketua/Tim) sit in a collapsed <details>.

@@ -12,6 +12,8 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { OperasiSelect } from '@/components/operasi/filter-select';
+import { LogsheetExportDialog } from '@/components/operator/logsheet-export-dialog';
+import type { ExportFormat } from '@/components/operator/logsheet-export-dialog';
 import {
     MachineStatusBadge,
     MachineStatusBar,
@@ -427,7 +429,13 @@ export default function LogsheetInput({
     };
 
     const noEngine = filters.engine_id === null;
-    const [exporting, setExporting] = useState(false);
+    const [exportDialogOpen, setExportDialogOpen] = useState(false);
+    const [exportInitialFormat, setExportInitialFormat] =
+        useState<ExportFormat>('pdf');
+    const openExport = (fmt: ExportFormat) => {
+        setExportInitialFormat(fmt);
+        setExportDialogOpen(true);
+    };
     const engineName =
         options.machines.find((m) => m.id === filters.engine_id)?.name ?? '';
     const unitName =
@@ -446,33 +454,31 @@ export default function LogsheetInput({
             '_',
         );
 
-    /** Excel of the saved sheet (same content as the PDF). */
+    /** Excel of the saved active sheet (quick single-sheet download). */
     const exportExcel = async () => {
-        setExporting(true);
-
-        try {
-            await downloadLogsheetWorkbook(
-                {
-                    unit: unitName,
-                    engine: engineName,
-                    hariTanggal: dateLabel,
-                    shift: header.shift,
-                    status: is_submitted ? 'Terkirim' : 'Draft',
-                    parameters,
-                    rows,
-                    stats,
-                    grouped,
-                    templateName: template?.name,
-                    sheet: multiSheet ? active_sheet : null,
-                    summaries: active_sheet?.summary
-                        ? summaryRows(parameters, gridOf(rows, parameters))
-                        : [],
-                },
-                `${exportName}.xlsx`,
-            );
-        } finally {
-            setExporting(false);
-        }
+        await downloadLogsheetWorkbook(
+            {
+                unit: unitName,
+                engine: engineName,
+                hariTanggal: dateLabel,
+                shift: header.shift,
+                operatorName: header.input_by_name,
+                status: is_submitted ? 'Terkirim' : 'Draft',
+                machineStatus: machine_status.code,
+                machineStatusLabel: machine_status.label,
+                machineStatusNote: machine_status.note,
+                parameters,
+                rows,
+                stats,
+                grouped,
+                templateName: template?.name,
+                sheet: multiSheet ? active_sheet : null,
+                summaries: active_sheet?.summary
+                    ? summaryRows(parameters, gridOf(rows, parameters))
+                    : [],
+            },
+            `${exportName}.xlsx`,
+        );
     };
     const filledCount = (row: Row) =>
         parameters.filter((p) => toStr(row.values[`p_${p.id}`]) !== '').length;
@@ -529,21 +535,8 @@ export default function LogsheetInput({
                             <Button
                                 variant="outline"
                                 size="sm"
-                                onClick={() =>
-                                    window.open(
-                                        logsheet.pdf({
-                                            query: {
-                                                unit_id: filters.unit_id,
-                                                engine_id: filters.engine_id,
-                                                log_date: filters.log_date,
-                                                ...(multiSheet && filters.lembar
-                                                    ? { lembar: filters.lembar }
-                                                    : {}),
-                                            },
-                                        }).url,
-                                        '_blank',
-                                    )
-                                }
+                                onClick={() => openExport('pdf')}
+                                title="Export PDF (1 lembar, gabungan 1 hari semua mesin, atau per periode)"
                                 className="gap-1.5"
                             >
                                 <FileDown className="size-4 text-rose-600" />
@@ -552,12 +545,12 @@ export default function LogsheetInput({
                             <Button
                                 variant="outline"
                                 size="sm"
-                                onClick={exportExcel}
-                                disabled={exporting}
+                                onClick={() => openExport('excel')}
+                                title="Export Excel (1 lembar, gabungan 1 hari semua mesin, atau per periode)"
                                 className="gap-1.5"
                             >
                                 <FileSpreadsheet className="size-4 text-emerald-600" />
-                                {exporting ? 'Menyiapkan…' : 'Export Excel'}
+                                Export Excel
                             </Button>
                         </div>
                         {(header.input_by_name ||
@@ -649,33 +642,13 @@ export default function LogsheetInput({
                                 />
                             </label>
                         </div>
-                        {!noEngine && !choosingSheet && (
+                        {!noEngine && (
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div className="flex flex-wrap items-center gap-2">
                                     <Button
                                         variant="outline"
                                         size="sm"
-                                        onClick={() =>
-                                            window.open(
-                                                logsheet.pdf({
-                                                    query: {
-                                                        unit_id:
-                                                            filters.unit_id,
-                                                        engine_id:
-                                                            filters.engine_id,
-                                                        log_date:
-                                                            filters.log_date,
-                                                        ...(multiSheet &&
-                                                        filters.lembar
-                                                            ? {
-                                                                  lembar: filters.lembar,
-                                                              }
-                                                            : {}),
-                                                    },
-                                                }).url,
-                                                '_blank',
-                                            )
-                                        }
+                                        onClick={() => openExport('pdf')}
                                         className="h-8 gap-1.5 text-xs"
                                     >
                                         <FileDown className="size-3.5 text-rose-600" />
@@ -684,12 +657,11 @@ export default function LogsheetInput({
                                     <Button
                                         variant="outline"
                                         size="sm"
-                                        onClick={exportExcel}
-                                        disabled={exporting}
+                                        onClick={() => openExport('excel')}
                                         className="h-8 gap-1.5 text-xs"
                                     >
                                         <FileSpreadsheet className="size-3.5 text-emerald-600" />
-                                        {exporting ? 'Menyiapkan…' : 'Excel'}
+                                        Excel
                                     </Button>
                                 </div>
                                 {(header.shift || header.input_by_name) && (
@@ -1788,6 +1760,21 @@ export default function LogsheetInput({
                         </Dialog>
                     );
                 })()}
+
+            <LogsheetExportDialog
+                open={exportDialogOpen}
+                onOpenChange={setExportDialogOpen}
+                initialFormat={exportInitialFormat}
+                unitId={filters.unit_id}
+                unitName={unitName}
+                machines={options.machines}
+                activeEngineId={filters.engine_id}
+                activeDate={filters.log_date}
+                activeSheetKey={filters.lembar ?? active_sheet?.key ?? null}
+                activeSheetName={active_sheet?.name ?? null}
+                multiSheet={multiSheet}
+                onQuickExcelActive={exportExcel}
+            />
         </>
     );
 }

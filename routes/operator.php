@@ -30,6 +30,7 @@ Route::middleware(['auth', 'verified'])
         // Status mesin (OPS / RSH / FO / MO / PO / MB) per machine per day, every lembar (user, 2026-12-02).
         Route::post('logsheet/status-mesin', [LogsheetController::class, 'status'])->name('logsheet.status');
         Route::get('logsheet/pdf', [LogsheetController::class, 'pdf'])->name('logsheet.pdf');
+        Route::get('logsheet/export-data', [LogsheetController::class, 'exportData'])->name('logsheet.export-data');
         // Template Form Mesin: logsheet (& patrol check) per jenis mesin — Super Admin edits, Master Operasi reads.
         Route::get('template-logsheet', [LogsheetTemplateController::class, 'index'])->name('logsheet-template.index');
         Route::post('template-logsheet', [LogsheetTemplateController::class, 'store'])->name('logsheet-template.store');

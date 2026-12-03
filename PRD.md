@@ -1032,6 +1032,14 @@ Detail penting:
   **Rekap 5S5R** membaca langsung (tidak menyalin) data 5S5R divisi Operasi
   (rencana dihitung **1 kali 1 hari di Shift Pagi** = `daysInMonth`),
   HAR (rencana = `daysInMonth`), Logistik, PdM.
+- **Layout HP Input K3** (2026-12-03): disamakan dengan input HP Operasi — tanpa
+  tombol PDF/Export di daftar HP (cetak dari desktop), bar bawah **Tambah /
+  Simpan (Tersimpan)** yang seragam; daftar kosong menampilkan *"Belum ada data.
+  Tekan Tambah untuk mengisi."* (Kecelakaan & Kondisi K3 tidak lagi menampilkan
+  kartu kosong); Inspeksi menampilkan label form (mis. *Isi Kotak P3K*) dengan
+  Ketua/Tim Inspeksi di bagian lipat opsional; subjudul APAR tanpa "-";
+  Kesiapan APD tanpa tombol Cetak; kartu Air Limbah memakai kartu entri standar
+  (ketuk untuk ubah, Hapus di layar form). Desktop tidak berubah.
 
 ### 8.7 K3 & Keamanan — Akses 2 (Pengusahaan)
 
@@ -1953,6 +1961,8 @@ Aturan data:
 | 2026-12-03 | **Logistik & Gudang**: Isi Otomatis **Senin & Jumat** (Shift Pagi) untuk Jadwal 5S5R, Piket Patrol Check & Piket On Call; Jadwal Shift Operator diisi lewat panel kode seperti Jadwal FLM + **Isi Otomatis (Pagi)** (hari libur = OF); tugas/pengingat jadwal tanpa pegawai terpilih ke akun Logistik unit; **keterangan wajib untuk Tidak Normal** di Patrol Checklist (`day_notes`, desktop, HP, PDF); layout HP Patrol Checklist, Inventaris Lainnya & Inspeksi 5S5R disamakan dengan input operator. Tes `Logistik\JadwalSheetTest`, `Notifications\CrossModuleScheduleNotificationsTest` (§8.8) |
 | 2026-12-03 | **PdM**: Jadwal Piket Patrol Check PdM KIT memakai personil pemeliharaan dari Data Pegawai (Harmes/Harlist otomatis per kelompok, picker nama) dan personil bebas dirolling HARMES ⇄ HARLIS; layout HP **Patrol Check PdM** seperti Patrol Check operator (Normal/Tidak Normal, Semua Normal, keterangan muncul saat Tidak Normal). Tes `Pdm\JadwalPiketPatrolCheckTest` (§8.9) |
 | 2026-12-03 | **Formulir teknis Pemeliharaan → modul PdM (fase 1)**: 13 formulir (Prelube Test … Tegangan Baterai) dipindahkan dari Formulir Pemeliharaan (Akses 2 HAR) ke **PdM → Formulir**: controller `App\Http\Controllers\Pdm\Formulir\*` (`PdmFormulirController`, hub `FormulirHubController`), rute/URL `pdm.formulir.*` (`/pdm/formulir/{formulir}`; URL lama di-redirect), halaman `pdm/formulir/*`, menu sidebar & HP PdM; akses memakai izin `pdm.input.view/write` (+ `pdm.laporan.view` untuk PDF). Data & tabel lama tetap. Tes `Pdm\PdmFormulirTest`, `Har\HarFormulirPengusahaanTest`, `Operator\FieldRoleTest` (§8.5, §8.9) |
+| 2026-12-03 | **Penyempurnaan fitur Download & Gabung Logsheet Operator per hari (seluruh mesin) & per periode** bagi **Koordinator Operasi, TL Operasi, TL Ophar, Project Leader (`project_leader_operasi`), Super Admin**, serta seluruh peran dengan izin `operator.logsheet.view`: (1) tombol **Export PDF / Export Excel** di desktop dan HP membuka dialog `LogsheetExportDialog` dengan 4 preset cepat (*Lembar Aktif*, *1 Hari · Semua Mesin*, *Periode 7 Hari*, *1 Bulan Penuh*), pilihan cakupan mesin (*Semua Mesin*, *Mesin Aktif*, *Pilih Mesin*), cakupan lembar form mesin (*Semua Lembar / Gabung* vs *Lembar Aktif*), periode (*1 Hari*, *Rentang Tanggal* maks. 31 hari, atau *Bulanan*), filter hanya lembar terisi / berstatus mesin non-OPS, serta halaman/sheet **Rekapitulasi** otomatis; (2) layanan `LogsheetExportBuilder` merender PDF gabungan (DomPDF bertahap + penggabung FPDI `MergedReportPdf` lengkap footer & nomor halaman) via `/operator/logsheet/pdf`, menyediakan endpoint JSON `/operator/logsheet/export-data` untuk membuat file Excel multi-sheet (`downloadMergedLogsheetWorkbook`) yang tetap menghormati batasan unit, serta migrasi idempoten menjamin izin `operator.logsheet.view` terpasang untuk `project_leader_operasi`. Tes `Operator\LogsheetExportTest` (§8.1) |
+| 2026-12-03 | **Layout HP Input K3 & Keamanan** disamakan dengan input HP Operasi: tombol PDF disembunyikan di HP, bar Tambah/Simpan(Tersimpan) seragam (Fasilitas Darurat, Inventaris APD, Patroli), daftar kosong Kecelakaan & Kondisi K3 tanpa kartu kosong, label form Inspeksi + detail tim dilipat, subjudul APAR, Kesiapan APD tanpa Cetak, kartu Air Limbah standar. Hanya cabang HP; desktop tetap (§8.6) |
 
 ---
 

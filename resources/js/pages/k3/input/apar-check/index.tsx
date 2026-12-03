@@ -246,7 +246,16 @@ export default function AparCheckInput({
                                 rowKey={(row) => row.extinguisher_id}
                                 title={(row) => row.label}
                                 subtitle={(row) =>
-                                    `${row.tgl_periksa || '-'} · Tabung ${row.kondisi_tabung || '-'}`
+                                    row.tgl_periksa || row.kondisi_tabung
+                                        ? [
+                                              row.tgl_periksa,
+                                              row.kondisi_tabung
+                                                  ? `Tabung ${row.kondisi_tabung}`
+                                                  : null,
+                                          ]
+                                              .filter(Boolean)
+                                              .join(' · ')
+                                        : 'Belum diperiksa'
                                 }
                                 canWrite={can_write}
                                 fields={mobileFields}

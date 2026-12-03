@@ -1,4 +1,5 @@
 import { Head, router } from '@inertiajs/react';
+import { ChevronDown } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import DataGrid, { textEditor } from 'react-data-grid';
 import type { Column, ColumnOrColumnGroup } from 'react-data-grid';
@@ -46,6 +47,27 @@ type Header = {
     ketua_tim: string | null;
     keterangan: string | null;
 };
+
+/**
+ * Phone label of a checklist form code (user, 2026-12-03): the raw key such as
+ * "isi-p3k" is shown as "Isi Kotak P3K"; unknown codes are title-cased.
+ */
+const FORM_CODE_LABELS: Record<string, string> = {
+    'tempat-kerja': 'Tempat Kerja',
+    'isi-p3k': 'Isi Kotak P3K',
+};
+
+const formCodeLabel = (code: string): string =>
+    FORM_CODE_LABELS[code] ??
+    code
+        .split(/[-_]/)
+        .filter(Boolean)
+        .map((word) =>
+            /^[a-z]*\d/i.test(word)
+                ? word.toUpperCase()
+                : word.charAt(0).toUpperCase() + word.slice(1),
+        )
+        .join(' ');
 
 type Props = {
     filters: {
@@ -220,7 +242,7 @@ export default function InspectionInput({
                                     }
                                     options={options.form_codes.map((code) => ({
                                         value: code,
-                                        label: code,
+                                        label: formCodeLabel(code),
                                     }))}
                                     className="w-full"
                                 />
@@ -235,7 +257,7 @@ export default function InspectionInput({
                         </div>
                     ) : (
                         <>
-                            <div className="grid grid-cols-2 gap-2.5 rounded-xl border border-border bg-card p-3">
+                            <div className="flex flex-col gap-2.5 rounded-xl border border-border bg-card p-3">
                                 <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
                                     Tanggal Inspeksi
                                     <Input
@@ -251,48 +273,56 @@ export default function InspectionInput({
                                         className="h-9 text-xs"
                                     />
                                 </label>
-                                <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
-                                    Ketua Tim
-                                    <Input
-                                        value={header.ketua_tim ?? ''}
-                                        onChange={(e) =>
-                                            setHeaderField(
-                                                'ketua_tim',
-                                                e.target.value,
-                                            )
-                                        }
-                                        disabled={!can_write}
-                                        className="h-9 text-xs"
-                                    />
-                                </label>
-                                <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
-                                    Tim Inspeksi
-                                    <Input
-                                        value={header.inspector_team ?? ''}
-                                        onChange={(e) =>
-                                            setHeaderField(
-                                                'inspector_team',
-                                                e.target.value,
-                                            )
-                                        }
-                                        disabled={!can_write}
-                                        className="h-9 text-xs"
-                                    />
-                                </label>
-                                <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
-                                    Keterangan
-                                    <Input
-                                        value={header.keterangan ?? ''}
-                                        onChange={(e) =>
-                                            setHeaderField(
-                                                'keterangan',
-                                                e.target.value,
-                                            )
-                                        }
-                                        disabled={!can_write}
-                                        className="h-9 text-xs"
-                                    />
-                                </label>
+                                <details className="group">
+                                    <summary className="flex cursor-pointer list-none items-center justify-between text-[12px] font-medium text-foreground">
+                                        Detail Tim Inspeksi (opsional)
+                                        <ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" />
+                                    </summary>
+                                    <div className="mt-2.5 grid grid-cols-2 gap-2.5">
+                                    <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
+                                        Ketua Tim
+                                        <Input
+                                            value={header.ketua_tim ?? ''}
+                                            onChange={(e) =>
+                                                setHeaderField(
+                                                    'ketua_tim',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            disabled={!can_write}
+                                            className="h-9 text-xs"
+                                        />
+                                    </label>
+                                    <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
+                                        Tim Inspeksi
+                                        <Input
+                                            value={header.inspector_team ?? ''}
+                                            onChange={(e) =>
+                                                setHeaderField(
+                                                    'inspector_team',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            disabled={!can_write}
+                                            className="h-9 text-xs"
+                                        />
+                                    </label>
+                                    <label className="flex flex-col gap-1 text-[12px] text-muted-foreground col-span-2">
+                                        Keterangan
+                                        <Input
+                                            value={header.keterangan ?? ''}
+                                            onChange={(e) =>
+                                                setHeaderField(
+                                                    'keterangan',
+                                                    e.target.value,
+                                                )
+                                            }
+                                            disabled={!can_write}
+                                            className="h-9 text-xs"
+                                        />
+                                    </label>
+                                    </div>
+                                </details>
                             </div>
 
                             <div className="flex justify-end">
