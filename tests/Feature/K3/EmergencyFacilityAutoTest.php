@@ -71,8 +71,8 @@ class EmergencyFacilityAutoTest extends TestCase
 
     public function test_kesiapan_fasilitas_darurat_fills_the_master_rows(): void
     {
-        $pump = EmergencyEquipment::factory()->forUnit($this->unit)->create(['group_name' => 'Fire Pump', 'name' => 'Fire Pump Diesel']);
-        EmergencyEquipment::factory()->forUnit($this->unit)->create(['group_name' => 'Fire Pump', 'name' => 'Jockey Pump']);
+        $pump = EmergencyEquipment::factory()->forUnit($this->unit)->create(['group_name' => 'Fire Pump', 'name' => 'Fire Pump Diesel', 'sort_order' => 1]);
+        EmergencyEquipment::factory()->forUnit($this->unit)->create(['group_name' => 'Fire Pump', 'name' => 'Jockey Pump', 'sort_order' => 2]);
         EmergencyFacilityCheck::query()->create($this->period + ['week' => 1, 'emergency_equipment_id' => $pump->id, 'jml_total' => 2, 'jml_ready' => 2, 'jml_not_ready' => 0]);
         EmergencyFacilityCheck::query()->create($this->period + ['week' => 3, 'emergency_equipment_id' => $pump->id, 'jml_total' => 2, 'jml_ready' => 1, 'jml_not_ready' => 1]);
 

@@ -340,6 +340,7 @@ export default function CertificateInput({
                         canWrite={can_write}
                         rowKey={(r) => r._key}
                         removeLabel="Hapus peralatan"
+                        confirmRemove={false}
                         flow={{
                             onSave: (done) => save(done),
                             saving,
@@ -493,6 +494,7 @@ export default function CertificateInput({
                             canWrite={can_write}
                             rowKey={(r) => r._key}
                             removeLabel="Hapus peralatan"
+                            confirmRemove={false}
                         />
                     ) : (
                         <div className="overflow-x-auto">

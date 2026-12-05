@@ -30,14 +30,17 @@ class K3MasterCrudTest extends TestCase
         $this->seedAccessControl();
     }
 
-    public function test_a_role_without_master_permission_is_forbidden(): void
+    /**
+     * The Master K3 & Keamanan menu was removed (user, 2026-12-05): the lists
+     * are kept in the K3 input tables, so old links land on the input hub.
+     */
+    public function test_the_removed_master_k3_page_redirects_to_the_input_hub(): void
     {
         $unit = Unit::factory()->create();
-        $user = $this->userWithRole(RoleName::Operator, $unit);
 
-        $this->actingAs($user)
-            ->get(route('k3.master.index', ['resource' => 'activity-types']))
-            ->assertForbidden();
+        $this->actingAs($this->userWithRole(RoleName::KoordinatorK3, $unit))
+            ->get('/k3/master/activity-types')
+            ->assertRedirect('/k3/input');
     }
 
     public function test_all_k3_master_resources_are_unit_scoped(): void
@@ -52,74 +55,22 @@ class K3MasterCrudTest extends TestCase
         }
     }
 
-    public function test_it_creates_updates_and_deletes_activity_types_per_unit(): void
+    public function test_the_master_crud_endpoints_no_longer_write(): void
     {
-        $unitA = Unit::factory()->create();
-        $unitB = Unit::factory()->create();
+        $unit = Unit::factory()->create();
+        $record = K3ActivityType::factory()->forUnit($unit)->create(['code' => 'INSP-P3K', 'name' => 'Inspeksi P3K']);
         $user = $this->userWithRole(RoleName::SuperAdmin);
 
         $this->actingAs($user)
-            ->post(route('k3.master.store', ['resource' => 'activity-types']), [
-                'unit_id' => $unitA->id,
-                'code' => 'INSP-P3K',
-                'name' => 'Inspeksi P3K Unit A',
-                'category' => 'Inspeksi',
-                'sort_order' => 1,
-                'is_active' => true,
-            ])
-            ->assertRedirect();
+            ->post('/k3/master/activity-types', ['unit_id' => $unit->id, 'code' => 'BARU', 'name' => 'Baru'])
+            ->assertRedirect('/k3/input');
+        $this->actingAs($user)->delete("/k3/master/activity-types/{$record->id}")->assertNotFound();
 
-        // Same code can exist independently on unit B
-        $this->actingAs($user)
-            ->post(route('k3.master.store', ['resource' => 'activity-types']), [
-                'unit_id' => $unitB->id,
-                'code' => 'INSP-P3K',
-                'name' => 'Inspeksi P3K Unit B',
-                'category' => 'Inspeksi',
-                'sort_order' => 1,
-                'is_active' => true,
-            ])
-            ->assertRedirect();
-
-        $recordA = K3ActivityType::query()->where('unit_id', $unitA->id)->where('code', 'INSP-P3K')->firstOrFail();
-        $recordB = K3ActivityType::query()->where('unit_id', $unitB->id)->where('code', 'INSP-P3K')->firstOrFail();
-        $this->assertNotSame($recordA->id, $recordB->id);
-
-        $this->actingAs($user)
-            ->put(route('k3.master.update', ['resource' => 'activity-types', 'id' => $recordA->id]), [
-                'unit_id' => $unitA->id,
-                'code' => 'INSP-P3K',
-                'name' => 'Inspeksi Kotak P3K Unit A',
-                'category' => 'Inspeksi',
-                'sort_order' => 2,
-                'is_active' => false,
-            ])
-            ->assertRedirect();
-
-        $this->assertDatabaseHas('k3_activity_types', [
-            'id' => $recordA->id,
-            'unit_id' => $unitA->id,
-            'name' => 'Inspeksi Kotak P3K Unit A',
-            'is_active' => false,
-        ]);
-
-        // Unit B's record is untouched
-        $this->assertDatabaseHas('k3_activity_types', [
-            'id' => $recordB->id,
-            'unit_id' => $unitB->id,
-            'name' => 'Inspeksi P3K Unit B',
-            'is_active' => true,
-        ]);
-
-        $this->actingAs($user)
-            ->delete(route('k3.master.destroy', ['resource' => 'activity-types', 'id' => $recordA->id]))
-            ->assertRedirect();
-
-        $this->assertDatabaseMissing('k3_activity_types', ['id' => $recordA->id]);
-        $this->assertDatabaseHas('k3_activity_types', ['id' => $recordB->id]);
+        $this->assertDatabaseMissing('k3_activity_types', ['code' => 'BARU']);
+        $this->assertDatabaseHas('k3_activity_types', ['id' => $record->id, 'name' => 'Inspeksi P3K']);
     }
 
-    public function test_it_scopes_a_per_unit_resource_to_the_selected_unit(): void
+    public function test_the_input_tables_keep_lists_per_unit(): void
     {
         $unitA = Unit::factory()->create();
         $unitB = Unit::factory()->create();
@@ -129,22 +80,19 @@ class K3MasterCrudTest extends TestCase
         $tlA = $this->userWithRole(RoleName::KoordinatorK3, $unitA);
 
         $this->actingAs($tlA)
-            ->get(route('k3.master.index', ['resource' => 'patrol-locations', 'unit_id' => $unitA->id]))
+            ->get(route('k3.input.patrol.index', ['unit_id' => $unitA->id, 'month' => 8, 'year' => 2026]))
             ->assertOk()
-            ->assertInertia(fn ($page) => $page
-                ->component('k3/master/index')
-                ->has('rows', 1)
-                ->where('rows.0.code', 'POA1'),
-            );
+            ->assertInertia(fn ($page) => $page->has('rows', 1)->where('rows.0.code', 'POA1'));
 
-        // Cannot write into another unit.
+        // Cannot write a checkpoint into another unit.
         $this->actingAs($tlA)
-            ->post(route('k3.master.store', ['resource' => 'patrol-locations']), [
-                'unit_id' => $unitB->id,
-                'code' => 'BAU2',
-                'name' => 'Pos 2',
+            ->post(route('k3.input.patrol.store'), [
+                'unit_id' => $unitB->id, 'month' => 8, 'year' => 2026,
+                'rows' => [['location_id' => null, 'code' => 'BAU2', 'name' => 'Pos 2', 'days' => []]],
             ])
             ->assertForbidden();
+
+        $this->assertDatabaseMissing('patrol_locations', ['code' => 'BAU2']);
     }
 
     public function test_unit_masters_flow_into_jadwal_and_all_k3_inputs_per_unit(): void

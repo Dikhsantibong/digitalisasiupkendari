@@ -240,6 +240,7 @@ export default function FireAlarmInput({
                         onRemove={removeRow}
                         canWrite={can_write}
                         removeLabel="Hapus titik"
+                        confirmRemove={false}
                         flow={{
                             onSave: (done) => save(done),
                             saving,
@@ -350,6 +351,7 @@ export default function FireAlarmInput({
                         onRemove={removeRow}
                         canWrite={can_write}
                         removeLabel="Hapus titik"
+                        confirmRemove={false}
                     />
                 ) : (
                     <div className="overflow-x-auto bg-card">

@@ -329,7 +329,7 @@ Aturan tambahan:
 |---|---|
 | Umum | Dashboard, Persetujuan (pemberi persetujuan) |
 | Monitoring | Ringkasan Monitoring, Kehadiran & Tukar Shift, Monitoring Patrol Check, Monitoring FLM, Monitoring Abnormal, Kelengkapan Input, Verifikasi Laporan (sesuai bidang role Super Admin, Project Leader, Koordinator & TL), Log Aktivitas |
-| Master Data | Unit Layanan, Unit Pembangkit, Master Mesin, Master Pegawai, Master Operasi, **Template Form Mesin** (logsheet per jenis mesin), **Template Patrol Check** (format & daftar cek Patrol Check per jenis mesin), Master Pemeliharaan, Master K3 & Keamanan, **Import Master Excel** (Super Admin) |
+| Master Data | Unit Layanan, Unit Pembangkit, Master Mesin, Master Pegawai, Master Operasi, **Template Form Mesin** (logsheet per jenis mesin), **Template Patrol Check** (format & daftar cek Patrol Check per jenis mesin), Master Pemeliharaan, ~~Master K3 & Keamanan~~ (dihapus 2026-12-05, daftar dikelola di tabel Input K3), **Import Master Excel** (Super Admin) |
 | Operator | Absensi, Logsheet Operator, Start Stop Engine, Opname BBM, Opname Pelumas, Opname kWh, Lembar Mutasi, Jadwal Shift, Pengajuan Absensi, Resume Statistik |
 | Input lapangan | Halaman Operasi/Pemeliharaan yang dibuka untuk petugas lapangan (hanya bila user tidak memegang izin modul penuh) |
 | Operasi | Jadwal, Input Project, Input Operasi, Berita Acara, Laporan, SLA* |
@@ -529,7 +529,7 @@ Aturan tambahan:
 | Master Pegawai | NIP, nama, jabatan (`EmployeePosition`), unit, akun user, **regu A–D**, Leader Shift, tanda tangan | Super Admin, Manager UL |
 | Master Operasi | Feeder, Pasokan Cadangan, Tangki BBM (+ **Jenis Tangki**: Storage / Setlink / Transfer / Service), Jenis Pelumas, **kWh Meter** (kategori kWh Produksi / kWh PS / Susut Trafo, opsional mesin), Faktor Kalibrasi, Jenis BBM, Kode Status (global), Kode Absensi/Shift (global), Pola Shift per Regu | `operasi.master.*` |
 | Master Pemeliharaan | Jenis Pemeliharaan, Siklus, Status WO, Work Group, Kategori SR (global) | `har.master.*` |
-| Master K3 & Keamanan | Jenis Kegiatan K3, Kategori APD, Kategori Alat Sertifikasi, Lokasi Patroli, Pos Keamanan, Fasilitas Darurat, Item APD, APAR/APAB, Kotak P3K, Item Checklist Inspeksi (seluruhnya per unit) | `k3.master.*` |
+| ~~Master K3 & Keamanan~~ (menu dihapus 2026-12-05; APAR, Fasilitas Darurat, Item Checklist, Lokasi Patroli dikelola di tabel Input K3) | Jenis Kegiatan K3, Kategori APD, Kategori Alat Sertifikasi, Lokasi Patroli, Pos Keamanan, Fasilitas Darurat, Item APD, APAR/APAB, Kotak P3K, Item Checklist Inspeksi (seluruhnya per unit) | `k3.master.*` |
 | Import Master Excel | Unduh template `.xlsx` per unit (Pegawai, Tangki BBM, Jenis Pelumas, kWh Meter), unggah balik & pratinjau validasi, konfirmasi Tambah/Perbarui vs Ganti sesuai Excel (data lama yang tidak ada di Excel dinonaktifkan, tidak dihapus) khusus sheet terisi | **Super Admin saja** |
 
 Aturan:
@@ -1012,9 +1012,11 @@ Detail:
 
 ### 8.6 K3 & Keamanan — Akses 1
 
-**Jadwal (3):** Pekerjaan Rutin K3L & Lingkungan 11 KIT · Patrol Check Harian K3L &
-Lingkungan · Pembuatan IK K3. *(On Call K3L, Kegiatan Harian/Mingguan/Bulanan & Non
-Rutin K3L KIT, Jadwal Instruksi Kerja K3L dan Time Frame dihapus 2026-12-05.)*
+**Jadwal (4):** Pekerjaan Rutin K3L & Lingkungan 11 KIT · Kegiatan Harian, Mingguan,
+Bulanan & Non Rutin K3L KIT · Patrol Check Harian K3L & Lingkungan · Pembuatan IK K3.
+*(On Call K3L, Jadwal Instruksi Kerja K3L dan Time Frame dihapus 2026-12-05; Kegiatan
+Rutin sempat dihapus lalu dikembalikan atas permintaan user pada hari yang sama — halaman,
+PDF, pengingat `ScheduleCatalog` dan Monitoring Kelengkapan `InputCatalog`.)*
 
 **Input (17):** Laporan Kecelakaan · Inspeksi Checklist · Inspeksi APAR/APAB ·
 Inspeksi Hydrant · Daftar CCTV · Inspeksi Fire Alarm · Inspeksi Rambu-Rambu K3 & B3 ·
@@ -1081,12 +1083,21 @@ Detail penting:
     Monitoring Kelengkapan (`InputCatalog`) tidak lagi memuatnya. Poin Daily Meeting
     sebelumnya terisi dari Kegiatan Rutin, kini garis merah bila tidak ada sumber lain.
   - **Inspeksi APAR**: kolom **Jenis APAR** (dropdown Powder, Dry Chemical, CO2, Foam, Gas
-    Cair, AF 11, AF 31 + nilai master; disimpan ke master APAR). **Hapus** kini mengeluarkan
-    APAR dari daftar (konfirmasi → master `is_active = false`, data periode berjalan dihapus,
-    riwayat bulan lalu tetap) — desktop & HP.
-  - **Kesiapan Fasilitas Darurat**: **Hapus** sama — item dinonaktifkan di Master K3
-    (`EmergencyEquipment.is_active = false`) sehingga hilang dari daftar (juga dari daftar lain
-    yang memakai master yang sama); data minggu/bulan berjalan dihapus, riwayat tetap.
+    Cair, AF 11, AF 31 + nilai yang ada; disimpan ke daftar APAR).
+  - **Menu Master K3 & Keamanan dihapus; daftar dikelola di tabel input** (revisi lanjutan):
+    Inspeksi APAR (RFID/Lokasi/Jenis), Kesiapan Fasilitas Darurat (Kelompok/Fasilitas),
+    Inspeksi Checklist (Item Pemeriksaan per form; form Tempat Kerja & Isi Kotak P3K selalu
+    tersedia) dan Patroli Keamanan (Kode/Lokasi) memakai **tabel bergaya Excel**
+    (`K3InputSheet`: setiap sel bisa diketik/dipilih, paste blok dari Excel, **Tambah** baris,
+    ikon **hapus tanpa konfirmasi**) — beberapa baris bisa dihapus/ditambah/diubah lalu sekali
+    **Simpan**. Baris baru membuat item daftar, perubahan nama tersimpan ke daftar, baris yang
+    dihapus dinonaktifkan (`is_active = false`) dan hanya data periode berjalan yang dihapus —
+    **riwayat bulan/periode lain dan laporannya tetap**. Laporan Kecelakaan juga memakai tabel
+    yang sama. Di HP, Hapus pada layar baris tidak lagi meminta konfirmasi untuk seluruh input K3
+    (`MobileRowEditor confirmRemove={false}`; modul lain tetap). URL `/k3/master/*` dialihkan ke
+    hub Input K3; kategori alat sertifikasi, item APD, kotak P3K, pos keamanan dan jenis kegiatan
+    tetap tersimpan sebagai daftar acuan (tanpa menu). Lampiran K3 tetap meminta konfirmasi karena
+    berkas langsung dihapus permanen.
   - **Pemeriksaan Emergency Facility otomatis** (`K3EmergencyFacilityAuto`): bulan yang belum
     disimpan terisi Jumlah/Siap/Tidak Siap dari input bulan itu — APAR per jenis (master aktif +
     Inspeksi APAR; tidak siap bila ada kondisi buruk atau expired), Hydrant pilar/indoor/outdoor
@@ -2051,6 +2062,8 @@ Aturan data:
 | 2026-12-05 | **K3 Inspeksi APAR & Kesiapan Fasilitas Darurat**: kolom **Jenis APAR** (disimpan ke master); **Hapus** mengeluarkan item dari daftar — konfirmasi, master dinonaktifkan (`is_active = false`), data periode berjalan dihapus, riwayat tetap (desktop & HP). Tes `K3\AparCheckInputTest`, `K3\EmergencyInputTest` (§8.6) |
 | 2026-12-05 | **K3 Pemeriksaan Emergency Facility otomatis** (`K3EmergencyFacilityAuto`) dari Inspeksi APAR/master APAR per jenis, Inspeksi Hydrant, Inspeksi Fire Alarm dan Kesiapan Fasilitas Darurat; tombol **Tarik Data Otomatis** untuk bulan tersimpan; **Lampiran K3** otomatis berisi foto eviden bulan itu (`K3EvidencePhotos`) di halaman & Laporan K3; **Kondisi K3**: kategori Near Miss/Safety Suggestion/Accident/Positive Action dan kolom Tanggal (date picker; teks periode lama tetap). Tes `K3\EmergencyFacilityAutoTest`, `K3\AttachmentInputTest`, `K3\K3KondisiK3Test` (§8.6) |
 | 2026-12-05 | **Operasi**: (1) Monitoring Patrol Check membaca input Patrol Check Mesin format Bulanan (tanda N/T) + tabel **Hasil Input Patrol Check Mesin** per mesin, realisasi Jadwal Patrol Check regu terisi dari tanda N/T tanpa shift; (2) **Commissioning Test** (1 rencana/mesin/bulan) dan **Performance Test** (1×/bulan) menjadi 12 kolom bulan — kunci `"1".."12"`, data minggu lama dibaca sebagai bulannya (`HasMonthlyLoadPlan`), satu beban per bulan (100% > 75% > 50%), PDF/Excel/HP/Laporan Operasi/Resume/pengingat (match `month`) mengikuti. Tes `Monitoring\MonitoringTest`, `Operasi\JadwalCommissioningTestTest`, `Operasi\JadwalPerformanceTestTest`, `Operasi\ResumeStatistikDataTest` (§8.2) |
+| 2026-12-05 | **K3 — Master K3 dihapus, input bergaya Excel**: menu & halaman Master K3 & Keamanan dihapus (`/k3/master/*` → hub Input K3, `K3\MasterController` & halaman dihapus, data tetap). Daftar APAR, fasilitas darurat, item checklist inspeksi dan lokasi patroli dikelola langsung di tabel input masing-masing (komponen `K3InputSheet`: edit per sel, paste Excel, Tambah, hapus tanpa konfirmasi, sekali Simpan); baris baru membuat item, edit nama tersimpan, hapus = nonaktif + data periode berjalan dihapus, riwayat tetap. Laporan Kecelakaan memakai tabel yang sama; Hapus di HP tanpa konfirmasi untuk seluruh input K3 (`MobileRowEditor.confirmRemove`). Tes `K3\AparCheckInputTest`, `K3\EmergencyInputTest`, `K3\InspectionInputTest`, `K3\PatrolInputTest`, `K3\K3MasterCrudTest` (§8.6) |
+| 2026-12-05 | **K3 — Jadwal Kegiatan Harian, Mingguan, Bulanan & Non Rutin K3L KIT dikembalikan** (permintaan user): halaman, route `k3.jadwal.kegiatan-rutin.*`, PDF, kartu hub Jadwal K3, menu HP, pengingat `ScheduleCatalog` dan Monitoring Kelengkapan. Jadwal Pekerjaan Rutin K3L & Lingkungan 11 KIT tetap ada (tidak pernah dihapus). Tes `JadwalKegiatanDivisiTest`, `K3\TimeFrameInputTest` (§8.6) |
 
 ---
 

@@ -1,6 +1,7 @@
 import { Head, router } from '@inertiajs/react';
 import type { Users } from 'lucide-react';
 import {
+    CalendarDays,
     ChevronRight,
     FilePen,
     Leaf,
@@ -38,10 +39,11 @@ type JadwalCard = {
 const AVAILABLE_TARGETS: string[] = [
     '/k3/jadwal/patrol-check',
     '/k3/jadwal/pekerjaan-rutin',
+    '/k3/jadwal/kegiatan-rutin',
     '/k3/jadwal/pembuatan-ik',
 ];
 
-// Time Frame, On Call, Kegiatan Rutin & Jadwal Instruksi Kerja K3L removed (user, 2026-12-05).
+// Time Frame, On Call & Jadwal Instruksi Kerja K3L removed (user, 2026-12-05); Kegiatan Rutin restored the same day.
 const JADWAL_LIST: JadwalCard[] = [
     {
         title: 'Jadwal Pekerjaan Rutin K3L & Lingkungan 11 KIT',
@@ -49,6 +51,13 @@ const JADWAL_LIST: JadwalCard[] = [
             'Program kerja rutin pengelolaan keselamatan kerja dan kelestarian lingkungan di 11 KIT.',
         icon: Leaf,
         target: '/k3/jadwal/pekerjaan-rutin',
+    },
+    {
+        title: 'Jadwal Kegiatan Harian, Mingguan, Bulanan & Non Rutin K3L KIT',
+        description:
+            'Agenda berkala pelaksanaan program keselamatan kerja dan lindungan lingkungan di unit pembangkit.',
+        icon: CalendarDays,
+        target: '/k3/jadwal/kegiatan-rutin',
     },
     {
         title: 'Jadwal Patrol Check Harian K3L & Lingkungan',

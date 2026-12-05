@@ -13,6 +13,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -21,9 +22,17 @@ use Inertia\Response;
  * unit/month/form_code, its rows seeded from the form's checklist master
  * (inspection_checklists) and merged with any stored results. Backs every
  * uniform checklist form (tempat kerja, rambu K3, fire alarm, …).
+ *
+ * The page is also where the checklist items are kept (Master K3 menu removed,
+ * user 2026-12-05): item texts are edited in the table, a new row adds an item
+ * to the form, and a removed row takes it off the list (`is_active` = false) —
+ * results of other months keep their item text for the reports.
  */
 class InspectionController extends Controller
 {
+    /** Forms offered even before they have items, so a list can be started here. */
+    private const DEFAULT_FORM_CODES = ['tempat-kerja', 'isi-p3k'];
+
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
     public function index(Request $request): Response
@@ -42,6 +51,7 @@ class InspectionController extends Controller
         $formCodes = InspectionChecklist::query()
             ->where('unit_id', $unit->id)->where('is_active', true)
             ->orderBy('form_code')->distinct()->pluck('form_code')->all();
+        $formCodes = array_values(array_unique([...$formCodes, ...self::DEFAULT_FORM_CODES]));
 
         $formCode = (string) ($request->query('form_code') ?: ($formCodes[0] ?? ''));
 
@@ -61,6 +71,7 @@ class InspectionController extends Controller
             $result = $stored->get($item->item_text);
 
             return [
+                'item_id' => $item->id,
                 'item_ref' => $item->item_text,
                 'kondisi' => $result?->kondisi,
                 'tindak_lanjut' => $result?->tindak_lanjut,
@@ -105,7 +116,10 @@ class InspectionController extends Controller
             'header.ketua_tim' => ['nullable', 'string', 'max:255'],
             'header.keterangan' => ['nullable', 'string', 'max:255'],
             'rows' => ['array'],
-            'rows.*.item_ref' => ['required', 'string', 'max:255'],
+            'rows.*.item_id' => ['nullable', 'integer', Rule::exists('inspection_checklists', 'id')->where('unit_id', $unit->id)],
+            'rows.*.item_ref' => ['nullable', 'string', 'max:255'],
+            'removed' => ['sometimes', 'array'],
+            'removed.*' => ['integer', Rule::exists('inspection_checklists', 'id')->where('unit_id', $unit->id)],
             'rows.*.kondisi' => ['nullable', 'string', 'max:255'],
             'rows.*.tindak_lanjut' => ['nullable', 'string', 'max:255'],
             'rows.*.nilai' => ['nullable', 'string', 'max:255'],
@@ -129,8 +143,38 @@ class InspectionController extends Controller
             );
 
             $clean = fn (mixed $v): ?string => $v !== null && trim((string) $v) !== '' ? trim((string) $v) : null;
+
+            // Hapus: off the list from now on; other months keep their results.
+            $removed = array_map('intval', $validated['removed'] ?? []);
+            if ($removed !== []) {
+                InspectionChecklist::query()->where('unit_id', $unit->id)->whereIn('id', $removed)->update(['is_active' => false]);
+            }
+
+            $nextSort = (int) InspectionChecklist::query()->where('unit_id', $unit->id)
+                ->where('form_code', $validated['form_code'])->max('sort_order');
+
             $inspection->results()->delete();
             foreach ($validated['rows'] ?? [] as $i => $row) {
+                $itemId = isset($row['item_id']) ? (int) $row['item_id'] : null;
+                $itemText = $clean($row['item_ref'] ?? null);
+
+                if (($itemId !== null && in_array($itemId, $removed, true)) || $itemText === null) {
+                    continue;
+                }
+
+                // The item text lives on the checklist itself (edited in the table).
+                if ($itemId === null) {
+                    InspectionChecklist::query()->create([
+                        'unit_id' => $unit->id,
+                        'form_code' => $validated['form_code'],
+                        'item_text' => $itemText,
+                        'sort_order' => ++$nextSort,
+                        'is_active' => true,
+                    ]);
+                } else {
+                    InspectionChecklist::query()->where('unit_id', $unit->id)->whereKey($itemId)->update(['item_text' => $itemText]);
+                }
+
                 $attrs = [
                     'kondisi' => $clean($row['kondisi'] ?? null),
                     'tindak_lanjut' => $clean($row['tindak_lanjut'] ?? null),
@@ -143,7 +187,7 @@ class InspectionController extends Controller
                 }
 
                 $inspection->results()->create([
-                    'item_ref' => $row['item_ref'],
+                    'item_ref' => $itemText,
                     ...$attrs,
                     'sort_order' => $i,
                 ]);

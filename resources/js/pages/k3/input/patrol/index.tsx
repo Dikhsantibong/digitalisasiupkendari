@@ -1,13 +1,12 @@
 import { Head, router } from '@inertiajs/react';
-import { Camera, Eye, Save, Trash2 } from 'lucide-react';
-import { useCallback, useMemo, useRef, useState } from 'react';
-import DataGrid, { textEditor } from 'react-data-grid';
-import type { Column, ColumnOrColumnGroup } from 'react-data-grid';
-import 'react-data-grid/lib/styles.css';
+import { Camera, Eye, Plus, Save, Trash2 } from 'lucide-react';
+import { useRef, useState } from 'react';
 import {
     K3InputExportButtons,
     K3MobilePdfButton,
 } from '@/components/k3/input-export-buttons';
+import { K3InputSheet } from '@/components/k3/input-sheet';
+import type { SheetColumn } from '@/components/k3/input-sheet';
 import {
     K3MobileFilterCard,
     K3MobileHeader,
@@ -22,7 +21,6 @@ import {
     OPERASI_MONTHS,
     OperasiSelect,
 } from '@/components/operasi/filter-select';
-import { OPERASI_GRID_STYLES, useExcelPaste } from '@/components/operasi/grid';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import {
@@ -32,6 +30,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { FilePreviewThumb } from '@/components/ui/file-preview-thumb';
+import { Input } from '@/components/ui/input';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { showValidationErrors } from '@/lib/form-errors';
 import { prepareImageFiles } from '@/lib/image-upload';
@@ -41,9 +40,20 @@ import patrol from '@/routes/k3/input/patrol';
 import type { IdName } from '@/types';
 
 type GridRow = {
-    location_id: number;
+    location_id: number | null;
     location_name: string;
+    code: string | null;
+    name: string | null;
 } & Record<string, number | string | null>;
+
+/** A row of the sheet; `_key` keeps new (unsaved) checkpoints apart. */
+type SheetRow = GridRow & { _key: string };
+
+const toSheet = (rows: GridRow[]): SheetRow[] =>
+    rows.map((row) => ({ ...row, _key: `loc-${row.location_id}` }));
+
+const nameOf = (row: GridRow): string =>
+    [row.code, row.name].filter(Boolean).join(' — ') || 'Lokasi baru';
 
 type EvidenceItem = {
     id: number;
@@ -83,7 +93,10 @@ export default function PatrolInput({
     options,
     can_write,
 }: Props) {
-    const [rows, setRows] = useState<GridRow[]>(initialRows);
+    const [rows, setRows] = useState<SheetRow[]>(() => toSheet(initialRows));
+    /** Checkpoints taken off the list; sent on Simpan (is_active = false). */
+    const [removed, setRemoved] = useState<number[]>([]);
+    const [nextKey, setNextKey] = useState(1);
     const [keptEvidence, setKeptEvidence] =
         useState<EvidenceItem[]>(initialEvidence);
     const [uploads, setUploads] = useState<File[]>([]);
@@ -93,20 +106,19 @@ export default function PatrolInput({
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
     // Phone (user, 2026-11-27): one location's month on its own screen.
-    const [openLocation, setOpenLocation] = useState<number | null>(null);
+    const [openLocation, setOpenLocation] = useState<string | null>(null);
 
     const signature = `${filters.unit_id}-${filters.month}-${filters.year}`;
     const [lastSignature, setLastSignature] = useState(signature);
 
     if (signature !== lastSignature) {
         setLastSignature(signature);
-        setRows(initialRows);
+        setRows(toSheet(initialRows));
+        setRemoved([]);
         setKeptEvidence(initialEvidence);
         setUploads([]);
         setDirty(false);
     }
-
-    const gridHeight = Math.min(Math.max(rows.length, 3) * 35 + 53, 620);
 
     const visit = (patch: Partial<Props['filters']>) => {
         router.get(
@@ -116,98 +128,77 @@ export default function PatrolInput({
         );
     };
 
-    const clearRow = useCallback(
-        (locationId: number) => {
-            setRows((current) =>
-                current.map((row) => {
-                    if (row.location_id !== locationId) {
-                        return row;
-                    }
+    const setCell = (index: number, key: string, value: string) => {
+        setRows((current) =>
+            current.map((row, i) => {
+                if (i !== index) {
+                    return row;
+                }
 
-                    const cleared: GridRow = {
-                        location_id: row.location_id,
-                        location_name: row.location_name,
-                    };
+                const next = { ...row, [key]: value } as SheetRow;
 
-                    for (let d = 1; d <= days; d++) {
-                        cleared[`day_${d}`] = null;
-                    }
+                return { ...next, location_name: nameOf(next) };
+            }),
+        );
+        setDirty(true);
+    };
 
-                    return cleared;
-                }),
-            );
-            setDirty(true);
-        },
-        [days],
-    );
-
-    const columns = useMemo<readonly ColumnOrColumnGroup<GridRow>[]>(() => {
-        const cols: Column<GridRow>[] = [
-            {
-                key: 'location_name',
-                name: 'Lokasi Patroli',
-                width: 200,
-                frozen: true,
-                headerCellClass: 'rdg-group-header',
-                cellClass: 'font-medium',
-            },
-            {
-                key: 'total',
-                name: 'Total',
-                width: 70,
-                frozen: true,
-                headerCellClass: 'rdg-sub-header',
-                cellClass: 'text-center font-semibold',
-                renderCell: ({ row }) => rowTotal(row, days),
-            },
-        ];
+    const addRow = (): string => {
+        const key = `new-${nextKey}`;
+        const fresh: SheetRow = {
+            _key: key,
+            location_id: null,
+            location_name: 'Lokasi baru',
+            code: '',
+            name: '',
+        };
 
         for (let d = 1; d <= days; d++) {
-            cols.push({
-                key: `day_${d}`,
-                name: String(d),
-                width: 40,
-                editable: can_write,
-                renderEditCell: textEditor,
-                headerCellClass: 'rdg-sub-header',
-                cellClass: 'text-center',
-            });
+            fresh[`day_${d}`] = null;
         }
 
-        if (can_write) {
-            // Beside the frozen location columns so it stays in view over the 31 days (user, 2026-12-04).
-            cols.splice(2, 0, {
-                key: 'actions',
-                name: 'Aksi',
-                width: 56,
-                frozen: true,
-                headerCellClass: 'rdg-sub-header',
-                cellClass: 'text-center',
-                renderCell: ({ row }) => (
-                    <button
-                        type="button"
-                        onClick={() => clearRow(row.location_id)}
-                        aria-label="Hapus isian baris"
-                        title="Hapus isian baris"
-                        className="text-destructive hover:opacity-80"
-                    >
-                        <Trash2 className="mx-auto size-4" />
-                    </button>
-                ),
-            });
+        setRows((current) => [...current, fresh]);
+        setNextKey((value) => value + 1);
+        setDirty(true);
+
+        return key;
+    };
+
+    /** Hapus: off the list at once (saved with Simpan); no confirmation. */
+    const removeRow = (index: number) => {
+        const target = rows[index];
+
+        if (!target) {
+            return;
         }
 
-        return cols;
-    }, [days, can_write, clearRow]);
+        setRows((current) => current.filter((_, i) => i !== index));
 
-    const { onSelectedCellChange, onPaste } = useExcelPaste<GridRow>({
-        columns,
-        rows,
-        onChange: (next) => {
-            setRows(next);
-            setDirty(true);
+        if (target.location_id !== null) {
+            const id = target.location_id;
+            setRemoved((current) =>
+                current.includes(id) ? current : [...current, id],
+            );
+        }
+
+        setDirty(true);
+    };
+
+    const columns: SheetColumn<SheetRow>[] = [
+        { key: 'code', label: 'Kode', className: 'w-20' },
+        { key: 'name', label: 'Lokasi Patroli', className: 'min-w-[180px]' },
+        {
+            key: 'total',
+            label: 'Total',
+            className: 'w-16 font-semibold',
+            render: (row) => rowTotal(row, days),
         },
-    });
+        ...Array.from({ length: days }, (_, i): SheetColumn<SheetRow> => ({
+            key: `day_${i + 1}`,
+            label: String(i + 1),
+            className: 'w-10 min-w-10 text-center',
+        })),
+    ];
 
     const totalPhotos = keptEvidence.length + uploads.length;
 
@@ -248,7 +239,12 @@ export default function PatrolInput({
                 daysMap[d] = row[`day_${d}`];
             }
 
-            return { location_id: row.location_id, days: daysMap };
+            return {
+                location_id: row.location_id,
+                code: row.code || null,
+                name: row.name || null,
+                days: daysMap,
+            };
         });
 
         const hasFiles = uploads.length > 0;
@@ -258,6 +254,7 @@ export default function PatrolInput({
                   month: filters.month,
                   year: filters.year,
                   rows_json: JSON.stringify(payload),
+                  removed,
                   keep_evidence: keptEvidence.map((item) => item.id),
                   evidence_files: uploads,
               }
@@ -266,6 +263,7 @@ export default function PatrolInput({
                   month: filters.month,
                   year: filters.year,
                   rows: payload,
+                  removed,
                   keep_evidence: keptEvidence.map((item) => item.id),
               };
 
@@ -274,7 +272,8 @@ export default function PatrolInput({
             preserveScroll: true,
             onSuccess: (page) => {
                 const nextProps = page.props as unknown as Props;
-                setRows(nextProps.rows ?? []);
+                setRows(toSheet(nextProps.rows ?? []));
+                setRemoved([]);
                 setKeptEvidence(nextProps.evidence ?? []);
                 setUploads([]);
                 setDirty(false);
@@ -445,21 +444,30 @@ export default function PatrolInput({
 
                     {rows.length === 0 ? (
                         <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
-                            Belum ada lokasi patroli pada master.
+                            Belum ada lokasi patroli. Tekan Tambah Lokasi untuk
+                            mengisi.
                         </div>
                     ) : (
                         <div className="flex flex-col gap-2">
                             {rows.map((row) => (
                                 <MobileEntryCard
-                                    key={row.location_id}
+                                    key={row._key}
                                     title={row.location_name}
                                     subtitle={`Total bulan ini: ${rowTotal(row, days)}`}
-                                    onClick={() =>
-                                        setOpenLocation(row.location_id)
-                                    }
+                                    onClick={() => setOpenLocation(row._key)}
                                 />
                             ))}
                         </div>
+                    )}
+                    {can_write && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => setOpenLocation(addRow())}
+                        >
+                            <Plus className="size-4" />
+                            Tambah Lokasi
+                        </Button>
                     )}
 
                     {evidencePanel}
@@ -467,9 +475,8 @@ export default function PatrolInput({
                     {openLocation !== null && (
                         <MobileFormScreen
                             title={
-                                rows.find(
-                                    (row) => row.location_id === openLocation,
-                                )?.location_name ?? 'Lokasi'
+                                rows.find((row) => row._key === openLocation)
+                                    ?.location_name ?? 'Lokasi'
                             }
                             subtitle="Patroli Keamanan"
                             onBack={() => setOpenLocation(null)}
@@ -477,8 +484,54 @@ export default function PatrolInput({
                             onSave={() => save(() => setOpenLocation(null))}
                             saving={saving}
                             saveDisabled={!dirty}
+                            onDelete={
+                                can_write
+                                    ? () => {
+                                          removeRow(
+                                              rows.findIndex(
+                                                  (row) =>
+                                                      row._key === openLocation,
+                                              ),
+                                          );
+                                          setOpenLocation(null);
+                                      }
+                                    : undefined
+                            }
+                            deleteLabel="Hapus lokasi"
                         >
-                            <MobileMatrixForm<GridRow>
+                            <div className="grid grid-cols-3 gap-2.5">
+                                {(['code', 'name'] as const).map((key) => (
+                                    <label
+                                        key={key}
+                                        className={`flex flex-col gap-1 text-[12px] text-muted-foreground ${key === 'name' ? 'col-span-2' : ''}`}
+                                    >
+                                        {key === 'code' ? 'Kode' : 'Lokasi'}
+                                        <Input
+                                            value={
+                                                rows.find(
+                                                    (row) =>
+                                                        row._key ===
+                                                        openLocation,
+                                                )?.[key] ?? ''
+                                            }
+                                            onChange={(e) =>
+                                                setCell(
+                                                    rows.findIndex(
+                                                        (row) =>
+                                                            row._key ===
+                                                            openLocation,
+                                                    ),
+                                                    key,
+                                                    e.target.value,
+                                                )
+                                            }
+                                            disabled={!can_write}
+                                            className="h-9 text-xs"
+                                        />
+                                    </label>
+                                ))}
+                            </div>
+                            <MobileMatrixForm<SheetRow>
                                 columns={Array.from(
                                     { length: days },
                                     (_, i) => ({
@@ -487,9 +540,9 @@ export default function PatrolInput({
                                     }),
                                 )}
                                 rows={rows.filter(
-                                    (row) => row.location_id === openLocation,
+                                    (row) => row._key === openLocation,
                                 )}
-                                rowKey={(row) => row.location_id}
+                                rowKey={(row) => row._key}
                                 rowLabel={(row) => row.location_name}
                                 rowSub={(row) =>
                                     `Total bulan ini: ${rowTotal(row, days)}`
@@ -503,7 +556,7 @@ export default function PatrolInput({
                                 onChange={(index, column, value) => {
                                     setRows((current) =>
                                         current.map((row) =>
-                                            row.location_id === openLocation
+                                            row._key === openLocation
                                                 ? { ...row, [column]: value }
                                                 : row,
                                         ),
@@ -552,7 +605,7 @@ export default function PatrolInput({
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 <PageHeader
                     title="Patroli Keamanan"
-                    description="Matriks lokasi patroli (POA…) × tanggal. Isi jumlah scan per hari; total kumulatif per lokasi dihitung otomatis. Paste dari Excel didukung."
+                    description="Matriks lokasi patroli (POA…) × tanggal. Isi langsung di tabel seperti Excel (paste dari Excel didukung); total per lokasi dihitung otomatis. Tambah Lokasi menambah titik patroli, ikon hapus mengeluarkannya dari daftar setelah Simpan (riwayat bulan lalu tetap)."
                     actions={
                         <div className="flex flex-wrap gap-2">
                             <K3InputExportButtons
@@ -566,9 +619,13 @@ export default function PatrolInput({
                             {can_write && (
                                 <Button
                                     onClick={() => save()}
-                                    disabled={saving}
+                                    disabled={saving || !dirty}
                                 >
-                                    {saving ? 'Menyimpan…' : 'Simpan'}
+                                    {saving
+                                        ? 'Menyimpan…'
+                                        : dirty
+                                          ? 'Simpan'
+                                          : 'Tersimpan'}
                                 </Button>
                             )}
                         </div>
@@ -610,31 +667,19 @@ export default function PatrolInput({
                     )}
                 </div>
 
-                {rows.length === 0 ? (
-                    <div className="rounded-md border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-                        Belum ada lokasi patroli. Tambahkan lewat Master K3
-                        &amp; Keamanan → Lokasi Patroli.
-                    </div>
-                ) : (
-                    <div
-                        className="operasi-grid overflow-hidden rounded-md border border-border"
-                        onPaste={onPaste}
-                    >
-                        <style>{OPERASI_GRID_STYLES}</style>
-                        <DataGrid
-                            className="rdg-light"
-                            style={{ blockSize: `${gridHeight}px` }}
-                            columns={columns}
-                            rows={rows}
-                            rowKeyGetter={(row) => row.location_id}
-                            onRowsChange={(next) => {
-                                setRows(next);
-                                setDirty(true);
-                            }}
-                            onSelectedCellChange={onSelectedCellChange}
-                        />
-                    </div>
-                )}
+                <K3InputSheet<SheetRow>
+                    columns={columns}
+                    rows={rows}
+                    rowKey={(row) => row._key}
+                    canWrite={can_write}
+                    onCellChange={setCell}
+                    onRemove={removeRow}
+                    onAdd={() => {
+                        addRow();
+                    }}
+                    addLabel="Tambah Lokasi"
+                    empty="Belum ada lokasi patroli. Tekan Tambah Lokasi untuk mengisi."
+                />
 
                 {evidencePanel}
             </div>

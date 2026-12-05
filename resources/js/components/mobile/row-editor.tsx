@@ -319,6 +319,7 @@ export function MobileRowEditor<R>({
     canWrite,
     rowKey,
     removeLabel = 'Hapus baris',
+    confirmRemove = true,
     flow,
 }: {
     rows: R[];
@@ -330,6 +331,11 @@ export function MobileRowEditor<R>({
     canWrite: boolean;
     rowKey?: (row: R, index: number) => string | number;
     removeLabel?: string;
+    /**
+     * Ask before Hapus on the row screen. K3 inputs pass false (user,
+     * 2026-12-05): nothing is stored until Simpan, so no confirmation.
+     */
+    confirmRemove?: boolean;
     /**
      * The phone entry flow (user, 2026-11-27): the rows as cards with Tambah /
      * Simpan pinned at the bottom; Tambah or a card opens the row on its own
@@ -452,6 +458,7 @@ export function MobileRowEditor<R>({
                             onRemove
                                 ? () => {
                                       if (
+                                          !confirmRemove ||
                                           window.confirm(
                                               `${removeLabel}? Tekan Simpan untuk menyimpan perubahan.`,
                                           )

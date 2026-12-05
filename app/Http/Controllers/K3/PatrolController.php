@@ -25,6 +25,11 @@ use Inertia\Response;
  * Security patrol log (modul K3): a matrix of checkpoints (POA…) × days of the
  * month, each cell the scan count for that checkpoint that day. The monthly
  * cumulative per checkpoint is summed for the recap.
+ *
+ * The page is also where the checkpoint list is kept (Master K3 menu removed,
+ * user 2026-12-05): Kode / Lokasi are edited in the table, a new row adds a
+ * checkpoint, and a removed row takes it off the list (`is_active` = false) and
+ * drops only this month's scans — other months stay for the reports.
  */
 class PatrolController extends Controller
 {
@@ -58,7 +63,12 @@ class PatrolController extends Controller
 
         $rows = $locations->map(function (PatrolLocation $location) use ($stored, $days): array {
             $byDay = ($stored->get($location->id) ?? collect())->keyBy(fn (SecurityPatrol $p): int => (int) $p->patrol_date->day);
-            $row = ['location_id' => $location->id, 'location_name' => $location->code.' — '.$location->name];
+            $row = [
+                'location_id' => $location->id,
+                'location_name' => $location->code.' — '.$location->name,
+                'code' => $location->code,
+                'name' => $location->name,
+            ];
             for ($d = 1; $d <= $days; $d++) {
                 $row['day_'.$d] = $byDay->get($d)?->total_scan;
             }
@@ -112,7 +122,11 @@ class PatrolController extends Controller
             'month' => ['required', 'integer', 'between:1,12'],
             'year' => ['required', 'integer', 'between:2000,2100'],
             'rows' => ['array'],
-            'rows.*.location_id' => ['required', 'integer', Rule::exists('patrol_locations', 'id')->where('unit_id', $unit->id)],
+            'rows.*.location_id' => ['nullable', 'integer', Rule::exists('patrol_locations', 'id')->where('unit_id', $unit->id)],
+            'rows.*.code' => ['sometimes', 'nullable', 'string', 'max:50'],
+            'rows.*.name' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'removed' => ['sometimes', 'array'],
+            'removed.*' => ['integer', Rule::exists('patrol_locations', 'id')->where('unit_id', $unit->id)],
             'rows.*.days' => ['array'],
             'rows.*.days.*' => ['nullable', 'integer', 'min:0', 'max:9999'],
             'keep_evidence' => ['nullable', 'array', 'max:'.self::MAX_EVIDENCE],
@@ -127,7 +141,53 @@ class PatrolController extends Controller
         $removedPaths = [];
 
         DB::transaction(function () use ($validated, $unit, $month, $year, $daysInMonth, $user, $request, &$removedPaths): void {
+            // Hapus: off the list from now on; only this month's scans go.
+            $removed = array_map('intval', $validated['removed'] ?? []);
+            if ($removed !== []) {
+                PatrolLocation::query()->where('unit_id', $unit->id)->whereIn('id', $removed)->update(['is_active' => false]);
+                SecurityPatrol::query()->where('unit_id', $unit->id)->whereIn('patrol_location_id', $removed)
+                    ->whereBetween('patrol_date', [
+                        Carbon::create($year, $month, 1)->toDateString(),
+                        Carbon::create($year, $month, $daysInMonth)->toDateString(),
+                    ])->delete();
+            }
+
+            $clean = static fn (mixed $value): ?string => is_string($value) && trim($value) !== '' ? trim($value) : null;
+            $nextSort = (int) PatrolLocation::query()->where('unit_id', $unit->id)->max('sort_order');
+
             foreach ($validated['rows'] ?? [] as $row) {
+                $id = isset($row['location_id']) ? (int) $row['location_id'] : null;
+
+                if ($id !== null && in_array($id, $removed, true)) {
+                    continue;
+                }
+
+                // The checkpoint's code & name live on the list itself (edited in the table).
+                $code = $clean($row['code'] ?? null);
+                $name = $clean($row['name'] ?? null);
+
+                if ($id === null) {
+                    if ($code === null && $name === null) {
+                        continue;
+                    }
+
+                    $id = PatrolLocation::query()->create([
+                        'unit_id' => $unit->id,
+                        'code' => $code ?? $name,
+                        'name' => $name ?? $code,
+                        'sort_order' => ++$nextSort,
+                        'is_active' => true,
+                    ])->id;
+                } else {
+                    $identity = array_filter(['code' => $code, 'name' => $name], fn (?string $value): bool => $value !== null);
+
+                    if ($identity !== []) {
+                        PatrolLocation::query()->where('unit_id', $unit->id)->whereKey($id)->update($identity);
+                    }
+                }
+
+                $row['location_id'] = $id;
+
                 foreach ($row['days'] ?? [] as $day => $value) {
                     $dayNum = (int) $day;
                     if ($dayNum < 1 || $dayNum > $daysInMonth) {

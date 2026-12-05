@@ -21,8 +21,11 @@ use Inertia\Response;
  * Emergency-facility readiness checks (modul K3). One row per emergency
  * equipment from the master, for a unit/month and period (monthly or a week
  * 1-4). Readiness % is derived from ready/total on read, never forced when the
- * source is non-numeric. Hapus takes the equipment off the list (master
- * `is_active` = false) and drops only the shown period's check.
+ * source is non-numeric. The page is also where the equipment list is kept
+ * (Master K3 menu removed, user 2026-12-05): Kelompok / Fasilitas are edited in
+ * the table, a new row adds equipment, and a removed row takes it off the list
+ * (`is_active` = false) and drops only the shown period's check — the checks of
+ * other periods stay for the reports.
  */
 class EmergencyFacilityController extends Controller
 {
@@ -61,6 +64,8 @@ class EmergencyFacilityController extends Controller
             return [
                 'equipment_id' => $equipment->id,
                 'equipment_name' => trim(($equipment->group_name ? $equipment->group_name.' — ' : '').$equipment->name),
+                'group_name' => $equipment->group_name,
+                'name' => $equipment->name,
                 'jml_total' => $check?->jml_total ?? 0,
                 'jml_ready' => $check?->jml_ready ?? 0,
                 'jml_not_ready' => $check?->jml_not_ready ?? 0,
@@ -101,7 +106,9 @@ class EmergencyFacilityController extends Controller
             'year' => ['required', 'integer', 'between:2000,2100'],
             'week' => ['nullable'],
             'rows' => ['array'],
-            'rows.*.equipment_id' => ['required', 'integer', Rule::exists('emergency_equipments', 'id')->where('unit_id', $unit->id)],
+            'rows.*.equipment_id' => ['nullable', 'integer', Rule::exists('emergency_equipments', 'id')->where('unit_id', $unit->id)],
+            'rows.*.group_name' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'rows.*.name' => ['sometimes', 'nullable', 'string', 'max:255'],
             'removed' => ['sometimes', 'array'],
             'removed.*' => ['integer', Rule::exists('emergency_equipments', 'id')->where('unit_id', $unit->id)],
             'rows.*.jml_total' => ['nullable', 'integer', 'min:0'],
@@ -127,10 +134,41 @@ class EmergencyFacilityController extends Controller
                     ->whereIn('emergency_equipment_id', $removed)->delete();
             }
 
+            $clean = static fn (mixed $value): ?string => is_string($value) && trim($value) !== '' ? trim($value) : null;
+            $nextSort = (int) EmergencyEquipment::query()->where('unit_id', $unit->id)->max('sort_order');
+
             foreach ($validated['rows'] ?? [] as $row) {
-                if (in_array((int) $row['equipment_id'], $removed, true)) {
+                $id = isset($row['equipment_id']) ? (int) $row['equipment_id'] : null;
+
+                if ($id !== null && in_array($id, $removed, true)) {
                     continue;
                 }
+
+                // The equipment's identity lives on the list itself (edited in the table).
+                $identity = array_map($clean, array_intersect_key($row, array_flip(['group_name', 'name'])));
+
+                if ($id === null) {
+                    if (($identity['name'] ?? null) === null) {
+                        continue;
+                    }
+
+                    $id = EmergencyEquipment::query()->create([
+                        'unit_id' => $unit->id,
+                        ...$identity,
+                        'sort_order' => ++$nextSort,
+                        'is_active' => true,
+                    ])->id;
+                } elseif ($identity !== []) {
+                    if (array_key_exists('name', $identity) && $identity['name'] === null) {
+                        unset($identity['name']);
+                    }
+
+                    if ($identity !== []) {
+                        EmergencyEquipment::query()->where('unit_id', $unit->id)->whereKey($id)->update($identity);
+                    }
+                }
+
+                $row['equipment_id'] = $id;
 
                 $jmlTotal = (int) ($row['jml_total'] ?? 0);
                 $jmlReady = (int) ($row['jml_ready'] ?? 0);

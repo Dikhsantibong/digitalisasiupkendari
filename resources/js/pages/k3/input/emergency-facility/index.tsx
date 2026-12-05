@@ -343,6 +343,7 @@ export default function EmergencyFacilityInput({
                                         canWrite={can_write}
                                         rowKey={(r) => r._key}
                                         removeLabel="Hapus peralatan"
+                                        confirmRemove={false}
                                         flow={{
                                             bar: false,
                                             onSave: (done) => save(done),
@@ -522,6 +523,7 @@ export default function EmergencyFacilityInput({
                                         canWrite={can_write}
                                         rowKey={(r) => r._key}
                                         removeLabel="Hapus peralatan"
+                                        confirmRemove={false}
                                     />
                                     {can_write && (
                                         <Button

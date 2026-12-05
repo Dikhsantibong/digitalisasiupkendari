@@ -250,6 +250,7 @@ export default function CctvInput({
                         onRemove={removeRow}
                         canWrite={can_write}
                         removeLabel="Hapus CCTV"
+                        confirmRemove={false}
                         flow={{
                             onSave: (done) => save(done),
                             saving,
@@ -350,6 +351,7 @@ export default function CctvInput({
                         onRemove={removeRow}
                         canWrite={can_write}
                         removeLabel="Hapus CCTV"
+                        confirmRemove={false}
                     />
                 ) : (
                     <div className="overflow-x-auto bg-card">

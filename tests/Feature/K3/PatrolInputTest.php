@@ -75,4 +75,38 @@ class PatrolInputTest extends TestCase
             ])
             ->assertForbidden();
     }
+
+    public function test_the_table_edits_adds_and_removes_patrol_locations(): void
+    {
+        $unit = Unit::factory()->create();
+        $edited = PatrolLocation::factory()->forUnit($unit)->create(['code' => 'POA1', 'name' => 'Gerbang']);
+        $removed = PatrolLocation::factory()->forUnit($unit)->create(['code' => 'POA2', 'name' => 'Gudang']);
+        $user = $this->userWithRole(RoleName::KoordinatorK3, $unit);
+
+        $scan = fn (string $date): SecurityPatrol => SecurityPatrol::query()->create([
+            'unit_id' => $unit->id, 'patrol_location_id' => $removed->id, 'patrol_date' => $date, 'total_scan' => 3,
+        ]);
+        $july = $scan('2026-07-10');
+        $scan('2026-08-10');
+
+        $this->actingAs($user)->post(route('k3.input.patrol.store'), [
+            'unit_id' => $unit->id, 'month' => 8, 'year' => 2026,
+            'removed' => [$removed->id],
+            'rows' => [
+                ['location_id' => $edited->id, 'code' => 'POA1', 'name' => 'Gerbang Utama', 'days' => ['1' => 2]],
+                ['location_id' => null, 'code' => 'POA9', 'name' => 'Intake', 'days' => ['2' => 4]],
+                ['location_id' => null, 'code' => '', 'name' => '', 'days' => ['3' => 1]],
+            ],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertSame('Gerbang Utama', $edited->fresh()->name);
+        $this->assertFalse($removed->fresh()->is_active);
+        $this->assertNotNull($july->fresh());
+        $this->assertSame(0, SecurityPatrol::query()->where('patrol_location_id', $removed->id)->whereMonth('patrol_date', 8)->count());
+
+        $new = PatrolLocation::query()->where('unit_id', $unit->id)->where('code', 'POA9')->firstOrFail();
+        $this->assertSame('Intake', $new->name);
+        $this->assertSame(4, (int) SecurityPatrol::query()->where('patrol_location_id', $new->id)->value('total_scan'));
+        $this->assertSame(3, PatrolLocation::query()->where('unit_id', $unit->id)->count());
+    }
 }

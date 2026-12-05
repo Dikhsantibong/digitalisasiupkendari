@@ -148,4 +148,27 @@ class EmergencyInputTest extends TestCase
             ])
             ->assertForbidden();
     }
+
+    public function test_the_table_edits_and_adds_equipment_of_the_list(): void
+    {
+        $unit = Unit::factory()->create();
+        $edited = EmergencyEquipment::factory()->forUnit($unit)->create(['group_name' => 'Pompa', 'name' => 'Fire Pump']);
+        $user = $this->userWithRole(RoleName::KoordinatorK3, $unit);
+
+        $this->actingAs($user)->post(route('k3.input.emergency.store'), [
+            'unit_id' => $unit->id, 'month' => 8, 'year' => 2026, 'week' => 'bulanan',
+            'rows' => [
+                ['equipment_id' => $edited->id, 'group_name' => 'Pompa', 'name' => 'Fire Pump Diesel', 'jml_total' => 1, 'jml_ready' => 1],
+                ['equipment_id' => null, 'group_name' => 'Kendaraan', 'name' => 'Ambulance', 'jml_total' => 2, 'jml_ready' => 1, 'jml_not_ready' => 1],
+                ['equipment_id' => null, 'group_name' => 'Kendaraan', 'name' => ''],
+            ],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertSame('Fire Pump Diesel', $edited->fresh()->name);
+        $new = EmergencyEquipment::query()->where('unit_id', $unit->id)->where('name', 'Ambulance')->firstOrFail();
+        $this->assertSame('Kendaraan', $new->group_name);
+        $this->assertTrue($new->is_active);
+        $this->assertSame(2, EmergencyEquipment::query()->where('unit_id', $unit->id)->count());
+        $this->assertSame(2, (int) EmergencyFacilityCheck::query()->where('emergency_equipment_id', $new->id)->whereNull('week')->value('jml_total'));
+    }
 }

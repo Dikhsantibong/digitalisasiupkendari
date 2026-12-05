@@ -11,6 +11,7 @@ use App\Models\HarJadwalPembuatanIk;
 use App\Models\HarJadwalPiketOnCall;
 use App\Models\HarLembarRow;
 use App\Models\K3JadwalPembuatanIk;
+use App\Models\K3KegiatanRutin;
 use App\Models\K3PatrolCheckJadwal;
 use App\Models\K3PekerjaanRutin;
 use App\Models\LogistikJadwalRow;
@@ -269,7 +270,8 @@ class ScheduleCatalog
             ['key' => 'har:inventarisasi-tools', 'module' => 'har', 'label' => 'Inventarisasi Tools & Material', 'model' => HarLembarRow::class, 'route' => 'har.jadwal.lembar.index', 'route_params' => ['lembar' => 'inventarisasi-tools'], 'period' => 'month', 'match' => 'w_week', 'cells' => ['cells.main'], 'where' => fn (Builder $q) => $q->where('lembar', 'inventarisasi-tools'), 'title' => fn ($r): string => (string) ($r->fields['uraian'] ?? 'Tools')],
             ['key' => 'har:blackstart', 'module' => 'har', 'label' => 'Pemeriksaan Blackstart', 'model' => HarLembarRow::class, 'route' => 'har.jadwal.lembar.index', 'route_params' => ['lembar' => 'pemeriksaan-blackstart'], 'period' => 'year', 'match' => 'mw_week', 'cells' => ['cells.rencana'], 'where' => fn (Builder $q) => $q->where('lembar', 'pemeriksaan-blackstart'), 'title' => fn ($r): string => (string) ($r->fields['uraian'] ?? 'Blackstart')],
 
-            // K3 & Keamanan (Instruksi Kerja K3L, Kegiatan Rutin, On Call & Time Frame removed — user, 2026-12-05)
+            // K3 & Keamanan (Instruksi Kerja K3L, On Call & Time Frame removed — user, 2026-12-05; Kegiatan Rutin restored)
+            ['key' => 'k3:kegiatan-rutin', 'module' => 'k3', 'label' => 'Kegiatan Rutin', 'model' => K3KegiatanRutin::class, 'route' => 'k3.jadwal.kegiatan-rutin.index', 'period' => 'month', 'cells' => ['jadwal'], 'title' => fn ($r): string => (string) $r->kegiatan],
             [
                 'key' => 'k3:patrol-check',
                 'module' => 'k3',

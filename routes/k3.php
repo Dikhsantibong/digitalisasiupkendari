@@ -19,11 +19,11 @@ use App\Http\Controllers\K3\InputHubController;
 use App\Http\Controllers\K3\InspectionController;
 use App\Http\Controllers\K3\JadwalController;
 use App\Http\Controllers\K3\JadwalPembuatanIkController;
+use App\Http\Controllers\K3\KegiatanRutinController;
 use App\Http\Controllers\K3\KesiapanApdController;
 use App\Http\Controllers\K3\KondisiK3Controller;
 use App\Http\Controllers\K3\LaporanController;
 use App\Http\Controllers\K3\LaporanPengusahaanController;
-use App\Http\Controllers\K3\MasterController;
 use App\Http\Controllers\K3\MetodePengujianPeralatanController;
 use App\Http\Controllers\K3\PatrolCheckController;
 use App\Http\Controllers\K3\PatrolController;
@@ -66,9 +66,12 @@ Route::middleware(['auth', 'verified'])
     ->name('k3.')
     ->group(function (): void {
         Route::get('jadwal', [JadwalController::class, 'index'])->name('jadwal.index');
-        // Removed menus (user, 2026-12-05): Jadwal On Call, Jadwal Instruksi Kerja K3L, Jadwal Kegiatan
-        // Rutin, Time Frame, Inventaris APD and Monitoring K3. Old links land on their hub.
-        Route::redirect('jadwal/kegiatan-rutin', '/k3/jadwal');
+        // Removed menus (user, 2026-12-05): Jadwal On Call, Jadwal Instruksi Kerja K3L, Time Frame,
+        // Inventaris APD and Monitoring K3. Old links land on their hub. Jadwal Kegiatan Rutin was
+        // restored by the user the same day.
+        Route::get('jadwal/kegiatan-rutin', [KegiatanRutinController::class, 'index'])->name('jadwal.kegiatan-rutin.index');
+        Route::post('jadwal/kegiatan-rutin', [KegiatanRutinController::class, 'store'])->name('jadwal.kegiatan-rutin.store');
+        Route::get('jadwal/kegiatan-rutin/pdf', [KegiatanRutinController::class, 'pdf'])->name('jadwal.kegiatan-rutin.pdf');
         Route::redirect('jadwal/instruksi-kerja', '/k3/jadwal');
         Route::redirect('jadwal/on-call', '/k3/jadwal');
         Route::redirect('input/time-frame', '/k3/jadwal');
@@ -212,8 +215,8 @@ Route::middleware(['auth', 'verified'])
         Route::post('laporan/pengusahaan/muat-ulang', [LaporanPengusahaanController::class, 'regenerate'])->name('laporan.pengusahaan.regenerate');
         Route::get('laporan/pengusahaan/pdf', [LaporanPengusahaanController::class, 'pdf'])->name('laporan.pengusahaan.pdf');
 
-        Route::get('master/{resource}', [MasterController::class, 'index'])->name('master.index');
-        Route::post('master/{resource}', [MasterController::class, 'store'])->name('master.store');
-        Route::put('master/{resource}/{id}', [MasterController::class, 'update'])->name('master.update');
-        Route::delete('master/{resource}/{id}', [MasterController::class, 'destroy'])->name('master.destroy');
+        // Master K3 & Keamanan menu removed (user, 2026-12-05): the lists (APAR,
+        // fasilitas darurat, item checklist, lokasi patroli) are kept in the K3
+        // input tables themselves. Old links land on the input hub.
+        Route::redirect('master/{resource}', '/k3/input')->name('master.index');
     });

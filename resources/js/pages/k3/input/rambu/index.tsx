@@ -181,6 +181,7 @@ export default function RambuInput({
                         onRemove={removeRow}
                         canWrite={can_write}
                         removeLabel="Hapus rambu"
+                        confirmRemove={false}
                         flow={{
                             onSave: (done) => save(done),
                             saving,
@@ -283,6 +284,7 @@ export default function RambuInput({
                         onRemove={removeRow}
                         canWrite={can_write}
                         removeLabel="Hapus rambu"
+                        confirmRemove={false}
                     />
                 ) : (
                     <div className="overflow-x-auto bg-card">

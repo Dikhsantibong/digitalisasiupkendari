@@ -18,10 +18,13 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Periodic APAR/APAB condition checks (modul K3). One row per extinguisher from
- * the master, with condition fields for the unit/month; upserted per tube.
- * The Jenis column edits the master's `jenis`; Hapus takes the tube off the
- * list (master `is_active` = false) and drops only this period's check.
+ * Periodic APAR/APAB condition checks (modul K3). One row per active
+ * extinguisher of the unit, with condition fields for the unit/month; upserted
+ * per tube. The page is also where the APAR list is kept (Master K3 menu
+ * removed, user 2026-12-05): RFID / Lokasi / Jenis are edited in the table, a
+ * new row adds a tube, and a removed row takes the tube off the list
+ * (`is_active` = false) and drops only this period's check — the checks of
+ * other months stay for the reports.
  */
 class FireExtinguisherCheckController extends Controller
 {
@@ -57,6 +60,8 @@ class FireExtinguisherCheckController extends Controller
             return [
                 'extinguisher_id' => $ext->id,
                 'label' => trim(($ext->rfid ? $ext->rfid.' · ' : '').($ext->location ?? '')),
+                'rfid' => $ext->rfid,
+                'location' => $ext->location,
                 'jenis' => $ext->jenis,
                 'tgl_periksa' => $check?->tgl_periksa?->format('Y-m-d'),
                 'kondisi_tabung' => $check?->kondisi_tabung,
@@ -92,7 +97,9 @@ class FireExtinguisherCheckController extends Controller
             'month' => ['required', 'integer', 'between:1,12'],
             'year' => ['required', 'integer', 'between:2000,2100'],
             'rows' => ['array'],
-            'rows.*.extinguisher_id' => ['required', 'integer', Rule::exists('fire_extinguishers', 'id')->where('unit_id', $unit->id)],
+            'rows.*.extinguisher_id' => ['nullable', 'integer', Rule::exists('fire_extinguishers', 'id')->where('unit_id', $unit->id)],
+            'rows.*.rfid' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'rows.*.location' => ['sometimes', 'nullable', 'string', 'max:255'],
             'rows.*.jenis' => ['sometimes', 'nullable', 'string', 'max:100'],
             'removed' => ['sometimes', 'array'],
             'removed.*' => ['integer', Rule::exists('fire_extinguishers', 'id')->where('unit_id', $unit->id)],
@@ -119,15 +126,34 @@ class FireExtinguisherCheckController extends Controller
                     ->whereIn('fire_extinguisher_id', $removed)->delete();
             }
 
+            $nextSort = (int) FireExtinguisher::query()->where('unit_id', $unit->id)->max('sort_order');
+
             foreach ($validated['rows'] ?? [] as $row) {
-                if (in_array((int) $row['extinguisher_id'], $removed, true)) {
+                $id = isset($row['extinguisher_id']) ? (int) $row['extinguisher_id'] : null;
+
+                if ($id !== null && in_array($id, $removed, true)) {
                     continue;
                 }
 
-                if (array_key_exists('jenis', $row)) {
-                    FireExtinguisher::query()->where('unit_id', $unit->id)->whereKey((int) $row['extinguisher_id'])
-                        ->update(['jenis' => $clean($row['jenis'])]);
+                // The tube's identity lives on the list itself (edited in the table).
+                $identity = array_map($clean, array_intersect_key($row, array_flip(['rfid', 'location', 'jenis'])));
+
+                if ($id === null) {
+                    if (($identity['rfid'] ?? null) === null && ($identity['location'] ?? null) === null) {
+                        continue;
+                    }
+
+                    $id = FireExtinguisher::query()->create([
+                        'unit_id' => $unit->id,
+                        ...$identity,
+                        'sort_order' => ++$nextSort,
+                        'is_active' => true,
+                    ])->id;
+                } elseif ($identity !== []) {
+                    FireExtinguisher::query()->where('unit_id', $unit->id)->whereKey($id)->update($identity);
                 }
+
+                $row['extinguisher_id'] = $id;
 
                 $attrs = [
                     'tgl_periksa' => $clean($row['tgl_periksa'] ?? null),

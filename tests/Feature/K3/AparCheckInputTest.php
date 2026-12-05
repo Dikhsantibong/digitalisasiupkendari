@@ -178,4 +178,36 @@ class AparCheckInputTest extends TestCase
             ])
             ->assertForbidden();
     }
+
+    public function test_the_table_edits_adds_and_removes_tubes_of_the_list(): void
+    {
+        $unit = Unit::factory()->create();
+        $edited = FireExtinguisher::factory()->forUnit($unit)->create(['rfid' => 'A-01', 'location' => 'Lama']);
+        $removed = FireExtinguisher::factory()->forUnit($unit)->create();
+        $user = $this->userWithRole(RoleName::KoordinatorK3, $unit);
+
+        $this->actingAs($user)->post(route('k3.input.apar-check.store'), [
+            'unit_id' => $unit->id, 'month' => 8, 'year' => 2026,
+            'removed' => [$removed->id],
+            'rows' => [
+                ['extinguisher_id' => $edited->id, 'rfid' => 'A-01', 'location' => 'Ruang Kontrol', 'jenis' => 'CO2'],
+                ['extinguisher_id' => null, 'rfid' => 'A-99', 'location' => 'Gudang Baru', 'jenis' => 'Powder', 'kondisi_tabung' => 'Baik'],
+                ['extinguisher_id' => null, 'rfid' => '', 'location' => ''],
+            ],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertSame('Ruang Kontrol', $edited->fresh()->location);
+        $this->assertSame('CO2', $edited->fresh()->jenis);
+        $this->assertFalse($removed->fresh()->is_active);
+
+        $new = FireExtinguisher::query()->where('unit_id', $unit->id)->where('rfid', 'A-99')->firstOrFail();
+        $this->assertTrue($new->is_active);
+        $this->assertSame('Gudang Baru', $new->location);
+        $this->assertSame('Baik', FireExtinguisherCheck::query()->where('fire_extinguisher_id', $new->id)->value('kondisi_tabung'));
+        $this->assertSame(3, FireExtinguisher::query()->where('unit_id', $unit->id)->count());
+
+        $this->actingAs($user)
+            ->get(route('k3.input.apar-check.index', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+            ->assertInertia(fn ($page) => $page->has('rows', 2)->where('rows.1.rfid', 'A-99')->where('rows.1.location', 'Gudang Baru'));
+    }
 }

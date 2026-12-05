@@ -263,6 +263,7 @@ export default function HydrantInput({
                         onRemove={removeRow}
                         canWrite={can_write}
                         removeLabel="Hapus titik hydrant"
+                        confirmRemove={false}
                         flow={{
                             onSave: (done) => save(done),
                             saving,
@@ -363,6 +364,7 @@ export default function HydrantInput({
                         onRemove={removeRow}
                         canWrite={can_write}
                         removeLabel="Hapus titik hydrant"
+                        confirmRemove={false}
                     />
                 ) : (
                     <div className="overflow-x-auto bg-card">

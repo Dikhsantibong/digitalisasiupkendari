@@ -1,13 +1,11 @@
 import { Head, router } from '@inertiajs/react';
-import { Trash2 } from 'lucide-react';
-import { useCallback, useMemo, useState } from 'react';
-import DataGrid, { textEditor } from 'react-data-grid';
-import type { Column, ColumnOrColumnGroup } from 'react-data-grid';
-import 'react-data-grid/lib/styles.css';
+import { useState } from 'react';
 import {
     K3InputExportButtons,
     K3MobilePdfButton,
 } from '@/components/k3/input-export-buttons';
+import { K3InputSheet } from '@/components/k3/input-sheet';
+import type { SheetColumn } from '@/components/k3/input-sheet';
 import {
     K3MobileFilterCard,
     K3MobileHeader,
@@ -18,7 +16,6 @@ import {
     OPERASI_MONTHS,
     OperasiSelect,
 } from '@/components/operasi/filter-select';
-import { OPERASI_GRID_STYLES, useExcelPaste } from '@/components/operasi/grid';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
@@ -29,8 +26,10 @@ import aparCheck from '@/routes/k3/input/apar-check';
 import type { IdName } from '@/types';
 
 type RowData = {
-    extinguisher_id: number;
+    extinguisher_id: number | null;
     label: string;
+    rfid: string | null;
+    location: string | null;
     jenis: string | null;
     tgl_periksa: string | null;
     kondisi_tabung: string | null;
@@ -41,7 +40,8 @@ type RowData = {
     keterangan: string | null;
 };
 
-type GridRow = RowData & { [key: string]: number | string | null };
+/** A row of the sheet; `_key` keeps new (unsaved) tubes apart. */
+type SheetRow = RowData & { _key: string };
 
 type Props = {
     filters: { unit_id: number; month: number; year: number };
@@ -50,30 +50,38 @@ type Props = {
     can_write: boolean;
 };
 
+const GOOD_BAD = ['Baik', 'Tidak Baik'];
+const PRESSURE = ['Normal', 'Kurang', 'Kosong', 'Tidak Baik'];
+
+const toSheet = (rows: RowData[]): SheetRow[] =>
+    rows.map((row) => ({ ...row, _key: `apar-${row.extinguisher_id}` }));
+
+const labelOf = (row: RowData): string =>
+    [row.rfid, row.location].filter(Boolean).join(' · ') || 'APAR baru';
+
 export default function AparCheckInput({
     filters,
     rows: initialRows,
     options,
     can_write,
 }: Props) {
-    const [rows, setRows] = useState<GridRow[]>(initialRows);
-    /** Tubes taken off the list; sent on Simpan (master is_active = false). */
+    const [rows, setRows] = useState<SheetRow[]>(() => toSheet(initialRows));
+    /** Tubes taken off the list; sent on Simpan (is_active = false, history kept). */
     const [removed, setRemoved] = useState<number[]>([]);
+    const [nextKey, setNextKey] = useState(1);
     const compact = useCompactLayout();
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
 
-    const signature = `${filters.unit_id}-${filters.month}-${filters.year}`;
+    const signature = `${filters.unit_id}-${filters.month}-${filters.year}-${JSON.stringify(initialRows)}`;
     const [lastSignature, setLastSignature] = useState(signature);
 
     if (signature !== lastSignature) {
         setLastSignature(signature);
-        setRows(initialRows);
+        setRows(toSheet(initialRows));
         setRemoved([]);
         setDirty(false);
     }
-
-    const gridHeight = Math.min(Math.max(rows.length, 3) * 35 + 44, 560);
 
     const visit = (patch: Partial<Props['filters']>) => {
         router.get(
@@ -83,92 +91,63 @@ export default function AparCheckInput({
         );
     };
 
-    /** Hapus: the tube leaves the list once saved (its master is deactivated). */
-    const removeRow = useCallback((extinguisherId: number) => {
+    const setCell = (index: number, key: string, value: string) => {
         setRows((current) =>
-            current.filter((row) => row.extinguisher_id !== extinguisherId),
-        );
-        setRemoved((current) =>
-            current.includes(extinguisherId)
-                ? current
-                : [...current, extinguisherId],
+            current.map((row, i) => {
+                if (i !== index) {
+                    return row;
+                }
+
+                const next = { ...row, [key]: value };
+
+                return { ...next, label: labelOf(next) };
+            }),
         );
         setDirty(true);
-    }, []);
+    };
 
-    const columns = useMemo<readonly ColumnOrColumnGroup<GridRow>[]>(() => {
-        const editable = (
-            key: keyof RowData,
-            name: string,
-            width = 130,
-        ): Column<GridRow> => ({
-            key: key as string,
-            name,
-            width,
-            editable: can_write,
-            renderEditCell: textEditor,
-            headerCellClass: 'rdg-sub-header',
-        });
-
-        const cols: Column<GridRow>[] = [
+    const addRow = () => {
+        setRows((current) => [
+            ...current,
             {
-                key: 'label',
-                name: 'APAR/APAB',
-                minWidth: 200,
-                frozen: true,
-                headerCellClass: 'rdg-group-header',
-                cellClass: 'font-medium',
+                _key: `new-${nextKey}`,
+                extinguisher_id: null,
+                label: 'APAR baru',
+                rfid: '',
+                location: '',
+                jenis: '',
+                tgl_periksa: '',
+                kondisi_tabung: '',
+                kondisi_nozzle: '',
+                indikator_tekanan: '',
+                kondisi_pin_segel: '',
+                exp_date: '',
+                keterangan: '',
             },
-            editable('jenis', 'Jenis APAR', 120),
-            editable('tgl_periksa', 'Tgl Periksa', 110),
-            editable('kondisi_tabung', 'Tabung', 110),
-            editable('kondisi_nozzle', 'Nozzle', 110),
-            editable('indikator_tekanan', 'Tekanan', 110),
-            editable('kondisi_pin_segel', 'Pin/Segel', 110),
-            editable('exp_date', 'Exp Date', 110),
-            editable('keterangan', 'Keterangan', 180),
-        ];
+        ]);
+        setNextKey((key) => key + 1);
+        setDirty(true);
+    };
 
-        if (can_write) {
-            cols.push({
-                key: 'actions',
-                name: 'Aksi',
-                width: 64,
-                headerCellClass: 'rdg-sub-header',
-                cellClass: 'text-center',
-                renderCell: ({ row }) => (
-                    <button
-                        type="button"
-                        onClick={() => {
-                            if (
-                                window.confirm(
-                                    `Hapus ${row.label} dari daftar APAR? Tabung dinonaktifkan di Master K3 setelah Simpan; data bulan lalu tetap tersimpan.`,
-                                )
-                            ) {
-                                removeRow(row.extinguisher_id);
-                            }
-                        }}
-                        aria-label="Hapus APAR dari daftar"
-                        title="Hapus APAR dari daftar"
-                        className="text-destructive hover:opacity-80"
-                    >
-                        <Trash2 className="mx-auto size-4" />
-                    </button>
-                ),
-            });
+    /** Hapus: off the list at once (saved with Simpan); no confirmation. */
+    const removeRow = (index: number) => {
+        const target = rows[index];
+
+        if (!target) {
+            return;
         }
 
-        return cols;
-    }, [can_write, removeRow]);
+        setRows((current) => current.filter((_, i) => i !== index));
 
-    const { onSelectedCellChange, onPaste } = useExcelPaste<GridRow>({
-        columns,
-        rows,
-        onChange: (next) => {
-            setRows(next);
-            setDirty(true);
-        },
-    });
+        if (target.extinguisher_id !== null) {
+            const id = target.extinguisher_id;
+            setRemoved((current) =>
+                current.includes(id) ? current : [...current, id],
+            );
+        }
+
+        setDirty(true);
+    };
 
     const save = (onSaved?: () => void) => {
         setSaving(true);
@@ -181,14 +160,16 @@ export default function AparCheckInput({
                 removed,
                 rows: rows.map((row) => ({
                     extinguisher_id: row.extinguisher_id,
+                    rfid: row.rfid || null,
+                    location: row.location || null,
                     jenis: row.jenis || null,
                     tgl_periksa: row.tgl_periksa || null,
-                    kondisi_tabung: row.kondisi_tabung,
-                    kondisi_nozzle: row.kondisi_nozzle,
-                    indikator_tekanan: row.indikator_tekanan,
-                    kondisi_pin_segel: row.kondisi_pin_segel,
+                    kondisi_tabung: row.kondisi_tabung || null,
+                    kondisi_nozzle: row.kondisi_nozzle || null,
+                    indikator_tekanan: row.indikator_tekanan || null,
+                    kondisi_pin_segel: row.kondisi_pin_segel || null,
                     exp_date: row.exp_date || null,
-                    keterangan: row.keterangan,
+                    keterangan: row.keterangan || null,
                 })),
             },
             {
@@ -204,13 +185,57 @@ export default function AparCheckInput({
         );
     };
 
-    const mobileFields: RowField<GridRow>[] = [
+    const columns: SheetColumn<SheetRow>[] = [
+        { key: 'rfid', label: 'RFID / No', className: 'w-24' },
+        { key: 'location', label: 'Lokasi', className: 'min-w-[160px]' },
         {
-            key: 'label',
-            label: 'Identitas APAR / APAB',
-            type: 'display',
-            span: 2,
+            key: 'jenis',
+            label: 'Jenis APAR',
+            type: 'select',
+            options: options.jenis,
+            className: 'w-32',
         },
+        {
+            key: 'tgl_periksa',
+            label: 'Tgl Periksa',
+            type: 'date',
+            className: 'w-32',
+        },
+        {
+            key: 'kondisi_tabung',
+            label: 'Tabung',
+            type: 'select',
+            options: GOOD_BAD,
+            className: 'w-28',
+        },
+        {
+            key: 'kondisi_nozzle',
+            label: 'Nozzle',
+            type: 'select',
+            options: GOOD_BAD,
+            className: 'w-28',
+        },
+        {
+            key: 'indikator_tekanan',
+            label: 'Tekanan',
+            type: 'select',
+            options: PRESSURE,
+            className: 'w-28',
+        },
+        {
+            key: 'kondisi_pin_segel',
+            label: 'Pin/Segel',
+            type: 'select',
+            options: GOOD_BAD,
+            className: 'w-28',
+        },
+        { key: 'exp_date', label: 'Exp Date', type: 'date', className: 'w-32' },
+        { key: 'keterangan', label: 'Keterangan', className: 'min-w-[180px]' },
+    ];
+
+    const mobileFields: RowField<SheetRow>[] = [
+        { key: 'rfid', label: 'RFID / No', type: 'text', span: 1 },
+        { key: 'location', label: 'Lokasi', type: 'text', span: 1 },
         {
             key: 'jenis',
             label: 'Jenis APAR',
@@ -218,23 +243,13 @@ export default function AparCheckInput({
             options: options.jenis,
             span: 2,
         },
-        {
-            key: 'tgl_periksa',
-            label: 'Tanggal Periksa',
-            type: 'date',
-            span: 1,
-        },
-        {
-            key: 'exp_date',
-            label: 'Tanggal Kadaluarsa',
-            type: 'date',
-            span: 1,
-        },
+        { key: 'tgl_periksa', label: 'Tanggal Periksa', type: 'date', span: 1 },
+        { key: 'exp_date', label: 'Tanggal Kadaluarsa', type: 'date', span: 1 },
         {
             key: 'kondisi_tabung',
             label: 'Kondisi Tabung',
             type: 'dropdown',
-            options: ['Baik', 'Tidak Baik'],
+            options: GOOD_BAD,
             group: 'Pemeriksaan',
             span: 1,
         },
@@ -242,21 +257,21 @@ export default function AparCheckInput({
             key: 'kondisi_nozzle',
             label: 'Kondisi Nozzle',
             type: 'dropdown',
-            options: ['Baik', 'Tidak Baik'],
+            options: GOOD_BAD,
             span: 1,
         },
         {
             key: 'indikator_tekanan',
             label: 'Indikator Tekanan',
             type: 'dropdown',
-            options: ['Normal', 'Kurang', 'Kosong', 'Tidak Baik'],
+            options: PRESSURE,
             span: 1,
         },
         {
             key: 'kondisi_pin_segel',
             label: 'Kondisi Pin/Segel',
             type: 'dropdown',
-            options: ['Baik', 'Tidak Baik'],
+            options: GOOD_BAD,
             span: 1,
         },
         {
@@ -291,87 +306,55 @@ export default function AparCheckInput({
                         onYearChange={(v) => visit({ year: v })}
                     />
 
-                    {rows.length === 0 ? (
-                        <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
-                            Belum ada APAR/APAB pada master.
-                        </div>
-                    ) : (
-                        <>
-                            <div className="flex justify-end">
-                                <K3MobilePdfButton
-                                    input="apar-checks"
-                                    query={{
-                                        unit_id: filters.unit_id,
-                                        month: filters.month,
-                                        year: filters.year,
-                                    }}
-                                />
-                            </div>
-                            <MobileRowEditor<GridRow>
-                                rows={rows}
-                                rowKey={(row) => row.extinguisher_id}
-                                title={(row) => row.label}
-                                subtitle={(row) =>
-                                    row.tgl_periksa || row.kondisi_tabung
-                                        ? [
-                                              row.jenis,
-                                              row.tgl_periksa,
-                                              row.kondisi_tabung
-                                                  ? `Tabung ${row.kondisi_tabung}`
-                                                  : null,
-                                          ]
-                                              .filter(Boolean)
-                                              .join(' · ')
-                                        : [row.jenis, 'Belum diperiksa']
-                                              .filter(Boolean)
-                                              .join(' · ')
-                                }
-                                canWrite={can_write}
-                                fields={mobileFields}
-                                onRemove={
-                                    can_write
-                                        ? (index) => {
-                                              const target = rows[index];
-
-                                              if (target) {
-                                                  removeRow(
-                                                      target.extinguisher_id,
-                                                  );
-                                              }
-                                          }
-                                        : undefined
-                                }
-                                removeLabel="Hapus APAR dari daftar"
-                                onChange={(index, key, value) => {
-                                    setRows((current) =>
-                                        current.map((row, i) =>
-                                            i === index
-                                                ? {
-                                                      ...row,
-                                                      [key]: String(
-                                                          value ?? '',
-                                                      ),
-                                                  }
-                                                : row,
-                                        ),
-                                    );
-                                    setDirty(true);
-                                }}
-                                flow={{
-                                    onSave: (done) => save(done),
-                                    saving,
-                                    dirty: dirty,
-                                    formSubtitle: 'Inspeksi APAR/APAB',
-                                }}
-                            />
-                        </>
-                    )}
+                    <div className="flex justify-end">
+                        <K3MobilePdfButton
+                            input="apar-checks"
+                            query={{
+                                unit_id: filters.unit_id,
+                                month: filters.month,
+                                year: filters.year,
+                            }}
+                        />
+                    </div>
+                    <MobileRowEditor<SheetRow>
+                        rows={rows}
+                        rowKey={(row) => row._key}
+                        title={(row) => row.label}
+                        subtitle={(row) =>
+                            [
+                                row.jenis,
+                                row.tgl_periksa || 'Belum diperiksa',
+                                row.kondisi_tabung
+                                    ? `Tabung ${row.kondisi_tabung}`
+                                    : null,
+                            ]
+                                .filter(Boolean)
+                                .join(' · ')
+                        }
+                        canWrite={can_write}
+                        fields={mobileFields}
+                        onRemove={can_write ? removeRow : undefined}
+                        removeLabel="Hapus APAR"
+                        confirmRemove={false}
+                        onChange={(index, key, value) =>
+                            setCell(index, key, String(value ?? ''))
+                        }
+                        flow={{
+                            onSave: (done) => save(done),
+                            saving,
+                            dirty,
+                            onAdd: can_write ? addRow : undefined,
+                            addLabel: 'Tambah APAR',
+                            empty: 'Belum ada APAR/APAB. Tekan Tambah untuk mengisi.',
+                            formSubtitle: 'Inspeksi APAR/APAB',
+                        }}
+                    />
                 </div>
             ) : (
                 <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                     <PageHeader
                         title="Inspeksi APAR/APAB"
-                        description="Kondisi tiap tabung APAR/APAB per periode. Daftar tabung diambil dari Master K3. Paste dari Excel didukung."
+                        description="Daftar & kondisi tiap tabung APAR/APAB per periode. Isi langsung di tabel seperti Excel (paste dari Excel didukung); Tambah Baris menambah APAR, ikon hapus mengeluarkannya dari daftar setelah Simpan (riwayat bulan lalu tetap)."
                         actions={
                             <div className="flex flex-wrap gap-2">
                                 <K3InputExportButtons
@@ -385,9 +368,13 @@ export default function AparCheckInput({
                                 {can_write && (
                                     <Button
                                         onClick={() => save()}
-                                        disabled={saving || rows.length === 0}
+                                        disabled={saving || !dirty}
                                     >
-                                        {saving ? 'Menyimpan…' : 'Simpan'}
+                                        {saving
+                                            ? 'Menyimpan…'
+                                            : dirty
+                                              ? 'Simpan'
+                                              : 'Tersimpan'}
                                     </Button>
                                 )}
                             </div>
@@ -433,67 +420,17 @@ export default function AparCheckInput({
                         )}
                     </div>
 
-                    {rows.length === 0 ? (
-                        <div className="rounded-md border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-                            Belum ada APAR/APAB. Tambahkan lewat Master K3 &amp;
-                            Keamanan → APAR/APAB.
-                        </div>
-                    ) : compact ? (
-                        <MobileRowEditor<GridRow>
-                            rows={rows}
-                            rowKey={(row) => row.extinguisher_id}
-                            title={(row) => row.label}
-                            subtitle={(row) =>
-                                `${row.jenis || '-'} · ${row.tgl_periksa || '-'} · Tabung ${row.kondisi_tabung || '-'}`
-                            }
-                            canWrite={can_write}
-                            fields={mobileFields}
-                            onRemove={
-                                can_write
-                                    ? (index) => {
-                                          const target = rows[index];
-
-                                          if (target) {
-                                              removeRow(target.extinguisher_id);
-                                          }
-                                      }
-                                    : undefined
-                            }
-                            removeLabel="Hapus APAR dari daftar"
-                            onChange={(index, key, value) => {
-                                setRows((current) =>
-                                    current.map((row, i) =>
-                                        i === index
-                                            ? {
-                                                  ...row,
-                                                  [key]: String(value ?? ''),
-                                              }
-                                            : row,
-                                    ),
-                                );
-                                setDirty(true);
-                            }}
-                        />
-                    ) : (
-                        <div
-                            className="operasi-grid overflow-hidden rounded-md border border-border"
-                            onPaste={onPaste}
-                        >
-                            <style>{OPERASI_GRID_STYLES}</style>
-                            <DataGrid
-                                className="rdg-light"
-                                style={{ blockSize: `${gridHeight}px` }}
-                                columns={columns}
-                                rows={rows}
-                                rowKeyGetter={(row) => row.extinguisher_id}
-                                onRowsChange={(next) => {
-                                    setRows(next);
-                                    setDirty(true);
-                                }}
-                                onSelectedCellChange={onSelectedCellChange}
-                            />
-                        </div>
-                    )}
+                    <K3InputSheet<SheetRow>
+                        columns={columns}
+                        rows={rows}
+                        rowKey={(row) => row._key}
+                        canWrite={can_write}
+                        onCellChange={setCell}
+                        onRemove={removeRow}
+                        onAdd={addRow}
+                        addLabel="Tambah APAR"
+                        empty="Belum ada APAR/APAB. Tekan Tambah APAR untuk mengisi."
+                    />
                 </div>
             )}
         </>

@@ -1,13 +1,12 @@
 import { Head, router } from '@inertiajs/react';
-import { Plus, ShieldCheck, Trash2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import DataGrid, { textEditor } from 'react-data-grid';
-import type { Column, ColumnOrColumnGroup } from 'react-data-grid';
-import 'react-data-grid/lib/styles.css';
+import { Plus, ShieldCheck } from 'lucide-react';
+import { useState } from 'react';
 import {
     K3InputExportButtons,
     K3MobilePdfButton,
 } from '@/components/k3/input-export-buttons';
+import { K3InputSheet } from '@/components/k3/input-sheet';
+import type { SheetColumn } from '@/components/k3/input-sheet';
 import {
     K3MobileFilterCard,
     K3MobileHeader,
@@ -18,7 +17,6 @@ import {
     OPERASI_MONTHS,
     OperasiSelect,
 } from '@/components/operasi/filter-select';
-import { OPERASI_GRID_STYLES, useExcelPaste } from '@/components/operasi/grid';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
@@ -119,8 +117,6 @@ export default function AccidentInput({
         }
     }
 
-    const gridHeight = Math.min(Math.max(rows.length, 3) * 35 + 44, 520);
-
     const visit = (patch: Partial<Props['filters']>) => {
         router.get(
             accident.index().url,
@@ -129,76 +125,73 @@ export default function AccidentInput({
         );
     };
 
-    const removeRow = (key: number) => {
-        setRows((current) => current.filter((row) => row._key !== key));
+    /** Hapus: the row goes at once (saved with Simpan); no confirmation. */
+    const removeRow = (index: number) => {
+        setRows((current) => current.filter((_, i) => i !== index));
         setDirty(true);
     };
 
-    const columns = useMemo<readonly ColumnOrColumnGroup<GridRow>[]>(() => {
-        const editable = (
-            key: keyof RowData,
-            name: string,
-            width = 120,
-        ): Column<GridRow> => ({
-            key: key as string,
-            name,
-            width,
-            editable: can_write,
-            renderEditCell: textEditor,
-            headerCellClass: 'rdg-sub-header',
-        });
+    const setCell = (index: number, key: string, value: string) => {
+        setRows((current) =>
+            current.map((row, i) =>
+                i === index ? { ...row, [key]: value } : row,
+            ),
+        );
+        setDirty(true);
+    };
 
-        const cols: Column<GridRow>[] = [
-            editable('category', 'Kategori', 110),
-            editable('incident_date', 'Tanggal', 110),
-            editable('fungsi', 'Fungsi', 130),
-            editable('lokasi', 'Lokasi', 130),
-            editable('luka_ringan', 'Luka Ringan', 90),
-            editable('luka_berat', 'Luka Berat', 90),
-            editable('meninggal', 'Meninggal', 90),
-            editable('kerugian_material', 'Kerugian (Rp)', 120),
-            editable('is_nihil', 'NIHIL (ya/tidak)', 110),
-            {
-                key: 'keterangan',
-                name: 'Keterangan',
-                minWidth: 200,
-                editable: can_write,
-                renderEditCell: textEditor,
-                headerCellClass: 'rdg-sub-header',
-            },
-        ];
-
-        if (can_write) {
-            cols.push({
-                key: 'actions',
-                name: 'Aksi',
-                width: 64,
-                headerCellClass: 'rdg-sub-header',
-                cellClass: 'text-center',
-                renderCell: ({ row }) => (
-                    <button
-                        type="button"
-                        onClick={() => removeRow(row._key)}
-                        aria-label="Hapus baris"
-                        className="text-destructive"
-                    >
-                        <Trash2 className="mx-auto size-4" />
-                    </button>
-                ),
-            });
-        }
-
-        return cols;
-    }, [can_write]);
-
-    const { onSelectedCellChange, onPaste } = useExcelPaste<GridRow>({
-        columns,
-        rows,
-        onChange: (next) => {
-            setRows(next);
-            setDirty(true);
+    const columns: SheetColumn<GridRow>[] = [
+        {
+            key: 'category',
+            label: 'Kategori',
+            type: 'select',
+            options: options.categories,
+            className: 'w-32',
         },
-    });
+        {
+            key: 'incident_date',
+            label: 'Tanggal',
+            type: 'date',
+            className: 'w-32',
+        },
+        { key: 'fungsi', label: 'Fungsi', className: 'min-w-[120px]' },
+        { key: 'lokasi', label: 'Lokasi', className: 'min-w-[120px]' },
+        {
+            key: 'luka_ringan',
+            label: 'Luka Ringan',
+            type: 'number',
+            className: 'w-20',
+        },
+        {
+            key: 'luka_berat',
+            label: 'Luka Berat',
+            type: 'number',
+            className: 'w-20',
+        },
+        {
+            key: 'meninggal',
+            label: 'Meninggal',
+            type: 'number',
+            className: 'w-20',
+        },
+        {
+            key: 'kerugian_material',
+            label: 'Kerugian (Rp)',
+            type: 'number',
+            className: 'w-28',
+        },
+        {
+            key: 'is_nihil',
+            label: 'NIHIL',
+            type: 'select',
+            options: [
+                { value: 'ya', label: 'Ya' },
+                { value: 'tidak', label: 'Tidak' },
+            ],
+            className: 'w-20',
+        },
+        { key: 'keterangan', label: 'Keterangan', className: 'min-w-[200px]' },
+    ];
 
     const addRow = () => {
         setRows((current) => [...current, blankRow(nextKey)]);
@@ -404,7 +397,8 @@ export default function AccidentInput({
                                 v === '' ? null : (v as string | number),
                             )
                         }
-                        onRemove={(i) => removeRow(rows[i]._key)}
+                        onRemove={removeRow}
+                        confirmRemove={false}
                         canWrite={can_write}
                         removeLabel="Hapus kejadian"
                         flow={{
@@ -501,24 +495,15 @@ export default function AccidentInput({
                     )}
                 </div>
 
-                <div
-                    className="operasi-grid overflow-hidden rounded-md border border-border"
-                    onPaste={onPaste}
-                >
-                    <style>{OPERASI_GRID_STYLES}</style>
-                    <DataGrid
-                        className="rdg-light"
-                        style={{ blockSize: `${gridHeight}px` }}
-                        columns={columns}
-                        rows={rows}
-                        rowKeyGetter={(row) => row._key}
-                        onRowsChange={(next) => {
-                            setRows(next);
-                            setDirty(true);
-                        }}
-                        onSelectedCellChange={onSelectedCellChange}
-                    />
-                </div>
+                <K3InputSheet<GridRow>
+                    columns={columns}
+                    rows={rows}
+                    rowKey={(row) => row._key}
+                    canWrite={can_write}
+                    onCellChange={setCell}
+                    onRemove={removeRow}
+                    empty="Belum ada data kecelakaan. Tekan Tambah Baris atau Tandai NIHIL."
+                />
 
                 <div className="rounded-md border border-border bg-card p-3 text-[12px] text-muted-foreground">
                     <span className="font-medium">Kategori valid:</span>{' '}

@@ -1,13 +1,11 @@
 import { Head, router } from '@inertiajs/react';
-import { Trash2 } from 'lucide-react';
-import { useCallback, useMemo, useState } from 'react';
-import DataGrid, { textEditor } from 'react-data-grid';
-import type { Column, ColumnOrColumnGroup } from 'react-data-grid';
-import 'react-data-grid/lib/styles.css';
+import { useState } from 'react';
 import {
     K3InputExportButtons,
     K3MobilePdfButton,
 } from '@/components/k3/input-export-buttons';
+import { K3InputSheet } from '@/components/k3/input-sheet';
+import type { SheetColumn } from '@/components/k3/input-sheet';
 import {
     K3MobileFilterCard,
     K3MobileHeader,
@@ -18,7 +16,6 @@ import {
     OPERASI_MONTHS,
     OperasiSelect,
 } from '@/components/operasi/filter-select';
-import { OPERASI_GRID_STYLES, useExcelPaste } from '@/components/operasi/grid';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
@@ -28,8 +25,10 @@ import emergency from '@/routes/k3/input/emergency';
 import type { IdName } from '@/types';
 
 type RowData = {
-    equipment_id: number;
+    equipment_id: number | null;
     equipment_name: string;
+    group_name: string | null;
+    name: string | null;
     jml_total: string | number | null;
     jml_ready: string | number | null;
     jml_not_ready: string | number | null;
@@ -38,7 +37,10 @@ type RowData = {
     tindak_lanjut: string | null;
 };
 
-type GridRow = RowData & { [key: string]: number | string | null };
+/** A row of the sheet; `_key` keeps new (unsaved) equipment apart. */
+type GridRow = RowData & { _key: string } & {
+    [key: string]: number | string | null;
+};
 
 type Props = {
     filters: { unit_id: number; month: number; year: number; week: string };
@@ -50,6 +52,12 @@ type Props = {
     };
     can_write: boolean;
 };
+
+const toSheet = (rows: RowData[]): GridRow[] =>
+    rows.map((row) => ({ ...row, _key: `eq-${row.equipment_id}` }));
+
+const nameOf = (row: GridRow): string =>
+    [row.group_name, row.name].filter(Boolean).join(' — ') || 'Fasilitas baru';
 
 const readiness = (row: GridRow): string => {
     const total = Number(row.jml_total);
@@ -68,7 +76,8 @@ export default function EmergencyInput({
     options,
     can_write,
 }: Props) {
-    const [rows, setRows] = useState<GridRow[]>(initialRows);
+    const [rows, setRows] = useState<GridRow[]>(() => toSheet(initialRows));
+    const [nextKey, setNextKey] = useState(1);
     /** Equipment taken off the list; sent on Simpan (master is_active = false). */
     const [removed, setRemoved] = useState<number[]>([]);
     const compact = useCompactLayout();
@@ -80,12 +89,10 @@ export default function EmergencyInput({
 
     if (signature !== lastSignature) {
         setLastSignature(signature);
-        setRows(initialRows);
+        setRows(toSheet(initialRows));
         setRemoved([]);
         setDirty(false);
     }
-
-    const gridHeight = Math.min(Math.max(rows.length, 3) * 35 + 44, 560);
 
     const visit = (patch: Partial<Props['filters']>) => {
         router.get(
@@ -95,111 +102,90 @@ export default function EmergencyInput({
         );
     };
 
-    /** Hapus: the equipment leaves the list once saved (its master is deactivated). */
-    const removeRow = useCallback((equipmentId: number) => {
+    const setCell = (index: number, key: string, value: unknown) => {
         setRows((current) =>
-            current.filter((row) => row.equipment_id !== equipmentId),
-        );
-        setRemoved((current) =>
-            current.includes(equipmentId) ? current : [...current, equipmentId],
+            current.map((row, i) => {
+                if (i !== index) {
+                    return row;
+                }
+
+                const next = { ...row, [key]: value } as GridRow;
+
+                return { ...next, equipment_name: nameOf(next) };
+            }),
         );
         setDirty(true);
-    }, []);
+    };
 
-    const columns = useMemo<readonly ColumnOrColumnGroup<GridRow>[]>(() => {
-        const editable = (
-            key: keyof RowData,
-            name: string,
-            width = 100,
-        ): Column<GridRow> => ({
-            key: key as string,
-            name,
-            width,
-            editable: can_write,
-            renderEditCell: textEditor,
-            headerCellClass: 'rdg-sub-header',
-            cellClass: 'text-center',
-        });
+    const addRow = () => {
+        setRows((current) => [
+            ...current,
+            {
+                _key: `new-${nextKey}`,
+                equipment_id: null,
+                equipment_name: 'Fasilitas baru',
+                group_name: current.at(-1)?.group_name ?? '',
+                name: '',
+                jml_total: '',
+                jml_ready: '',
+                jml_not_ready: '',
+                persen_kesiapan: '—',
+                kendala: '',
+                tindak_lanjut: '',
+            },
+        ]);
+        setNextKey((key) => key + 1);
+        setDirty(true);
+    };
 
-        const cols: Column<GridRow>[] = [
-            {
-                key: 'equipment_name',
-                name: 'Fasilitas Darurat',
-                // Shares the free width so the Aksi column stays in view (user, 2026-12-04).
-                width: 'minmax(240px, 2fr)',
-                frozen: true,
-                headerCellClass: 'rdg-group-header',
-                cellClass: 'font-medium',
-            },
-            editable('jml_total', 'Total', 80),
-            editable('jml_ready', 'Ready', 80),
-            editable('jml_not_ready', 'Not Ready', 90),
-            {
-                key: 'persen_kesiapan',
-                name: '% Kesiapan',
-                width: 100,
-                headerCellClass: 'rdg-sub-header',
-                cellClass: 'text-center font-semibold',
-                renderCell: ({ row }) => readiness(row),
-            },
-            {
-                key: 'kendala',
-                name: 'Kendala',
-                width: 'minmax(140px, 1fr)',
-                editable: can_write,
-                renderEditCell: textEditor,
-                headerCellClass: 'rdg-sub-header',
-            },
-            {
-                key: 'tindak_lanjut',
-                name: 'Tindak Lanjut',
-                width: 'minmax(140px, 1fr)',
-                editable: can_write,
-                renderEditCell: textEditor,
-                headerCellClass: 'rdg-sub-header',
-            },
-        ];
+    /** Hapus: off the list at once (saved with Simpan); no confirmation. */
+    const removeRow = (index: number) => {
+        const target = rows[index];
 
-        if (can_write) {
-            cols.push({
-                key: 'actions',
-                name: 'Aksi',
-                width: 64,
-                headerCellClass: 'rdg-sub-header',
-                cellClass: 'text-center',
-                renderCell: ({ row }) => (
-                    <button
-                        type="button"
-                        onClick={() => {
-                            if (
-                                window.confirm(
-                                    `Hapus ${row.equipment_name} dari daftar? Peralatan dinonaktifkan di Master K3 setelah Simpan; data periode lain tetap tersimpan.`,
-                                )
-                            ) {
-                                removeRow(row.equipment_id);
-                            }
-                        }}
-                        aria-label="Hapus peralatan dari daftar"
-                        title="Hapus peralatan dari daftar"
-                        className="text-destructive hover:opacity-80"
-                    >
-                        <Trash2 className="mx-auto size-4" />
-                    </button>
-                ),
-            });
+        if (!target) {
+            return;
         }
 
-        return cols;
-    }, [can_write, removeRow]);
+        setRows((current) => current.filter((_, i) => i !== index));
 
-    const { onSelectedCellChange, onPaste } = useExcelPaste<GridRow>({
-        columns,
-        rows,
-        onChange: (next) => {
-            setRows(next);
-            setDirty(true);
+        if (target.equipment_id !== null) {
+            const id = target.equipment_id;
+            setRemoved((current) =>
+                current.includes(id) ? current : [...current, id],
+            );
+        }
+
+        setDirty(true);
+    };
+
+    const columns: SheetColumn<GridRow>[] = [
+        { key: 'group_name', label: 'Kelompok', className: 'w-40' },
+        {
+            key: 'name',
+            label: 'Fasilitas Darurat',
+            className: 'min-w-[200px]',
         },
-    });
+        { key: 'jml_total', label: 'Total', type: 'number', className: 'w-20' },
+        { key: 'jml_ready', label: 'Ready', type: 'number', className: 'w-20' },
+        {
+            key: 'jml_not_ready',
+            label: 'Not Ready',
+            type: 'number',
+            className: 'w-24',
+        },
+        {
+            key: 'persen_kesiapan',
+            label: '% Kesiapan',
+            className: 'w-24 font-semibold',
+            render: (row) => readiness(row),
+        },
+        { key: 'kendala', label: 'Kendala', className: 'min-w-[160px]' },
+        {
+            key: 'tindak_lanjut',
+            label: 'Tindak Lanjut',
+            className: 'min-w-[160px]',
+        },
+    ];
 
     const save = (onSaved?: () => void) => {
         setSaving(true);
@@ -213,11 +199,13 @@ export default function EmergencyInput({
                 removed,
                 rows: rows.map((row) => ({
                     equipment_id: row.equipment_id,
+                    group_name: row.group_name || null,
+                    name: row.name || null,
                     jml_total: Number(row.jml_total) || 0,
                     jml_ready: Number(row.jml_ready) || 0,
                     jml_not_ready: Number(row.jml_not_ready) || 0,
-                    kendala: row.kendala,
-                    tindak_lanjut: row.tindak_lanjut,
+                    kendala: row.kendala || null,
+                    tindak_lanjut: row.tindak_lanjut || null,
                 })),
             },
             {
@@ -233,10 +221,11 @@ export default function EmergencyInput({
     };
 
     const mobileFields: RowField<GridRow>[] = [
+        { key: 'group_name', label: 'Kelompok', type: 'text', span: 2 },
         {
-            key: 'equipment_name',
+            key: 'name',
             label: 'Nama Fasilitas Darurat',
-            type: 'display',
+            type: 'text',
             span: 2,
         },
         {
@@ -308,71 +297,48 @@ export default function EmergencyInput({
                         }
                     />
 
-                    {rows.length === 0 ? (
-                        <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
-                            Belum ada fasilitas darurat pada master.
-                        </div>
-                    ) : (
-                        <>
-                            <div className="flex justify-end">
-                                <K3MobilePdfButton
-                                    input="emergency"
-                                    query={{
-                                        unit_id: filters.unit_id,
-                                        month: filters.month,
-                                        year: filters.year,
-                                        week: filters.week,
-                                    }}
-                                />
-                            </div>
-                            <MobileRowEditor<GridRow>
-                                rows={rows}
-                                rowKey={(row) => row.equipment_id}
-                                title={(row) => row.equipment_name}
-                                subtitle={(row) =>
-                                    `Ready ${row.jml_ready ?? 0}/${row.jml_total ?? 0} · ${readiness(row)}`
-                                }
-                                canWrite={can_write}
-                                fields={mobileFields}
-                                onRemove={
-                                    can_write
-                                        ? (index) => {
-                                              const target = rows[index];
-
-                                              if (target) {
-                                                  removeRow(
-                                                      target.equipment_id,
-                                                  );
-                                              }
-                                          }
-                                        : undefined
-                                }
-                                removeLabel="Hapus peralatan dari daftar"
-                                onChange={(index, key, value) => {
-                                    setRows((current) =>
-                                        current.map((row, i) =>
-                                            i === index
-                                                ? { ...row, [key]: value }
-                                                : row,
-                                        ),
-                                    );
-                                    setDirty(true);
-                                }}
-                                flow={{
-                                    onSave: (done) => save(done),
-                                    saving,
-                                    dirty: dirty,
-                                    formSubtitle: 'Kondisi Darurat',
-                                }}
-                            />
-                        </>
-                    )}
+                    <div className="flex justify-end">
+                        <K3MobilePdfButton
+                            input="emergency"
+                            query={{
+                                unit_id: filters.unit_id,
+                                month: filters.month,
+                                year: filters.year,
+                                week: filters.week,
+                            }}
+                        />
+                    </div>
+                    <MobileRowEditor<GridRow>
+                        rows={rows}
+                        rowKey={(row) => row._key}
+                        title={(row) => row.equipment_name}
+                        subtitle={(row) =>
+                            `Ready ${row.jml_ready || 0}/${row.jml_total || 0} · ${readiness(row)}`
+                        }
+                        canWrite={can_write}
+                        fields={mobileFields}
+                        onRemove={can_write ? removeRow : undefined}
+                        removeLabel="Hapus fasilitas"
+                        confirmRemove={false}
+                        onChange={(index, key, value) =>
+                            setCell(index, key, value)
+                        }
+                        flow={{
+                            onSave: (done) => save(done),
+                            saving,
+                            dirty,
+                            onAdd: can_write ? addRow : undefined,
+                            addLabel: 'Tambah Fasilitas',
+                            empty: 'Belum ada fasilitas darurat. Tekan Tambah untuk mengisi.',
+                            formSubtitle: 'Kondisi Darurat',
+                        }}
+                    />
                 </div>
             ) : (
                 <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                     <PageHeader
                         title="Kesiapan Fasilitas Darurat"
-                        description="Ready/Not Ready tiap fasilitas darurat per periode (bulanan atau mingguan). % kesiapan dihitung otomatis dari Ready/Total."
+                        description="Daftar & Ready/Not Ready tiap fasilitas darurat per periode (bulanan atau mingguan). Isi langsung di tabel seperti Excel; Tambah Fasilitas menambah item, ikon hapus mengeluarkannya dari daftar setelah Simpan (riwayat periode lain tetap). % kesiapan dihitung otomatis dari Ready/Total."
                         actions={
                             <div className="flex flex-wrap gap-2">
                                 <K3InputExportButtons
@@ -387,9 +353,13 @@ export default function EmergencyInput({
                                 {can_write && (
                                     <Button
                                         onClick={() => save()}
-                                        disabled={saving || rows.length === 0}
+                                        disabled={saving || !dirty}
                                     >
-                                        {saving ? 'Menyimpan…' : 'Simpan'}
+                                        {saving
+                                            ? 'Menyimpan…'
+                                            : dirty
+                                              ? 'Simpan'
+                                              : 'Tersimpan'}
                                     </Button>
                                 )}
                             </div>
@@ -441,64 +411,17 @@ export default function EmergencyInput({
                         )}
                     </div>
 
-                    {rows.length === 0 ? (
-                        <div className="rounded-md border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-                            Belum ada fasilitas darurat. Tambahkan lewat Master
-                            K3 &amp; Keamanan → Fasilitas Darurat.
-                        </div>
-                    ) : compact ? (
-                        <MobileRowEditor<GridRow>
-                            rows={rows}
-                            rowKey={(row) => row.equipment_id}
-                            title={(row) => row.equipment_name}
-                            subtitle={(row) =>
-                                `Ready ${row.jml_ready ?? 0}/${row.jml_total ?? 0} · ${readiness(row)}`
-                            }
-                            canWrite={can_write}
-                            fields={mobileFields}
-                            onRemove={
-                                can_write
-                                    ? (index) => {
-                                          const target = rows[index];
-
-                                          if (target) {
-                                              removeRow(target.equipment_id);
-                                          }
-                                      }
-                                    : undefined
-                            }
-                            removeLabel="Hapus peralatan dari daftar"
-                            onChange={(index, key, value) => {
-                                setRows((current) =>
-                                    current.map((row, i) =>
-                                        i === index
-                                            ? { ...row, [key]: value }
-                                            : row,
-                                    ),
-                                );
-                                setDirty(true);
-                            }}
-                        />
-                    ) : (
-                        <div
-                            className="operasi-grid overflow-hidden rounded-md border border-border"
-                            onPaste={onPaste}
-                        >
-                            <style>{OPERASI_GRID_STYLES}</style>
-                            <DataGrid
-                                className="rdg-light"
-                                style={{ blockSize: `${gridHeight}px` }}
-                                columns={columns}
-                                rows={rows}
-                                rowKeyGetter={(row) => row.equipment_id}
-                                onRowsChange={(next) => {
-                                    setRows(next);
-                                    setDirty(true);
-                                }}
-                                onSelectedCellChange={onSelectedCellChange}
-                            />
-                        </div>
-                    )}
+                    <K3InputSheet<GridRow>
+                        columns={columns}
+                        rows={rows}
+                        rowKey={(row) => row._key}
+                        canWrite={can_write}
+                        onCellChange={setCell}
+                        onRemove={removeRow}
+                        onAdd={addRow}
+                        addLabel="Tambah Fasilitas"
+                        empty="Belum ada fasilitas darurat. Tekan Tambah Fasilitas untuk mengisi."
+                    />
                 </div>
             )}
         </>

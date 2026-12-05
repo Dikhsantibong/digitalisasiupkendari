@@ -108,4 +108,67 @@ class InspectionInputTest extends TestCase
             ])
             ->assertForbidden();
     }
+
+    public function test_the_table_edits_adds_and_removes_checklist_items(): void
+    {
+        $unit = Unit::factory()->create();
+        $edited = InspectionChecklist::factory()->forUnit($unit)->create(['form_code' => 'tempat-kerja', 'item_text' => 'Lantai']);
+        $removed = InspectionChecklist::factory()->forUnit($unit)->create(['form_code' => 'tempat-kerja', 'item_text' => 'Meja']);
+        $user = $this->userWithRole(RoleName::KoordinatorK3, $unit);
+
+        $july = Inspection::query()->create(['unit_id' => $unit->id, 'year' => 2026, 'month' => 7, 'form_code' => 'tempat-kerja']);
+        $july->results()->create(['item_ref' => 'Meja', 'kondisi' => 'Baik', 'sort_order' => 0]);
+
+        $this->actingAs($user)->post(route('k3.input.inspection.store'), [
+            'unit_id' => $unit->id, 'month' => 8, 'year' => 2026, 'form_code' => 'tempat-kerja',
+            'removed' => [$removed->id],
+            'rows' => [
+                ['item_id' => $edited->id, 'item_ref' => 'Lantai Kerja', 'kondisi' => 'Baik'],
+                ['item_id' => null, 'item_ref' => 'Pencahayaan', 'kondisi' => 'Tidak Baik'],
+                ['item_id' => null, 'item_ref' => ''],
+            ],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertSame('Lantai Kerja', $edited->fresh()->item_text);
+        $this->assertFalse($removed->fresh()->is_active);
+        $this->assertTrue(InspectionChecklist::query()->where('unit_id', $unit->id)->where('item_text', 'Pencahayaan')->where('is_active', true)->exists());
+        $this->assertSame('Baik', $july->results()->where('item_ref', 'Meja')->value('kondisi'));
+
+        $this->actingAs($user)
+            ->get(route('k3.input.inspection.index', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026, 'form_code' => 'tempat-kerja']))
+            ->assertInertia(fn ($page) => $page
+                ->has('rows', 2)
+                ->where('rows.0.item_ref', 'Lantai Kerja')
+                ->where('rows.0.kondisi', 'Baik')
+                ->where('rows.1.item_ref', 'Pencahayaan')
+                ->where('rows.1.kondisi', 'Tidak Baik'),
+            );
+    }
+
+    public function test_a_form_can_be_started_without_any_items(): void
+    {
+        $unit = Unit::factory()->create();
+
+        $this->actingAs($this->userWithRole(RoleName::KoordinatorK3, $unit))
+            ->get(route('k3.input.inspection.index', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+            ->assertInertia(fn ($page) => $page
+                ->where('options.form_codes', ['tempat-kerja', 'isi-p3k'])
+                ->where('filters.form_code', 'tempat-kerja')
+                ->has('rows', 0),
+            );
+    }
+
+    public function test_removing_rejects_an_item_of_another_unit(): void
+    {
+        $unit = Unit::factory()->create();
+        $foreign = InspectionChecklist::factory()->forUnit(Unit::factory()->create())->create(['form_code' => 'tempat-kerja']);
+
+        $this->actingAs($this->userWithRole(RoleName::KoordinatorK3, $unit))
+            ->post(route('k3.input.inspection.store'), [
+                'unit_id' => $unit->id, 'month' => 8, 'year' => 2026, 'form_code' => 'tempat-kerja', 'rows' => [], 'removed' => [$foreign->id],
+            ])
+            ->assertSessionHasErrors('removed.0');
+
+        $this->assertTrue($foreign->fresh()->is_active);
+    }
 }

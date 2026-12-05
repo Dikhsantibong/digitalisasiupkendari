@@ -1,13 +1,12 @@
 import { Head, router } from '@inertiajs/react';
-import { ChevronDown, Trash2 } from 'lucide-react';
-import { useCallback, useMemo, useState } from 'react';
-import DataGrid, { textEditor } from 'react-data-grid';
-import type { Column, ColumnOrColumnGroup } from 'react-data-grid';
-import 'react-data-grid/lib/styles.css';
+import { ChevronDown } from 'lucide-react';
+import { useState } from 'react';
 import {
     K3InputExportButtons,
     K3MobilePdfButton,
 } from '@/components/k3/input-export-buttons';
+import { K3InputSheet } from '@/components/k3/input-sheet';
+import type { SheetColumn } from '@/components/k3/input-sheet';
 import {
     K3MobileFilterCard,
     K3MobileHeader,
@@ -18,7 +17,6 @@ import {
     OPERASI_MONTHS,
     OperasiSelect,
 } from '@/components/operasi/filter-select';
-import { OPERASI_GRID_STYLES, useExcelPaste } from '@/components/operasi/grid';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -29,6 +27,7 @@ import inspection from '@/routes/k3/input/inspection';
 import type { IdName } from '@/types';
 
 type RowData = {
+    item_id: number | null;
     item_ref: string;
     kondisi: string | null;
     tindak_lanjut: string | null;
@@ -37,7 +36,7 @@ type RowData = {
 };
 
 type GridRow = RowData & {
-    _key: number;
+    _key: string;
     [key: string]: number | string | null;
 };
 
@@ -69,6 +68,8 @@ const formCodeLabel = (code: string): string =>
         )
         .join(' ');
 
+const GOOD_BAD = ['Baik', 'Tidak Baik'];
+
 type Props = {
     filters: {
         unit_id: number;
@@ -90,9 +91,15 @@ export default function InspectionInput({
     can_write,
 }: Props) {
     const hydrate = (rows: RowData[]): GridRow[] =>
-        rows.map((row, index) => ({ ...row, _key: index }));
+        rows.map((row, index) => ({
+            ...row,
+            _key: `item-${row.item_id ?? index}`,
+        }));
 
     const [rows, setRows] = useState<GridRow[]>(() => hydrate(initialRows));
+    /** Items taken off the list; sent on Simpan (is_active = false, history kept). */
+    const [removed, setRemoved] = useState<number[]>([]);
+    const [nextKey, setNextKey] = useState(1);
     const compact = useCompactLayout();
     const [header, setHeader] = useState<Header>(initialHeader);
     const [dirty, setDirty] = useState(false);
@@ -105,10 +112,9 @@ export default function InspectionInput({
         setLastSignature(signature);
         setRows(hydrate(initialRows));
         setHeader(initialHeader);
+        setRemoved([]);
         setDirty(false);
     }
-
-    const gridHeight = Math.min(Math.max(rows.length, 3) * 35 + 44, 520);
 
     const visit = (patch: Partial<Props['filters']>) => {
         router.get(
@@ -123,83 +129,73 @@ export default function InspectionInput({
         setDirty(true);
     };
 
-    const clearRow = useCallback((rowKey: number) => {
+    const setCell = (index: number, key: string, value: string) => {
         setRows((current) =>
-            current.map((row) =>
-                row._key === rowKey
-                    ? {
-                          ...row,
-                          kondisi: null,
-                          tindak_lanjut: null,
-                          nilai: null,
-                          catatan: null,
-                      }
-                    : row,
+            current.map((row, i) =>
+                i === index ? { ...row, [key]: value } : row,
             ),
         );
         setDirty(true);
-    }, []);
+    };
 
-    const columns = useMemo<readonly ColumnOrColumnGroup<GridRow>[]>(() => {
-        const editable = (
-            key: keyof RowData,
-            name: string,
-            width = 150,
-        ): Column<GridRow> => ({
-            key: key as string,
-            name,
-            width,
-            editable: can_write,
-            renderEditCell: textEditor,
-            headerCellClass: 'rdg-sub-header',
-        });
-
-        const cols: Column<GridRow>[] = [
+    const addRow = () => {
+        setRows((current) => [
+            ...current,
             {
-                key: 'item_ref',
-                name: 'Item Pemeriksaan',
-                minWidth: 260,
-                headerCellClass: 'rdg-sub-header',
-                cellClass: 'font-medium',
+                _key: `new-${nextKey}`,
+                item_id: null,
+                item_ref: '',
+                kondisi: '',
+                tindak_lanjut: '',
+                nilai: '',
+                catatan: '',
             },
-            editable('kondisi', 'Kondisi', 120),
-            editable('tindak_lanjut', 'Tindak Lanjut', 180),
-            editable('nilai', 'Nilai', 90),
-            editable('catatan', 'Catatan', 180),
-        ];
+        ]);
+        setNextKey((key) => key + 1);
+        setDirty(true);
+    };
 
-        if (can_write) {
-            cols.push({
-                key: 'actions',
-                name: 'Aksi',
-                width: 64,
-                headerCellClass: 'rdg-sub-header',
-                cellClass: 'text-center',
-                renderCell: ({ row }) => (
-                    <button
-                        type="button"
-                        onClick={() => clearRow(row._key)}
-                        aria-label="Hapus isian baris"
-                        title="Hapus isian baris"
-                        className="text-destructive hover:opacity-80"
-                    >
-                        <Trash2 className="mx-auto size-4" />
-                    </button>
-                ),
-            });
+    /** Hapus: off the list at once (saved with Simpan); no confirmation. */
+    const removeRow = (index: number) => {
+        const target = rows[index];
+
+        if (!target) {
+            return;
         }
 
-        return cols;
-    }, [can_write, clearRow]);
+        setRows((current) => current.filter((_, i) => i !== index));
 
-    const { onSelectedCellChange, onPaste } = useExcelPaste<GridRow>({
-        columns,
-        rows,
-        onChange: (next) => {
-            setRows(next);
-            setDirty(true);
+        if (target.item_id !== null) {
+            const id = target.item_id;
+            setRemoved((current) =>
+                current.includes(id) ? current : [...current, id],
+            );
+        }
+
+        setDirty(true);
+    };
+
+    const columns: SheetColumn<GridRow>[] = [
+        {
+            key: 'item_ref',
+            label: 'Item Pemeriksaan',
+            className: 'min-w-[260px]',
         },
-    });
+        {
+            key: 'kondisi',
+            label: 'Kondisi',
+            type: 'select',
+            options: GOOD_BAD,
+            className: 'w-32',
+        },
+        {
+            key: 'tindak_lanjut',
+            label: 'Tindak Lanjut',
+            className: 'min-w-[180px]',
+        },
+        { key: 'nilai', label: 'Nilai', className: 'w-24' },
+        { key: 'catatan', label: 'Catatan', className: 'min-w-[180px]' },
+    ];
 
     const save = (onSaved?: () => void) => {
         setSaving(true);
@@ -211,20 +207,21 @@ export default function InspectionInput({
                 year: filters.year,
                 form_code: filters.form_code,
                 header,
-                rows: rows.map(
-                    ({ item_ref, kondisi, tindak_lanjut, nilai, catatan }) => ({
-                        item_ref,
-                        kondisi,
-                        tindak_lanjut,
-                        nilai,
-                        catatan,
-                    }),
-                ),
+                removed,
+                rows: rows.map((row) => ({
+                    item_id: row.item_id,
+                    item_ref: row.item_ref || null,
+                    kondisi: row.kondisi || null,
+                    tindak_lanjut: row.tindak_lanjut || null,
+                    nilai: row.nilai || null,
+                    catatan: row.catatan || null,
+                })),
             },
             {
                 preserveScroll: true,
                 onSuccess: () => {
                     setDirty(false);
+                    setRemoved([]);
                     onSaved?.();
                 },
                 onFinish: () => setSaving(false),
@@ -236,14 +233,14 @@ export default function InspectionInput({
         {
             key: 'item_ref',
             label: 'Item Pemeriksaan',
-            type: 'display',
+            type: 'text',
             span: 2,
         },
         {
             key: 'kondisi',
             label: 'Kondisi',
             type: 'dropdown',
-            options: ['Baik', 'Tidak Baik'],
+            options: GOOD_BAD,
             placeholder: 'Pilih Kondisi',
             span: 1,
         },
@@ -296,22 +293,35 @@ export default function InspectionInput({
                         }
                     />
 
-                    {options.form_codes.length === 0 ? (
-                        <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
-                            Belum ada item checklist. Tambahkan lewat Master K3
-                            → Item Checklist Inspeksi.
-                        </div>
-                    ) : (
-                        <>
-                            <div className="flex flex-col gap-2.5 rounded-xl border border-border bg-card p-3">
+                    <div className="flex flex-col gap-2.5 rounded-xl border border-border bg-card p-3">
+                        <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
+                            Tanggal Inspeksi
+                            <Input
+                                type="date"
+                                value={header.inspection_date ?? ''}
+                                onChange={(e) =>
+                                    setHeaderField(
+                                        'inspection_date',
+                                        e.target.value,
+                                    )
+                                }
+                                disabled={!can_write}
+                                className="h-9 text-xs"
+                            />
+                        </label>
+                        <details className="group">
+                            <summary className="flex cursor-pointer list-none items-center justify-between text-[12px] font-medium text-foreground">
+                                Detail Tim Inspeksi (opsional)
+                                <ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" />
+                            </summary>
+                            <div className="mt-2.5 grid grid-cols-2 gap-2.5">
                                 <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
-                                    Tanggal Inspeksi
+                                    Ketua Tim
                                     <Input
-                                        type="date"
-                                        value={header.inspection_date ?? ''}
+                                        value={header.ketua_tim ?? ''}
                                         onChange={(e) =>
                                             setHeaderField(
-                                                'inspection_date',
+                                                'ketua_tim',
                                                 e.target.value,
                                             )
                                         }
@@ -319,104 +329,74 @@ export default function InspectionInput({
                                         className="h-9 text-xs"
                                     />
                                 </label>
-                                <details className="group">
-                                    <summary className="flex cursor-pointer list-none items-center justify-between text-[12px] font-medium text-foreground">
-                                        Detail Tim Inspeksi (opsional)
-                                        <ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" />
-                                    </summary>
-                                    <div className="mt-2.5 grid grid-cols-2 gap-2.5">
-                                        <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
-                                            Ketua Tim
-                                            <Input
-                                                value={header.ketua_tim ?? ''}
-                                                onChange={(e) =>
-                                                    setHeaderField(
-                                                        'ketua_tim',
-                                                        e.target.value,
-                                                    )
-                                                }
-                                                disabled={!can_write}
-                                                className="h-9 text-xs"
-                                            />
-                                        </label>
-                                        <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
-                                            Tim Inspeksi
-                                            <Input
-                                                value={
-                                                    header.inspector_team ?? ''
-                                                }
-                                                onChange={(e) =>
-                                                    setHeaderField(
-                                                        'inspector_team',
-                                                        e.target.value,
-                                                    )
-                                                }
-                                                disabled={!can_write}
-                                                className="h-9 text-xs"
-                                            />
-                                        </label>
-                                        <label className="col-span-2 flex flex-col gap-1 text-[12px] text-muted-foreground">
-                                            Keterangan
-                                            <Input
-                                                value={header.keterangan ?? ''}
-                                                onChange={(e) =>
-                                                    setHeaderField(
-                                                        'keterangan',
-                                                        e.target.value,
-                                                    )
-                                                }
-                                                disabled={!can_write}
-                                                className="h-9 text-xs"
-                                            />
-                                        </label>
-                                    </div>
-                                </details>
+                                <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
+                                    Tim Inspeksi
+                                    <Input
+                                        value={header.inspector_team ?? ''}
+                                        onChange={(e) =>
+                                            setHeaderField(
+                                                'inspector_team',
+                                                e.target.value,
+                                            )
+                                        }
+                                        disabled={!can_write}
+                                        className="h-9 text-xs"
+                                    />
+                                </label>
+                                <label className="col-span-2 flex flex-col gap-1 text-[12px] text-muted-foreground">
+                                    Keterangan
+                                    <Input
+                                        value={header.keterangan ?? ''}
+                                        onChange={(e) =>
+                                            setHeaderField(
+                                                'keterangan',
+                                                e.target.value,
+                                            )
+                                        }
+                                        disabled={!can_write}
+                                        className="h-9 text-xs"
+                                    />
+                                </label>
                             </div>
+                        </details>
+                    </div>
 
-                            <div className="flex justify-end">
-                                <K3MobilePdfButton
-                                    input="inspections"
-                                    query={{
-                                        unit_id: filters.unit_id,
-                                        month: filters.month,
-                                        year: filters.year,
-                                        form_code: filters.form_code,
-                                    }}
-                                />
-                            </div>
-                            <MobileRowEditor<GridRow>
-                                rows={rows}
-                                rowKey={(row) => row._key}
-                                title={(row) => row.item_ref}
-                                subtitle={(row) =>
-                                    `${row.kondisi || 'Belum diisi'}${row.nilai ? ` · Nilai ${row.nilai}` : ''}`
-                                }
-                                canWrite={can_write}
-                                fields={mobileFields}
-                                onChange={(index, key, value) => {
-                                    setRows((current) =>
-                                        current.map((row, i) =>
-                                            i === index
-                                                ? {
-                                                      ...row,
-                                                      [key]: String(
-                                                          value ?? '',
-                                                      ),
-                                                  }
-                                                : row,
-                                        ),
-                                    );
-                                    setDirty(true);
-                                }}
-                                flow={{
-                                    onSave: (done) => save(done),
-                                    saving,
-                                    dirty: dirty,
-                                    formSubtitle: 'Inspeksi K3',
-                                }}
-                            />
-                        </>
-                    )}
+                    <div className="flex justify-end">
+                        <K3MobilePdfButton
+                            input="inspections"
+                            query={{
+                                unit_id: filters.unit_id,
+                                month: filters.month,
+                                year: filters.year,
+                                form_code: filters.form_code,
+                            }}
+                        />
+                    </div>
+                    <MobileRowEditor<GridRow>
+                        rows={rows}
+                        rowKey={(row) => row._key}
+                        title={(row) => row.item_ref || 'Item baru'}
+                        subtitle={(row) =>
+                            `${row.kondisi || 'Belum diisi'}${row.nilai ? ` · Nilai ${row.nilai}` : ''}`
+                        }
+                        canWrite={can_write}
+                        fields={mobileFields}
+                        onRemove={can_write ? removeRow : undefined}
+                        removeLabel="Hapus item"
+                        confirmRemove={false}
+                        onChange={(index, key, value) =>
+                            setCell(index, key, String(value ?? ''))
+                        }
+                        flow={{
+                            onSave: (done) => save(done),
+                            saving,
+                            dirty: dirty,
+                            onAdd: can_write ? addRow : undefined,
+                            addLabel: 'Tambah Item',
+                            empty: 'Belum ada item checklist pada form ini. Tekan Tambah untuk mengisi.',
+                            formSubtitle: 'Inspeksi K3',
+                        }}
+                    />
                 </div>
             </>
         );
@@ -428,7 +408,7 @@ export default function InspectionInput({
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 <PageHeader
                     title="Inspeksi Checklist"
-                    description="Checklist inspeksi per form (tempat kerja, rambu, fire alarm, dll.). Item diambil dari Master K3; isi kondisi & tindak lanjut."
+                    description="Checklist inspeksi per form (tempat kerja, isi kotak P3K, dll.). Isi langsung di tabel seperti Excel; Tambah Item menambah item pemeriksaan, ikon hapus mengeluarkannya dari daftar setelah Simpan (riwayat bulan lalu tetap)."
                     actions={
                         <div className="flex flex-wrap gap-2">
                             <K3InputExportButtons
@@ -444,10 +424,16 @@ export default function InspectionInput({
                                 <Button
                                     onClick={() => save()}
                                     disabled={
-                                        saving || filters.form_code === ''
+                                        saving ||
+                                        !dirty ||
+                                        filters.form_code === ''
                                     }
                                 >
-                                    {saving ? 'Menyimpan…' : 'Simpan'}
+                                    {saving
+                                        ? 'Menyimpan…'
+                                        : dirty
+                                          ? 'Simpan'
+                                          : 'Tersimpan'}
                                 </Button>
                             )}
                         </div>
@@ -489,7 +475,7 @@ export default function InspectionInput({
                             onChange={(value) => visit({ form_code: value })}
                             options={options.form_codes.map((code) => ({
                                 value: code,
-                                label: code,
+                                label: formCodeLabel(code),
                             }))}
                         />
                     )}
@@ -500,125 +486,70 @@ export default function InspectionInput({
                     )}
                 </div>
 
-                {options.form_codes.length === 0 ? (
-                    <div className="rounded-md border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-                        Belum ada item checklist. Tambahkan lewat Master K3
-                        &amp; Keamanan → Item Checklist Inspeksi.
-                    </div>
-                ) : (
-                    <>
-                        <div className="grid gap-3 rounded-md border border-border bg-card p-3 md:grid-cols-4">
-                            <label className="flex flex-col gap-1 text-[13px]">
-                                <span className="text-muted-foreground">
-                                    Tanggal Inspeksi
-                                </span>
-                                <Input
-                                    type="date"
-                                    value={header.inspection_date ?? ''}
-                                    onChange={(e) =>
-                                        setHeaderField(
-                                            'inspection_date',
-                                            e.target.value,
-                                        )
-                                    }
-                                    disabled={!can_write}
-                                />
-                            </label>
-                            <label className="flex flex-col gap-1 text-[13px]">
-                                <span className="text-muted-foreground">
-                                    Tim Inspeksi
-                                </span>
-                                <Input
-                                    value={header.inspector_team ?? ''}
-                                    onChange={(e) =>
-                                        setHeaderField(
-                                            'inspector_team',
-                                            e.target.value,
-                                        )
-                                    }
-                                    disabled={!can_write}
-                                />
-                            </label>
-                            <label className="flex flex-col gap-1 text-[13px]">
-                                <span className="text-muted-foreground">
-                                    Ketua Tim
-                                </span>
-                                <Input
-                                    value={header.ketua_tim ?? ''}
-                                    onChange={(e) =>
-                                        setHeaderField(
-                                            'ketua_tim',
-                                            e.target.value,
-                                        )
-                                    }
-                                    disabled={!can_write}
-                                />
-                            </label>
-                            <label className="flex flex-col gap-1 text-[13px]">
-                                <span className="text-muted-foreground">
-                                    Keterangan
-                                </span>
-                                <Input
-                                    value={header.keterangan ?? ''}
-                                    onChange={(e) =>
-                                        setHeaderField(
-                                            'keterangan',
-                                            e.target.value,
-                                        )
-                                    }
-                                    disabled={!can_write}
-                                />
-                            </label>
-                        </div>
+                <div className="grid gap-3 rounded-md border border-border bg-card p-3 md:grid-cols-4">
+                    <label className="flex flex-col gap-1 text-[13px]">
+                        <span className="text-muted-foreground">
+                            Tanggal Inspeksi
+                        </span>
+                        <Input
+                            type="date"
+                            value={header.inspection_date ?? ''}
+                            onChange={(e) =>
+                                setHeaderField(
+                                    'inspection_date',
+                                    e.target.value,
+                                )
+                            }
+                            disabled={!can_write}
+                        />
+                    </label>
+                    <label className="flex flex-col gap-1 text-[13px]">
+                        <span className="text-muted-foreground">
+                            Tim Inspeksi
+                        </span>
+                        <Input
+                            value={header.inspector_team ?? ''}
+                            onChange={(e) =>
+                                setHeaderField('inspector_team', e.target.value)
+                            }
+                            disabled={!can_write}
+                        />
+                    </label>
+                    <label className="flex flex-col gap-1 text-[13px]">
+                        <span className="text-muted-foreground">Ketua Tim</span>
+                        <Input
+                            value={header.ketua_tim ?? ''}
+                            onChange={(e) =>
+                                setHeaderField('ketua_tim', e.target.value)
+                            }
+                            disabled={!can_write}
+                        />
+                    </label>
+                    <label className="flex flex-col gap-1 text-[13px]">
+                        <span className="text-muted-foreground">
+                            Keterangan
+                        </span>
+                        <Input
+                            value={header.keterangan ?? ''}
+                            onChange={(e) =>
+                                setHeaderField('keterangan', e.target.value)
+                            }
+                            disabled={!can_write}
+                        />
+                    </label>
+                </div>
 
-                        {compact ? (
-                            <MobileRowEditor<GridRow>
-                                rows={rows}
-                                rowKey={(row) => row._key}
-                                title={(row) => row.item_ref}
-                                subtitle={(row) =>
-                                    `${row.kondisi || 'Belum diisi'}${row.nilai ? ` · Nilai ${row.nilai}` : ''}`
-                                }
-                                canWrite={can_write}
-                                fields={mobileFields}
-                                onChange={(index, key, value) => {
-                                    setRows((current) =>
-                                        current.map((row, i) =>
-                                            i === index
-                                                ? {
-                                                      ...row,
-                                                      [key]: String(
-                                                          value ?? '',
-                                                      ),
-                                                  }
-                                                : row,
-                                        ),
-                                    );
-                                    setDirty(true);
-                                }}
-                            />
-                        ) : (
-                            <div
-                                className="operasi-grid overflow-hidden rounded-md border border-border"
-                                onPaste={onPaste}
-                            >
-                                <style>{OPERASI_GRID_STYLES}</style>
-                                <DataGrid
-                                    className="rdg-light"
-                                    style={{ blockSize: `${gridHeight}px` }}
-                                    columns={columns}
-                                    rows={rows}
-                                    rowKeyGetter={(row) => row._key}
-                                    onRowsChange={(next) => {
-                                        setRows(next);
-                                        setDirty(true);
-                                    }}
-                                    onSelectedCellChange={onSelectedCellChange}
-                                />
-                            </div>
-                        )}
-                    </>
-                )}
+                <K3InputSheet<GridRow>
+                    columns={columns}
+                    rows={rows}
+                    rowKey={(row) => row._key}
+                    canWrite={can_write}
+                    onCellChange={setCell}
+                    onRemove={removeRow}
+                    onAdd={addRow}
+                    addLabel="Tambah Item"
+                    empty="Belum ada item checklist pada form ini. Tekan Tambah Item untuk mengisi."
+                />
             </div>
         </>
     );

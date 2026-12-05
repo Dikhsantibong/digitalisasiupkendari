@@ -3,6 +3,7 @@ import {
     BellRing,
     Boxes,
     CalendarCheck,
+    CalendarDays,
     Cctv,
     ClipboardCheck,
     ClipboardList,
@@ -74,10 +75,11 @@ const section = (group: MobileMenuGroup, permission: string, description: string
  * Jadwal, Input, Formulir, Monitoring and Laporan — the same pages as the
  * desktop hubs, each behind its Akses 1 permission (never a Pengusahaan one).
  */
-// Time Frame, On Call, Kegiatan Rutin, Jadwal IK K3L, Inventaris APD & Monitoring K3 removed (user, 2026-12-05).
+// Time Frame, On Call, Jadwal IK K3L, Inventaris APD & Monitoring K3 removed (user, 2026-12-05); Kegiatan Rutin restored.
 export const K3_PROJECT_MENUS: MobileMenu[] = [
     ...section('k3p-jadwal', 'k3.input.view', 'Jadwal K3 & Lingkungan', [
         ['pekerjaan-rutin', 'Jadwal Pekerjaan Rutin K3L & Lingkungan', 'Pekerjaan Rutin', Leaf, '/k3/jadwal/pekerjaan-rutin', 'k3/jadwal/pekerjaan-rutin/index'],
+        ['kegiatan-rutin', 'Jadwal Kegiatan Rutin K3L KIT', 'Kegiatan Rutin', CalendarDays, '/k3/jadwal/kegiatan-rutin', 'k3/jadwal/kegiatan-rutin/index'],
         ['jadwal-patrol', 'Jadwal Patrol Check Harian K3L', 'Patrol Check', ShieldCheck, '/k3/jadwal/patrol-check', 'k3/jadwal/patrol-check/index'],
         ['pembuatan-ik', 'Jadwal Pembuatan IK K3', 'Pembuatan IK', FilePen, '/k3/jadwal/pembuatan-ik', 'k3/jadwal/pembuatan-ik/index'],
     ]),
