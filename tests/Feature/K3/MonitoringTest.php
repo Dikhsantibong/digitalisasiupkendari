@@ -5,7 +5,6 @@ namespace Tests\Feature\K3;
 use App\Enums\RoleName;
 use App\Models\AccidentReport;
 use App\Models\EquipmentCertificate;
-use App\Models\ServiceUnit;
 use App\Models\Unit;
 use App\Services\K3\K3MonitoringService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -13,6 +12,10 @@ use Illuminate\Support\Carbon;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
+/**
+ * The Monitoring K3 page was removed from the K3 input menu (user, 2026-12-05);
+ * K3MonitoringService still feeds the K3 dashboard and the Laporan K3.
+ */
 class MonitoringTest extends TestCase
 {
     use InteractsWithAccessControl, RefreshDatabase;
@@ -24,22 +27,13 @@ class MonitoringTest extends TestCase
         $this->seedAccessControl();
     }
 
-    public function test_a_role_without_monitoring_permission_is_forbidden(): void
+    public function test_the_removed_monitoring_page_redirects_to_the_input_hub(): void
     {
-        $this->actingAs($this->userWithRole(RoleName::Operator, Unit::factory()->create()))
-            ->get(route('k3.monitoring.index'))
-            ->assertForbidden();
-    }
+        $this->actingAs($this->userWithRole(RoleName::KoordinatorK3, Unit::factory()->create()))
+            ->get('/k3/monitoring')
+            ->assertRedirect('/k3/input');
 
-    public function test_manager_ul_can_view_monitoring(): void
-    {
-        $serviceUnit = ServiceUnit::factory()->create();
-        $unit = Unit::factory()->create(['service_unit_id' => $serviceUnit->id]);
-
-        $this->actingAs($this->userWithRole(RoleName::ManagerUl, $serviceUnit))
-            ->get(route('k3.monitoring.index', ['unit_id' => $unit->id]))
-            ->assertOk()
-            ->assertInertia(fn ($page) => $page->component('k3/monitoring/index'));
+        $this->assertFalse(app('router')->has('k3.monitoring.index'));
     }
 
     public function test_certificate_expiry_statuses_are_derived_and_summarised(): void
@@ -49,14 +43,11 @@ class MonitoringTest extends TestCase
         EquipmentCertificate::factory()->forUnit($unit)->dueSoon()->create();
         EquipmentCertificate::factory()->forUnit($unit)->create(); // aktif (retest a year out)
 
-        $this->actingAs($this->userWithRole(RoleName::KoordinatorK3, $unit))
-            ->get(route('k3.monitoring.index', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
-            ->assertOk()
-            ->assertInertia(fn ($page) => $page
-                ->has('data.certificates', 3)
-                ->where('data.summary.cert_expired', 1)
-                ->where('data.summary.cert_mendekati', 1),
-            );
+        $data = app(K3MonitoringService::class)->dashboard($unit, 8, 2026);
+
+        $this->assertCount(3, $data['certificates']);
+        $this->assertSame(1, $data['summary']['cert_expired']);
+        $this->assertSame(1, $data['summary']['cert_mendekati']);
     }
 
     public function test_the_summary_reports_a_nihil_accident_month(): void
@@ -64,10 +55,9 @@ class MonitoringTest extends TestCase
         $unit = Unit::factory()->create();
         AccidentReport::factory()->forUnit($unit)->create(['year' => 2026, 'month' => 8, 'is_nihil' => true]);
 
-        $this->actingAs($this->userWithRole(RoleName::KoordinatorK3, $unit))
-            ->get(route('k3.monitoring.index', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
-            ->assertOk()
-            ->assertInertia(fn ($page) => $page->where('data.summary.accident_nihil', true));
+        $data = app(K3MonitoringService::class)->dashboard($unit, 8, 2026);
+
+        $this->assertTrue($data['summary']['accident_nihil']);
     }
 
     public function test_the_status_helper_flags_the_warning_window(): void

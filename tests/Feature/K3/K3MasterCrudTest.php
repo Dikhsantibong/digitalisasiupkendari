@@ -189,15 +189,7 @@ class K3MasterCrudTest extends TestCase
         $koordA = $this->userWithRole(RoleName::KoordinatorK3, $unitA);
         $tlA = $this->userWithRole(RoleName::TeamLeaderK3, $unitA);
 
-        // 1. Jadwal Time Frame Akses 1 pulls only Unit A's K3ActivityType
-        $this->actingAs($koordA)
-            ->get(route('k3.input.time-frame.index', ['unit_id' => $unitA->id, 'month' => 8, 'year' => 2026]))
-            ->assertOk()
-            ->assertInertia(fn ($page) => $page
-                ->has('rows', 1)
-                ->where('rows.0.uraian', 'Inspeksi Khusus Unit A')
-            );
-
+        // Time Frame (Akses 1) and Daftar Inventaris APD were removed (user, 2026-12-05).
         // 2. Input Akses 1 Certificate pulls only Unit A's EquipmentCategory
         $this->actingAs($koordA)
             ->get(route('k3.input.certificate.index', ['unit_id' => $unitA->id]))
@@ -205,16 +197,6 @@ class K3MasterCrudTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->has('options.categories', 1)
                 ->where('options.categories.0.code', $eqCatA->code)
-            );
-
-        // 3. Input Akses 1 Daftar Inventaris APD pulls Unit A's ApdItem
-        $this->actingAs($koordA)
-            ->get(route('k3.input.apd-inventory.index', ['unit_id' => $unitA->id, 'month' => 8, 'year' => 2026]))
-            ->assertOk()
-            ->assertInertia(fn ($page) => $page
-                ->has('rows', 1)
-                ->where('rows.0.nama', 'Helm Safety Merah Unit A')
-                ->where('rows.0.subkategori', 'Helm Unit A')
             );
 
         // 4. Input Akses 1 Pemeriksaan Emergency Facility pulls Unit A's EmergencyEquipment

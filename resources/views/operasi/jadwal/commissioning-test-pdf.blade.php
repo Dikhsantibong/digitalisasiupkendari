@@ -147,30 +147,23 @@
     <table class="data-table">
         <thead>
             <tr>
-                <th rowspan="3" class="th-orange" style="width: 20px;">NO</th>
-                <th rowspan="3" class="th-orange" style="width: 130px;">MESIN PEMBANGKIT</th>
-                <th colspan="50" class="th-orange">BULAN</th>
-            </tr>
-            <tr>
-                <th class="th-orange" style="width: 38px;"></th>
-                @foreach($months as $mName)
-                    <th colspan="4" class="th-orange">{{ $mName }}</th>
-                @endforeach
+                {{-- One column per month: a machine is tested once a month (user, 2026-12-05). --}}
+                <th rowspan="2" class="th-orange" style="width: 20px;">NO</th>
+                <th rowspan="2" class="th-orange" style="width: 130px;">MESIN PEMBANGKIT</th>
+                <th rowspan="2" class="th-orange" style="width: 38px;">UJI BEBAN</th>
+                <th colspan="12" class="th-orange">BULAN</th>
                 <th rowspan="2" class="th-orange" style="width: 32px;">JUMLAH</th>
             </tr>
             <tr>
-                <th class="th-orange" style="width: 38px;">UJI BEBAN</th>
-                @for($m = 1; $m <= 12; $m++)
-                    @for($w = 1; $w <= 4; $w++)
-                        <th class="th-orange" style="width: 11px;">{{ $w }}</th>
-                    @endfor
-                @endfor
+                @foreach($months as $mName)
+                    <th class="th-orange">{{ $mName }}</th>
+                @endforeach
             </tr>
         </thead>
         <tbody>
             @if(empty($rows))
                 <tr>
-                    <td colspan="52" style="padding: 8px; color: #6b7280;">Belum ada mesin aktif pada Master Data Mesin untuk unit ini.</td>
+                    <td colspan="16" style="padding: 8px; color: #6b7280;">Belum ada mesin aktif pada Master Data Mesin untuk unit ini.</td>
                 </tr>
             @else
                 @php $currentSection = null; @endphp
@@ -197,7 +190,7 @@
                         @endphp
                         <tr>
                             <td class="section-row section-prefix">{{ $sectionPrefix }}</td>
-                            <td colspan="51" class="section-row section-label">{{ $sectionLabel }}</td>
+                            <td colspan="15" class="section-row section-label">{{ $sectionLabel }}</td>
                         </tr>
                     @endif
 
@@ -206,30 +199,24 @@
                         <td rowspan="3" class="machine-name">{{ $r['nama_mesin'] }}</td>
                         <td>50%</td>
                         @for($m = 1; $m <= 12; $m++)
-                            @for($w = 1; $w <= 4; $w++)
-                                @php $k = "{$m}-{$w}"; $isMarked = in_array($k, $b50, true); @endphp
-                                <td class="{{ $isMarked ? 'marked' : '' }}">{{ $isMarked ? '1' : '' }}</td>
-                            @endfor
+                            @php $isMarked = in_array((string) $m, $b50, true); @endphp
+                            <td class="{{ $isMarked ? 'marked' : '' }}">{{ $isMarked ? '1' : '' }}</td>
                         @endfor
                         <td style="font-weight: bold;">{{ $cnt50 }}</td>
                     </tr>
                     <tr>
                         <td>75%</td>
                         @for($m = 1; $m <= 12; $m++)
-                            @for($w = 1; $w <= 4; $w++)
-                                @php $k = "{$m}-{$w}"; $isMarked = in_array($k, $b75, true); @endphp
-                                <td class="{{ $isMarked ? 'marked' : '' }}">{{ $isMarked ? '1' : '' }}</td>
-                            @endfor
+                            @php $isMarked = in_array((string) $m, $b75, true); @endphp
+                            <td class="{{ $isMarked ? 'marked' : '' }}">{{ $isMarked ? '1' : '' }}</td>
                         @endfor
                         <td style="font-weight: bold;">{{ $cnt75 }}</td>
                     </tr>
                     <tr>
                         <td>100%</td>
                         @for($m = 1; $m <= 12; $m++)
-                            @for($w = 1; $w <= 4; $w++)
-                                @php $k = "{$m}-{$w}"; $isMarked = in_array($k, $b100, true); @endphp
-                                <td class="{{ $isMarked ? 'marked' : '' }}">{{ $isMarked ? '1' : '' }}</td>
-                            @endfor
+                            @php $isMarked = in_array((string) $m, $b100, true); @endphp
+                            <td class="{{ $isMarked ? 'marked' : '' }}">{{ $isMarked ? '1' : '' }}</td>
                         @endfor
                         <td style="font-weight: bold;">{{ $cnt100 }}</td>
                     </tr>
@@ -237,7 +224,7 @@
             @endif
 
             <tr style="font-weight: bold;">
-                <td colspan="51" style="text-align: center; font-weight: bold;">TOTAL</td>
+                <td colspan="15" style="text-align: center; font-weight: bold;">TOTAL</td>
                 <td class="grand-total-cell">{{ $grandTotal }}</td>
             </tr>
         </tbody>

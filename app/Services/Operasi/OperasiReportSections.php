@@ -252,10 +252,11 @@ class OperasiReportSections
 
         if ($records->isNotEmpty()) {
             return $records->map(function (OperasiPerformanceTestMesin $r, int $index) use ($month): array {
+                // Planned per month since 2026-12-05: the month's test shows in week 1.
                 $weeks = [];
                 for ($week = 1; $week <= 4; $week++) {
                     foreach (['50', '75', '100'] as $load) {
-                        $weeks[$week][$load] = in_array("{$month}-{$week}", (array) ($r->{'beban_'.$load} ?? []));
+                        $weeks[$week][$load] = $week === 1 && in_array((string) $month, (array) ($r->{'beban_'.$load} ?? []), true);
                     }
                 }
 
@@ -302,10 +303,11 @@ class OperasiReportSections
             ->where('unit_id', $unitId)->where('year', $year)
             ->orderBy('sort_order')->orderBy('id')->get()
             ->map(function (OperasiCommissioningTest $r, int $index) use ($month): array {
+                // Planned per month since 2026-12-05: the month's test shows in week 1.
                 $weeks = [];
                 for ($week = 1; $week <= 4; $week++) {
                     foreach (['50', '75', '100'] as $load) {
-                        $weeks[$week][$load] = in_array("{$month}-{$week}", (array) ($r->{'beban_'.$load} ?? []), true);
+                        $weeks[$week][$load] = $week === 1 && in_array((string) $month, (array) ($r->{'beban_'.$load} ?? []), true);
                     }
                 }
 

@@ -23,6 +23,7 @@ use App\Http\Controllers\Operasi\Program5s5rController;
 use App\Http\Controllers\Operasi\Program5s5rInputController;
 use App\Models\OperasiInstruksiKerja;
 use App\Models\OperasiPatrolCheckMesin;
+use App\Models\OperasiPerformanceTestMesin;
 use App\Models\Unit;
 use App\Services\Reports\Chart3d;
 use App\Services\Reports\ReportWorkflowService;
@@ -186,8 +187,10 @@ class OperasiReportTables
         $weeks = fn (array $keys): int => count(array_filter((array) $keys, fn ($k): bool => str_starts_with((string) $k, $month.'-')));
         $meeting = array_filter($rows('meeting_shift'), fn (array $r): bool => ($r['row_type'] ?? '') !== 'shift');
         $performanceRows = $hasSaved('performance_test') ? $rows('performance_test') : [];
-        $performanceTarget = $sum($performanceRows, fn (array $r): int => $weeks([...($r['beban_50'] ?? []), ...($r['beban_75'] ?? []), ...($r['beban_100'] ?? [])]) > 0 ? 1 : 0);
-        $performanceRealisasi = $sum($performanceRows, fn (array $r): int => $weeks($r['realisasi'] ?? []) > 0 ? 1 : 0);
+        // Performance test keys are month numbers since 2026-12-05 (once a month).
+        $inMonth = fn (array $keys): bool => in_array((string) $month, OperasiPerformanceTestMesin::monthKeys($keys), true);
+        $performanceTarget = $sum($performanceRows, fn (array $r): int => $inMonth([...($r['beban_50'] ?? []), ...($r['beban_75'] ?? []), ...($r['beban_100'] ?? [])]) ? 1 : 0);
+        $performanceRealisasi = $sum($performanceRows, fn (array $r): int => $inMonth($r['realisasi'] ?? []) ? 1 : 0);
         $ikRealisasi = OperasiInstruksiKerja::query()
             ->where('unit_id', $unit->id)
             ->where(function ($q) use ($year, $month): void {

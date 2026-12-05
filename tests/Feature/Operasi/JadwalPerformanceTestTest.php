@@ -91,9 +91,11 @@ class JadwalPerformanceTestTest extends TestCase
                     'no_urut' => 1,
                     'nama_mesin' => 'MESIN#01 / CUMM #6',
                     'section' => 'A. PEMBUATAN DATA TEKNIKS',
-                    'beban_50' => ['1-1', '4-4'],
-                    'beban_75' => ['1-1', '4-4'],
-                    'beban_100' => ['1-1', '4-4'],
+                    // Month keys; a legacy "month-week" key is saved as its month.
+                    'beban_50' => ['1-1', '4'],
+                    'beban_75' => ['2'],
+                    'beban_100' => ['3', '4'],
+                    'realisasi' => ['1'],
                     'keterangan' => 'Performance test lancar',
                 ],
                 [
@@ -130,9 +132,18 @@ class JadwalPerformanceTestTest extends TestCase
         ]);
 
         $record = OperasiPerformanceTestMesin::where('unit_id', $unit->id)->first();
-        $this->assertEquals(['1-1', '4-4'], $record->beban_50);
-        $this->assertEquals(['1-1', '4-4'], $record->beban_75);
-        $this->assertEquals(['1-1', '4-4'], $record->beban_100);
+        // Once a month: month 4 is planned at 100%, so it leaves the 50% row.
+        $this->assertSame(['1'], $record->beban_50);
+        $this->assertSame(['2'], $record->beban_75);
+        $this->assertSame(['3', '4'], $record->beban_100);
+        $this->assertSame(['1'], $record->realisasi);
+
+        $this->actingAs($superAdmin)
+            ->get(route('operasi.jadwal.performance-test.index', ['unit_id' => $unit->id, 'year' => 2026]))
+            ->assertInertia(fn ($page) => $page
+                ->where('rows.0.beban_50', ['1'])
+                ->where('rows.0.beban_100', ['3', '4'])
+                ->where('rows.1.beban_100', ['2']));
     }
 
     public function test_can_download_pdf_jadwal_performance_test(): void

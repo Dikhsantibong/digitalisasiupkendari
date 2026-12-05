@@ -32,18 +32,102 @@ type Attachment = {
     url: string;
 };
 
+/** Evidence photo of a K3 input of the month (read-only, filled automatically). */
+type EvidencePhoto = {
+    title: string;
+    category: string;
+    url: string;
+    source_url: string;
+};
+
 type Props = {
     filters: { unit_id: number; month: number; year: number };
     attachments: Attachment[];
+    evidence: EvidencePhoto[];
     options: { units: IdName[]; years: number[] };
     can_write: boolean;
 };
 
 const isImage = (url: string) => /\.(jpe?g|png|webp)$/i.test(url.split('?')[0]);
 
+/**
+ * Foto eviden yang diunggah di input K3 bulan ini (CCTV, Fire Alarm, Hydrant,
+ * Unsafe Action & Condition, Patroli Keamanan) — ikut otomatis ke Lampiran
+ * (user, 2026-12-05). Diubah/dihapus dari halaman inputnya.
+ */
+function EvidenceGallery({
+    evidence,
+    compact,
+}: {
+    evidence: EvidencePhoto[];
+    compact: boolean;
+}) {
+    return (
+        <section className="flex flex-col gap-2">
+            <div>
+                <div
+                    className={`font-semibold text-foreground ${compact ? 'text-[13px]' : 'text-sm'}`}
+                >
+                    Foto Eviden Otomatis ({evidence.length})
+                </div>
+                <div className="text-[11.5px] text-muted-foreground">
+                    Diambil dari foto eviden yang diunggah di input K3 periode
+                    ini. Ubah atau hapus foto dari halaman inputnya.
+                </div>
+            </div>
+            {evidence.length === 0 ? (
+                <div className="rounded-md border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
+                    Belum ada foto eviden di input K3 pada periode ini.
+                </div>
+            ) : (
+                <div
+                    className={`grid grid-cols-2 ${compact ? 'gap-2.5' : 'gap-3 md:grid-cols-4'}`}
+                >
+                    {evidence.map((photo, index) => (
+                        <div
+                            key={`${photo.url}-${index}`}
+                            className="flex flex-col overflow-hidden rounded-md border border-border bg-card"
+                        >
+                            <a
+                                href={photo.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="flex aspect-video items-center justify-center bg-muted"
+                            >
+                                {isImage(photo.url) ? (
+                                    <img
+                                        src={photo.url}
+                                        alt={photo.title}
+                                        loading="lazy"
+                                        className="size-full object-cover"
+                                    />
+                                ) : (
+                                    <FileText className="size-8 text-muted-foreground" />
+                                )}
+                            </a>
+                            <div className="min-w-0 p-2">
+                                <div className="truncate text-[12.5px] font-medium text-foreground">
+                                    {photo.title}
+                                </div>
+                                <a
+                                    href={photo.source_url}
+                                    className="truncate text-[11px] text-primary hover:underline"
+                                >
+                                    {photo.category}
+                                </a>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            )}
+        </section>
+    );
+}
+
 export default function K3Attachments({
     filters,
     attachments,
+    evidence,
     options,
     can_write,
 }: Props) {
@@ -111,7 +195,6 @@ export default function K3Attachments({
                         years={options.years}
                         onYearChange={(v) => visit({ year: v })}
                     />
-
 
                     <div className="flex justify-end">
                         <K3MobilePdfButton
@@ -186,11 +269,16 @@ export default function K3Attachments({
                         </div>
                     )}
 
+                    <EvidenceGallery evidence={evidence} compact />
                 </div>
 
                 {can_write && (
                     <StickyActionBar>
-                        <Button size="lg" variant="outline" onClick={() => setUploadOpen(true)}>
+                        <Button
+                            size="lg"
+                            variant="outline"
+                            onClick={() => setUploadOpen(true)}
+                        >
                             <Plus className="size-4" />
                             Tambah
                         </Button>
@@ -451,6 +539,8 @@ export default function K3Attachments({
                         ))}
                     </div>
                 )}
+
+                <EvidenceGallery evidence={evidence} compact={false} />
             </div>
         </>
     );

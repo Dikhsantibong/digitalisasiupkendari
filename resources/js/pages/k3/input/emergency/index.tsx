@@ -69,6 +69,8 @@ export default function EmergencyInput({
     can_write,
 }: Props) {
     const [rows, setRows] = useState<GridRow[]>(initialRows);
+    /** Equipment taken off the list; sent on Simpan (master is_active = false). */
+    const [removed, setRemoved] = useState<number[]>([]);
     const compact = useCompactLayout();
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
@@ -79,6 +81,7 @@ export default function EmergencyInput({
     if (signature !== lastSignature) {
         setLastSignature(signature);
         setRows(initialRows);
+        setRemoved([]);
         setDirty(false);
     }
 
@@ -92,21 +95,13 @@ export default function EmergencyInput({
         );
     };
 
-    const clearRow = useCallback((equipmentId: number) => {
+    /** Hapus: the equipment leaves the list once saved (its master is deactivated). */
+    const removeRow = useCallback((equipmentId: number) => {
         setRows((current) =>
-            current.map((row) =>
-                row.equipment_id === equipmentId
-                    ? {
-                          ...row,
-                          jml_total: 0,
-                          jml_ready: 0,
-                          jml_not_ready: 0,
-                          persen_kesiapan: '—',
-                          kendala: '',
-                          tindak_lanjut: '',
-                      }
-                    : row,
-            ),
+            current.filter((row) => row.equipment_id !== equipmentId),
+        );
+        setRemoved((current) =>
+            current.includes(equipmentId) ? current : [...current, equipmentId],
         );
         setDirty(true);
     }, []);
@@ -175,9 +170,17 @@ export default function EmergencyInput({
                 renderCell: ({ row }) => (
                     <button
                         type="button"
-                        onClick={() => clearRow(row.equipment_id)}
-                        aria-label="Hapus isian baris"
-                        title="Hapus isian baris"
+                        onClick={() => {
+                            if (
+                                window.confirm(
+                                    `Hapus ${row.equipment_name} dari daftar? Peralatan dinonaktifkan di Master K3 setelah Simpan; data periode lain tetap tersimpan.`,
+                                )
+                            ) {
+                                removeRow(row.equipment_id);
+                            }
+                        }}
+                        aria-label="Hapus peralatan dari daftar"
+                        title="Hapus peralatan dari daftar"
                         className="text-destructive hover:opacity-80"
                     >
                         <Trash2 className="mx-auto size-4" />
@@ -187,7 +190,7 @@ export default function EmergencyInput({
         }
 
         return cols;
-    }, [can_write, clearRow]);
+    }, [can_write, removeRow]);
 
     const { onSelectedCellChange, onPaste } = useExcelPaste<GridRow>({
         columns,
@@ -207,6 +210,7 @@ export default function EmergencyInput({
                 month: filters.month,
                 year: filters.year,
                 week: filters.week,
+                removed,
                 rows: rows.map((row) => ({
                     equipment_id: row.equipment_id,
                     jml_total: Number(row.jml_total) || 0,
@@ -220,6 +224,7 @@ export default function EmergencyInput({
                 preserveScroll: true,
                 onSuccess: () => {
                     setDirty(false);
+                    setRemoved([]);
                     onSaved?.();
                 },
                 onFinish: () => setSaving(false),
@@ -329,6 +334,20 @@ export default function EmergencyInput({
                                 }
                                 canWrite={can_write}
                                 fields={mobileFields}
+                                onRemove={
+                                    can_write
+                                        ? (index) => {
+                                              const target = rows[index];
+
+                                              if (target) {
+                                                  removeRow(
+                                                      target.equipment_id,
+                                                  );
+                                              }
+                                          }
+                                        : undefined
+                                }
+                                removeLabel="Hapus peralatan dari daftar"
                                 onChange={(index, key, value) => {
                                     setRows((current) =>
                                         current.map((row, i) =>
@@ -437,6 +456,18 @@ export default function EmergencyInput({
                             }
                             canWrite={can_write}
                             fields={mobileFields}
+                            onRemove={
+                                can_write
+                                    ? (index) => {
+                                          const target = rows[index];
+
+                                          if (target) {
+                                              removeRow(target.equipment_id);
+                                          }
+                                      }
+                                    : undefined
+                            }
+                            removeLabel="Hapus peralatan dari daftar"
                             onChange={(index, key, value) => {
                                 setRows((current) =>
                                     current.map((row, i) =>

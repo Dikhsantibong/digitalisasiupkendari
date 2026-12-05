@@ -1,13 +1,9 @@
 import { Head, router } from '@inertiajs/react';
 import type { Users } from 'lucide-react';
 import {
-    CalendarDays,
-    CalendarRange,
     ChevronRight,
     FilePen,
-    FileText,
     Leaf,
-    PhoneCall,
     ShieldCheck,
 } from 'lucide-react';
 import {
@@ -40,38 +36,13 @@ type JadwalCard = {
 
 // Targets whose page is built; the rest render as "Sementara Disusun".
 const AVAILABLE_TARGETS: string[] = [
-    '/k3/input/time-frame',
-    '/k3/jadwal/kegiatan-rutin',
-    '/k3/jadwal/instruksi-kerja',
     '/k3/jadwal/patrol-check',
     '/k3/jadwal/pekerjaan-rutin',
-    '/k3/jadwal/on-call',
     '/k3/jadwal/pembuatan-ik',
 ];
 
+// Time Frame, On Call, Kegiatan Rutin & Jadwal Instruksi Kerja K3L removed (user, 2026-12-05).
 const JADWAL_LIST: JadwalCard[] = [
-    {
-        // Moved from Input K3 (user, 2026-11-27): a plan (rencana) & realisasi time line, for the Koordinator K3.
-        title: 'Time Frame Kinerja K3 & Lingkungan',
-        description:
-            'Rencana (RENC) dan realisasi (REAL) program kerja K3 & Lingkungan per hari dalam sebulan, beserta target dan kinerja.',
-        icon: CalendarRange,
-        target: '/k3/input/time-frame',
-    },
-    {
-        title: 'Jadwal On Call K3L',
-        description:
-            'Jadwal on call dan kesiapan personil K3L periode cut-off 16 s/d 15 beserta perhitungan nilai dan rupiah insentif.',
-        icon: PhoneCall,
-        target: '/k3/jadwal/on-call',
-    },
-    {
-        title: 'Jadwal Kegiatan Harian, Mingguan, Bulanan & Non Rutin K3L KIT',
-        description:
-            'Agenda berkala pelaksanaan program keselamatan kerja dan lindungan lingkungan di unit pembangkit.',
-        icon: CalendarDays,
-        target: '/k3/jadwal/kegiatan-rutin',
-    },
     {
         title: 'Jadwal Pekerjaan Rutin K3L & Lingkungan 11 KIT',
         description:
@@ -85,13 +56,6 @@ const JADWAL_LIST: JadwalCard[] = [
             'Inspeksi patroli harian keliling area pembangkit untuk deteksi dini bahaya dan pemantauan lingkungan.',
         icon: ShieldCheck,
         target: '/k3/jadwal/patrol-check',
-    },
-    {
-        title: 'Jadwal Instruksi Kerja K3L',
-        description:
-            'Penyusunan, sosialisasi, standardisasi, dan peninjauan Instruksi Kerja (IK) prosedur K3L.',
-        icon: FileText,
-        target: '/k3/jadwal/instruksi-kerja',
     },
     {
         title: 'Jadwal Pembuatan IK K3',

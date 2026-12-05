@@ -93,6 +93,80 @@ class AparCheckInputTest extends TestCase
         $this->assertDatabaseMissing('fire_extinguisher_checks', ['fire_extinguisher_id' => $ext->id]);
     }
 
+    public function test_the_jenis_column_shows_and_edits_the_master(): void
+    {
+        $unit = Unit::factory()->create();
+        $ext = FireExtinguisher::factory()->forUnit($unit)->create(['rfid' => 'A-01', 'location' => 'CCR', 'jenis' => 'CO2']);
+        $user = $this->userWithRole(RoleName::KoordinatorK3, $unit);
+
+        $this->actingAs($user)
+            ->get(route('k3.input.apar-check.index', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+            ->assertInertia(fn ($page) => $page
+                ->where('rows.0.jenis', 'CO2')
+                ->where('rows.0.label', 'A-01 · CCR')
+                ->where('options.jenis', fn ($jenis): bool => in_array('Foam', $jenis->all(), true) && in_array('CO2', $jenis->all(), true)),
+            );
+
+        $this->actingAs($user)->post(route('k3.input.apar-check.store'), [
+            'unit_id' => $unit->id, 'month' => 8, 'year' => 2026,
+            'rows' => [['extinguisher_id' => $ext->id, 'jenis' => 'Foam']],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertSame('Foam', $ext->fresh()->jenis);
+        // Only the jenis changed: no empty check row is stored.
+        $this->assertSame(0, FireExtinguisherCheck::query()->count());
+
+        // Rows sent without the jenis key (older page) keep the master's jenis.
+        $this->actingAs($user)->post(route('k3.input.apar-check.store'), [
+            'unit_id' => $unit->id, 'month' => 8, 'year' => 2026,
+            'rows' => [['extinguisher_id' => $ext->id, 'kondisi_tabung' => 'Baik']],
+        ])->assertRedirect();
+        $this->assertSame('Foam', $ext->fresh()->jenis);
+    }
+
+    public function test_hapus_takes_the_extinguisher_off_the_list_and_keeps_past_months(): void
+    {
+        $unit = Unit::factory()->create();
+        $removed = FireExtinguisher::factory()->forUnit($unit)->create();
+        $kept = FireExtinguisher::factory()->forUnit($unit)->create();
+        $user = $this->userWithRole(RoleName::KoordinatorK3, $unit);
+
+        $check = fn (FireExtinguisher $ext, int $month): FireExtinguisherCheck => FireExtinguisherCheck::query()->create([
+            'unit_id' => $unit->id, 'year' => 2026, 'month' => $month, 'fire_extinguisher_id' => $ext->id, 'kondisi_tabung' => 'Baik',
+        ]);
+        $july = $check($removed, 7);
+        $check($removed, 8);
+
+        $this->actingAs($user)->post(route('k3.input.apar-check.store'), [
+            'unit_id' => $unit->id, 'month' => 8, 'year' => 2026,
+            'removed' => [$removed->id],
+            'rows' => [['extinguisher_id' => $kept->id, 'kondisi_tabung' => 'Baik']],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertFalse($removed->fresh()->is_active);
+        $this->assertTrue($kept->fresh()->is_active);
+        $this->assertNotNull($july->fresh());
+        $this->assertSame(0, FireExtinguisherCheck::query()->where('fire_extinguisher_id', $removed->id)->where('month', 8)->count());
+
+        $this->actingAs($user)
+            ->get(route('k3.input.apar-check.index', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+            ->assertInertia(fn ($page) => $page->has('rows', 1)->where('rows.0.extinguisher_id', $kept->id));
+    }
+
+    public function test_hapus_rejects_an_extinguisher_of_another_unit(): void
+    {
+        $unit = Unit::factory()->create();
+        $foreign = FireExtinguisher::factory()->forUnit(Unit::factory()->create())->create();
+
+        $this->actingAs($this->userWithRole(RoleName::KoordinatorK3, $unit))
+            ->post(route('k3.input.apar-check.store'), [
+                'unit_id' => $unit->id, 'month' => 8, 'year' => 2026, 'rows' => [], 'removed' => [$foreign->id],
+            ])
+            ->assertSessionHasErrors('removed.0');
+
+        $this->assertTrue($foreign->fresh()->is_active);
+    }
+
     public function test_a_user_cannot_save_for_a_foreign_unit(): void
     {
         $ownUnit = Unit::factory()->create();

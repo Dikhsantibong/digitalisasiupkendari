@@ -645,14 +645,19 @@ class OperationalMonitoring
         $totalChecks = 0;
         $normalItems = 0;
         $findings = [];
+        // Input results per machine sheet (user, 2026-12-05): what was filled in this month.
+        $sheetRows = [];
 
         foreach ($sheets as $sheet) {
             $unitName = (string) ($unitNames->get($sheet->unit_id) ?? '—');
             $inputUrl = route('operasi.input.patrol-check-mesin.index', ['unit_id' => $sheet->unit_id, 'month' => $month, 'year' => $year], false);
+            [$checksBefore, $normalBefore, $findingsBefore] = [$totalChecks, $normalItems, count($findings)];
+            $days = [];
 
             if ($sheet->format === OperasiPatrolCheckMesin::FORMAT_CHECKLIST) {
                 foreach ($sheet->entries as $entry) {
                     $totalChecks++;
+                    $days[$entry->tanggal->toDateString()] = true;
 
                     foreach ((array) $entry->items as $item) {
                         $status = (string) ($item['status'] ?? '');
@@ -681,14 +686,21 @@ class OperationalMonitoring
                     $checks = is_array($item['checks'] ?? null) ? $item['checks'] : [];
                     $itemFindings = is_array($item['findings'] ?? null) ? $item['findings'] : [];
 
-                    foreach ($checks as $dayKey => $mark) {
+                    foreach ($checks as $dayKey => $rawMark) {
+                        // N / T marks (and the legacy "normal" / "TN" spellings) are all checks.
+                        $mark = OperasiPatrolCheckMesin::checkMark($rawMark);
+                        if ($mark === null) {
+                            continue;
+                        }
+                        $totalChecks++;
+                        $dayInt = max(1, min(Carbon::create($year, $month, 1)->daysInMonth, (int) $dayKey));
+                        $days[Carbon::create($year, $month, $dayInt)->toDateString()] = true;
+
                         if ($mark === 'N') {
                             $normalItems++;
-                        } elseif ($mark === 'T') {
-                            $totalChecks++;
+                        } else {
                             $meta = is_array($itemFindings[$dayKey] ?? null) ? $itemFindings[$dayKey] : [];
-                            $dayInt = max(1, min(31, (int) $dayKey));
-                            $dateStr = Carbon::create($year, $month, min($dayInt, Carbon::create($year, $month, 1)->daysInMonth))->toDateString();
+                            $dateStr = Carbon::create($year, $month, $dayInt)->toDateString();
 
                             $findings[] = [
                                 'unit_name' => $unitName,
@@ -708,9 +720,24 @@ class OperationalMonitoring
                     }
                 }
             }
+
+            ksort($days);
+            $sheetRows[] = [
+                'unit_name' => $unitName,
+                'mesin' => (string) ($sheet->nama_mesin ?? 'Mesin'),
+                'format' => $sheet->format === OperasiPatrolCheckMesin::FORMAT_CHECKLIST ? 'Checklist' : 'Bulanan',
+                'days' => count($days),
+                'last_date' => array_key_last($days),
+                'checks' => $totalChecks - $checksBefore,
+                'normal' => $normalItems - $normalBefore,
+                'findings' => count($findings) - $findingsBefore,
+                'operator' => $sheet->inputUser?->name,
+                'url' => $inputUrl,
+            ];
         }
 
         usort($findings, fn (array $a, array $b): int => [$b['tanggal'], $b['jam']] <=> [$a['tanggal'], $a['jam']]);
+        usort($sheetRows, fn (array $a, array $b): int => [$a['unit_name'], $a['mesin']] <=> [$b['unit_name'], $b['mesin']]);
 
         return [
             'planned' => $plannedTotal,
@@ -720,6 +747,7 @@ class OperationalMonitoring
             'normal_items' => $normalItems,
             'regu' => $reguRows,
             'findings' => $findings,
+            'sheets' => $sheetRows,
         ];
     }
 

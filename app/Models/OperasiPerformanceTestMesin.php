@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToUnit;
+use App\Models\Concerns\HasMonthlyLoadPlan;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -45,7 +46,7 @@ use Illuminate\Support\Carbon;
 ])]
 class OperasiPerformanceTestMesin extends Model
 {
-    use BelongsToUnit, HasFactory;
+    use BelongsToUnit, HasFactory, HasMonthlyLoadPlan;
 
     protected $table = 'operasi_performance_test_mesins';
 
@@ -58,10 +59,6 @@ class OperasiPerformanceTestMesin extends Model
             'unit_id' => 'integer',
             'year' => 'integer',
             'no_urut' => 'integer',
-            'beban_50' => 'array',
-            'beban_75' => 'array',
-            'beban_100' => 'array',
-            'realisasi' => 'array',
             'sort_order' => 'integer',
             'input_by' => 'integer',
         ];

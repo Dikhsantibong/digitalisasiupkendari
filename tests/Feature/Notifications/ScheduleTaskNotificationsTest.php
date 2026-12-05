@@ -346,7 +346,11 @@ class ScheduleTaskNotificationsTest extends TestCase
         $this->assertStringStartsWith('/har/input/lembar/patrol-check-pemeliharaan?', $data['url']);
     }
 
-    public function test_k3_on_call_uses_cutoff_period_and_skips_off_codes(): void
+    /**
+     * Jadwal On Call K3L was removed from the K3 menu (user, 2026-12-05): saved
+     * rows are kept but no longer send personal schedule notifications.
+     */
+    public function test_removed_k3_on_call_no_longer_notifies(): void
     {
         $koordinatorK3 = $this->userWithRole(RoleName::KoordinatorK3, $this->unit);
         $staff = $this->userWithRole(RoleName::StafK3, $this->unit);
@@ -383,12 +387,11 @@ class ScheduleTaskNotificationsTest extends TestCase
 
         $this->sendAt('2026-10-20 06:35');
 
-        $this->assertContains('jadwal-pribadi:k3:on-call:2026-10-20', $this->keysOf($koordinatorK3));
+        $this->assertSame([], $this->keysOf($koordinatorK3));
         $this->assertSame([], $this->keysOf($staff));
 
         $trackerItems = app(ScheduleTaskTracker::class)->forUser($koordinatorK3, Carbon::parse('2026-10-20 07:00', PresenceRecorder::TIMEZONE));
-        $this->assertCount(1, $trackerItems);
-        $this->assertFalse($trackerItems[0]['requires_input']);
+        $this->assertSame([], $trackerItems);
     }
 
     public function test_dashboard_shares_live_schedule_tasks_for_signed_in_operator(): void

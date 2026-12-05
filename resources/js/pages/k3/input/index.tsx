@@ -9,7 +9,6 @@ import {
     Droplets,
     FileText,
     Flame,
-    Gauge,
     HardHat,
     Image,
     ScrollText,
@@ -28,7 +27,6 @@ import k3Input from '@/routes/k3/input';
 import k3Accident from '@/routes/k3/input/accident';
 import k3AirLimbah from '@/routes/k3/input/air-limbah';
 import k3AparCheck from '@/routes/k3/input/apar-check';
-import k3ApdInventory from '@/routes/k3/input/apd-inventory';
 import k3Attachment from '@/routes/k3/input/attachment';
 import k3Cctv from '@/routes/k3/input/cctv';
 import k3Certificate from '@/routes/k3/input/certificate';
@@ -43,7 +41,6 @@ import k3KondisiK3 from '@/routes/k3/input/kondisi-k3';
 import k3Patrol from '@/routes/k3/input/patrol';
 import k3Rambu from '@/routes/k3/input/rambu';
 import k3Rekap5s5r from '@/routes/k3/input/rekap-5s5r';
-import k3Monitoring from '@/routes/k3/monitoring';
 
 type InputCard = {
     title: string;
@@ -54,6 +51,7 @@ type InputCard = {
     isAvailable?: boolean;
 };
 
+// Patrol Check Fire Fighting, Daftar Inventaris APD & Monitoring K3 removed (user, 2026-12-05).
 const INPUT_MENUS: InputCard[] = [
     {
         title: 'Laporan Kecelakaan',
@@ -78,14 +76,6 @@ const INPUT_MENUS: InputCard[] = [
         icon: Flame,
         url: k3AparCheck.index().url,
         buttonLabel: 'Buka Input APAR/APAB',
-    },
-    {
-        title: 'Patrol Check Sistem Fire Fighting',
-        description:
-            'Inspeksi sistem pemadam kebakaran: lokasi, merk/jenis APAR, tekanan tabung, kondisi fisik/selang/segel, hasil inspeksi, dan masa kadaluarsa.',
-        icon: Flame,
-        url: k3AparCheck.index().url,
-        buttonLabel: 'Buka Patrol Check Fire Fighting',
     },
     {
         title: 'Inspeksi Hydrant',
@@ -136,14 +126,6 @@ const INPUT_MENUS: InputCard[] = [
         buttonLabel: 'Buka Kesiapan APD',
     },
     {
-        title: 'Daftar Inventaris APD',
-        description:
-            'Inventaris Alat Pelindung Diri per kelompok & subkategori: jumlah, satuan, lokasi penyimpanan, dan foto.',
-        icon: HardHat,
-        url: k3ApdInventory.index().url,
-        buttonLabel: 'Buka Inventaris APD',
-    },
-    {
         title: 'Logbook Pemantauan Air Limbah',
         description:
             'Pencatatan pemantauan pemanfaatan air limbah: area penyiraman, waktu, metode, debit flow meter, rotasi, frekuensi, dan PIC.',
@@ -190,14 +172,6 @@ const INPUT_MENUS: InputCard[] = [
         icon: Image,
         url: k3Attachment.index().url,
         buttonLabel: 'Buka Input Lampiran K3',
-    },
-    {
-        title: 'Monitoring K3',
-        description:
-            'Dashboard pemantauan masa berlaku sertifikasi peralatan dan tabung pemadam api unit.',
-        icon: Gauge,
-        url: k3Monitoring.index().url,
-        buttonLabel: 'Buka Monitoring K3',
     },
     {
         title: 'Kondisi K3 (Unsafe Action & Unsafe Condition)',

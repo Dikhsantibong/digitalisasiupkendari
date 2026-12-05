@@ -361,6 +361,40 @@ class MonitoringTest extends TestCase
                 ->where('summary.tl_sr', 1));
     }
 
+    public function test_operasi_patrol_monitoring_reads_the_monthly_format_input(): void
+    {
+        OperasiPatrolCheckJadwal::query()->create([
+            'unit_id' => $this->unit->id, 'year' => 2026, 'month' => 8, 'regu' => 'B',
+            'rencana' => ['4' => 'S', '5' => 'P', '6' => 'M'], 'realisasi' => [], 'sort_order' => 1,
+        ]);
+        OperasiPatrolCheckMesin::query()->create([
+            'unit_id' => $this->unit->id, 'year' => 2026, 'month' => 8,
+            'nama_mesin' => 'SWD #2', 'format' => OperasiPatrolCheckMesin::FORMAT_MONTHLY,
+            'items' => [
+                ['system' => 'PELUMAS', 'peralatan' => 'Tekanan LO', 'checks' => ['4' => 'N', '5' => 'T', '6' => ''], 'findings' => ['5' => ['catatan' => 'Tekanan turun', 'shift' => 'Pagi']]],
+                // Older sheets saved "normal".
+                ['system' => 'AIR', 'peralatan' => 'Suhu JW', 'checks' => ['4' => 'normal', '5' => 'N']],
+            ],
+        ]);
+
+        $pl = $this->userWithRole(RoleName::ProjectLeaderOperasi, $this->unit);
+
+        $this->actingAs($pl)->get(route('monitoring.patrol-check', ['month' => 8, 'year' => 2026]))->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('sections.operasi.total_checks', 4)
+                ->where('sections.operasi.normal_items', 3)
+                ->where('summary.abnormal_findings', 1)
+                ->has('sections.operasi.sheets', 1)
+                ->where('sections.operasi.sheets.0.mesin', 'SWD #2')
+                ->where('sections.operasi.sheets.0.days', 2)
+                ->where('sections.operasi.sheets.0.checks', 4)
+                ->where('sections.operasi.sheets.0.findings', 1)
+                ->where('sections.operasi.sheets.0.last_date', '2026-08-05')
+                // Days 4 and 5 have check marks without a shift row: done; day 6 was not checked.
+                ->where('sections.operasi.regu.0.planned', 3)
+                ->where('sections.operasi.regu.0.done', 2));
+    }
+
     public function test_operasi_and_pemeliharaan_leaders_access_monitoring_logsheet_while_other_roles_are_forbidden(): void
     {
         $query = ['month' => 8, 'year' => 2026];

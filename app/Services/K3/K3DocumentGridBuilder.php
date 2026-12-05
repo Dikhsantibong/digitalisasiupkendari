@@ -45,18 +45,9 @@ class K3DocumentGridBuilder
         $full($push([$this->c('LAPORAN KINERJA K3 & KEAMANAN — '.$report['unit']['name'].' · '.$report['period']['label'], true, 'c')]));
         $push([$this->c('')]);
 
-        // 1. Time Frame.
-        $title('1. Time Frame Kinerja K3', $numbers['time_frame'] ?? null);
-        if ($report['time_frame'] !== []) {
-            $push([$this->c('Kegiatan', true), $this->c('PIC', true), $this->c('Rencana', true, 'c'), $this->c('Realisasi', true, 'c')]);
-            foreach ($report['time_frame'] as $tf) {
-                $push([$this->c((string) $tf['activity']), $this->c((string) ($tf['pic'] ?? '')), $this->c((string) $tf['plan'], false, 'c'), $this->c((string) $tf['real'], false, 'c')]);
-            }
-        }
-        $push([$this->c('')]);
-
-        // 2. Kecelakaan.
-        $title('2. Laporan Kecelakaan (PAK/PAHK)', $numbers['accidents'] ?? null);
+        // Time Frame removed (user, 2026-12-05).
+        // 1. Kecelakaan.
+        $title('1. Laporan Kecelakaan (PAK/PAHK)', $numbers['accidents'] ?? null);
         if ($report['accidents']['nihil']) {
             $push([$this->c('NIHIL — tidak ada kejadian pada periode ini.', true, 'l')]);
         } else {
@@ -67,8 +58,8 @@ class K3DocumentGridBuilder
         }
         $push([$this->c('')]);
 
-        // 3. APAR.
-        $title('3. Inspeksi APAR/APAB', $numbers['apar'] ?? null);
+        // 2. APAR.
+        $title('2. Inspeksi APAR/APAB', $numbers['apar'] ?? null);
         if ($report['apar'] !== []) {
             $push([$this->c('RFID', true), $this->c('Lokasi', true), $this->c('Kondisi', true), $this->c('Exp Date', true), $this->c('Status', true)]);
             foreach ($report['apar'] as $ap) {
@@ -77,8 +68,8 @@ class K3DocumentGridBuilder
         }
         $push([$this->c('')]);
 
-        // 4. Emergency.
-        $title('4. Kesiapan Fasilitas Darurat', $numbers['emergency_tools'] ?? null);
+        // 3. Emergency.
+        $title('3. Kesiapan Fasilitas Darurat', $numbers['emergency_tools'] ?? null);
         if ($report['emergency'] !== []) {
             $push([$this->c('Fasilitas', true), $this->c('Total', true, 'c'), $this->c('Ready', true, 'c'), $this->c('Not Ready', true, 'c'), $this->c('% Kesiapan', true, 'c')]);
             foreach ($report['emergency'] as $em) {
@@ -87,8 +78,8 @@ class K3DocumentGridBuilder
         }
         $push([$this->c('')]);
 
-        // 5. Patroli.
-        $title('5. Rekap Patroli Keamanan (Kumulatif)', null);
+        // 4. Patroli.
+        $title('4. Rekap Patroli Keamanan (Kumulatif)', null);
         if ($report['patrol'] !== []) {
             $push([$this->c('Lokasi', true), $this->c('Total Scan', true, 'c')]);
             foreach ($report['patrol'] as $pt) {
@@ -97,8 +88,8 @@ class K3DocumentGridBuilder
         }
         $push([$this->c('')]);
 
-        // 6. Sertifikat.
-        $title('6. Sertifikasi Peralatan', $numbers['certificates'] ?? null);
+        // 5. Sertifikat.
+        $title('5. Sertifikasi Peralatan', $numbers['certificates'] ?? null);
         if ($report['certificates'] !== []) {
             $push([$this->c('Jenis', true), $this->c('Lokasi', true), $this->c('Uji Ulang', true), $this->c('Status', true)]);
             foreach ($report['certificates'] as $cert) {
@@ -106,9 +97,9 @@ class K3DocumentGridBuilder
             }
         }
 
-        // 7. Formulir K3 tersimpan (menu Formulir K3 & Keamanan).
+        // 6. Formulir K3 tersimpan (menu Formulir K3 & Keamanan).
         $sheets = $report['formulir_sheets'] ?? ['metode_pengujian' => null, 'sheets' => []];
-        $number = 7;
+        $number = 6;
         if ($sheets['metode_pengujian'] !== null) {
             $push([$this->c('')]);
             $title("{$number}. Formulir Metode Pengujian Peralatan", null);

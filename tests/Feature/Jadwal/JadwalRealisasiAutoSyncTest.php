@@ -10,7 +10,6 @@ use App\Models\HarDailyMeeting;
 use App\Models\HarJadwalPatrolCheck;
 use App\Models\HarPatrolCheckReading;
 use App\Models\HarProgram5s5rItem;
-use App\Models\K3ActivityType;
 use App\Models\K3HydrantInspection;
 use App\Models\LogistikJadwalRow;
 use App\Models\Machine;
@@ -188,7 +187,7 @@ class JadwalRealisasiAutoSyncTest extends TestCase
             );
     }
 
-    public function test_kegiatan_jadwals_across_operasi_har_and_k3_sync_5s5r_realisasi(): void
+    public function test_kegiatan_jadwals_across_operasi_and_har_sync_5s5r_realisasi(): void
     {
         $unit = Unit::factory()->create(['is_active' => true]);
         $superAdmin = $this->userWithRole(RoleName::SuperAdmin);
@@ -251,22 +250,6 @@ class JadwalRealisasiAutoSyncTest extends TestCase
                 })
             );
 
-        $this->actingAs($superAdmin)
-            ->get(route('k3.jadwal.kegiatan-rutin.index', [
-                'unit_id' => $unit->id,
-                'month' => 12,
-                'year' => 2026,
-            ]))
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->where('rows', function ($rows): bool {
-                    $row = collect($rows)->first(fn ($r): bool => str_contains(strtolower((string) ($r['kegiatan'] ?? '')), '5s'));
-
-                    return $row !== null
-                        && in_array(2, (array) ($row['jadwal_input'] ?? []), true)
-                        && in_array(7, (array) ($row['jadwal_input'] ?? []), true);
-                })
-            );
     }
 
     public function test_har_patrol_check_and_meeting_pemeliharaan_jadwals_sync_realisasi(): void
@@ -345,7 +328,7 @@ class JadwalRealisasiAutoSyncTest extends TestCase
             );
     }
 
-    public function test_k3_patrol_check_pekerjaan_rutin_and_time_frame_sync_from_inspections(): void
+    public function test_k3_patrol_check_and_pekerjaan_rutin_sync_from_inspections(): void
     {
         $unit = Unit::factory()->create(['is_active' => true]);
         $superAdmin = $this->userWithRole(RoleName::SuperAdmin);
@@ -369,14 +352,6 @@ class JadwalRealisasiAutoSyncTest extends TestCase
             'lokasi' => 'Area Sentral',
             'tanggal' => '2026-12-11',
             'input_by' => $superAdmin->id,
-        ]);
-
-        K3ActivityType::query()->create([
-            'unit_id' => $unit->id,
-            'code' => 'APAR',
-            'name' => 'Inspeksi APAR Bulanan',
-            'is_active' => true,
-            'sort_order' => 1,
         ]);
 
         $this->actingAs($superAdmin)
@@ -405,18 +380,6 @@ class JadwalRealisasiAutoSyncTest extends TestCase
                 ->where('rows.7.realisasi_input', [10])
             );
 
-        $this->actingAs($superAdmin)
-            ->get(route('k3.input.time-frame.index', [
-                'unit_id' => $unit->id,
-                'month' => 12,
-                'year' => 2026,
-            ]))
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('k3/input/time-frame/index')
-                ->where('rows.0.realisasi_input', [10])
-                ->where('rows.0.realisasi', [10])
-            );
     }
 
     public function test_pdm_and_logistik_5s5r_jadwals_sync_realisasi_from_field_inputs(): void

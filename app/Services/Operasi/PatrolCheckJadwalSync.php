@@ -19,7 +19,10 @@ use Illuminate\Support\Carbon;
  *   or was saved by an operator of that regu, or — with no regu in it —
  *   names the same shift period (Pagi/Sore/Malam); or
  * - a monthly-format sheet has that day filled in the shift's row
- *   (shift_pagi / shift_sore / shift_malam).
+ *   (shift_pagi / shift_sore / shift_malam); or
+ * - a monthly-format sheet has check marks (N / T) on that day while no shift
+ *   of that day is recorded anywhere: the day was patrolled, shift unknown, so
+ *   every planned regu of the day counts (user, 2026-12-05).
  */
 class PatrolCheckJadwalSync
 {
@@ -80,11 +83,15 @@ class PatrolCheckJadwalSync
     }
 
     /**
-     * @param  array{regu: array<int, array<string, true>>, period: array<int, array<string, true>>}  $done
+     * @param  array{regu: array<int, array<string, true>>, period: array<int, array<string, true>>, checked: array<int, true>}  $done
      */
     private function matches(array $done, int $day, string $regu, string $code): bool
     {
         if (isset($done['regu'][$day][$regu])) {
+            return true;
+        }
+
+        if (isset($done['checked'][$day]) && empty($done['regu'][$day]) && empty($done['period'][$day])) {
             return true;
         }
 
@@ -96,11 +103,11 @@ class PatrolCheckJadwalSync
     /**
      * Day → regu codes / shift periods that have a patrol check recorded.
      *
-     * @return array{regu: array<int, array<string, true>>, period: array<int, array<string, true>>}
+     * @return array{regu: array<int, array<string, true>>, period: array<int, array<string, true>>, checked: array<int, true>}
      */
     private function doneMarks(int $unitId, int $year, int $month): array
     {
-        $marks = ['regu' => [], 'period' => []];
+        $marks = ['regu' => [], 'period' => [], 'checked' => []];
 
         $sheets = OperasiPatrolCheckMesin::query()
             ->where('unit_id', $unitId)
@@ -114,6 +121,14 @@ class PatrolCheckJadwalSync
 
         // Monthly format: a filled day in a shift row = that shift patrolled (and regu if cell holds A–D).
         foreach ($sheets as $sheet) {
+            foreach ((array) ($sheet->items ?? []) as $item) {
+                foreach ((array) ($item['checks'] ?? []) as $day => $mark) {
+                    if (OperasiPatrolCheckMesin::checkMark($mark) !== null && (int) $day >= 1) {
+                        $marks['checked'][(int) $day] = true;
+                    }
+                }
+            }
+
             foreach (self::PERIOD_COLUMN as $code => $column) {
                 foreach ((array) ($sheet->{$column} ?? []) as $day => $value) {
                     $cellText = strtoupper(trim((string) $value));

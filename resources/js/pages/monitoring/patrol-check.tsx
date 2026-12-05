@@ -51,6 +51,19 @@ type OperasiSection = {
         source: string;
         url: string;
     }[];
+    /** Patrol Check Mesin input per machine sheet of the month (user, 2026-12-05). */
+    sheets?: {
+        unit_name: string;
+        mesin: string;
+        format: string;
+        days: number;
+        last_date: string | null;
+        checks: number;
+        normal: number;
+        findings: number;
+        operator: string | null;
+        url: string;
+    }[];
 };
 
 type HarSection = {
@@ -279,6 +292,116 @@ export default function MonitoringPatrolCheck({
                                     )}
                                 </tbody>
                             </table>
+                        </div>
+
+                        <div className="pt-2">
+                            <h3 className="mb-2 text-[14px] font-semibold text-foreground">
+                                Hasil Input Patrol Check Mesin (
+                                {(sections.operasi.sheets ?? []).length} mesin)
+                            </h3>
+                            <div className="overflow-x-auto">
+                                <table
+                                    className="w-full border-collapse text-[13px]"
+                                    data-keep-table
+                                >
+                                    <thead>
+                                        <tr className="border-b border-border bg-muted/50 text-left text-[12px] text-muted-foreground">
+                                            <th className="px-3 py-2 font-semibold">
+                                                Unit / Mesin
+                                            </th>
+                                            <th className="px-3 py-2 text-center font-semibold">
+                                                Hari Diisi
+                                            </th>
+                                            <th className="px-3 py-2 text-center font-semibold">
+                                                Pengecekan
+                                            </th>
+                                            <th className="px-3 py-2 text-center font-semibold">
+                                                Normal
+                                            </th>
+                                            <th className="px-3 py-2 text-center font-semibold">
+                                                Tidak Normal
+                                            </th>
+                                            <th className="px-3 py-2 font-semibold">
+                                                Terakhir
+                                            </th>
+                                            <th className="px-3 py-2 text-right font-semibold">
+                                                Input
+                                            </th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {(sections.operasi.sheets ?? [])
+                                            .length === 0 ? (
+                                            <tr>
+                                                <td
+                                                    colSpan={7}
+                                                    className="px-3 py-6 text-center text-muted-foreground"
+                                                >
+                                                    Belum ada input patrol check
+                                                    mesin pada periode ini.
+                                                </td>
+                                            </tr>
+                                        ) : (
+                                            (sections.operasi.sheets ?? []).map(
+                                                (sheet) => (
+                                                    <tr
+                                                        key={`${sheet.unit_name}-${sheet.mesin}`}
+                                                        className="border-b border-border last:border-0"
+                                                    >
+                                                        <td className="px-3 py-2">
+                                                            <div className="font-medium text-foreground">
+                                                                {sheet.mesin}
+                                                            </div>
+                                                            <div className="text-[11.5px] text-muted-foreground">
+                                                                {
+                                                                    sheet.unit_name
+                                                                }{' '}
+                                                                · Format{' '}
+                                                                {sheet.format}
+                                                                {sheet.operator
+                                                                    ? ` · ${sheet.operator}`
+                                                                    : ''}
+                                                            </div>
+                                                        </td>
+                                                        <td className="px-3 py-2 text-center tabular-nums">
+                                                            {sheet.days}
+                                                        </td>
+                                                        <td className="px-3 py-2 text-center font-semibold tabular-nums">
+                                                            {sheet.checks}
+                                                        </td>
+                                                        <td className="px-3 py-2 text-center text-emerald-700 tabular-nums dark:text-emerald-400">
+                                                            {sheet.normal}
+                                                        </td>
+                                                        <td
+                                                            className={cn(
+                                                                'px-3 py-2 text-center tabular-nums',
+                                                                sheet.findings >
+                                                                    0 &&
+                                                                    'font-semibold text-rose-600',
+                                                            )}
+                                                        >
+                                                            {sheet.findings}
+                                                        </td>
+                                                        <td className="px-3 py-2 text-[12px] text-muted-foreground">
+                                                            {sheet.last_date ??
+                                                                '—'}
+                                                        </td>
+                                                        <td className="px-3 py-2 text-right">
+                                                            <Link
+                                                                href={sheet.url}
+                                                                className="inline-flex items-center gap-1 text-[12px] font-medium text-primary hover:underline"
+                                                            >
+                                                                Buka{' '}
+                                                                <ExternalLink className="size-3" />
+                                                            </Link>
+                                                        </td>
+                                                    </tr>
+                                                ),
+                                            )
+                                        )}
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
 
                         <div className="pt-2">

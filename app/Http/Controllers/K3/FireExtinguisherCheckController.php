@@ -20,9 +20,14 @@ use Inertia\Response;
 /**
  * Periodic APAR/APAB condition checks (modul K3). One row per extinguisher from
  * the master, with condition fields for the unit/month; upserted per tube.
+ * The Jenis column edits the master's `jenis`; Hapus takes the tube off the
+ * list (master `is_active` = false) and drops only this period's check.
  */
 class FireExtinguisherCheckController extends Controller
 {
+    /** Jenis APAR offered by the page, next to the ones already in the master. */
+    public const JENIS = ['Powder', 'Dry Chemical', 'CO2', 'Foam', 'Gas Cair', 'AF 11', 'AF 31'];
+
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
     public function index(Request $request): Response
@@ -51,7 +56,8 @@ class FireExtinguisherCheckController extends Controller
 
             return [
                 'extinguisher_id' => $ext->id,
-                'label' => trim(($ext->rfid ? $ext->rfid.' · ' : '').($ext->location ?? '').' '.($ext->jenis ? '('.$ext->jenis.')' : '')),
+                'label' => trim(($ext->rfid ? $ext->rfid.' · ' : '').($ext->location ?? '')),
+                'jenis' => $ext->jenis,
                 'tgl_periksa' => $check?->tgl_periksa?->format('Y-m-d'),
                 'kondisi_tabung' => $check?->kondisi_tabung,
                 'kondisi_nozzle' => $check?->kondisi_nozzle,
@@ -65,7 +71,11 @@ class FireExtinguisherCheckController extends Controller
         return Inertia::render('k3/input/apar-check/index', [
             'filters' => ['unit_id' => $unit->id, 'month' => $month, 'year' => $year],
             'rows' => $rows,
-            'options' => ['units' => $units->all(), 'years' => range($year - 3, $year + 1)],
+            'options' => [
+                'units' => $units->all(),
+                'years' => range($year - 3, $year + 1),
+                'jenis' => collect(self::JENIS)->merge($extinguishers->pluck('jenis')->filter()->map(fn ($j): string => trim((string) $j)))->unique()->values()->all(),
+            ],
             'can_write' => $user->hasPermissionTo(PermissionName::K3InputWrite),
         ]);
     }
@@ -83,6 +93,9 @@ class FireExtinguisherCheckController extends Controller
             'year' => ['required', 'integer', 'between:2000,2100'],
             'rows' => ['array'],
             'rows.*.extinguisher_id' => ['required', 'integer', Rule::exists('fire_extinguishers', 'id')->where('unit_id', $unit->id)],
+            'rows.*.jenis' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'removed' => ['sometimes', 'array'],
+            'removed.*' => ['integer', Rule::exists('fire_extinguishers', 'id')->where('unit_id', $unit->id)],
             'rows.*.tgl_periksa' => ['nullable', 'date'],
             'rows.*.kondisi_tabung' => ['nullable', 'string', 'max:255'],
             'rows.*.kondisi_nozzle' => ['nullable', 'string', 'max:255'],
@@ -98,7 +111,24 @@ class FireExtinguisherCheckController extends Controller
         DB::transaction(function () use ($validated, $unit, $month, $year, $user): void {
             $clean = fn (mixed $v): ?string => $v !== null && trim((string) $v) !== '' ? trim((string) $v) : null;
 
+            // Hapus: off the list from now on; checks of other months are kept.
+            $removed = array_map('intval', $validated['removed'] ?? []);
+            if ($removed !== []) {
+                FireExtinguisher::query()->where('unit_id', $unit->id)->whereIn('id', $removed)->update(['is_active' => false]);
+                FireExtinguisherCheck::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)
+                    ->whereIn('fire_extinguisher_id', $removed)->delete();
+            }
+
             foreach ($validated['rows'] ?? [] as $row) {
+                if (in_array((int) $row['extinguisher_id'], $removed, true)) {
+                    continue;
+                }
+
+                if (array_key_exists('jenis', $row)) {
+                    FireExtinguisher::query()->where('unit_id', $unit->id)->whereKey((int) $row['extinguisher_id'])
+                        ->update(['jenis' => $clean($row['jenis'])]);
+                }
+
                 $attrs = [
                     'tgl_periksa' => $clean($row['tgl_periksa'] ?? null),
                     'kondisi_tabung' => $clean($row['kondisi_tabung'] ?? null),

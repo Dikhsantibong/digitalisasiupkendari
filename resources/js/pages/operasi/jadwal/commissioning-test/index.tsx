@@ -16,9 +16,7 @@ import { Fragment, useMemo, useState } from 'react';
 import {
     MobileTimelineForm,
     TimelineField,
-    weekColumnOf,
-    weekKeyOf,
-    YEAR_WEEK_DAYS,
+    YEAR_MONTH_DAYS,
 } from '@/components/mobile/timeline-form';
 import { OperasiSelect } from '@/components/operasi/filter-select';
 import { AutoWrapCellInput } from '@/components/ui/auto-wrap-input';
@@ -214,7 +212,7 @@ export default function JadwalCommissioningTestIndex({
     const [rows, setRows] = useState<CommissioningRow[]>(initialRows);
     const compact = useCompactLayout();
     const [mobileEditing, setMobileEditing] = useState(false);
-    const [initialWeek] = useState(() => weekColumnOf(new Date()));
+    const [initialMonth] = useState(() => new Date().getMonth() + 1);
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
 
@@ -252,7 +250,7 @@ export default function JadwalCommissioningTestIndex({
     const handleToggleCell = (
         rowIndex: number,
         type: '50' | '75' | '100',
-        weekKey: string,
+        monthKey: string,
     ) => {
         if (!can_write) {
             return;
@@ -268,12 +266,20 @@ export default function JadwalCommissioningTestIndex({
                       ? 'beban_75'
                       : 'beban_100';
             const currentArr = [...(targetRow[propName] || [])];
-            const existsIdx = currentArr.indexOf(weekKey);
+            const existsIdx = currentArr.indexOf(monthKey);
 
             if (existsIdx >= 0) {
                 currentArr.splice(existsIdx, 1);
             } else {
-                currentArr.push(weekKey);
+                currentArr.push(monthKey);
+                // One test per machine per month: the chosen load replaces the others.
+                (['beban_50', 'beban_75', 'beban_100'] as const)
+                    .filter((load) => load !== propName)
+                    .forEach((load) => {
+                        targetRow[load] = (targetRow[load] || []).filter(
+                            (key) => key !== monthKey,
+                        );
+                    });
             }
 
             targetRow[propName] = currentArr;
@@ -319,6 +325,7 @@ export default function JadwalCommissioningTestIndex({
             const refreshed = prev.map((row) => {
                 if (row.machine_id !== null) {
                     const masterName = machineById.get(row.machine_id);
+
                     if (masterName) {
                         return { ...row, nama_mesin: masterName };
                     }
@@ -468,9 +475,9 @@ export default function JadwalCommissioningTestIndex({
 
     const handleExportExcel = async () => {
         const weekStart = 3;
-        const weekEnd = 50; // cols 3..50 (48 week columns)
-        const colJumlah = 51;
-        const totalCols = 52;
+        const weekEnd = 14; // cols 3..14 (12 month columns)
+        const colJumlah = 15;
+        const totalCols = 16;
         const headerTop = 4;
         const headerMid = 5;
         const headerBottom = 6;
@@ -480,24 +487,28 @@ export default function JadwalCommissioningTestIndex({
 
         // Header Row 1: NO | MESIN PEMBANGKIT | BULAN (spanning col 2..51)
         const rowH1: (string | number)[] = ['NO', 'MESIN PEMBANGKIT', 'BULAN'];
+
         for (let c = 3; c < totalCols; c++) {
             rowH1.push('');
         }
+
         sheetData.push(rowH1);
 
-        // Header Row 2: [blank, blank, blank] + Months x4 + JUMLAH
+        // Header Row 2: [blank, blank, blank] + one column per month + JUMLAH
         const rowH2: (string | number)[] = ['', '', ''];
         MONTH_NAMES.forEach((m) => {
-            rowH2.push(m, '', '', '');
+            rowH2.push(m);
         });
         rowH2.push('JUMLAH');
         sheetData.push(rowH2);
 
-        // Header Row 3: [blank, blank, UJI BEBAN] + Weeks 1..4 + blank under JUMLAH
+        // Header Row 3: [blank, blank, UJI BEBAN] + blanks under the months + blank under JUMLAH
         const rowH3: (string | number)[] = ['', '', 'UJI BEBAN'];
+
         for (let m = 1; m <= 12; m++) {
-            rowH3.push(1, 2, 3, 4);
+            rowH3.push('');
         }
+
         rowH3.push('');
         sheetData.push(rowH3);
 
@@ -512,9 +523,11 @@ export default function JadwalCommissioningTestIndex({
                 currentSection = section;
                 const { prefix, label } = splitSectionTitle(section);
                 const secRow: (string | number)[] = [prefix, label];
+
                 for (let c = 2; c < totalCols; c++) {
                     secRow.push('');
                 }
+
                 sheetData.push(secRow);
                 sectionRowIndices.push(currentRowIndex);
                 currentRowIndex++;
@@ -529,31 +542,31 @@ export default function JadwalCommissioningTestIndex({
                 r.nama_mesin,
                 '50%',
             ];
+
             for (let m = 1; m <= 12; m++) {
-                for (let w = 1; w <= 4; w++) {
-                    r50.push(b50.includes(`${m}-${w}`) ? 1 : '');
-                }
+                r50.push(b50.includes(String(m)) ? 1 : '');
             }
+
             r50.push(b50.length);
             sheetData.push(r50);
             currentRowIndex++;
 
             const r75: (string | number)[] = ['', '', '75%'];
+
             for (let m = 1; m <= 12; m++) {
-                for (let w = 1; w <= 4; w++) {
-                    r75.push(b75.includes(`${m}-${w}`) ? 1 : '');
-                }
+                r75.push(b75.includes(String(m)) ? 1 : '');
             }
+
             r75.push(b75.length);
             sheetData.push(r75);
             currentRowIndex++;
 
             const r100: (string | number)[] = ['', '', '100%'];
+
             for (let m = 1; m <= 12; m++) {
-                for (let w = 1; w <= 4; w++) {
-                    r100.push(b100.includes(`${m}-${w}`) ? 1 : '');
-                }
+                r100.push(b100.includes(String(m)) ? 1 : '');
             }
+
             r100.push(b100.length);
             sheetData.push(r100);
             currentRowIndex++;
@@ -561,9 +574,11 @@ export default function JadwalCommissioningTestIndex({
 
         // TOTAL row (merged cols 0..50, grandTotal in col 51)
         const totRow: (string | number)[] = ['TOTAL'];
+
         for (let c = 1; c < colJumlah; c++) {
             totRow.push('');
         }
+
         totRow.push(grandTotal);
         sheetData.push(totRow);
         const totalRowIdx = currentRowIndex;
@@ -677,8 +692,8 @@ export default function JadwalCommissioningTestIndex({
         mergeCells(ws, headerMid, colJumlah, headerBottom, colJumlah); // JUMLAH
 
         for (let m = 0; m < 12; m++) {
-            const c = weekStart + m * 4;
-            mergeCells(ws, headerMid, c, headerMid, c + 3);
+            const c = weekStart + m;
+            mergeCells(ws, headerMid, c, headerBottom, c);
         }
 
         sectionRowIndices.forEach((sIdx) => {
@@ -690,6 +705,7 @@ export default function JadwalCommissioningTestIndex({
             if (sectionRowIndices.includes(rowTracker)) {
                 rowTracker++;
             }
+
             mergeCells(ws, rowTracker, 0, rowTracker + 2, 0);
             mergeCells(ws, rowTracker, 1, rowTracker + 2, 1);
             rowTracker += 3;
@@ -704,7 +720,7 @@ export default function JadwalCommissioningTestIndex({
             recapRowTracker += 3;
         });
 
-        const colWidths = [4, 26, 9, ...Array(48).fill(2.6), 8];
+        const colWidths = [4, 26, 9, ...Array(12).fill(6), 8];
         setColWidths(ws, colWidths);
 
         await buildDocumentHeader(
@@ -890,8 +906,9 @@ export default function JadwalCommissioningTestIndex({
                         <Info className="size-4 shrink-0" />
                         <span>
                             Data mesin diambil dari Master Data Mesin. Klik sel
-                            minggu untuk menandai &apos;1&apos; pada UJI BEBAN
-                            50%, 75%, atau 100%.
+                            bulan untuk menandai &apos;1&apos; pada UJI BEBAN
+                            50%, 75%, atau 100% — satu rencana per mesin per
+                            bulan.
                         </span>
                     </div>
                 </div>
@@ -931,28 +948,28 @@ export default function JadwalCommissioningTestIndex({
                         </div>
                     </div>
 
-                    {/* Table 1: Matrix 12 Bulan x 4 Minggu = 48 Kolom */}
+                    {/* Table 1: Matrix 12 Bulan (satu kolom per bulan) */}
                     {compact ? (
                         <div className="py-3">
                             <MobileTimelineForm<CommissioningRow>
-                                days={YEAR_WEEK_DAYS}
+                                days={YEAR_MONTH_DAYS}
                                 rows={rows}
                                 rowKey={(row, index) => row.id ?? `new-${index}`}
                                 title={(row) => row.nama_mesin || 'Baris baru'}
                                 categories={BEBAN_CATEGORIES}
-                                isOn={(row, category, week) =>
+                                isOn={(row, category, month) =>
                                     row[
                                         `beban_${category}` as
                                             | 'beban_50'
                                             | 'beban_75'
                                             | 'beban_100'
-                                    ].includes(weekKeyOf(week))
+                                    ].includes(String(month))
                                 }
-                                onToggle={(row, category, week) =>
+                                onToggle={(row, category, month) =>
                                     handleToggleCell(
                                         rows.indexOf(row),
                                         category as '50' | '75' | '100',
-                                        weekKeyOf(week),
+                                        String(month),
                                     )
                                 }
                                 details={(row, index) => (
@@ -966,7 +983,7 @@ export default function JadwalCommissioningTestIndex({
                                     />
                                 )}
                                 summary={(row) =>
-                                    `50%: ${row.beban_50.length} · 75%: ${row.beban_75.length} · 100%: ${row.beban_100.length}`
+                                    `50%: ${row.beban_50.length} · 75%: ${row.beban_75.length} · 100%: ${row.beban_100.length} bln`
                                 }
                                 onRemove={(_row, index) =>
                                     handleRemoveRow(index)
@@ -974,10 +991,8 @@ export default function JadwalCommissioningTestIndex({
                                 sectionOf={(row) =>
                                     row.section || DEFAULT_SECTION
                                 }
-                                dayLabel={(week) =>
-                                    `${week.dow} ${filters.year} · minggu ${week.label}`
-                                }
-                                initialDay={initialWeek}
+                                dayLabel={(month) => `Bulan ${month.dow} ${filters.year}`}
+                                initialDay={initialMonth}
                                 readOnly={!can_write}
                                 editing={mobileEditing}
                                 onEditingChange={setMobileEditing}
@@ -989,48 +1004,34 @@ export default function JadwalCommissioningTestIndex({
                             <table className="excel-sheet print-table w-full border-collapse border-2 border-black text-center text-xs dark:border-white">
                                 <thead>
                                     <tr className="print-orange-header bg-[#ed7d31] font-bold text-black">
+                                        {/* One column per month: a machine is tested once a month (user, 2026-12-05). */}
                                         <th
-                                            rowSpan={3}
+                                            rowSpan={2}
                                             className="border border-black px-2 py-1.5 text-[11px] dark:border-white"
                                             style={{ width: '32px' }}
                                         >
                                             NO
                                         </th>
                                         <th
-                                            rowSpan={3}
+                                            rowSpan={2}
                                             className="border border-black px-3 py-1.5 text-[11px] dark:border-white"
                                             style={{ minWidth: '210px' }}
                                         >
                                             MESIN PEMBANGKIT
                                         </th>
                                         <th
-                                            colSpan={50}
+                                            rowSpan={2}
+                                            className="border border-black px-1.5 py-0.5 text-[10px] whitespace-nowrap dark:border-white"
+                                            style={{ width: '64px' }}
+                                        >
+                                            UJI BEBAN
+                                        </th>
+                                        <th
+                                            colSpan={12}
                                             className="border border-black px-1 py-1 text-[11px] tracking-wide uppercase dark:border-white"
                                         >
                                             BULAN
                                         </th>
-                                        <th
-                                            rowSpan={3}
-                                            className="no-print border border-black px-2 py-1.5 text-[11px] dark:border-white"
-                                            style={{ width: '40px' }}
-                                        >
-                                            AKSI
-                                        </th>
-                                    </tr>
-                                    <tr className="print-orange-header bg-[#ed7d31] font-bold text-black">
-                                        <th
-                                            className="border border-black px-1.5 py-1 text-[10px] dark:border-white"
-                                            style={{ width: '64px' }}
-                                        />
-                                        {MONTH_NAMES.map((m) => (
-                                            <th
-                                                key={m}
-                                                colSpan={4}
-                                                className="border border-black px-1 py-1 text-[10px] uppercase dark:border-white"
-                                            >
-                                                {m}
-                                            </th>
-                                        ))}
                                         <th
                                             rowSpan={2}
                                             className="border border-black px-2 py-1.5 text-[11px] dark:border-white"
@@ -1038,39 +1039,30 @@ export default function JadwalCommissioningTestIndex({
                                         >
                                             JUMLAH
                                         </th>
+                                        <th
+                                            rowSpan={2}
+                                            className="no-print border border-black px-2 py-1.5 text-[11px] dark:border-white"
+                                            style={{ width: '40px' }}
+                                        >
+                                            AKSI
+                                        </th>
                                     </tr>
                                     <tr className="print-orange-header bg-[#ed7d31] font-bold text-black">
-                                        <th
-                                            className="border border-black px-1.5 py-0.5 text-[10px] whitespace-nowrap dark:border-white"
-                                            style={{ width: '64px' }}
-                                        >
-                                            UJI BEBAN
-                                        </th>
-                                        {Array.from({ length: 12 }).map(
-                                            (_, mIdx) => (
-                                                <Fragment key={mIdx}>
-                                                    <th className="border border-black px-1 py-0.5 text-[10px] dark:border-white">
-                                                        1
-                                                    </th>
-                                                    <th className="border border-black px-1 py-0.5 text-[10px] dark:border-white">
-                                                        2
-                                                    </th>
-                                                    <th className="border border-black px-1 py-0.5 text-[10px] dark:border-white">
-                                                        3
-                                                    </th>
-                                                    <th className="border border-black px-1 py-0.5 text-[10px] dark:border-white">
-                                                        4
-                                                    </th>
-                                                </Fragment>
-                                            ),
-                                        )}
+                                        {MONTH_NAMES.map((m) => (
+                                            <th
+                                                key={m}
+                                                className="min-w-[44px] border border-black px-1 py-1 text-[10px] uppercase dark:border-white"
+                                            >
+                                                {m.slice(0, 3)}
+                                            </th>
+                                        ))}
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {rows.length === 0 ? (
                                         <tr>
                                             <td
-                                                colSpan={53}
+                                                colSpan={17}
                                                 className="border border-black px-4 py-6 text-center text-muted-foreground dark:border-white"
                                             >
                                                 Belum ada mesin aktif pada Master
@@ -1112,7 +1104,7 @@ export default function JadwalCommissioningTestIndex({
                                                                     {prefix}
                                                                 </td>
                                                                 <td
-                                                                    colSpan={51}
+                                                                    colSpan={15}
                                                                     className="border border-black px-3 py-1 text-left text-xs font-bold dark:border-white"
                                                                 >
                                                                     {label}
@@ -1158,9 +1150,7 @@ export default function JadwalCommissioningTestIndex({
                                                             {Array.from({
                                                                 length: 12,
                                                             }).map((_, mIdx) =>
-                                                                [1, 2, 3, 4].map(
-                                                                    (w) => {
-                                                                        const key = `${mIdx + 1}-${w}`;
+                                                                [String(mIdx + 1)].map((key) => {
                                                                         const isMarked =
                                                                             b50.includes(
                                                                                 key,
@@ -1181,7 +1171,7 @@ export default function JadwalCommissioningTestIndex({
                                                                                         ? 'print-marked-cell bg-amber-100 text-black dark:bg-amber-900/60 dark:text-amber-100'
                                                                                         : 'hover:bg-amber-50/50 dark:hover:bg-amber-950/20'
                                                                                 }`}
-                                                                                title={`Klik untuk ubah 50% Bln ${mIdx + 1} M${w}`}
+                                                                                title={`Klik untuk ubah 50% Bln ${mIdx + 1}`}
                                                                             >
                                                                                 {isMarked
                                                                                     ? '1'
@@ -1224,9 +1214,7 @@ export default function JadwalCommissioningTestIndex({
                                                             {Array.from({
                                                                 length: 12,
                                                             }).map((_, mIdx) =>
-                                                                [1, 2, 3, 4].map(
-                                                                    (w) => {
-                                                                        const key = `${mIdx + 1}-${w}`;
+                                                                [String(mIdx + 1)].map((key) => {
                                                                         const isMarked =
                                                                             b75.includes(
                                                                                 key,
@@ -1247,7 +1235,7 @@ export default function JadwalCommissioningTestIndex({
                                                                                         ? 'print-marked-cell bg-amber-100 text-black dark:bg-amber-900/60 dark:text-amber-100'
                                                                                         : 'hover:bg-amber-50/50 dark:hover:bg-amber-950/20'
                                                                                 }`}
-                                                                                title={`Klik untuk ubah 75% Bln ${mIdx + 1} M${w}`}
+                                                                                title={`Klik untuk ubah 75% Bln ${mIdx + 1}`}
                                                                             >
                                                                                 {isMarked
                                                                                     ? '1'
@@ -1270,9 +1258,7 @@ export default function JadwalCommissioningTestIndex({
                                                             {Array.from({
                                                                 length: 12,
                                                             }).map((_, mIdx) =>
-                                                                [1, 2, 3, 4].map(
-                                                                    (w) => {
-                                                                        const key = `${mIdx + 1}-${w}`;
+                                                                [String(mIdx + 1)].map((key) => {
                                                                         const isMarked =
                                                                             b100.includes(
                                                                                 key,
@@ -1293,7 +1279,7 @@ export default function JadwalCommissioningTestIndex({
                                                                                         ? 'print-marked-cell bg-amber-100 text-black dark:bg-amber-900/60 dark:text-amber-100'
                                                                                         : 'hover:bg-amber-50/50 dark:hover:bg-amber-950/20'
                                                                                 }`}
-                                                                                title={`Klik untuk ubah 100% Bln ${mIdx + 1} M${w}`}
+                                                                                title={`Klik untuk ubah 100% Bln ${mIdx + 1}`}
                                                                             >
                                                                                 {isMarked
                                                                                     ? '1'
@@ -1316,7 +1302,7 @@ export default function JadwalCommissioningTestIndex({
                                     {/* Total Row */}
                                     <tr className="bg-muted/40 font-bold text-foreground">
                                         <td
-                                            colSpan={51}
+                                            colSpan={15}
                                             className="border border-black px-2 py-1.5 text-center text-[11px] font-bold uppercase dark:border-white"
                                         >
                                             TOTAL

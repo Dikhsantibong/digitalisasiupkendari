@@ -19,6 +19,19 @@ class OperasiPatrolCheckMesin extends Model
     public const SHIFTS = ['Pagi', 'Sore', 'Malam'];
 
     /**
+     * A monthly-format check mark read as N (normal) or T (tidak normal);
+     * null when the day is not checked. Older sheets hold "normal" / "TN".
+     */
+    public static function checkMark(mixed $mark): ?string
+    {
+        return match (strtoupper(trim(is_scalar($mark) ? (string) $mark : ''))) {
+            'N', 'NORMAL', 'V', '✓' => 'N',
+            'T', 'TN', 'TIDAK NORMAL', 'ABNORMAL' => 'T',
+            default => null,
+        };
+    }
+
+    /**
      * Five inspection parameters shown as checkable checkboxes (or "—" when
      * inapplicable) in the checklist Patrol Check format (e.g. PLTD Poasia).
      *

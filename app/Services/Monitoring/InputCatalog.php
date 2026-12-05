@@ -120,15 +120,11 @@ class InputCatalog
 
             // K3 & Keamanan — Akses 1.
             ...$this->monthly('k3', [
-                ['k3_instruksi_kerjas', 'Jadwal Instruksi Kerja', 'k3.jadwal.instruksi-kerja.index'],
-                ['k3_kegiatan_rutins', 'Jadwal Kegiatan Rutin', 'k3.jadwal.kegiatan-rutin.index'],
-                ['k3_jadwal_on_calls', 'Jadwal On Call', 'k3.jadwal.on-call.index'],
                 ['k3_patrol_check_jadwals', 'Jadwal Patrol Check', 'k3.jadwal.patrol-check.index'],
                 ['k3_pekerjaan_rutins', 'Jadwal Pekerjaan Rutin', 'k3.jadwal.pekerjaan-rutin.index'],
                 ['accident_reports', 'Laporan Kecelakaan', 'k3.input.accident.index'],
                 ['k3_air_limbahs', 'Air Limbah', 'k3.input.air-limbah.index'],
                 ['fire_extinguisher_checks', 'Pemeriksaan APAR', 'k3.input.apar-check.index'],
-                ['k3_apd_inventories', 'Inventaris APD', 'k3.input.apd-inventory.index'],
                 ['k3_cctv_lists', 'CCTV', 'k3.input.cctv.index'],
                 ['k3_dokumen_iks', 'Dokumen IK', 'k3.input.dokumen-ik.index'],
                 ['k3_emergency_facility_checks', 'Emergency Facility', 'k3.input.emergency-facility.index'],
@@ -138,7 +134,6 @@ class InputCatalog
                 ['k3_kesiapan_apds', 'Kesiapan APD', 'k3.input.kesiapan-apd.index'],
                 ['k3_kondisi_k3s', 'Kondisi K3 (Unsafe Action & Condition)', 'k3.input.kondisi-k3.index'],
                 ['k3_rambu_inspections', 'Inspeksi Rambu', 'k3.input.rambu.index'],
-                ['k3_activity_plans', 'Time Frame', 'k3.input.time-frame.index'],
                 ['k3_metode_pengujian_peralatans', 'Formulir Metode Pengujian', 'k3.formulir.metode-pengujian.index'],
             ]),
             ...$this->yearly('k3', [['k3_jadwal_pembuatan_iks', 'Jadwal Pembuatan IK', 'k3.jadwal.pembuatan-ik.index']]),

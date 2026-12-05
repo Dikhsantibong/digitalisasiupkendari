@@ -91,6 +91,52 @@ class EmergencyInputTest extends TestCase
         $this->assertDatabaseMissing('emergency_facility_checks', ['emergency_equipment_id' => $equipment->id, 'week' => 2]);
     }
 
+    public function test_hapus_takes_the_equipment_off_the_list_and_keeps_other_periods(): void
+    {
+        $unit = Unit::factory()->create();
+        $removed = EmergencyEquipment::factory()->forUnit($unit)->create();
+        $kept = EmergencyEquipment::factory()->forUnit($unit)->create();
+        $user = $this->userWithRole(RoleName::KoordinatorK3, $unit);
+
+        $check = fn (int $month, ?int $week): EmergencyFacilityCheck => EmergencyFacilityCheck::query()->create([
+            'unit_id' => $unit->id, 'year' => 2026, 'month' => $month, 'week' => $week,
+            'emergency_equipment_id' => $removed->id, 'jml_total' => 2, 'jml_ready' => 2, 'jml_not_ready' => 0,
+        ]);
+        $july = $check(7, null);
+        $week2 = $check(8, 2);
+        $check(8, 1);
+
+        $this->actingAs($user)->post(route('k3.input.emergency.store'), [
+            'unit_id' => $unit->id, 'month' => 8, 'year' => 2026, 'week' => '1',
+            'removed' => [$removed->id],
+            'rows' => [['equipment_id' => $kept->id, 'jml_total' => 1, 'jml_ready' => 1, 'jml_not_ready' => 0]],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertFalse($removed->fresh()->is_active);
+        $this->assertTrue($kept->fresh()->is_active);
+        $this->assertNotNull($july->fresh());
+        $this->assertNotNull($week2->fresh());
+        $this->assertDatabaseMissing('emergency_facility_checks', ['emergency_equipment_id' => $removed->id, 'month' => 8, 'week' => 1]);
+
+        $this->actingAs($user)
+            ->get(route('k3.input.emergency.index', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026, 'week' => '1']))
+            ->assertInertia(fn ($page) => $page->has('rows', 1)->where('rows.0.equipment_id', $kept->id));
+    }
+
+    public function test_hapus_rejects_equipment_of_another_unit(): void
+    {
+        $unit = Unit::factory()->create();
+        $foreign = EmergencyEquipment::factory()->forUnit(Unit::factory()->create())->create();
+
+        $this->actingAs($this->userWithRole(RoleName::KoordinatorK3, $unit))
+            ->post(route('k3.input.emergency.store'), [
+                'unit_id' => $unit->id, 'month' => 8, 'year' => 2026, 'week' => 'bulanan', 'rows' => [], 'removed' => [$foreign->id],
+            ])
+            ->assertSessionHasErrors('removed.0');
+
+        $this->assertTrue($foreign->fresh()->is_active);
+    }
+
     public function test_a_user_cannot_save_for_a_foreign_unit(): void
     {
         $ownUnit = Unit::factory()->create();

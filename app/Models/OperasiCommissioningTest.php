@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToUnit;
+use App\Models\Concerns\HasMonthlyLoadPlan;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -49,7 +50,7 @@ use Illuminate\Support\Carbon;
 ])]
 class OperasiCommissioningTest extends Model
 {
-    use BelongsToUnit, HasFactory;
+    use BelongsToUnit, HasFactory, HasMonthlyLoadPlan;
 
     protected $table = 'operasi_commissioning_tests';
 
@@ -63,10 +64,6 @@ class OperasiCommissioningTest extends Model
             'machine_id' => 'integer',
             'year' => 'integer',
             'no_urut' => 'integer',
-            'beban_50' => 'array',
-            'beban_75' => 'array',
-            'beban_100' => 'array',
-            'realisasi' => 'array',
             'sort_order' => 'integer',
             'input_by' => 'integer',
         ];

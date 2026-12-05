@@ -175,7 +175,8 @@ class ResumeStatistikDataTest extends TestCase
         $this->assertSame([], OperasiDataTeknis::query()->where('nama', 'Spec Mesin 1')->firstOrFail()->realisasi);
         $this->assertSame(['11' => '1'], OperasiDataTeknis::query()->where('nama', 'Spec Mesin 2')->firstOrFail()->realisasi);
 
-        $this->assertSame(['11-1'], OperasiPerformanceTestMesin::query()->where('nama_mesin', 'MESIN #01')->firstOrFail()->realisasi);
+        // Month keys since 2026-12-05: the legacy "11-1" is saved as month 11.
+        $this->assertSame(['11'], OperasiPerformanceTestMesin::query()->where('nama_mesin', 'MESIN #01')->firstOrFail()->realisasi);
         $this->assertSame([], OperasiPerformanceTestMesin::query()->where('nama_mesin', 'MESIN #02')->firstOrFail()->realisasi);
     }
 

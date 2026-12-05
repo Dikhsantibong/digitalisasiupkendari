@@ -3,8 +3,8 @@
 namespace Tests\Feature\K3;
 
 use App\Enums\RoleName;
-use App\Http\Controllers\K3\ApdInventoryController;
-use App\Models\K3ApdInventory;
+use App\Http\Controllers\K3\EmergencyFacilityCheckController;
+use App\Models\K3EmergencyFacilityCheck;
 use App\Models\K3RambuInspection;
 use App\Models\Unit;
 use App\Services\K3\K3InputTables;
@@ -76,13 +76,13 @@ class InputExportTest extends TestCase
         $unit = Unit::factory()->create();
 
         $response = $this->actingAs($this->userWithRole(RoleName::KoordinatorK3, $unit))
-            ->getJson(route('k3.input.export.data', ['input' => 'apd-inventory', 'unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+            ->getJson(route('k3.input.export.data', ['input' => 'emergency-facility', 'unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
             ->assertOk()
             ->assertJsonPath('tables.0.has_data', true)
             ->assertJsonPath('tables.0.saved', false);
 
-        $names = collect($response->json('tables.0.rows'))->where('kind', 'data')->pluck('cells.2')->all();
-        $this->assertSame(array_column(ApdInventoryController::DEFAULTS, 'nama'), $names);
+        $names = collect($response->json('tables.0.rows'))->where('kind', 'data')->pluck('cells.1')->all();
+        $this->assertSame(array_merge(...array_values(EmergencyFacilityCheckController::DEFAULTS)), $names);
     }
 
     public function test_every_input_has_its_own_pdf_blade(): void
@@ -104,18 +104,18 @@ class InputExportTest extends TestCase
     public function test_grouped_inputs_add_group_rows(): void
     {
         $unit = Unit::factory()->create();
-        K3ApdInventory::query()->create([
-            'unit_id' => $unit->id, 'year' => 2026, 'month' => 8, 'grup' => 'Pelindung Kepala',
-            'nama' => 'Safety Helmet', 'jumlah' => 12, 'satuan' => 'Pcs',
+        K3EmergencyFacilityCheck::query()->create([
+            'unit_id' => $unit->id, 'year' => 2026, 'month' => 8, 'grup' => 'Fire Pump PLTD',
+            'nama_peralatan' => 'Fire Protection Jockey Pump', 'jml_total' => 2, 'jml_ready' => 2, 'jml_not_ready' => 0,
         ]);
 
         $this->actingAs($this->userWithRole(RoleName::KoordinatorK3, $unit))
-            ->getJson(route('k3.input.export.data', ['input' => 'apd-inventory', 'unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+            ->getJson(route('k3.input.export.data', ['input' => 'emergency-facility', 'unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
             ->assertOk()
             ->assertJsonPath('tables.0.rows.0.kind', 'group')
-            ->assertJsonPath('tables.0.rows.0.cells.0', 'Pelindung Kepala')
-            ->assertJsonPath('tables.0.rows.1.cells.2', 'Safety Helmet')
-            ->assertJsonPath('tables.0.rows.1.cells.3', '12');
+            ->assertJsonPath('tables.0.rows.0.cells.0', 'Fire Pump PLTD')
+            ->assertJsonPath('tables.0.rows.1.cells.1', 'Fire Protection Jockey Pump')
+            ->assertJsonPath('tables.0.rows.1.cells.3', '2');
     }
 
     public function test_an_unknown_input_is_not_found(): void

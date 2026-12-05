@@ -31,6 +31,7 @@ import type { IdName } from '@/types';
 type RowData = {
     extinguisher_id: number;
     label: string;
+    jenis: string | null;
     tgl_periksa: string | null;
     kondisi_tabung: string | null;
     kondisi_nozzle: string | null;
@@ -45,7 +46,7 @@ type GridRow = RowData & { [key: string]: number | string | null };
 type Props = {
     filters: { unit_id: number; month: number; year: number };
     rows: RowData[];
-    options: { units: IdName[]; years: number[] };
+    options: { units: IdName[]; years: number[]; jenis: string[] };
     can_write: boolean;
 };
 
@@ -56,6 +57,8 @@ export default function AparCheckInput({
     can_write,
 }: Props) {
     const [rows, setRows] = useState<GridRow[]>(initialRows);
+    /** Tubes taken off the list; sent on Simpan (master is_active = false). */
+    const [removed, setRemoved] = useState<number[]>([]);
     const compact = useCompactLayout();
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
@@ -66,6 +69,7 @@ export default function AparCheckInput({
     if (signature !== lastSignature) {
         setLastSignature(signature);
         setRows(initialRows);
+        setRemoved([]);
         setDirty(false);
     }
 
@@ -79,22 +83,15 @@ export default function AparCheckInput({
         );
     };
 
-    const clearRow = useCallback((extinguisherId: number) => {
+    /** Hapus: the tube leaves the list once saved (its master is deactivated). */
+    const removeRow = useCallback((extinguisherId: number) => {
         setRows((current) =>
-            current.map((row) =>
-                row.extinguisher_id === extinguisherId
-                    ? {
-                          ...row,
-                          tgl_periksa: null,
-                          kondisi_tabung: null,
-                          kondisi_nozzle: null,
-                          indikator_tekanan: null,
-                          kondisi_pin_segel: null,
-                          exp_date: null,
-                          keterangan: null,
-                      }
-                    : row,
-            ),
+            current.filter((row) => row.extinguisher_id !== extinguisherId),
+        );
+        setRemoved((current) =>
+            current.includes(extinguisherId)
+                ? current
+                : [...current, extinguisherId],
         );
         setDirty(true);
     }, []);
@@ -122,6 +119,7 @@ export default function AparCheckInput({
                 headerCellClass: 'rdg-group-header',
                 cellClass: 'font-medium',
             },
+            editable('jenis', 'Jenis APAR', 120),
             editable('tgl_periksa', 'Tgl Periksa', 110),
             editable('kondisi_tabung', 'Tabung', 110),
             editable('kondisi_nozzle', 'Nozzle', 110),
@@ -141,9 +139,17 @@ export default function AparCheckInput({
                 renderCell: ({ row }) => (
                     <button
                         type="button"
-                        onClick={() => clearRow(row.extinguisher_id)}
-                        aria-label="Hapus isian baris"
-                        title="Hapus isian baris"
+                        onClick={() => {
+                            if (
+                                window.confirm(
+                                    `Hapus ${row.label} dari daftar APAR? Tabung dinonaktifkan di Master K3 setelah Simpan; data bulan lalu tetap tersimpan.`,
+                                )
+                            ) {
+                                removeRow(row.extinguisher_id);
+                            }
+                        }}
+                        aria-label="Hapus APAR dari daftar"
+                        title="Hapus APAR dari daftar"
                         className="text-destructive hover:opacity-80"
                     >
                         <Trash2 className="mx-auto size-4" />
@@ -153,7 +159,7 @@ export default function AparCheckInput({
         }
 
         return cols;
-    }, [can_write, clearRow]);
+    }, [can_write, removeRow]);
 
     const { onSelectedCellChange, onPaste } = useExcelPaste<GridRow>({
         columns,
@@ -172,8 +178,10 @@ export default function AparCheckInput({
                 unit_id: filters.unit_id,
                 month: filters.month,
                 year: filters.year,
+                removed,
                 rows: rows.map((row) => ({
                     extinguisher_id: row.extinguisher_id,
+                    jenis: row.jenis || null,
                     tgl_periksa: row.tgl_periksa || null,
                     kondisi_tabung: row.kondisi_tabung,
                     kondisi_nozzle: row.kondisi_nozzle,
@@ -187,6 +195,7 @@ export default function AparCheckInput({
                 preserveScroll: true,
                 onSuccess: () => {
                     setDirty(false);
+                    setRemoved([]);
                     onSaved?.();
                 },
                 onError: (errors) => showValidationErrors(errors),
@@ -200,6 +209,13 @@ export default function AparCheckInput({
             key: 'label',
             label: 'Identitas APAR / APAB',
             type: 'display',
+            span: 2,
+        },
+        {
+            key: 'jenis',
+            label: 'Jenis APAR',
+            type: 'dropdown',
+            options: options.jenis,
             span: 2,
         },
         {
@@ -298,6 +314,7 @@ export default function AparCheckInput({
                                 subtitle={(row) =>
                                     row.tgl_periksa || row.kondisi_tabung
                                         ? [
+                                              row.jenis,
                                               row.tgl_periksa,
                                               row.kondisi_tabung
                                                   ? `Tabung ${row.kondisi_tabung}`
@@ -305,10 +322,26 @@ export default function AparCheckInput({
                                           ]
                                               .filter(Boolean)
                                               .join(' · ')
-                                        : 'Belum diperiksa'
+                                        : [row.jenis, 'Belum diperiksa']
+                                              .filter(Boolean)
+                                              .join(' · ')
                                 }
                                 canWrite={can_write}
                                 fields={mobileFields}
+                                onRemove={
+                                    can_write
+                                        ? (index) => {
+                                              const target = rows[index];
+
+                                              if (target) {
+                                                  removeRow(
+                                                      target.extinguisher_id,
+                                                  );
+                                              }
+                                          }
+                                        : undefined
+                                }
+                                removeLabel="Hapus APAR dari daftar"
                                 onChange={(index, key, value) => {
                                     setRows((current) =>
                                         current.map((row, i) =>
@@ -411,10 +444,22 @@ export default function AparCheckInput({
                             rowKey={(row) => row.extinguisher_id}
                             title={(row) => row.label}
                             subtitle={(row) =>
-                                `${row.tgl_periksa || '-'} · Tabung ${row.kondisi_tabung || '-'}`
+                                `${row.jenis || '-'} · ${row.tgl_periksa || '-'} · Tabung ${row.kondisi_tabung || '-'}`
                             }
                             canWrite={can_write}
                             fields={mobileFields}
+                            onRemove={
+                                can_write
+                                    ? (index) => {
+                                          const target = rows[index];
+
+                                          if (target) {
+                                              removeRow(target.extinguisher_id);
+                                          }
+                                      }
+                                    : undefined
+                            }
+                            removeLabel="Hapus APAR dari daftar"
                             onChange={(index, key, value) => {
                                 setRows((current) =>
                                     current.map((row, i) =>

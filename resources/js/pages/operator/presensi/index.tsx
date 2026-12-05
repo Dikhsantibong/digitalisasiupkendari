@@ -379,6 +379,7 @@ export default function Presensi({
                                         error={geoError}
                                         requesting={geo.requesting}
                                         onRequest={refresh}
+                                        onLocated={geo.accept}
                                     />
                                 ) : distance === null ? (
                                     <p className="text-muted-foreground">

@@ -618,7 +618,7 @@ Layer input lapangan operator — modul tersendiri (bukan sub-Operasi).
 
 | Menu | Fungsi | Siapa |
 |---|---|---|
-| **Absensi** (presensi) | Absen masuk/pulang dengan lokasi GPS di dalam radius unit (Shift & Non Shift); jadwal kerja mengikuti jendela **absen masuk 1 jam sebelum `jam_mulai` s/d setengah durasi kerja** (khusus **shift Malam** dibuka **pukul 21:00 WITA** malam sebelumnya, sejak 2026-12-01) dan **absen pulang setengah durasi kerja s/d 1 jam setelah `jam_selesai`** (`PresenceRecorder::shiftWindows`; hari `OFF`/belum dijadwalkan tetap bebas waktu dengan catatan wajib) | Operator, Project Leader, seluruh Koordinator/Office/PIC PdM, Staf Operasi/HAR/K3, Harmes, Harlist/ASME (seluruh **Team Leader** tidak memiliki fitur absen). **Izin lokasi (2026-12-04)**: halaman meminta izin lokasi otomatis saat dibuka dan setiap kali browser masih bisa menampilkan permintaan; bila izin diblokir/GPS mati, tampil tombol **Minta Izin Lokasi** + langkah singkat mengizinkan lokasi, dan lokasi terbaca otomatis begitu izin diberikan atau pengguna kembali ke halaman (tanpa muat ulang; `hooks/use-geolocation.ts`, `GeoPermissionHelp`) |
+| **Absensi** (presensi) | Absen masuk/pulang dengan lokasi GPS di dalam radius unit (Shift & Non Shift); jadwal kerja mengikuti jendela **absen masuk 1 jam sebelum `jam_mulai` s/d setengah durasi kerja** (khusus **shift Malam** dibuka **pukul 21:00 WITA** malam sebelumnya, sejak 2026-12-01) dan **absen pulang setengah durasi kerja s/d 1 jam setelah `jam_selesai`** (`PresenceRecorder::shiftWindows`; hari `OFF`/belum dijadwalkan tetap bebas waktu dengan catatan wajib) | Operator, Project Leader, seluruh Koordinator/Office/PIC PdM, Staf Operasi/HAR/K3, Harmes, Harlist/ASME (seluruh **Team Leader** tidak memiliki fitur absen). **Izin lokasi (2026-12-04)**: halaman meminta izin lokasi otomatis saat dibuka dan setiap kali browser masih bisa menampilkan permintaan; bila izin situs sudah diblokir, tampil **tombol lokasi bawaan browser** (`<geolocation>`, Chrome 144+) yang saat diketuk memunculkan kembali dialog izin browser — bukan panduan; bila dialog hanya ditutup atau GPS HP mati, izin diminta ulang otomatis pada ketukan berikutnya / saat kembali ke halaman; lokasi terbaca otomatis tanpa muat ulang. Perangkat yang izinnya sudah diberikan tidak melihat perubahan apa pun (`hooks/use-geolocation.ts`, `GeoPermissionHelp`) |
 | **Logsheet Mesin** | Satu lembar per mesin per hari; tabel slot waktu × parameter; tombol **Isi Data** → pilih jam → isi parameter → simpan (upsert per slot); **Kirim** mengunci lembar; **Status Mesin** (sejak 2026-12-02): pilihan **OPS** (Operasi), **RSH** (Reserve Shutdown), **FO** (Forced Outage), **MO** (Maintenance Outage), **PO** (Planned Outage), **MB** (Mothballed) per mesin per tanggal — **satu status berlaku untuk semua lembar** mesin itu pada tanggal tsb. (tiap lembar diberi label status); logsheet **hanya dapat diisi saat OPS** (selain OPS form terkunci & simpan ditolak, data yang sudah terisi tetap), keterangan opsional untuk status non-OPS; logsheet lama tanpa status = OPS | Operator & PL tulis; TL/Koordinator/Manager UL lihat |
 | **Start Stop Engine** | Catat start/stop mesin beserta penyebab; stop karena gangguan = Jumlah Kali Gangguan | Operator & PL |
 | **Opname BBM** | Per unit + tanggal: **Opname Fisik** (tangki Storage & Setlink: cm, liter) dan **Opname Administrasi** (tangki Service: cm, liter; Flowmeter BBM per mesin: stand awal, stand akhir, pemakaian) | Operator & PL tulis; TL/Koordinator/Manager UL lihat |
@@ -727,13 +727,27 @@ Peralatan · Permit to Work (PTW) · Monitoring FLM · Patrol Check Mesin · Che
 Commissioning Test Mesin · **Performance Test Mesin** (satu data dengan Jadwal
 Pelaksanaan Performance Test Mesin) · Program 5S 5R Pengoperasian KIT.
 
+- **Commissioning Test & Performance Test per bulan** (2026-12-05): kedua jadwal tetap tahunan
+  tetapi **satu kolom per bulan** (12 kolom, bukan 48 minggu) — Commissioning: 1 rencana per
+  mesin per bulan, Performance Test: 1×/bulan; beban 50/75/100% dipilih di sel (memilih beban
+  lain pada bulan yang sama menggantikan beban sebelumnya; data ganda lama dibaca 100% > 75% >
+  50%). Kunci tersimpan berupa nomor bulan `"1".."12"`; data minggu lama (`"8-3"`) otomatis
+  dibaca sebagai bulannya (trait `HasMonthlyLoadPlan`) dan tersimpan sebagai bulan saat disimpan
+  ulang. PDF, Excel, HP (strip 12 bulan), Laporan Operasi, Resume Statistik dan pengingat
+  (`ScheduleCatalog` match `month`, pengingat tanggal 1) mengikuti.
+- **Monitoring Patrol Check Operasi** (2026-12-05): input Patrol Check Mesin format **Bulanan**
+  (tanda N/T, termasuk ejaan lama "normal"/"TN") kini terhitung di Monitoring Patrol Check
+  (total pengecekan, normal, temuan) dan tabel baru **Hasil Input Patrol Check Mesin** per
+  mesin (hari diisi, pengecekan, normal, tidak normal, terakhir, tautan input). Realisasi
+  Jadwal Patrol Check regu ikut terisi bila hari itu ada tanda N/T tanpa catatan shift
+  (`PatrolCheckJadwalSync`).
 - **Performance Test Mesin** — daftar mesin diambil dari **Master Data Mesin**
   (mesin aktif unit terpilih) selama unit/tahun itu belum punya jadwal tersimpan;
   mengganti filter unit/tahun memuat ulang mesinnya (tidak lagi nama contoh
   statis "MESIN#01 / CUMM #6"). Jadwal yang sudah disimpan tetap memakai baris
   tersimpannya.
 - **Jadwal Pelaksanaan Commissioning Test Mesin Pembangkit** (`operasi/jadwal/commissioning-test`, `operasi_commissioning_tests`) —
-  dirombak menjadi **matriks tahunan per minggu** (12 bulan × 4 minggu = 48 minggu,
+  dirombak menjadi **matriks tahunan per minggu** (sejak 2026-12-05 menjadi **12 kolom bulan**, lihat di atas; dahulu 12 bulan × 4 minggu = 48 minggu,
   kolom `NO`, `MESIN PEMBANGKIT`, `BULAN` → `UJI BEBAN` 50% / 75% / 100%, `JUMLAH`,
   baris `TOTAL` sorotan biru, serta tabel rekap bawah kiri `NO | NAMA MESIN PEMBANGKIT | UJI BBN | DATA`).
   Struktur tabel `operasi_commissioning_tests` diperbarui (`unit_id`, `machine_id`,
@@ -998,23 +1012,23 @@ Detail:
 
 ### 8.6 K3 & Keamanan — Akses 1
 
-**Jadwal (6):** On Call K3L · Kegiatan Harian, Mingguan, Bulanan & Non Rutin K3L KIT ·
-Pekerjaan Rutin K3L & Lingkungan 11 KIT · Patrol Check Harian K3L & Lingkungan ·
-Instruksi Kerja K3L · Pembuatan IK K3.
+**Jadwal (3):** Pekerjaan Rutin K3L & Lingkungan 11 KIT · Patrol Check Harian K3L &
+Lingkungan · Pembuatan IK K3. *(On Call K3L, Kegiatan Harian/Mingguan/Bulanan & Non
+Rutin K3L KIT, Jadwal Instruksi Kerja K3L dan Time Frame dihapus 2026-12-05.)*
 
-**Input (20):** Time Frame · Laporan Kecelakaan · Inspeksi Checklist · Inspeksi
-APAR/APAB · Patrol Check Sistem Fire Fighting · Inspeksi Hydrant · Daftar CCTV ·
-Inspeksi Fire Alarm · Inspeksi Rambu-Rambu K3 & B3 · Pemeriksaan Emergency
-Facility · Kesiapan APD · Daftar Inventaris APD · Logbook Pemantauan Air Limbah ·
+**Input (17):** Laporan Kecelakaan · Inspeksi Checklist · Inspeksi APAR/APAB ·
+Inspeksi Hydrant · Daftar CCTV · Inspeksi Fire Alarm · Inspeksi Rambu-Rambu K3 & B3 ·
+Pemeriksaan Emergency Facility · Kesiapan APD · Logbook Pemantauan Air Limbah ·
 Dokumen IK K3 (editor visual §9.2) · Fasilitas Darurat · Patroli Keamanan · Sertifikasi Peralatan ·
 Lampiran K3 · Kondisi K3 (Unsafe Action & Unsafe Condition) · Rekap 5S5R Seluruh
-Divisi.
+Divisi. *(Patrol Check Sistem Fire Fighting dan Daftar Inventaris APD dihapus 2026-12-05.)*
 
 **Formulir (5):** Atribut, Peralatan, Administrasi & Sarana Prasarana · Kontrol K3
 Mingguan · Metode Pengujian Peralatan · Pemeliharaan TPS LB3 · Pemeliharaan Oil
 Trap.
 
-**Monitoring K3:** badge status sertifikat & APAR — Aktif (hijau), Mendekati
+**Monitoring K3** *(halaman `k3/monitoring` dihapus dari menu 2026-12-05; URL lama
+dialihkan ke hub K3; layanan `K3MonitoringService` tetap ada)*: badge status sertifikat & APAR — Aktif (hijau), Mendekati
 expired ≤ 60 hari (kuning), Expired (merah) + sisa hari; ringkasan bulan
 (kecelakaan NIHIL/korban, kegiatan terealisasi, total scan patroli, % kesiapan
 darurat, jumlah expired/mendekati). Label di sistem, bukan push.
@@ -1057,6 +1071,35 @@ Detail penting:
   kode shift dipilih dari dropdown sel. Baris kosong tak tersentuh diabaikan saat Simpan;
   baris berisi tanpa nama ditolak dengan pesan. **HP tetap memakai dialog/form** seperti
   sebelumnya. Program 5S5R (HAR & Operasi) juga mendapat Hapus per program & per shift.
+- **Revisi K3 2026-12-05**:
+  - **Menu dihapus** (menu & halaman hilang, URL lama dialihkan ke hub, **data tidak dihapus**):
+    On Call, Jadwal Instruksi Kerja K3L (Pembuatan IK & Dokumen IK tetap), Time Frame di
+    Jadwal K3 (Time Frame Pengusahaan tetap), Jadwal Kegiatan Rutin, Patrol Check Fire
+    Fighting, Daftar Inventaris APD, Monitoring K3. Bagian Laporan K3 terkait ikut dihapus
+    (poin 1 Time Frame, 3 Kegiatan Rutin, 22 Instruksi Kerja, 24 MATLEV/Inventaris APD,
+    27 Program Kerja) dan penomoran berurutan ulang; pengingat jadwal (`ScheduleCatalog`),
+    Monitoring Kelengkapan (`InputCatalog`) tidak lagi memuatnya. Poin Daily Meeting
+    sebelumnya terisi dari Kegiatan Rutin, kini garis merah bila tidak ada sumber lain.
+  - **Inspeksi APAR**: kolom **Jenis APAR** (dropdown Powder, Dry Chemical, CO2, Foam, Gas
+    Cair, AF 11, AF 31 + nilai master; disimpan ke master APAR). **Hapus** kini mengeluarkan
+    APAR dari daftar (konfirmasi → master `is_active = false`, data periode berjalan dihapus,
+    riwayat bulan lalu tetap) — desktop & HP.
+  - **Kesiapan Fasilitas Darurat**: **Hapus** sama — item dinonaktifkan di Master K3
+    (`EmergencyEquipment.is_active = false`) sehingga hilang dari daftar (juga dari daftar lain
+    yang memakai master yang sama); data minggu/bulan berjalan dihapus, riwayat tetap.
+  - **Pemeriksaan Emergency Facility otomatis** (`K3EmergencyFacilityAuto`): bulan yang belum
+    disimpan terisi Jumlah/Siap/Tidak Siap dari input bulan itu — APAR per jenis (master aktif +
+    Inspeksi APAR; tidak siap bila ada kondisi buruk atau expired), Hydrant pilar/indoor/outdoor
+    (Inspeksi Hydrant), FACP (Inspeksi Fire Alarm), item lain dari Kesiapan Fasilitas Darurat
+    (bulanan, atau minggu terakhir). Bulan tersimpan tetap memakai nilainya, dengan tombol
+    **Tarik Data Otomatis** untuk menimpa dari input. Ekspor & Laporan K3 memakai angka yang sama.
+  - **Lampiran K3**: galeri **Foto Eviden Otomatis** bulan itu (CCTV terpasang/tampilan, eviden
+    Fire Alarm, foto Hydrant, eviden sebelum/sesudah Kondisi K3, eviden Patroli) tampil di halaman
+    Lampiran dan ikut ke Lampiran Laporan K3 (`K3EvidencePhotos`).
+  - **Kondisi K3**: kategori bertambah **Near Miss, Safety Suggestion, Accident, Positive
+    Action**; kolom Periode menjadi **Tanggal** (date picker dibatasi bulan filter). Teks periode
+    lama (mis. "MINGGU KE - 1") tetap tampil dan tersimpan bila tanggal belum dipilih.
+  - Ditunda atas permintaan user: Jadwal Inspeksi Checklist & Jadwal APAR (poin 5 & 6).
 
 ### 8.7 K3 & Keamanan — Akses 2 (Pengusahaan)
 
@@ -2002,8 +2045,12 @@ Aturan data:
 | 2026-12-04 | **Tampilan kotak nama item pada form input HP** (tidak lagi terpotong `...` hanya di bilah judul atas): (1) komponen `MobileRowFields` (`case 'display'`) diperjelas dengan bingkai, pembungkusan multi-baris (`whitespace-normal break-words`), dan callback `display(row, index)` serta judul kartu accordion melebar penuh saat dibuka; (2) kotak identitas penuh ditambahkan di bagian atas kartu isian HP untuk **Kesiapan Fasilitas Darurat K3** (`equipment_name`), **Inspeksi Checklist K3** (`item_ref`), **Inspeksi APAR/APAB K3** (`label`), **Laporan Apel Satuan Keamanan** (`Hari / Tanggal`), **Material & Peralatan mode pengecekan lapangan** (`nama_item`), **Form Input PdM** (kolom `readonly` tampil di kotak atas via `PdmFormInputPage`), dan **Formulir Pengujian PdM** (label baris `Silinder` / `Sel` / `Titik` / `Mode · Item`) (§8.6, §8.9) |
 | 2026-12-04 | **Input desktop seperti Excel & aksi Hapus**: seluruh tabel input K3 desktop memiliki aksi Hapus (Kesiapan Fasilitas Darurat — kolom fleksibel agar Aksi terlihat; Patroli — Aksi dibekukan di kiri); Program 5S5R HAR & Operasi: Hapus per program & per shift tersimpan; Tambah di Jadwal K3 (Instruksi Kerja, Patrol Check, Pekerjaan Rutin, Pembuatan IK, On Call) menambah baris inline di desktop (helper `lib/inline-rows.ts` `rowsReadyToSave`), On Call memakai dropdown kode shift per sel; dialog hanya di HP. Perbaikan sisa kode AI sebelumnya (dialog desktop Air Limbah, tipe `Slot` 5S5R). Tes `K3\*`, `Jadwal\*`, `Har\Program5s5rInputTest`, `Operasi\*Program5s5r*` (§8.6) |
 | 2026-12-04 | **Laporan per bidang per UL**: Laporan Operasi, Laporan Pemeliharaan & Laporan K3 & KAM dibangun per UL — seluruh unit aktif UL digabung tanpa sekat per unit (mesin unit induk lalu unit berikutnya, atas nama UL), record per unit (pembacaan, item formulir) digabung lewat `UlReportScope` (`run()` memperluas `unit_id = induk` ke seluruh unit UL hanya selama dokumen dibangun; `first()` menggabungkan record per unit); dokumen/workflow disimpan di unit induk UL (`ResolvesUlReport`), BODY_VERSION naik. Menu Laporan Operasi/Pemeliharaan/K3 memfilter **UL**; Laporan Project & Resume tetap per unit (pilih unit di kartu Laporan Project). Tes `Reports\LaporanBidangPerUlTest` (§9.1) |
-| 2026-12-04 | **Absensi: izin lokasi diminta ulang otomatis**: pesan mati "Izin lokasi ditolak" diganti — hook `useGeolocation` meminta lokasi saat halaman Absensi dibuka, memantau perubahan izin (`navigator.permissions`), membaca ulang saat pengguna kembali ke halaman/tab, dan mencoba ulang otomatis saat GPS timeout; komponen `GeoPermissionHelp` menampilkan tombol **Minta Izin Lokasi** serta langkah mengizinkan lokasi (izin situs diblokir vs Lokasi/GPS HP mati). Catatan: browser tidak mengizinkan situs memunculkan ulang dialog izin yang sudah diblokir — pengguna mengizinkan sekali lewat ikon gembok, lalu lokasi terbaca otomatis. Tes `Operator\PresensiTest` (§8) |
+| 2026-12-04 | **Absensi: izin lokasi diminta ulang otomatis**: pesan mati "Izin lokasi ditolak" diganti — hook `useGeolocation` meminta lokasi saat halaman Absensi dibuka, memantau perubahan izin (`navigator.permissions`), membaca ulang saat pengguna kembali ke halaman/tab, dan mencoba ulang otomatis saat GPS timeout; komponen `GeoPermissionHelp` menampilkan tombol **Minta Izin Lokasi** serta langkah mengizinkan lokasi (izin situs diblokir vs Lokasi/GPS HP mati). Catatan: browser tidak mengizinkan situs memunculkan ulang dialog izin yang sudah diblokir — pengguna mengizinkan sekali lewat ikon gembok, lalu lokasi terbaca otomatis. Tes `Operator\PresensiTest` (§8) | **Revisi (permintaan user)**: panduan langkah diganti — izin yang sudah diblokir dimunculkan kembali lewat tombol lokasi bawaan browser `<geolocation>` (Chrome 144+; browser lama mendapat tombol Izinkan Lokasi + satu baris petunjuk), dialog yang hanya ditutup (`dismissed`) / GPS mati diminta ulang otomatis pada ketukan berikutnya di halaman; perangkat yang sudah mengizinkan lokasi tidak terpengaruh |
 | 2026-12-04 | **Perbaikan error 500 Jadwal Logistik (Patrol Check / Inspeksi 5S5R)**: variabel `$embedEvidence` tidak ikut ke closure baris di `Logistik\JadwalSheetController::rows()` sehingga halaman jadwal yang memiliki foto bukti gagal dibuka; kini diteruskan. Tes `PatrolAnd5s5rMediaTest` |
+| 2026-12-05 | **Revisi K3 — menu dihapus**: On Call, Jadwal Instruksi Kerja K3L, Time Frame (Jadwal K3), Jadwal Kegiatan Rutin, Patrol Check Fire Fighting, Daftar Inventaris APD dan Monitoring K3 dihapus dari menu & halaman (URL lama dialihkan ke hub, data & model tetap); bagian Laporan K3 terkait (poin 1, 3, 22, 24, 27) dihapus dan penomoran berurutan ulang; `ScheduleCatalog`, `ScheduleTaskTracker`, `InputCatalog` tidak lagi memuatnya. Pembuatan IK, Dokumen IK dan Time Frame Pengusahaan tetap. Jadwal Inspeksi Checklist & APAR ditunda (user). Tes `K3\TimeFrameInputTest` (dialihkan), `K3\LaporanDocumentTest`, `K3\ReportBuilderTest`, `Notifications\*` (§8.6) |
+| 2026-12-05 | **K3 Inspeksi APAR & Kesiapan Fasilitas Darurat**: kolom **Jenis APAR** (disimpan ke master); **Hapus** mengeluarkan item dari daftar — konfirmasi, master dinonaktifkan (`is_active = false`), data periode berjalan dihapus, riwayat tetap (desktop & HP). Tes `K3\AparCheckInputTest`, `K3\EmergencyInputTest` (§8.6) |
+| 2026-12-05 | **K3 Pemeriksaan Emergency Facility otomatis** (`K3EmergencyFacilityAuto`) dari Inspeksi APAR/master APAR per jenis, Inspeksi Hydrant, Inspeksi Fire Alarm dan Kesiapan Fasilitas Darurat; tombol **Tarik Data Otomatis** untuk bulan tersimpan; **Lampiran K3** otomatis berisi foto eviden bulan itu (`K3EvidencePhotos`) di halaman & Laporan K3; **Kondisi K3**: kategori Near Miss/Safety Suggestion/Accident/Positive Action dan kolom Tanggal (date picker; teks periode lama tetap). Tes `K3\EmergencyFacilityAutoTest`, `K3\AttachmentInputTest`, `K3\K3KondisiK3Test` (§8.6) |
+| 2026-12-05 | **Operasi**: (1) Monitoring Patrol Check membaca input Patrol Check Mesin format Bulanan (tanda N/T) + tabel **Hasil Input Patrol Check Mesin** per mesin, realisasi Jadwal Patrol Check regu terisi dari tanda N/T tanpa shift; (2) **Commissioning Test** (1 rencana/mesin/bulan) dan **Performance Test** (1×/bulan) menjadi 12 kolom bulan — kunci `"1".."12"`, data minggu lama dibaca sebagai bulannya (`HasMonthlyLoadPlan`), satu beban per bulan (100% > 75% > 50%), PDF/Excel/HP/Laporan Operasi/Resume/pengingat (match `month`) mengikuti. Tes `Monitoring\MonitoringTest`, `Operasi\JadwalCommissioningTestTest`, `Operasi\JadwalPerformanceTestTest`, `Operasi\ResumeStatistikDataTest` (§8.2) |
 
 ---
 

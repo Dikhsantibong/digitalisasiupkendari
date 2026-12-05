@@ -3,8 +3,6 @@
 namespace App\Services\K3;
 
 use App\Enums\EmployeePosition;
-use App\Http\Controllers\K3\InstruksiKerjaController;
-use App\Http\Controllers\K3\KegiatanRutinController;
 use App\Http\Controllers\K3\PatrolCheckController;
 use App\Http\Controllers\K3\PekerjaanRutinController;
 use App\Http\Controllers\Operasi\Program5s5rController;
@@ -16,10 +14,7 @@ use App\Models\FireExtinguisher;
 use App\Models\FireExtinguisherCheck;
 use App\Models\Holiday;
 use App\Models\Inspection;
-use App\Models\K3ActivityPlan;
-use App\Models\K3ActivityType;
 use App\Models\K3AirLimbah;
-use App\Models\K3ApdInventory;
 use App\Models\K3Attachment;
 use App\Models\K3CctvList;
 use App\Models\K3DokumenIk;
@@ -27,9 +22,8 @@ use App\Models\K3EmergencyFacilityCheck;
 use App\Models\K3FireAlarmInspection;
 use App\Models\K3FormulirRecord;
 use App\Models\K3HydrantInspection;
-use App\Models\K3InstruksiKerja;
 use App\Models\K3JadwalPembuatanIk;
-use App\Models\K3KegiatanRutin;
+use App\Models\K3KesiapanApd;
 use App\Models\K3KondisiK3;
 use App\Models\K3MetodePengujianPeralatan;
 use App\Models\K3MetodePengujianPeralatanMeta;
@@ -41,7 +35,6 @@ use App\Models\SecurityPatrol;
 use App\Models\Unit;
 use App\Services\Reports\ReportSignatories;
 use App\Support\Indonesian;
-use App\Support\JadwalKegiatanGroups;
 use App\Support\K3FormulirRegistry;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
@@ -86,10 +79,8 @@ class K3ReportBuilder
             ],
             'signatories' => $signatories,
             'resume_statistik' => $resumeStatistik,
-            'time_frame' => $this->timeFrame($unit->id, $month, $year),
             'accidents' => $this->accidents($unit->id, $month, $year),
             'inspections' => $this->inspections($unit->id, $month, $year),
-            'kegiatan_rutin' => $this->kegiatanRutin($unit->id, $month, $year),
             'pekerjaan_rutin' => $this->pekerjaanRutin($unit->id, $month, $year),
             'patrol_check_jadwal' => $this->patrolCheckJadwal($unit->id, $month, $year),
             'cctv' => $this->cctvList($unit->id, $month, $year),
@@ -102,15 +93,12 @@ class K3ReportBuilder
             'jadwal_5s5r' => $this->jadwal5s5r($unit->id, $month, $year),
             'program_5s5r' => $this->divisions->program5s5r($unit, $month, $year),
             'certificates' => $this->certificates($unit),
-            'apd_inventory' => $this->apdInventory($unit->id, $month, $year),
-            'instruksi_kerja' => $this->instruksiKerja($unit->id, $month, $year),
             'pembuatan_ik' => $this->pembuatanIk($unit->id, $year),
             'dokumen_ik' => $this->dokumenIk($unit->id, $month, $year),
             'patrol' => $this->patrol($unit->id, $month, $year),
             'employees' => $this->employees($unit),
             'attachments' => $this->attachments($unit->id, $month, $year),
             'air_limbah' => $this->airLimbah($unit->id, $month, $year),
-            'program_kerja' => $this->programKerja($unit->id, $month, $year),
             'hydrant_recap' => $this->hydrantRecap($unit->id, $month, $year),
             'formulir' => $this->formulirPoints($unit->id, $month, $year),
             'formulir_sheets' => $this->formulirSheets($unit->id, $month, $year),
@@ -246,11 +234,13 @@ class K3ReportBuilder
      */
     public function resumeStatistik(Unit $unit, int $month, int $year): array
     {
-        $rutinCount = K3KegiatanRutin::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->count();
+        $rutinCount = K3PekerjaanRutin::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->count();
         $rambuCount = K3RambuInspection::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->count();
-        $ikCount = K3InstruksiKerja::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->count();
+        $ikCount = K3JadwalPembuatanIk::query()->where('unit_id', $unit->id)->where('year', $year)->get(['rencana_bulan'])
+            ->filter(fn (K3JadwalPembuatanIk $ik): bool => in_array($month, array_map('intval', (array) ($ik->rencana_bulan ?? [])), true))
+            ->count();
         $s5rCount = Operasi5s5rJadwal::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->count();
-        $apdCount = K3ApdInventory::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->count();
+        $apdCount = K3KesiapanApd::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->count();
         $airLimbahCount = K3AirLimbah::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->count();
         $patrolCount = SecurityPatrol::query()->where('unit_id', $unit->id)
             ->whereBetween('patrol_date', [Carbon::create($year, $month, 1)->toDateString(), Carbon::create($year, $month, 1)->endOfMonth()->toDateString()])
@@ -339,32 +329,10 @@ class K3ReportBuilder
     }
 
     /**
-     * @return list<array<string, mixed>>
-     */
-    private function timeFrame(int $unitId, int $month, int $year): array
-    {
-        return K3ActivityPlan::query()
-            ->where('unit_id', $unitId)->where('year', $year)->where('month', $month)
-            ->with('activityType:id,name')
-            ->get()
-            ->map(fn (K3ActivityPlan $p): array => [
-                'activity' => $p->activityType?->name ?? '—',
-                'pic' => $p->pic,
-                'plan' => count($p->plan_days ?? []),
-                'real' => count($p->real_days ?? []),
-                'plan_days' => (array) ($p->plan_days ?? []),
-                'real_days' => (array) ($p->real_days ?? []),
-                'status' => $p->status,
-                'keterangan' => $p->keterangan,
-            ])
-            ->all();
-    }
-
-    /**
      * Report points without saved input of their own, filled from the jadwal
-     * rows that record that work (Kegiatan Rutin, Pekerjaan Rutin, Patrol Check,
-     * Instruksi Kerja and Time Frame activities — the rows those pages show,
-     * defaults included). Each row carries its source.
+     * rows that record that work (Pekerjaan Rutin and Patrol Check — the rows
+     * those pages show, defaults included). Each row carries its source.
+     * Kegiatan Rutin, Jadwal IK K3L and Time Frame were removed (user, 2026-12-05).
      *
      * @return array<string, list<array{sumber: string, kegiatan: string, rencana: int, realisasi: int, kinerja: string, tanggal: string}>>
      */
@@ -380,17 +348,9 @@ class K3ReportBuilder
             'tanggal' => $realisasi === [] ? '' : implode(', ', $realisasi),
         ];
 
-        $plans = K3ActivityPlan::query()->where('unit_id', $unitId)->where('year', $year)->where('month', $month)->get()->keyBy('k3_activity_type_id');
-        $marked = fn (?array $map): array => array_values(array_map('intval', array_keys(array_filter($map ?? [], fn ($v): bool => trim((string) $v) !== ''))));
-
         $all = [
-            ...array_map(fn (array $k): array => $row('Jadwal Kegiatan Rutin ('.JadwalKegiatanGroups::label((string) $k['grup']).')', (string) $k['kegiatan'], (int) $k['target'], $k['realisasi'], strtolower((string) $k['grup'])), $this->kegiatanRutin($unitId, $month, $year)),
             ...array_map(fn (array $p): array => $row('Jadwal Pekerjaan Rutin', (string) $p['uraian'], (int) $p['target'], array_map('intval', (array) $p['realisasi'])), $this->pekerjaanRutin($unitId, $month, $year)['rows']),
             ...array_map(fn (array $p): array => $row('Jadwal Patrol Check', (string) $p['uraian'], (int) $p['rencana_count'], $p['realisasi']), $this->patrolCheckJadwal($unitId, $month, $year)),
-            ...array_map(fn (array $i): array => $row('Jadwal Instruksi Kerja', (string) $i['kegiatan'], (int) $i['rencana_count'], $i['realisasi']), $this->instruksiKerja($unitId, $month, $year)),
-            ...K3ActivityType::query()->where('unit_id', $unitId)->where('is_active', true)->orderBy('sort_order')->get()
-                ->map(fn (K3ActivityType $t): array => $row('Time Frame K3L', (string) $t->name, count($marked($plans->get($t->id)?->plan_days)), $marked($plans->get($t->id)?->real_days)))
-                ->all(),
         ];
 
         $find = fn (string $pattern): array => array_values(array_filter($all, fn (array $r): bool => (bool) preg_match($pattern, $r['kegiatan'])));
@@ -407,41 +367,7 @@ class K3ReportBuilder
             'rambu' => $find('/rambu/i'),
             'temuan' => $find('/temuan|berisiko|bahaya|p2k3|unsafe/i'),
             'pengujian' => $find('/pengujian|pengetesan|uji\b|sertifikasi/i'),
-            'program_kerja' => array_values(array_filter($all, fn (array $r): bool => $r['sumber'] === 'Time Frame K3L')),
         ];
-    }
-
-    /**
-     * Laporan Program Kerja K3: every Time Frame activity with a plan or
-     * realisation this month, with its achievement.
-     *
-     * @return list<array{program: string, pic: string, rencana: int, realisasi: int, capaian: string, keterangan: string}>
-     */
-    private function programKerja(int $unitId, int $month, int $year): array
-    {
-        $marked = fn (?array $map): int => count(array_filter($map ?? [], fn ($mark): bool => trim((string) $mark) !== ''));
-
-        return K3ActivityPlan::query()
-            ->where('unit_id', $unitId)->where('year', $year)->where('month', $month)
-            ->with('activityType:id,name,sort_order')
-            ->get()
-            ->sortBy(fn (K3ActivityPlan $p): int => (int) ($p->activityType?->sort_order ?? 0))
-            ->map(function (K3ActivityPlan $p) use ($marked): array {
-                $rencana = $marked($p->plan_days);
-                $realisasi = $marked($p->real_days);
-
-                return [
-                    'program' => (string) ($p->activityType?->name ?? '—'),
-                    'pic' => (string) ($p->pic ?? ''),
-                    'rencana' => $rencana,
-                    'realisasi' => $realisasi,
-                    'capaian' => $rencana > 0 ? round($realisasi / $rencana * 100).'%' : ($realisasi > 0 ? '100%' : '-'),
-                    'keterangan' => (string) ($p->keterangan ?? ''),
-                ];
-            })
-            ->filter(fn (array $row): bool => $row['rencana'] > 0 || $row['realisasi'] > 0)
-            ->values()
-            ->all();
     }
 
     /**
@@ -633,51 +559,6 @@ class K3ReportBuilder
                 ];
             })
             ->all();
-    }
-
-    /**
-     * @return list<array{no: int|null, grup: string, kegiatan: string, target: int, jadwal: string, keterangan: string|null}>
-     */
-    private function kegiatanRutin(int $unitId, int $month, int $year): array
-    {
-        $records = K3KegiatanRutin::query()
-            ->where('unit_id', $unitId)->where('year', $year)->where('month', $month)
-            ->orderBy('sort_order')->orderBy('no_urut')
-            ->get();
-
-        if ($records->isEmpty()) {
-            $target = $this->workingDays($month, $year);
-            $rows = [];
-            foreach (KegiatanRutinController::DEFAULT_KEGIATAN as $grup => $items) {
-                foreach ($items as $index => $kegiatan) {
-                    $rows[] = ['no' => $index + 1, 'grup' => $grup, 'kegiatan' => $kegiatan, 'target' => JadwalKegiatanGroups::defaultTarget((string) $grup, $target), 'realisasi' => [], 'keterangan' => ''];
-                }
-            }
-        } else {
-            $rows = $records->map(fn (K3KegiatanRutin $k): array => [
-                'no' => $k->no_urut,
-                'grup' => $k->grup,
-                'kegiatan' => $k->kegiatan,
-                'target' => (int) $k->target,
-                'realisasi' => array_map('intval', (array) ($k->jadwal ?? [])),
-                'keterangan' => (string) ($k->keterangan ?? ''),
-            ])->all();
-        }
-
-        return array_map(fn (array $row): array => $row + [
-            'jadwal' => $row['realisasi'] === [] ? '—' : implode(', ', $row['realisasi']),
-            'realisasi_count' => count($row['realisasi']),
-        ], $rows);
-    }
-
-    private function workingDays(int $month, int $year): int
-    {
-        $holidays = Holiday::query()->whereYear('date', $year)->whereMonth('date', $month)->get(['date'])
-            ->map(fn ($h): int => Carbon::parse($h->date)->day)->all();
-
-        return collect(range(1, (int) Carbon::create($year, $month, 1)->daysInMonth))
-            ->reject(fn (int $day): bool => Carbon::create($year, $month, $day)->isWeekend() || in_array($day, $holidays, true))
-            ->count();
     }
 
     /**
@@ -922,28 +803,6 @@ class K3ReportBuilder
     }
 
     /**
-     * @return list<array{no: int|null, grup: string, subkategori: string|null, nama: string, jumlah: int, satuan: string|null, lokasi: string|null, keterangan: string|null}>
-     */
-    private function apdInventory(int $unitId, int $month, int $year): array
-    {
-        return K3ApdInventory::query()
-            ->where('unit_id', $unitId)->where('year', $year)->where('month', $month)
-            ->orderBy('sort_order')->orderBy('no_urut')
-            ->get()
-            ->map(fn (K3ApdInventory $a): array => [
-                'no' => $a->no_urut,
-                'grup' => $a->grup,
-                'subkategori' => $a->subkategori,
-                'nama' => $a->nama,
-                'jumlah' => $a->jumlah,
-                'satuan' => $a->satuan,
-                'lokasi' => $a->lokasi,
-                'keterangan' => $a->keterangan,
-            ])
-            ->all();
-    }
-
-    /**
      * Jadwal Pembuatan IK K3 of the year: R (rencana) & ✓ (realisasi) per month.
      *
      * @return list<array{no: int, instruksi_kerja: string, pic_pembuat: string, rencana_bulan: list<int>, realisasi_bulan: list<int>, keterangan: string}>
@@ -987,38 +846,6 @@ class K3ReportBuilder
                 'sections' => $doc->sections,
             ])
             ->all();
-    }
-
-    /**
-     * @return list<array{no: int|null, kegiatan: string, waktu: string|null, pic: string|null, peserta: string|null, rencana_count: int, realisasi_count: int, keterangan: string|null}>
-     */
-    private function instruksiKerja(int $unitId, int $month, int $year): array
-    {
-        $records = K3InstruksiKerja::query()
-            ->where('unit_id', $unitId)->where('year', $year)->where('month', $month)
-            ->orderBy('sort_order')->orderBy('no_urut')
-            ->get();
-
-        $rows = $records->isEmpty()
-            ? collect(InstruksiKerjaController::DEFAULT_KEGIATAN)->map(fn (array $item, int $i): array => [
-                'no' => $i + 1, 'kegiatan' => $item['kegiatan'], 'waktu' => $item['waktu'], 'pic' => $item['pic'],
-                'peserta' => $item['peserta'], 'rencana' => [], 'realisasi' => [], 'keterangan' => '',
-            ])
-            : $records->map(fn (K3InstruksiKerja $i): array => [
-                'no' => $i->no_urut,
-                'kegiatan' => $i->kegiatan,
-                'waktu' => $i->waktu,
-                'pic' => $i->pic,
-                'peserta' => $i->peserta,
-                'rencana' => array_map('intval', (array) ($i->rencana ?? [])),
-                'realisasi' => array_map('intval', (array) ($i->realisasi ?? [])),
-                'keterangan' => $i->keterangan,
-            ]);
-
-        return $rows->map(fn (array $row): array => $row + [
-            'rencana_count' => count($row['rencana']),
-            'realisasi_count' => count($row['realisasi']),
-        ])->values()->all();
     }
 
     /**
@@ -1114,18 +941,29 @@ class K3ReportBuilder
     }
 
     /**
+     * Uploaded attachments, then the evidence photos of the month's K3 inputs
+     * (filled automatically — user, 2026-12-05).
+     *
      * @return list<array{title: string, category: string|null, url: string}>
      */
     private function attachments(int $unitId, int $month, int $year): array
     {
-        return K3Attachment::query()
+        $uploaded = K3Attachment::query()
             ->where('unit_id', $unitId)->where('year', $year)->where('month', $month)->orderBy('id')->get()
             ->map(fn (K3Attachment $a): array => [
                 'title' => $a->title,
                 'category' => $a->category,
                 'url' => Storage::disk('public')->url($a->file_path),
-            ])
-            ->all();
+            ]);
+
+        $evidence = collect(app(K3EvidencePhotos::class)->forPeriod($unitId, $month, $year))
+            ->map(fn (array $photo): array => [
+                'title' => $photo['title'],
+                'category' => $photo['category'],
+                'url' => $photo['path'] !== null ? Storage::disk('public')->url($photo['path']) : $photo['url'],
+            ]);
+
+        return $uploaded->concat($evidence)->values()->all();
     }
 
     /**

@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Enums\RoleName;
 use App\Models\HarJadwalHarian;
-use App\Models\K3KegiatanRutin;
 use App\Models\OperasiJadwalKegiatan;
 use App\Models\PdmJadwalHarian;
 use App\Models\Unit;
@@ -40,7 +39,6 @@ class JadwalKegiatanDivisiTest extends TestCase
         return [
             'operasi' => [RoleName::KoordinatorOperasi, 'operasi.jadwal.kegiatan', 'operasi/jadwal/kegiatan/index', OperasiJadwalKegiatan::class],
             'pemeliharaan' => [RoleName::KoordinatorPemeliharaan, 'har.jadwal.harian', 'har/jadwal/harian/index', HarJadwalHarian::class],
-            'k3' => [RoleName::KoordinatorK3, 'k3.jadwal.kegiatan-rutin', 'k3/jadwal/kegiatan-rutin/index', K3KegiatanRutin::class],
         ];
     }
 

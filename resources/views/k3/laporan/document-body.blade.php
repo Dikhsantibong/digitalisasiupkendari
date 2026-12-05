@@ -23,9 +23,7 @@
     $pengesahanDate = $period['formatted_date'] ?? ('1 '.($period['label'] ?? ''));
     $daysInMonth = $period['days_in_month'] ?? 31;
 
-    $timeFrame = $report['time_frame'] ?? [];
     $inspections = $report['inspections'] ?? [];
-    $kegiatanRutin = $report['kegiatan_rutin'] ?? [];
     $patrolCheckJadwal = $report['patrol_check_jadwal'] ?? [];
     $cctv = $report['cctv'] ?? [];
     $hydrant = $report['hydrant'] ?? [];
@@ -42,8 +40,6 @@
     $pekerjaanRutin = $report['pekerjaan_rutin'] ?? ['days' => [], 'rows' => []];
     $prDays = $pekerjaanRutin['days'] ?? [];
     $prRows = $pekerjaanRutin['rows'] ?? [];
-    $apdInventory = $report['apd_inventory'] ?? [];
-    $instruksiKerja = $report['instruksi_kerja'] ?? [];
     $pembuatanIk = $report['pembuatan_ik'] ?? [];
     $dokumenIk = $report['dokumen_ik'] ?? [];
     $employees = $report['employees'] ?? [];
@@ -51,15 +47,15 @@
     $airLimbah = $report['air_limbah'] ?? [];
     $inputs = $data['inputs'] ?? [];
     $savedInspections = array_values(array_filter($inputs['inspections'] ?? [], fn (array $table): bool => $table['has_data']));
-    $programKerja = $report['program_kerja'] ?? [];
     $hydrantRecap = $report['hydrant_recap'] ?? ['rows' => [], 'summary' => []];
     $formulir = $report['formulir'] ?? [];
     $formulirSheets = $report['formulir_sheets']['sheets'] ?? [];
     $metodePengujian = $report['formulir_sheets']['metode_pengujian'] ?? null;
     $unitName = $report['unit']['name'] ?? '';
-    $jadwalNote = 'Belum ada data inspeksi tersimpan untuk poin ini — ditampilkan kegiatan terkait dari Jadwal K3 (Kegiatan Rutin, Pekerjaan Rutin, Patrol Check, IK, Time Frame).';
+    $jadwalNote = 'Belum ada data inspeksi tersimpan untuk poin ini — ditampilkan kegiatan terkait dari Jadwal K3 (Pekerjaan Rutin, Patrol Check).';
 
     $kop = ['unitHeaderName' => $unitHeaderName];
+    $secNo = 0;
 
     /** `anchor` links the row to its section so the PDF fills in the page; null prints "-". */
     $tocItems = [
@@ -67,10 +63,8 @@
         ['num' => 'II.', 'title' => 'DAFTAR ISI', 'anchor' => 'sec-2', 'indent' => false],
         ['num' => 'III.', 'title' => 'LEMBAR PENGESAHAN', 'anchor' => 'sec-3', 'indent' => false],
         ['num' => 'IV.', 'title' => 'RESUME STATISTIK', 'anchor' => 'sec-4', 'indent' => false],
-        ['num' => 'V.', 'title' => 'LAPORAN K3LH PEMBANGKIT', 'anchor' => 'sec-5-1', 'indent' => false],
-        ['num' => '', 'title' => '- Time Frame K3L', 'anchor' => 'sec-5-1', 'indent' => true],
+        ['num' => 'V.', 'title' => 'LAPORAN K3LH PEMBANGKIT', 'anchor' => 'sec-5-2', 'indent' => false],
         ['num' => '', 'title' => '- Form Inspeksi K3', 'anchor' => 'sec-5-2', 'indent' => true],
-        ['num' => '', 'title' => '- Jadwal Kegiatan Harian, Mingguan, Bulanan & Non Rutin K3L KIT', 'anchor' => 'sec-5-3', 'indent' => true],
         ['num' => '', 'title' => '- Jadwal Pekerjaan Rutin K3L & Lingkungan 6 site', 'anchor' => 'sec-5-4', 'indent' => true],
         ['num' => '', 'title' => '- Jadwal Daily Meeting Bersama Mekanik & Operasi', 'anchor' => 'sec-5-5', 'indent' => true],
         ['num' => '', 'title' => '- Jadwal Patrol Check Harian K3L & Lingkungan', 'anchor' => 'sec-5-6', 'indent' => true],
@@ -89,12 +83,9 @@
         ['num' => '', 'title' => '- Daftar Monitoring Sertifikasi Peralatan', 'anchor' => 'sec-5-19', 'indent' => true],
         ['num' => '', 'title' => '- Formulir Atribut, Peralatan, Administrasi, dan Sarana Prasarana', 'anchor' => 'sec-5-20', 'indent' => true],
         ['num' => '', 'title' => '- Checklist Patrol Check K3L KIT', 'anchor' => 'sec-5-21', 'indent' => true],
-        ['num' => '', 'title' => '- Daftar Inventaris APD', 'anchor' => 'sec-5-22', 'indent' => true],
         ['num' => '', 'title' => '- Form Kontrol K3 Mingguan', 'anchor' => 'sec-5-23', 'indent' => true],
-        ['num' => '', 'title' => '- MATLEV K3L', 'anchor' => 'sec-5-24', 'indent' => true],
         ['num' => '', 'title' => '- Form Monitoring Instalasi Hydrant', 'anchor' => 'sec-5-25', 'indent' => true],
         ['num' => '', 'title' => '- Laporan Bulanan Pemeriksaan Dan pengujian Instalasi Hydrant', 'anchor' => 'sec-5-26', 'indent' => true],
-        ['num' => '', 'title' => '- Laporan Program Kerja K3', 'anchor' => 'sec-5-27', 'indent' => true],
         ['num' => '', 'title' => '- Jadwal pembuatan IK K3', 'anchor' => 'sec-5-28', 'indent' => true],
         ['num' => '', 'title' => '- Logbook Pemantauan dan Pemanfaatan air limbah', 'anchor' => 'sec-5-29', 'indent' => true],
         ['num' => '', 'title' => '- Laporan Checklist Patrol Check K3L', 'anchor' => 'sec-5-30', 'indent' => true],
@@ -308,23 +299,13 @@
 
 {{-- ===================== V. LAPORAN K3LH PEMBANGKIT ===================== --}}
 
-{{-- 1. Time Frame K3L (landscape) --}}
-<div class="k3-section k3-landscape" id="sec-5-1">
-    @include('k3.laporan.partials.kop', $kop + ['title' => 'TIME FRAME K3L'])
-
-    <div class="k3-part-title">V. LAPORAN K3LH PEMBANGKIT</div>
-    <div class="k3-sub-title">1. Time Frame Rencana &amp; Realisasi Program K3 &amp; KAM{{ $num('time_frame') }}</div>
-
-    @include('k3.laporan.partials.input-section', ['table' => $inputs['time-frame'] ?? null, 'message' => 'Belum ada data time frame untuk periode ini.'])
-</div>
-
-<div class="page-break"></div>
-
 {{-- 2. Form Inspeksi K3 (landscape) --}}
 <div class="k3-section k3-landscape" id="sec-5-2">
     @include('k3.laporan.partials.kop', $kop + ['title' => 'FORM INSPEKSI K3'])
 
-    <div class="k3-sub-title">2. Form Inspeksi K3{{ $num('inspections') }}</div>
+    <div class="k3-part-title">V. LAPORAN K3LH PEMBANGKIT</div>
+
+    <div class="k3-sub-title">{{ ++$secNo }}. Form Inspeksi K3{{ $num('inspections') }}</div>
 
     @forelse($savedInspections as $inspection)
         @include('k3.laporan.partials.input-section', ['table' => $inspection, 'caption' => $inspection['title']])
@@ -335,49 +316,11 @@
 
 <div class="page-break"></div>
 
-{{-- 3. Jadwal Kegiatan Harian, Mingguan, Bulanan & Non Rutin K3L KIT (landscape) --}}
-<div class="k3-section k3-landscape" id="sec-5-3">
-    @include('k3.laporan.partials.kop', $kop + ['title' => 'JADWAL KEGIATAN HARIAN, MINGGUAN, BULANAN & NON RUTIN K3L KIT'])
-
-    <div class="k3-sub-title">3. Jadwal Kegiatan Harian, Mingguan, Bulanan &amp; Non Rutin K3L KIT</div>
-
-    @if(empty($kegiatanRutin))
-        @include('k3.laporan.partials.no-data', ['message' => 'Belum ada data jadwal kegiatan rutin untuk periode ini.'])
-    @else
-        <table class="report-table">
-            <thead>
-                <tr>
-                    <th style="width: 30px;">No</th>
-                    <th style="width: 100px;">Grup</th>
-                    <th>Kegiatan</th>
-                    <th style="width: 60px;">Target</th>
-                    <th style="width: 100px;">Jadwal</th>
-                    <th>Keterangan</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach($kegiatanRutin as $idx => $kr)
-                    <tr>
-                        <td class="text-center">{{ $kr['no'] ?? ($idx + 1) }}</td>
-                        <td>{{ isset($kr['grup']) ? \App\Support\JadwalKegiatanGroups::label((string) $kr['grup']) : '—' }}</td>
-                        <td>{{ $kr['kegiatan'] ?? '—' }}</td>
-                        <td class="text-center">{{ $kr['target'] ?? '—' }}</td>
-                        <td class="text-center">{{ $kr['jadwal'] ?? '—' }}</td>
-                        <td>{{ $kr['keterangan'] ?? '—' }}</td>
-                    </tr>
-                @endforeach
-            </tbody>
-        </table>
-    @endif
-</div>
-
-<div class="page-break"></div>
-
 {{-- 4. Jadwal Pekerjaan Rutin K3L & Lingkungan 6 site (landscape) --}}
 <div class="k3-section k3-landscape" id="sec-5-4">
     @include('k3.laporan.partials.kop', $kop + ['title' => 'JADWAL PEKERJAAN RUTIN K3L & LINGKUNGAN 6 SITE'])
 
-    <div class="k3-sub-title">4. Jadwal Pekerjaan Rutin K3L &amp; Lingkungan 6 Site Bulan {{ $period['month_name'] ?? '' }} {{ $period['year'] ?? '' }}</div>
+    <div class="k3-sub-title">{{ ++$secNo }}. Jadwal Pekerjaan Rutin K3L &amp; Lingkungan 6 Site Bulan {{ $period['month_name'] ?? '' }} {{ $period['year'] ?? '' }}</div>
 
     @if(empty($prRows))
         @include('k3.laporan.partials.no-data', ['message' => 'Belum ada data pekerjaan rutin untuk periode ini.'])
@@ -462,7 +405,7 @@
 <div class="k3-section k3-landscape" id="sec-5-5">
     @include('k3.laporan.partials.kop', $kop + ['title' => 'JADWAL DAILY MEETING BERSAMA MEKANIK & OPERASI'])
 
-    <div class="k3-sub-title">5. Jadwal Daily Meeting Bersama Mekanik &amp; Operasi — {{ $period['label'] ?? '' }}</div>
+    <div class="k3-sub-title">{{ ++$secNo }}. Jadwal Daily Meeting Bersama Mekanik &amp; Operasi — {{ $period['label'] ?? '' }}</div>
 
     @include('k3.laporan.partials.formulir-table', ['rows' => $formulir['daily_meeting'] ?? [], 'message' => 'Belum ada jadwal daily meeting / safety briefing untuk periode ini.'])
 </div>
@@ -473,7 +416,7 @@
 <div class="k3-section k3-landscape" id="sec-5-6">
     @include('k3.laporan.partials.kop', $kop + ['title' => 'JADWAL PATROL CHECK HARIAN K3L & LINGKUNGAN'])
 
-    <div class="k3-sub-title">6. Jadwal Patrol Check Harian K3L &amp; Lingkungan — {{ $period['label'] ?? '' }}</div>
+    <div class="k3-sub-title">{{ ++$secNo }}. Jadwal Patrol Check Harian K3L &amp; Lingkungan — {{ $period['label'] ?? '' }}</div>
 
     @if(empty($patrolCheckJadwal))
         @include('k3.laporan.partials.no-data', ['message' => 'Belum ada data jadwal patrol check harian untuk periode ini.'])
@@ -517,7 +460,7 @@
 <div class="k3-section k3-landscape" id="sec-5-7">
     @include('k3.laporan.partials.kop', $kop + ['title' => 'DAFTAR CCTV'])
 
-    <div class="k3-sub-title">7. Daftar CCTV Terpasang &amp; Kondisi Operasional</div>
+    <div class="k3-sub-title">{{ ++$secNo }}. Daftar CCTV Terpasang &amp; Kondisi Operasional</div>
 
     @include('k3.laporan.partials.input-section', ['table' => $inputs['cctv'] ?? null, 'message' => 'Belum ada data CCTV pada periode ini.'])
 </div>
@@ -528,7 +471,7 @@
 <div class="k3-section k3-landscape" id="sec-5-8">
     @include('k3.laporan.partials.kop', $kop + ['title' => 'INSPEKSI HYDRANT'])
 
-    <div class="k3-sub-title">8. Inspeksi Fisik &amp; Kesiapan Instalasi Hydrant</div>
+    <div class="k3-sub-title">{{ ++$secNo }}. Inspeksi Fisik &amp; Kesiapan Instalasi Hydrant</div>
 
     @if($inputs['hydrant']['has_data'] ?? false)
         @include('k3.laporan.partials.input-section', ['table' => $inputs['hydrant']])
@@ -543,7 +486,7 @@
 <div class="k3-section k3-landscape" id="sec-5-9">
     @include('k3.laporan.partials.kop', $kop + ['title' => 'PATROL CHECK APAR / APAB'])
 
-    <div class="k3-sub-title">9. Patrol Check &amp; Inspeksi APAR/APAB{{ $num('apar') }}</div>
+    <div class="k3-sub-title">{{ ++$secNo }}. Patrol Check &amp; Inspeksi APAR/APAB{{ $num('apar') }}</div>
 
     @include('k3.laporan.partials.input-section', ['table' => $inputs['apar-checks'] ?? null, 'message' => 'Belum ada data pemeriksaan APAR/APAB pada periode ini.'])
 </div>
@@ -554,7 +497,7 @@
 <div class="k3-section k3-landscape" id="sec-5-10">
     @include('k3.laporan.partials.kop', $kop + ['title' => 'INSPEKSI FIRE ALARM'])
 
-    <div class="k3-sub-title">10. Inspeksi Sistem Fire Alarm</div>
+    <div class="k3-sub-title">{{ ++$secNo }}. Inspeksi Sistem Fire Alarm</div>
 
     @if($inputs['fire-alarm']['has_data'] ?? false)
         @include('k3.laporan.partials.input-section', ['table' => $inputs['fire-alarm']])
@@ -569,7 +512,7 @@
 <div class="k3-section k3-landscape" id="sec-5-11">
     @include('k3.laporan.partials.kop', $kop + ['title' => 'INSPEKSI RAMBU-RAMBU K3'])
 
-    <div class="k3-sub-title">11. Inspeksi Rambu-rambu K3 &amp; B3</div>
+    <div class="k3-sub-title">{{ ++$secNo }}. Inspeksi Rambu-rambu K3 &amp; B3</div>
 
     @if($inputs['rambu']['has_data'] ?? false)
         @include('k3.laporan.partials.input-section', ['table' => $inputs['rambu']])
@@ -584,7 +527,7 @@
 <div class="k3-section k3-landscape" id="sec-5-12">
     @include('k3.laporan.partials.kop', $kop + ['title' => 'PEMERIKSAAN EMERGENCY FACILITY'])
 
-    <div class="k3-sub-title">12. Pemeriksaan Kesiapan Fasilitas Tanggap Darurat / Emergency Facility{{ $num('emergency_tools') }}</div>
+    <div class="k3-sub-title">{{ ++$secNo }}. Pemeriksaan Kesiapan Fasilitas Tanggap Darurat / Emergency Facility{{ $num('emergency_tools') }}</div>
 
     @if(! ($inputs['emergency-facility']['has_data'] ?? false) && ! ($inputs['emergency']['has_data'] ?? false))
         @include('k3.laporan.partials.no-data', ['message' => 'Belum ada data pemeriksaan emergency facility pada periode ini.'])
@@ -600,7 +543,7 @@
 <div class="k3-section" id="sec-5-13">
     @include('k3.laporan.partials.kop', $kop + ['title' => 'FORMULIR PEMELIHARAAN OIL TRAP'])
 
-    <div class="k3-sub-title">13. Formulir Pemeliharaan Oil Trap — {{ $period['label'] ?? '' }}</div>
+    <div class="k3-sub-title">{{ ++$secNo }}. Formulir Pemeliharaan Oil Trap — {{ $period['label'] ?? '' }}</div>
 
     @if(isset($formulirSheets['pemeliharaan-oil-trap']))
         @include('k3.laporan.partials.formulir-sheet', ['sheet' => $formulirSheets['pemeliharaan-oil-trap']])
@@ -615,7 +558,7 @@
 <div class="k3-section" id="sec-5-14">
     @include('k3.laporan.partials.kop', $kop + ['title' => 'FORMULIR PEMELIHARAAN TPS LB3'])
 
-    <div class="k3-sub-title">14. Formulir Pemeliharaan TPS LB3 — {{ $period['label'] ?? '' }}</div>
+    <div class="k3-sub-title">{{ ++$secNo }}. Formulir Pemeliharaan TPS LB3 — {{ $period['label'] ?? '' }}</div>
 
     @if(isset($formulirSheets['pemeliharaan-tps-lb3']))
         @include('k3.laporan.partials.formulir-sheet', ['sheet' => $formulirSheets['pemeliharaan-tps-lb3']])
@@ -630,7 +573,7 @@
 <div class="k3-section k3-landscape" id="sec-5-15">
     @include('k3.laporan.partials.kop', $kop + ['title' => 'LAPORAN UNSAFE ACTION & UNSAFE CONDITION'])
 
-    <div class="k3-sub-title">15. Laporan Unsafe Action &amp; Unsafe Condition</div>
+    <div class="k3-sub-title">{{ ++$secNo }}. Laporan Unsafe Action &amp; Unsafe Condition</div>
 
     @if(empty($unsafeConditions) && ! ($inputs['accidents']['has_data'] ?? false))
         @include('k3.laporan.partials.formulir-table', ['rows' => $formulir['temuan'] ?? [], 'note' => $jadwalNote, 'message' => 'Belum ada laporan unsafe action / unsafe condition maupun kecelakaan kerja pada periode ini.'])
@@ -674,7 +617,7 @@
 <div class="k3-section k3-landscape" id="sec-5-16">
     @include('k3.laporan.partials.kop', $kop + ['title' => 'PENGAWASAN PENGGUNAAN APD'])
 
-    <div class="k3-sub-title">16. Pengawasan Penggunaan APD — {{ $period['label'] ?? '' }}</div>
+    <div class="k3-sub-title">{{ ++$secNo }}. Pengawasan Penggunaan APD — {{ $period['label'] ?? '' }}</div>
 
     @include('k3.laporan.partials.formulir-table', ['rows' => $formulir['pengawasan_apd'] ?? [], 'message' => 'Belum ada kegiatan pengawasan APD untuk periode ini.'])
 </div>
@@ -685,7 +628,7 @@
 <div class="k3-section k3-landscape" id="sec-5-17">
     @include('k3.laporan.partials.kop', $kop + ['title' => 'JADWAL PROGRAM 5S 5R K3L KIT'])
 
-    <div class="k3-sub-title">17. Jadwal Program 5S 5R K3L KIT</div>
+    <div class="k3-sub-title">{{ ++$secNo }}. Jadwal Program 5S 5R K3L KIT</div>
 
     <div class="k3x-caption">A. Jadwal Program 5S 5R</div>
     @if(empty($jadwal5s5r))
@@ -770,7 +713,7 @@
 <div class="k3-section{{ $metodePengujian ? ' k3-landscape' : '' }}" id="sec-5-18">
     @include('k3.laporan.partials.kop', $kop + ['title' => 'FORMULIR METODE PENGUJIAN PERALATAN'])
 
-    <div class="k3-sub-title">18. Formulir Metode Pengujian Peralatan — {{ $period['label'] ?? '' }}</div>
+    <div class="k3-sub-title">{{ ++$secNo }}. Formulir Metode Pengujian Peralatan — {{ $period['label'] ?? '' }}</div>
 
     @if($metodePengujian)
         <div class="k3x-note">Sumber data: Formulir Metode Pengujian Peralatan (menu Formulir K3 &amp; Keamanan).</div>
@@ -805,7 +748,7 @@
 <div class="k3-section k3-landscape" id="sec-5-19">
     @include('k3.laporan.partials.kop', $kop + ['title' => 'DAFTAR MONITORING SERTIFIKASI PERALATAN'])
 
-    <div class="k3-sub-title">19. Daftar Monitoring Sertifikasi Peralatan{{ $num('certificates') }}</div>
+    <div class="k3-sub-title">{{ ++$secNo }}. Daftar Monitoring Sertifikasi Peralatan{{ $num('certificates') }}</div>
 
     @include('k3.laporan.partials.input-section', [
         'table' => $inputs['certificates'] ?? null,
@@ -820,7 +763,7 @@
 <div class="k3-section" id="sec-5-20">
     @include('k3.laporan.partials.kop', $kop + ['title' => 'FORMULIR ATRIBUT, PERALATAN, ADMINISTRASI, DAN SARANA PRASARANA'])
 
-    <div class="k3-sub-title">20. Formulir Atribut, Peralatan, Administrasi, dan Sarana Prasarana — {{ $period['label'] ?? '' }}</div>
+    <div class="k3-sub-title">{{ ++$secNo }}. Formulir Atribut, Peralatan, Administrasi, dan Sarana Prasarana — {{ $period['label'] ?? '' }}</div>
 
     @if(isset($formulirSheets['sarana-prasarana']))
         @include('k3.laporan.partials.formulir-sheet', ['sheet' => $formulirSheets['sarana-prasarana']])
@@ -835,20 +778,9 @@
 <div class="k3-section k3-landscape" id="sec-5-21">
     @include('k3.laporan.partials.kop', $kop + ['title' => 'CHECKLIST PATROL CHECK K3L KIT'])
 
-    <div class="k3-sub-title">21. Checklist Patrol Check K3L KIT — Scan Pos Patroli per Tanggal</div>
+    <div class="k3-sub-title">{{ ++$secNo }}. Checklist Patrol Check K3L KIT — Scan Pos Patroli per Tanggal</div>
 
     @include('k3.laporan.partials.input-section', ['table' => $inputs['patrols'] ?? null, 'message' => 'Belum ada rekaman patrol check K3L pada periode ini.'])
-</div>
-
-<div class="page-break"></div>
-
-{{-- 22. Daftar Inventaris APD (landscape) --}}
-<div class="k3-section k3-landscape" id="sec-5-22">
-    @include('k3.laporan.partials.kop', $kop + ['title' => 'DAFTAR INVENTARIS APD'])
-
-    <div class="k3-sub-title">22. Daftar Inventaris Alat Pelindung Diri (APD){{ $num('apd') }}</div>
-
-    @include('k3.laporan.partials.input-section', ['table' => $inputs['apd-inventory'] ?? null, 'message' => 'Belum ada data inventaris APD pada periode ini.'])
 </div>
 
 <div class="page-break"></div>
@@ -857,7 +789,7 @@
 <div class="k3-section{{ isset($formulirSheets['kontrol-mingguan']) ? ' k3-landscape' : '' }}" id="sec-5-23">
     @include('k3.laporan.partials.kop', $kop + ['title' => 'FORM KONTROL K3 MINGGUAN'])
 
-    <div class="k3-sub-title">23. Form Kontrol K3 Mingguan — {{ $period['label'] ?? '' }}</div>
+    <div class="k3-sub-title">{{ ++$secNo }}. Form Kontrol K3 Mingguan — {{ $period['label'] ?? '' }}</div>
 
     @if(isset($formulirSheets['kontrol-mingguan']))
         @include('k3.laporan.partials.formulir-sheet', ['sheet' => $formulirSheets['kontrol-mingguan']])
@@ -868,54 +800,12 @@
 
 <div class="page-break"></div>
 
-{{-- 24. MATLEV K3L (landscape — dari jadwal K3) --}}
-<div class="k3-section k3-landscape" id="sec-5-24">
-    @include('k3.laporan.partials.kop', $kop + ['title' => 'MATLEV K3L'])
-
-    <div class="k3-sub-title">24. MATLEV K3L — Level Material, Peralatan &amp; APD K3L ({{ $period['label'] ?? '' }})</div>
-
-    @php
-        $matlev = [];
-        $currentGroup = '';
-        foreach (($inputs['apd-inventory']['rows'] ?? []) as $apdRow) {
-            if ($apdRow['kind'] === 'group') {
-                $currentGroup = (string) ($apdRow['cells'][0] ?? '');
-                $matlev[$currentGroup] ??= ['items' => 0, 'jumlah' => 0, 'kosong' => 0];
-                continue;
-            }
-            $qty = (int) ($apdRow['cells'][3] ?? 0);
-            $matlev[$currentGroup]['items']++;
-            $matlev[$currentGroup]['jumlah'] += $qty;
-            $matlev[$currentGroup]['kosong'] += $qty === 0 ? 1 : 0;
-        }
-    @endphp
-    @if(empty($matlev))
-        @include('k3.laporan.partials.no-data', ['message' => 'Belum ada data material &amp; APD untuk periode ini.'])
-    @else
-        <table class="k3x-table">
-            <thead><tr><th style="width: 22px;">No</th><th>Kelompok Material / Peralatan / APD</th><th style="width: 80px;">Jenis Item</th><th style="width: 80px;">Total Stok</th><th style="width: 90px;">Item Stok Kosong</th><th style="width: 110px;">Level</th></tr></thead>
-            <tbody>
-                @foreach($matlev as $group => $level)
-                    @php $ready = $level['items'] > 0 ? round(($level['items'] - $level['kosong']) / $level['items'] * 100) : 0; @endphp
-                    <tr>
-                        <td class="k3x-c">{{ $loop->iteration }}</td><td>{{ $group }}</td><td class="k3x-c">{{ $level['items'] }}</td>
-                        <td class="k3x-c">{{ $level['jumlah'] }}</td><td class="k3x-c">{{ $level['kosong'] }}</td>
-                        <td class="k3x-c"><span class="badge {{ $ready >= 80 ? 'badge-success' : ($ready >= 50 ? 'badge-warning' : 'badge-danger') }}">{{ $ready }}% tersedia</span></td>
-                    </tr>
-                @endforeach
-            </tbody>
-        </table>
-        <div class="k3x-legend" style="font-size: 8px; color: #475569;">Level = persentase jenis item dengan stok &gt; 0 (sumber: Daftar Inventaris APD).</div>
-    @endif
-</div>
-
-<div class="page-break"></div>
-
+{{-- MATLEV K3L removed with Daftar Inventaris APD (user, 2026-12-05). --}}
 {{-- 25. Form Monitoring Instalasi Hydrant (landscape — dari jadwal K3) --}}
 <div class="k3-section k3-landscape" id="sec-5-25">
     @include('k3.laporan.partials.kop', $kop + ['title' => 'FORM MONITORING INSTALASI HYDRANT'])
 
-    <div class="k3-sub-title">25. Form Monitoring Instalasi Hydrant — {{ $period['label'] ?? '' }}</div>
+    <div class="k3-sub-title">{{ ++$secNo }}. Form Monitoring Instalasi Hydrant — {{ $period['label'] ?? '' }}</div>
 
     @if(empty($hydrantRecap['rows']))
         @include('k3.laporan.partials.formulir-table', ['rows' => $formulir['hydrant'] ?? [], 'note' => $jadwalNote, 'message' => 'Belum ada data inspeksi hydrant pada periode ini.'])
@@ -942,7 +832,7 @@
 <div class="k3-section k3-landscape" id="sec-5-26">
     @include('k3.laporan.partials.kop', $kop + ['title' => 'LAPORAN BULANAN PEMERIKSAAN DAN PENGUJIAN INSTALASI HYDRANT'])
 
-    <div class="k3-sub-title">26. Laporan Bulanan Pemeriksaan dan Pengujian Instalasi Hydrant — {{ $period['label'] ?? '' }}</div>
+    <div class="k3-sub-title">{{ ++$secNo }}. Laporan Bulanan Pemeriksaan dan Pengujian Instalasi Hydrant — {{ $period['label'] ?? '' }}</div>
 
     @if(empty($hydrantRecap['rows']))
         @include('k3.laporan.partials.formulir-table', ['rows' => $formulir['hydrant'] ?? [], 'note' => $jadwalNote, 'message' => 'Belum ada data inspeksi hydrant pada periode ini.'])
@@ -965,35 +855,11 @@
 
 <div class="page-break"></div>
 
-{{-- 27. Laporan Program Kerja K3 (landscape — dari jadwal K3) --}}
-<div class="k3-section k3-landscape" id="sec-5-27">
-    @include('k3.laporan.partials.kop', $kop + ['title' => 'LAPORAN PROGRAM KERJA K3'])
-
-    <div class="k3-sub-title">27. Laporan Program Kerja K3 — {{ $period['label'] ?? '' }}</div>
-
-    @if(empty($programKerja))
-        @include('k3.laporan.partials.formulir-table', ['rows' => $formulir['program_kerja'] ?? [], 'note' => 'Belum ada rencana/realisasi yang diisi di Time Frame — ditampilkan daftar program kerja K3 dari Time Frame K3L.', 'message' => 'Belum ada program kerja K3 (Time Frame) pada periode ini.'])
-    @else
-        <table class="k3x-table">
-            <thead><tr><th style="width: 24px;">No</th><th>Program Kerja K3</th><th style="width: 110px;">PIC</th><th style="width: 60px;">Rencana</th><th style="width: 60px;">Realisasi</th><th style="width: 60px;">Capaian</th><th>Keterangan</th></tr></thead>
-            <tbody>
-                @foreach($programKerja as $idx => $pk)
-                    <tr><td class="k3x-c">{{ $idx + 1 }}</td><td>{{ $pk['program'] }}</td><td class="k3x-c">{{ $pk['pic'] }}</td><td class="k3x-c">{{ $pk['rencana'] }}</td><td class="k3x-c">{{ $pk['realisasi'] }}</td><td class="k3x-c">{{ $pk['capaian'] }}</td><td>{{ $pk['keterangan'] }}</td></tr>
-                @endforeach
-                <tr class="k3x-total"><td></td><td>TOTAL</td><td></td><td class="k3x-c">{{ collect($programKerja)->sum('rencana') }}</td><td class="k3x-c">{{ collect($programKerja)->sum('realisasi') }}</td>
-                    <td class="k3x-c">{{ collect($programKerja)->sum('rencana') > 0 ? round(collect($programKerja)->sum('realisasi') / collect($programKerja)->sum('rencana') * 100).'%' : '-' }}</td><td></td></tr>
-            </tbody>
-        </table>
-    @endif
-</div>
-
-<div class="page-break"></div>
-
 {{-- 28. Jadwal pembuatan IK K3 (landscape) --}}
 <div class="k3-section k3-landscape" id="sec-5-28">
     @include('k3.laporan.partials.kop', $kop + ['title' => 'JADWAL PEMBUATAN IK K3'])
 
-    <div class="k3-sub-title">28. Jadwal Pembuatan &amp; Review Instruksi Kerja (IK) K3 — Tahun {{ $period['year'] ?? '' }}</div>
+    <div class="k3-sub-title">{{ ++$secNo }}. Jadwal Pembuatan &amp; Review Instruksi Kerja (IK) K3 — Tahun {{ $period['year'] ?? '' }}</div>
 
     @if(empty($pembuatanIk))
         @include('k3.laporan.partials.no-data', ['message' => 'Belum ada data jadwal pembuatan IK K3 untuk tahun ini (menu Jadwal → Pembuatan IK K3).'])
@@ -1033,36 +899,6 @@
             </tbody>
         </table>
     @endif
-
-    @if(! empty($instruksiKerja))
-        <div class="k3-sub-title" style="margin-top: 12px;">Jadwal Instruksi Kerja K3L Bulan Ini</div>
-        <table class="report-table">
-            <thead>
-                <tr>
-                    <th style="width: 30px;">No</th>
-                    <th>Kegiatan</th>
-                    <th style="width: 80px;">PIC</th>
-                    <th>Peserta</th>
-                    <th style="width: 70px;">Rencana</th>
-                    <th style="width: 70px;">Realisasi</th>
-                    <th>Keterangan</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach($instruksiKerja as $idx => $ik)
-                    <tr>
-                        <td class="text-center">{{ $ik['no'] ?? ($idx + 1) }}</td>
-                        <td>{{ $ik['kegiatan'] ?? '—' }}</td>
-                        <td class="text-center">{{ $ik['pic'] ?? '—' }}</td>
-                        <td>{{ $ik['peserta'] ?? '—' }}</td>
-                        <td class="text-center">{{ $ik['rencana_count'] ?? 0 }}</td>
-                        <td class="text-center font-bold">{{ $ik['realisasi_count'] ?? 0 }}</td>
-                        <td>{{ $ik['keterangan'] ?? '—' }}</td>
-                    </tr>
-                @endforeach
-            </tbody>
-        </table>
-    @endif
 </div>
 
 <div class="page-break"></div>
@@ -1071,7 +907,7 @@
 <div class="k3-section k3-landscape" id="sec-5-29">
     @include('k3.laporan.partials.kop', $kop + ['title' => 'LOGBOOK PEMANTAUAN DAN PEMANFAATAN AIR LIMBAH'])
 
-    <div class="k3-sub-title">29. Logbook Pemantauan dan Pemanfaatan Air Limbah (Bulan {{ $period['month_name'] ?? '' }} {{ $period['year'] ?? '' }})</div>
+    <div class="k3-sub-title">{{ ++$secNo }}. Logbook Pemantauan dan Pemanfaatan Air Limbah (Bulan {{ $period['month_name'] ?? '' }} {{ $period['year'] ?? '' }})</div>
 
     @include('k3.laporan.partials.input-section', ['table' => $inputs['air-limbah'] ?? null, 'message' => 'Belum ada data logbook pemantauan air limbah untuk periode ini.'])
 </div>
@@ -1082,7 +918,7 @@
 <div class="k3-section k3-landscape" id="sec-5-30">
     @include('k3.laporan.partials.kop', $kop + ['title' => 'LAPORAN CHECKLIST PATROL CHECK K3L'])
 
-    <div class="k3-sub-title">30. Laporan Checklist Patrol Check K3L — {{ $period['label'] ?? '' }}</div>
+    <div class="k3-sub-title">{{ ++$secNo }}. Laporan Checklist Patrol Check K3L — {{ $period['label'] ?? '' }}</div>
 
     @if(empty($patrolCheckJadwal))
         @include('k3.laporan.partials.no-data', ['message' => 'Belum ada data patrol check K3L pada periode ini.'])
@@ -1106,7 +942,7 @@
 <div class="k3-section k3-landscape" id="sec-5-31">
     @include('k3.laporan.partials.kop', $kop + ['title' => 'LAPORAN KONDISI KEAMANAN'])
 
-    <div class="k3-sub-title">31. Laporan Kondisi Keamanan Lingkungan Pembangkit — {{ $period['label'] ?? '' }}</div>
+    <div class="k3-sub-title">{{ ++$secNo }}. Laporan Kondisi Keamanan Lingkungan Pembangkit — {{ $period['label'] ?? '' }}</div>
 
     @php
         $securityRows = array_values(array_filter($inputs['patrols']['rows'] ?? [], fn (array $row): bool => $row['kind'] === 'data'));

@@ -7,8 +7,6 @@ use App\Models\Employee;
 use App\Models\HarDailyMeeting;
 use App\Models\HarJadwalMeetingPemeliharaan;
 use App\Models\HarLembarRow;
-use App\Models\K3ActivityPlan;
-use App\Models\K3ActivityType;
 use App\Models\K3PatrolCheckJadwal;
 use App\Models\K3PekerjaanRutin;
 use App\Models\LogistikJadwalRow;
@@ -272,7 +270,7 @@ class CrossModuleScheduleNotificationsTest extends TestCase
         $this->assertTrue($done['pdm:meeting']['completed']);
     }
 
-    public function test_k3_patrol_check_pekerjaan_rutin_and_time_frame_assign_notify_and_complete(): void
+    public function test_k3_patrol_check_and_pekerjaan_rutin_assign_notify_and_complete(): void
     {
         $now = Carbon::parse('2026-10-05 07:00', PresenceRecorder::TIMEZONE)->utc();
         Carbon::setTestNow($now);
@@ -285,7 +283,6 @@ class CrossModuleScheduleNotificationsTest extends TestCase
             'position' => 'Petugas K3L',
             'is_active' => true,
         ]);
-        $activityType = K3ActivityType::factory()->forUnit($this->unit)->create(['name' => 'Inspeksi Hydrant']);
 
         $this->actingAs($actor)->post(route('k3.jadwal.patrol-check.store'), [
             'unit_id' => $this->unit->id,
@@ -319,45 +316,27 @@ class CrossModuleScheduleNotificationsTest extends TestCase
             ]],
         ])->assertRedirect();
 
-        $this->actingAs($actor)->post(route('k3.input.time-frame.store'), [
-            'unit_id' => $this->unit->id,
-            'month' => 10,
-            'year' => 2026,
-            'rows' => [[
-                'activity_type_id' => $activityType->id,
-                'employee_id' => $employee->id,
-                'pic' => $employee->name,
-                'keterangan' => '',
-                'rencana' => [5],
-                'realisasi' => [],
-            ]],
-        ])->assertRedirect();
-
         $patrol = K3PatrolCheckJadwal::query()->firstOrFail();
         $rutin = K3PekerjaanRutin::query()->firstOrFail();
-        $plan = K3ActivityPlan::query()->firstOrFail();
         $this->assertSame($employee->id, $patrol->employee_id);
         $this->assertSame($employee->id, $rutin->employee_id);
-        $this->assertSame($employee->id, $plan->employee_id);
 
         $this->assertHasKeyPrefix($assignee, "jadwal-baru:k3:patrol-check:{$this->unit->id}:2026-10-05:");
         $this->assertHasKeyPrefix($assignee, "jadwal-baru:k3:pekerjaan-rutin:{$this->unit->id}:2026-10-05:");
-        $this->assertHasKeyPrefix($assignee, "jadwal-baru:k3:time-frame:{$this->unit->id}:2026-10-05:");
 
         $tracker = app(ScheduleTaskTracker::class);
         $pending = collect($tracker->forUser($assignee, $now))->keyBy('table_key');
+        // Time Frame K3 was removed from the menu (user, 2026-12-05): it no longer schedules tasks.
+        $this->assertArrayNotHasKey('k3:time-frame', $pending->all());
         $this->assertFalse($pending['k3:patrol-check']['completed']);
         $this->assertFalse($pending['k3:pekerjaan-rutin']['completed']);
-        $this->assertFalse($pending['k3:time-frame']['completed']);
 
         $patrol->update(['realisasi' => [5]]);
         $rutin->update(['realisasi' => [5]]);
-        $plan->update(['real_days' => [5]]);
 
         $done = collect($tracker->forUser($assignee, $now))->keyBy('table_key');
         $this->assertTrue($done['k3:patrol-check']['completed']);
         $this->assertTrue($done['k3:pekerjaan-rutin']['completed']);
-        $this->assertTrue($done['k3:time-frame']['completed']);
     }
 
     public function test_har_meeting_pemeliharaan_notifies_and_weekly_tools_and_blackstart_enter_digest(): void

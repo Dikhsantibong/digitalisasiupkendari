@@ -12,7 +12,7 @@ import {
     Trash2,
 } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
-import { MobileTimelineForm, TimelineField, weekColumnOf, weekKeyOf, YEAR_WEEK_DAYS } from '@/components/mobile/timeline-form';
+import { MobileTimelineForm, TimelineField, YEAR_MONTH_DAYS } from '@/components/mobile/timeline-form';
 import { OperasiSelect } from '@/components/operasi/filter-select';
 import { AutoWrapCellInput } from '@/components/ui/auto-wrap-input';
 import { Badge } from '@/components/ui/badge';
@@ -81,7 +81,7 @@ type Props = {
     can_write: boolean;
 };
 
-/** Phone toggles of a week column: the three load tests. */
+/** Phone toggles of a month column: the three load tests and the realisasi. */
 const BEBAN_CATEGORIES = [
     { key: '50', label: 'Beban 50%', onClass: 'border-amber-500 bg-amber-300 text-black' },
     { key: '75', label: 'Beban 75%', onClass: 'border-orange-500 bg-orange-400 text-black' },
@@ -174,7 +174,7 @@ export default function JadwalPerformanceTestIndex({
     const [rows, setRows] = useState<PerformanceTestRow[]>(initialRows);
     const compact = useCompactLayout();
     const [mobileEditing, setMobileEditing] = useState(false);
-    const [initialWeek] = useState(() => weekColumnOf(new Date()));
+    const [initialMonth] = useState(() => new Date().getMonth() + 1);
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
 
@@ -197,7 +197,7 @@ export default function JadwalPerformanceTestIndex({
     const handleToggleCell = (
         rowIndex: number,
         type: '50' | '75' | '100' | 'real',
-        weekKey: string,
+        monthKey: string,
     ) => {
         if (!can_write) {
 return;
@@ -215,12 +215,21 @@ return;
                       : 'beban_100';
             const currentArr = [...(targetRow[propName] || [])];
 
-            const existsIdx = currentArr.indexOf(weekKey);
+            const existsIdx = currentArr.indexOf(monthKey);
 
             if (existsIdx >= 0) {
                 currentArr.splice(existsIdx, 1);
             } else {
-                currentArr.push(weekKey);
+                currentArr.push(monthKey);
+
+                // Once a month: the chosen load replaces the others for that month.
+                if (propName !== 'realisasi') {
+                    (['beban_50', 'beban_75', 'beban_100'] as const)
+                        .filter((load) => load !== propName)
+                        .forEach((load) => {
+                            targetRow[load] = (targetRow[load] || []).filter((key) => key !== monthKey);
+                        });
+                }
             }
 
             targetRow[propName] = currentArr;
@@ -326,29 +335,18 @@ return;
         );
     };
 
-    // Column totals calculation across 48 weeks
+    // Column totals per month (once a month since 2026-12-05)
     const { columnTotals, grandTotal } = useMemo(() => {
         const totals: Record<string, number> = {};
 
         for (let m = 1; m <= 12; m++) {
-            for (let w = 1; w <= 4; w++) {
-                const key = `${m}-${w}`;
-                let count = 0;
-                rows.forEach((r) => {
-                    if (r.beban_50?.includes(key)) {
-count++;
-}
-
-                    if (r.beban_75?.includes(key)) {
-count++;
-}
-
-                    if (r.beban_100?.includes(key)) {
-count++;
-}
-                });
-                totals[key] = count;
-            }
+            const key = String(m);
+            totals[key] = rows.reduce(
+                (count, r) =>
+                    count +
+                    [r.beban_50, r.beban_75, r.beban_100].filter((load) => load?.includes(key)).length,
+                0,
+            );
         }
 
         const grand = Object.values(totals).reduce((sum, c) => sum + c, 0);
@@ -368,7 +366,7 @@ count++;
         ];
         rowH1.push('BULAN');
 
-        for (let i = 1; i < 48; i++) {
+        for (let i = 1; i < 12; i++) {
             rowH1.push('');
         }
 
@@ -378,25 +376,25 @@ count++;
         // Header Row 2: Months
         const rowH2: (string | number)[] = ['', '', ''];
         MONTH_NAMES.forEach((m) => {
-            rowH2.push(m, '', '', '');
+            rowH2.push(m);
         });
         rowH2.push('');
         sheetData.push(rowH2);
 
-        // Header Row 3: Weeks 1..4
+        // Header Row 3: blanks under the month names (merged)
         const rowH3: (string | number)[] = ['', '', ''];
 
         for (let m = 1; m <= 12; m++) {
-            rowH3.push(1, 2, 3, 4);
+            rowH3.push('');
         }
 
         rowH3.push('');
         sheetData.push(rowH3);
 
         const weekStart = 3;
-        const weekEnd = 50; // 12 months x 4 weeks
-        const colJumlah = 51;
-        const totalCols = 52;
+        const weekEnd = 14; // 12 month columns
+        const colJumlah = 15;
+        const totalCols = 16;
         const headerTop = 4;
         const headerMid = 5;
         const headerBottom = 6;
@@ -435,9 +433,7 @@ count++;
             ];
 
             for (let m = 1; m <= 12; m++) {
-                for (let w = 1; w <= 4; w++) {
-                    r50.push(b50.includes(`${m}-${w}`) ? 1 : '');
-                }
+                r50.push(b50.includes(String(m)) ? 1 : '');
             }
 
             r50.push(b50.length > 0 ? b50.length : '');
@@ -448,9 +444,7 @@ count++;
             const r75: (string | number)[] = ['', '', '75%'];
 
             for (let m = 1; m <= 12; m++) {
-                for (let w = 1; w <= 4; w++) {
-                    r75.push(b75.includes(`${m}-${w}`) ? 1 : '');
-                }
+                r75.push(b75.includes(String(m)) ? 1 : '');
             }
 
             r75.push(b75.length > 0 ? b75.length : '');
@@ -461,9 +455,7 @@ count++;
             const r100: (string | number)[] = ['', '', '100%'];
 
             for (let m = 1; m <= 12; m++) {
-                for (let w = 1; w <= 4; w++) {
-                    r100.push(b100.includes(`${m}-${w}`) ? 1 : '');
-                }
+                r100.push(b100.includes(String(m)) ? 1 : '');
             }
 
             r100.push(b100.length > 0 ? b100.length : '');
@@ -475,10 +467,8 @@ count++;
         const totRow: (string | number)[] = ['', 'TOTAL', ''];
 
         for (let m = 1; m <= 12; m++) {
-            for (let w = 1; w <= 4; w++) {
-                const c = columnTotals[`${m}-${w}`] || 0;
-                totRow.push(c > 0 ? c : '');
-            }
+            const c = columnTotals[String(m)] || 0;
+            totRow.push(c > 0 ? c : '');
         }
 
         totRow.push(grandTotal > 0 ? grandTotal : '');
@@ -603,12 +593,12 @@ count++;
         mergeCells(ws, headerTop, 0, headerBottom, 0); // NO
         mergeCells(ws, headerTop, 1, headerBottom, 1); // MESIN PEMBANGKIT
         mergeCells(ws, headerTop, 2, headerBottom, 2); // UJI BBN
-        mergeCells(ws, headerTop, 3, headerTop, 50); // BULAN
+        mergeCells(ws, headerTop, 3, headerTop, weekEnd); // BULAN
         mergeCells(ws, headerTop, colJumlah, headerBottom, colJumlah); // JUMLAH
 
         for (let m = 0; m < 12; m++) {
-            const c = weekStart + m * 4;
-            mergeCells(ws, headerMid, c, headerMid, c + 3); // Month names
+            const c = weekStart + m;
+            mergeCells(ws, headerMid, c, headerBottom, c); // Month names
         }
 
         // Section row merges
@@ -639,7 +629,7 @@ count++;
             recapRowTracker += 3;
         });
 
-        const colWidths = [4, 26, 8, ...Array(48).fill(2.6), 7];
+        const colWidths = [4, 26, 8, ...Array(12).fill(6), 7];
         setColWidths(ws, colWidths);
 
         await buildDocumentHeader(
@@ -799,8 +789,9 @@ count++;
                     <div className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
                         <Info className="size-4" />
                         <span>
-                            Klik pada kotak minggu untuk menandai &apos;1&apos;
-                            pada uji beban (UJI BBN) 50%, 75%, atau 100%.
+                            Klik kotak bulan untuk menandai &apos;1&apos; pada uji
+                            beban (UJI BBN) 50%, 75%, atau 100% — satu kali per
+                            bulan; memilih beban lain menggantikan yang lama.
                         </span>
                     </div>
                 </div>
@@ -847,19 +838,19 @@ count++;
                     {compact ? (
                         <div className="py-3">
                             <MobileTimelineForm<PerformanceTestRow>
-                                days={YEAR_WEEK_DAYS}
+                                days={YEAR_MONTH_DAYS}
                                 rows={rows}
                                 rowKey={(row, index) => row.id ?? `new-${index}`}
                                 title={(row) => row.nama_mesin || 'Baris baru'}
                                 categories={BEBAN_CATEGORIES}
-                                isOn={(row, category, week) => (category === 'real' ? row.realisasi || [] : row[`beban_${category}` as 'beban_50' | 'beban_75' | 'beban_100']).includes(weekKeyOf(week))}
-                                onToggle={(row, category, week) => handleToggleCell(rows.indexOf(row), category as '50' | '75' | '100' | 'real', weekKeyOf(week))}
+                                isOn={(row, category, month) => (category === 'real' ? row.realisasi || [] : row[`beban_${category}` as 'beban_50' | 'beban_75' | 'beban_100']).includes(String(month))}
+                                onToggle={(row, category, month) => handleToggleCell(rows.indexOf(row), category as '50' | '75' | '100' | 'real', String(month))}
                                 details={(row, index) => <TimelineField label="Nama" value={row.nama_mesin} onChange={(v) => handleUpdateName(index, v)} readOnly={!can_write} />}
-                                summary={(row) => `50% · ${row.beban_50.length} — 75% · ${row.beban_75.length} — 100% · ${row.beban_100.length} — Realisasi · ${(row.realisasi || []).length} minggu`}
+                                summary={(row) => `50% · ${row.beban_50.length} — 75% · ${row.beban_75.length} — 100% · ${row.beban_100.length} — Realisasi · ${(row.realisasi || []).length} bulan`}
                                 onRemove={(_row, index) => handleRemoveRow(index)}
                                 sectionOf={(row) => row.section || 'A. PEMBUATAN DATA TEKNIKS'}
-                                dayLabel={(week) => `${week.dow} ${filters.year} · minggu ${week.label}`}
-                                initialDay={initialWeek}
+                                dayLabel={(month) => `Bulan ${month.dow} ${filters.year}`}
+                                initialDay={initialMonth}
                                 readOnly={!can_write}
                                 editing={mobileEditing}
                                 onEditingChange={setMobileEditing}
@@ -872,41 +863,41 @@ count++;
                             <thead>
                                 <tr className="print-orange-header bg-[#ed7d31] font-bold text-black">
                                     <th
-                                        rowSpan={3}
+                                        rowSpan={2}
                                         className="border border-black px-2 py-1.5 text-[11px] dark:border-white"
                                         style={{ width: '30px' }}
                                     >
                                         NO
                                     </th>
                                     <th
-                                        rowSpan={3}
+                                        rowSpan={2}
                                         className="border border-black px-3 py-1.5 text-left text-[11px] dark:border-white"
                                         style={{ minWidth: '220px' }}
                                     >
                                         MESIN PEMBANGKIT
                                     </th>
                                     <th
-                                        rowSpan={3}
+                                        rowSpan={2}
                                         className="border border-black px-1.5 py-1.5 text-[11px] dark:border-white"
                                         style={{ width: '55px' }}
                                     >
                                         UJI BBN
                                     </th>
                                     <th
-                                        colSpan={48}
+                                        colSpan={12}
                                         className="border border-black px-1 py-1 text-[11px] tracking-wide uppercase dark:border-white"
                                     >
                                         BULAN
                                     </th>
                                     <th
-                                        rowSpan={3}
+                                        rowSpan={2}
                                         className="border border-black px-2 py-1.5 text-[11px] dark:border-white"
                                         style={{ width: '50px' }}
                                     >
                                         JUMLAH
                                     </th>
                                     <th
-                                        rowSpan={3}
+                                        rowSpan={2}
                                         className="no-print border border-black px-2 py-1.5 text-[11px] dark:border-white"
                                         style={{ width: '40px' }}
                                     >
@@ -914,35 +905,15 @@ count++;
                                     </th>
                                 </tr>
                                 <tr className="print-orange-header bg-[#ed7d31] font-bold text-black">
+                                    {/* One column per month: tested once a month (user, 2026-12-05). */}
                                     {MONTH_NAMES.map((m) => (
                                         <th
                                             key={m}
-                                            colSpan={4}
-                                            className="border border-black px-1 py-1 text-[10px] uppercase dark:border-white"
+                                            className="min-w-[44px] border border-black px-1 py-1 text-[10px] uppercase dark:border-white"
                                         >
-                                            {m}
+                                            {m.slice(0, 3)}
                                         </th>
                                     ))}
-                                </tr>
-                                <tr className="print-orange-header bg-[#ed7d31] font-bold text-black">
-                                    {Array.from({ length: 12 }).map(
-                                        (_, mIdx) => (
-                                            <Fragment key={mIdx}>
-                                                <th className="border border-black px-1 py-0.5 text-[10px] dark:border-white">
-                                                    1
-                                                </th>
-                                                <th className="border border-black px-1 py-0.5 text-[10px] dark:border-white">
-                                                    2
-                                                </th>
-                                                <th className="border border-black px-1 py-0.5 text-[10px] dark:border-white">
-                                                    3
-                                                </th>
-                                                <th className="border border-black px-1 py-0.5 text-[10px] dark:border-white">
-                                                    4
-                                                </th>
-                                            </Fragment>
-                                        ),
-                                    )}
                                 </tr>
                             </thead>
                             <tbody>
@@ -973,7 +944,7 @@ count++;
                                                 {renderSectionHeader && (
                                                     <tr className="bg-muted/40 font-bold text-foreground">
                                                         <td
-                                                            colSpan={53}
+                                                            colSpan={17}
                                                             className="border border-black px-3 py-1 text-left text-xs font-semibold dark:border-white"
                                                         >
                                                             {section}
@@ -1004,9 +975,7 @@ count++;
                                                     {Array.from({
                                                         length: 12,
                                                     }).map((_, mIdx) =>
-                                                        [1, 2, 3, 4].map(
-                                                            (w) => {
-                                                                const key = `${mIdx + 1}-${w}`;
+                                                        [String(mIdx + 1)].map((key) => {
                                                                 const isMarked =
                                                                     b50.includes(
                                                                         key,
@@ -1027,7 +996,7 @@ count++;
                                                                                 ? 'print-marked-cell bg-amber-100 text-black dark:bg-amber-900/60 dark:text-amber-100'
                                                                                 : 'hover:bg-amber-50/50 dark:hover:bg-amber-950/20'
                                                                         }`}
-                                                                        title={`Klik untuk ubah 50% Bln ${mIdx + 1} M${w}`}
+                                                                        title={`Klik untuk ubah 50% Bln ${mIdx + 1}`}
                                                                     >
                                                                         {isMarked
                                                                             ? '1'
@@ -1072,9 +1041,7 @@ count++;
                                                     {Array.from({
                                                         length: 12,
                                                     }).map((_, mIdx) =>
-                                                        [1, 2, 3, 4].map(
-                                                            (w) => {
-                                                                const key = `${mIdx + 1}-${w}`;
+                                                        [String(mIdx + 1)].map((key) => {
                                                                 const isMarked =
                                                                     b75.includes(
                                                                         key,
@@ -1095,7 +1062,7 @@ count++;
                                                                                 ? 'print-marked-cell bg-amber-100 text-black dark:bg-amber-900/60 dark:text-amber-100'
                                                                                 : 'hover:bg-amber-50/50 dark:hover:bg-amber-950/20'
                                                                         }`}
-                                                                        title={`Klik untuk ubah 75% Bln ${mIdx + 1} M${w}`}
+                                                                        title={`Klik untuk ubah 75% Bln ${mIdx + 1}`}
                                                                     >
                                                                         {isMarked
                                                                             ? '1'
@@ -1120,9 +1087,7 @@ count++;
                                                     {Array.from({
                                                         length: 12,
                                                     }).map((_, mIdx) =>
-                                                        [1, 2, 3, 4].map(
-                                                            (w) => {
-                                                                const key = `${mIdx + 1}-${w}`;
+                                                        [String(mIdx + 1)].map((key) => {
                                                                 const isMarked =
                                                                     b100.includes(
                                                                         key,
@@ -1143,7 +1108,7 @@ count++;
                                                                                 ? 'print-marked-cell bg-amber-100 text-black dark:bg-amber-900/60 dark:text-amber-100'
                                                                                 : 'hover:bg-amber-50/50 dark:hover:bg-amber-950/20'
                                                                         }`}
-                                                                        title={`Klik untuk ubah 100% Bln ${mIdx + 1} M${w}`}
+                                                                        title={`Klik untuk ubah 100% Bln ${mIdx + 1}`}
                                                                     >
                                                                         {isMarked
                                                                             ? '1'
@@ -1168,9 +1133,7 @@ count++;
                                                     {Array.from({
                                                         length: 12,
                                                     }).map((_, mIdx) =>
-                                                        [1, 2, 3, 4].map(
-                                                            (w) => {
-                                                                const key = `${mIdx + 1}-${w}`;
+                                                        [String(mIdx + 1)].map((key) => {
                                                                 const isMarked =
                                                                     real.includes(
                                                                         key,
@@ -1191,7 +1154,7 @@ count++;
                                                                                 ? 'bg-emerald-100 text-emerald-950 dark:bg-emerald-900/60 dark:text-emerald-100'
                                                                                 : 'hover:bg-emerald-50/50 dark:hover:bg-emerald-950/20'
                                                                         }`}
-                                                                        title={`Klik untuk ubah Realisasi Bln ${mIdx + 1} M${w}`}
+                                                                        title={`Klik untuk ubah Realisasi Bln ${mIdx + 1}`}
                                                                     >
                                                                         {isMarked
                                                                             ? '1'
@@ -1221,8 +1184,7 @@ count++;
                                         TOTAL
                                     </td>
                                     {Array.from({ length: 12 }).map((_, mIdx) =>
-                                        [1, 2, 3, 4].map((w) => {
-                                            const key = `${mIdx + 1}-${w}`;
+                                        [String(mIdx + 1)].map((key) => {
                                             const val = columnTotals[key] || 0;
 
                                             return (

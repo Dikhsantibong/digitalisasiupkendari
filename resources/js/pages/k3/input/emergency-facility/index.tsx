@@ -1,5 +1,5 @@
 import { Head, router } from '@inertiajs/react';
-import { Plus, Save, Trash2 } from 'lucide-react';
+import { Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import {
     K3InputExportButtons,
@@ -40,11 +40,24 @@ type ServerRow = {
 
 type Row = ServerRow & { _key: number };
 
+/** Counts pulled from the month's K3 inputs (null: no matching input). */
+type AutoCounts = {
+    jml_total: number;
+    jml_ready: number;
+    jml_not_ready: number;
+    sumber: string;
+} | null;
+
+const normName = (value: string) =>
+    value.toLowerCase().replace(/\s+/g, ' ').trim();
+
 type Props = {
     unit: { id: number; name: string };
     filters: { unit_id: number; month: number; year: number };
     groups: string[];
     rows: ServerRow[];
+    auto: AutoCounts[];
+    has_saved: boolean;
     options: { units: IdName[]; years: number[] };
     can_write: boolean;
 };
@@ -56,13 +69,28 @@ export default function EmergencyFacilityInput({
     filters,
     groups,
     rows: initial,
+    auto,
+    has_saved,
     options,
     can_write,
 }: Props) {
     const [rows, setRows] = useState<Row[]>(() => hydrate(initial));
     const compact = useCompactLayout();
     const [nextKey, setNextKey] = useState(initial.length);
-    const [dirty, setDirty] = useState(false);
+    // Pulled counts by equipment name (user, 2026-12-05).
+    const autoByName = new Map<string, NonNullable<AutoCounts>>();
+    initial.forEach((row, index) => {
+        const counts = auto[index];
+
+        if (counts) {
+            autoByName.set(normName(row.nama_peralatan), counts);
+        }
+    });
+    const autoSources = [
+        ...new Set([...autoByName.values()].map((c) => c.sumber)),
+    ];
+    // An unsaved month opens already filled from the inputs: Simpan stores it.
+    const [dirty, setDirty] = useState(!has_saved && autoByName.size > 0);
     const [saving, setSaving] = useState(false);
 
     const signature = `${filters.unit_id}-${filters.month}-${filters.year}`;
@@ -72,8 +100,36 @@ export default function EmergencyFacilityInput({
         setSig(signature);
         setRows(hydrate(initial));
         setNextKey(initial.length);
-        setDirty(false);
+        setDirty(!has_saved && autoByName.size > 0);
     }
+
+    /** Tarik Data Otomatis: overwrite the counts of rows that have a matching input. */
+    const pullAuto = () => {
+        setRows((current) =>
+            current.map((row) => {
+                const counts = autoByName.get(normName(row.nama_peralatan));
+
+                return counts
+                    ? {
+                          ...row,
+                          jml_total: counts.jml_total,
+                          jml_ready: counts.jml_ready,
+                          jml_not_ready: counts.jml_not_ready,
+                      }
+                    : row;
+            }),
+        );
+        setDirty(true);
+    };
+
+    const autoNote =
+        autoByName.size > 0 ? (
+            <div className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-[12px] text-sky-900 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-200">
+                {has_saved
+                    ? `${autoByName.size} peralatan punya data dari input K3 bulan ini (${autoSources.join(', ')}). Tekan "Tarik Data Otomatis" untuk memperbarui jumlahnya.`
+                    : `Jumlah ${autoByName.size} peralatan ditarik otomatis dari input K3 bulan ini (${autoSources.join(', ')}). Periksa lalu tekan Simpan.`}
+            </div>
+        ) : null;
 
     // Groups present in data but not in the default order still get rendered.
     const orderedGroups = [
@@ -217,6 +273,19 @@ export default function EmergencyFacilityInput({
                         backHref={k3Input.index().url}
                     />
 
+                    {autoNote}
+                    {can_write && autoByName.size > 0 && (
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={pullAuto}
+                            className="self-start"
+                        >
+                            <RefreshCw className="size-4" />
+                            Tarik Data Otomatis
+                        </Button>
+                    )}
+
                     <K3MobileFilterCard
                         unitId={filters.unit_id}
                         units={options.units}
@@ -279,7 +348,8 @@ export default function EmergencyFacilityInput({
                                             onSave: (done) => save(done),
                                             saving,
                                             dirty: dirty,
-                                            formSubtitle: 'Fasilitas Tanggap Darurat',
+                                            formSubtitle:
+                                                'Fasilitas Tanggap Darurat',
                                         }}
                                     />
                                     {can_write && (
@@ -346,6 +416,16 @@ export default function EmergencyFacilityInput({
                             />
                             {can_write && (
                                 <>
+                                    {autoByName.size > 0 && (
+                                        <Button
+                                            variant="outline"
+                                            onClick={pullAuto}
+                                            className="gap-2"
+                                        >
+                                            <RefreshCw className="size-4" />
+                                            Tarik Data Otomatis
+                                        </Button>
+                                    )}
                                     <Button
                                         onClick={() => save()}
                                         disabled={saving || !dirty}
@@ -359,6 +439,7 @@ export default function EmergencyFacilityInput({
                         </div>
                     }
                 />
+                {autoNote}
                 <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3">
                     <OperasiSelect
                         label="Unit"

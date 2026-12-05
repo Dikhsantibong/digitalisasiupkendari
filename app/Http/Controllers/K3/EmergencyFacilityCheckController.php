@@ -9,6 +9,7 @@ use App\Models\EmergencyEquipment;
 use App\Models\K3EmergencyFacilityCheck;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\K3\K3EmergencyFacilityAuto;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -75,7 +76,7 @@ class EmergencyFacilityCheckController extends Controller
 
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
-    public function index(Request $request): Response
+    public function index(Request $request, K3EmergencyFacilityAuto $auto): Response
     {
         $user = $request->user();
         abort_unless(
@@ -97,7 +98,8 @@ class EmergencyFacilityCheckController extends Controller
             ->orderBy('sort_order')->orderBy('id')->get();
 
         if ($saved->isEmpty()) {
-            $rows = self::defaultRowsForUnit($unit);
+            // Not saved yet: the counts come from the month's K3 inputs (user, 2026-12-05).
+            $rows = $auto->fill($unit, $month, $year, self::defaultRowsForUnit($unit));
         } else {
             $rows = $saved->map(fn (K3EmergencyFacilityCheck $r): array => [
                 'id' => $r->id, 'grup' => $r->grup, 'nama_peralatan' => $r->nama_peralatan,
@@ -114,6 +116,9 @@ class EmergencyFacilityCheckController extends Controller
             'filters' => ['unit_id' => $unit->id, 'month' => $month, 'year' => $year],
             'groups' => $groups,
             'rows' => $rows,
+            // Counts pulled from the inputs per row (null = no matching input), for "Tarik Data Otomatis".
+            'auto' => $auto->counts($unit, $month, $year, $rows),
+            'has_saved' => $saved->isNotEmpty(),
             'options' => ['units' => $units->all(), 'years' => range($now->year - 3, $now->year + 1)],
             'can_write' => $user->hasPermissionTo(PermissionName::K3InputWrite),
         ]);

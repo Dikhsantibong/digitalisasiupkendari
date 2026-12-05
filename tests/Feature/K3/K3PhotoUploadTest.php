@@ -3,7 +3,6 @@
 namespace Tests\Feature\K3;
 
 use App\Enums\RoleName;
-use App\Models\K3ApdInventory;
 use App\Models\K3CctvList;
 use App\Models\K3FireAlarmInspection;
 use App\Models\K3HydrantInspection;
@@ -42,7 +41,6 @@ class K3PhotoUploadTest extends TestCase
             'k3.input.cctv.upload' => 'k3/cctv/',
             'k3.input.fire-alarm.upload' => 'k3/fire-alarm/',
             'k3.input.hydrant.upload' => 'k3/hydrant/',
-            'k3.input.apd-inventory.upload' => 'k3/apd-inventory/',
         ];
 
         foreach ($routes as $route => $folder) {
@@ -71,7 +69,6 @@ class K3PhotoUploadTest extends TestCase
             'k3.input.cctv.upload',
             'k3.input.fire-alarm.upload',
             'k3.input.hydrant.upload',
-            'k3.input.apd-inventory.upload',
         ];
 
         foreach ($routes as $route) {
@@ -127,25 +124,11 @@ class K3PhotoUploadTest extends TestCase
             ]],
         ])->assertSessionHasNoErrors();
 
-        $this->actingAs($user)->post(route('k3.input.apd-inventory.store'), [
-            ...$period,
-            'rows' => [[
-                'grup' => 'Peralatan Keselamatan Kerja Utama',
-                'subkategori' => 'Helm Safety',
-                'nama' => 'Helm safety putih',
-                'jumlah' => 5,
-                'satuan' => 'buah',
-                'lokasi' => 'Pos K3',
-                'foto' => '/media/k3/apd-inventory/helm.jpg',
-            ]],
-        ])->assertSessionHasNoErrors();
-
         $cctv = K3CctvList::query()->sole();
         $this->assertSame('/media/k3/cctv/terpasang.jpg', $cctv->foto_terpasang);
         $this->assertSame('/media/k3/cctv/tampilan.jpg', $cctv->foto_tampilan);
         $this->assertSame('/media/k3/fire-alarm/eviden.jpg', K3FireAlarmInspection::query()->sole()->foto_eviden);
         $this->assertSame('/media/k3/hydrant/hydrant.jpg', K3HydrantInspection::query()->sole()->foto);
-        $this->assertSame('/media/k3/apd-inventory/helm.jpg', K3ApdInventory::query()->sole()->foto);
 
         $this->actingAs($user)->get(route('k3.input.fire-alarm.index', $period))
             ->assertInertia(fn ($page) => $page
@@ -156,10 +139,5 @@ class K3PhotoUploadTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->component('k3/input/hydrant/index')
                 ->where('rows.0.foto', '/media/k3/hydrant/hydrant.jpg'));
-
-        $this->actingAs($user)->get(route('k3.input.apd-inventory.index', $period))
-            ->assertInertia(fn ($page) => $page
-                ->component('k3/input/apd-inventory/index')
-                ->where('rows.0.foto', '/media/k3/apd-inventory/helm.jpg'));
     }
 }

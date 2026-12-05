@@ -176,4 +176,48 @@ class K3KondisiK3Test extends TestCase
 
         Carbon::setTestNow();
     }
+
+    public function test_the_new_categories_and_the_date_picker_are_saved(): void
+    {
+        $unit = Unit::factory()->create();
+        $user = $this->userWithRole(RoleName::KoordinatorK3, $unit);
+        $period = ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026];
+
+        $this->actingAs($user)->get(route('k3.input.kondisi-k3.index', $period))
+            ->assertInertia(fn ($page) => $page->where('options.categories', [
+                'Unsafe Action', 'Unsafe Condition', 'Near Miss', 'Safety Suggestion', 'Accident', 'Positive Action',
+            ]));
+
+        $row = fn (string $kategori, string $temuan, ?string $periode, ?string $lama = null): array => [
+            'kategori' => $kategori, 'temuan' => $temuan, 'periode' => $periode, 'periode_lama' => $lama, 'keterangan' => 'Open',
+        ];
+
+        $this->actingAs($user)->post(route('k3.input.kondisi-k3.store'), $period + ['rows' => [
+            $row('Near Miss', 'Hampir terpeleset di tangga', '2026-08-14'),
+            $row('Positive Action', 'Pekerja memasang barikade', null, 'MINGGU KE - 1'),
+            $row('Safety Suggestion', 'Tambah rambu', null),
+            // An older client typing the date by hand.
+            $row('Accident', 'Tangan tergores', '05/08/2026'),
+        ]])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertSame(
+            ['2026-08-14', 'MINGGU KE - 1', '-', '2026-08-05'],
+            K3KondisiK3::query()->orderBy('sort_order')->pluck('periode')->all(),
+        );
+        $this->assertSame(
+            ['Near Miss', 'Positive Action', 'Safety Suggestion', 'Accident'],
+            K3KondisiK3::query()->orderBy('sort_order')->pluck('kategori')->all(),
+        );
+
+        // The page gets a Y-m-d for the picker and keeps the old free text aside.
+        $this->actingAs($user)->get(route('k3.input.kondisi-k3.index', $period))
+            ->assertInertia(fn ($page) => $page
+                ->where('rows.0.periode', '2026-08-14')
+                ->where('rows.0.periode_lama', null)
+                ->where('rows.1.periode', null)
+                ->where('rows.1.periode_lama', 'MINGGU KE - 1')
+                ->where('rows.2.periode', null)
+                ->where('rows.2.periode_lama', null)
+                ->where('rows.3.periode', '2026-08-05'));
+    }
 }

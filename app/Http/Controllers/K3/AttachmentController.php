@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\K3Attachment;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\K3\K3EvidencePhotos;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -17,13 +18,14 @@ use Inertia\Response;
 
 /**
  * Monthly K3 attachments (documents/photos). Files live on the public storage
- * disk; only the path is stored.
+ * disk; only the path is stored. The evidence photos of the K3 inputs of the
+ * month are listed alongside, read-only ({@see K3EvidencePhotos}).
  */
 class AttachmentController extends Controller
 {
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
-    public function index(Request $request): Response
+    public function index(Request $request, K3EvidencePhotos $evidencePhotos): Response
     {
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3InputView), 403);
@@ -48,6 +50,10 @@ class AttachmentController extends Controller
                 'category' => $a->category,
                 'url' => Storage::disk('public')->url($a->file_path),
             ])->all(),
+            'evidence' => array_map(
+                fn (array $photo): array => array_diff_key($photo, ['path' => true]),
+                $evidencePhotos->forPeriod($unit->id, $month, $year),
+            ),
             'options' => ['units' => $units->all(), 'years' => range($year - 3, $year + 1)],
             'can_write' => $user->hasPermissionTo(PermissionName::K3InputWrite),
         ]);

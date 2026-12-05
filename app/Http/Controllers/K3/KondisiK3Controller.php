@@ -63,7 +63,9 @@ class KondisiK3Controller extends Controller
             $rows = $saved->map(fn (K3KondisiK3 $r, int $idx): array => [
                 'id' => $r->id,
                 'no_urut' => $r->no_urut ?? (string) ($idx + 1),
-                'periode' => $r->periode ?? '-',
+                'periode' => K3KondisiK3Form::tanggal($r->periode),
+                // Free-text periode typed before the date picker, kept until a date is chosen.
+                'periode_lama' => K3KondisiK3Form::tanggal($r->periode) === null && ! in_array(trim((string) $r->periode), ['', '-'], true) ? $r->periode : null,
                 'kategori' => $r->kategori ?? 'Unsafe Action',
                 'temuan' => $r->temuan ?? '',
                 'kondisi' => $r->kondisi ?? '',
@@ -123,6 +125,7 @@ class KondisiK3Controller extends Controller
             'rows' => ['present', 'array'],
             'rows.*.no_urut' => ['nullable', 'string', 'max:50'],
             'rows.*.periode' => ['nullable', 'string', 'max:100'],
+            'rows.*.periode_lama' => ['nullable', 'string', 'max:100'],
             'rows.*.kategori' => ['required', 'string', 'max:100'],
             'rows.*.temuan' => ['required', 'string'],
             'rows.*.kondisi' => ['nullable', 'string'],
@@ -175,7 +178,7 @@ class KondisiK3Controller extends Controller
                     'year' => $year,
                     'month' => $month,
                     'no_urut' => $row['no_urut'] ?? (string) ($index + 1),
-                    'periode' => $row['periode'] ?? '-',
+                    'periode' => K3KondisiK3Form::periodeToStore($row['periode'] ?? null, $row['periode_lama'] ?? null),
                     'kategori' => $row['kategori'],
                     'temuan' => $row['temuan'],
                     'kondisi' => $row['kondisi'] ?? null,

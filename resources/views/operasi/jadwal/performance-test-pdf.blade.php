@@ -137,27 +137,20 @@
         </tr>
     </table>
 
-    <!-- Main Table (Matrix 12 Bulan x 4 Minggu = 48 Kolom) -->
+    <!-- Main Table: one column per month, tested once a month (user, 2026-12-05) -->
     <table class="data-table">
         <thead>
             <tr>
-                <th rowspan="3" class="th-orange" style="width: 20px;">NO</th>
-                <th rowspan="3" class="th-orange" style="width: 140px;">MESIN PEMBANGKIT</th>
-                <th rowspan="3" class="th-orange" style="width: 36px;">UJI BBN</th>
-                <th colspan="48" class="th-orange">BULAN</th>
-                <th rowspan="3" class="th-orange" style="width: 30px;">JUMLAH</th>
+                <th rowspan="2" class="th-orange" style="width: 20px;">NO</th>
+                <th rowspan="2" class="th-orange" style="width: 140px;">MESIN PEMBANGKIT</th>
+                <th rowspan="2" class="th-orange" style="width: 36px;">UJI BBN</th>
+                <th colspan="12" class="th-orange">BULAN</th>
+                <th rowspan="2" class="th-orange" style="width: 30px;">JUMLAH</th>
             </tr>
             <tr>
                 @foreach($months as $mNum => $mName)
-                    <th colspan="4" class="th-orange">{{ $mName }}</th>
+                    <th class="th-orange">{{ $mName }}</th>
                 @endforeach
-            </tr>
-            <tr>
-                @for($m = 1; $m <= 12; $m++)
-                    @for($w = 1; $w <= 4; $w++)
-                        <th class="th-orange" style="width: 11px;">{{ $w }}</th>
-                    @endfor
-                @endfor
             </tr>
         </thead>
         <tbody>
@@ -176,7 +169,7 @@
                 @if($section !== $currentSection)
                     @php $currentSection = $section; @endphp
                     <tr>
-                        <td colspan="52" class="section-row">{{ $section }}</td>
+                        <td colspan="16" class="section-row">{{ $section }}</td>
                     </tr>
                 @endif
 
@@ -186,10 +179,8 @@
                     <td rowspan="3" class="machine-name">{{ $r['nama_mesin'] }}</td>
                     <td>50%</td>
                     @for($m = 1; $m <= 12; $m++)
-                        @for($w = 1; $w <= 4; $w++)
-                            @php $k = "{$m}-{$w}"; $isMarked = in_array($k, $b50); @endphp
-                            <td class="{{ $isMarked ? 'marked' : '' }}">{{ $isMarked ? '1' : '' }}</td>
-                        @endfor
+                        @php $isMarked = in_array((string) $m, $b50, true); @endphp
+                        <td class="{{ $isMarked ? 'marked' : '' }}">{{ $isMarked ? '1' : '' }}</td>
                     @endfor
                     <td style="font-weight: bold;">{{ $cnt50 > 0 ? $cnt50 : '' }}</td>
                 </tr>
@@ -197,10 +188,8 @@
                 <tr>
                     <td>75%</td>
                     @for($m = 1; $m <= 12; $m++)
-                        @for($w = 1; $w <= 4; $w++)
-                            @php $k = "{$m}-{$w}"; $isMarked = in_array($k, $b75); @endphp
-                            <td class="{{ $isMarked ? 'marked' : '' }}">{{ $isMarked ? '1' : '' }}</td>
-                        @endfor
+                        @php $isMarked = in_array((string) $m, $b75, true); @endphp
+                        <td class="{{ $isMarked ? 'marked' : '' }}">{{ $isMarked ? '1' : '' }}</td>
                     @endfor
                     <td style="font-weight: bold;">{{ $cnt75 > 0 ? $cnt75 : '' }}</td>
                 </tr>
@@ -208,10 +197,8 @@
                 <tr>
                     <td>100%</td>
                     @for($m = 1; $m <= 12; $m++)
-                        @for($w = 1; $w <= 4; $w++)
-                            @php $k = "{$m}-{$w}"; $isMarked = in_array($k, $b100); @endphp
-                            <td class="{{ $isMarked ? 'marked' : '' }}">{{ $isMarked ? '1' : '' }}</td>
-                        @endfor
+                        @php $isMarked = in_array((string) $m, $b100, true); @endphp
+                        <td class="{{ $isMarked ? 'marked' : '' }}">{{ $isMarked ? '1' : '' }}</td>
                     @endfor
                     <td style="font-weight: bold;">{{ $cnt100 > 0 ? $cnt100 : '' }}</td>
                 </tr>
@@ -221,10 +208,8 @@
             <tr style="font-weight: bold; background-color: #f3f4f6;">
                 <td colspan="3" style="text-align: center; font-weight: bold;">TOTAL</td>
                 @for($m = 1; $m <= 12; $m++)
-                    @for($w = 1; $w <= 4; $w++)
-                        @php $k = "{$m}-{$w}"; $val = $columnTotals[$k] ?? 0; @endphp
-                        <td>{{ $val > 0 ? $val : '' }}</td>
-                    @endfor
+                    @php $val = $columnTotals[(string) $m] ?? 0; @endphp
+                    <td>{{ $val > 0 ? $val : '' }}</td>
                 @endfor
                 <td class="grand-total-cell">{{ $grandTotal > 0 ? $grandTotal : '' }}</td>
             </tr>

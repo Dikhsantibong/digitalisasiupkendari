@@ -3,8 +3,6 @@
 namespace Tests\Feature\K3;
 
 use App\Enums\RoleName;
-use App\Models\K3ActivityPlan;
-use App\Models\K3ActivityType;
 use App\Models\K3DocumentRecord;
 use App\Models\K3FormulirRecord;
 use App\Models\K3HydrantInspection;
@@ -29,6 +27,15 @@ class LaporanDocumentTest extends TestCase
 
     /** Formulir points (see k3/formulir) print portrait; every other table is landscape. */
     private const FORMULIR_SECTIONS = ['sec-5-13', 'sec-5-14', 'sec-5-18', 'sec-5-20', 'sec-5-23'];
+
+    /**
+     * Points of part V that are printed. Time Frame (1), Kegiatan Rutin (3),
+     * Inventaris APD (22), MATLEV (24) and Program Kerja (27) were removed with
+     * their menus (user, 2026-12-05).
+     */
+    private const POINTS = [2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 23, 25, 26, 28, 29, 30, 31];
+
+    private const REMOVED_POINTS = [1, 3, 22, 24, 27];
 
     protected function setUp(): void
     {
@@ -124,7 +131,7 @@ class LaporanDocumentTest extends TestCase
         $html = $this->bodyHtml(Unit::factory()->create());
 
         $ids = ['sec-1', 'sec-2', 'sec-3', 'sec-4'];
-        for ($point = 1; $point <= 31; $point++) {
+        foreach (self::POINTS as $point) {
             $ids[] = 'sec-5-'.$point;
         }
         array_push($ids, 'sec-6', 'sec-7');
@@ -135,13 +142,24 @@ class LaporanDocumentTest extends TestCase
         $sorted = $positions;
         sort($sorted);
         $this->assertSame($sorted, $positions);
+
+        foreach (self::REMOVED_POINTS as $point) {
+            $this->assertStringNotContainsString('id="sec-5-'.$point.'"', $html);
+        }
+        foreach (['Time Frame K3L', 'Daftar Inventaris APD', 'MATLEV K3L', 'Laporan Program Kerja K3', 'Jadwal Instruksi Kerja K3L Bulan Ini'] as $title) {
+            $this->assertStringNotContainsString($title, $html);
+        }
+
+        // The remaining points are numbered 1..n in print order.
+        preg_match_all('/<div class="k3-sub-title">(\d+)\. /', $html, $numbers);
+        $this->assertSame(range(1, count($numbers[1])), array_map('intval', $numbers[1]));
     }
 
     public function test_formulir_points_are_portrait_and_other_tables_landscape(): void
     {
         $html = $this->bodyHtml(Unit::factory()->create());
 
-        for ($point = 1; $point <= 31; $point++) {
+        foreach (self::POINTS as $point) {
             $id = 'sec-5-'.$point;
             $expected = in_array($id, self::FORMULIR_SECTIONS, true)
                 ? '<div class="k3-section" id="'.$id.'">'
@@ -153,7 +171,7 @@ class LaporanDocumentTest extends TestCase
 
     public function test_a_point_without_data_shows_a_red_line_instead_of_a_table(): void
     {
-        $section = $this->section($this->bodyHtml(Unit::factory()->create()), 'sec-5-1');
+        $section = $this->section($this->bodyHtml(Unit::factory()->create()), 'sec-5-7');
 
         $this->assertStringContainsString('k3-red-line', $section);
         $this->assertStringNotContainsString('wide-table', $section);
@@ -162,47 +180,29 @@ class LaporanDocumentTest extends TestCase
     public function test_a_point_with_data_shows_its_table(): void
     {
         $unit = Unit::factory()->create();
-        K3ActivityPlan::query()->create([
-            'unit_id' => $unit->id, 'year' => 2026, 'month' => 8,
-            'k3_activity_type_id' => K3ActivityType::factory()->create()->id,
-            'pic' => 'Budi', 'plan_days' => ['3' => '1', '10' => '1'], 'real_days' => ['3' => '1'],
-        ]);
+        K3RambuInspection::query()->create(['unit_id' => $unit->id, 'year' => 2026, 'month' => 8, 'rambu' => 'Wajib Helm', 'lokasi' => 'Gerbang', 'kondisi' => 'Baik']);
 
-        $section = $this->section($this->bodyHtml($unit), 'sec-5-1');
+        $section = $this->section($this->bodyHtml($unit), 'sec-5-11');
 
         $this->assertStringNotContainsString('k3-red-line', $section);
-        $this->assertStringContainsString('<table class="k3x-table k3x-dense">', $section);
-        $this->assertStringContainsString('Budi', $section);
+        $this->assertStringContainsString('k3x-table', $section);
+        $this->assertStringContainsString('Wajib Helm', $section);
 
-        // Same rows as the Time Frame export: R on days 3 & 10, Rl on day 3.
-        $table = app(K3InputTables::class)->tables('time-frame', $unit, 8, 2026)[0];
-        [$planned, $realised] = array_map(fn (array $row): array => $row['cells'], $table['rows']);
-        $this->assertSame('R', $planned[3 + 3]);
-        $this->assertSame('R', $planned[3 + 10]);
-        $this->assertSame('Rl', $realised[3 + 3]);
-        $this->assertSame('', $realised[3 + 10]);
+        // Same rows as the rambu export.
+        $table = app(K3InputTables::class)->tables('rambu', $unit, 8, 2026)[0];
+        $this->assertSame('Wajib Helm', $table['rows'][0]['cells'][1]);
     }
 
     public function test_points_derived_from_inputs_are_filled(): void
     {
         $unit = Unit::factory()->create();
         $period = ['unit_id' => $unit->id, 'year' => 2026, 'month' => 8];
-        K3ActivityPlan::query()->create($period + [
-            'k3_activity_type_id' => K3ActivityType::factory()->create(['name' => 'Inspeksi APAR'])->id,
-            'pic' => 'K3L', 'plan_days' => ['3' => '1', '10' => '1'], 'real_days' => ['3' => '1'],
-        ]);
         K3HydrantInspection::query()->create($period + ['lokasi' => 'Hydrant Pilar A', 'hose' => 'Baik', 'nozzle' => 'Baik', 'box' => 'Baik', 'tekanan' => '7']);
         K3HydrantInspection::query()->create($period + ['lokasi' => 'Hydrant Box B', 'hose' => 'Bocor', 'nozzle' => 'Baik', 'box' => 'Baik', 'tekanan' => '5']);
         K3PatrolCheckJadwal::query()->create($period + ['no_urut' => 1, 'uraian' => 'Patrol area mesin', 'bobot_sla' => 5, 'rencana' => [1, 2, 3, 4], 'realisasi' => [1, 2, 3]]);
         K3RambuInspection::query()->create($period + ['rambu' => 'Wajib APD', 'lokasi' => 'Gerbang', 'kondisi' => 'Baik']);
 
         $html = $this->bodyHtml($unit);
-
-        // 27. Program Kerja K3 from the Time Frame: 1 of 2 realised.
-        $programKerja = $this->section($html, 'sec-5-27');
-        $this->assertStringNotContainsString('k3-red-line', $programKerja);
-        $this->assertStringContainsString('Inspeksi APAR', $programKerja);
-        $this->assertStringContainsString('50%', $programKerja);
 
         // 25./26. Hydrant monitoring & monthly recap classify each point.
         $this->assertStringContainsString('Perlu Perbaikan', $this->section($html, 'sec-5-25'));
@@ -233,17 +233,16 @@ class LaporanDocumentTest extends TestCase
         $this->assertStringContainsString('CEK DAN BERSIHKAN OIL TRAP', $oilTrap);
         $this->assertStringContainsString('Jadwal Patrol Check', $oilTrap);
 
-        $this->assertStringContainsString('Daily Meeting / Safety Briefing', $this->section($html, 'sec-5-5'));
-        $this->assertStringContainsString('Pemeriksaan APD Personil', $this->section($html, 'sec-5-16'));
-        $this->assertStringContainsString('Laporan checklist patrol chek K3L KIT', $this->section($html, 'sec-5-23'));
+        // Daily meeting, pengawasan APD and the patrol checklist were filled from the
+        // Jadwal Kegiatan Rutin defaults, removed 2026-12-05: without input they stay red.
+        $this->assertStringContainsString('k3-red-line', $this->section($html, 'sec-5-5'));
+        $this->assertStringNotContainsString('Pemeriksaan APD Personil', $this->section($html, 'sec-5-16'));
+        $this->assertStringNotContainsString('Laporan checklist patrol chek K3L KIT', $this->section($html, 'sec-5-23'));
 
         // Hydrant without inspections falls back to the related jadwal rows, with a note.
         $hydrant = $this->section($html, 'sec-5-8');
         $this->assertStringContainsString('ditampilkan kegiatan terkait dari Jadwal K3', $hydrant);
         $this->assertStringContainsString('PILAR DAN PANEL PENYIMPANAN SELANG HIDRANT', $hydrant);
-
-        // APD inventory shows the default list the page pre-fills.
-        $this->assertStringContainsString('Helm safety putih', $this->section($html, 'sec-5-22'));
     }
 
     public function test_saved_formulir_fill_their_report_points(): void

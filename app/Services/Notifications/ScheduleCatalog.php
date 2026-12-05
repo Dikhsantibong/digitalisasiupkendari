@@ -10,11 +10,7 @@ use App\Models\HarJadwalPatrolCheck;
 use App\Models\HarJadwalPembuatanIk;
 use App\Models\HarJadwalPiketOnCall;
 use App\Models\HarLembarRow;
-use App\Models\K3ActivityPlan;
-use App\Models\K3InstruksiKerja;
-use App\Models\K3JadwalOnCall;
 use App\Models\K3JadwalPembuatanIk;
-use App\Models\K3KegiatanRutin;
 use App\Models\K3PatrolCheckJadwal;
 use App\Models\K3PekerjaanRutin;
 use App\Models\LogistikJadwalRow;
@@ -195,9 +191,9 @@ class ScheduleCatalog
             ['key' => 'operasi:pembuatan-ik', 'module' => 'operasi', 'label' => 'Pembuatan IK', 'model' => OperasiPembuatanIk::class, 'route' => 'operasi.jadwal.pembuatan-ik.index', 'period' => 'year', 'match' => 'month', 'cells' => ['months'], 'title' => fn ($r): string => (string) $r->nama],
             ['key' => 'operasi:data-teknis', 'module' => 'operasi', 'label' => 'Data Teknis', 'model' => OperasiDataTeknis::class, 'route' => 'operasi.jadwal.pembuatan-data-teknis.index', 'period' => 'year', 'match' => 'month', 'cells' => ['months'], 'title' => fn ($r): string => (string) $r->nama],
             ['key' => 'operasi:blackstart', 'module' => 'operasi', 'label' => 'Blackstart', 'model' => OperasiBlackstartJadwal::class, 'route' => 'operasi.jadwal.blackstart.index', 'period' => 'year', 'match' => 'week', 'cells' => ['rencana'], 'title' => fn ($r): string => (string) $r->uraian],
-            ['key' => 'operasi:commissioning-test', 'module' => 'operasi', 'label' => 'Commissioning Test Mesin', 'model' => OperasiCommissioningTest::class, 'route' => 'operasi.jadwal.commissioning-test.index', 'period' => 'year', 'match' => 'week', 'cells' => ['beban_50', 'beban_75', 'beban_100'], 'with' => ['machine'], 'title' => fn ($r): string => $r->displayMachineName()],
+            ['key' => 'operasi:commissioning-test', 'module' => 'operasi', 'label' => 'Commissioning Test Mesin', 'model' => OperasiCommissioningTest::class, 'route' => 'operasi.jadwal.commissioning-test.index', 'period' => 'year', 'match' => 'month', 'cells' => ['beban_50', 'beban_75', 'beban_100'], 'with' => ['machine'], 'title' => fn ($r): string => $r->displayMachineName()],
             ['key' => 'operasi:commissioning-peralatan', 'module' => 'operasi', 'label' => 'Commissioning Peralatan', 'model' => OperasiCommPeralatan::class, 'route' => 'operasi.jadwal.commissioning-test-peralatan.index', 'period' => 'year', 'match' => 'week', 'cells' => ['beban_50', 'beban_75', 'beban_100'], 'title' => fn ($r): string => (string) $r->nama_peralatan],
-            ['key' => 'operasi:performance-test', 'module' => 'operasi', 'label' => 'Performance Test', 'model' => OperasiPerformanceTestMesin::class, 'route' => 'operasi.jadwal.performance-test.index', 'period' => 'year', 'match' => 'week', 'cells' => ['beban_50', 'beban_75', 'beban_100'], 'title' => fn ($r): string => (string) $r->nama_mesin],
+            ['key' => 'operasi:performance-test', 'module' => 'operasi', 'label' => 'Performance Test', 'model' => OperasiPerformanceTestMesin::class, 'route' => 'operasi.jadwal.performance-test.index', 'period' => 'year', 'match' => 'month', 'cells' => ['beban_50', 'beban_75', 'beban_100'], 'title' => fn ($r): string => (string) $r->nama_mesin],
 
             // Pemeliharaan
             ['key' => 'har:harian', 'module' => 'har', 'label' => 'Kegiatan Harian', 'model' => HarJadwalHarian::class, 'route' => 'har.jadwal.harian.index', 'period' => 'month', 'cells' => ['jadwal'], 'title' => fn ($r): string => (string) $r->kegiatan],
@@ -273,24 +269,7 @@ class ScheduleCatalog
             ['key' => 'har:inventarisasi-tools', 'module' => 'har', 'label' => 'Inventarisasi Tools & Material', 'model' => HarLembarRow::class, 'route' => 'har.jadwal.lembar.index', 'route_params' => ['lembar' => 'inventarisasi-tools'], 'period' => 'month', 'match' => 'w_week', 'cells' => ['cells.main'], 'where' => fn (Builder $q) => $q->where('lembar', 'inventarisasi-tools'), 'title' => fn ($r): string => (string) ($r->fields['uraian'] ?? 'Tools')],
             ['key' => 'har:blackstart', 'module' => 'har', 'label' => 'Pemeriksaan Blackstart', 'model' => HarLembarRow::class, 'route' => 'har.jadwal.lembar.index', 'route_params' => ['lembar' => 'pemeriksaan-blackstart'], 'period' => 'year', 'match' => 'mw_week', 'cells' => ['cells.rencana'], 'where' => fn (Builder $q) => $q->where('lembar', 'pemeriksaan-blackstart'), 'title' => fn ($r): string => (string) ($r->fields['uraian'] ?? 'Blackstart')],
 
-            // K3 & Keamanan
-            ['key' => 'k3:instruksi-kerja', 'module' => 'k3', 'label' => 'Instruksi Kerja', 'model' => K3InstruksiKerja::class, 'route' => 'k3.jadwal.instruksi-kerja.index', 'period' => 'month', 'cells' => ['rencana'], 'title' => fn ($r): string => (string) $r->kegiatan],
-            ['key' => 'k3:kegiatan-rutin', 'module' => 'k3', 'label' => 'Kegiatan Rutin', 'model' => K3KegiatanRutin::class, 'route' => 'k3.jadwal.kegiatan-rutin.index', 'period' => 'month', 'cells' => ['jadwal'], 'title' => fn ($r): string => (string) $r->kegiatan],
-            [
-                'key' => 'k3:on-call',
-                'module' => 'k3',
-                'label' => 'On Call',
-                'model' => K3JadwalOnCall::class,
-                'route' => 'k3.jadwal.on-call.index',
-                'period' => 'month',
-                'match' => 'date',
-                'cutoff' => true,
-                'cells' => ['schedule'],
-                'exclude_codes' => ['L', 'OFF', 'CT', 'A', 'KTA'],
-                'person' => 'employee_id',
-                'requires_input' => false,
-                'title' => fn ($r): string => (string) $r->nama,
-            ],
+            // K3 & Keamanan (Instruksi Kerja K3L, Kegiatan Rutin, On Call & Time Frame removed — user, 2026-12-05)
             [
                 'key' => 'k3:patrol-check',
                 'module' => 'k3',
@@ -324,24 +303,6 @@ class ScheduleCatalog
                     'label' => 'Isi Pekerjaan Rutin K3L',
                 ],
                 'title' => fn ($r): string => (string) $r->uraian,
-            ],
-            [
-                'key' => 'k3:time-frame',
-                'module' => 'k3',
-                'label' => 'Time Frame K3',
-                'model' => K3ActivityPlan::class,
-                'route' => 'k3.input.time-frame.index',
-                'period' => 'month',
-                'cells' => ['plan_days'],
-                'with' => ['activityType'],
-                'person' => 'employee_id',
-                'requires_input' => true,
-                'action' => [
-                    'route' => 'k3.input.time-frame.index',
-                    'permissions' => [PermissionName::K3InputWrite, PermissionName::K3InputView],
-                    'label' => 'Isi Time Frame K3',
-                ],
-                'title' => fn ($r): string => (string) ($r->activityType?->name ?? 'Time Frame K3'),
             ],
             ['key' => 'k3:pembuatan-ik', 'module' => 'k3', 'label' => 'Pembuatan IK', 'model' => K3JadwalPembuatanIk::class, 'route' => 'k3.jadwal.pembuatan-ik.index', 'period' => 'year', 'match' => 'month', 'cells' => ['rencana_bulan'], 'title' => fn ($r): string => (string) $r->instruksi_kerja],
 

@@ -134,13 +134,13 @@ class JadwalCommissioningTestController extends Controller
             'rows.*.nama_mesin' => ['required', 'string', 'max:255'],
             'rows.*.section' => ['nullable', 'string', 'max:255'],
             'rows.*.beban_50' => ['nullable', 'array'],
-            'rows.*.beban_50.*' => ['string', 'regex:/^(?:[1-9]|1[0-2])-[1-4]$/'],
+            'rows.*.beban_50.*' => ['string', 'regex:/^(?:[1-9]|1[0-2])(?:-[1-4])?$/'],
             'rows.*.beban_75' => ['nullable', 'array'],
-            'rows.*.beban_75.*' => ['string', 'regex:/^(?:[1-9]|1[0-2])-[1-4]$/'],
+            'rows.*.beban_75.*' => ['string', 'regex:/^(?:[1-9]|1[0-2])(?:-[1-4])?$/'],
             'rows.*.beban_100' => ['nullable', 'array'],
-            'rows.*.beban_100.*' => ['string', 'regex:/^(?:[1-9]|1[0-2])-[1-4]$/'],
+            'rows.*.beban_100.*' => ['string', 'regex:/^(?:[1-9]|1[0-2])(?:-[1-4])?$/'],
             'rows.*.realisasi' => ['nullable', 'array'],
-            'rows.*.realisasi.*' => ['string', 'regex:/^(?:[1-9]|1[0-2])-[1-4]$/'],
+            'rows.*.realisasi.*' => ['string', 'regex:/^(?:[1-9]|1[0-2])(?:-[1-4])?$/'],
             'rows.*.keterangan' => ['nullable', 'string', 'max:500'],
         ]);
 
@@ -260,25 +260,7 @@ class JadwalCommissioningTestController extends Controller
             ])->all();
         }
 
-        $columnTotals = [];
-        for ($m = 1; $m <= 12; $m++) {
-            for ($w = 1; $w <= 4; $w++) {
-                $key = "{$m}-{$w}";
-                $count = 0;
-                foreach ($rows as $row) {
-                    if (in_array($key, (array) ($row['beban_50'] ?? []), true)) {
-                        $count++;
-                    }
-                    if (in_array($key, (array) ($row['beban_75'] ?? []), true)) {
-                        $count++;
-                    }
-                    if (in_array($key, (array) ($row['beban_100'] ?? []), true)) {
-                        $count++;
-                    }
-                }
-                $columnTotals[$key] = $count;
-            }
-        }
+        $columnTotals = $this->monthTotals($rows);
 
         $grandTotal = array_sum($columnTotals);
 
@@ -298,6 +280,30 @@ class JadwalCommissioningTestController extends Controller
             'logoLeft' => $logoLeft,
             'logoRight' => $logoRight,
         ]];
+    }
+
+    /**
+     * Planned tests per month column ("1".."12") over all rows and loads.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return array<string, int>
+     */
+    private function monthTotals(array $rows): array
+    {
+        $totals = [];
+        for ($m = 1; $m <= 12; $m++) {
+            $key = (string) $m;
+            $totals[$key] = 0;
+            foreach ($rows as $row) {
+                foreach (['beban_50', 'beban_75', 'beban_100'] as $load) {
+                    if (in_array($key, (array) ($row[$load] ?? []), true)) {
+                        $totals[$key]++;
+                    }
+                }
+            }
+        }
+
+        return $totals;
     }
 
     /**

@@ -120,10 +120,15 @@ class JadwalPerformanceTestController extends Controller
             'rows.*.no_urut' => ['nullable', 'integer'],
             'rows.*.nama_mesin' => ['required', 'string', 'max:255'],
             'rows.*.section' => ['nullable', 'string', 'max:255'],
+            // Month keys "1".."12" (legacy "month-week" keys still accepted, saved as their month).
             'rows.*.beban_50' => ['nullable', 'array'],
+            'rows.*.beban_50.*' => ['string', 'regex:/^(?:[1-9]|1[0-2])(?:-[1-4])?$/'],
             'rows.*.beban_75' => ['nullable', 'array'],
+            'rows.*.beban_75.*' => ['string', 'regex:/^(?:[1-9]|1[0-2])(?:-[1-4])?$/'],
             'rows.*.beban_100' => ['nullable', 'array'],
+            'rows.*.beban_100.*' => ['string', 'regex:/^(?:[1-9]|1[0-2])(?:-[1-4])?$/'],
             'rows.*.realisasi' => ['nullable', 'array'],
+            'rows.*.realisasi.*' => ['string', 'regex:/^(?:[1-9]|1[0-2])(?:-[1-4])?$/'],
             'rows.*.keterangan' => ['nullable', 'string', 'max:500'],
         ]);
 
@@ -227,24 +232,17 @@ class JadwalPerformanceTestController extends Controller
             ])->all();
         }
 
-        // Hitung total kolom per minggu (12 bulan x 4 minggu)
+        // Total per month column ("1".."12"): tested once a month (user, 2026-12-05).
         $columnTotals = [];
         for ($m = 1; $m <= 12; $m++) {
-            for ($w = 1; $w <= 4; $w++) {
-                $key = "{$m}-{$w}";
-                $count = 0;
-                foreach ($rows as $row) {
-                    if (in_array($key, (array) ($row['beban_50'] ?? []))) {
-                        $count++;
-                    }
-                    if (in_array($key, (array) ($row['beban_75'] ?? []))) {
-                        $count++;
-                    }
-                    if (in_array($key, (array) ($row['beban_100'] ?? []))) {
-                        $count++;
+            $key = (string) $m;
+            $columnTotals[$key] = 0;
+            foreach ($rows as $row) {
+                foreach (['beban_50', 'beban_75', 'beban_100'] as $load) {
+                    if (in_array($key, (array) ($row[$load] ?? []), true)) {
+                        $columnTotals[$key]++;
                     }
                 }
-                $columnTotals[$key] = $count;
             }
         }
 

@@ -7,9 +7,15 @@ use App\Models\K3ActivityPlan;
 use App\Models\K3ActivityType;
 use App\Models\Unit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
+/**
+ * Time Frame K3L, Jadwal On Call, Jadwal Instruksi Kerja K3L, Jadwal Kegiatan
+ * Rutin, Daftar Inventaris APD and Monitoring K3 were removed from the K3 menu
+ * (user, 2026-12-05): old links land on their hub and the saved data is kept.
+ */
 class TimeFrameInputTest extends TestCase
 {
     use InteractsWithAccessControl, RefreshDatabase;
@@ -21,83 +27,67 @@ class TimeFrameInputTest extends TestCase
         $this->seedAccessControl();
     }
 
-    public function test_a_role_without_k3_permission_is_forbidden(): void
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function removedMenus(): array
     {
-        $this->actingAs($this->userWithRole(RoleName::Operator, Unit::factory()->create()))
-            ->get(route('k3.input.time-frame.index'))
-            ->assertForbidden();
+        return [
+            'time frame' => ['/k3/input/time-frame', '/k3/jadwal'],
+            'on call' => ['/k3/jadwal/on-call', '/k3/jadwal'],
+            'instruksi kerja k3l' => ['/k3/jadwal/instruksi-kerja', '/k3/jadwal'],
+            'kegiatan rutin' => ['/k3/jadwal/kegiatan-rutin', '/k3/jadwal'],
+            'inventaris apd' => ['/k3/input/apd-inventory', '/k3/input'],
+            'monitoring k3' => ['/k3/monitoring', '/k3/input'],
+        ];
     }
 
-    public function test_tl_sees_a_row_per_activity_type_with_day_columns(): void
+    #[DataProvider('removedMenus')]
+    public function test_a_removed_menu_redirects_to_its_hub(string $from, string $to): void
     {
         $unit = Unit::factory()->create();
-        $otherUnit = Unit::factory()->create();
-        K3ActivityType::factory()->forUnit($unit)->count(2)->create();
-        K3ActivityType::factory()->forUnit($otherUnit)->count(3)->create();
 
         $this->actingAs($this->userWithRole(RoleName::KoordinatorK3, $unit))
-            ->get(route('k3.input.time-frame.index', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
-            ->assertOk()
-            ->assertInertia(fn ($page) => $page
-                ->component('k3/input/time-frame/index')
-                ->has('days', 31)
-                ->has('rows', 2)
-            );
+            ->get($from)
+            ->assertRedirect($to);
     }
 
-    public function test_saving_stores_the_day_matrix_for_the_plan_type(): void
+    public function test_the_removed_routes_are_no_longer_named(): void
+    {
+        foreach (['k3.input.time-frame.index', 'k3.input.time-frame.store', 'k3.jadwal.on-call.index', 'k3.jadwal.instruksi-kerja.index', 'k3.jadwal.kegiatan-rutin.index', 'k3.input.apd-inventory.index', 'k3.monitoring.index'] as $name) {
+            $this->assertFalse(app('router')->has($name), $name);
+        }
+    }
+
+    public function test_the_hubs_no_longer_link_the_removed_menus(): void
+    {
+        $unit = Unit::factory()->create();
+        $user = $this->userWithRole(RoleName::KoordinatorK3, $unit);
+
+        $jadwal = $this->actingAs($user)->get(route('k3.jadwal.index'))->assertOk();
+        $input = $this->actingAs($user)->get(route('k3.input.index'))->assertOk();
+
+        $this->assertStringNotContainsString('k3/jadwal/on-call', (string) $jadwal->getContent());
+        $this->assertStringNotContainsString('k3/input/apd-inventory', (string) $input->getContent());
+    }
+
+    public function test_saved_time_frame_data_is_kept(): void
     {
         $unit = Unit::factory()->create();
         $type = K3ActivityType::factory()->forUnit($unit)->create();
-        $user = $this->userWithRole(RoleName::KoordinatorK3, $unit);
+        K3ActivityPlan::query()->create([
+            'unit_id' => $unit->id,
+            'k3_activity_type_id' => $type->id,
+            'year' => 2026,
+            'month' => 8,
+            'plan_days' => ['1' => 'v'],
+            'real_days' => ['1' => 'v'],
+        ]);
 
-        $this->actingAs($user)->post(route('k3.input.time-frame.store'), [
-            'unit_id' => $unit->id, 'month' => 8, 'year' => 2026,
-            'rows' => [[
-                'activity_type_id' => $type->id, 'pic' => 'Budi',
-                'rencana' => [1, 15],
-                'realisasi' => [],
-            ]],
-        ])->assertRedirect();
+        $this->actingAs($this->userWithRole(RoleName::KoordinatorK3, $unit))
+            ->get('/k3/input/time-frame')
+            ->assertRedirect('/k3/jadwal');
 
-        $plan = K3ActivityPlan::query()
-            ->where('unit_id', $unit->id)->where('k3_activity_type_id', $type->id)->firstOrFail();
-
-        $this->assertSame(['1' => '1', '15' => '1'], $plan->plan_days);
-        $this->assertSame([], $plan->real_days);
-        $this->assertSame('Budi', $plan->pic);
-    }
-
-    public function test_rencana_and_realisasi_are_stored_on_the_same_row(): void
-    {
-        $unit = Unit::factory()->create();
-        $type = K3ActivityType::factory()->create();
-        $user = $this->userWithRole(RoleName::KoordinatorK3, $unit);
-
-        $this->actingAs($user)->post(route('k3.input.time-frame.store'), [
-            'unit_id' => $unit->id, 'month' => 8, 'year' => 2026,
-            'rows' => [[
-                'activity_type_id' => $type->id,
-                'rencana' => [1],
-                'realisasi' => [1],
-            ]],
-        ])->assertRedirect();
-
-        $this->assertSame(1, K3ActivityPlan::query()->where('unit_id', $unit->id)->count());
-        $plan = K3ActivityPlan::query()->firstOrFail();
-        $this->assertSame(['1' => '1'], $plan->plan_days);
-        $this->assertSame(['1' => '1'], $plan->real_days);
-    }
-
-    public function test_a_user_cannot_save_for_a_foreign_unit(): void
-    {
-        $ownUnit = Unit::factory()->create();
-        $foreignUnit = Unit::factory()->create();
-
-        $this->actingAs($this->userWithRole(RoleName::KoordinatorK3, $ownUnit))
-            ->post(route('k3.input.time-frame.store'), [
-                'unit_id' => $foreignUnit->id, 'month' => 8, 'year' => 2026, 'rows' => [],
-            ])
-            ->assertForbidden();
+        $this->assertSame(1, K3ActivityPlan::query()->count());
     }
 }

@@ -2,7 +2,6 @@
 
 use App\Http\Controllers\K3\AccidentController;
 use App\Http\Controllers\K3\AirLimbahController;
-use App\Http\Controllers\K3\ApdInventoryController;
 use App\Http\Controllers\K3\AttachmentController;
 use App\Http\Controllers\K3\CctvListController;
 use App\Http\Controllers\K3\CertificateController;
@@ -18,18 +17,14 @@ use App\Http\Controllers\K3\HydrantInspectionController;
 use App\Http\Controllers\K3\InputExportController;
 use App\Http\Controllers\K3\InputHubController;
 use App\Http\Controllers\K3\InspectionController;
-use App\Http\Controllers\K3\InstruksiKerjaController;
 use App\Http\Controllers\K3\JadwalController;
-use App\Http\Controllers\K3\JadwalOnCallController;
 use App\Http\Controllers\K3\JadwalPembuatanIkController;
-use App\Http\Controllers\K3\KegiatanRutinController;
 use App\Http\Controllers\K3\KesiapanApdController;
 use App\Http\Controllers\K3\KondisiK3Controller;
 use App\Http\Controllers\K3\LaporanController;
 use App\Http\Controllers\K3\LaporanPengusahaanController;
 use App\Http\Controllers\K3\MasterController;
 use App\Http\Controllers\K3\MetodePengujianPeralatanController;
-use App\Http\Controllers\K3\MonitoringController;
 use App\Http\Controllers\K3\PatrolCheckController;
 use App\Http\Controllers\K3\PatrolController;
 use App\Http\Controllers\K3\PekerjaanRutinController;
@@ -57,7 +52,6 @@ use App\Http\Controllers\K3\PengusahaanPemeriksaanP3kController;
 use App\Http\Controllers\K3\PengusahaanTimeFrameController;
 use App\Http\Controllers\K3\RambuInspectionController;
 use App\Http\Controllers\K3\Rekap5s5rController;
-use App\Http\Controllers\K3\TimeFrameController;
 use App\Http\Controllers\PengusahaanController;
 use App\Support\K3FormulirRegistry;
 use Illuminate\Support\Facades\Route;
@@ -72,12 +66,14 @@ Route::middleware(['auth', 'verified'])
     ->name('k3.')
     ->group(function (): void {
         Route::get('jadwal', [JadwalController::class, 'index'])->name('jadwal.index');
-        Route::get('jadwal/kegiatan-rutin', [KegiatanRutinController::class, 'index'])->name('jadwal.kegiatan-rutin.index');
-        Route::post('jadwal/kegiatan-rutin', [KegiatanRutinController::class, 'store'])->name('jadwal.kegiatan-rutin.store');
-        Route::get('jadwal/kegiatan-rutin/pdf', [KegiatanRutinController::class, 'pdf'])->name('jadwal.kegiatan-rutin.pdf');
-        Route::get('jadwal/instruksi-kerja', [InstruksiKerjaController::class, 'index'])->name('jadwal.instruksi-kerja.index');
-        Route::post('jadwal/instruksi-kerja', [InstruksiKerjaController::class, 'store'])->name('jadwal.instruksi-kerja.store');
-        Route::get('jadwal/instruksi-kerja/pdf', [InstruksiKerjaController::class, 'pdf'])->name('jadwal.instruksi-kerja.pdf');
+        // Removed menus (user, 2026-12-05): Jadwal On Call, Jadwal Instruksi Kerja K3L, Jadwal Kegiatan
+        // Rutin, Time Frame, Inventaris APD and Monitoring K3. Old links land on their hub.
+        Route::redirect('jadwal/kegiatan-rutin', '/k3/jadwal');
+        Route::redirect('jadwal/instruksi-kerja', '/k3/jadwal');
+        Route::redirect('jadwal/on-call', '/k3/jadwal');
+        Route::redirect('input/time-frame', '/k3/jadwal');
+        Route::redirect('input/apd-inventory', '/k3/input');
+        Route::redirect('monitoring', '/k3/input');
         Route::get('jadwal/pembuatan-ik', [JadwalPembuatanIkController::class, 'index'])->name('jadwal.pembuatan-ik.index');
         Route::post('jadwal/pembuatan-ik', [JadwalPembuatanIkController::class, 'store'])->name('jadwal.pembuatan-ik.store');
         Route::get('jadwal/pembuatan-ik/pdf', [JadwalPembuatanIkController::class, 'pdf'])->name('jadwal.pembuatan-ik.pdf');
@@ -87,9 +83,6 @@ Route::middleware(['auth', 'verified'])
         Route::get('jadwal/pekerjaan-rutin', [PekerjaanRutinController::class, 'index'])->name('jadwal.pekerjaan-rutin.index');
         Route::post('jadwal/pekerjaan-rutin', [PekerjaanRutinController::class, 'store'])->name('jadwal.pekerjaan-rutin.store');
         Route::get('jadwal/pekerjaan-rutin/pdf', [PekerjaanRutinController::class, 'pdf'])->name('jadwal.pekerjaan-rutin.pdf');
-        Route::get('jadwal/on-call', [JadwalOnCallController::class, 'index'])->name('jadwal.on-call.index');
-        Route::post('jadwal/on-call', [JadwalOnCallController::class, 'store'])->name('jadwal.on-call.store');
-        Route::get('jadwal/on-call/pdf', [JadwalOnCallController::class, 'pdf'])->name('jadwal.on-call.pdf');
         Route::get('input', [InputHubController::class, 'index'])->name('input.index');
         Route::get('input/export/{input}/pdf', [InputExportController::class, 'pdf'])->name('input.export.pdf');
         Route::get('input/export/{input}/data', [InputExportController::class, 'data'])->name('input.export.data');
@@ -100,9 +93,6 @@ Route::middleware(['auth', 'verified'])
         Route::get('formulir/{form}', [FormulirRecordController::class, 'index'])->whereIn('form', K3FormulirRegistry::keys())->name('formulir.record.index');
         Route::post('formulir/{form}', [FormulirRecordController::class, 'store'])->whereIn('form', K3FormulirRegistry::keys())->name('formulir.record.store');
         Route::get('formulir/{form}/pdf', [FormulirRecordController::class, 'pdf'])->whereIn('form', K3FormulirRegistry::keys())->name('formulir.record.pdf');
-
-        Route::get('input/time-frame', [TimeFrameController::class, 'index'])->name('input.time-frame.index');
-        Route::post('input/time-frame', [TimeFrameController::class, 'store'])->name('input.time-frame.store');
 
         Route::get('input/accident', [AccidentController::class, 'index'])->name('input.accident.index');
         Route::post('input/accident', [AccidentController::class, 'store'])->name('input.accident.store');
@@ -147,10 +137,6 @@ Route::middleware(['auth', 'verified'])
         // Read-only: the 5S5R inputs of Operasi, Pemeliharaan, PdM and Logistik & Gudang.
         Route::get('input/rekap-5s5r', [Rekap5s5rController::class, 'index'])->name('input.rekap-5s5r.index');
 
-        Route::get('input/apd-inventory', [ApdInventoryController::class, 'index'])->name('input.apd-inventory.index');
-        Route::post('input/apd-inventory', [ApdInventoryController::class, 'store'])->name('input.apd-inventory.store');
-        Route::post('input/apd-inventory/upload', [ApdInventoryController::class, 'upload'])->name('input.apd-inventory.upload');
-
         Route::get('input/air-limbah', [AirLimbahController::class, 'index'])->name('input.air-limbah.index');
         Route::post('input/air-limbah', [AirLimbahController::class, 'store'])->name('input.air-limbah.store');
         Route::get('input/air-limbah/pdf', [AirLimbahController::class, 'pdf'])->name('input.air-limbah.pdf');
@@ -167,8 +153,6 @@ Route::middleware(['auth', 'verified'])
         Route::get('input/attachment', [AttachmentController::class, 'index'])->name('input.attachment.index');
         Route::post('input/attachment', [AttachmentController::class, 'store'])->name('input.attachment.store');
         Route::delete('input/attachment/{attachment}', [AttachmentController::class, 'destroy'])->name('input.attachment.destroy');
-
-        Route::get('monitoring', [MonitoringController::class, 'index'])->name('monitoring.index');
 
         // Akses 2 — Pengusahaan (TL & Staf): hub per menu section & menu pages.
         Route::get('pengusahaan/time-frame', [PengusahaanTimeFrameController::class, 'index'])->name('pengusahaan.time-frame.index');

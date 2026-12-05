@@ -4,7 +4,6 @@ namespace App\Services\K3;
 
 use App\Enums\CertificateStatus;
 use App\Http\Controllers\K3\AirLimbahController;
-use App\Http\Controllers\K3\ApdInventoryController;
 use App\Http\Controllers\K3\EmergencyFacilityCheckController;
 use App\Models\AccidentReport;
 use App\Models\EmergencyEquipment;
@@ -14,10 +13,7 @@ use App\Models\FireExtinguisher;
 use App\Models\FireExtinguisherCheck;
 use App\Models\Inspection;
 use App\Models\InspectionChecklist;
-use App\Models\K3ActivityPlan;
-use App\Models\K3ActivityType;
 use App\Models\K3AirLimbah;
-use App\Models\K3ApdInventory;
 use App\Models\K3Attachment;
 use App\Models\K3CctvList;
 use App\Models\K3EmergencyFacilityCheck;
@@ -55,9 +51,9 @@ class K3InputTables
 {
     /**
      * Export key => page title, in the order of the K3 input hub.
+     * Time Frame and Inventaris APD were removed (user, 2026-12-05).
      */
     public const INPUTS = [
-        'time-frame' => 'Time Frame K3L',
         'accidents' => 'Laporan Kecelakaan Kerja',
         'inspections' => 'Inspeksi Checklist K3',
         'apar-checks' => 'Patrol Check APAR/APAB',
@@ -68,7 +64,6 @@ class K3InputTables
         'fire-alarm' => 'Inspeksi Fire Alarm',
         'rambu' => 'Inspeksi Rambu-Rambu K3 & B3',
         'emergency-facility' => 'Pemeriksaan Emergency Facility',
-        'apd-inventory' => 'Daftar Inventaris APD',
         'air-limbah' => 'Logbook Pemantauan dan Pemanfaatan Air Limbah',
         'certificates' => 'Daftar Monitoring Sertifikasi Peralatan',
         'attachments' => 'Lampiran Dokumentasi K3',
@@ -76,12 +71,10 @@ class K3InputTables
 
     /** config('k3.document.numbers') key per export. */
     private const DOCUMENT_NUMBERS = [
-        'time-frame' => 'time_frame',
         'accidents' => 'accidents',
         'inspections' => 'inspections',
         'apar-checks' => 'apar',
         'emergency-facility' => 'emergency_tools',
-        'apd-inventory' => 'apd',
         'certificates' => 'certificates',
     ];
 
@@ -115,7 +108,6 @@ class K3InputTables
     public function tables(string $key, Unit $unit, int $month, int $year, array $options = []): array
     {
         return match ($key) {
-            'time-frame' => [$this->timeFrame($unit, $month, $year)],
             'accidents' => [$this->accidents($unit, $month, $year)],
             'inspections' => $this->inspections($unit, $month, $year, $options['form_code'] ?? null),
             'apar-checks' => [$this->aparChecks($unit, $month, $year)],
@@ -126,7 +118,6 @@ class K3InputTables
             'fire-alarm' => [$this->fireAlarm($unit, $month, $year)],
             'rambu' => [$this->rambu($unit, $month, $year)],
             'emergency-facility' => [$this->emergencyFacility($unit, $month, $year)],
-            'apd-inventory' => [$this->apdInventory($unit, $month, $year)],
             'air-limbah' => [$this->airLimbah($unit, $month, $year)],
             'certificates' => [$this->certificates($unit)],
             'attachments' => [$this->attachments($unit, $month, $year, embedImages: false)],
@@ -161,53 +152,6 @@ class K3InputTables
         }
 
         return $tables;
-    }
-
-    /**
-     * @return Table
-     */
-    private function timeFrame(Unit $unit, int $month, int $year): array
-    {
-        $days = $this->daysInMonth($month, $year);
-        $plans = K3ActivityPlan::query()
-            ->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)
-            ->get()->keyBy('k3_activity_type_id');
-        $types = K3ActivityType::query()
-            ->where('unit_id', $unit->id)
-            ->where('is_active', true)
-            ->orderBy('sort_order')
-            ->orderBy('code')
-            ->get();
-
-        $columns = [$this->col('No', 4, 'c'), $this->col('Uraian Kegiatan K3 & Keamanan', 34), $this->col('PIC', 10, 'c'), $this->col('R/Rl', 5, 'c')];
-        for ($d = 1; $d <= $days; $d++) {
-            $columns[] = $this->col((string) $d, 3, 'c');
-        }
-        array_push($columns, $this->col('Jumlah', 7, 'c'), $this->col('Capaian', 8, 'c'), $this->col('Keterangan', 22));
-
-        $rows = [];
-        $hasData = false;
-        foreach ($types->values() as $index => $type) {
-            $plan = $plans->get($type->id);
-            $rencana = $this->markedDays($plan?->plan_days);
-            $realisasi = $this->markedDays($plan?->real_days);
-            $hasData = $hasData || $rencana !== [] || $realisasi !== [];
-            $capaian = $rencana !== [] ? round(count($realisasi) / count($rencana) * 100).'%' : ($realisasi !== [] ? '100%' : '-');
-
-            $plannedRow = [(string) ($index + 1), (string) $type->name, (string) ($plan?->pic ?? $type->default_pic ?? ''), 'R'];
-            $realRow = ['', '', '', 'Rl'];
-            for ($d = 1; $d <= $days; $d++) {
-                $plannedRow[] = in_array($d, $rencana, true) ? 'R' : '';
-                $realRow[] = in_array($d, $realisasi, true) ? 'Rl' : '';
-            }
-            array_push($plannedRow, (string) count($rencana), $capaian, (string) ($plan?->keterangan ?? ''));
-            array_push($realRow, (string) count($realisasi), '', '');
-
-            $rows[] = $this->row($plannedRow);
-            $rows[] = $this->row($realRow);
-        }
-
-        return $this->table('time-frame', $unit, $month, $year, $columns, $rows, $hasData, dense: true, meta: [['Keterangan', 'R = Rencana · Rl = Realisasi']]);
     }
 
     /**
@@ -484,7 +428,8 @@ class K3InputTables
 
         $saved = $records->isNotEmpty();
         if (! $saved) {
-            $records = collect(EmergencyFacilityCheckController::defaultRowsForUnit($unit))
+            // The rows the page shows: defaults with the counts pulled from the month's inputs.
+            $records = collect(app(K3EmergencyFacilityAuto::class)->fill($unit, $month, $year, EmergencyFacilityCheckController::defaultRowsForUnit($unit)))
                 ->map(fn (array $d): object => (object) $d);
         }
 
@@ -507,39 +452,6 @@ class K3InputTables
             $this->col('No', 4, 'c'), $this->col('Nama Peralatan', 30), $this->col('Lokasi', 20), $this->col('Total', 8, 'c'),
             $this->col('Ready', 8, 'c'), $this->col('Not Ready', 9, 'c'), $this->col('% Kesiapan', 10, 'c'),
             $this->col('Kendala', 24), $this->col('Tindak Lanjut', 24),
-        ], $rows, $saved);
-    }
-
-    /**
-     * @return Table
-     */
-    private function apdInventory(Unit $unit, int $month, int $year): array
-    {
-        $records = K3ApdInventory::query()
-            ->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)
-            ->orderBy('sort_order')->orderBy('id')->get();
-
-        $saved = $records->isNotEmpty();
-        if (! $saved) {
-            $records = collect(ApdInventoryController::defaultRowsForUnit($unit))
-                ->map(fn (array $d): object => (object) $d);
-        }
-
-        $rows = [];
-        $number = 0;
-        foreach ($records->groupBy('grup') as $group => $items) {
-            $rows[] = $this->row([(string) $group], 'group');
-            foreach ($items as $r) {
-                $rows[] = $this->row([
-                    (string) ++$number, (string) ($r->subkategori ?? ''), (string) $r->nama, (string) (int) $r->jumlah,
-                    (string) ($r->satuan ?? ''), (string) ($r->lokasi ?? ''), (string) ($r->keterangan ?? ''),
-                ]);
-            }
-        }
-
-        return $this->table('apd-inventory', $unit, $month, $year, [
-            $this->col('No', 4, 'c'), $this->col('Subkategori', 18), $this->col('Nama APD', 30), $this->col('Jumlah', 8, 'c'),
-            $this->col('Satuan', 8, 'c'), $this->col('Lokasi Penyimpanan', 24), $this->col('Keterangan', 28),
         ], $rows, $saved);
     }
 
@@ -639,22 +551,34 @@ class K3InputTables
     private function attachments(Unit $unit, int $month, int $year, bool $embedImages): array
     {
         $disk = Storage::disk('public');
-        $rows = K3Attachment::query()
+        $image = function (?string $path, string $url) use ($disk, $embedImages): string {
+            if (! $embedImages) {
+                return $url;
+            }
+
+            return $path !== null && $disk->exists($path) && str_starts_with((string) $disk->mimeType($path), 'image/')
+                ? 'data:'.$disk->mimeType($path).';base64,'.base64_encode((string) $disk->get($path))
+                : '';
+        };
+
+        // Uploaded attachments, then the evidence photos of the month's inputs (user, 2026-12-05).
+        $items = K3Attachment::query()
             ->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)
             ->orderBy('id')->get()
-            ->values()->map(function (K3Attachment $a, int $i) use ($disk, $embedImages): array {
-                $image = $disk->url($a->file_path);
-                if ($embedImages) {
-                    $image = $disk->exists($a->file_path) && str_starts_with((string) $disk->mimeType($a->file_path), 'image/')
-                        ? 'data:'.$disk->mimeType($a->file_path).';base64,'.base64_encode((string) $disk->get($a->file_path))
-                        : '';
-                }
+            ->map(fn (K3Attachment $a): array => ['title' => (string) $a->title, 'category' => (string) ($a->category ?? ''), 'path' => $a->file_path, 'url' => $disk->url($a->file_path)])
+            ->concat(array_map(
+                fn (array $photo): array => ['title' => $photo['title'], 'category' => $photo['category'], 'path' => $photo['path'], 'url' => $photo['path'] !== null ? $disk->url($photo['path']) : $photo['url']],
+                app(K3EvidencePhotos::class)->forPeriod($unit->id, $month, $year),
+            ));
 
-                return $this->row([
-                    (string) ($i + 1), (string) $a->title, (string) ($a->category ?? ''),
-                    $image === '' ? '' : ['image' => $image, 'text' => (string) $a->title],
-                ]);
-            })->all();
+        $rows = $items->values()->map(function (array $item, int $i) use ($image): array {
+            $src = $image($item['path'], $item['url']);
+
+            return $this->row([
+                (string) ($i + 1), $item['title'], $item['category'],
+                $src === '' ? '' : ['image' => $src, 'text' => $item['title']],
+            ]);
+        })->all();
 
         return $this->table('attachments', $unit, $month, $year, [
             $this->col('No', 4, 'c'), $this->col('Judul', 36), $this->col('Kategori', 20), $this->col('Foto / Dokumen', 50, 'c'),
@@ -701,16 +625,6 @@ class K3InputTables
     private function row(array $cells, string $kind = 'data'): array
     {
         return ['kind' => $kind, 'cells' => $cells];
-    }
-
-    /**
-     * Days marked in a {day: mark} map (see TimeFrameController::daysToMap).
-     *
-     * @return list<int>
-     */
-    private function markedDays(?array $map): array
-    {
-        return array_values(array_map('intval', array_keys(array_filter($map ?? [], fn ($mark): bool => trim((string) $mark) !== ''))));
     }
 
     private function date(mixed $value): string

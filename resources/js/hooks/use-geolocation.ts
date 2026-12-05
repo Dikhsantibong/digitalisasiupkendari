@@ -9,8 +9,11 @@ export type GeoPosition = {
 
 /**
  * Why the position is missing:
- * - `denied`: the site's location permission is blocked. The browser does not
- *   let a page show its prompt again; it must be allowed in the site settings.
+ * - `denied`: the site's location permission is blocked. `getCurrentPosition`
+ *   can no longer show the prompt; the browser's own `<geolocation>` button
+ *   (Chrome 144+, {@see GeoPermissionHelp}) can.
+ * - `dismissed`: the prompt was closed without an answer; asked again on the
+ *   next tap / return to the page.
  * - `blocked`: the browser reports a denial while the site permission is not
  *   blocked, so it is the phone (location off, or the browser app without
  *   location permission).
@@ -19,6 +22,7 @@ export type GeoPosition = {
  */
 export type GeoErrorKind =
     | 'denied'
+    | 'dismissed'
     | 'blocked'
     | 'unavailable'
     | 'timeout'
@@ -68,9 +72,11 @@ export function useGeolocation(enabled: boolean) {
     const retryTimer = useRef<number | null>(null);
     const hasFix = useRef(false);
     const startRef = useRef<() => void>(() => undefined);
+    const errorKind = useRef<GeoErrorKind | null>(null);
 
     const onPosition = useCallback((p: GeolocationPosition) => {
         hasFix.current = true;
+        errorKind.current = null;
         setError(null);
         setRequesting(false);
         setPosition({
@@ -107,16 +113,24 @@ export function useGeolocation(enabled: boolean) {
             const state = await queryPermission();
             setPermission(state);
 
+            if (state === 'prompt') {
+                return {
+                    kind: 'dismissed',
+                    message:
+                        'Izin lokasi belum diberikan. Pilih "Izinkan" saat browser meminta lokasi.',
+                };
+            }
+
             return state === 'denied' || state === null
                 ? {
                       kind: 'denied',
                       message:
-                          'Izin lokasi untuk situs ini masih diblokir. Izinkan lokasi, lalu lokasi akan terbaca otomatis.',
+                          'Absen memerlukan izin lokasi. Ketuk tombol di bawah, lalu pilih "Izinkan".',
                   }
                 : {
                       kind: 'blocked',
                       message:
-                          'Lokasi HP belum bisa dibaca. Nyalakan Lokasi/GPS dan izinkan lokasi untuk aplikasi browser di pengaturan HP.',
+                          'Lokasi HP belum aktif. Nyalakan Lokasi/GPS HP — lokasi akan terbaca otomatis.',
                   };
         },
         [],
@@ -134,6 +148,7 @@ export function useGeolocation(enabled: boolean) {
             hasFix.current = false;
             void classify(geoError).then((next) => {
                 setRequesting(false);
+                errorKind.current = next.kind;
                 setError(next);
 
                 if (next.kind === 'timeout' || next.kind === 'unavailable') {
@@ -207,16 +222,47 @@ export function useGeolocation(enabled: boolean) {
         document.addEventListener('visibilitychange', onReturn);
         window.addEventListener('focus', onReturn);
 
+        // Prompt closed or phone location off: ask again on the next tap
+        // anywhere on the page (the browser shows its prompt again).
+        const onTap = () => {
+            if (
+                !hasFix.current &&
+                (errorKind.current === 'dismissed' ||
+                    errorKind.current === 'blocked')
+            ) {
+                start();
+            }
+        };
+        document.addEventListener('pointerdown', onTap);
+
         return () => {
             window.clearTimeout(firstAsk);
             stopWatch();
             status?.removeEventListener('change', onChange);
             document.removeEventListener('visibilitychange', onReturn);
             window.removeEventListener('focus', onReturn);
+            document.removeEventListener('pointerdown', onTap);
         };
     }, [enabled, supported, secure, start, stopWatch]);
 
-    return { supported, position, error, permission, requesting, request };
+    /** A position read by the browser's `<geolocation>` button: use it and keep watching. */
+    const accept = useCallback(
+        (p: GeolocationPosition) => {
+            onPosition(p);
+            start();
+        },
+        [onPosition, start],
+    );
+
+    return {
+        supported,
+        position,
+        error,
+        permission,
+        requesting,
+        request,
+        accept,
+    };
 }
 
 async function queryPermission(): Promise<PermissionState | null> {

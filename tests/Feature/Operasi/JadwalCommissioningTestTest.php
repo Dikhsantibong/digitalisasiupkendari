@@ -9,7 +9,9 @@ use App\Models\OperasiCommissioningTest;
 use App\Models\Unit;
 use App\Services\Monitoring\InputCatalog;
 use App\Services\Notifications\ScheduleCatalog;
+use App\Services\Notifications\ScheduleTaskTracker;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
@@ -175,9 +177,10 @@ class JadwalCommissioningTestTest extends TestCase
             'no_urut' => 1,
             'nama_mesin' => 'MESIN#01 / CUMM #6',
             'section' => 'A. PEMBUATAN DATA TEKNIKS',
+            // Legacy "month-week" key reads as its month; one load per month.
             'beban_50' => ['5-2'],
-            'beban_75' => ['5-2'],
-            'beban_100' => ['5-2'],
+            'beban_75' => ['6'],
+            'beban_100' => ['7'],
             'sort_order' => 0,
             'input_by' => $superAdmin->id,
         ]);
@@ -189,9 +192,10 @@ class JadwalCommissioningTestTest extends TestCase
             'no_urut' => 2,
             'nama_mesin' => 'MESIN#02 / CUMM #7',
             'section' => 'A. PEMBUATAN DATA TEKNIKS',
-            'beban_50' => ['7-3'],
-            'beban_75' => ['7-3'],
-            'beban_100' => ['7-3'],
+            // Same month in two loads: 100% wins.
+            'beban_50' => ['3'],
+            'beban_75' => [],
+            'beban_100' => ['3'],
             'sort_order' => 1,
             'input_by' => $superAdmin->id,
         ]);
@@ -199,14 +203,21 @@ class JadwalCommissioningTestTest extends TestCase
         [$view, $data] = app(JadwalCommissioningTestController::class)->pdfView($unit, 2026);
         $html = view($view, $data)->render();
 
-        $this->assertSame(6, $data['grandTotal']);
+        $this->assertSame(4, $data['grandTotal']);
+        $this->assertSame(['5'], $data['rows'][0]['beban_50']);
+        $this->assertSame([], $data['rows'][1]['beban_50']);
+        $this->assertSame(['3'], $data['rows'][1]['beban_100']);
+        $this->assertSame(1, $data['columnTotals']['3']);
+        $this->assertSame(1, $data['columnTotals']['5']);
+        $this->assertSame(0, $data['columnTotals']['8']);
+        $this->assertStringContainsString('<th colspan="12" class="th-orange">BULAN</th>', $html);
         $this->assertStringContainsString('JADWAL PELAKSANAAN COMMISSIONING TEST MESIN PEMBANGKIT', $html);
         $this->assertStringContainsString('UJI BEBAN', $html);
         $this->assertStringContainsString('NAMA MESIN PEMBANGKIT', $html);
         $this->assertStringContainsString('UJI BBN', $html);
         $this->assertStringContainsString('DATA', $html);
         $this->assertStringContainsString('TOTAL', $html);
-        $this->assertStringContainsString('<td class="grand-total-cell">6</td>', $html);
+        $this->assertStringContainsString('<td class="grand-total-cell">4</td>', $html);
 
         $response = $this->actingAs($superAdmin)->get(route('operasi.jadwal.commissioning-test.pdf', [
             'unit_id' => $unit->id,
@@ -228,7 +239,27 @@ class JadwalCommissioningTestTest extends TestCase
             ->firstWhere('model', OperasiCommissioningTest::class);
         $this->assertNotNull($scheduleEntry);
         $this->assertSame('year', $scheduleEntry['period']);
-        $this->assertSame('week', $scheduleEntry['match']);
+        // One column per month since 2026-12-05.
+        $this->assertSame('month', $scheduleEntry['match']);
         $this->assertSame(['beban_50', 'beban_75', 'beban_100'], $scheduleEntry['cells']);
+    }
+
+    public function test_a_legacy_week_plan_reminds_on_the_first_of_its_month(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $record = OperasiCommissioningTest::create([
+            'unit_id' => $unit->id,
+            'year' => 2026,
+            'nama_mesin' => 'MESIN#01',
+            'section' => 'A. PEMBUATAN DATA TEKNIKS',
+            'beban_75' => ['5-3'],
+            'sort_order' => 0,
+        ]);
+
+        $this->assertSame(['5'], $record->fresh()->beban_75);
+        $this->assertSame(5, ScheduleTaskTracker::cellKey('year', 'month', Carbon::create(2026, 5, 1, 8)));
+        $this->assertNull(ScheduleTaskTracker::cellKey('year', 'month', Carbon::create(2026, 5, 15, 8)));
+        $this->assertSame('', ScheduleTaskTracker::cellValue($record->fresh()->beban_75, 5));
+        $this->assertNull(ScheduleTaskTracker::cellValue($record->fresh()->beban_75, 6));
     }
 }

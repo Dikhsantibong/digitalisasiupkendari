@@ -5,8 +5,6 @@ namespace Tests\Feature\K3;
 use App\Models\AccidentReport;
 use App\Models\EmergencyEquipment;
 use App\Models\EmergencyFacilityCheck;
-use App\Models\K3ActivityPlan;
-use App\Models\K3ActivityType;
 use App\Models\PatrolLocation;
 use App\Models\SecurityPatrol;
 use App\Models\Unit;
@@ -21,12 +19,6 @@ class ReportBuilderTest extends TestCase
     public function test_it_aggregates_the_month_across_every_input(): void
     {
         $unit = Unit::factory()->create();
-        $type = K3ActivityType::factory()->forUnit($unit)->create();
-
-        K3ActivityPlan::query()->create([
-            'unit_id' => $unit->id, 'year' => 2026, 'month' => 8, 'k3_activity_type_id' => $type->id,
-            'pic' => 'Budi', 'plan_days' => ['1' => 'X', '5' => 'X'], 'real_days' => ['1' => 'X'],
-        ]);
         AccidentReport::factory()->forUnit($unit)->create(['year' => 2026, 'month' => 8, 'is_nihil' => true]);
 
         $location = PatrolLocation::factory()->forUnit($unit)->create();
@@ -41,9 +33,10 @@ class ReportBuilderTest extends TestCase
 
         $report = app(K3ReportBuilder::class)->monthly($unit, 8, 2026);
 
-        // Time frame: plan=2, real=1 for the activity.
-        $this->assertSame(2, $report['time_frame'][0]['plan']);
-        $this->assertSame(1, $report['time_frame'][0]['real']);
+        // Time Frame, Kegiatan Rutin, Inventaris APD, Jadwal IK K3L and Program Kerja were removed (user, 2026-12-05).
+        foreach (['time_frame', 'kegiatan_rutin', 'apd_inventory', 'instruksi_kerja', 'program_kerja'] as $removed) {
+            $this->assertArrayNotHasKey($removed, $report);
+        }
 
         // Accidents nihil.
         $this->assertTrue($report['accidents']['nihil']);

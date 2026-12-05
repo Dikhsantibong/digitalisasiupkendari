@@ -21,7 +21,8 @@ use Inertia\Response;
  * Emergency-facility readiness checks (modul K3). One row per emergency
  * equipment from the master, for a unit/month and period (monthly or a week
  * 1-4). Readiness % is derived from ready/total on read, never forced when the
- * source is non-numeric.
+ * source is non-numeric. Hapus takes the equipment off the list (master
+ * `is_active` = false) and drops only the shown period's check.
  */
 class EmergencyFacilityController extends Controller
 {
@@ -101,6 +102,8 @@ class EmergencyFacilityController extends Controller
             'week' => ['nullable'],
             'rows' => ['array'],
             'rows.*.equipment_id' => ['required', 'integer', Rule::exists('emergency_equipments', 'id')->where('unit_id', $unit->id)],
+            'removed' => ['sometimes', 'array'],
+            'removed.*' => ['integer', Rule::exists('emergency_equipments', 'id')->where('unit_id', $unit->id)],
             'rows.*.jml_total' => ['nullable', 'integer', 'min:0'],
             'rows.*.jml_ready' => ['nullable', 'integer', 'min:0'],
             'rows.*.jml_not_ready' => ['nullable', 'integer', 'min:0'],
@@ -115,7 +118,20 @@ class EmergencyFacilityController extends Controller
             : (int) $validated['week'];
 
         DB::transaction(function () use ($validated, $unit, $month, $year, $week, $user): void {
+            // Hapus: off the list from now on; checks of other periods are kept.
+            $removed = array_map('intval', $validated['removed'] ?? []);
+            if ($removed !== []) {
+                EmergencyEquipment::query()->where('unit_id', $unit->id)->whereIn('id', $removed)->update(['is_active' => false]);
+                EmergencyFacilityCheck::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)
+                    ->where(fn ($q) => $week === null ? $q->whereNull('week') : $q->where('week', $week))
+                    ->whereIn('emergency_equipment_id', $removed)->delete();
+            }
+
             foreach ($validated['rows'] ?? [] as $row) {
+                if (in_array((int) $row['equipment_id'], $removed, true)) {
+                    continue;
+                }
+
                 $jmlTotal = (int) ($row['jml_total'] ?? 0);
                 $jmlReady = (int) ($row['jml_ready'] ?? 0);
                 $jmlNotReady = (int) ($row['jml_not_ready'] ?? 0);

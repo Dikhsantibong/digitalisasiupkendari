@@ -66,7 +66,10 @@ import type { IdName } from '@/types';
 type ServerRow = {
     id: number | null;
     no_urut: string | null;
+    /** Tanggal temuan (Y-m-d). */
     periode: string | null;
+    /** Free-text periode typed before the date picker (e.g. "MINGGU KE - 1"). */
+    periode_lama?: string | null;
     kategori: string;
     temuan: string;
     kondisi: string | null;
@@ -104,6 +107,40 @@ type Props = {
 const hydrate = (rows: ServerRow[]): Row[] =>
     rows.map((r, i) => ({ ...r, _key: i }));
 
+/** Badge / select colours per kategori (Near Miss … Positive Action added 2026-12-05). */
+const KATEGORI_CLASS: Record<string, string> = {
+    'Unsafe Action':
+        'border-amber-300 bg-amber-50/60 text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300',
+    'Unsafe Condition':
+        'border-rose-300 bg-rose-50/60 text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300',
+    'Near Miss':
+        'border-orange-300 bg-orange-50/60 text-orange-800 dark:border-orange-800 dark:bg-orange-950/40 dark:text-orange-300',
+    'Safety Suggestion':
+        'border-sky-300 bg-sky-50/60 text-sky-800 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-300',
+    Accident:
+        'border-red-400 bg-red-50/60 text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300',
+    'Positive Action':
+        'border-emerald-300 bg-emerald-50/60 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300',
+};
+
+const kategoriClass = (kategori: string): string =>
+    KATEGORI_CLASS[kategori] ?? KATEGORI_CLASS['Unsafe Condition'];
+
+/** Y-m-d → dd/mm/yyyy for read-only cells. */
+const formatTanggal = (value: string | null | undefined): string => {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value ?? '');
+
+    return match ? `${match[3]}/${match[2]}/${match[1]}` : '';
+};
+
+/** First and last day of the period, bounds of the date picker. */
+const monthBounds = (month: number, year: number) => {
+    const mm = String(month).padStart(2, '0');
+    const last = new Date(year, month, 0).getDate();
+
+    return { min: `${year}-${mm}-01`, max: `${year}-${mm}-${last}` };
+};
+
 export default function K3KondisiK3Page({
     unit,
     filters,
@@ -116,6 +153,7 @@ export default function K3KondisiK3Page({
     division_summary,
 }: Props) {
     const [rows, setRows] = useState<Row[]>(() => hydrate(initialRows));
+    const bounds = monthBounds(filters.month, filters.year);
     const [catatan, setCatatan] = useState<string>(initialMeta?.catatan ?? '');
     const [nextKey, setNextKey] = useState<number>(initialRows.length + 10);
     const [dirty, setDirty] = useState(false);
@@ -192,7 +230,7 @@ export default function K3KondisiK3Page({
             _key: nextKey,
             id: null,
             no_urut: nextNo,
-            periode: '-',
+            periode: null,
             kategori: 'Unsafe Action',
             temuan: '',
             kondisi: '',
@@ -231,7 +269,8 @@ export default function K3KondisiK3Page({
                 year: filters.year,
                 rows: rows.map((r, idx) => ({
                     no_urut: r.no_urut || String(idx + 1),
-                    periode: r.periode || '-',
+                    periode: r.periode || null,
+                    periode_lama: r.periode ? null : r.periode_lama || null,
                     kategori: r.kategori || 'Unsafe Action',
                     temuan: r.temuan,
                     kondisi: r.kondisi || null,
@@ -363,16 +402,27 @@ export default function K3KondisiK3Page({
 
             <div className="grid grid-cols-2 gap-2">
                 <label className="flex flex-col gap-1 text-[11.5px] text-muted-foreground">
-                    Periode / Tgl
+                    Tanggal
                     <Input
+                        type="date"
                         value={row.periode ?? ''}
+                        min={bounds.min}
+                        max={bounds.max}
                         onChange={(e) =>
-                            updateCell(row._key, 'periode', e.target.value)
+                            updateCell(
+                                row._key,
+                                'periode',
+                                e.target.value || null,
+                            )
                         }
                         disabled={!can_write}
-                        placeholder="01/08/2026"
                         className="h-9 text-xs"
                     />
+                    {!row.periode && row.periode_lama && (
+                        <span className="text-[10.5px]">
+                            Periode lama: {row.periode_lama}
+                        </span>
+                    )}
                 </label>
                 <label className="flex flex-col gap-1 text-[11.5px] text-muted-foreground">
                     Lokasi
@@ -775,8 +825,8 @@ export default function K3KondisiK3Page({
                                         <th rowSpan={2} className="w-12">
                                             NO
                                         </th>
-                                        <th rowSpan={2} className="w-28">
-                                            PERIODE
+                                        <th rowSpan={2} className="w-36">
+                                            TANGGAL
                                         </th>
                                         <th rowSpan={2} className="w-36">
                                             KATEGORI
@@ -879,26 +929,42 @@ export default function K3KondisiK3Page({
                                                 {/* PERIODE */}
                                                 <td className="text-center">
                                                     {can_write ? (
-                                                        <Input
-                                                            type="text"
-                                                            value={
-                                                                row.periode ??
-                                                                '-'
-                                                            }
-                                                            onChange={(e) =>
-                                                                updateCell(
-                                                                    row._key,
-                                                                    'periode',
-                                                                    e.target
-                                                                        .value,
-                                                                )
-                                                            }
-                                                            placeholder="01/08/2026"
-                                                            className="h-7 w-full text-center text-xs"
-                                                        />
+                                                        <>
+                                                            <Input
+                                                                type="date"
+                                                                value={
+                                                                    row.periode ??
+                                                                    ''
+                                                                }
+                                                                min={bounds.min}
+                                                                max={bounds.max}
+                                                                onChange={(e) =>
+                                                                    updateCell(
+                                                                        row._key,
+                                                                        'periode',
+                                                                        e.target
+                                                                            .value ||
+                                                                            null,
+                                                                    )
+                                                                }
+                                                                className="h-7 w-full text-center text-xs"
+                                                            />
+                                                            {!row.periode &&
+                                                                row.periode_lama && (
+                                                                    <div className="mt-0.5 text-[10px] text-muted-foreground">
+                                                                        {
+                                                                            row.periode_lama
+                                                                        }
+                                                                    </div>
+                                                                )}
+                                                        </>
                                                     ) : (
                                                         <span>
-                                                            {row.periode || '-'}
+                                                            {formatTanggal(
+                                                                row.periode,
+                                                            ) ||
+                                                                row.periode_lama ||
+                                                                '-'}
                                                         </span>
                                                     )}
                                                 </td>
@@ -920,12 +986,7 @@ export default function K3KondisiK3Page({
                                                         >
                                                             <SelectTrigger
                                                                 size="sm"
-                                                                className={`h-7 w-full text-xs font-medium ${
-                                                                    row.kategori ===
-                                                                    'Unsafe Action'
-                                                                        ? 'border-amber-300 bg-amber-50/60 text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
-                                                                        : 'border-rose-300 bg-rose-50/60 text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300'
-                                                                }`}
+                                                                className={`h-7 w-full text-xs font-medium ${kategoriClass(row.kategori)}`}
                                                             >
                                                                 <SelectValue placeholder="Pilih Kategori" />
                                                             </SelectTrigger>
@@ -952,12 +1013,7 @@ export default function K3KondisiK3Page({
                                                     ) : (
                                                         <Badge
                                                             variant="outline"
-                                                            className={`text-[11px] ${
-                                                                row.kategori ===
-                                                                'Unsafe Action'
-                                                                    ? 'border-amber-400 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
-                                                                    : 'border-rose-400 bg-rose-50 text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300'
-                                                            }`}
+                                                            className={`text-[11px] ${kategoriClass(row.kategori)}`}
                                                         >
                                                             {row.kategori}
                                                         </Badge>
