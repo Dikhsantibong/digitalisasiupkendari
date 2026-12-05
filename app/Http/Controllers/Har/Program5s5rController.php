@@ -62,10 +62,8 @@ class Program5s5rController extends Controller
         $activeDate = sprintf('%04d-%02d-%02d', $year, $month, $activeDay);
         $userContext = OperasiProgram5s5r::resolveUserContext($user, $unit->id, $activeDate, HarProgram5s5r::DEFAULT_PIC);
 
-        $requestedShift = trim((string) $request->query('shift', ''));
-        $activeShift = in_array($requestedShift, HarProgram5s5r::SHIFTS, true)
-            ? $requestedShift
-            : 'Pagi';
+        // Non-shift: always the daily slot (no shift choice).
+        $activeShift = HarProgram5s5r::DAILY_SHIFT;
 
         $hasSaved = HarProgram5s5rItem::query()
             ->where('unit_id', $unit->id)
@@ -92,14 +90,14 @@ class Program5s5rController extends Controller
                 'units' => $units->map(fn (Unit $u): array => ['id' => $u->id, 'name' => $u->name])->all(),
                 'years' => range((int) now()->year - 3, (int) now()->year + 1),
                 'days_in_month' => $daysInMonth,
-                'shifts' => HarProgram5s5r::SHIFTS,
+                'shifts' => [HarProgram5s5r::DAILY_SHIFT],
                 'programs' => collect(HarProgram5s5r::PROGRAMS)->map(fn (array $p, string $key): array => ['key' => $key, ...$p])->values()->all(),
                 'tindakan' => collect(HarProgram5s5r::TINDAKAN)->map(fn (string $label, string $key): array => ['key' => $key, 'label' => $label])->values()->all(),
                 'progres' => HarProgram5s5r::PROGRES,
                 'kondisi' => HarProgram5s5r::KONDISI,
                 'max_evidence' => HarProgram5s5r::MAX_EVIDENCE,
             ],
-            'days' => $this->days($unit, $month, $year, embed: false, userContext: $userContext),
+            'days' => $this->days($unit, $month, $year, embed: false, userContext: $userContext, dailyOnly: true),
             'has_saved' => $hasSaved,
             'can_write' => $this->allowsFieldInput($user, PermissionName::HarInputWrite, PermissionName::HarLapanganProgram5s5r),
         ]);
@@ -274,13 +272,15 @@ class Program5s5rController extends Controller
     }
 
     /**
-     * Every day of the month with its 3 shifts (Pagi, Sore, Malam), each containing
-     * the 5 program rows (saved values over the template) and evidence photos.
+     * Every day of the month with its slots, each containing the 5 program rows
+     * (saved values over the template) and evidence photos. The input page asks
+     * `dailyOnly` (one slot per day — Pemeliharaan is non-shift); the PDF keeps
+     * every stored slot, so rows saved under Sore/Malam before stay printed.
      *
      * @param  array{regu?: string|null, default_pic?: string}|null  $userContext
      * @return list<array<string, mixed>>
      */
-    private function days(Unit $unit, int $month, int $year, bool $embed, ?array $userContext = null): array
+    private function days(Unit $unit, int $month, int $year, bool $embed, ?array $userContext = null, bool $dailyOnly = false): array
     {
         $saved = HarProgram5s5rItem::query()
             ->where('unit_id', $unit->id)
@@ -302,7 +302,7 @@ class Program5s5rController extends Controller
         $daysInMonth = HarProgram5s5r::daysInMonth($month, $year);
         $publicDisk = Storage::disk('public');
 
-        return array_map(function (int $day) use ($saved, $evidence, $year, $month, $monthName, $embed, $userContext, $publicDisk): array {
+        return array_map(function (int $day) use ($saved, $evidence, $year, $month, $monthName, $embed, $userContext, $publicDisk, $dailyOnly): array {
             $date = sprintf('%04d-%02d-%02d', $year, $month, $day);
             $dateLabel = sprintf('%02d %s %04d', $day, $monthName, $year);
             $shortLabel = sprintf('%02d/%02d/%04d', $day, $month, $year);
@@ -360,7 +360,7 @@ class Program5s5rController extends Controller
                     'rows' => $rows,
                     'evidence' => $photos,
                 ];
-            }, HarProgram5s5r::SHIFTS);
+            }, $dailyOnly ? [HarProgram5s5r::DAILY_SHIFT] : HarProgram5s5r::SHIFTS);
 
             $savedShiftsCount = count(array_filter($shifts, fn (array $s): bool => (bool) $s['saved']));
             $savedProgramsCount = array_sum(array_column($shifts, 'filled_count'));

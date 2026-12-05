@@ -7,6 +7,7 @@ use App\Enums\PermissionName;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
 use App\Http\Controllers\Concerns\RendersReportPdf;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\PublicMediaController;
 use App\Models\Employee;
 use App\Models\OperasiFlmMonitoring;
 use App\Models\Unit;
@@ -256,7 +257,7 @@ class FlmMonitoringController extends Controller
 
         return $embed
             ? 'data:'.($disk->mimeType($path) ?: 'image/jpeg').';base64,'.base64_encode((string) $disk->get($path))
-            : $disk->url($path);
+            : PublicMediaController::url($path);
     }
 
     /**

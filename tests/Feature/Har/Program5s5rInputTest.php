@@ -52,9 +52,10 @@ class Program5s5rInputTest extends TestCase
                 ->component('har/input/program-5s5r/index')
                 ->where('has_saved', false)
                 ->where('can_write', true)
-                // August 2026 has 31 days × 3 shifts × 5 programs.
+                // Pemeliharaan is non-shift (user, 2026-12-05): August 2026 has 31 days × 1 daily slot × 5 programs, no shift choice.
                 ->has('days', 31)
-                ->has('days.0.shifts', 3)
+                ->has('days.0.shifts', 1)
+                ->where('options.shifts', ['Pagi'])
                 ->has('days.0.shifts.0.rows', 5)
                 ->where('days.0.shifts.0.shift', 'Pagi')
                 ->where('days.0.shifts.0.rows.0.program', 'ringkas')
@@ -99,8 +100,17 @@ class Program5s5rInputTest extends TestCase
                 ->where('days.0.shifts.0.rows.0.saved', true)
                 ->where('days.0.shifts.0.rows.0.jumlah', 2)
                 ->where('days.0.shifts.0.rows.1.saved', false)
-                ->where('days.2.shifts.2.rows.2.keterangan', 'Area workshop dibersihkan shift malam'),
+                // A row stored under Malam (before the input became non-shift) is not offered on the page…
+                ->has('days.2.shifts', 1)
+                ->where('days.2.shifts.0.rows.2.saved', false),
             );
+
+        // …but stays stored and printed, labelled with its shift.
+        [$view, $data] = app(Program5s5rController::class)->pdfView($unit, 8, 2026);
+        $html = view($view, $data)->render();
+        $this->assertStringContainsString('Area workshop dibersihkan shift malam', $html);
+        $this->assertStringContainsString('Shift Malam', $html);
+        $this->assertStringNotContainsString('Shift Pagi', $html);
 
         // Clearing a row removes it.
         $this->actingAs($user)
@@ -182,7 +192,9 @@ class Program5s5rInputTest extends TestCase
         $this->assertStringContainsString('PLTD CONTAINERIZED POASIA', $html);
         $this->assertStringContainsString('AGUSTUS 2026', $html);
         $this->assertStringContainsString('15 Agustus 2026', $html);
-        $this->assertStringContainsString('Shift Pagi', $html);
+        // Non-shift: the daily slot prints no shift label.
+        $this->assertStringNotContainsString('Shift Pagi', $html);
+        $this->assertStringContainsString('(Pelaksanaan Per Hari)', $html);
         $this->assertStringContainsString('Pengecatan rak tools workshop', $html);
         $this->assertStringContainsString('✓', $html);
         $this->assertStringContainsString('data:image/', $html);
@@ -253,8 +265,10 @@ class Program5s5rInputTest extends TestCase
         $this->actingAs($user)
             ->get(route('har.input.program-5s5r.index', ['unit_id' => $unit->id, 'month' => 11, 'year' => 2026, 'day' => 24, 'shift' => 'Malam']))
             ->assertOk()
+            // No shift choice: a `shift` query still opens the daily slot.
             ->assertInertia(fn ($page) => $page
-                ->where('filters.shift', 'Malam')
+                ->where('filters.shift', 'Pagi')
+                ->has('days.0.shifts', 1)
                 ->where('user_context.shift', 'Malam'),
             );
     }

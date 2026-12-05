@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Har;
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\PublicMediaController;
 use App\Models\Employee;
 use App\Models\OperasiFlmMonitoring;
 use App\Models\Unit;
@@ -74,7 +75,9 @@ class FlmOperasiController extends Controller
                 'closed_by_name' => $r->closed_by_name,
                 'closed_at' => $r->closed_at?->timezone('Asia/Makassar')->format('Y-m-d H:i'),
                 'open_days' => $r->openDays($now),
-                'foto_awal_url' => $r->foto_awal !== null ? Storage::disk('public')->url($r->foto_awal) : null,
+                'foto_awal_url' => $r->foto_awal !== null && Storage::disk('public')->exists($r->foto_awal)
+                    ? PublicMediaController::url($r->foto_awal)
+                    : null,
             ])->values()->all(),
             'counts' => [
                 'open' => OperasiFlmMonitoring::query()->where('unit_id', $unit->id)->where('status', 'open')->count(),

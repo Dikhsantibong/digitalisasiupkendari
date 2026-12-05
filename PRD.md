@@ -919,13 +919,17 @@ Detail penting:
   (acara, tanggal, waktu, tempat); peserta absen **tanpa login** via QR
   (`/hadir/{token}`): nama, asal, jabatan, tanda tangan kanvas; satu nama sekali;
   form bisa ditutup.
-- **Program 5S 5R Pemeliharaan** (`har/input/program-5s5r`) — jadwal rutin
-  **1 kali 1 hari di Shift Pagi** (`plannedSlots = daysInMonth`, form default membuka
-  `Shift Pagi` sementara `Sore`/`Malam` tetap tersedia opsional & untuk arsip data lama; tabel
-  `har_program_5s5r_items` & `har_program_5s5r_evidences`) dengan 5 program
+- **Program 5S 5R Pemeliharaan** (`har/input/program-5s5r`) — **non-shift**, jadwal rutin
+  **1 kali 1 hari** (`plannedSlots = daysInMonth`). Sejak 2026-12-05 input **tidak punya
+  pilihan shift** (HP & desktop; pilihan shift hanya di Operasi/Operator): satu slot per
+  hari, disimpan dengan kunci `HarProgram5s5r::DAILY_SHIFT`; baris lama yang tersimpan di
+  `Sore`/`Malam` tidak dihapus dan tetap tercetak di PDF/Laporan (berlabel shift-nya), PDF
+  "Pelaksanaan Per Hari" tanpa label shift untuk slot harian. Tabel
+  `har_program_5s5r_items` & `har_program_5s5r_evidences`, 5 program
   (`Ringkas`..`Rajin`), kondisi awal/akhir, tindakan, progres, keterangan (kolom
   **Jumlah** dihapus 2026-11-25),
-  dan maks. 3 foto eviden per slot hari-shift. Otomatis masuk ke **Laporan
+  dan maks. 3 foto eviden per hari. Input 5S5R PdM (`checklist-5s5r`) dan Logistik
+  (`inspeksi-5s5r`) memang tanpa shift; K3 tidak punya input 5S5R sendiri (hanya Rekap). Otomatis masuk ke **Laporan
   Pemeliharaan (`program-5s5r`)** dan **Rekap 5S5R K3 (`K3DivisionFeed`)**.
 - Halaman lapangan Harmes/Harlist dibuka per halaman (`har.lapangan.*`).
 - **FLM dari Operator** (menu Pemeliharaan, `/har/flm-operasi`, 2026-11-24): temuan **Monitoring FLM** yang diinput
@@ -1051,7 +1055,11 @@ Detail penting:
   fallback baca-saja untuk arsip temuan divisi lama bila masih ada), sedangkan
   **Rekap 5S5R** membaca langsung (tidak menyalin) data 5S5R divisi Operasi
   (rencana dihitung **1 kali 1 hari di Shift Pagi** = `daysInMonth`),
-  HAR (rencana = `daysInMonth`), Logistik, PdM.
+  HAR (rencana = `daysInMonth`), Logistik, PdM. Sejak 2026-12-05 halaman Rekap
+  punya tab **Ringkasan · Operasi · Pemeliharaan · PdM · Logistik & Gudang**: tab
+  divisi menampilkan **lembar 5S5R divisi itu persis seperti halaman/PDF-nya**
+  (kop, Program Kerja 5S 5R per shift per hari, tindakan, progres, eviden),
+  baca-saja (`K3DivisionFeed::program5s5rSheet`, `?divisi=`).
 - **Layout HP Input K3** (2026-12-03): disamakan dengan input HP Operasi — tanpa
   tombol PDF/Export di daftar HP (cetak dari desktop), bar bawah **Tambah /
   Simpan (Tersimpan)** yang seragam; daftar kosong menampilkan *"Belum ada data.
@@ -2072,6 +2080,9 @@ Aturan data:
 | 2026-12-05 | **FLM dari Operator (Pemeliharaan) — tampilan desktop disamakan dengan Monitoring FLM Operasi**: kop (logo PLN NP & MKP, judul, status filter), tabel `excel-sheet` header biru (#9dd9f3) bergaris, kolom No, Mesin/Peralatan, Tanggal, Masalah Awal, **Tindakan** per kondisi awal (centang; label `OperasiFlmMonitoring::KONDISI_AWAL` dikirim sebagai `options.kondisi_awal`), Dilaporkan (Nama/Shift), Status, Kondisi Akhir/Ditutup, Eviden (thumbnail foto awal) dan Aksi Close. Tampilan HP, filter dan alur Close tidak berubah. Tes `Har\FlmOperasiTest` |
 | 2026-12-05 | **Kondisi Abnormal & Gangguan — paginasi tabel desktop**: bulan dengan banyak laporan tidak lagi tampil sekaligus; 25 baris/halaman (pilihan 10/25/50/100), info "Menampilkan x–y dari N", navigasi halaman di atas & bawah tabel. Simpan tetap mengirim seluruh baris; Tambah Baris membuka halaman terakhir; error validasi membuka halaman baris yang salah. Tes `Operasi\KondisiAbnormalInputTest` |
 | 2026-12-05 | **Laporan P0 - P5 (Input Pemeliharaan) — tabel bergaya Excel**: garis hitam, header kuning, kolom tanggal libur merah, sel N/T/jam/catatan tanpa bingkai input (fokus kuning) seperti tabel input lain; fungsi klik N → T → kosong, Semua N, Hapus per tanggal tidak berubah |
+| 2026-12-05 | **Program 5S 5R Pemeliharaan — tanpa pilihan shift (non-shift)**: input HP & desktop tidak lagi menampilkan pilihan Shift Pagi/Sore/Malam maupun label shift (pilihan shift hanya di Operasi/Operator); server hanya mengirim satu slot per hari (`HarProgram5s5r::DAILY_SHIFT`, `days(dailyOnly)`), `?shift=` diabaikan; data lama Sore/Malam tidak dihapus dan tetap tercetak di PDF berlabel shift-nya; PDF kini "Pelaksanaan Per Hari" dan kolom "Tanggal". PdM & Logistik sudah tanpa shift, K3 tanpa input 5S5R. Tes `Har\Program5s5rInputTest` (§8.4) |
+| 2026-12-05 | **Rekap 5S5R Seluruh Divisi (K3) — lembar per divisi**: tab Ringkasan / Operasi / Pemeliharaan / PdM / Logistik & Gudang; tab divisi menampilkan lembar 5S5R divisi itu sama seperti halaman 5S5R-nya (dirender dari PDF view masing-masing — Operasi `Program5s5rInputController`, HAR `Program5s5rController`, PdM `checklist-5s5r`, Logistik `inspeksi-5s5r` — via `ScopedHtmlFragment`, baca-saja; tabel tetap utuh di HP). Ringkasan tidak berubah. Tes `K3\K3DivisionFeedTest` (§8.6) |
+| 2026-12-05 | **FLM dari Operator — foto eviden 404 diperbaiki**: URL foto FLM (Pemeliharaan & Monitoring FLM Operasi) kini lewat rute terautentikasi `/media/public/…` (`PublicMediaController`, prefiks `operasi-flm/` ditambahkan) alih-alih tautan `/storage` berbasis `APP_URL` yang 404 di server; file yang hilang tidak lagi menampilkan gambar rusak. Tes `Har\FlmOperasiTest` |
 
 ---
 

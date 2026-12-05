@@ -3,6 +3,10 @@
 namespace App\Services\K3;
 
 use App\Enums\PermissionName;
+use App\Http\Controllers\Har\Program5s5rController as HarProgram5s5rController;
+use App\Http\Controllers\Logistik\JadwalSheetController;
+use App\Http\Controllers\Operasi\Program5s5rInputController;
+use App\Http\Controllers\Pdm\FormInputController;
 use App\Models\HarProgram5s5rEvidence;
 use App\Models\HarProgram5s5rItem;
 use App\Models\HarUnsafeCondition;
@@ -13,12 +17,14 @@ use App\Models\OperasiProgram5s5rItem;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\Pdm\PdmFormDocuments;
+use App\Services\Reports\ScopedHtmlFragment;
 use App\Support\LogistikJadwal;
 use App\Support\OperasiProgram5s5r;
 use App\Support\PdmForms\PdmForms;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\View;
 
 /**
  * What the other divisions report that belongs to K3: every Unsafe Action &
@@ -159,6 +165,35 @@ class K3DivisionFeed
             $this->logistikChecklist($unit, $month, $year,
                 $viewer !== null && $this->canOpenLogistik($viewer) ? route('logistik.input.sheet.index', ['jadwal' => 'inspeksi-5s5r', ...$period], false) : null),
         ];
+    }
+
+    /**
+     * One division's 5S5R lembar exactly as its own page prints it (the page's
+     * PDF view), its styles scoped under `scope` so it can sit inside the
+     * Rekap 5S5R page (user, 2026-12-05). Null for an unknown division.
+     *
+     * @return array{scope: string, css: string, body: string}|null
+     */
+    public function program5s5rSheet(string $key, Unit $unit, int $month, int $year): ?array
+    {
+        $view = match ($key) {
+            'operasi' => fn (): array => app(Program5s5rInputController::class)->pdfView($unit, $month, $year),
+            'har' => fn (): array => app(HarProgram5s5rController::class)->pdfView($unit, $month, $year),
+            'pdm' => ($form = PdmForms::find('checklist-5s5r')) === null
+                ? null
+                : fn (): array => app(FormInputController::class)->pdfView($form, $unit, $month, $year, null),
+            'logistik' => fn (): array => app(JadwalSheetController::class)->pdfView('inspeksi-5s5r', $unit, $month, $year),
+            default => null,
+        };
+        if ($view === null) {
+            return null;
+        }
+
+        $scope = "k3-rekap-5s5r-{$key}";
+        [$name, $data] = $view();
+        $fragment = app(ScopedHtmlFragment::class)->extract(View::make($name, $data)->render(), $scope);
+
+        return ['scope' => $scope, 'css' => $fragment['css'], 'body' => $fragment['body']];
     }
 
     /**

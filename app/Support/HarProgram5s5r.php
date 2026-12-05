@@ -16,8 +16,19 @@ final class HarProgram5s5r
     /** Foto eviden maksimal per shift per hari. */
     public const MAX_EVIDENCE = 3;
 
-    /** @var list<string> */
+    /**
+     * Shifts a stored row may carry: Sore/Malam only on rows saved before
+     * Pemeliharaan became non-shift.
+     *
+     * @var list<string>
+     */
     public const SHIFTS = ['Pagi', 'Sore', 'Malam'];
+
+    /**
+     * Pemeliharaan is non-shift (user, 2026-12-05): the input has no shift
+     * choice — one slot per day, stored under this shift key.
+     */
+    public const DAILY_SHIFT = 'Pagi';
 
     /**
      * @var array<string, array{label: string, istilah: string, detail: string}>

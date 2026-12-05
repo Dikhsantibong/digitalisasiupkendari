@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\Notifications\FlmReminders;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
@@ -110,6 +111,33 @@ class FlmOperasiTest extends TestCase
         app(FlmReminders::class)->run(Carbon::parse('2026-11-23 12:00', 'Asia/Makassar'));
         $this->assertSame(['1 FLM masih open · '.$this->unit->name], $tl->notifications()->get()->pluck('data.title')->all());
         $this->assertSame(0, $operator->notifications()->count());
+    }
+
+    /**
+     * The eviden photo is served through the authenticated media route (the
+     * `/storage` link 404s on the server); a missing file shows no photo.
+     */
+    public function test_the_eviden_photo_is_served_through_the_media_route(): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put("operasi-flm/{$this->unit->id}/awal.jpg", 'foto');
+        $base = ['unit_id' => $this->unit->id, 'year' => 2026, 'month' => 11, 'mesin' => 'M1', 'masalah' => 'x', 'status' => 'open'];
+        OperasiFlmMonitoring::query()->create($base + ['no_urut' => 1, 'foto_awal' => "operasi-flm/{$this->unit->id}/awal.jpg"]);
+        OperasiFlmMonitoring::query()->create($base + ['no_urut' => 2, 'foto_awal' => "operasi-flm/{$this->unit->id}/hilang.jpg"]);
+
+        $tl = $this->userWithRole(RoleName::TeamLeaderPemeliharaan, $this->unit);
+        $url = "/media/public/operasi-flm/{$this->unit->id}/awal.jpg";
+        $this->actingAs($tl)->get(route('har.flm-operasi.index', ['unit_id' => $this->unit->id]))
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('rows.0.foto_awal_url', $url)
+                ->where('rows.1.foto_awal_url', null));
+
+        $this->actingAs($tl)->get($url)->assertOk();
+        $this->actingAs($tl)->get("/media/public/operasi-flm/{$this->unit->id}/hilang.jpg")->assertNotFound();
+        $this->get($url)->assertOk();
+        auth()->logout();
+        $this->get($url)->assertRedirect(route('login'));
     }
 
     public function test_who_sees_and_who_closes(): void

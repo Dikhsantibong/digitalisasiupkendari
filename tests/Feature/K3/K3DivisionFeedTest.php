@@ -166,8 +166,29 @@ class K3DivisionFeedTest extends TestCase
                 ->where('programs.3.rows.4.realisasi', 1)
                 ->where('programs.3.temuan', ['Alat rusak dipisahkan: Dua alat rusak dipisah'])
                 ->where('summary.filled', 4)
-                ->where('summary.divisions', 4),
+                ->where('summary.divisions', 4)
+                ->where('filters.divisi', null)
+                ->where('lembar', null),
             );
+
+        // Each division's lembar, as its own page prints it (user, 2026-12-05).
+        $k3 = $this->userWithRole(RoleName::KoordinatorK3, $this->unit);
+        foreach ([
+            'operasi' => 'Lantai genset dibersihkan',
+            'har' => 'Rak tools ditata ulang',
+            'pdm' => 'Drum bekas menumpuk',
+            'logistik' => 'Briefing dilaksanakan',
+        ] as $divisi => $text) {
+            $this->actingAs($k3)
+                ->get(route('k3.input.rekap-5s5r.index', $this->period + ['divisi' => $divisi]))
+                ->assertOk()
+                ->assertInertia(fn ($page) => $page
+                    ->where('filters.divisi', $divisi)
+                    ->where('lembar.scope', "k3-rekap-5s5r-{$divisi}")
+                    ->where('lembar.css', fn (string $css): bool => str_contains($css, ".k3-rekap-5s5r-{$divisi} "))
+                    ->where('lembar.body', fn (string $body): bool => str_contains($body, '<table') && str_contains($body, $text))
+                    ->has('programs', 4));
+        }
     }
 
     public function test_the_rekap_5s5r_marks_divisions_that_did_not_fill_it_in(): void
@@ -182,6 +203,13 @@ class K3DivisionFeedTest extends TestCase
                 // An unsaved PdM checklist does not count its default rencana.
                 ->where('programs.2.total.rencana', 0)
                 ->where('summary', ['divisions' => 4, 'filled' => 0, 'rencana' => 0, 'realisasi' => 0, 'kinerja' => '-']));
+
+        // A division with nothing saved has no lembar; an unknown divisi falls back to the Ringkasan.
+        $k3 = $this->userWithRole(RoleName::KoordinatorK3, $this->unit);
+        $this->actingAs($k3)->get(route('k3.input.rekap-5s5r.index', $this->period + ['divisi' => 'operasi']))
+            ->assertInertia(fn ($page) => $page->where('filters.divisi', 'operasi')->where('lembar', null));
+        $this->actingAs($k3)->get(route('k3.input.rekap-5s5r.index', $this->period + ['divisi' => 'keuangan']))
+            ->assertInertia(fn ($page) => $page->where('filters.divisi', null)->where('lembar', null));
     }
 
     public function test_the_rekap_5s5r_is_for_k3_and_its_unit_only(): void

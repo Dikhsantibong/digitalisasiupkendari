@@ -1,4 +1,4 @@
-{{-- PDF (A4 landscape) Program 5S 5R Pemeliharaan (Per Shift Per Hari) — definisi: App\Support\HarProgram5s5r, data: Har\Program5s5rController::pdfView(). --}}
+{{-- PDF (A4 landscape) Program 5S 5R Pemeliharaan (Per Hari, non-shift) — definisi: App\Support\HarProgram5s5r, data: Har\Program5s5rController::pdfView(). --}}
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -45,7 +45,7 @@
         </tr>
     </table>
 
-    <div class="period">{{ $periodLabel }} (Pelaksanaan Per Shift Per Hari)</div>
+    <div class="period">{{ $periodLabel }} (Pelaksanaan Per Hari)</div>
 
     <table class="grid">
         <thead>
@@ -60,7 +60,7 @@
                 <th rowspan="2" style="width: 150px;">Eviden</th>
             </tr>
             <tr>
-                <th style="width: 58px;">Tanggal / Shift</th>
+                <th style="width: 58px;">Tanggal</th>
                 <th style="width: 48px;">Uraian</th>
                 <th style="width: 155px;">Detail</th>
                 @foreach($tindakan as $label)
@@ -78,7 +78,10 @@
                         <td class="slot-meta">
                             @if($loop->first)
                                 <div>{{ $slot['weekday'] }}, {{ $slot['date_label'] }}</div>
-                                <div class="slot-shift">Shift {{ $slot['shift'] }}</div>
+                                {{-- Non-shift since 2026-12-05: only rows saved earlier under Sore/Malam show their shift. --}}
+                                @if($slot['shift'] !== \App\Support\HarProgram5s5r::DAILY_SHIFT)
+                                    <div class="slot-shift">Shift {{ $slot['shift'] }}</div>
+                                @endif
                             @endif
                         </td>
                         <td class="program">{{ $programs[$row['program']]['label'] }}<br><em>({{ $programs[$row['program']]['istilah'] }})</em></td>
@@ -96,7 +99,7 @@
                         <td class="eviden">
                             @if($loop->first)
                                 @foreach($slot['evidence'] as $photo)
-                                    <img src="{{ $photo['url'] }}" alt="Eviden {{ $slot['date_label'] }} Shift {{ $slot['shift'] }}">
+                                    <img src="{{ $photo['url'] }}" alt="Eviden {{ $slot['date_label'] }}">
                                 @endforeach
                             @endif
                         </td>

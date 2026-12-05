@@ -18,6 +18,7 @@ class PublicMediaController extends Controller
         'operasi-5s5r/',
         'har-5s5r/',
         'operasi-patrol-check/',
+        'operasi-flm/',
         'har-lembar/',
         'logistik/',
         'pdm/',

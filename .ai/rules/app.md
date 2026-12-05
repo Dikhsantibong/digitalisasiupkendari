@@ -28,3 +28,6 @@ The Laporan Administrasi Keuangan opened from the Laporan UL card is an editable
 
 ## TL Operasi / TL Pemeliharaan see their whole UL (decisions stay in their unit)
 User 2026-12-02: `AccessControl::accessibleUnitIds()` adds every unit of the same service unit for a TL Operasi / TL Pemeliharaan (`UL_WIDE_TEAM_LEADERS`) assigned to a unit whose `tl_structure` is explicitly `terpisah` (the UL's own unit: PLTD Poasia, Wua-Wua, Bau-Bau, Kolaka). TL Ophar and TL K3 keep their unit. Anything that is the unit leader's own decision must use `assignedUnitIds()` / `User::isAssignedToUnit()` (assignments only), not `canAccessUnit()`: pengajuan absensi approval (`AttendanceRequestService::canApprove*`) and the ApprovalInbox requests & mutasi handovers already do. Note: `units.tl_structure` defaults to `terpisah` in the DB, so in tests every factory unit is a "UL unit" — set `tl_structure` explicitly when a test depends on it.
+
+## Uploaded photos: serve through /media/public, never /storage
+- Build photo URLs with `PublicMediaController::url($path)` (and check `Storage::disk('public')->exists`), not `Storage::disk('public')->url()` — the `/storage` link 404s on the production server. A new upload folder must be added to `PublicMediaController::ALLOWED_PREFIXES` (e.g. `operasi-flm/` added 2026-12-05 for FLM eviden).

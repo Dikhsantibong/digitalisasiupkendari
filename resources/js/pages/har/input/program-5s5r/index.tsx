@@ -2,7 +2,6 @@ import { Head, router } from '@inertiajs/react';
 import {
     CalendarDays,
     Check,
-    CheckCircle2,
     ChevronDown,
     ChevronLeft,
     ChevronRight,
@@ -137,8 +136,8 @@ const cellTextarea =
 
 /**
  * Input Program 5S 5R Pemeliharaan (Modul HAR):
- * per shift per hari (Pagi, Sore, Malam) lima program (Ringkas … Rajin) dengan
- * kondisi, tindakan, progres, keterangan dan foto eviden per shift per hari.
+ * per hari (non-shift, 1×/hari — user 2026-12-05) lima program (Ringkas … Rajin)
+ * dengan kondisi, tindakan, progres, keterangan dan foto eviden per hari.
  */
 export default function HarProgram5s5rInput({
     unit,
@@ -161,9 +160,9 @@ export default function HarProgram5s5rInput({
     const [selectedDay, setSelectedDay] = useState<number>(
         filters.day || initialDays[0]?.day || 1,
     );
-    const [selectedShift, setSelectedShift] = useState<string>(
-        filters.shift || 'Pagi',
-    );
+    // Pemeliharaan is non-shift (user, 2026-12-05): one slot per day; the
+    // server only sends the Pagi slot, so there is nothing to choose.
+    const selectedShift = filters.shift || 'Pagi';
     const [uploads, setUploads] = useState<Record<string, File[]>>({});
     const [dirtySlots, setDirtySlots] = useState<Record<string, boolean>>({});
     const [dirty, setDirty] = useState(false);
@@ -299,7 +298,7 @@ export default function HarProgram5s5rInput({
                                                 r.kondisi_akhir ?? 'Baik',
                                             keterangan:
                                                 r.keterangan ??
-                                                `Terlaksana rutin Shift ${activeSlot.shift}`,
+                                                'Terlaksana rutin',
                                         })),
                                     },
                           ),
@@ -391,7 +390,7 @@ export default function HarProgram5s5rInput({
         if (
             !can_write ||
             !window.confirm(
-                `Hapus seluruh isian 5S 5R tanggal ${slot.date_label} Shift ${slot.shift}? Tekan Simpan untuk menyimpan perubahan.`,
+                `Hapus seluruh isian 5S 5R tanggal ${slot.date_label}? Tekan Simpan untuk menyimpan perubahan.`,
             )
         ) {
             return;
@@ -571,7 +570,7 @@ export default function HarProgram5s5rInput({
                     <MobileEntryList
                         heading={`Program 5S 5R ${periodLabel}`}
                         count={savedSlots.length}
-                        empty={`Belum ada Program 5S 5R ${periodLabel}. Tekan Tambah untuk mengisi shift Anda.`}
+                        empty={`Belum ada Program 5S 5R ${periodLabel}. Tekan Tambah untuk mengisi.`}
                         canWrite={can_write}
                         onAdd={() => {
                             const now = new Date();
@@ -584,10 +583,6 @@ export default function HarProgram5s5rInput({
                                 setSelectedDay(now.getDate());
                             }
 
-                            if (user_context?.shift) {
-                                setSelectedShift(user_context.shift);
-                            }
-
                             setFormOpen(true);
                         }}
                         onSave={() => save()}
@@ -598,7 +593,7 @@ export default function HarProgram5s5rInput({
                             <MobileEntryCard
                                 key={slot.slot_key}
                                 title={`${slot.weekday}, ${slot.date_label}`}
-                                subtitle={`Shift ${slot.shift}`}
+                                subtitle={`Minggu ke-${slot.minggu}`}
                                 badge={
                                     <EntryBadge
                                         tone={
@@ -623,7 +618,6 @@ export default function HarProgram5s5rInput({
                                 ]}
                                 onClick={() => {
                                     setSelectedDay(slot.day);
-                                    setSelectedShift(slot.shift);
                                     setFormOpen(true);
                                 }}
                             />
@@ -632,9 +626,7 @@ export default function HarProgram5s5rInput({
                 ) : (
                     <MobileFormScreen
                         title={
-                            activeSlot
-                                ? `${activeSlot.date_label} · Shift ${activeSlot.shift}`
-                                : 'Program 5S 5R'
+                            activeSlot ? activeSlot.date_label : 'Program 5S 5R'
                         }
                         subtitle="Program 5S 5R"
                         onBack={() => setFormOpen(false)}
@@ -658,66 +650,12 @@ export default function HarProgram5s5rInput({
                             onChange={(key) => setSelectedDay(Number(key))}
                         />
 
-                        {/* Pilihan Shift Harian */}
-                        <div className="grid grid-cols-3 gap-2">
-                            {options.shifts.map((shiftName) => {
-                                const slot = activeDayItem?.shifts.find(
-                                    (s) => s.shift === shiftName,
-                                );
-                                const isSelected = selectedShift === shiftName;
-                                const isDone =
-                                    (slot?.rows.some((r) => r.saved) ??
-                                        false) ||
-                                    (slot?.evidence.length ?? 0) > 0;
-
-                                return (
-                                    <button
-                                        key={shiftName}
-                                        type="button"
-                                        onClick={() =>
-                                            setSelectedShift(shiftName)
-                                        }
-                                        className={`flex flex-col items-center justify-center rounded-xl border px-2.5 py-2 text-center transition active:scale-95 ${
-                                            isSelected
-                                                ? 'border-primary bg-primary text-primary-foreground shadow-xs'
-                                                : 'border-border bg-card text-foreground'
-                                        }`}
-                                    >
-                                        <span className="flex items-center gap-1 text-[13px] font-semibold">
-                                            Shift {shiftName}
-                                            {isDone && (
-                                                <CheckCircle2
-                                                    className={`size-3.5 ${
-                                                        isSelected
-                                                            ? 'text-primary-foreground'
-                                                            : 'text-emerald-600'
-                                                    }`}
-                                                />
-                                            )}
-                                        </span>
-                                        <span
-                                            className={`text-[11px] ${
-                                                isSelected
-                                                    ? 'text-primary-foreground/85'
-                                                    : 'text-muted-foreground'
-                                            }`}
-                                        >
-                                            {isDone
-                                                ? `${slot?.rows.filter((r) => r.saved).length ?? 0}/5 terisi`
-                                                : 'Belum diisi'}
-                                        </span>
-                                    </button>
-                                );
-                            })}
-                        </div>
-
                         {activeSlot && (
                             <div className="flex items-center justify-between gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2">
                                 <div className="min-w-0">
                                     <p className="text-[13px] font-semibold text-foreground">
                                         {activeSlot.weekday},{' '}
-                                        {activeSlot.date_label} · Shift{' '}
-                                        {activeSlot.shift}
+                                        {activeSlot.date_label}
                                     </p>
                                     <p className="truncate text-[11px] text-muted-foreground">
                                         Petugas:{' '}
@@ -808,7 +746,7 @@ export default function HarProgram5s5rInput({
                                                 />
                                             </label>
                                             <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
-                                                PIC / Pelaksana Shift
+                                                PIC / Pelaksana
                                                 <Input
                                                     value={row.pic ?? ''}
                                                     onChange={(e) =>
@@ -962,8 +900,7 @@ export default function HarProgram5s5rInput({
                         {activeSlot && (
                             <div className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3">
                                 <p className="text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">
-                                    Foto eviden {activeSlot.date_label} · Shift{' '}
-                                    {activeSlot.shift}
+                                    Foto eviden {activeSlot.date_label}
                                 </p>
                                 <div className="grid grid-cols-2 gap-2">
                                     {activeSlot.evidence.map((photo) => (
@@ -973,7 +910,7 @@ export default function HarProgram5s5rInput({
                                         >
                                             <img
                                                 src={photo.url}
-                                                alt={`Eviden ${activeSlot.date_label} Shift ${activeSlot.shift}`}
+                                                alt={`Eviden ${activeSlot.date_label}`}
                                                 className="aspect-video w-full rounded-lg object-cover"
                                             />
                                             {can_write && (
@@ -1054,7 +991,7 @@ export default function HarProgram5s5rInput({
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 <PageHeader
                     title="Program 5S 5R Pemeliharaan"
-                    description={`Pelaksanaan Ringkas, Rapi, Resik, Rawat, Rajin 1 kali sehari (Shift Pagi) — ${unit.name} · ${periodLabel}.`}
+                    description={`Pelaksanaan Ringkas, Rapi, Resik, Rawat, Rajin 1 kali sehari — ${unit.name} · ${periodLabel}.`}
                     actions={
                         <div className="flex flex-wrap gap-2">
                             {can('har.input.view') && (
@@ -1142,7 +1079,6 @@ export default function HarProgram5s5rInput({
                                 {user_context.regu
                                     ? ` · ${user_context.regu}`
                                     : ''}
-                                {` · Shift ${user_context.shift}`}
                             </Badge>
                         )}
                         {dirty ? (
@@ -1165,7 +1101,7 @@ export default function HarProgram5s5rInput({
                             </div>
                         ) : has_saved || savedSlots.length > 0 ? (
                             <StatusBadge tone="success">
-                                {savedSlots.length} shift terisi (
+                                {savedSlots.length} hari terisi (
                                 {totalFilledRows} program)
                             </StatusBadge>
                         ) : (
@@ -1176,7 +1112,7 @@ export default function HarProgram5s5rInput({
                     </div>
                 </div>
 
-                {/* Navigator Hari (1-31) & Shift (Pagi, Sore, Malam) */}
+                {/* Navigator Hari (1-31) — Pemeliharaan non-shift, 1×/hari */}
                 <div className="flex flex-col gap-3 rounded-md border border-border bg-card p-3.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
@@ -1268,80 +1204,6 @@ export default function HarProgram5s5rInput({
                             );
                         })}
                     </div>
-
-                    <div className="grid gap-2.5 pt-1 sm:grid-cols-3">
-                        {options.shifts.map((shiftName) => {
-                            const slot = activeDayItem?.shifts.find(
-                                (s) => s.shift === shiftName,
-                            );
-                            const isSelected = selectedShift === shiftName;
-                            const savedCount =
-                                slot?.rows.filter((r) => r.saved).length ?? 0;
-                            const photoCount =
-                                (slot?.evidence.length ?? 0) +
-                                (slot
-                                    ? (uploads[slot.slot_key]?.length ?? 0)
-                                    : 0);
-                            const isDone = savedCount > 0 || photoCount > 0;
-                            const isMorningShift = shiftName === 'Pagi';
-
-                            return (
-                                <button
-                                    key={shiftName}
-                                    type="button"
-                                    onClick={() => setSelectedShift(shiftName)}
-                                    className={`flex items-center justify-between rounded-lg border p-3 text-left transition ${
-                                        isSelected
-                                            ? 'border-primary bg-primary/10 ring-1 ring-primary'
-                                            : 'border-border bg-background hover:border-primary/40'
-                                    }`}
-                                >
-                                    <div>
-                                        <div className="flex flex-wrap items-center gap-1.5">
-                                            <span className="text-sm font-bold text-foreground">
-                                                Shift {shiftName}
-                                            </span>
-                                            {isMorningShift ? (
-                                                <Badge
-                                                    variant="secondary"
-                                                    className="px-1.5 py-0 text-[10px]"
-                                                >
-                                                    Jadwal Rutin · 1×/hari
-                                                </Badge>
-                                            ) : (
-                                                <Badge
-                                                    variant="outline"
-                                                    className="px-1.5 py-0 text-[10px] text-muted-foreground"
-                                                >
-                                                    Opsional
-                                                </Badge>
-                                            )}
-                                        </div>
-                                        <p className="mt-0.5 text-xs text-muted-foreground">
-                                            {activeDayItem?.weekday},{' '}
-                                            {activeDayItem?.date_label}
-                                        </p>
-                                    </div>
-                                    <div className="text-right">
-                                        {isDone ? (
-                                            <Badge className="bg-emerald-600 text-white hover:bg-emerald-600">
-                                                {savedCount}/5 Program
-                                            </Badge>
-                                        ) : (
-                                            <Badge variant="outline">
-                                                Belum diisi
-                                            </Badge>
-                                        )}
-                                        {photoCount > 0 && (
-                                            <p className="mt-1 text-[11px] font-medium text-muted-foreground">
-                                                {photoCount} foto eviden
-                                            </p>
-                                        )}
-                                    </div>
-                                </button>
-                            );
-                        })}
-                    </div>
                 </div>
 
                 {/* Kop Surat */}
@@ -1363,8 +1225,7 @@ export default function HarProgram5s5rInput({
                         {activeSlot && (
                             <Badge variant="default" className="text-xs">
                                 {activeSlot.weekday}, {activeSlot.date_label} —
-                                Shift {activeSlot.shift} (Minggu ke-
-                                {activeSlot.minggu})
+                                Minggu ke-{activeSlot.minggu}
                             </Badge>
                         )}
                         {can_write && activeSlot && (
@@ -1376,7 +1237,7 @@ export default function HarProgram5s5rInput({
                                 className="h-7 gap-1.5 text-xs"
                             >
                                 <Sparkles className="size-3.5 text-primary" />
-                                Isi Standar Shift {activeSlot.shift}
+                                Isi Standar
                             </Button>
                         )}
                     </div>
@@ -1413,7 +1274,7 @@ export default function HarProgram5s5rInput({
                                         Keterangan
                                     </th>
                                     <th className={`${th} w-48`} rowSpan={2}>
-                                        Eviden Shift
+                                        Eviden
                                     </th>
                                     {can_write && (
                                         <th
@@ -1425,9 +1286,7 @@ export default function HarProgram5s5rInput({
                                     )}
                                 </tr>
                                 <tr>
-                                    <th className={`${th} w-28`}>
-                                        Tanggal / Shift
-                                    </th>
+                                    <th className={`${th} w-28`}>Tanggal</th>
                                     <th className={`${th} w-24`}>Uraian</th>
                                     <th className={`${th} min-w-56`}>Detail</th>
                                     {options.tindakan.map((t) => (
@@ -1455,12 +1314,6 @@ export default function HarProgram5s5rInput({
                                                     {activeSlot.weekday},{' '}
                                                     {activeSlot.date_label}
                                                 </div>
-                                                <Badge
-                                                    variant="secondary"
-                                                    className="mt-1.5"
-                                                >
-                                                    Shift {activeSlot.shift}
-                                                </Badge>
                                                 <div className="mt-1 text-[11px] font-normal text-muted-foreground">
                                                     Minggu ke-
                                                     {activeSlot.minggu}
@@ -1637,7 +1490,7 @@ export default function HarProgram5s5rInput({
                                                                     src={
                                                                         photo.url
                                                                     }
-                                                                    alt={`Eviden ${activeSlot.date_label} Shift ${activeSlot.shift}`}
+                                                                    alt={`Eviden ${activeSlot.date_label}`}
                                                                     className="h-24 w-36 rounded object-cover"
                                                                 />
                                                                 {can_write && (
@@ -1742,22 +1595,21 @@ export default function HarProgram5s5rInput({
                     </div>
                 )}
 
-                {/* Rekap Pelaksanaan Shift Bulan Ini */}
+                {/* Rekap Pelaksanaan Bulan Ini */}
                 <div className="rounded-md border border-border bg-card p-4">
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                         <div>
                             <h2 className="text-sm font-bold text-foreground">
-                                Rekap Pelaksanaan 5S 5R Pemeliharaan Per Shift
-                                Bulan Ini
+                                Rekap Pelaksanaan 5S 5R Pemeliharaan Bulan Ini
                             </h2>
                             <p className="text-xs text-muted-foreground">
                                 Klik salah satu baris untuk membuka atau
-                                mengubah detail pelaksanaan pada tanggal & shift
+                                mengubah detail pelaksanaan pada tanggal
                                 tersebut.
                             </p>
                         </div>
                         <Badge variant="secondary">
-                            {savedSlots.length} Shift Terlaksana
+                            {savedSlots.length} Hari Terlaksana
                         </Badge>
                     </div>
 
@@ -1773,9 +1625,6 @@ export default function HarProgram5s5rInput({
                                     <tr>
                                         <th className="border-b border-border px-3 py-2">
                                             Tanggal
-                                        </th>
-                                        <th className="border-b border-border px-3 py-2">
-                                            Shift
                                         </th>
                                         <th className="border-b border-border px-3 py-2">
                                             PIC
@@ -1800,8 +1649,7 @@ export default function HarProgram5s5rInput({
                                             (r) => r.saved,
                                         );
                                         const isCurrent =
-                                            slot.day === selectedDay &&
-                                            slot.shift === selectedShift;
+                                            slot.day === selectedDay;
                                         const firstFilled =
                                             filled[0] ?? slot.rows[0];
 
@@ -1817,11 +1665,6 @@ export default function HarProgram5s5rInput({
                                                 <td className="px-3 py-2">
                                                     {slot.weekday},{' '}
                                                     {slot.date_label}
-                                                </td>
-                                                <td className="px-3 py-2">
-                                                    <Badge variant="outline">
-                                                        Shift {slot.shift}
-                                                    </Badge>
                                                 </td>
                                                 <td className="px-3 py-2">
                                                     {firstFilled?.pic ?? '—'}
@@ -1856,14 +1699,11 @@ export default function HarProgram5s5rInput({
                                                             setSelectedDay(
                                                                 slot.day,
                                                             );
-                                                            setSelectedShift(
-                                                                slot.shift,
-                                                            );
                                                         }}
                                                     >
                                                         {isCurrent
                                                             ? 'Sedang Dibuka'
-                                                            : 'Buka Shift'}
+                                                            : 'Buka'}
                                                     </Button>
                                                     {can_write && (
                                                         <Button
