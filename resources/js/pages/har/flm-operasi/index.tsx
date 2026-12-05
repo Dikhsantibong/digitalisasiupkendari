@@ -1,5 +1,11 @@
 import { Head, router } from '@inertiajs/react';
-import { AlertTriangle, CheckCircle2, Clock, Wrench } from 'lucide-react';
+import {
+    AlertTriangle,
+    Check,
+    CheckCircle2,
+    Clock,
+    Wrench,
+} from 'lucide-react';
 import { useState } from 'react';
 import { OperasiSelect } from '@/components/operasi/filter-select';
 import { PageHeader } from '@/components/page-header';
@@ -36,11 +42,22 @@ type Row = {
 
 type Props = {
     filters: { unit_id: number; status: Status };
-    options: { units: IdName[] };
+    /** `kondisi_awal`: the Tindakan labels (columns of the desktop sheet). */
+    options: { units: IdName[]; kondisi_awal?: string[] };
     rows: Row[];
     counts: { open: number; overdue: number };
     remind_after_days: number;
     can_close: boolean;
+};
+
+/** Same spreadsheet look as Operasi → Monitoring FLM (user, 2026-12-05). */
+const th = 'border border-slate-400 p-1';
+const td = 'border border-border';
+
+const STATUS_LABELS: Record<Status, string> = {
+    open: 'FLM Open',
+    close: 'FLM Close',
+    semua: 'Semua FLM',
 };
 
 const formatDate = (date: string | null) => {
@@ -110,6 +127,20 @@ export default function FlmOperasiPage({
 
     const overdue = (row: Row) =>
         row.status === 'open' && (row.open_days ?? 0) >= remind_after_days;
+
+    const unitName =
+        options.units.find((u) => u.id === filters.unit_id)?.name ?? '';
+    // Tindakan columns: the known labels plus any other stored value.
+    const tindakan = [
+        ...(options.kondisi_awal ?? []),
+        ...rows
+            .flatMap((row) => row.kondisi_awal)
+            .filter(
+                (label, i, all) =>
+                    !(options.kondisi_awal ?? []).includes(label) &&
+                    all.indexOf(label) === i,
+            ),
+    ];
 
     return (
         <>
@@ -235,88 +266,209 @@ export default function FlmOperasiPage({
                             ))}
                         </div>
 
-                        {/* Desktop: table */}
-                        <div className="hidden overflow-x-auto rounded-md border border-border bg-card md:block">
-                            <table className="w-full border-collapse text-[13px]">
-                                <thead className="bg-muted/60 text-left text-[12px] text-muted-foreground uppercase">
+                        {/* Desktop: kop & sheet, styled like Operasi → Monitoring FLM */}
+                        <div className="hidden grid-cols-[140px_1fr_140px] items-center gap-3 rounded-md border border-border bg-muted/10 p-4 md:grid">
+                            <img
+                                src="/logo/sidebar-logo.png"
+                                alt="PLN Nusantara Power"
+                                className="h-11 w-auto rounded-sm bg-white object-contain p-0.5"
+                                onError={(e) => {
+                                    (e.target as HTMLElement).style.display =
+                                        'none';
+                                }}
+                            />
+                            <div className="text-center">
+                                <div className="text-xs font-semibold text-muted-foreground uppercase">
+                                    Jasa Pendukung Teknis 6 SITE
+                                </div>
+                                <div className="text-xs font-semibold text-muted-foreground uppercase">
+                                    Laporan Project {unitName}
+                                </div>
+                                <div className="text-base font-bold text-foreground uppercase">
+                                    FLM dari Operator
+                                </div>
+                                <div className="mt-1 text-xs font-semibold text-primary uppercase">
+                                    {STATUS_LABELS[filters.status]} ·{' '}
+                                    {rows.length} temuan
+                                </div>
+                            </div>
+                            <img
+                                src="/logo/mkp.jpg"
+                                alt="Mitra Karya Prima"
+                                className="ml-auto h-11 w-auto rounded-sm bg-white object-contain p-0.5"
+                                onError={(e) => {
+                                    (e.target as HTMLElement).style.display =
+                                        'none';
+                                }}
+                            />
+                        </div>
+
+                        <div className="hidden overflow-x-auto bg-card md:block">
+                            <table className="excel-sheet w-full min-w-[1300px] border-collapse text-xs">
+                                <thead className="bg-[#9dd9f3] text-center text-[11px] font-semibold text-slate-900">
                                     <tr>
-                                        {[
-                                            'Tanggal',
-                                            'Mesin',
-                                            'Masalah',
-                                            'Kondisi Awal',
-                                            'Dilaporkan',
-                                            'Shift',
-                                            'Status',
-                                            'Kondisi Akhir / Ditutup',
-                                            '',
-                                        ].map((h) => (
+                                        <th
+                                            rowSpan={2}
+                                            className={`${th} w-10`}
+                                        >
+                                            No
+                                        </th>
+                                        <th
+                                            rowSpan={2}
+                                            className={`${th} min-w-40`}
+                                        >
+                                            Mesin / Peralatan
+                                        </th>
+                                        <th
+                                            rowSpan={2}
+                                            className={`${th} w-28`}
+                                        >
+                                            Tanggal
+                                        </th>
+                                        <th
+                                            rowSpan={2}
+                                            className={`${th} min-w-52`}
+                                        >
+                                            Masalah Awal yg ditemukan
+                                        </th>
+                                        {tindakan.length > 0 && (
                                             <th
-                                                key={h}
-                                                className="border-b border-border px-3 py-2 font-semibold whitespace-nowrap"
+                                                colSpan={tindakan.length}
+                                                className={th}
                                             >
-                                                {h}
+                                                Tindakan
+                                            </th>
+                                        )}
+                                        <th colSpan={2} className={th}>
+                                            Dilaporkan
+                                        </th>
+                                        <th
+                                            rowSpan={2}
+                                            className={`${th} w-32`}
+                                        >
+                                            Status
+                                        </th>
+                                        <th
+                                            rowSpan={2}
+                                            className={`${th} min-w-44`}
+                                        >
+                                            Kondisi Akhir / Ditutup
+                                        </th>
+                                        <th
+                                            rowSpan={2}
+                                            className={`${th} w-16`}
+                                        >
+                                            Eviden
+                                        </th>
+                                        {can_close && (
+                                            <th
+                                                rowSpan={2}
+                                                className={`${th} w-24`}
+                                            >
+                                                Aksi
+                                            </th>
+                                        )}
+                                    </tr>
+                                    <tr>
+                                        {tindakan.map((label) => (
+                                            <th
+                                                key={label}
+                                                className={`${th} w-20 text-[10px]`}
+                                            >
+                                                {label}
                                             </th>
                                         ))}
+                                        <th
+                                            className={`${th} min-w-28 text-[10px]`}
+                                        >
+                                            Nama
+                                        </th>
+                                        <th
+                                            className={`${th} w-20 text-[10px]`}
+                                        >
+                                            Shift
+                                        </th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {rows.map((row) => (
+                                    {rows.map((row, index) => (
                                         <tr
                                             key={row.id}
                                             className={cn(
-                                                'border-b border-border align-top',
+                                                'align-top hover:bg-muted/30',
                                                 overdue(row) &&
                                                     'bg-amber-500/5',
                                             )}
                                         >
-                                            <td className="px-3 py-2 whitespace-nowrap">
+                                            <td
+                                                className={`${td} p-1 text-center`}
+                                            >
+                                                <div className="flex flex-col items-center gap-0.5">
+                                                    <span>{index + 1}</span>
+                                                    {row.kategori ===
+                                                        'non_rutin' && (
+                                                        <span className="rounded bg-sky-500/10 px-1 py-0.5 text-[9.5px] font-semibold text-sky-700 dark:text-sky-300">
+                                                            Non Rutin
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </td>
+                                            <td
+                                                className={`${td} px-1.5 py-1.5 font-medium`}
+                                            >
+                                                {row.mesin || '—'}
+                                            </td>
+                                            <td
+                                                className={`${td} px-1.5 py-1.5 text-center whitespace-nowrap`}
+                                            >
                                                 {formatDate(row.tanggal)}
                                             </td>
-                                            <td className="px-3 py-2 font-medium">
-                                                {row.mesin || '—'}
-                                                {row.kategori ===
-                                                    'non_rutin' && (
-                                                    <span className="mt-0.5 block w-fit rounded bg-sky-500/10 px-1.5 py-0.5 text-[10.5px] font-semibold text-sky-700 dark:text-sky-300">
-                                                        Non Rutin
-                                                    </span>
-                                                )}
-                                            </td>
-                                            <td className="px-3 py-2">
+                                            <td
+                                                className={`${td} px-1.5 py-1.5 leading-snug`}
+                                            >
                                                 {row.masalah || '—'}
-                                                {row.foto_awal_url && (
-                                                    <a
-                                                        href={row.foto_awal_url}
-                                                        target="_blank"
-                                                        rel="noreferrer"
-                                                        className="ml-1 text-[12px] text-primary underline"
-                                                    >
-                                                        foto
-                                                    </a>
-                                                )}
                                             </td>
-                                            <td className="px-3 py-2 text-[12px]">
-                                                {row.kondisi_awal.join(', ') ||
-                                                    '—'}
-                                            </td>
-                                            <td className="px-3 py-2">
+                                            {tindakan.map((label) => (
+                                                <td
+                                                    key={label}
+                                                    className={`${td} p-1 text-center`}
+                                                >
+                                                    {row.kondisi_awal.includes(
+                                                        label,
+                                                    ) && (
+                                                        <Check
+                                                            className="mx-auto size-4 text-emerald-600"
+                                                            aria-label={label}
+                                                        />
+                                                    )}
+                                                </td>
+                                            ))}
+                                            <td
+                                                className={`${td} px-1.5 py-1.5`}
+                                            >
                                                 {row.reporter_name ?? '—'}
                                             </td>
-                                            <td className="px-3 py-2 whitespace-nowrap">
+                                            <td
+                                                className={`${td} px-1.5 py-1.5 text-center whitespace-nowrap`}
+                                            >
                                                 {row.reporter_shift ?? '—'}
                                             </td>
-                                            <td className="px-3 py-2">
+                                            <td
+                                                className={`${td} p-1 text-center`}
+                                            >
                                                 <StatusBadge
                                                     row={row}
                                                     late={overdue(row)}
                                                 />
                                             </td>
-                                            <td className="px-3 py-2 text-[12px]">
+                                            <td
+                                                className={`${td} px-1.5 py-1.5 leading-snug`}
+                                            >
                                                 {row.status === 'close' ? (
                                                     <>
                                                         {row.kondisi_akhir ||
                                                             '—'}
-                                                        <span className="block text-muted-foreground">
+                                                        <span className="block text-[11px] text-muted-foreground">
                                                             {row.closed_by_name ??
                                                                 '—'}{' '}
                                                             ·{' '}
@@ -325,24 +477,55 @@ export default function FlmOperasiPage({
                                                         </span>
                                                     </>
                                                 ) : (
-                                                    '—'
+                                                    <span className="text-muted-foreground">
+                                                        —
+                                                    </span>
                                                 )}
                                             </td>
-                                            <td className="px-3 py-2 text-right">
-                                                {can_close &&
-                                                    row.status === 'open' && (
+                                            <td
+                                                className={`${td} p-1 text-center`}
+                                            >
+                                                {row.foto_awal_url ? (
+                                                    <a
+                                                        href={row.foto_awal_url}
+                                                        target="_blank"
+                                                        rel="noreferrer"
+                                                        title="Foto awal"
+                                                        className="inline-block"
+                                                    >
+                                                        <img
+                                                            src={
+                                                                row.foto_awal_url
+                                                            }
+                                                            alt={`Foto awal ${row.mesin ?? ''}`}
+                                                            className="size-10 rounded border border-border object-cover"
+                                                        />
+                                                    </a>
+                                                ) : (
+                                                    <span className="text-muted-foreground">
+                                                        —
+                                                    </span>
+                                                )}
+                                            </td>
+                                            {can_close && (
+                                                <td
+                                                    className={`${td} p-1 text-center`}
+                                                >
+                                                    {row.status === 'open' && (
                                                         <Button
                                                             size="sm"
                                                             variant="outline"
+                                                            className="h-7 gap-1 px-2 text-xs"
                                                             onClick={() =>
                                                                 openClose(row)
                                                             }
                                                         >
-                                                            <CheckCircle2 className="size-4" />{' '}
+                                                            <CheckCircle2 className="size-3.5" />
                                                             Close
                                                         </Button>
                                                     )}
-                                            </td>
+                                                </td>
+                                            )}
                                         </tr>
                                     ))}
                                 </tbody>

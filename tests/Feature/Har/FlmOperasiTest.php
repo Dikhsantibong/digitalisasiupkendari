@@ -78,7 +78,9 @@ class FlmOperasiTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (AssertableInertia $page) => $page->component('har/flm-operasi/index')
                 ->has('rows', 2)->where('rows.0.reporter_name', 'Budi')->where('rows.0.reporter_shift', 'Sore · Regu B')
-                ->where('rows.0.open_days', 1)->where('counts.open', 2)->where('can_close', true));
+                ->where('rows.0.open_days', 1)->where('counts.open', 2)->where('can_close', true)
+                // Tindakan columns of the desktop sheet, as on Operasi's Monitoring FLM.
+                ->where('options.kondisi_awal', array_values(OperasiFlmMonitoring::KONDISI_AWAL)));
 
         // Close needs the kondisi akhir.
         $first = $rows->first();

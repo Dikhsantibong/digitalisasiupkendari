@@ -52,7 +52,11 @@ class FlmOperasiController extends Controller
 
         return Inertia::render('har/flm-operasi/index', [
             'filters' => ['unit_id' => $unit->id, 'status' => $status],
-            'options' => ['units' => $units->map(fn (Unit $u): array => ['id' => $u->id, 'name' => $u->name])->values()->all()],
+            'options' => [
+                'units' => $units->map(fn (Unit $u): array => ['id' => $u->id, 'name' => $u->name])->values()->all(),
+                // Tindakan columns of the desktop sheet, as on Operasi's Monitoring FLM.
+                'kondisi_awal' => array_values(OperasiFlmMonitoring::KONDISI_AWAL),
+            ],
             'rows' => $rows->map(fn (OperasiFlmMonitoring $r): array => [
                 'id' => $r->id,
                 'periode' => sprintf('%02d/%d', $r->month, $r->year),

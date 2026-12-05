@@ -49,6 +49,23 @@ class K3PekerjaanRutin extends Model
     protected $table = 'k3_pekerjaan_rutins';
 
     /**
+     * Daftar pekerjaan default sesuai format Jadwal Pekerjaan Rutin K3L & Lingkungan 11 KIT
+     * (dipakai Laporan K3 bila bulan itu belum punya data; menu jadwalnya dihapus 2026-12-05).
+     *
+     * @var list<string>
+     */
+    public const DEFAULT_URAIAN = [
+        'CEK DAN BERSIHKAN OIL TRAP',
+        'CEK DAN BERSIHKAN KANAL',
+        'CEK TEMPAT PENIRISAN MAJUN',
+        'CEK DAN BERSIHKAN SERTA PEMANASAN AKI DIRUMAH POMPA HIDRAN',
+        'CEK DAN BERSIHKAN PILAR DAN PANEL PENYIMPANAN SELANG HIDRANT',
+        'CEK DAN BERSIHKAN TPS LB3',
+        'CEK DAN ISI ULANG KOTAK P3K',
+        'PENGECEKKAN DAN PEMANTAUAN APAR',
+    ];
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array

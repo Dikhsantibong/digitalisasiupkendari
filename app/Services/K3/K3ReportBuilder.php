@@ -4,7 +4,6 @@ namespace App\Services\K3;
 
 use App\Enums\EmployeePosition;
 use App\Http\Controllers\K3\PatrolCheckController;
-use App\Http\Controllers\K3\PekerjaanRutinController;
 use App\Http\Controllers\Operasi\Program5s5rController;
 use App\Models\AccidentReport;
 use App\Models\EmergencyFacilityCheck;
@@ -583,7 +582,7 @@ class K3ReportBuilder
             ];
         })->all();
 
-        $defaultUraian = PekerjaanRutinController::DEFAULT_URAIAN;
+        $defaultUraian = K3PekerjaanRutin::DEFAULT_URAIAN;
 
         $records = K3PekerjaanRutin::query()
             ->where('unit_id', $unitId)

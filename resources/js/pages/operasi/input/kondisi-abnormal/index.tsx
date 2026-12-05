@@ -3,6 +3,8 @@ import {
     AlertOctagon,
     AlertTriangle,
     Camera,
+    ChevronLeft,
+    ChevronRight,
     ClipboardList,
     Download,
     FileSpreadsheet,
@@ -640,6 +642,10 @@ const sheetTd = 'border border-black p-0 align-top dark:border-white/60';
  * the table, "Tambah Baris" adds one and one Simpan saves the month. Rows of
  * other operators are read-only for an operator.
  */
+/** Rows per page of the desktop sheet (user, 2026-12-05: a long month no longer renders at once). */
+const SHEET_PAGE_SIZES = [10, 25, 50, 100];
+const SHEET_DEFAULT_PAGE_SIZE = 25;
+
 function AbnormalSheet({
     entries,
     filters,
@@ -660,6 +666,12 @@ function AbnormalSheet({
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
     const [errors, setErrors] = useState<Record<string, string>>({});
+    const [pageSize, setPageSize] = useState(SHEET_DEFAULT_PAGE_SIZE);
+    const [page, setPage] = useState(1);
+    const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
+    const currentPage = Math.min(page, pageCount);
+    const pageStart = (currentPage - 1) * pageSize;
+    const pageRows = rows.slice(pageStart, pageStart + pageSize);
     const tindak = Object.entries(options.tindak_pendek) as [
         TindakKey,
         string,
@@ -711,6 +723,7 @@ function AbnormalSheet({
                 dampak_pembangkit: '',
             },
         ]);
+        setPage(Math.ceil((rows.length + 1) / pageSize));
         setDirty(true);
     };
 
@@ -788,6 +801,23 @@ function AbnormalSheet({
                 },
                 onError: (errs) => {
                     setErrors(errs);
+                    const firstEditable = Object.keys(errs)
+                        .map((key) => /^rows\.(\d+)\./.exec(key)?.[1])
+                        .filter((n): n is string => n !== undefined)
+                        .map(Number)
+                        .sort((a, b) => a - b)[0];
+
+                    if (firstEditable !== undefined) {
+                        let seen = -1;
+                        const rowIndex = rows.findIndex(
+                            (row) => row.canEdit && ++seen === firstEditable,
+                        );
+
+                        if (rowIndex >= 0) {
+                            setPage(Math.floor(rowIndex / pageSize) + 1);
+                        }
+                    }
+
                     toast.error(
                         Object.values(errs)[0] ??
                             'Periksa kembali isian tabel.',
@@ -835,6 +865,92 @@ function AbnormalSheet({
         );
     };
 
+    const pager =
+        rows.length > SHEET_PAGE_SIZES[0] ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-border px-4 py-2 text-[12.5px] text-muted-foreground">
+                <div className="flex items-center gap-2">
+                    <span>
+                        Menampilkan {pageStart + 1}–
+                        {Math.min(pageStart + pageSize, rows.length)} dari{' '}
+                        {rows.length} laporan
+                    </span>
+                    <label className="flex items-center gap-1.5">
+                        · Baris per halaman
+                        <select
+                            value={pageSize}
+                            onChange={(e) => {
+                                const size = Number(e.target.value);
+                                // Keep the first row in view when the size changes.
+                                setPage(Math.floor(pageStart / size) + 1);
+                                setPageSize(size);
+                            }}
+                            className="h-7 rounded-md border border-border bg-background px-1.5 text-[12.5px] text-foreground"
+                            aria-label="Baris per halaman"
+                        >
+                            {SHEET_PAGE_SIZES.map((size) => (
+                                <option key={size} value={size}>
+                                    {size}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                </div>
+                <div className="flex items-center gap-1">
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 gap-1 px-2"
+                        onClick={() => setPage(currentPage - 1)}
+                        disabled={currentPage <= 1}
+                        aria-label="Halaman sebelumnya"
+                    >
+                        <ChevronLeft className="size-4" />
+                        Sebelumnya
+                    </Button>
+                    {Array.from({ length: pageCount }, (_, i) => i + 1)
+                        .filter(
+                            (n) =>
+                                n === 1 ||
+                                n === pageCount ||
+                                Math.abs(n - currentPage) <= 1,
+                        )
+                        .map((n, i, shown) => (
+                            <span key={n} className="flex items-center gap-1">
+                                {i > 0 && n - shown[i - 1] > 1 && (
+                                    <span className="px-0.5">…</span>
+                                )}
+                                <Button
+                                    variant={
+                                        n === currentPage
+                                            ? 'default'
+                                            : 'outline'
+                                    }
+                                    size="sm"
+                                    className="h-7 min-w-7 px-2"
+                                    onClick={() => setPage(n)}
+                                    aria-current={
+                                        n === currentPage ? 'page' : undefined
+                                    }
+                                >
+                                    {n}
+                                </Button>
+                            </span>
+                        ))}
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 gap-1 px-2"
+                        onClick={() => setPage(currentPage + 1)}
+                        disabled={currentPage >= pageCount}
+                        aria-label="Halaman berikutnya"
+                    >
+                        Berikutnya
+                        <ChevronRight className="size-4" />
+                    </Button>
+                </div>
+            </div>
+        ) : null;
+
     return (
         <Card className="gap-0 overflow-hidden p-0 py-0">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/30 px-4 py-2">
@@ -858,6 +974,7 @@ function AbnormalSheet({
                     )}
                 </div>
             </div>
+            {pager && <div className="border-b border-border">{pager}</div>}
             <div className="overflow-x-auto">
                 <table className="w-full min-w-[2200px] border-collapse border-2 border-black text-xs dark:border-white">
                     <thead className="bg-yellow-200 text-left text-[11px] font-bold text-black uppercase dark:bg-yellow-800 dark:text-yellow-50">
@@ -992,7 +1109,8 @@ function AbnormalSheet({
                                 </td>
                             </tr>
                         )}
-                        {rows.map((row, index) => {
+                        {pageRows.map((row, offset) => {
+                            const index = pageStart + offset;
                             const editable = row.canEdit && canWrite;
                             const dateError = errorOf(index, 'tanggal');
                             const durasiError = errorOf(index, 'durasi');
@@ -1392,6 +1510,7 @@ function AbnormalSheet({
                     </tbody>
                 </table>
             </div>
+            {pager && <div className="border-t border-border">{pager}</div>}
             {canWrite && (
                 <div className="flex flex-wrap items-center gap-3 border-t border-border px-4 py-2">
                     <Button

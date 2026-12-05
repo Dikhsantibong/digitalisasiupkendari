@@ -453,14 +453,14 @@ export default function InspeksiP0P5Index({
                         {emptyText}
                     </div>
                 ) : (
-                    <div className="overflow-x-auto rounded-md border border-border bg-card">
-                        <table className="w-full border-collapse text-[12.5px]">
-                            <thead className="bg-muted/60 text-[11.5px] text-muted-foreground">
+                    <div className="overflow-x-auto bg-card">
+                        <table className="excel-sheet w-full border-collapse border-2 border-black text-[12.5px] dark:border-white">
+                            <thead className="text-[11.5px] font-bold uppercase">
                                 <tr>
-                                    <th className="w-10 px-2 py-2 text-center">
+                                    <th className="w-10 border border-black bg-yellow-200 text-black dark:border-white dark:bg-yellow-800 dark:text-yellow-50 px-2 py-2 text-center">
                                         NO
                                     </th>
-                                    <th className="min-w-72 px-2 py-2 text-left">
+                                    <th className="min-w-72 border border-black bg-yellow-200 text-black dark:border-white dark:bg-yellow-800 dark:text-yellow-50 px-2 py-2 text-left">
                                         JENIS PEMERIKSAAN / BERSIHKAN ·{' '}
                                         {unit.name}
                                     </th>
@@ -468,11 +468,12 @@ export default function InspeksiP0P5Index({
                                         <th
                                             key={d.day}
                                             className={cn(
-                                                'min-w-16 border-l border-border px-1 py-1.5 text-center',
-                                                d.is_red && 'text-rose-600',
+                                                'min-w-16 border border-black bg-yellow-200 text-black dark:border-white dark:bg-yellow-800 dark:text-yellow-50 px-1 py-1.5 text-center',
+                                                d.is_red &&
+                                                    'bg-rose-200 text-rose-700 dark:bg-rose-900 dark:text-rose-100',
                                             )}
                                         >
-                                            <div className="text-[13px] font-semibold text-foreground tabular-nums">
+                                            <div className="text-[13px] font-bold tabular-nums">
                                                 {d.day}
                                             </div>
                                             <div>{d.dow}</div>
@@ -486,7 +487,7 @@ export default function InspeksiP0P5Index({
                                                         onClick={() =>
                                                             allNormal(d.day)
                                                         }
-                                                        className="block w-full text-[10.5px] text-emerald-700 hover:underline"
+                                                        className="block w-full text-[10.5px] font-semibold text-emerald-800 normal-case hover:underline dark:text-emerald-300"
                                                     >
                                                         Semua N
                                                     </button>
@@ -496,7 +497,7 @@ export default function InspeksiP0P5Index({
                                                             clearDay(d.day)
                                                         }
                                                         title="Hapus isian tanggal ini"
-                                                        className="inline-flex items-center gap-0.5 text-[10px] text-destructive hover:underline"
+                                                        className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-destructive normal-case hover:underline"
                                                     >
                                                         <Trash2 className="size-2.5" />
                                                         Hapus
@@ -511,19 +512,19 @@ export default function InspeksiP0P5Index({
                                 {items.map((item, idx) => (
                                     <tr
                                         key={item}
-                                        className="border-t border-border"
+                                        className="hover:bg-muted/30"
                                     >
-                                        <td className="px-2 text-center text-muted-foreground tabular-nums">
+                                        <td className="border border-black dark:border-white/60 px-2 text-center font-semibold text-muted-foreground tabular-nums">
                                             {idx + 1}
                                         </td>
-                                        <td className="px-2 py-1.5">{item}</td>
+                                        <td className="border border-black dark:border-white/60 px-2 py-1.5">{item}</td>
                                         {entries.map((d) => {
                                             const value = d.results[item];
 
                                             return (
                                                 <td
                                                     key={d.day}
-                                                    className="border-l border-border p-0.5 text-center"
+                                                    className="border border-black dark:border-white/60 p-0.5 text-center"
                                                 >
                                                     <button
                                                         type="button"
@@ -537,13 +538,13 @@ export default function InspeksiP0P5Index({
                                                             )
                                                         }
                                                         className={cn(
-                                                            'h-7 w-full rounded text-[12.5px] font-bold transition disabled:cursor-default',
+                                                            'h-7 w-full text-[12.5px] font-bold transition disabled:cursor-default',
                                                             value === 'N' &&
                                                                 'bg-emerald-600/15 text-emerald-700 dark:text-emerald-400',
                                                             value === 'T' &&
                                                                 'bg-rose-600/15 text-rose-700 dark:text-rose-400',
                                                             !value &&
-                                                                'hover:bg-muted',
+                                                                'hover:bg-yellow-50 dark:hover:bg-yellow-950/40',
                                                         )}
                                                     >
                                                         {value ?? ''}
@@ -561,16 +562,16 @@ export default function InspeksiP0P5Index({
                                 ).map(([key, label]) => (
                                     <tr
                                         key={key}
-                                        className="border-t border-border bg-muted/20"
+                                        className="bg-muted/40"
                                     >
-                                        <td />
-                                        <td className="px-2 py-1.5 font-semibold">
+                                        <td className="border border-black dark:border-white/60" />
+                                        <td className="border border-black dark:border-white/60 px-2 py-1.5 font-semibold">
                                             {label}
                                         </td>
                                         {entries.map((d) => (
                                             <td
                                                 key={d.day}
-                                                className="border-l border-border p-0.5"
+                                                className="border border-black dark:border-white/60 p-0"
                                             >
                                                 <Input
                                                     type="time"
@@ -582,21 +583,21 @@ export default function InspeksiP0P5Index({
                                                                 .value,
                                                         })
                                                     }
-                                                    className="h-7 px-1 text-[12px]"
+                                                    className="h-8 rounded-none border-0 bg-transparent px-1 text-[12px] shadow-none focus-visible:ring-0 focus:bg-yellow-50 dark:focus:bg-yellow-950/40"
                                                 />
                                             </td>
                                         ))}
                                     </tr>
                                 ))}
-                                <tr className="border-t border-border bg-muted/20">
-                                    <td />
-                                    <td className="px-2 py-1.5 font-semibold">
+                                <tr className="bg-muted/40">
+                                    <td className="border border-black dark:border-white/60" />
+                                    <td className="border border-black dark:border-white/60 px-2 py-1.5 font-semibold">
                                         CATATAN
                                     </td>
                                     {entries.map((d) => (
                                         <td
                                             key={d.day}
-                                            className="border-l border-border p-0.5"
+                                            className="border border-black dark:border-white/60 p-0"
                                         >
                                             <Input
                                                 value={d.catatan}
@@ -607,7 +608,7 @@ export default function InspeksiP0P5Index({
                                                         catatan: e.target.value,
                                                     })
                                                 }
-                                                className="h-7 px-1 text-[12px]"
+                                                className="h-8 rounded-none border-0 bg-transparent px-1 text-[12px] shadow-none focus-visible:ring-0 focus:bg-yellow-50 dark:focus:bg-yellow-950/40"
                                             />
                                         </td>
                                     ))}

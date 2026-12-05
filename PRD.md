@@ -1012,11 +1012,15 @@ Detail:
 
 ### 8.6 K3 & Keamanan — Akses 1
 
-**Jadwal (4):** Pekerjaan Rutin K3L & Lingkungan 11 KIT · Kegiatan Harian, Mingguan,
-Bulanan & Non Rutin K3L KIT · Patrol Check Harian K3L & Lingkungan · Pembuatan IK K3.
-*(On Call K3L, Jadwal Instruksi Kerja K3L dan Time Frame dihapus 2026-12-05; Kegiatan
-Rutin sempat dihapus lalu dikembalikan atas permintaan user pada hari yang sama — halaman,
-PDF, pengingat `ScheduleCatalog` dan Monitoring Kelengkapan `InputCatalog`.)*
+**Jadwal (3):** Kegiatan Harian, Mingguan, Bulanan & Non Rutin K3L KIT · Patrol Check
+Harian K3L & Lingkungan · Pembuatan IK K3. *(On Call K3L, Jadwal Instruksi Kerja K3L dan
+Time Frame dihapus 2026-12-05; Kegiatan Rutin sempat dihapus lalu dikembalikan atas permintaan
+user pada hari yang sama — halaman, PDF, pengingat `ScheduleCatalog` dan Monitoring Kelengkapan
+`InputCatalog`. **Jadwal Pekerjaan Rutin K3L & Lingkungan 11 KIT dihapus** 2026-12-05 karena
+sudah tercakup Jadwal Kegiatan Harian/Mingguan/Bulanan/Non Rutin: menu, halaman, PDF, pengingat
+dan Monitoring Kelengkapan hilang, URL lama dialihkan ke hub Jadwal K3; data `k3_pekerjaan_rutins`
+tetap, dan bagian "Jadwal Pekerjaan Rutin" di Laporan K3 masih membaca data tersimpan/daftar
+default `K3PekerjaanRutin::DEFAULT_URAIAN`.)*
 
 **Input (17):** Laporan Kecelakaan · Inspeksi Checklist · Inspeksi APAR/APAB ·
 Inspeksi Hydrant · Daftar CCTV · Inspeksi Fire Alarm · Inspeksi Rambu-Rambu K3 & B3 ·
@@ -2064,6 +2068,10 @@ Aturan data:
 | 2026-12-05 | **Operasi**: (1) Monitoring Patrol Check membaca input Patrol Check Mesin format Bulanan (tanda N/T) + tabel **Hasil Input Patrol Check Mesin** per mesin, realisasi Jadwal Patrol Check regu terisi dari tanda N/T tanpa shift; (2) **Commissioning Test** (1 rencana/mesin/bulan) dan **Performance Test** (1×/bulan) menjadi 12 kolom bulan — kunci `"1".."12"`, data minggu lama dibaca sebagai bulannya (`HasMonthlyLoadPlan`), satu beban per bulan (100% > 75% > 50%), PDF/Excel/HP/Laporan Operasi/Resume/pengingat (match `month`) mengikuti. Tes `Monitoring\MonitoringTest`, `Operasi\JadwalCommissioningTestTest`, `Operasi\JadwalPerformanceTestTest`, `Operasi\ResumeStatistikDataTest` (§8.2) |
 | 2026-12-05 | **K3 — Master K3 dihapus, input bergaya Excel**: menu & halaman Master K3 & Keamanan dihapus (`/k3/master/*` → hub Input K3, `K3\MasterController` & halaman dihapus, data tetap). Daftar APAR, fasilitas darurat, item checklist inspeksi dan lokasi patroli dikelola langsung di tabel input masing-masing (komponen `K3InputSheet`: edit per sel, paste Excel, Tambah, hapus tanpa konfirmasi, sekali Simpan); baris baru membuat item, edit nama tersimpan, hapus = nonaktif + data periode berjalan dihapus, riwayat tetap. Laporan Kecelakaan memakai tabel yang sama; Hapus di HP tanpa konfirmasi untuk seluruh input K3 (`MobileRowEditor.confirmRemove`). Tes `K3\AparCheckInputTest`, `K3\EmergencyInputTest`, `K3\InspectionInputTest`, `K3\PatrolInputTest`, `K3\K3MasterCrudTest` (§8.6) |
 | 2026-12-05 | **K3 — Jadwal Kegiatan Harian, Mingguan, Bulanan & Non Rutin K3L KIT dikembalikan** (permintaan user): halaman, route `k3.jadwal.kegiatan-rutin.*`, PDF, kartu hub Jadwal K3, menu HP, pengingat `ScheduleCatalog` dan Monitoring Kelengkapan. Jadwal Pekerjaan Rutin K3L & Lingkungan 11 KIT tetap ada (tidak pernah dihapus). Tes `JadwalKegiatanDivisiTest`, `K3\TimeFrameInputTest` (§8.6) |
+| 2026-12-05 | **K3 — Jadwal Pekerjaan Rutin K3L & Lingkungan 11 KIT dihapus** (permintaan user; sudah tercakup Jadwal Kegiatan Harian/Mingguan/Bulanan/Non Rutin): `PekerjaanRutinController`, halaman & PDF dihapus, `/k3/jadwal/pekerjaan-rutin` → hub Jadwal K3, kartu hub & menu HP, pengingat `ScheduleCatalog`/`ScheduleTaskTracker` dan `InputCatalog` tidak lagi memuatnya; data tetap, daftar default pindah ke `K3PekerjaanRutin::DEFAULT_URAIAN` untuk Laporan K3. Tes `K3\TimeFrameInputTest`, `Jadwal\JadwalRealisasiAutoSyncTest`, `Notifications\CrossModuleScheduleNotificationsTest` (§8.6) |
+| 2026-12-05 | **FLM dari Operator (Pemeliharaan) — tampilan desktop disamakan dengan Monitoring FLM Operasi**: kop (logo PLN NP & MKP, judul, status filter), tabel `excel-sheet` header biru (#9dd9f3) bergaris, kolom No, Mesin/Peralatan, Tanggal, Masalah Awal, **Tindakan** per kondisi awal (centang; label `OperasiFlmMonitoring::KONDISI_AWAL` dikirim sebagai `options.kondisi_awal`), Dilaporkan (Nama/Shift), Status, Kondisi Akhir/Ditutup, Eviden (thumbnail foto awal) dan Aksi Close. Tampilan HP, filter dan alur Close tidak berubah. Tes `Har\FlmOperasiTest` |
+| 2026-12-05 | **Kondisi Abnormal & Gangguan — paginasi tabel desktop**: bulan dengan banyak laporan tidak lagi tampil sekaligus; 25 baris/halaman (pilihan 10/25/50/100), info "Menampilkan x–y dari N", navigasi halaman di atas & bawah tabel. Simpan tetap mengirim seluruh baris; Tambah Baris membuka halaman terakhir; error validasi membuka halaman baris yang salah. Tes `Operasi\KondisiAbnormalInputTest` |
+| 2026-12-05 | **Laporan P0 - P5 (Input Pemeliharaan) — tabel bergaya Excel**: garis hitam, header kuning, kolom tanggal libur merah, sel N/T/jam/catatan tanpa bingkai input (fokus kuning) seperti tabel input lain; fungsi klik N → T → kosong, Semua N, Hapus per tanggal tidak berubah |
 
 ---
 

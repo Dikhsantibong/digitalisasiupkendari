@@ -27,7 +27,6 @@ use App\Http\Controllers\K3\LaporanPengusahaanController;
 use App\Http\Controllers\K3\MetodePengujianPeralatanController;
 use App\Http\Controllers\K3\PatrolCheckController;
 use App\Http\Controllers\K3\PatrolController;
-use App\Http\Controllers\K3\PekerjaanRutinController;
 use App\Http\Controllers\K3\PengusahaanAlatTanggapDaruratController;
 use App\Http\Controllers\K3\PengusahaanAparApabController;
 use App\Http\Controllers\K3\PengusahaanApatController;
@@ -83,9 +82,9 @@ Route::middleware(['auth', 'verified'])
         Route::get('jadwal/patrol-check', [PatrolCheckController::class, 'index'])->name('jadwal.patrol-check.index');
         Route::post('jadwal/patrol-check', [PatrolCheckController::class, 'store'])->name('jadwal.patrol-check.store');
         Route::get('jadwal/patrol-check/pdf', [PatrolCheckController::class, 'pdf'])->name('jadwal.patrol-check.pdf');
-        Route::get('jadwal/pekerjaan-rutin', [PekerjaanRutinController::class, 'index'])->name('jadwal.pekerjaan-rutin.index');
-        Route::post('jadwal/pekerjaan-rutin', [PekerjaanRutinController::class, 'store'])->name('jadwal.pekerjaan-rutin.store');
-        Route::get('jadwal/pekerjaan-rutin/pdf', [PekerjaanRutinController::class, 'pdf'])->name('jadwal.pekerjaan-rutin.pdf');
+        // Jadwal Pekerjaan Rutin K3L & Lingkungan 11 KIT removed (user, 2026-12-05): Jadwal Kegiatan
+        // Harian, Mingguan, Bulanan & Non Rutin covers it. Data kept; old links land on the hub.
+        Route::redirect('jadwal/pekerjaan-rutin', '/k3/jadwal');
         Route::get('input', [InputHubController::class, 'index'])->name('input.index');
         Route::get('input/export/{input}/pdf', [InputExportController::class, 'pdf'])->name('input.export.pdf');
         Route::get('input/export/{input}/data', [InputExportController::class, 'data'])->name('input.export.data');

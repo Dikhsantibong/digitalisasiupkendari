@@ -13,7 +13,6 @@ use App\Models\HarLembarRow;
 use App\Models\K3JadwalPembuatanIk;
 use App\Models\K3KegiatanRutin;
 use App\Models\K3PatrolCheckJadwal;
-use App\Models\K3PekerjaanRutin;
 use App\Models\LogistikJadwalRow;
 use App\Models\Operasi5s5rJadwal;
 use App\Models\OperasiBlackstartJadwal;
@@ -286,23 +285,6 @@ class ScheduleCatalog
                     'route' => 'k3.jadwal.patrol-check.index',
                     'permissions' => [PermissionName::K3InputWrite, PermissionName::K3InputView],
                     'label' => 'Isi Patrol Check K3L',
-                ],
-                'title' => fn ($r): string => (string) $r->uraian,
-            ],
-            [
-                'key' => 'k3:pekerjaan-rutin',
-                'module' => 'k3',
-                'label' => 'Pekerjaan Rutin',
-                'model' => K3PekerjaanRutin::class,
-                'route' => 'k3.jadwal.pekerjaan-rutin.index',
-                'period' => 'month',
-                'cells' => ['rencana'],
-                'person' => 'employee_id',
-                'requires_input' => true,
-                'action' => [
-                    'route' => 'k3.jadwal.pekerjaan-rutin.index',
-                    'permissions' => [PermissionName::K3InputWrite, PermissionName::K3InputView],
-                    'label' => 'Isi Pekerjaan Rutin K3L',
                 ],
                 'title' => fn ($r): string => (string) $r->uraian,
             ],

@@ -328,7 +328,7 @@ class JadwalRealisasiAutoSyncTest extends TestCase
             );
     }
 
-    public function test_k3_patrol_check_and_pekerjaan_rutin_sync_from_inspections(): void
+    public function test_k3_patrol_check_syncs_from_inspections(): void
     {
         $unit = Unit::factory()->create(['is_active' => true]);
         $superAdmin = $this->userWithRole(RoleName::SuperAdmin);
@@ -367,18 +367,7 @@ class JadwalRealisasiAutoSyncTest extends TestCase
                 ->where('rows.8.realisasi_input', [10])
             );
 
-        $this->actingAs($superAdmin)
-            ->get(route('k3.jadwal.pekerjaan-rutin.index', [
-                'unit_id' => $unit->id,
-                'month' => 12,
-                'year' => 2026,
-            ]))
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('k3/jadwal/pekerjaan-rutin/index')
-                ->where('rows.4.realisasi_input', [11])
-                ->where('rows.7.realisasi_input', [10])
-            );
+        // Jadwal Pekerjaan Rutin 11 KIT was removed (user, 2026-12-05).
 
     }
 

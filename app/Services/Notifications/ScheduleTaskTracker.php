@@ -566,7 +566,7 @@ class ScheduleTaskTracker
             'pdm:patrol-check' => $this->isPdmPatrolCompleted($unitId, $year, $month, $dateString),
             'pdm:5s-5r' => $this->isPdm5s5rCompleted($row, $unitId, $year, $month, $day, $dateString),
             'pdm:meeting' => isset($row->realisasi) && self::cellValue($row->realisasi, $day) !== null,
-            'k3:patrol-check', 'k3:pekerjaan-rutin' => isset($row->realisasi) && self::cellValue($row->realisasi, $day) !== null,
+            'k3:patrol-check' => isset($row->realisasi) && self::cellValue($row->realisasi, $day) !== null,
             'logistik:5s5r' => $this->isLogistikSheetCompleted($row, 'inspeksi-5s5r', $unitId, $year, $month, $day, $dateString, checkDayCell: false),
             'logistik:piket-patrol-check' => $this->isLogistikSheetCompleted($row, 'patrol-check', $unitId, $year, $month, $day, $dateString, checkDayCell: true),
             'logistik:meeting', 'logistik:pemeliharaan', 'logistik:inventarisasi' => $row instanceof LogistikJadwalRow && strtoupper((string) self::cellValue($row->days, $day)) === 'D',

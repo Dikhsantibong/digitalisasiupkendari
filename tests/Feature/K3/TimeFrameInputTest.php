@@ -36,6 +36,7 @@ class TimeFrameInputTest extends TestCase
             'time frame' => ['/k3/input/time-frame', '/k3/jadwal'],
             'on call' => ['/k3/jadwal/on-call', '/k3/jadwal'],
             'instruksi kerja k3l' => ['/k3/jadwal/instruksi-kerja', '/k3/jadwal'],
+            'pekerjaan rutin 11 kit' => ['/k3/jadwal/pekerjaan-rutin', '/k3/jadwal'],
             'inventaris apd' => ['/k3/input/apd-inventory', '/k3/input'],
             'monitoring k3' => ['/k3/monitoring', '/k3/input'],
         ];
@@ -53,7 +54,7 @@ class TimeFrameInputTest extends TestCase
 
     public function test_the_removed_routes_are_no_longer_named(): void
     {
-        foreach (['k3.input.time-frame.index', 'k3.input.time-frame.store', 'k3.jadwal.on-call.index', 'k3.jadwal.instruksi-kerja.index', 'k3.input.apd-inventory.index', 'k3.monitoring.index'] as $name) {
+        foreach (['k3.input.time-frame.index', 'k3.input.time-frame.store', 'k3.jadwal.on-call.index', 'k3.jadwal.instruksi-kerja.index', 'k3.jadwal.pekerjaan-rutin.index', 'k3.jadwal.pekerjaan-rutin.store', 'k3.input.apd-inventory.index', 'k3.monitoring.index'] as $name) {
             $this->assertFalse(app('router')->has($name), $name);
         }
     }

@@ -121,7 +121,6 @@ class InputCatalog
             // K3 & Keamanan — Akses 1.
             ...$this->monthly('k3', [
                 ['k3_patrol_check_jadwals', 'Jadwal Patrol Check', 'k3.jadwal.patrol-check.index'],
-                ['k3_pekerjaan_rutins', 'Jadwal Pekerjaan Rutin', 'k3.jadwal.pekerjaan-rutin.index'],
                 ['k3_kegiatan_rutins', 'Jadwal Kegiatan Rutin', 'k3.jadwal.kegiatan-rutin.index'],
                 ['accident_reports', 'Laporan Kecelakaan', 'k3.input.accident.index'],
                 ['k3_air_limbahs', 'Air Limbah', 'k3.input.air-limbah.index'],
