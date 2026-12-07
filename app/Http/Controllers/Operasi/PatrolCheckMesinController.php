@@ -1270,7 +1270,7 @@ class PatrolCheckMesinController extends Controller
             $inner = view('operasi.laporan.partials.table-fragment', ['part' => $part])->render();
         } else {
             $inner = view('operasi.laporan.partials.kop', $kop + ['title' => 'PEMBUATAN PATROL CHECK'])->render()
-                .'<div class="op-sub-title">12. Pembuatan Patrol Check — '.e($periodLabel).'</div>'
+                .'<div class="op-sub-title">11. Pembuatan Patrol Check — '.e($periodLabel).'</div>'
                 .view('operasi.laporan.partials.no-data', ['message' => 'Belum ada Patrol Check Mesin yang diisi pada periode ini.'])->render();
         }
 

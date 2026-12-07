@@ -2,6 +2,7 @@ import { Head, router } from '@inertiajs/react';
 import { Building2, FilePenLine } from 'lucide-react';
 import { EmptyState } from '@/components/empty-state';
 import { LaporanExportButtons } from '@/components/laporan/laporan-export-buttons';
+import { ReportAttachmentsButton } from '@/components/laporan/report-attachments-button';
 import { ResumeCard } from '@/components/laporan/resume-card';
 import {
     ProjectUnitSelect,
@@ -121,6 +122,11 @@ export default function LaporanIndex({ filters, reports, options }: Props) {
                                                 pdfUrl={document.pdf(report.code, { query: reportQuery() }).url}
                                                 baseName={`Laporan-${report.code}-${filters.unit_id}-${filters.month}-${filters.year}`}
                                             />
+                                            <ReportAttachmentsButton
+                                                module="operasi"
+                                                target={reportQuery()}
+                                                reportTitle={report.title}
+                                            />
                                         </div>
                                     </div>
                                 ))}
@@ -163,6 +169,11 @@ export default function LaporanIndex({ filters, reports, options }: Props) {
                                             component="operasi/laporan/pengusahaan"
                                             pdfUrl={pengusahaan.pdf({ query: bidangQuery() }).url}
                                             baseName={`Laporan-Operasi-UL-${filters.service_unit_id ?? filters.unit_id}-${filters.month}-${filters.year}`}
+                                        />
+                                        <ReportAttachmentsButton
+                                            module="operasi-pengusahaan"
+                                            target={bidangQuery()}
+                                            reportTitle="Laporan Operasi"
                                         />
                                     </div>
                                 </div>

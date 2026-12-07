@@ -16,6 +16,7 @@ use App\Services\ActivityLogger;
 use App\Services\Operasi\DocumentGridBuilder;
 use App\Services\Operasi\OperasiPengusahaanDocument;
 use App\Services\Reports\OrientationPdfMerger;
+use App\Services\Reports\ReportAttachmentMerger;
 use App\Services\Reports\UlReportScope;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -115,6 +116,8 @@ class LaporanPengusahaanController extends Controller
             $body = $this->embedAssets($rawBody);
             $pdf = $merger->renderSections($styles, $body, 'op-p-section', 'op-p-landscape', self::FOOTER, unnumberedPages: 1);
         }
+
+        $pdf = app(ReportAttachmentMerger::class)->append($pdf, ReportModule::OperasiPengusahaan, $unit->id, $month, $year);
 
         $disposition = $request->boolean('download') ? 'attachment' : 'inline';
 

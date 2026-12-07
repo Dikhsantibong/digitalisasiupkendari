@@ -16,6 +16,7 @@ use App\Services\Logistik\LogistikDocumentBuilder;
 use App\Services\Operasi\DocumentGridBuilder;
 use App\Services\Reports\FragmentGridBuilder;
 use App\Services\Reports\OrientationPdfMerger;
+use App\Services\Reports\ReportAttachmentMerger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -107,6 +108,8 @@ class DocumentController extends Controller
                 : $this->builder->bodyHtml($data));
             $pdf = $merger->renderSections($styles, $body, 'lg-section', 'lg-landscape', self::FOOTER, unnumberedPages: 1);
         }
+
+        $pdf = app(ReportAttachmentMerger::class)->append($pdf, ReportModule::Logistik, $unit->id, $month, $year);
 
         $filename = sprintf('Laporan_Logistik_Gudang_%s_%02d_%d.pdf', str_replace(' ', '_', $unit->name), $month, $year);
 

@@ -6,6 +6,7 @@ import {
     FileText,
     Target,
 } from 'lucide-react';
+import { ReportAttachmentsButton } from '@/components/laporan/report-attachments-button';
 import {
     OPERASI_MONTHS,
     OperasiSelect,
@@ -192,6 +193,12 @@ export default function LaporanHub({
                                                 Unduh
                                             </a>
                                         </Button>
+                                        <ReportAttachmentsButton
+                                            module={report.module}
+                                            target={filters}
+                                            reportTitle={report.title}
+                                            size="sm"
+                                        />
                                     </div>
                                 </div>
                             ))}

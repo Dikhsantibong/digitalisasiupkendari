@@ -17,6 +17,7 @@ use App\Services\Har\HarDocumentBuilder;
 use App\Services\Har\HarDocumentGridBuilder;
 use App\Services\Operasi\DocumentGridBuilder;
 use App\Services\Reports\OrientationPdfMerger;
+use App\Services\Reports\ReportAttachmentMerger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
@@ -140,6 +141,8 @@ class DocumentController extends Controller
                 : $this->builder->bodyHtml($data));
             $pdf = $merger->renderSections($styles, $body, 'har-section', 'har-landscape', self::FOOTER, unnumberedPages: 1);
         }
+
+        $pdf = app(ReportAttachmentMerger::class)->append($pdf, ReportModule::Har, $unit->id, $month, $year);
 
         $filename = "Laporan-HAR-{$unit->id}-{$month}-{$year}.pdf";
 

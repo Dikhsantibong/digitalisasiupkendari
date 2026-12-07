@@ -527,7 +527,7 @@ class Program5s5rInputController extends Controller
         if ($jadwalRows !== []) {
             if ($inputBody === '') {
                 $html .= View::make('operasi.laporan.partials.kop', $kop + ['title' => 'LAPORAN 5S5R'])->render()."\n";
-                $html .= '<div class="op-sub-title">14. Laporan Pelaksanaan 5S5R — '.e($periodLabel).'</div>'."\n";
+                $html .= '<div class="op-sub-title">13. Laporan Pelaksanaan 5S5R — '.e($periodLabel).'</div>'."\n";
             } else {
                 $html .= '<div class="op-sub-title" style="margin-top: 10px;">Rekapitulasi Jadwal Pelaksanaan 5S5R — '.e($periodLabel).'</div>'."\n";
             }
@@ -540,7 +540,7 @@ class Program5s5rInputController extends Controller
 
         if ($inputBody === '' && $jadwalRows === []) {
             $html .= View::make('operasi.laporan.partials.kop', $kop + ['title' => 'LAPORAN 5S5R'])->render()."\n";
-            $html .= '<div class="op-sub-title">14. Laporan Pelaksanaan 5S5R — '.e($periodLabel).'</div>'."\n";
+            $html .= '<div class="op-sub-title">13. Laporan Pelaksanaan 5S5R — '.e($periodLabel).'</div>'."\n";
             $html .= View::make('operasi.laporan.partials.no-data', ['message' => 'Belum ada pelaksanaan 5S5R pada periode ini.'])->render()."\n";
         }
 

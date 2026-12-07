@@ -15,6 +15,7 @@ import { lazy, Suspense, useRef, useState } from 'react';
 import { DocumentReadView } from '@/components/document/document-read-view';
 import { ReportWorkflowPanel } from '@/components/document/report-workflow-panel';
 import type { ReportWorkflowState } from '@/components/document/report-workflow-panel';
+import { ReportAttachmentsButton } from '@/components/laporan/report-attachments-button';
 import { StickyActionBar } from '@/components/mobile/sticky-action-bar';
 import { PageHeader } from '@/components/page-header';
 import { PdfPreviewFrame } from '@/components/pdf-preview-frame';
@@ -417,6 +418,34 @@ function LoadedDocumentEditor({
                             <Download className="size-4" />
                             Unduh PDF
                         </Button>
+                        {workflow &&
+                            Number(saveExtra.month) > 0 &&
+                            Number(saveExtra.year) > 0 &&
+                            (saveExtra.unit_id != null ||
+                                saveExtra.service_unit_id != null) && (
+                                <ReportAttachmentsButton
+                                    module={workflow.module}
+                                    target={{
+                                        unit_id:
+                                            saveExtra.unit_id != null
+                                                ? Number(saveExtra.unit_id)
+                                                : null,
+                                        service_unit_id:
+                                            saveExtra.service_unit_id != null
+                                                ? Number(
+                                                      saveExtra.service_unit_id,
+                                                  )
+                                                : null,
+                                        month: Number(saveExtra.month),
+                                        year: Number(saveExtra.year),
+                                    }}
+                                    reportTitle={title}
+                                    variant="secondary"
+                                    onChanged={() =>
+                                        setPreviewKey((k) => k + 1)
+                                    }
+                                />
+                            )}
                         {canEdit && regenerateUrl && (
                             <Button
                                 variant="secondary"

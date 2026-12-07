@@ -1,6 +1,7 @@
 import { Head, router } from '@inertiajs/react';
 import { FilePen } from 'lucide-react';
 import { LaporanExportButtons } from '@/components/laporan/laporan-export-buttons';
+import { ReportAttachmentsButton } from '@/components/laporan/report-attachments-button';
 import { ResumeCard } from '@/components/laporan/resume-card';
 import {
     OPERASI_MONTHS,
@@ -104,6 +105,15 @@ export default function LogistikLaporanIndex({ filters, options }: Props) {
                                 component="logistik/laporan/document"
                                 pdfUrl={document.pdf(query).url}
                                 baseName={`Laporan-Logistik-${filters.unit_id}-${filters.month}-${filters.year}`}
+                            />
+                            <ReportAttachmentsButton
+                                module="logistik"
+                                target={{
+                                    unit_id: filters.unit_id,
+                                    month: filters.month,
+                                    year: filters.year,
+                                }}
+                                reportTitle="Laporan Project Logistik & Gudang"
                             />
                         </div>
                     </div>

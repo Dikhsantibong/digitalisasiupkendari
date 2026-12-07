@@ -89,6 +89,23 @@ enum ReportModule: string
     }
 
     /**
+     * The view permission for this report module.
+     */
+    public function viewPermission(): PermissionName
+    {
+        return match ($this) {
+            self::Operasi => PermissionName::OperasiLaporanView,
+            self::Har => PermissionName::HarLaporanView,
+            self::K3 => PermissionName::K3LaporanView,
+            self::Logistik => PermissionName::LogistikLaporanView,
+            self::Pdm => PermissionName::PdmLaporanView,
+            self::OperasiPengusahaan => PermissionName::OperasiPengusahaanView,
+            self::HarPengusahaan => PermissionName::HarPengusahaanView,
+            self::K3Pengusahaan => PermissionName::K3PengusahaanView,
+        };
+    }
+
+    /**
      * Whoever may edit the report document may also submit (ajukan) it.
      */
     public function writePermission(): PermissionName

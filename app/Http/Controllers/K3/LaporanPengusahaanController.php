@@ -17,6 +17,7 @@ use App\Services\K3\K3DocumentBuilder;
 use App\Services\K3\K3DocumentGridBuilder;
 use App\Services\Operasi\DocumentGridBuilder;
 use App\Services\Reports\OrientationPdfMerger;
+use App\Services\Reports\ReportAttachmentMerger;
 use App\Services\Reports\UlReportScope;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -106,6 +107,8 @@ class LaporanPengusahaanController extends Controller
             ], fn (array $segment): bool => str_contains($body, $segment['show'])));
             $pdf = $merger->render($styles, $body, $segments, array_column($segments, 'show'), self::FOOTER);
         }
+
+        $pdf = app(ReportAttachmentMerger::class)->append($pdf, ReportModule::K3Pengusahaan, $unit->id, $month, $year);
 
         $disposition = $request->boolean('download') ? 'attachment' : 'inline';
 

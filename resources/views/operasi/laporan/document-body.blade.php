@@ -57,7 +57,6 @@
     // Attendance marks of the Jadwal Shift (AttendanceCalculator statuses from the presensi).
     $statusMarks = ['hadir' => '&#10003;', 'terlambat' => '&#10003;', 'tidak_hadir' => '&#10007;', 'menunggu' => '&#8226;', 'di_luar_jadwal' => '&#9679;'];
     $program5s5r = $sections['program_5s5r'] ?? [];
-    $dataTeknisBulanIni = $sections['data_teknis_bulan_ini'] ?? [];
     $unsafeConditions = $sections['unsafe_conditions'] ?? [];
     $resume = $tables['resume'] ?? ['rows' => [], 'summary' => [], 'charts' => []];
     $table = fn (string $key): array => $tables['tables'][$key];
@@ -83,7 +82,6 @@
         ['num' => '', 'title' => '- Jadwal pembuatan data teknis KIT', 'anchor' => 'sec-4-7', 'indent' => true],
         ['num' => '', 'title' => '- Jadwal pemeriksaan instalasi blackstart', 'anchor' => 'sec-4-8', 'indent' => true],
         ['num' => '', 'title' => '- Jadwal pelaksanaan performance test mesin pembangkit', 'anchor' => 'sec-4-9', 'indent' => true],
-        ['num' => '', 'title' => '- Pembuatan data teknis', 'anchor' => 'sec-4-10', 'indent' => true],
         ['num' => '', 'title' => '- Jadwal pelaksanaan commissioning test mesin pembangkit', 'anchor' => 'sec-4-11', 'indent' => true],
         ['num' => '', 'title' => '- Pembuatan patrol check', 'anchor' => 'sec-4-12', 'indent' => true],
         ['num' => '', 'title' => '- Laporan Unsafe Action & Unsafe Condition', 'anchor' => 'sec-4-13', 'indent' => true],
@@ -421,62 +419,32 @@
 
 <div class="page-break"></div>
 
-{{-- 10. Pembuatan data teknis --}}
-<div class="op-section op-landscape" id="sec-4-10">
-    @include('operasi.laporan.partials.kop', $kop + ['title' => 'PEMBUATAN DATA TEKNIS'])
-
-    <div class="op-sub-title">10. Pembuatan Data Teknis — {{ $periodLabel }}</div>
-
-    @if(empty($dataTeknisBulanIni))
-        @include('operasi.laporan.partials.no-data', ['message' => 'Belum ada data teknis yang dijadwalkan dibuat pada bulan ini.'])
-    @else
-        <table class="op-data">
-            <tr>
-                <th style="width: 30px;">No</th>
-                <th>Data Teknis</th>
-                <th style="width: 160px;">PIC Pembuat</th>
-                <th style="width: 110px;">Bulan</th>
-            </tr>
-            @foreach($dataTeknisBulanIni as $idx => $row)
-                <tr>
-                    <td class="c">{{ $idx + 1 }}</td>
-                    <td>{{ $row['nama'] }}</td>
-                    <td class="c">{{ $row['pic'] ?: '—' }}</td>
-                    <td class="c">{{ $periodLabel }}</td>
-                </tr>
-            @endforeach
-        </table>
-    @endif
-</div>
-
-<div class="page-break"></div>
-
-{{-- 11. Jadwal pelaksanaan commissioning test mesin pembangkit --}}
+{{-- 10. Jadwal pelaksanaan commissioning test mesin pembangkit --}}
 <div class="op-section op-landscape" id="sec-4-11">
     @include('operasi.laporan.partials.table-fragment', ['part' => $table('commissioning')])
 </div>
 
 <div class="page-break"></div>
 
-{{-- 12. Pembuatan patrol check: the Patrol Check Mesin input (Input Project) of every machine of the month --}}
+{{-- 11. Pembuatan patrol check: the Patrol Check Mesin input (Input Project) of every machine of the month --}}
 <div class="op-section op-landscape" id="sec-4-12">
     @if(trim($table('patrol_check')['body']) !== '')
         @include('operasi.laporan.partials.table-fragment', ['part' => $table('patrol_check')])
     @else
         @include('operasi.laporan.partials.kop', $kop + ['title' => 'PEMBUATAN PATROL CHECK'])
 
-        <div class="op-sub-title">12. Pembuatan Patrol Check — {{ $periodLabel }}</div>
+        <div class="op-sub-title">11. Pembuatan Patrol Check — {{ $periodLabel }}</div>
         @include('operasi.laporan.partials.no-data', ['message' => 'Belum ada Patrol Check Mesin yang diisi pada periode ini.'])
     @endif
 </div>
 
 <div class="page-break"></div>
 
-{{-- 13. Laporan Unsafe Action & Unsafe Condition --}}
+{{-- 12. Laporan Unsafe Action & Unsafe Condition --}}
 <div class="op-section op-landscape" id="sec-4-13">
     @include('operasi.laporan.partials.kop', $kop + ['title' => 'LAPORAN UNSAFE ACTION & UNSAFE CONDITION'])
 
-    <div class="op-sub-title">13. Laporan Unsafe Action &amp; Unsafe Condition — {{ $periodLabel }}</div>
+    <div class="op-sub-title">12. Laporan Unsafe Action &amp; Unsafe Condition — {{ $periodLabel }}</div>
 
     @if(empty($unsafeConditions))
         @include('operasi.laporan.partials.no-data', ['message' => 'Belum ada laporan unsafe action / unsafe condition pada periode ini.'])
@@ -506,7 +474,7 @@
 
 <div class="page-break"></div>
 
-{{-- 14. Laporan 5S5R --}}
+{{-- 13. Laporan 5S5R --}}
 <div class="op-section op-landscape" id="sec-4-14">
     @php($program5s5rInputPart = $table('program_5s5r_input'))
     @if($program5s5rInputPart['body'] !== '')
@@ -516,7 +484,7 @@
     @if(!empty($program5s5r))
         @if($program5s5rInputPart['body'] === '')
             @include('operasi.laporan.partials.kop', $kop + ['title' => 'LAPORAN 5S5R'])
-            <div class="op-sub-title">14. Laporan Pelaksanaan 5S5R — {{ $periodLabel }}</div>
+            <div class="op-sub-title">13. Laporan Pelaksanaan 5S5R — {{ $periodLabel }}</div>
         @else
             <div class="op-sub-title" style="margin-top: 10px;">Rekapitulasi Jadwal Pelaksanaan 5S5R — {{ $periodLabel }}</div>
         @endif
@@ -544,25 +512,25 @@
 
     @if($program5s5rInputPart['body'] === '' && empty($program5s5r))
         @include('operasi.laporan.partials.kop', $kop + ['title' => 'LAPORAN 5S5R'])
-        <div class="op-sub-title">14. Laporan Pelaksanaan 5S5R — {{ $periodLabel }}</div>
+        <div class="op-sub-title">13. Laporan Pelaksanaan 5S5R — {{ $periodLabel }}</div>
         @include('operasi.laporan.partials.no-data', ['message' => 'Belum ada pelaksanaan 5S5R pada periode ini.'])
     @endif
 </div>
 
 <div class="page-break"></div>
 
-{{-- 15. Laporan Kondisi Abnormal & Gangguan --}}
+{{-- 14. Laporan Kondisi Abnormal & Gangguan --}}
 <div class="op-section op-landscape" id="sec-4-15">
     @include('operasi.laporan.partials.table-fragment', ['part' => $table('kondisi_abnormal')])
 </div>
 
 <div class="page-break"></div>
 
-{{-- 16. Input data aplikasi pembangkit --}}
+{{-- 15. Input data aplikasi pembangkit --}}
 <div class="op-section op-landscape" id="sec-4-16">
     @include('operasi.laporan.partials.kop', $kop + ['title' => 'INPUT DATA APLIKASI PEMBANGKIT'])
 
-    <div class="op-sub-title">16. Input Data Aplikasi Pembangkit — {{ $unitName }}@if(!empty($report['engine']['name'])) · {{ $report['engine']['name'] }}@endif · {{ $periodLabel }}</div>
+    <div class="op-sub-title">15. Input Data Aplikasi Pembangkit — {{ $unitName }}@if(!empty($report['engine']['name'])) · {{ $report['engine']['name'] }}@endif · {{ $periodLabel }}</div>
 
     @if(! $hasEngineData)
         @include('operasi.laporan.partials.no-data', ['message' => 'Belum ada input data harian pembangkit untuk periode ini.'])
@@ -625,21 +593,21 @@
 
 <div class="page-break"></div>
 
-{{-- 17. Laporan material dan peralatan --}}
+{{-- 16. Laporan material dan peralatan --}}
 <div class="op-section op-landscape" id="sec-4-17">
     @include('operasi.laporan.partials.table-fragment', ['part' => $table('material_peralatan')])
 </div>
 
 <div class="page-break"></div>
 
-{{-- 18. Laporan permit to work pembangkit --}}
+{{-- 17. Laporan permit to work pembangkit --}}
 <div class="op-section op-landscape" id="sec-4-18">
     @include('operasi.laporan.partials.table-fragment', ['part' => $table('permit_to_work')])
 </div>
 
 <div class="page-break"></div>
 
-{{-- 19. Laporan resource pembangkit --}}
+{{-- 18. Laporan resource pembangkit --}}
 <div class="op-section op-landscape" id="sec-4-19">
     @include('operasi.laporan.partials.table-fragment', ['part' => $table('resource_pembangkit')])
 </div>

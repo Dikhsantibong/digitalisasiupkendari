@@ -31,6 +31,16 @@ trait RendersReportPdf
         ]);
     }
 
+    protected function pdfBytesResponse(string $pdf, string $filename, bool $download = false): Response
+    {
+        $disposition = $download ? 'attachment' : 'inline';
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => $disposition.'; filename="'.$filename.'"',
+        ]);
+    }
+
     /**
      * The PDF bytes with the footer & page numbers stamped on every page.
      *

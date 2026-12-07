@@ -1,6 +1,7 @@
 import { Head, router } from '@inertiajs/react';
 import { Building2, FilePen } from 'lucide-react';
 import { LaporanExportButtons } from '@/components/laporan/laporan-export-buttons';
+import { ReportAttachmentsButton } from '@/components/laporan/report-attachments-button';
 import { ResumeCard } from '@/components/laporan/resume-card';
 import {
     ProjectUnitSelect,
@@ -95,6 +96,11 @@ export default function HarLaporanIndex({ filters, options }: Props) {
                                         pdfUrl={document.pdf(query).url}
                                         baseName={`Laporan-HAR-${filters.unit_id}-${filters.month}-${filters.year}`}
                                     />
+                                    <ReportAttachmentsButton
+                                        module="har"
+                                        target={unitReportQuery(filters)}
+                                        reportTitle="Laporan Project Pemeliharaan"
+                                    />
                                 </div>
                             </div>
                         )}
@@ -130,6 +136,11 @@ export default function HarLaporanIndex({ filters, options }: Props) {
                                         component="har/laporan/pengusahaan"
                                         pdfUrl={pengusahaan.pdf(bidangQuery).url}
                                         baseName={`Laporan-Pemeliharaan-UL-${filters.service_unit_id ?? filters.unit_id}-${filters.month}-${filters.year}`}
+                                    />
+                                    <ReportAttachmentsButton
+                                        module="har-pengusahaan"
+                                        target={ulReportQuery(filters)}
+                                        reportTitle="Laporan Pemeliharaan"
                                     />
                                 </div>
                             </div>

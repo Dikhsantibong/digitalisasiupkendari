@@ -5,6 +5,7 @@ import {
     K3MobileHeader,
 } from '@/components/k3/mobile-page-shell';
 import { LaporanExportButtons } from '@/components/laporan/laporan-export-buttons';
+import { ReportAttachmentsButton } from '@/components/laporan/report-attachments-button';
 import { ResumeCard } from '@/components/laporan/resume-card';
 import {
     ProjectUnitSelect,
@@ -76,40 +77,56 @@ export default function K3LaporanIndex({ filters, options }: Props) {
 
                     <div className="flex flex-col gap-2">
                         {can('k3.laporan.view') && (
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    router.get(document.edit(query).url)
-                                }
-                                className="flex items-center gap-3 rounded-xl border border-border bg-card p-3 text-left transition active:scale-[0.99]"
-                            >
-                                <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                                    <FilePen className="size-5" />
-                                </div>
-                                <span className="min-w-0 flex-1 text-[13.5px] font-semibold text-foreground">
-                                    Laporan Project K3 Lingkungan
-                                </span>
-                                <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-                            </button>
+                            <div className="flex items-center gap-2 rounded-xl border border-border bg-card p-3">
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        router.get(document.edit(query).url)
+                                    }
+                                    className="flex min-w-0 flex-1 items-center gap-3 text-left transition active:scale-[0.99]"
+                                >
+                                    <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                                        <FilePen className="size-5" />
+                                    </div>
+                                    <span className="min-w-0 flex-1 text-[13.5px] font-semibold text-foreground">
+                                        Laporan Project K3 Lingkungan
+                                    </span>
+                                    <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                                </button>
+                                <ReportAttachmentsButton
+                                    module="k3"
+                                    target={unitReportQuery(filters)}
+                                    reportTitle="Laporan Project K3 Lingkungan"
+                                    size="sm"
+                                />
+                            </div>
                         )}
                         {can('k3.pengusahaan.view') && (
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    router.get(
-                                        pengusahaan.edit(bidangQuery).url,
-                                    )
-                                }
-                                className="flex items-center gap-3 rounded-xl border border-border bg-card p-3 text-left transition active:scale-[0.99]"
-                            >
-                                <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                                    <Building2 className="size-5" />
-                                </div>
-                                <span className="min-w-0 flex-1 text-[13.5px] font-semibold text-foreground">
-                                    Laporan K3 &amp; KAM
-                                </span>
-                                <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-                            </button>
+                            <div className="flex items-center gap-2 rounded-xl border border-border bg-card p-3">
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        router.get(
+                                            pengusahaan.edit(bidangQuery).url,
+                                        )
+                                    }
+                                    className="flex min-w-0 flex-1 items-center gap-3 text-left transition active:scale-[0.99]"
+                                >
+                                    <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                                        <Building2 className="size-5" />
+                                    </div>
+                                    <span className="min-w-0 flex-1 text-[13.5px] font-semibold text-foreground">
+                                        Laporan K3 &amp; KAM
+                                    </span>
+                                    <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                                </button>
+                                <ReportAttachmentsButton
+                                    module="k3-pengusahaan"
+                                    target={ulReportQuery(filters)}
+                                    reportTitle="Laporan K3 & KAM"
+                                    size="sm"
+                                />
+                            </div>
                         )}
                     </div>
 
@@ -180,6 +197,11 @@ export default function K3LaporanIndex({ filters, options }: Props) {
                                         pdfUrl={document.pdf(query).url}
                                         baseName={`Laporan-K3-${filters.unit_id}-${filters.month}-${filters.year}`}
                                     />
+                                    <ReportAttachmentsButton
+                                        module="k3"
+                                        target={unitReportQuery(filters)}
+                                        reportTitle="Laporan Project K3 Lingkungan"
+                                    />
                                 </div>
                             </div>
                         )}
@@ -222,6 +244,11 @@ export default function K3LaporanIndex({ filters, options }: Props) {
                                             pengusahaan.pdf(bidangQuery).url
                                         }
                                         baseName={`Laporan-K3-KAM-UL-${filters.service_unit_id ?? filters.unit_id}-${filters.month}-${filters.year}`}
+                                    />
+                                    <ReportAttachmentsButton
+                                        module="k3-pengusahaan"
+                                        target={ulReportQuery(filters)}
+                                        reportTitle="Laporan K3 & KAM"
                                     />
                                 </div>
                             </div>

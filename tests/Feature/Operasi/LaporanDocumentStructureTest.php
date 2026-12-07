@@ -38,14 +38,18 @@ use Tests\TestCase;
 /**
  * The Laporan Operasi Pembangkit document follows the official Daftar Isi:
  * I. Sampul, II. Daftar Isi, III. Lembar Pengesahan, IV. Resume Statistik
- * (with 3D charts), V. 19 Laporan Operasi points (landscape; the jadwal &
- * input points embed their own PDF view), VI. Lampiran.
+ * (with 3D charts), V. 18 Laporan Operasi points (landscape; point 10
+ * Pembuatan Data Teknis removed because Jadwal Pembuatan Data Teknis KIT #sec-4-7
+ * already prints it; the jadwal & input points embed their own PDF view), VI. Lampiran.
  */
 class LaporanDocumentStructureTest extends TestCase
 {
     use InteractsWithAccessControl, RefreshDatabase;
 
     private const REPORT = 'laporan-operasi-bulanan';
+
+    /** @var list<int> */
+    private const ACTIVE_POINTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19];
 
     protected function setUp(): void
     {
@@ -60,7 +64,7 @@ class LaporanDocumentStructureTest extends TestCase
         $html = $this->content($unit, $engine);
 
         $ids = ['sec-1', 'sec-2', 'sec-pengesahan', 'sec-3'];
-        for ($point = 1; $point <= 19; $point++) {
+        foreach (self::ACTIVE_POINTS as $point) {
             $ids[] = 'sec-4-'.$point;
         }
         $ids[] = 'sec-5';
@@ -71,6 +75,8 @@ class LaporanDocumentStructureTest extends TestCase
         $sorted = $positions;
         sort($sorted);
         $this->assertSame($sorted, $positions);
+        $this->assertStringNotContainsString('id="sec-4-10"', $html);
+        $this->assertStringNotContainsString('- Pembuatan data teknis', $html);
     }
 
     public function test_every_laporan_operasi_point_is_landscape_and_the_jadwal_tables_are_always_printed(): void
@@ -78,7 +84,9 @@ class LaporanDocumentStructureTest extends TestCase
         [$unit, $engine] = $this->unitWithEngine();
         $html = $this->content($unit, $engine);
 
-        for ($point = 1; $point <= 19; $point++) {
+        $this->assertStringNotContainsString('id="sec-4-10"', $html);
+
+        foreach (self::ACTIVE_POINTS as $point) {
             $this->assertStringContainsString('<div class="op-section op-landscape" id="sec-4-'.$point.'">', $html, 'sec-4-'.$point);
         }
 
@@ -189,10 +197,11 @@ class LaporanDocumentStructureTest extends TestCase
             'sec-4-7' => 'Data Teknis Genset',
             'sec-4-8' => 'Cek Baterai Blackstart',
             'sec-4-9' => 'COMPRESOR 1',
-            'sec-4-10' => 'Data Teknis Genset',
             'sec-4-11' => mb_strtoupper($engine->name),
             'sec-4-13' => 'Kabel terkelupas',
         ];
+
+        $this->assertStringNotContainsString('id="sec-4-10"', $html);
 
         foreach ($expected as $id => $text) {
             $section = $this->section($html, $id);
@@ -224,8 +233,8 @@ class LaporanDocumentStructureTest extends TestCase
             $orientations .= $reader->getTemplateSize($reader->importPage($page))['orientation'];
         }
 
-        // Sampul, Daftar Isi, Pengesahan, Resume portrait; the 19 points landscape; Lampiran portrait.
-        $this->assertMatchesRegularExpression('/^P{4,}L{19,}P$/', $orientations);
+        // Sampul, Daftar Isi, Pengesahan, Resume portrait; the 18 active points + monitoring/kegiatan landscape; Lampiran portrait.
+        $this->assertMatchesRegularExpression('/^P{4,}L{18,}P$/', $orientations);
     }
 
     /**

@@ -17,6 +17,7 @@ use App\Services\K3\K3DocumentBuilder;
 use App\Services\K3\K3DocumentGridBuilder;
 use App\Services\Operasi\DocumentGridBuilder;
 use App\Services\Reports\OrientationPdfMerger;
+use App\Services\Reports\ReportAttachmentMerger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -136,6 +137,8 @@ class DocumentController extends Controller
                 : $this->builder->bodyHtml($data));
             $pdf = $merger->renderSections($styles, $body, 'k3-section', 'k3-landscape', self::FOOTER, unnumberedPages: 1);
         }
+
+        $pdf = app(ReportAttachmentMerger::class)->append($pdf, ReportModule::K3, $unit->id, $month, $year);
 
         $disposition = $request->boolean('download') ? 'attachment' : 'inline';
 

@@ -12,6 +12,7 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\Portal\PortalController;
 use App\Http\Controllers\PublicMediaController;
 use App\Http\Controllers\PushSubscriptionController;
+use App\Http\Controllers\Reports\ReportAttachmentController;
 use App\Http\Controllers\ReportWorkflowController;
 use App\Http\Controllers\SignatureVerificationController;
 use App\Http\Controllers\SlaController;
@@ -136,6 +137,17 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             Route::post('setujui', [ReportWorkflowController::class, 'approve'])->name('approve');
             Route::post('sahkan', [ReportWorkflowController::class, 'ratify'])->name('ratify');
             Route::post('tolak', [ReportWorkflowController::class, 'reject'])->name('reject');
+        });
+
+    // Supporting attachments (PDF / image) per report module + unit/UL + period, auto-merged into PDF export.
+    Route::prefix('report-attachments')
+        ->name('report-attachments.')
+        ->group(function (): void {
+            Route::get('/', [ReportAttachmentController::class, 'index'])->name('index');
+            Route::post('/', [ReportAttachmentController::class, 'store'])->name('store');
+            Route::post('reorder', [ReportAttachmentController::class, 'reorder'])->name('reorder');
+            Route::get('{reportAttachment}/file', [ReportAttachmentController::class, 'file'])->name('file');
+            Route::delete('{reportAttachment}', [ReportAttachmentController::class, 'destroy'])->name('destroy');
         });
 });
 

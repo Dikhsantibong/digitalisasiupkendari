@@ -20,6 +20,7 @@ use App\Services\Operasi\OperasiReportTables;
 use App\Services\Operasi\Reports\OperasiReport;
 use App\Services\Operasi\Reports\ReportRegistry;
 use App\Services\Reports\OrientationPdfMerger;
+use App\Services\Reports\ReportAttachmentMerger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -52,9 +53,11 @@ class LaporanDocumentController extends Controller
      *      input point embedding its own PDF view (OperasiReportTables);
      * v7 = Lembar Pengesahan & tanda tangan laporan from the report workflow;
      * v8 = Jadwal Shift Operator carries the real attendance from the presensi
-     *      (hadir / tidak hadir marks, Hadir, Tdk Hadir, % Hadir).
+     *      (hadir / tidak hadir marks, Hadir, Tdk Hadir, % Hadir);
+     * v12 = removes duplicate point 10 (Pembuatan Data Teknis, #sec-4-10),
+     *       keeping Jadwal Pembuatan Data Teknis KIT (#sec-4-7).
      */
-    private const BODY_VERSION = 11;
+    private const BODY_VERSION = 12;
 
     private const FOOTER = 'PT PLN NUSANTARA POWER UP KENDARI - LAPORAN OPERASI PEMBANGKIT';
 
@@ -135,12 +138,13 @@ class LaporanDocumentController extends Controller
         if ($record !== null && $record->format === 'grid' && ! empty($record->content_grid)) {
             // Excel mode: the letterhead (logo + kop) is added here — a
             // spreadsheet cannot hold it — above the edited grid body.
-            return $this->streamReportPdf(
-                $request,
+            $pdf = $this->renderReportPdf(
                 'operasi.laporan.pdf-shell',
                 ['content' => $this->embedAssets($this->letterhead($definition, $data).$this->gridBuilder->gridToHtml($record->content_grid))],
-                $filename,
             );
+            $pdf = app(ReportAttachmentMerger::class)->append($pdf, ReportModule::Operasi, $unit->id, $month, $year);
+
+            return $this->pdfBytesResponse($pdf, $filename, $request->boolean('download'));
         }
 
         // Text mode: every Daftar Isi point prints in its own orientation and the
@@ -160,11 +164,9 @@ class LaporanDocumentController extends Controller
             self::FOOTER,
             unnumberedPages: 1,
         );
+        $pdf = app(ReportAttachmentMerger::class)->append($pdf, ReportModule::Operasi, $unit->id, $month, $year);
 
-        return response($pdf, 200, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => ($request->boolean('download') ? 'attachment' : 'inline').'; filename="'.$filename.'"',
-        ]);
+        return $this->pdfBytesResponse($pdf, $filename, $request->boolean('download'));
     }
 
     public function store(Request $request, string $report): RedirectResponse

@@ -18,6 +18,7 @@ use App\Services\ActivityLogger;
 use App\Services\Har\HarDocumentBuilder;
 use App\Services\Har\HarDocumentGridBuilder;
 use App\Services\Operasi\DocumentGridBuilder;
+use App\Services\Reports\ReportAttachmentMerger;
 use App\Services\Reports\UlReportScope;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -95,12 +96,13 @@ class LaporanPengusahaanController extends Controller
                 : ($record?->content_html ?? $this->builder->pengusahaanBodyHtml($data));
         });
 
-        return $this->streamReportPdf(
-            $request,
+        $pdf = $this->renderReportPdf(
             'har.laporan.pdf-shell',
             ['content' => $this->embedAssets($content)],
-            "Laporan-Pengusahaan-{$unit->id}-{$month}-{$year}.pdf",
         );
+        $pdf = app(ReportAttachmentMerger::class)->append($pdf, ReportModule::HarPengusahaan, $unit->id, $month, $year);
+
+        return $this->pdfBytesResponse($pdf, "Laporan-Pengusahaan-{$unit->id}-{$month}-{$year}.pdf", $request->boolean('download'));
     }
 
     public function store(Request $request): RedirectResponse
