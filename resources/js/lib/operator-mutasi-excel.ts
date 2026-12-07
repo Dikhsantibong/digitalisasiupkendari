@@ -230,8 +230,8 @@ export async function downloadMutasiWorkbook(
     );
     r += mesinRows + 1;
 
-    // Tangki bulanan + lain-lain.
-    put(sheet, r, 1, 'Tangki Bulanan (25KL)', HEAD);
+    // Tangki BBM + lain-lain.
+    put(sheet, r, 1, 'Tangki BBM', HEAD);
     put(sheet, r, 2, 'Level BBM (CM)', HEAD);
     block(sheet, r, 3, r, 5, 'Lain-Lain', HEAD);
     put(sheet, r, 6, 'Ada (✓)', HEAD);

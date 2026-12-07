@@ -36,7 +36,7 @@ use Inertia\Response;
 /**
  * Lembar Mutasi Operator (logbook mutasi harian): the shift handover sheet of a
  * unit, one per date + shift. The handing-over regu records fuel & lube levels
- * per machine, the monthly tank level, equipment, feeder / start-stop events
+ * per machine, the fuel tank level, equipment, feeder / start-stop events
  * and machine faults, then signs ("Serahkan"); the receiving regu signs
  * ("Terima"), which locks the sheet. New sheets start from the unit's active
  * machines and the previous sheet (tank, equipment and machine status).

@@ -81,11 +81,11 @@
 
     <div class="gap"></div>
 
-    {{-- Tangki bulanan + lain-lain --}}
+    {{-- Tangki BBM + lain-lain --}}
     <table class="grid">
         <thead>
             <tr>
-                <th style="width: 16%;">Tangki Bulanan (25KL)</th>
+                <th style="width: 16%;">Tangki BBM</th>
                 <th style="width: 16%;">Level BBM (CM)</th>
                 <th>Lain-Lain</th>
                 <th style="width: 10%;">Ada (&#10003;)</th>

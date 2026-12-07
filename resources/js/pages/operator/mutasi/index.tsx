@@ -1136,11 +1136,11 @@ function MutasiForm({
                         </Section>
 
                         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                            {/* 2. Tangki bulanan */}
+                            {/* 2. Tangki BBM */}
                             <Section
                                 icon={<Fuel className="size-4" />}
-                                title="Tangki Bulanan (25 KL)"
-                                hint="Nomor tangki dan level BBM dalam cm."
+                                title="Tangki BBM"
+                                hint="Nama tangki BBM dan level BBM dalam cm."
                             >
                                 {tangki.map((t, i) => (
                                     <div
@@ -1713,8 +1713,7 @@ function MutasiForm({
                                                 <thead>
                                                     <tr>
                                                         <th className={paperTh}>
-                                                            Tangki Bulanan
-                                                            (25KL)
+                                                            Tangki BBM
                                                         </th>
                                                         <th className={paperTh}>
                                                             Level BBM (CM)

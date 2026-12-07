@@ -377,6 +377,8 @@ class MutasiTest extends TestCase
         ])->render();
 
         $this->assertStringContainsString('LEMBAR MUTASI OPERATOR PLTD POASIA', $html);
+        $this->assertStringContainsString('Tangki BBM', $html);
+        $this->assertStringNotContainsString('Tangki Bulanan', $html);
         $this->assertStringContainsString('CUMMINS #6', $html);
         $this->assertStringContainsString('Radio HT', $html);
         $this->assertStringContainsString('Terima tugas dari shift B', $html);
@@ -393,6 +395,8 @@ class MutasiTest extends TestCase
                 ->where('unit.name', 'PLTD Poasia'))
             ->viewData('page')['props']['html'];
 
+        $this->assertStringContainsString('Tangki BBM', (string) $previewHtml);
+        $this->assertStringNotContainsString('Tangki Bulanan', (string) $previewHtml);
         $this->assertStringContainsString('alt="QR Verifikasi Regu Penyerah"', (string) $previewHtml);
         $this->assertStringContainsString('alt="QR Verifikasi Regu Penerima"', (string) $previewHtml);
 
