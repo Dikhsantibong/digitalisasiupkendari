@@ -523,7 +523,7 @@ class ReportWorkflowTest extends TestCase
             ->assertInertia(fn ($page) => $page->loadDeferredProps('document', fn ($page) => $page->where('content', fn (string $content): bool => str_contains($content, 'PIA PIC PDM') && str_contains($content, 'AMIR KOORDINATOR HAR') && ! str_contains($content, 'HERWIN PROJECT LEADER'))));
     }
 
-    // Halaman pengesahan: Memeriksa → Menyetujui → Mengesahkan
+    // Halaman pengesahan: 2-row pyramid layout (kiri Disetujui Oleh TL · kanan Dibuat Oleh Koordinator · tengah bawah Mengetahui Manager UL)
 
     public function test_the_lembar_pengesahan_prints_the_chain_in_workflow_order(): void
     {
@@ -531,8 +531,31 @@ class ReportWorkflowTest extends TestCase
 
         $content = $this->documentContent();
         $this->assertSame(1, preg_match('/<table\b[^>]*id="ttd-pengesahan".*?<\/table>/s', $content, $match));
-        $this->assertMatchesRegularExpression('/Memeriksa.*Koordinator Pemeliharaan.*AMIR KOORDINATOR HAR.*Menyetujui.*Team Leader Pemeliharaan.*BUDI TL HAR.*Mengesahkan.*Manager UL.*CITRA MANAGER/s', $match[0]);
-        $this->assertStringNotContainsString('Mengetahui', $match[0]);
+        $this->assertMatchesRegularExpression('/DISETUJUI OLEH.*Team Leader Pemeliharaan.*BUDI TL HAR.*DIBUAT OLEH.*Koordinator Pemeliharaan.*AMIR KOORDINATOR HAR.*<td[^>]*colspan="2"[^>]*>.*MENGETAHUI.*Manager UL.*CITRA MANAGER/s', $match[0]);
+        $this->assertStringNotContainsString('MEMERIKSA', $match[0]);
+        $this->assertStringNotContainsString('MENGESAHKAN', $match[0]);
+    }
+
+    public function test_all_five_divisions_render_pyramid_lembar_pengesahan_layout(): void
+    {
+        $workflows = app(ReportWorkflowService::class);
+        $expectations = [
+            [ReportModule::Operasi, 'Team Leader Operasi', 'RUDI TL OPERASI', 'Koordinator Operasi', 'AHMAD KOORDINATOR OPERASI'],
+            [ReportModule::Har, 'Team Leader Pemeliharaan', 'BUDI TL HAR', 'Koordinator Pemeliharaan', 'AMIR KOORDINATOR HAR'],
+            [ReportModule::K3, 'Team Leader K3 & Keamanan', 'SARI TL K3', 'Koordinator K3', 'KIKI KOORDINATOR K3'],
+            [ReportModule::Logistik, 'Team Leader Pemeliharaan', 'BUDI TL HAR', 'Koordinator Logistik', 'LINA KOORDINATOR LOGISTIK'],
+            [ReportModule::Pdm, 'Team Leader Pemeliharaan', 'BUDI TL HAR', 'Koordinator PDM', 'DIAN KOORDINATOR PDM'],
+        ];
+
+        foreach ($expectations as [$module, $tlPosition, $tlName, $koordinatorPosition, $koordinatorName]) {
+            $html = $workflows->signatureBlocks($module, $this->unit, self::PERIOD['month'], self::PERIOD['year'])['pengesahan'];
+
+            $this->assertMatchesRegularExpression(
+                '/width:50%.*DISETUJUI OLEH.*'.preg_quote(e($tlPosition), '/').'.*'.preg_quote(e($tlName), '/').'.*width:50%.*DIBUAT OLEH.*'.preg_quote(e($koordinatorPosition), '/').'.*'.preg_quote(e($koordinatorName), '/').'.*<td[^>]*colspan="2"[^>]*>.*MENGETAHUI.*Manager UL.*CITRA MANAGER/is',
+                $html,
+                "Pyramid Lembar Pengesahan mismatch for {$module->value}",
+            );
+        }
     }
 
     public function test_a_signer_without_the_module_permission_may_open_the_report_they_sign(): void

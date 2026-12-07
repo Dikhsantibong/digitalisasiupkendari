@@ -5,20 +5,54 @@
      * One flat table with a fixed id — no nested tables — so the block can be
      * found and refreshed inside a saved, edited document cleanly.
      *
+     * For `#ttd-pengesahan` with 3 signers ([0 => Koordinator, 1 => Team Leader,
+     * 2 => Manager UL]), renders the official 2-row pyramid layout:
+     *   Row 1: Left = DISETUJUI OLEH (Team Leader) · Right = DIBUAT OLEH (Koordinator)
+     *   Row 2: Center = MENGETAHUI (Manager UL)
+     *
      * @var string $id  ttd-pengesahan | ttd-laporan
      * @var list<array{caption: string, position: string, name: ?string, mode?: ?string, qr?: ?string, image?: ?string, verify_url?: ?string, signed_at?: ?string}> $signers
      */
+    $isPyramidPengesahan = $id === 'ttd-pengesahan' && count($signers) === 3;
     $width = count($signers) > 0 ? round(100 / count($signers), 2) : 100;
 @endphp
 <table id="{{ $id }}" class="rpt-ttd" style="width:100%; border-collapse:collapse; margin-top:18px; font-family:'DejaVu Sans', Arial, sans-serif; font-size:10.5pt; color:#000; page-break-inside:avoid;">
-    <tr>
-        @foreach($signers as $signer)
-            <td style="width:{{ $width }}%; text-align:center; vertical-align:top; padding:0 6px; border:none;">
-                <div style="font-weight:bold; text-transform:uppercase;">{{ $signer['caption'] }}</div>
-                <div style="font-weight:bold; margin-top:2px;">{{ $signer['position'] }}</div>
-                @include('reports.partials.signature-mark', ['signer' => $signer])
-                <div style="font-weight:bold; text-decoration:underline;">{{ $signer['name'] ? strtoupper($signer['name']) : '(...................................)' }}</div>
+    @if ($isPyramidPengesahan)
+        @php
+            $topRow = [
+                ['caption' => 'DISETUJUI OLEH', 'signer' => $signers[1]],
+                ['caption' => 'DIBUAT OLEH', 'signer' => $signers[0]],
+            ];
+            $bottomSigner = $signers[2];
+        @endphp
+        <tr>
+            @foreach ($topRow as $cell)
+                <td style="width:50%; text-align:center; vertical-align:top; padding:0 10px; border:none;">
+                    <div style="font-weight:bold; text-transform:uppercase;">{{ $cell['caption'] }}</div>
+                    <div style="font-weight:bold; margin-top:2px;">{{ $cell['signer']['position'] }}</div>
+                    @include('reports.partials.signature-mark', ['signer' => $cell['signer']])
+                    <div style="font-weight:bold; text-decoration:underline;">{{ $cell['signer']['name'] ? strtoupper($cell['signer']['name']) : '(...................................)' }}</div>
+                </td>
+            @endforeach
+        </tr>
+        <tr>
+            <td colspan="2" style="width:100%; text-align:center; vertical-align:top; padding:22px 10px 0; border:none;">
+                <div style="font-weight:bold; text-transform:uppercase;">MENGETAHUI</div>
+                <div style="font-weight:bold; margin-top:2px;">{{ $bottomSigner['position'] }}</div>
+                @include('reports.partials.signature-mark', ['signer' => $bottomSigner])
+                <div style="font-weight:bold; text-decoration:underline;">{{ $bottomSigner['name'] ? strtoupper($bottomSigner['name']) : '(...................................)' }}</div>
             </td>
-        @endforeach
-    </tr>
+        </tr>
+    @else
+        <tr>
+            @foreach ($signers as $signer)
+                <td style="width:{{ $width }}%; text-align:center; vertical-align:top; padding:0 6px; border:none;">
+                    <div style="font-weight:bold; text-transform:uppercase;">{{ $signer['caption'] }}</div>
+                    <div style="font-weight:bold; margin-top:2px;">{{ $signer['position'] }}</div>
+                    @include('reports.partials.signature-mark', ['signer' => $signer])
+                    <div style="font-weight:bold; text-decoration:underline;">{{ $signer['name'] ? strtoupper($signer['name']) : '(...................................)' }}</div>
+                </td>
+            @endforeach
+        </tr>
+    @endif
 </table>

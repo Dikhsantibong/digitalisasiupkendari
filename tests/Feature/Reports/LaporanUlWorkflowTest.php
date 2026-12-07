@@ -117,7 +117,8 @@ class LaporanUlWorkflowTest extends TestCase
 
         $this->actingAs($admin)->get(route('laporan-ul.show', ['kind' => 'logistik', 'ul_id' => $this->ul->id, ...self::PERIOD]))->assertInertia(fn ($page) => $page
             ->where('workflow.steps', fn ($steps): bool => collect($steps)->pluck('caption')->all() === ['Menyetujui', 'Mengesahkan'])
-            ->loadDeferredProps('document', fn ($page) => $page->where('content', fn (string $html): bool => str_contains($html, 'Admin UL</div>'))));
+            ->loadDeferredProps('document', fn ($page) => $page->where('content', fn (string $html): bool => str_contains($html, 'Admin UL</div>')
+                && preg_match('/Disetujui Oleh,.*Team Leader Pemeliharaan.*Dibuat Oleh,.*Admin UL.*<td[^>]*colspan="2"[^>]*>.*Mengetahui,.*Manager UL/is', $html) === 1)));
     }
 
     public function test_a_rejection_returns_the_report_to_the_admin_ul_who_resubmits(): void

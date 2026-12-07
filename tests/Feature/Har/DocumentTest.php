@@ -292,9 +292,9 @@ class DocumentTest extends TestCase
 
         $html = (string) HarDocumentRecord::query()->where('unit_id', $unit->id)->where('month', 8)->firstOrFail()->content_html;
 
-        // Lembar Pengesahan in workflow order: Memeriksa Koordinator Pemeliharaan · Menyetujui TL Pemeliharaan · Mengesahkan Manager UL
+        // Lembar Pengesahan 2-row pyramid layout: Row 1 Left Disetujui Oleh (TL Pemeliharaan) · Right Dibuat Oleh (Koordinator Pemeliharaan); Row 2 Center Mengetahui (Manager UL)
         $pengesahan = $this->block($html, 'ttd-pengesahan');
-        $this->assertMatchesRegularExpression('/MEMERIKSA.*Koordinator Pemeliharaan.*BUDI KOORDINATOR HAR.*MENYETUJUI.*Team Leader Pemeliharaan.*AHMAD TL HAR.*MENGESAHKAN.*Manager UL.*CAHYO MANAGER UL/is', $pengesahan);
+        $this->assertMatchesRegularExpression('/DISETUJUI OLEH.*Team Leader Pemeliharaan.*AHMAD TL HAR.*DIBUAT OLEH.*Koordinator Pemeliharaan.*BUDI KOORDINATOR HAR.*<td[^>]*colspan="2"[^>]*>.*MENGETAHUI.*Manager UL.*CAHYO MANAGER UL/is', $pengesahan);
 
         // Tanda tangan laporan (Resume Statistik): Project Leader + Office Pemeliharaan
         $laporan = $this->block($html, 'ttd-laporan');

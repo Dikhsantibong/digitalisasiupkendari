@@ -207,6 +207,8 @@ class SignatureVerificationTest extends TestCase
             });
 
         $this->assertStringContainsString('id="ttd-pengusahaan"', $html);
+        $this->assertSame(1, preg_match('/<table\b[^>]*id="ttd-pengusahaan".*?<\/table>/s', $html, $pgsTable));
+        $this->assertMatchesRegularExpression('/Disetujui Oleh:.*Team Leader Operasi.*Dibuat Oleh:.*Staf Operasi.*<td[^>]*colspan="2"[^>]*>.*Mengetahui:.*Manager UL/is', $pgsTable[0]);
         // Submitted creator (staf) + approved TL = 2 QR codes; Manager UL remains pending.
         $this->assertSame(2, $this->signatureImages($html));
         $this->assertStringNotContainsString('Ditandatangani secara elektronik', $html);

@@ -102,7 +102,7 @@
                 <p style="font-weight: bold; text-align: justify;">Telah disusun berdasarkan kegiatan pengelolaan Logistik &amp; Gudang yang meliputi penerimaan material, pengeluaran material, monitoring stok, inventarisasi tools dan peralatan, kondisi gudang, serta administrasi dan dokumentasi pendukung.</p>
                 <p style="font-weight: bold; text-align: justify;">Laporan ini telah dilakukan pemeriksaan dan dinyatakan sesuai untuk digunakan sebagai dokumen pelaporan dan evaluasi kegiatan Logistik &amp; Gudang {{ $unitName }}.</p>
                 <p style="font-weight: bold;">Demikian lembar pengesahan ini dibuat untuk dapat dipergunakan sebagaimana mestinya.</p>
-                <p style="text-align: right; font-weight: bold; margin: 60px 20px 16px 0;">{{ $pengesahan['tempat_tanggal'] }}</p>
+                <p style="text-align: right; font-weight: bold; margin: 28px 20px 12px 0;">{{ $pengesahan['tempat_tanggal'] }}</p>
             </td>
         </tr>
         <tr>
