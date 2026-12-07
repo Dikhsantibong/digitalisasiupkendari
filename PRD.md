@@ -1807,6 +1807,10 @@ Draft ──Ajukan (Admin UL)──▶ Diajukan ──TL (Pengusahaan: TL Operas
   privat.
 
 ### 12.2 Tampilan & pengalaman
+- **Dukungan browser (2026-12-07)**: Chrome/Edge/Firefox 100+, Samsung Internet
+  modern, Safari macOS & iOS 15.4+ (bukan hanya Chrome terbaru). Dijamin oleh
+  `build.target` di `vite.config.ts` dan polyfill `resources/js/lib/polyfills.ts`;
+  browser lebih lama tampil layar kosong dan perlu diperbarui.
 - Desktop: tabel input/jadwal bergaya **Excel** — garis hitam (border luar 2px),
   header kuning, input tanpa border dengan fokus kuning muda, tanpa ring biru;
   grid react-data-grid bergaya sama. Tabel kop/dokumen tidak ikut gaya ini.
@@ -2088,6 +2092,7 @@ Aturan data:
 | 2026-12-05 | **Program 5S 5R Pemeliharaan — tanpa pilihan shift (non-shift)**: input HP & desktop tidak lagi menampilkan pilihan Shift Pagi/Sore/Malam maupun label shift (pilihan shift hanya di Operasi/Operator); server hanya mengirim satu slot per hari (`HarProgram5s5r::DAILY_SHIFT`, `days(dailyOnly)`), `?shift=` diabaikan; data lama Sore/Malam tidak dihapus dan tetap tercetak di PDF berlabel shift-nya; PDF kini "Pelaksanaan Per Hari" dan kolom "Tanggal". PdM & Logistik sudah tanpa shift, K3 tanpa input 5S5R. Tes `Har\Program5s5rInputTest` (§8.4) |
 | 2026-12-05 | **Rekap 5S5R Seluruh Divisi (K3) — lembar per divisi**: tab Ringkasan / Operasi / Pemeliharaan / PdM / Logistik & Gudang; tab divisi menampilkan lembar 5S5R divisi itu sama seperti halaman 5S5R-nya (dirender dari PDF view masing-masing — Operasi `Program5s5rInputController`, HAR `Program5s5rController`, PdM `checklist-5s5r`, Logistik `inspeksi-5s5r` — via `ScopedHtmlFragment`, baca-saja; tabel tetap utuh di HP). Ringkasan tidak berubah. Tes `K3\K3DivisionFeedTest` (§8.6) |
 | 2026-12-05 | **FLM dari Operator — foto eviden 404 diperbaiki**: URL foto FLM (Pemeliharaan & Monitoring FLM Operasi) kini lewat rute terautentikasi `/media/public/…` (`PublicMediaController`, prefiks `operasi-flm/` ditambahkan) alih-alih tautan `/storage` berbasis `APP_URL` yang 404 di server; file yang hilang tidak lagi menampilkan gambar rusak. Tes `Har\FlmOperasiTest` |
+| 2026-12-07 | **Kompatibilitas browser (Safari iOS, Firefox, Edge, Samsung Internet)**: di browser selain Chrome versi terbaru aplikasi hanya tampil layar hitam/putih karena JavaScript berhenti (Vite 8 default menargetkan Safari 16.4+/Chrome 111+, Inertia v3 memakai *class static block* dan `Array.prototype.toSorted`). Kini `vite.config.ts` `build.target` = es2020 / Chrome 100 / Edge 100 / Firefox 100 / Safari & iOS 15 sehingga sintaks diturunkan, dan `resources/js/lib/polyfills.ts` (diimpor pertama di `app.tsx`) menambahkan `at`, `findLast(Index)`, `toSorted`, `toReversed`, `toSpliced`, `with`, `Object.hasOwn` hanya bila browser belum punya. Browser modern tidak terpengaruh. Minimum: iOS/Safari 15.4+, Firefox/Edge/Chrome 100+. Perlu `npm run build` & deploy (§7) |
 
 ---
 

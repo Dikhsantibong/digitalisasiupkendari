@@ -16,3 +16,6 @@ Keputusan user (2026-11-17): the Akses 2 (TL & Staf) menus, pages, reports, PDF/
 
 ## Connection notice: confirmed by real requests only
 User (2026-11-26): components/connection-status.tsx (mounted once in app.tsx withApp, so every page incl. login, desktop & phone) never trusts navigator.onLine alone — on `offline` or Inertia `networkError` it fetches /up (no-store) twice 2.5 s apart and shows a notice only if both fail ("Tidak ada koneksi internet" when navigator.onLine is false, else "Tidak dapat terhubung ke server"); retries every 5 s and shows "Koneksi kembali tersambung" for 3 s. Keep /up (bootstrap/app.php health) reachable without auth.
+
+## Browser support: Safari/iOS 15.4+, not just newest Chrome
+User (2026-12-07): the app showed a blank black/white page on iOS Safari and non-Chrome browsers. vite.config.ts `build.target` is pinned to es2020/chrome100/edge100/firefox100/safari15/ios15 (Vite 8's default is Safari 16.4+) and `resources/js/lib/polyfills.ts` must stay the first import of app.tsx (adds at/findLast/toSorted/toReversed/toSpliced/with/Object.hasOwn when missing). Don't raise the target or drop the polyfill; if new code uses a newer built-in (e.g. Set methods, Promise.withResolvers, structuredClone-only paths), add it to polyfills.ts. Adding @vitejs/plugin-legacy needs user approval (dependency).

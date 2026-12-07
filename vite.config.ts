@@ -10,6 +10,18 @@ export default defineConfig({
     publicDir: 'public',
     build: {
         emptyOutDir: false,
+        // Open on more than the newest Chrome (user, 2026-12-07): lower the JS
+        // syntax (e.g. Inertia's class static blocks) for Safari / iOS 15,
+        // older Firefox, Edge and Samsung Internet. Missing methods are added
+        // by resources/js/lib/polyfills.ts. Vite's default is Safari 16.4+.
+        target: [
+            'es2020',
+            'chrome100',
+            'edge100',
+            'firefox100',
+            'safari15',
+            'ios15',
+        ],
     },
     // Pre-bundle ExcelJS (used by the HAR jadwal Excel exports) so the dev
     // server does not hit a mid-session re-optimize when a jadwal page is

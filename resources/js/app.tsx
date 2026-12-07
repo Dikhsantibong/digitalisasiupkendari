@@ -1,3 +1,5 @@
+// Must stay first: adds methods older Safari / Firefox lack before Inertia loads.
+import '@/lib/polyfills';
 import { createInertiaApp } from '@inertiajs/react';
 import { ConnectionStatus } from '@/components/connection-status';
 import { SessionMonitor } from '@/components/session-monitor';
