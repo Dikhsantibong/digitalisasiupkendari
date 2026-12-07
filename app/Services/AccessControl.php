@@ -202,6 +202,14 @@ class AccessControl
      */
     private function resolvePermissionNames(User $user): Collection
     {
+        if ($this->isSuperAdmin($user)) {
+            return collect(PermissionName::cases())
+                ->map(fn (PermissionName $permission): string => $permission->value)
+                ->merge(Permission::query()->pluck('name'))
+                ->unique()
+                ->values();
+        }
+
         $roleIds = $user->roles()->pluck('roles.id')->unique();
 
         if ($roleIds->isEmpty()) {

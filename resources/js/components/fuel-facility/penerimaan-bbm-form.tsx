@@ -1851,7 +1851,11 @@ export function PenerimaanBbmForm({
                                 type="text"
                                 value={value.nama_transportir}
                                 disabled={!canWrite}
-                                placeholder="Nama Transportir"
+                                placeholder={
+                                    isMobil
+                                        ? 'Nama Transportir'
+                                        : 'Nama Transportir Laut / Kapal'
+                                }
                                 onChange={(e) =>
                                     setField(
                                         'nama_transportir',

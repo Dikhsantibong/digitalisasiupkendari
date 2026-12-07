@@ -3,10 +3,12 @@ import {
     ArrowLeft,
     FileDown,
     FileSpreadsheet,
+    List,
     Plus,
     QrCode,
     Save,
     Ship,
+    Table2,
     Truck,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -22,6 +24,8 @@ import type {
     PenerimaanBbmRecord,
     TransportMode,
 } from '@/components/fuel-facility/penerimaan-bbm-form';
+import { RekapPenerimaanBbmSheet } from '@/components/fuel-facility/rekap-penerimaan-bbm-sheet';
+import type { RekapPenerimaanData } from '@/components/fuel-facility/rekap-penerimaan-bbm-sheet';
 import { MobileRecordList } from '@/components/mobile/record-list';
 import {
     OPERASI_MONTHS,
@@ -44,6 +48,7 @@ import {
 } from '@/hooks/use-mobile-module';
 import { usePermissions } from '@/hooks/use-permissions';
 import { downloadPenerimaanBbmExcel } from '@/lib/fuel-facility-penerimaan-excel';
+import { downloadRekapPenerimaanBbmExcel } from '@/lib/fuel-facility-rekap-excel';
 import { dashboard } from '@/routes';
 import fuelFacilityInput from '@/routes/fuel-facility/input';
 import fuelFacilityPenerimaanBbm from '@/routes/fuel-facility/input/penerimaan-bbm';
@@ -63,9 +68,11 @@ type Props = {
         month: number;
         year: number;
         mode: 'all' | TransportMode;
+        tab: 'daftar' | 'rekap';
         edit: number | null;
     };
     receipts: PenerimaanBbmRecord[];
+    rekap: RekapPenerimaanData;
     summary: {
         total: number;
         mobil: number;
@@ -87,6 +94,7 @@ type Props = {
 export default function FuelFacilityPenerimaanBbmPage({
     filters,
     receipts,
+    rekap,
     summary,
     options,
     defaults,
@@ -103,21 +111,31 @@ export default function FuelFacilityPenerimaanBbmPage({
             ? (receipts.find((r) => r.id === filters.edit) ?? null)
             : null;
 
+    const [activeTab, setActiveTab] = useState<'daftar' | 'rekap'>(filters.tab);
     const [draft, setDraft] = useState<PenerimaanBbmRecord | null>(
         initialEditing,
     );
     const [syncedEditId, setSyncedEditId] = useState<number | null>(
         filters.edit,
     );
+    const [syncedTab, setSyncedTab] = useState<'daftar' | 'rekap'>(filters.tab);
     const [syncedReceipts, setSyncedReceipts] =
         useState<PenerimaanBbmRecord[]>(receipts);
     const [saving, setSaving] = useState(false);
-    const [exporting, setExporting] = useState<number | 'draft' | null>(null);
+    const [exporting, setExporting] = useState<
+        number | 'draft' | 'rekap' | null
+    >(null);
     const [errors, setErrors] = useState<Record<string, string>>({});
 
-    if (syncedEditId !== filters.edit || syncedReceipts !== receipts) {
+    if (
+        syncedEditId !== filters.edit ||
+        syncedTab !== filters.tab ||
+        syncedReceipts !== receipts
+    ) {
         setSyncedEditId(filters.edit);
+        setSyncedTab(filters.tab);
         setSyncedReceipts(receipts);
+        setActiveTab(filters.tab);
         if (filters.edit !== null) {
             setDraft(receipts.find((r) => r.id === filters.edit) ?? null);
         } else if (draft?.id) {
@@ -136,11 +154,13 @@ export default function FuelFacilityPenerimaanBbmPage({
             edit?: number | null;
         },
     ) => {
+        const nextTab = patch.tab ?? activeTab;
         const next = {
             unit_id: patch.unit_id ?? filters.unit_id,
             month: patch.month ?? filters.month,
             year: patch.year ?? filters.year,
             mode: patch.mode ?? filters.mode,
+            ...(nextTab === 'rekap' ? { tab: 'rekap' } : {}),
             ...(patch.edit ? { edit: patch.edit } : {}),
         };
         router.get(fuelFacilityPenerimaanBbm.index().url, next, {
@@ -234,6 +254,22 @@ export default function FuelFacilityPenerimaanBbmPage({
             );
         } catch {
             toast.error('Gagal membuat file Excel.');
+        } finally {
+            setExporting(null);
+        }
+    };
+
+    const handleRekapExcel = async () => {
+        setExporting('rekap');
+        try {
+            await downloadRekapPenerimaanBbmExcel(
+                rekap,
+                activeUnit?.name ?? 'Unit',
+                filters.month,
+                filters.year,
+            );
+        } catch {
+            toast.error('Gagal membuat file Excel Rekap BBM.');
         } finally {
             setExporting(null);
         }
@@ -471,7 +507,97 @@ export default function FuelFacilityPenerimaanBbmPage({
                     </div>
                 )}
 
-                <div className="overflow-hidden rounded-md border border-border bg-card">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap gap-2">
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant={
+                                activeTab === 'daftar' ? 'default' : 'secondary'
+                            }
+                            onClick={() => setActiveTab('daftar')}
+                            className="gap-1.5"
+                        >
+                            <List className="size-4" />
+                            Daftar Formulir ({receipts.length})
+                        </Button>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant={
+                                activeTab === 'rekap' ? 'default' : 'secondary'
+                            }
+                            onClick={() => setActiveTab('rekap')}
+                            className="gap-1.5"
+                        >
+                            <Table2 className="size-4" />
+                            Rekap Penerimaan BBM ({rekap.rows.length})
+                        </Button>
+                    </div>
+                </div>
+
+                {activeTab === 'rekap' ? (
+                    <div className="flex flex-col gap-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-card p-3">
+                            <p className="text-xs text-muted-foreground">
+                                Terisi otomatis dari seluruh inputan Via Mobil &amp;
+                                Via Kapal pada periode terpilih. Klik baris
+                                untuk membuka formulir asalnya.
+                            </p>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    asChild
+                                >
+                                    <a
+                                        href={fuelFacilityPenerimaanBbm.rekapPdf.url(
+                                            {
+                                                query: {
+                                                    unit_id: filters.unit_id,
+                                                    month: filters.month,
+                                                    year: filters.year,
+                                                    mode: filters.mode,
+                                                },
+                                            },
+                                        )}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="gap-1.5"
+                                    >
+                                        <FileDown className="size-4" />
+                                        Unduh PDF
+                                    </a>
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={exporting === 'rekap'}
+                                    onClick={handleRekapExcel}
+                                    className="gap-1.5"
+                                >
+                                    <FileSpreadsheet className="size-4" />
+                                    {exporting === 'rekap'
+                                        ? 'Menyiapkan…'
+                                        : 'Unduh Excel'}
+                                </Button>
+                            </div>
+                        </div>
+
+                        <RekapPenerimaanBbmSheet
+                            rekap={rekap}
+                            onSelectReceipt={(id) => {
+                                const found = receipts.find((r) => r.id === id);
+                                if (found) {
+                                    openExisting(found);
+                                }
+                            }}
+                        />
+                    </div>
+                ) : (
+                    <div className="overflow-hidden rounded-md border border-border bg-card">
                     {receipts.length === 0 ? (
                         <EmptyState
                             title="Belum ada penerimaan BBM"
@@ -704,7 +830,8 @@ export default function FuelFacilityPenerimaanBbmPage({
                             </TableBody>
                         </Table>
                     )}
-                </div>
+                    </div>
+                )}
             </div>
         </>
     );

@@ -213,6 +213,10 @@ class User extends Authenticatable implements PasskeyUser
 
     public function hasPermissionTo(PermissionName|string $permission): bool
     {
+        if ($this->isSuperAdmin()) {
+            return true;
+        }
+
         $name = $permission instanceof PermissionName ? $permission->value : $permission;
 
         return $this->accessControl()->permissionNames($this)->contains($name);

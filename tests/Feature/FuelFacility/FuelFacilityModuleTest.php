@@ -94,4 +94,72 @@ class FuelFacilityModuleTest extends TestCase
         $this->assertTrue(Role::query()->where('name', RoleName::AkunUnit->value)->sole()->permissions()->where('name', 'fuel_facility.input.write')->exists());
         $this->assertSame('Fuel Facility', Permission::query()->where('name', 'fuel_facility.input.view')->sole()->group->label());
     }
+
+    public function test_super_admin_opens_fuel_facility_and_penerimaan_bbm_even_when_pivot_lacks_permissions(): void
+    {
+        $superAdminRole = Role::query()->where('name', RoleName::SuperAdmin->value)->sole();
+        $fuelPermissionIds = Permission::query()
+            ->whereIn('name', [
+                PermissionName::FuelFacilityInputView->value,
+                PermissionName::FuelFacilityInputWrite->value,
+            ])
+            ->pluck('id')
+            ->all();
+        $superAdminRole->permissions()->detach($fuelPermissionIds);
+
+        $superAdmin = $this->userWithRole(RoleName::SuperAdmin);
+        $superAdmin->forgetAccessCache();
+
+        foreach ([
+            'fuel-facility.jadwal.index' => 'fuel-facility/jadwal/index',
+            'fuel-facility.input.index' => 'fuel-facility/input/index',
+        ] as $route => $component) {
+            $this->actingAs($superAdmin)
+                ->get(route($route, ['unit_id' => $this->unit->id, 'month' => 12, 'year' => 2026]))
+                ->assertOk()
+                ->assertInertia(fn (Assert $page) => $page
+                    ->component($component)
+                    ->where('can_write', true));
+        }
+
+        $this->actingAs($superAdmin)
+            ->get(route('fuel-facility.input.penerimaan-bbm.index', ['unit_id' => $this->unit->id, 'month' => 12, 'year' => 2026]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('fuel-facility/input/penerimaan-bbm/index')
+                ->where('can_write', true));
+
+        $this->actingAs($superAdmin)
+            ->get(route('fuel-facility.input.penerimaan-bbm.rekap-pdf', ['unit_id' => $this->unit->id, 'month' => 12, 'year' => 2026]))
+            ->assertOk();
+    }
+
+    public function test_sync_super_admin_permissions_migration_attaches_missing_permissions_without_touching_other_roles(): void
+    {
+        $superAdminRole = Role::query()->where('name', RoleName::SuperAdmin->value)->sole();
+        $fuelPermissionIds = Permission::query()
+            ->whereIn('name', [
+                PermissionName::FuelFacilityInputView->value,
+                PermissionName::FuelFacilityInputWrite->value,
+            ])
+            ->pluck('id')
+            ->all();
+        $superAdminRole->permissions()->detach($fuelPermissionIds);
+
+        $pl = Role::query()->where('name', RoleName::ProjectLeaderOperasi->value)->sole();
+        $custom = Permission::query()->where('name', 'operasi.laporan.view')->sole();
+        $pl->permissions()->detach($custom->id);
+
+        $migration = require database_path('migrations/2026_12_07_120000_sync_super_admin_permissions.php');
+        $migration->up();
+        $migration->up(); // safe to run again
+
+        $this->assertSame(
+            Permission::query()->count(),
+            $superAdminRole->permissions()->count(),
+        );
+        $this->assertTrue($superAdminRole->permissions()->where('name', 'fuel_facility.input.view')->exists());
+        $this->assertTrue($superAdminRole->permissions()->where('name', 'fuel_facility.input.write')->exists());
+        $this->assertFalse($pl->permissions()->whereKey($custom->id)->exists(), 'Other roles are not touched.');
+    }
 }

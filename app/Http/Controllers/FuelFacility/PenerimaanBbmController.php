@@ -18,6 +18,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -26,6 +27,8 @@ use Inertia\Response;
  */
 class PenerimaanBbmController extends Controller
 {
+    public const REKAP_DOC_NUMBER = 'FMKD-309-4.1.3.c.d.a.003';
+
     public function __construct(
         private readonly ActivityLogger $activityLogger,
         private readonly SignatureQrService $qr,
@@ -69,12 +72,16 @@ class PenerimaanBbmController extends Controller
             $baseQuery->where('transport_mode', $mode);
         }
 
-        $receipts = $baseQuery
+        $receiptModels = $baseQuery
             ->orderByDesc('tanggal')
             ->orderByDesc('id')
-            ->get()
+            ->get();
+
+        $receipts = $receiptModels
             ->map(fn (FuelFacilityBbmReceipt $receipt): array => $this->present($receipt))
             ->all();
+
+        $rekapRows = $this->buildRekapRows($receiptModels->reverse()->values(), $unit->name);
 
         $tanks = FuelTank::query()
             ->where('unit_id', $unit->id)
@@ -86,6 +93,8 @@ class PenerimaanBbmController extends Controller
 
         $user->loadMissing('employee:id,user_id,name');
         $editId = $request->integer('edit') ?: null;
+        $rawTab = (string) $request->query('tab', 'daftar');
+        $tab = $rawTab === 'rekap' ? 'rekap' : 'daftar';
 
         return Inertia::render('fuel-facility/input/penerimaan-bbm/index', [
             'filters' => [
@@ -93,9 +102,17 @@ class PenerimaanBbmController extends Controller
                 'month' => $month,
                 'year' => $year,
                 'mode' => $mode,
+                'tab' => $tab,
                 'edit' => $editId,
             ],
             'receipts' => $receipts,
+            'rekap' => [
+                'document_number' => self::REKAP_DOC_NUMBER,
+                'revisi' => '-',
+                'tanggal_dokumen' => '-',
+                'halaman' => '',
+                'rows' => $rekapRows,
+            ],
             'summary' => [
                 'total' => $mobilCount + $kapalCount,
                 'mobil' => $mobilCount,
@@ -209,10 +226,7 @@ class PenerimaanBbmController extends Controller
 
         $penerimaanBbm->loadMissing('unit:id,name');
 
-        $logoPath = public_path('logo/sidebar-logo.png');
-        $logoPln = is_file($logoPath)
-            ? 'data:image/png;base64,'.base64_encode((string) file_get_contents($logoPath))
-            : null;
+        $logoPln = $this->logoPln();
 
         $tanggal = Carbon::parse($penerimaanBbm->tanggal->toDateString());
         $tanggalDisplay = strtoupper(Indonesian::dayName($tanggal).', '.Indonesian::longDate($tanggal));
@@ -251,6 +265,112 @@ class PenerimaanBbmController extends Controller
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => "inline; filename=\"{$filename}\"",
         ]);
+    }
+
+    public function rekapPdf(Request $request): HttpResponse
+    {
+        $user = $request->user();
+        abort_unless($user->hasPermissionTo(PermissionName::FuelFacilityInputView), 403);
+
+        $units = Unit::query()
+            ->visibleTo($user)
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'name']);
+        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
+
+        $unit = $units->firstWhere('id', (int) $request->integer('unit_id')) ?? $units->first();
+        $now = Carbon::now();
+        $month = max(1, min(12, (int) ($request->integer('month') ?: $now->month)));
+        $year = (int) ($request->integer('year') ?: $now->year);
+
+        $rawMode = (string) $request->query('mode', 'all');
+        $mode = in_array($rawMode, ['mobil', 'kapal'], true) ? $rawMode : 'all';
+
+        $receipts = FuelFacilityBbmReceipt::query()
+            ->where('unit_id', $unit->id)
+            ->whereYear('tanggal', $year)
+            ->whereMonth('tanggal', $month)
+            ->when($mode !== 'all', fn ($query) => $query->where('transport_mode', $mode))
+            ->orderBy('tanggal')
+            ->orderBy('id')
+            ->get();
+
+        $rekap = [
+            'document_number' => self::REKAP_DOC_NUMBER,
+            'revisi' => '-',
+            'tanggal_dokumen' => '-',
+            'halaman' => '',
+        ];
+
+        $pdf = Pdf::loadView('fuel-facility.rekap-penerimaan-bbm-pdf', [
+            'unit' => $unit,
+            'rekap' => $rekap,
+            'rows' => $this->buildRekapRows($receipts, $unit->name),
+            'logo_pln' => $this->logoPln(),
+        ])->setPaper('a4', 'landscape');
+
+        $filename = sprintf('rekap-penerimaan-bbm-%04d-%02d.pdf', $year, $month);
+
+        return response($pdf->output(), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => "inline; filename=\"{$filename}\"",
+        ]);
+    }
+
+    private function logoPln(): ?string
+    {
+        $logoPath = public_path('logo/sidebar-logo.png');
+
+        return is_file($logoPath)
+            ? 'data:image/png;base64,'.base64_encode((string) file_get_contents($logoPath))
+            : null;
+    }
+
+    /**
+     * Auto-populate the Rekap Penerimaan BBM rows chronologically from saved Mobil & Kapal forms.
+     *
+     * @param  Collection<int, FuelFacilityBbmReceipt>  $receipts
+     * @return list<array<string, mixed>>
+     */
+    private function buildRekapRows(Collection $receipts, string $unitName): array
+    {
+        return $receipts
+            ->values()
+            ->map(function (FuelFacilityBbmReceipt $receipt, int $index) use ($unitName): array {
+                $details = $receipt->normalizedDetails();
+                $isKapal = $receipt->transport_mode === FuelReceiptTransportMode::Kapal;
+                $verifyUrl = $this->qr->verifyUrlForFuelFacilityReceipt($receipt);
+
+                $noDoBl = $isKapal
+                    ? implode(' / ', array_filter([
+                        trim((string) ($receipt->no_delivery_order ?? '')),
+                        trim((string) ($details['no_bl'] ?? '')),
+                    ], fn (string $v): bool => $v !== ''))
+                    : (string) ($receipt->no_delivery_order ?? '');
+
+                $jam = $isKapal
+                    ? ((string) ($details['tanggal_datang'] ?? '') ?: (string) ($details['tanggal_keluar'] ?? ''))
+                    : ((string) ($details['jam_masuk_pltd'] ?? '') ?: (string) ($details['jam_keluar_depot'] ?? ''));
+
+                return [
+                    'id' => $receipt->id,
+                    'no' => $index + 1,
+                    'transport_mode' => $receipt->transport_mode->value,
+                    'tanggal' => $receipt->tanggal->toDateString(),
+                    'unit' => $unitName,
+                    'transportir_laut' => $isKapal ? ($receipt->transportir ?: ($receipt->nama_transportir ?? '')) : '',
+                    'transportir' => $isKapal ? '' : ($receipt->transportir ?: ($receipt->nama_transportir ?? '')),
+                    'no_polisi' => $isKapal ? '' : (string) ($details['no_pol_transportir'] ?? ''),
+                    'no_do_bl' => $noDoBl,
+                    'jam' => $jam,
+                    'penerima_nama' => (string) ($receipt->nama_petugas_penerima ?? ''),
+                    'penerima_qr' => $this->qr->pngDataUri($verifyUrl),
+                    'penerima_verify_url' => $verifyUrl,
+                    'volume_liter' => (string) ($receipt->volume_angkut ?? ''),
+                ];
+            })
+            ->all();
     }
 
     /**

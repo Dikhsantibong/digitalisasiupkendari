@@ -21,6 +21,7 @@ Route::middleware(['auth', 'verified'])
             ->group(function (): void {
                 Route::get('/', [PenerimaanBbmController::class, 'index'])->name('index');
                 Route::post('/', [PenerimaanBbmController::class, 'store'])->name('store');
+                Route::get('rekap/pdf', [PenerimaanBbmController::class, 'rekapPdf'])->name('rekap-pdf');
                 Route::put('{penerimaanBbm}', [PenerimaanBbmController::class, 'update'])->name('update');
                 Route::delete('{penerimaanBbm}', [PenerimaanBbmController::class, 'destroy'])->name('destroy');
                 Route::get('{penerimaanBbm}/pdf', [PenerimaanBbmController::class, 'pdf'])->name('pdf');

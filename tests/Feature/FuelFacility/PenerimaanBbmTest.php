@@ -331,4 +331,96 @@ class PenerimaanBbmTest extends TestCase
             'details.kompartemen.0.kondisi_segel',
         ]);
     }
+
+    public function test_rekap_bbm_auto_populates_chronologically_from_mobil_and_kapal_and_renders_landscape_pdf(): void
+    {
+        $koordinator = $this->userWithRole(RoleName::KoordinatorFuelFacility, $this->unit);
+
+        $mobil = FuelFacilityBbmReceipt::factory()->forUnit($this->unit)->mobil()->create([
+            'tanggal' => '2026-12-07',
+            'transportir' => 'PT. ANS JAYA ENERGI',
+            'no_delivery_order' => '8147 416 220',
+            'volume_angkut' => '10.000 KL',
+            'nama_petugas_penerima' => 'RISKI',
+            'details' => [
+                'jam_keluar_depot' => '08.58',
+                'jam_masuk_pltd' => '09.17',
+                'no_pol_transportir' => 'DT. 9872 LE',
+                'kompartemen' => [],
+            ],
+        ]);
+
+        $kapal = FuelFacilityBbmReceipt::factory()->forUnit($this->unit)->kapal()->create([
+            'tanggal' => '2026-12-03',
+            'transportir' => 'MT. SAMUDRA',
+            'no_delivery_order' => 'DO-KPL-99',
+            'volume_angkut' => '500.000 LITER',
+            'nama_petugas_penerima' => 'ANDIEDY',
+            'details' => [
+                'tanggal_datang' => '03/12 07.00',
+                'tanggal_keluar' => '03/12 15.00',
+                'no_bl' => 'BL-007',
+                'kompartemen' => [],
+            ],
+        ]);
+
+        // Unrelated unit record must not appear in this unit's Rekap.
+        FuelFacilityBbmReceipt::factory()->forUnit($this->otherUnit)->mobil()->create([
+            'tanggal' => '2026-12-04',
+        ]);
+
+        $this->actingAs($koordinator)
+            ->get(route('fuel-facility.input.penerimaan-bbm.index', [
+                'unit_id' => $this->unit->id,
+                'month' => 12,
+                'year' => 2026,
+                'tab' => 'rekap',
+            ]))
+            ->assertOk()
+            ->assertInertia(function (Assert $page) use ($kapal, $mobil): void {
+                $page->where('filters.tab', 'rekap')
+                    ->where('rekap.document_number', 'FMKD-309-4.1.3.c.d.a.003')
+                    ->has('rekap.rows', 2);
+
+                $rows = $page->toArray()['props']['rekap']['rows'];
+
+                // Chronological order: day 3 (Kapal) first, day 7 (Mobil) second.
+                $this->assertSame($kapal->id, $rows[0]['id']);
+                $this->assertSame('PLTD Poasia', $rows[0]['unit']);
+                $this->assertSame('MT. SAMUDRA', $rows[0]['transportir_laut']);
+                $this->assertSame('', $rows[0]['transportir']);
+                $this->assertSame('', $rows[0]['no_polisi']);
+                $this->assertSame('DO-KPL-99 / BL-007', $rows[0]['no_do_bl']);
+                $this->assertSame('03/12 07.00', $rows[0]['jam']);
+                $this->assertSame('ANDIEDY', $rows[0]['penerima_nama']);
+                $this->assertStringStartsWith('data:image/png;base64,', $rows[0]['penerima_qr']);
+                $this->assertSame('500.000 LITER', $rows[0]['volume_liter']);
+
+                $this->assertSame($mobil->id, $rows[1]['id']);
+                $this->assertSame('', $rows[1]['transportir_laut']);
+                $this->assertSame('PT. ANS JAYA ENERGI', $rows[1]['transportir']);
+                $this->assertSame('DT. 9872 LE', $rows[1]['no_polisi']);
+                $this->assertSame('8147 416 220', $rows[1]['no_do_bl']);
+                $this->assertSame('09.17', $rows[1]['jam']);
+                $this->assertSame('RISKI', $rows[1]['penerima_nama']);
+                $this->assertStringStartsWith('data:image/png;base64,', $rows[1]['penerima_qr']);
+                $this->assertSame('10.000 KL', $rows[1]['volume_liter']);
+            });
+
+        $this->actingAs($koordinator)
+            ->get(route('fuel-facility.input.penerimaan-bbm.rekap-pdf', [
+                'unit_id' => $this->otherUnit->id,
+                'month' => 12,
+                'year' => 2026,
+            ]))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+
+        foreach ([RoleName::Operator, RoleName::KoordinatorOperasi] as $role) {
+            $unauthorized = $this->userWithRole($role, $this->unit);
+            $this->actingAs($unauthorized)
+                ->get(route('fuel-facility.input.penerimaan-bbm.rekap-pdf'))
+                ->assertForbidden();
+        }
+    }
 }

@@ -9,6 +9,7 @@ use App\Models\Role;
 use App\Models\ServiceUnit;
 use App\Models\Unit;
 use App\Models\User;
+use App\Services\AccessControl;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use InvalidArgumentException;
 use Tests\Concerns\InteractsWithAccessControl;
@@ -174,7 +175,21 @@ class AccessControlTest extends TestCase
     public function test_a_permission_added_later_reaches_super_admin_without_reseeding(): void
     {
         $superAdmin = $this->userWithRole(RoleName::SuperAdmin);
+        $role = Role::query()->where('name', RoleName::SuperAdmin->value)->firstOrFail();
+        $role->permissions()->detach();
+        $superAdmin->forgetAccessCache();
 
         $this->assertTrue($superAdmin->can('report_fuel.approve'));
+        $this->assertTrue($superAdmin->hasPermissionTo('report_fuel.approve'));
+        $this->assertTrue($superAdmin->hasPermissionTo(PermissionName::FuelFacilityInputView));
+        $this->assertTrue($superAdmin->hasPermissionTo(PermissionName::FuelFacilityInputWrite));
+
+        $permissionNames = app(AccessControl::class)->permissionNames($superAdmin);
+        foreach (PermissionName::cases() as $permission) {
+            $this->assertTrue($permissionNames->contains($permission->value), $permission->value);
+        }
+
+        $this->assertFalse($superAdmin->isReadOnly());
+        $this->assertFalse($superAdmin->usesPortal());
     }
 }
