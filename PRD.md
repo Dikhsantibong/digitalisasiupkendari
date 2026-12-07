@@ -142,7 +142,7 @@ Prinsip pembangunan: **Modular → Scalable → Auditable → Terkontrol.**
 | K3 & Keamanan | Akses 1 (Project): Jadwal, Input Project (termasuk Dokumen IK), Formulir Project, Monitoring, Laporan Project K3 · Akses 2: 19 input + 3 formulir divisi, Laporan K3 & KAM |
 | Logistik & Gudang | Jadwal (9), Input (11, termasuk IK), Laporan Logistik & Gudang |
 | PdM & Maturity Level | Jadwal (4), Input (12, termasuk IK), Laporan PdM & Maturity Level |
-| Fuel Facility (baru 2026-12-02) | Menu **Jadwal** & **Input Project** sudah tersedia (hub per unit & periode); halaman jadwal/input menyusul (§8.15) |
+| Fuel Facility (baru 2026-12-02) | Menu **Jadwal** & **Input Project** per unit & periode; **Input Penerimaan BBM** (Via Mobil Transportir & Via Kapal Pengangkut BBM lengkap dengan TTD Barcode Petugas Penerima, PDF A4, Excel) sudah berjalan; halaman jadwal & input lainnya menyusul (§8.15) |
 | Pemantauan | Dashboard, Monitoring (Ringkasan, Kelengkapan Input, Verifikasi Laporan), Portal Pemantauan UP Kendari |
 | Laporan | Editor dokumen (Teks/Excel/Pratinjau PDF), alur pengesahan, delegasi penanda tangan, Resume Bulanan per modul (§8.11), editor IK visual dengan Pratinjau PDF (§9.2) |
 | SLA | Menu SLA per divisi (Operasi, Pemeliharaan, Logistik, PdM, K3L, Project Leader) + Laporan SLA Gabungan; sementara hanya Super Admin (§8.12) |
@@ -1504,10 +1504,15 @@ lingkup unit).
   menyusul, kartu berlabel **"Sementara Disusun"** dengan tombol nonaktif):
   - **Jadwal (6):** Jadwal Penerimaan BBM · Jadwal FLM · Jadwal 5S5R · Jadwal Meeting
     Shift · Jadwal Pembuatan IK · Jadwal Patrol Check Area BBM (tombol **Buka Jadwal**).
-  - **Input Project (3):** Logsheet Fuel Facility · Input Penerimaan BBM · Penentuan
+  - **Input Project (3):** Logsheet Fuel Facility · **Input Penerimaan BBM (aktif 2026-12-07)** · Penentuan
     Kualitas Air (tombol **Buka Input**).
   Setelah halaman tabel sebuah kartu dibangun, cukup isi `href` kartu itu pada daftar
   `JADWAL` / `INPUT` di halaman hub — tombol otomatis aktif (label **Tersedia**).
+- **Input Penerimaan BBM (`/fuel-facility/input/penerimaan-bbm`, aktif 2026-12-07)**:
+  - Mendukung dua moda formulir IMS PT PLN Nusantara Power: **Via Mobil Transportir** (`FMKD-309-4.1.3.c.d.a.001`, 16 baris: Tanggal & Keterlambatan, Jam Keluar Depot, Jam Masuk PLTD, No. Pol. Transportir, No. DO, Volume Angkut, Kode Gudang, Tanki Storage [autocomplete tangki aktif unit], Transportir, No. Segel, Kondisi Segel 3 kompartemen, Sounding Tangki Depot/PLTD 3 kompartemen [mm], Pemeriksaan Mutu/Warna/Bau BBM 3 kompartemen, Pengukuran Berat Jenis [Temperatur & Density], Pembacaan Flowmeter Sebelum–Sesudah 3 kompartemen, dan Kondisi Tangki Mobil 3 kompartemen) dan **Via Kapal Pengangkut BBM** (`FMKD-309-4.1.3.c.d.a.002`, 14 baris: Tanggal & Keterlambatan, Tanggal Datang, Tanggal Keluar, No. BL, No. DO, Isi Muatan, Kode Gudang, Sounding Tangki Cargo Portside & Starboard 3 kompartemen [mm + Sesuai/T. Sesuai], Sounding Tangki Bunker 3 kompartemen, Pemeriksaan Mutu/Warna/Bau BBM, Pengukuran Berat Jenis [Temperatur & Density], Pembacaan Flowmeter Sebelum–Sesudah 3 kompartemen, dan Kondisi Tangki 3 kompartemen).
+  - Tersedia filter Unit · Bulan · Tahun · Moda, tampilan formulir desktop 1:1 sesuai lembar cetak, tampilan HP ringkas berbasis tab kompartemen + `StickyActionBar`, ekspor **PDF A4 portrait** (`fuel-facility.penerimaan-bbm-pdf`), dan ekspor **Excel (`.xlsx`)**.
+  - **TTD Barcode Petugas Penerima** di sudut kanan bawah (`SignatureQrService::verifyUrlForFuelFacilityReceipt`, referensi `ff{id}` pada route publik `/verifikasi-ttd/{ref}/{token}`) tampil pada formulir web/HP, PDF, dan file Excel.
+  - Disimpan di tabel `fuel_facility_bbm_receipts` (`FuelFacilityBbmReceipt`, ber-`unit_id`), dijaga permission `fuel_facility.input.view|write` + scope unit, dan dicatat di `activity_logs`.
 - **Absen Non Shift**: role Koordinator Fuel Facility memegang `operator.presensi`
   (termasuk `RoleName::nonShiftPresensiRoles`) dan menu absen HP Non Shift; jabatan
   baru **Koordinator Fuel Facility** (`EmployeePosition::KoordinatorFuelFacility`,
@@ -1525,8 +1530,7 @@ lingkup unit).
 - **Migrasi**: `2026_12_01_184902_create_fuel_facility_role_and_permissions` membuat
   permission & role beserta izin default, serta menambahkan izin Fuel Facility ke Project
   Leader & Akun Unit **tanpa** menyinkronkan ulang izin role lain (aman dijalankan ulang).
-- **Belum ada**: layout tabel jadwal & input, laporan, SLA, Laporan UL, dan pembuatan akun
-  Koordinator Fuel Facility otomatis per unit (`UnitAccountProvisioner`) — menyusul.
+- **Sudah berjalan**: Input Penerimaan BBM Via Mobil Transportir & Via Kapal Pengangkut BBM + TTD Barcode Petugas Penerima (§8.15). **Belum ada**: layout tabel jadwal & input lainnya (Logsheet, Kualitas Air, 6 menu Jadwal), laporan, SLA, Laporan UL, dan pembuatan akun Koordinator Fuel Facility otomatis per unit (`UnitAccountProvisioner`) — menyusul.
 
 ## 9. Laporan & Alur Pengesahan
 
@@ -1872,6 +1876,7 @@ Tabel modul (ringkas, semua ber-`unit_id`):
 | K3 | master per §7.4, `k3_activity_plans`, `accident_reports`, `inspections` (+ results), `fire_extinguisher_checks`, `emergency_facility_checks`, `security_patrols`, `equipment_certificates`, `k3_kondisi_k3s` (+ `_meta`), `k3_attachments`, `k3_dokumen_iks`, `k3_document_records`, tabel `k3_*` lainnya |
 | Logistik | `logistik_jadwal_rows`, `logistik_form_rows`, `logistik_rekomendasis`, `logistik_instruksi_kerjas`, `logistik_document_records` |
 | PdM | `pdm_jadwal_harians`, `pdm_jadwal_patrol_checks`, `pdm_jadwal_meetings`, `pdm_jadwal_meta`, `pdm_kesiapan_apds`, `pdm_sample_monitorings` (+ items), `pdm_permit_to_works`, `pdm_form_documents` (+ items), `pdm_realisasi_prediktifs`, `pdm_instruksi_kerjas`, `pdm_document_records` |
+| Fuel Facility | `fuel_facility_bbm_receipts` (formulir penerimaan BBM Via Mobil & Via Kapal beserta detail 3 kompartemen) |
 
 Aturan data:
 - Hasil kalkulasi tidak disimpan sebagai input; yang disimpan hanya koreksi.
@@ -1942,6 +1947,7 @@ Aturan data:
 
 | Tanggal | Keputusan |
 |---|---|
+| 2026-12-07 | **Input Penerimaan BBM Fuel Facility (Via Mobil Transportir & Via Kapal Pengangkut BBM) + TTD Barcode Petugas Penerima**: menambahkan menu aktif pertama di **Input Project Fuel Facility** (`/fuel-facility/input/penerimaan-bbm`, kartu & menu HP dibuka dari hub) berupa formulir digital 1:1 sesuai standar IMS PT PLN Nusantara Power untuk **Via Mobil Transportir** (`FMKD-309-4.1.3.c.d.a.001`, 16 baris) dan **Via Kapal Pengangkut BBM** (`FMKD-309-4.1.3.c.d.a.002`, 14 baris) mencakup checklist 3 kompartemen (segel/sounding depot–PLTD/cargo portside–starboard/bunker/mutu BBM), pengukuran berat jenis (temperatur & density), serta unloading (flowmeter & kondisi tangki). Sudut kanan bawah memuat tanda tangan **Petugas Penerima** dengan **TTD Barcode QR berlogo PLN** (`SignatureQrService::verifyUrlForFuelFacilityReceipt`, referensi `ff{id}` terverifikasi publik pada `/verifikasi-ttd/{ref}/{token}`), lengkap dengan pratinjau web/HP responsif, ekspor **PDF A4 portrait**, dan ekspor **Excel (`.xlsx`)**. Tabel baru `fuel_facility_bbm_receipts` (migrasi `2026_12_07_100000_create_fuel_facility_bbm_receipts_table`), controller `FuelFacility\PenerimaanBbmController`, dijaga `fuel_facility.input.view|write` + scope unit tanpa mengubah menu modul lain. Tes di `PenerimaanBbmTest` (§3.1, §8.15, §13) |
 | 2026-12-02 | **Hak akses TL Operasi & TL Pemeliharaan per UL**: TL Operasi / TL Pemeliharaan yang ditugaskan di unit berstatus UL (struktur TL **Terpisah** yang tercatat di Master Unit: PLTD Poasia, PLTD Wua-Wua, PLTD Bau-Bau, PLTD Kolaka) kini otomatis **melihat seluruh unit di bawah UL yang sama** (mis. TL Operasi PLTD Poasia → PLTD Poasia + PLTD Poasia Containerized) di semua menu & filter unit (`AccessControl::accessibleUnitIds`, konstanta `UL_WIDE_TEAM_LEADERS`). **TL Ophar** tetap hanya 1 unit; TL K3 tidak berubah. Keputusan milik pimpinan unit tetap di unit penugasannya: persetujuan **pengajuan absensi** dan antrean **serah terima Lembar Mutasi** memakai unit penugasan langsung (`AccessControl::assignedUnitIds` / `User::isAssignedToUnit`), sehingga pengajuan unit Containerized tetap diputuskan Project Leader-nya. Catatan: akses tulis mengikuti izin role yang sama (TL dapat membuka halaman unit lain di UL-nya). Tes `TeamLeaderUlScopeTest`; `ReportSignerDelegationTest` disesuaikan (pencabutan delegasi diukur dari penugasan, bukan visibilitas) (§5.2, §5.4) |
 | 2026-12-02 | **Status mesin di Lembar Mutasi Shift (Operator)**: Lembar Mutasi menampilkan status mesin yang ditandai di Logsheet Operator pada tanggalnya (badge OPS/RSH/FO/MO/PO/MB di samping nama mesin — desktop, HP, tampilan kertas — dan `(FO)` dsb. di PDF); lembar mutasi baru otomatis mengisi kolom status operasi/standby/gangguan dari status itu (OPS→operasi, RSH/MB→standby, FO→gangguan; MO/PO tetap dari lembar sebelumnya), lembar yang sudah tersimpan tidak diubah. Layanan `App\Services\Operator\MutasiMachineStatus`. Tes di `MutasiTest` (§8.1) |
 | 2026-12-02 | **Status mesin di Monitoring Logsheet**: badge status mesin (OPS/RSH/FO/MO/PO/MB + keterangan) pada logsheet utama & pembanding di grafik per jam, panel donut 3D **Status Mesin** (hari per status bulan ini, semua mesin; logsheet tanpa tanda = OPS) di samping Perbandingan Antar Mesin, dan kolom **Status Mesin** di rekap per mesin (status terakhir + jumlah hari per status bila lebih dari satu). Tes di `MonitoringTest` (§8.10) |

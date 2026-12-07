@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\ReportStatus;
 use App\Http\Controllers\Har\InspeksiP0P5Controller;
+use App\Models\FuelFacilityBbmReceipt;
 use App\Models\HarInspeksiP0P5;
 use App\Models\OperatorMutasi;
 use App\Models\ReportWorkflow;
@@ -29,6 +30,11 @@ class SignatureVerificationController extends Controller
 
         if (str_starts_with($ref, 'mt')) {
             return $this->verifyMutasi((int) substr($ref, 2), 'penerima', $ref, $token, $qr);
+        }
+
+        // Fuel Facility Penerimaan BBM Petugas Penerima: ff{receipt id}.
+        if (str_starts_with($ref, 'ff')) {
+            return $this->verifyFuelFacilityReceipt((int) substr($ref, 2), $ref, $token, $qr);
         }
 
         // Job Card Pemeliharaan P0 - P5 (user 2026-12-02): jc{k|p|t}{inspection id}.
@@ -101,6 +107,46 @@ class SignatureVerificationController extends Controller
             'signedAt' => $signedAt?->timezone(config('app.timezone'))->format('d M Y, H:i \W\I\T\A'),
             'note' => null,
             'chain' => $chain,
+        ]);
+    }
+
+    private function verifyFuelFacilityReceipt(int $receiptId, string $ref, string $token, SignatureQrService $qr): View
+    {
+        $receipt = FuelFacilityBbmReceipt::query()
+            ->with(['unit', 'inputBy.employee'])
+            ->find($receiptId);
+
+        if ($receipt === null || ! $qr->verifyToken($ref, $receipt->id, $token)) {
+            return view('reports.signature-verify', $this->invalidPayload());
+        }
+
+        $tanggal = Carbon::parse($receipt->tanggal->toDateString());
+        $signerName = $receipt->nama_petugas_penerima
+            ?: ($receipt->inputBy?->employee?->name ?? $receipt->inputBy?->name ?? '—');
+        $signerPosition = $receipt->inputBy?->employee?->position ?? 'Petugas Penerima BBM';
+        $signedAt = $receipt->updated_at?->timezone(config('app.timezone'));
+
+        return view('reports.signature-verify', [
+            'found' => true,
+            'valid' => true,
+            'statusBadge' => 'SAH & TERVERIFIKASI',
+            'reason' => 'Tanda tangan elektronik Petugas Penerima BBM tercatat sah di sistem KIT-SIPP.',
+            'documentTitle' => $receipt->transport_mode->formTitle().($receipt->no_delivery_order ? ' · DO '.$receipt->no_delivery_order : ''),
+            'unitName' => $receipt->unit?->name ?? '—',
+            'period' => Indonesian::dayName($tanggal).', '.Indonesian::longDate($tanggal),
+            'workflowStatus' => 'Tercatat',
+            'signerName' => $signerName,
+            'signerPosition' => $signerPosition,
+            'signerRole' => 'Petugas Penerima',
+            'signedAt' => $signedAt?->format('d M Y, H:i \W\I\T\A'),
+            'note' => null,
+            'chain' => [[
+                'caption' => 'Petugas Penerima',
+                'position' => $signerPosition,
+                'name' => $signerName,
+                'signed' => true,
+                'signed_at' => $signedAt?->format('d M Y, H:i'),
+            ]],
         ]);
     }
 

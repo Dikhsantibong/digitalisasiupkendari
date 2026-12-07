@@ -6,6 +6,7 @@ import type {
 } from '@/components/fuel-facility/hub-page';
 import { dashboard } from '@/routes';
 import fuelFacilityInput from '@/routes/fuel-facility/input';
+import fuelFacilityPenerimaanBbm from '@/routes/fuel-facility/input/penerimaan-bbm';
 
 /**
  * Input Project Fuel Facility (user, 2026-12-02). The buttons come first;
@@ -21,8 +22,9 @@ const INPUT: FuelFacilityHubItem[] = [
     {
         title: 'Input Penerimaan BBM',
         description:
-            'Pencatatan penerimaan bahan bakar (volume, sumber, dokumen).',
+            'Formulir penerimaan BBM Via Mobil Transportir & Via Kapal Pengangkut BBM.',
         icon: Fuel,
+        href: fuelFacilityPenerimaanBbm.index().url,
     },
     {
         title: 'Penentuan Kualitas Air',

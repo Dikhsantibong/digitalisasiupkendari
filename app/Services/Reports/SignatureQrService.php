@@ -2,6 +2,7 @@
 
 namespace App\Services\Reports;
 
+use App\Models\FuelFacilityBbmReceipt;
 use App\Models\OperatorMutasi;
 use App\Models\ReportWorkflow;
 use App\Models\ReportWorkflowStep;
@@ -32,6 +33,11 @@ class SignatureQrService
     public function mutasiRef(OperatorMutasi $mutasi, string $role): string
     {
         return ($role === 'penerima' ? 'mt' : 'ms').$mutasi->id;
+    }
+
+    public function fuelFacilityReceiptRef(FuelFacilityBbmReceipt $receipt): string
+    {
+        return 'ff'.$receipt->id;
     }
 
     public function tokenForRef(string $ref, int $workflowId): string
@@ -71,6 +77,16 @@ class SignatureQrService
         return route('signature.verify', [
             'ref' => $ref,
             'token' => $this->tokenForRef($ref, $mutasi->id),
+        ]);
+    }
+
+    public function verifyUrlForFuelFacilityReceipt(FuelFacilityBbmReceipt $receipt): string
+    {
+        $ref = $this->fuelFacilityReceiptRef($receipt);
+
+        return route('signature.verify', [
+            'ref' => $ref,
+            'token' => $this->tokenForRef($ref, $receipt->id),
         ]);
     }
 

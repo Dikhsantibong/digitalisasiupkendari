@@ -233,7 +233,7 @@ export function useCompactLayout(): boolean {
  * past month.
  */
 const INPUT_PAGE =
-    /^(?:(?:har|k3|logistik|pdm|operasi)\/(?:input|jadwal|formulir)\/(?!index$)|pengusahaan\/(?:har|k3)\/|pengusahaan\/operasi\/(?!berita-acara|ba-|tug-)|operator\/)/;
+    /^(?:(?:har|k3|logistik|pdm|operasi|fuel-facility)\/(?:input|jadwal|formulir)\/(?!index$)|pengusahaan\/(?:har|k3)\/|pengusahaan\/operasi\/(?!berita-acara|ba-|tug-)|operator\/)/;
 
 /**
  * An input page filled on a phone inside the module shell: it drops the page

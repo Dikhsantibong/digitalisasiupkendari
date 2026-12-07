@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\FuelFacility\HubController;
+use App\Http\Controllers\FuelFacility\PenerimaanBbmController;
 use Illuminate\Support\Facades\Route;
 
 /**
@@ -14,4 +15,14 @@ Route::middleware(['auth', 'verified'])
     ->group(function (): void {
         Route::get('jadwal', [HubController::class, 'jadwal'])->name('jadwal.index');
         Route::get('input', [HubController::class, 'input'])->name('input.index');
+
+        Route::prefix('input/penerimaan-bbm')
+            ->name('input.penerimaan-bbm.')
+            ->group(function (): void {
+                Route::get('/', [PenerimaanBbmController::class, 'index'])->name('index');
+                Route::post('/', [PenerimaanBbmController::class, 'store'])->name('store');
+                Route::put('{penerimaanBbm}', [PenerimaanBbmController::class, 'update'])->name('update');
+                Route::delete('{penerimaanBbm}', [PenerimaanBbmController::class, 'destroy'])->name('destroy');
+                Route::get('{penerimaanBbm}/pdf', [PenerimaanBbmController::class, 'pdf'])->name('pdf');
+            });
     });

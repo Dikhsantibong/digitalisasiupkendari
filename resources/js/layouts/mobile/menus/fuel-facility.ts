@@ -1,6 +1,7 @@
-import { CalendarRange, SquarePen } from 'lucide-react';
+import { CalendarRange, Fuel, SquarePen } from 'lucide-react';
 import type { MobileMenu } from '@/layouts/mobile/types';
 import fuelFacilityInput from '@/routes/fuel-facility/input';
+import fuelFacilityPenerimaanBbm from '@/routes/fuel-facility/input/penerimaan-bbm';
 import fuelFacilityJadwal from '@/routes/fuel-facility/jadwal';
 
 /**
@@ -31,6 +32,18 @@ export const FUEL_FACILITY_MENUS: MobileMenu[] = [
         tone: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
         href: fuelFacilityInput.index().url,
         component: 'fuel-facility/input/index',
+        permission: 'fuel_facility.input.view',
+    },
+    {
+        key: 'ff-penerimaan-bbm',
+        group: 'ff-input',
+        title: 'Input Penerimaan BBM',
+        short: 'Penerimaan BBM',
+        description: 'Formulir penerimaan BBM Via Mobil & Via Kapal',
+        icon: Fuel,
+        tone: 'bg-amber-500/10 text-amber-600 dark:text-amber-400',
+        href: fuelFacilityPenerimaanBbm.index().url,
+        component: 'fuel-facility/input/penerimaan-bbm/index',
         permission: 'fuel_facility.input.view',
     },
 ];
