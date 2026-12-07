@@ -11,17 +11,12 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Bagian FUEL FACILITY (user, 2026-12-02): the Jadwal and Input Project hubs.
- * The menus are ready; their pages are added later, so each hub lists its
+ * Bagian FUEL FACILITY (user, 2026-12-02): the Input Project hub.
+ * The menu is ready; its pages are added later, so the hub lists its
  * cards from the page itself and shows the unit / period filters.
  */
 class HubController extends Controller
 {
-    public function jadwal(Request $request): Response
-    {
-        return $this->hub($request, 'fuel-facility/jadwal/index');
-    }
-
     public function input(Request $request): Response
     {
         return $this->hub($request, 'fuel-facility/input/index');

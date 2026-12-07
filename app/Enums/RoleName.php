@@ -108,7 +108,7 @@ enum RoleName: string
             self::TeamLeaderOphar => 'TL Operasi & Pemeliharaan digabung: Akses 2 — Operasi dan Pemeliharaan (menu & laporan divisi), serta menyetujui Laporan Project Operasi, Pemeliharaan, Logistik & PdM serta pengajuan absensi pada unit yang ditugaskan.',
             self::KoordinatorLogistik => 'Mengelola kegiatan logistik & gudang pada unit pembangkit yang ditugaskan dan memverifikasi Laporan Logistik (disetujui TL Pemeliharaan).',
             self::KoordinatorPdm => 'Mengelola kegiatan predictive maintenance (PdM) & maturity level pada unit pembangkit yang ditugaskan dan memverifikasi Laporan PdM (disetujui TL Pemeliharaan).',
-            self::KoordinatorFuelFacility => 'Mengelola bagian Fuel Facility (jadwal & input project) pada unit pembangkit yang ditugaskan.',
+            self::KoordinatorFuelFacility => 'Mengelola bagian Fuel Facility (input project) pada unit pembangkit yang ditugaskan.',
             self::SiteLeader => 'Memimpin lokasi unit pembangkit dan menyetujui laporan tingkat unit.',
             self::ProjectLeaderOperasi => 'Project Leader: Akses 1 penuh pada unit yang ditugaskan — jadwal, input, formulir, master & Laporan Project modul Operasi, Pemeliharaan, K3 & Keamanan, Logistik & Gudang, PdM & Maturity Level — serta menjadwalkan shift regu & mengelola absensi.',
             self::KoordinatorOperasi => 'Akses 1 — Laporan Project operasi (Koordinator & Office): jadwal, input, berita acara, master dan Laporan Project Operasi, serta mengawasi logsheet & jadwal shift operator.',

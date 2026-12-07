@@ -315,7 +315,7 @@ export const MOBILE_MODULES: MobileModule[] = [
         key: 'fuel-facility',
         enabled: true,
         title: 'Fuel Facility',
-        subtitle: 'Jadwal & input project Fuel Facility',
+        subtitle: 'Input project Fuel Facility',
         roles: ['koordinator_fuel_facility'],
         homeComponents: ['dashboard'],
         homeHref: dashboard().url,

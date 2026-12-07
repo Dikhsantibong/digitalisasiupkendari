@@ -541,8 +541,8 @@ enum PermissionName: string
             self::PdmLaporanView => 'Melihat & mencetak laporan PdM & maturity level',
             self::PdmMasterViewAny => 'Melihat master data PdM & maturity level',
             self::PdmMasterManage => 'Mengelola master data PdM & maturity level',
-            self::FuelFacilityInputView => 'Melihat jadwal & input project Fuel Facility',
-            self::FuelFacilityInputWrite => 'Mengisi jadwal & input project Fuel Facility',
+            self::FuelFacilityInputView => 'Melihat input project Fuel Facility',
+            self::FuelFacilityInputWrite => 'Mengisi input project Fuel Facility',
 
             self::ProjectViewAny => 'Melihat daftar project',
             self::ProjectView => 'Melihat detail project',

@@ -14,8 +14,8 @@ use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
 /**
- * Bagian Fuel Facility (user, 2026-12-02): its own role and the Jadwal &
- * Input Project menus; the pages behind them follow later.
+ * Bagian Fuel Facility (user, 2026-12-02): its own role and Input Project
+ * menu (Jadwal menu removed per user request 2026-12-08).
  */
 class FuelFacilityModuleTest extends TestCase
 {
@@ -30,35 +30,34 @@ class FuelFacilityModuleTest extends TestCase
         $this->unit = Unit::factory()->create(['is_active' => true, 'name' => 'PLTD Poasia']);
     }
 
-    public function test_the_koordinator_fuel_facility_opens_the_jadwal_and_input_hubs_of_its_unit(): void
+    public function test_the_koordinator_fuel_facility_opens_the_input_hub_of_its_unit_and_jadwal_route_is_removed(): void
     {
         $other = Unit::factory()->create(['is_active' => true, 'name' => 'PLTD Wua-Wua']);
         $koordinator = $this->userWithRole(RoleName::KoordinatorFuelFacility, $this->unit);
 
-        foreach (['fuel-facility.jadwal.index' => 'fuel-facility/jadwal/index', 'fuel-facility.input.index' => 'fuel-facility/input/index'] as $route => $component) {
-            $this->actingAs($koordinator)
-                ->get(route($route, ['unit_id' => $other->id, 'month' => 12, 'year' => 2026]))
-                ->assertOk()
-                ->assertInertia(fn (Assert $page) => $page
-                    ->component($component)
-                    // Another unit falls back to the account's own unit.
-                    ->where('filters.unit_id', $this->unit->id)
-                    ->where('filters.month', 12)
-                    ->has('options.units', 1)
-                    ->where('can_write', true));
-        }
+        $this->actingAs($koordinator)
+            ->get(route('fuel-facility.input.index', ['unit_id' => $other->id, 'month' => 12, 'year' => 2026]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('fuel-facility/input/index')
+                // Another unit falls back to the account's own unit.
+                ->where('filters.unit_id', $this->unit->id)
+                ->where('filters.month', 12)
+                ->has('options.units', 1)
+                ->where('can_write', true));
+
+        $this->actingAs($koordinator)->get('/fuel-facility/jadwal')->assertNotFound();
     }
 
     public function test_roles_without_the_fuel_facility_menus_are_refused(): void
     {
         foreach ([RoleName::Operator, RoleName::KoordinatorLogistik, RoleName::KoordinatorOperasi] as $role) {
             $user = $this->userWithRole($role, $this->unit);
-            $this->actingAs($user)->get(route('fuel-facility.jadwal.index'))->assertForbidden();
             $this->actingAs($user)->get(route('fuel-facility.input.index'))->assertForbidden();
         }
 
         $this->app['auth']->forgetGuards();
-        $this->get(route('fuel-facility.jadwal.index'))->assertRedirect(route('login'));
+        $this->get(route('fuel-facility.input.index'))->assertRedirect(route('login'));
     }
 
     public function test_the_project_leader_and_akun_unit_also_hold_the_fuel_facility_menus(): void
@@ -110,17 +109,14 @@ class FuelFacilityModuleTest extends TestCase
         $superAdmin = $this->userWithRole(RoleName::SuperAdmin);
         $superAdmin->forgetAccessCache();
 
-        foreach ([
-            'fuel-facility.jadwal.index' => 'fuel-facility/jadwal/index',
-            'fuel-facility.input.index' => 'fuel-facility/input/index',
-        ] as $route => $component) {
-            $this->actingAs($superAdmin)
-                ->get(route($route, ['unit_id' => $this->unit->id, 'month' => 12, 'year' => 2026]))
-                ->assertOk()
-                ->assertInertia(fn (Assert $page) => $page
-                    ->component($component)
-                    ->where('can_write', true));
-        }
+        $this->actingAs($superAdmin)
+            ->get(route('fuel-facility.input.index', ['unit_id' => $this->unit->id, 'month' => 12, 'year' => 2026]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('fuel-facility/input/index')
+                ->where('can_write', true));
+
+        $this->actingAs($superAdmin)->get('/fuel-facility/jadwal')->assertNotFound();
 
         $this->actingAs($superAdmin)
             ->get(route('fuel-facility.input.penerimaan-bbm.index', ['unit_id' => $this->unit->id, 'month' => 12, 'year' => 2026]))

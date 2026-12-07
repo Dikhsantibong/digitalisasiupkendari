@@ -10,6 +10,7 @@ import {
     Paperclip,
     Trash2,
     Upload,
+    X,
 } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -88,6 +89,27 @@ function formatBytes(bytes: number): string {
     return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
+const MAX_BATCH_FILES = 20;
+const ALLOWED_EXTENSIONS = new Set(['pdf', 'jpg', 'jpeg', 'png', 'webp']);
+const ALLOWED_MIMES = new Set([
+    'application/pdf',
+    'image/jpeg',
+    'image/jpg',
+    'image/png',
+    'image/webp',
+]);
+
+function isAllowedAttachmentFile(file: File): boolean {
+    if (ALLOWED_MIMES.has(file.type.toLowerCase())) {
+        return true;
+    }
+
+    const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
+
+    return ALLOWED_EXTENSIONS.has(ext);
+}
+
 function buildTargetQuery(module: string, target: ReportAttachmentTarget): Record<string, string | number> {
     const query: Record<string, string | number> = {
         module,
@@ -132,9 +154,79 @@ export function ReportAttachmentsButton({
 
     const [customTitle, setCustomTitle] = useState('');
     const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+    const [dragging, setDragging] = useState(false);
     const [errorText, setErrorText] = useState<string | null>(null);
 
     const [data, setData] = useState<AttachmentsResponse | null>(null);
+
+    const addFiles = useCallback((incoming: FileList | File[]) => {
+        const incomingList = Array.from(incoming);
+        if (incomingList.length === 0) {
+            return;
+        }
+
+        const rejectedType: string[] = [];
+        const rejectedSize: string[] = [];
+        const accepted: File[] = [];
+
+        for (const file of incomingList) {
+            if (!isAllowedAttachmentFile(file)) {
+                rejectedType.push(file.name);
+                continue;
+            }
+            if (file.size > MAX_ATTACHMENT_BYTES) {
+                rejectedSize.push(file.name);
+                continue;
+            }
+            accepted.push(file);
+        }
+
+        const errors: string[] = [];
+        if (rejectedType.length > 0) {
+            errors.push(
+                `Format tidak didukung (harus PDF/JPG/PNG/WEBP): ${rejectedType.join(', ')}`,
+            );
+        }
+        if (rejectedSize.length > 0) {
+            errors.push(
+                `Ukuran melebihi 20 MB: ${rejectedSize.join(', ')}`,
+            );
+        }
+
+        setSelectedFiles((prev) => {
+            const seen = new Set(
+                prev.map((f) => `${f.name}-${f.size}-${f.lastModified}`),
+            );
+            const next = [...prev];
+            let capped = false;
+
+            for (const file of accepted) {
+                const key = `${file.name}-${file.size}-${file.lastModified}`;
+                if (seen.has(key)) {
+                    continue;
+                }
+                if (next.length >= MAX_BATCH_FILES) {
+                    capped = true;
+                    break;
+                }
+                seen.add(key);
+                next.push(file);
+            }
+
+            if (capped) {
+                errors.push(`Maksimal ${MAX_BATCH_FILES} file dalam satu unggahan.`);
+            }
+
+            setErrorText(errors.length > 0 ? errors.join(' ') : null);
+
+            return next;
+        });
+    }, []);
+
+    const removeQueuedFile = useCallback((indexToRemove: number) => {
+        setSelectedFiles((prev) => prev.filter((_, idx) => idx !== indexToRemove));
+        setErrorText(null);
+    }, []);
 
     const hasValidTarget =
         Boolean(module) &&
@@ -248,6 +340,7 @@ export function ReportAttachmentsButton({
             setData(json);
             setSelectedFiles([]);
             setCustomTitle('');
+            setDragging(false);
             if (fileInputRef.current) {
                 fileInputRef.current.value = '';
             }
@@ -367,6 +460,7 @@ export function ReportAttachmentsButton({
                 setOpen(next);
                 setConfirmDeleteId(null);
                 setErrorText(null);
+                setDragging(false);
                 if (next) {
                     void fetchList();
                 }
@@ -418,56 +512,175 @@ export function ReportAttachmentsButton({
 
                 {canWrite && (
                     <div className="flex flex-col gap-3 rounded-md border border-border bg-secondary/40 p-3.5">
-                        <div className="grid gap-2 sm:grid-cols-2">
-                            <div className="flex flex-col gap-1">
-                                <label
-                                    htmlFor={titleInputId}
-                                    className="text-xs font-medium text-foreground"
-                                >
-                                    Judul Lampiran (opsional, untuk 1 file)
-                                </label>
-                                <Input
-                                    id={titleInputId}
-                                    type="text"
-                                    value={customTitle}
-                                    onChange={(e) =>
-                                        setCustomTitle(e.target.value)
+                        <div className="flex flex-col gap-1">
+                            <label
+                                htmlFor={titleInputId}
+                                className="text-xs font-medium text-foreground"
+                            >
+                                Judul Lampiran (opsional, berlaku untuk 1 file)
+                            </label>
+                            <Input
+                                id={titleInputId}
+                                type="text"
+                                value={customTitle}
+                                onChange={(e) => setCustomTitle(e.target.value)}
+                                placeholder="Mis. Berita Acara / Dokumentasi Lapangan"
+                                disabled={uploading || selectedFiles.length > 1}
+                                maxLength={200}
+                            />
+                        </div>
+
+                        <div
+                            role="button"
+                            tabIndex={uploading ? -1 : 0}
+                            aria-label="Seret dan lepas file ke sini, atau klik untuk memilih file"
+                            onClick={() => {
+                                if (!uploading) {
+                                    fileInputRef.current?.click();
+                                }
+                            }}
+                            onKeyDown={(e) => {
+                                if (
+                                    !uploading &&
+                                    (e.key === 'Enter' || e.key === ' ')
+                                ) {
+                                    e.preventDefault();
+                                    fileInputRef.current?.click();
+                                }
+                            }}
+                            onDragEnter={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                if (!uploading) {
+                                    setDragging(true);
+                                }
+                            }}
+                            onDragOver={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                if (!uploading) {
+                                    e.dataTransfer.dropEffect = 'copy';
+                                    if (!dragging) {
+                                        setDragging(true);
                                     }
-                                    placeholder="Mis. Berita Acara / Dokumentasi Lapangan"
-                                    disabled={uploading || selectedFiles.length > 1}
-                                    maxLength={200}
-                                />
-                            </div>
-                            <div className="flex flex-col gap-1">
-                                <label
-                                    htmlFor={fileInputId}
-                                    className="text-xs font-medium text-foreground"
-                                >
-                                    Pilih File (PDF / JPG / PNG / WEBP, maks. 20 MB)
-                                </label>
-                                <Input
-                                    ref={fileInputRef}
-                                    id={fileInputId}
-                                    type="file"
-                                    multiple
-                                    accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*"
-                                    onChange={(e) => {
-                                        const list = Array.from(
-                                            e.target.files ?? [],
-                                        );
-                                        setSelectedFiles(list);
-                                        setErrorText(null);
-                                    }}
-                                    disabled={uploading}
-                                />
-                            </div>
+                                }
+                            }}
+                            onDragLeave={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                if (
+                                    !e.currentTarget.contains(
+                                        e.relatedTarget as Node | null,
+                                    )
+                                ) {
+                                    setDragging(false);
+                                }
+                            }}
+                            onDrop={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                setDragging(false);
+                                if (!uploading && e.dataTransfer.files?.length) {
+                                    addFiles(e.dataTransfer.files);
+                                }
+                            }}
+                            className={cn(
+                                'flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-md border-2 border-dashed px-4 py-5 text-center transition focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                                dragging
+                                    ? 'border-primary bg-primary/10 text-primary ring-2 ring-primary/20'
+                                    : 'border-border bg-background/80 text-muted-foreground hover:border-primary/60 hover:bg-primary/5',
+                                uploading && 'cursor-not-allowed opacity-60',
+                            )}
+                        >
+                            <input
+                                ref={fileInputRef}
+                                id={fileInputId}
+                                type="file"
+                                multiple
+                                accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*"
+                                className="sr-only"
+                                onChange={(e) => {
+                                    if (e.target.files?.length) {
+                                        addFiles(e.target.files);
+                                    }
+                                    e.target.value = '';
+                                }}
+                                disabled={uploading}
+                            />
+                            <Upload className="size-5 text-primary" />
+                            <p className="text-xs font-medium text-foreground">
+                                {dragging
+                                    ? 'Lepas file untuk menambah ke antrean lampiran'
+                                    : 'Seret & lepas file ke sini, atau klik untuk memilih file'}
+                            </p>
+                            <p className="text-[11px] text-muted-foreground">
+                                PDF, JPG, JPEG, PNG, WEBP &bull; Maks. 20
+                                MB/file (hingga 20 file)
+                            </p>
                         </div>
 
                         {selectedFiles.length > 0 && (
-                            <p className="text-xs text-muted-foreground">
-                                {selectedFiles.length} file dipilih:{' '}
-                                {selectedFiles.map((f) => f.name).join(', ')}
-                            </p>
+                            <div className="flex flex-col gap-1.5 rounded-md border border-border bg-background p-2.5">
+                                <div className="flex items-center justify-between text-[11px] font-medium text-muted-foreground">
+                                    <span>
+                                        {selectedFiles.length} file siap diunggah
+                                    </span>
+                                    {selectedFiles.length > 1 && !uploading && (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setSelectedFiles([]);
+                                                setErrorText(null);
+                                            }}
+                                            className="text-destructive hover:underline"
+                                        >
+                                            Kosongkan
+                                        </button>
+                                    )}
+                                </div>
+                                <div className="flex max-h-36 flex-col gap-1 overflow-y-auto">
+                                    {selectedFiles.map((file, idx) => {
+                                        const isPdf =
+                                            file.type === 'application/pdf' ||
+                                            file.name
+                                                .toLowerCase()
+                                                .endsWith('.pdf');
+                                        return (
+                                            <div
+                                                key={`${file.name}-${file.size}-${file.lastModified}-${idx}`}
+                                                className="flex items-center justify-between gap-2 rounded border border-border/70 bg-secondary/30 px-2 py-1 text-xs"
+                                            >
+                                                <div className="flex min-w-0 items-center gap-2">
+                                                    {isPdf ? (
+                                                        <FileText className="size-3.5 shrink-0 text-primary" />
+                                                    ) : (
+                                                        <ImageIcon className="size-3.5 shrink-0 text-primary" />
+                                                    )}
+                                                    <span className="truncate font-medium text-foreground">
+                                                        {file.name}
+                                                    </span>
+                                                    <span className="shrink-0 text-[11px] text-muted-foreground">
+                                                        ({formatBytes(file.size)})
+                                                    </span>
+                                                </div>
+                                                <Button
+                                                    type="button"
+                                                    size="icon"
+                                                    variant="ghost"
+                                                    className="size-6 shrink-0 text-muted-foreground hover:text-destructive"
+                                                    title="Hapus dari antrean"
+                                                    disabled={uploading}
+                                                    onClick={() =>
+                                                        removeQueuedFile(idx)
+                                                    }
+                                                >
+                                                    <X className="size-3.5" />
+                                                </Button>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
                         )}
 
                         {errorText && (

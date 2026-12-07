@@ -64,7 +64,6 @@ export const MOBILE_MENU_GROUPS = [
     { key: 'pdm-input', label: 'Input PdM & MATLEV' },
     { key: 'pdm-formulir', label: 'Formulir PdM' },
     { key: 'pdm-laporan', label: 'Laporan PdM & MATLEV' },
-    { key: 'ff-jadwal', label: 'Jadwal Fuel Facility', home: 'Jadwal' },
     {
         key: 'ff-input',
         label: 'Input Project Fuel Facility',
