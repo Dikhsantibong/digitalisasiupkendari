@@ -420,7 +420,9 @@ export function PdmFormInputPage({
                                 multiple
                                 className="hidden"
                                 onChange={(e) => {
-                                    const picked = e.target.files;
+                                    const picked = Array.from(
+                                        e.target.files ?? [],
+                                    );
                                     e.target.value = '';
                                     void prepareImageFiles(picked, room).then(
                                         (ready) => {

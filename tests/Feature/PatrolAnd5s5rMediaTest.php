@@ -107,7 +107,28 @@ class PatrolAnd5s5rMediaTest extends TestCase
                 ->where('evidence.0.url', fn (string $url): bool => str_starts_with($url, '/media/public/har-lembar/')),
             );
 
-        // Removing all kept evidence deletes the disk file.
+        // Adding a second photo while keeping the first preserves both files.
+        $this->actingAs($user)
+            ->post(route('har.input.lembar.store', ['lembar' => 'patrol-check-pemeliharaan']), [
+                'unit_id' => $unit->id,
+                'month' => 8,
+                'year' => 2026,
+                'machine_id' => $machine->id,
+                'rows_json' => json_encode($rows, JSON_THROW_ON_ERROR),
+                'catatan' => 'Cek rembesan',
+                'keep_evidence' => [$storedPath],
+                'evidence_files' => [UploadedFile::fake()->image('har-patrol-2.jpg')],
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $meta = $meta->fresh();
+        $this->assertCount(2, $meta->evidence ?? []);
+        $secondPath = $meta->evidence[1];
+        Storage::disk('public')->assertExists($storedPath);
+        Storage::disk('public')->assertExists($secondPath);
+
+        // Removing all kept evidence deletes the disk files.
         $this->actingAs($user)
             ->post(route('har.input.lembar.store', ['lembar' => 'patrol-check-pemeliharaan']), [
                 'unit_id' => $unit->id,
@@ -121,7 +142,55 @@ class PatrolAnd5s5rMediaTest extends TestCase
             ->assertSessionHasNoErrors();
 
         Storage::disk('public')->assertMissing($storedPath);
+        Storage::disk('public')->assertMissing($secondPath);
         $this->assertEmpty($meta->fresh()->evidence);
+    }
+
+    public function test_har_patrol_check_pemeliharaan_can_save_evidence_photos_even_when_all_cells_are_empty(): void
+    {
+        Storage::fake('public');
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $machine = Machine::factory()->forUnit($unit)->create(['is_active' => true]);
+        $user = $this->userWithRole(RoleName::KoordinatorPemeliharaan, $unit);
+
+        $emptyRows = [
+            [
+                'section' => 'lubricating',
+                'fields' => ['peralatan' => 'Lube Oil Line Pipe'],
+                'cells' => ['main' => []],
+            ],
+        ];
+
+        $this->actingAs($user)
+            ->post(route('har.input.lembar.store', ['lembar' => 'patrol-check-pemeliharaan']), [
+                'unit_id' => $unit->id,
+                'month' => 9,
+                'year' => 2026,
+                'machine_id' => $machine->id,
+                'rows_json' => json_encode($emptyRows, JSON_THROW_ON_ERROR),
+                'keep_evidence' => [],
+                'evidence_files' => [UploadedFile::fake()->image('photo-only.jpg')],
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $meta = HarLembarMeta::query()->where('unit_id', $unit->id)->where('month', 9)->sole();
+        $this->assertCount(1, $meta->evidence ?? []);
+        Storage::disk('public')->assertExists($meta->evidence[0]);
+
+        $this->actingAs($user)
+            ->get(route('har.input.lembar.index', [
+                'lembar' => 'patrol-check-pemeliharaan',
+                'unit_id' => $unit->id,
+                'month' => 9,
+                'year' => 2026,
+                'machine_id' => $machine->id,
+            ]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('has_saved', true)
+                ->where('evidence.0.path', $meta->evidence[0]),
+            );
     }
 
     public function test_logistik_patrol_check_and_inspeksi_5s5r_support_rows_json_and_evidence_uploads(): void

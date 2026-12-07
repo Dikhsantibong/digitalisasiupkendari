@@ -89,8 +89,13 @@ export function SessionMonitor() {
                 return;
             }
 
+            const hasAuthProp = page.props?.auth !== undefined;
             const hasUser = Boolean(page.props?.auth?.user);
             const component = page.component;
+
+            if (component === 'error' && !hasAuthProp) {
+                return;
+            }
 
             if (
                 !hasUser &&

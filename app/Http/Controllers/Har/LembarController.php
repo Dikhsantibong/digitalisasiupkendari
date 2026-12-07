@@ -153,7 +153,10 @@ class LembarController extends Controller
                         : $oldEvidence;
                     $room = max(0, self::MAX_EVIDENCE - count($kept));
                     foreach (array_slice($uploads, 0, $room) as $file) {
-                        $kept[] = $file->store("har-lembar/{$unit->id}", 'public');
+                        $stored = $file->store("har-lembar/{$unit->id}", 'public');
+                        if (is_string($stored) && $stored !== '') {
+                            $kept[] = $stored;
+                        }
                     }
                     $newEvidence = array_slice(array_values(array_unique($kept)), 0, self::MAX_EVIDENCE);
                     $removedEvidence = array_values(array_diff($oldEvidence, $newEvidence));

@@ -7,6 +7,7 @@ use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleImpersonation;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Support\ErrorPage;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -76,6 +77,14 @@ return Application::configure(basePath: dirname(__DIR__))
                     : 'Sesi Anda telah berakhir. Silakan masuk kembali untuk melanjutkan.';
 
                 return redirect()->route('login')->with('session_expired', $message);
+            }
+
+            if (ErrorPage::shouldRenderInertia($request, $response)) {
+                try {
+                    return ErrorPage::render($request, $response, $exception);
+                } catch (Throwable) {
+                    return $response;
+                }
             }
 
             return $response;

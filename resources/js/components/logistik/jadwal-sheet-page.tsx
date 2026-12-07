@@ -315,7 +315,10 @@ export function LogistikJadwalSheetPage({
         setDirty(true);
     };
 
-    const addPhotos = async (index: number, files: FileList | null) => {
+    const addPhotos = async (
+        index: number,
+        files: FileList | File[] | null,
+    ) => {
         const room =
             sheet.evidence -
             rows[index].evidence.length -
@@ -1546,7 +1549,9 @@ export function LogistikJadwalSheetPage({
                                 multiple
                                 className="hidden"
                                 onChange={(e) => {
-                                    const picked = e.target.files;
+                                    const picked = Array.from(
+                                        e.target.files ?? [],
+                                    );
                                     e.target.value = '';
                                     void addPhotos(index, picked);
                                 }}

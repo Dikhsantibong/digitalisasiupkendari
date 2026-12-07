@@ -160,6 +160,7 @@ export function HarLembarPage({
     const [keptEvidence, setKeptEvidence] =
         useState<{ path: string; url: string }[]>(initialEvidence);
     const [uploads, setUploads] = useState<File[]>([]);
+    const [preparingPhotos, setPreparingPhotos] = useState(false);
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
     const compact = useCompactLayout();
@@ -380,8 +381,10 @@ export function HarLembarPage({
         );
     };
 
-    const addEvidencePhotos = async (files: FileList | null) => {
-        if (!files || files.length === 0) {
+    const addEvidencePhotos = async (files: FileList | File[] | null) => {
+        const list = Array.from(files ?? []);
+
+        if (list.length === 0) {
             return;
         }
 
@@ -391,13 +394,19 @@ export function HarLembarPage({
             return;
         }
 
-        const ready = await prepareImageFiles(files, room);
+        setPreparingPhotos(true);
 
-        if (ready.length > 0) {
-            setUploads((current) =>
-                [...current, ...ready].slice(0, MAX_EVIDENCE_PHOTOS),
-            );
-            touch();
+        try {
+            const ready = await prepareImageFiles(list, room);
+
+            if (ready.length > 0) {
+                setUploads((current) =>
+                    [...current, ...ready].slice(0, MAX_EVIDENCE_PHOTOS),
+                );
+                touch();
+            }
+        } finally {
+            setPreparingPhotos(false);
         }
     };
 
@@ -415,10 +424,22 @@ export function HarLembarPage({
                         Eviden Foto Patrol Check (maks. {MAX_EVIDENCE_PHOTOS}{' '}
                         foto)
                     </span>
-                    <span className="text-[11px] text-muted-foreground">
-                        {keptEvidence.length + uploads.length} /{' '}
-                        {MAX_EVIDENCE_PHOTOS}
-                    </span>
+                    <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+                        {preparingPhotos && (
+                            <span className="font-medium text-primary">
+                                Memproses foto…
+                            </span>
+                        )}
+                        {!preparingPhotos && uploads.length > 0 && (
+                            <span className="font-medium text-amber-600 dark:text-amber-400">
+                                Belum disimpan
+                            </span>
+                        )}
+                        <span>
+                            {keptEvidence.length + uploads.length} /{' '}
+                            {MAX_EVIDENCE_PHOTOS}
+                        </span>
+                    </div>
                 </div>
                 <div className="flex flex-wrap gap-2">
                     {keptEvidence.map((item, idx) => (
@@ -475,16 +496,21 @@ export function HarLembarPage({
                         </div>
                     ))}
                     {can_write && room > 0 && (
-                        <label className="flex size-20 cursor-pointer flex-col items-center justify-center gap-1 rounded-md border border-dashed border-input text-[11px] text-muted-foreground hover:bg-muted">
+                        <label
+                            className={`flex size-20 flex-col items-center justify-center gap-1 rounded-md border border-dashed border-input text-[11px] text-muted-foreground ${preparingPhotos ? 'cursor-wait opacity-60' : 'cursor-pointer hover:bg-muted'}`}
+                        >
                             <ImagePlus className="size-4" />
-                            Foto ({room})
+                            {preparingPhotos ? 'Proses…' : `Foto (${room})`}
                             <input
                                 type="file"
                                 accept="image/*"
                                 multiple
+                                disabled={preparingPhotos}
                                 className="sr-only"
                                 onChange={(e) => {
-                                    const picked = e.target.files;
+                                    const picked = Array.from(
+                                        e.target.files ?? [],
+                                    );
                                     e.target.value = '';
                                     void addEvidencePhotos(picked);
                                 }}
@@ -690,7 +716,7 @@ export function HarLembarPage({
                         }}
                         onSave={() => save()}
                         saving={saving}
-                        dirty={dirty}
+                        dirty={dirty && !preparingPhotos}
                         above={
                             <>
                                 {lembar.per_machine && (
@@ -715,6 +741,11 @@ export function HarLembarPage({
                                             tambahkan di Master Mesin.
                                         </p>
                                     )}
+
+                                {supports_evidence &&
+                                    (!lembar.per_machine ||
+                                        Boolean(filters.machine_id)) &&
+                                    evidenceBlock()}
                             </>
                         }
                     >
@@ -769,6 +800,7 @@ export function HarLembarPage({
                         saving={saving}
                         saveDisabled={
                             !dirty ||
+                            preparingPhotos ||
                             (lembar.per_machine && !filters.machine_id)
                         }
                     >
@@ -1306,6 +1338,7 @@ export function HarLembarPage({
                             onClick={() => save()}
                             disabled={
                                 saving ||
+                                preparingPhotos ||
                                 !dirty ||
                                 (lembar.per_machine && !filters.machine_id)
                             }
@@ -1377,6 +1410,7 @@ export function HarLembarPage({
                                     onClick={() => save()}
                                     disabled={
                                         saving ||
+                                        preparingPhotos ||
                                         !dirty ||
                                         (lembar.per_machine &&
                                             !filters.machine_id)

@@ -19,6 +19,7 @@ createInertiaApp({
         switch (true) {
             case name === 'auth/login' ||
                 name === 'maintenance' ||
+                name === 'error' ||
                 name.startsWith('public/'):
                 return null;
             case name.startsWith('auth/'):
