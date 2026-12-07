@@ -10,6 +10,7 @@ use App\Models\ServiceUnit;
 use App\Models\Unit;
 use App\Services\K3\K3ReportBuilder;
 use App\Support\HarProgram5s5r;
+use App\Support\K3Program5s5r;
 use App\Support\OperasiProgram5s5r;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -17,9 +18,9 @@ use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
 /**
- * Every 5S5R input (Operasi, Pemeliharaan, PdM, Logistik & Gudang) still lands
- * in K3 Rekap 5S5R and Laporan K3, while Unsafe Action & Condition input is
- * consolidated exclusively in K3 Kondisi K3 (with read-only legacy fallback).
+ * Every 5S5R input (Operasi, Pemeliharaan, K3 & Keamanan, PdM, Logistik & Gudang)
+ * still lands in K3 Rekap 5S5R and Laporan K3, while Unsafe Action & Condition
+ * input is consolidated exclusively in K3 Kondisi K3 (with read-only legacy fallback).
  */
 class K3DivisionFeedTest extends TestCase
 {
@@ -113,6 +114,11 @@ class K3DivisionFeedTest extends TestCase
             [...HarProgram5s5r::blankRow(3, 'Malam', 'rapi'), 'progres' => '26-50', 'keterangan' => 'Rak tools ditata ulang'],
         ]])->assertSessionHasNoErrors();
 
+        $k3 = $this->userWithRole(RoleName::KoordinatorK3, $this->unit);
+        $this->actingAs($k3)->post(route('k3.input.program-5s5r.store'), $this->period + ['rows' => [
+            [...K3Program5s5r::blankRow(4, 'Pagi', 'rajin'), 'kondisi_awal' => 'Baik', 'progres' => '76-100', 'kondisi_akhir' => 'Baik', 'keterangan' => 'Apel K3 rutin terlaksana'],
+        ]])->assertSessionHasNoErrors();
+
         $pdm = $this->userWithRole(RoleName::KoordinatorPdm, $this->unit);
         $this->actingAs($pdm)->post(route('pdm.input.forms.store', ['form' => 'checklist-5s5r']), $this->period + [
             'header' => ['nama_pembangkit' => $this->unit->name],
@@ -128,12 +134,12 @@ class K3DivisionFeedTest extends TestCase
             ['section' => 'rajin', 'nama' => 'Briefing dilaksanakan', 'days' => ['1' => 'D'], 'target' => 4],
         ]])->assertSessionHasNoErrors();
 
-        $this->actingAs($this->userWithRole(RoleName::KoordinatorK3, $this->unit))
+        $this->actingAs($k3)
             ->get(route('k3.input.rekap-5s5r.index', $this->period))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('k3/input/rekap-5s5r/index')
-                ->has('programs', 4)
+                ->has('programs', 5)
                 // Operasi: August 2026 has 31 days × 1/day (Shift Pagi) = 31 slots; Ringkas filled in 2 of them.
                 ->where('programs.0.sumber', 'Operasi')
                 ->where('programs.0.saved', true)
@@ -150,32 +156,38 @@ class K3DivisionFeedTest extends TestCase
                 ->where('programs.1.sumber', 'Pemeliharaan')
                 ->where('programs.1.rows.1.realisasi', 1)
                 ->where('programs.1.temuan', ['Tgl 3 (Malam) — Rapi (Seiton): Rak tools ditata ulang'])
-                // PdM: the rencana & realisasi of the checklist.
-                ->where('programs.2.sumber', 'PdM')
+                // K3 & Keamanan.
+                ->where('programs.2.sumber', 'K3 & Keamanan')
                 ->where('programs.2.saved', true)
-                ->where('programs.2.rows.0.rencana', 2)
-                ->where('programs.2.rows.0.realisasi', 1)
-                ->where('programs.2.rows.0.kinerja', '50%')
-                ->where('programs.2.temuan', ['Material bekas dibuang: Drum bekas menumpuk (tindak lanjut: Diangkut ke TPS)'])
+                ->where('programs.2.rows.4.realisasi', 1)
+                ->where('programs.2.temuan', ['Tgl 4 (Pagi) — Rajin (Shitsuke): Apel K3 rutin terlaksana'])
+                // PdM: the rencana & realisasi of the checklist.
+                ->where('programs.3.sumber', 'PdM')
+                ->where('programs.3.saved', true)
+                ->where('programs.3.rows.0.rencana', 2)
+                ->where('programs.3.rows.0.realisasi', 1)
+                ->where('programs.3.rows.0.kinerja', '50%')
+                ->where('programs.3.temuan', ['Material bekas dibuang: Drum bekas menumpuk (tindak lanjut: Diangkut ke TPS)'])
                 // Logistik: 15 pelaksanaan per item unless a target is set.
-                ->where('programs.3.sumber', 'Logistik & Gudang')
-                ->where('programs.3.rows.0.rencana', 15)
-                ->where('programs.3.rows.0.realisasi', 2)
-                ->where('programs.3.rows.0.kinerja', '13%')
-                ->where('programs.3.rows.4.rencana', 4)
-                ->where('programs.3.rows.4.realisasi', 1)
-                ->where('programs.3.temuan', ['Alat rusak dipisahkan: Dua alat rusak dipisah'])
-                ->where('summary.filled', 4)
-                ->where('summary.divisions', 4)
+                ->where('programs.4.sumber', 'Logistik & Gudang')
+                ->where('programs.4.rows.0.rencana', 15)
+                ->where('programs.4.rows.0.realisasi', 2)
+                ->where('programs.4.rows.0.kinerja', '13%')
+                ->where('programs.4.rows.4.rencana', 4)
+                ->where('programs.4.rows.4.realisasi', 1)
+                ->where('programs.4.temuan', ['Alat rusak dipisahkan: Dua alat rusak dipisah'])
+                ->where('summary.filled', 5)
+                ->where('summary.divisions', 5)
                 ->where('filters.divisi', null)
                 ->where('lembar', null),
             );
 
-        // Each division's lembar, as its own page prints it (user, 2026-12-05).
-        $k3 = $this->userWithRole(RoleName::KoordinatorK3, $this->unit);
+        // Each division's lembar, as its own page prints it (user, 2026-12-05),
+        // with table display reset guarding against Tailwind `.grid`.
         foreach ([
             'operasi' => 'Lantai genset dibersihkan',
             'har' => 'Rak tools ditata ulang',
+            'k3' => 'Apel K3 rutin terlaksana',
             'pdm' => 'Drum bekas menumpuk',
             'logistik' => 'Briefing dilaksanakan',
         ] as $divisi => $text) {
@@ -185,9 +197,10 @@ class K3DivisionFeedTest extends TestCase
                 ->assertInertia(fn ($page) => $page
                     ->where('filters.divisi', $divisi)
                     ->where('lembar.scope', "k3-rekap-5s5r-{$divisi}")
-                    ->where('lembar.css', fn (string $css): bool => str_contains($css, ".k3-rekap-5s5r-{$divisi} "))
+                    ->where('lembar.css', fn (string $css): bool => str_contains($css, ".k3-rekap-5s5r-{$divisi} table {display: table;}")
+                        && str_contains($css, ".k3-rekap-5s5r-{$divisi} "))
                     ->where('lembar.body', fn (string $body): bool => str_contains($body, '<table') && str_contains($body, $text))
-                    ->has('programs', 4));
+                    ->has('programs', 5));
         }
     }
 
@@ -200,9 +213,10 @@ class K3DivisionFeedTest extends TestCase
                 ->where('programs.1.saved', false)
                 ->where('programs.2.saved', false)
                 ->where('programs.3.saved', false)
+                ->where('programs.4.saved', false)
                 // An unsaved PdM checklist does not count its default rencana.
-                ->where('programs.2.total.rencana', 0)
-                ->where('summary', ['divisions' => 4, 'filled' => 0, 'rencana' => 0, 'realisasi' => 0, 'kinerja' => '-']));
+                ->where('programs.3.total.rencana', 0)
+                ->where('summary', ['divisions' => 5, 'filled' => 0, 'rencana' => 0, 'realisasi' => 0, 'kinerja' => '-']));
 
         // A division with nothing saved has no lembar; an unknown divisi falls back to the Ringkasan.
         $k3 = $this->userWithRole(RoleName::KoordinatorK3, $this->unit);
@@ -234,6 +248,9 @@ class K3DivisionFeedTest extends TestCase
         $this->actingAs($k3)->post(route('k3.input.kondisi-k3.store'), $this->period + ['rows' => [
             ['kategori' => 'Unsafe Action', 'temuan' => 'Temuan K3 sendiri', 'keterangan' => 'Open'],
         ]])->assertSessionHasNoErrors();
+        $this->actingAs($k3)->post(route('k3.input.program-5s5r.store'), $this->period + ['rows' => [
+            [...K3Program5s5r::blankRow(2, 'Pagi', 'ringkas'), 'progres' => '76-100', 'keterangan' => 'Pos jaga K3 rapi'],
+        ]])->assertSessionHasNoErrors();
         $this->actingAs($this->userWithRole(RoleName::KoordinatorPemeliharaan, $this->unit))
             ->post(route('har.input.program-5s5r.store'), $this->period + ['rows' => [[...HarProgram5s5r::blankRow(1, 'Pagi', 'rawat'), 'progres' => '76-100']]])
             ->assertSessionHasNoErrors();
@@ -241,7 +258,7 @@ class K3DivisionFeedTest extends TestCase
         $report = app(K3ReportBuilder::class)->monthly($this->unit, 8, 2026);
         $this->assertSame(['K3'], array_column($report['unsafe_conditions'], 'sumber'));
         $this->assertSame(['Open'], array_column($report['unsafe_conditions'], 'keterangan'));
-        $this->assertSame(['operasi', 'har', 'pdm', 'logistik'], array_column($report['program_5s5r'], 'key'));
+        $this->assertSame(['operasi', 'har', 'k3', 'pdm', 'logistik'], array_column($report['program_5s5r'], 'key'));
 
         $this->actingAs($k3)
             ->get(route('k3.laporan.document.edit', $this->period))
@@ -254,6 +271,7 @@ class K3DivisionFeedTest extends TestCase
                     return str_contains($section15, 'Temuan K3 sendiri')
                         && str_contains($section17, 'Pelaksanaan 5S5R Seluruh Divisi')
                         && str_contains($section17, 'Rawat (Seiketsu)')
+                        && str_contains($section17, 'Pos jaga K3 rapi')
                         && str_contains($section17, 'Belum ada input 5S5R (Laporan Inspeksi Checklist 5S5R PdM)');
                 })));
     }

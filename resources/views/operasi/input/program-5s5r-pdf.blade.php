@@ -14,7 +14,7 @@
         .kop .logo-right { text-align: right; }
         .kop .line { text-align: center; font-weight: bold; font-size: 10px; line-height: 1.35; }
         .period { font-weight: bold; font-style: italic; margin: 4px 0 2px 0; font-size: 8.5px; }
-        table.grid { width: 100%; border-collapse: collapse; }
+        table.grid { display: table; width: 100%; border-collapse: collapse; }
         table.grid tr { page-break-inside: avoid; }
         table.grid tr.slot-start td { border-top: 1.5px solid #000; }
         table.grid th, table.grid td { border: 1px solid #000; padding: 2px 3px; vertical-align: middle; }

@@ -17,6 +17,7 @@ class PublicMediaController extends Controller
     public const ALLOWED_PREFIXES = [
         'operasi-5s5r/',
         'har-5s5r/',
+        'k3-5s5r/',
         'operasi-patrol-check/',
         'operasi-flm/',
         'har-lembar/',

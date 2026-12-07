@@ -39,6 +39,7 @@ import k3Inspection from '@/routes/k3/input/inspection';
 import k3KesiapanApd from '@/routes/k3/input/kesiapan-apd';
 import k3KondisiK3 from '@/routes/k3/input/kondisi-k3';
 import k3Patrol from '@/routes/k3/input/patrol';
+import k3Program5s5r from '@/routes/k3/input/program-5s5r';
 import k3Rambu from '@/routes/k3/input/rambu';
 import k3Rekap5s5r from '@/routes/k3/input/rekap-5s5r';
 
@@ -182,9 +183,17 @@ const INPUT_MENUS: InputCard[] = [
         buttonLabel: 'Buka Kondisi K3',
     },
     {
+        title: 'Program 5S 5R K3 & Keamanan',
+        description:
+            'Pelaksanaan 5S 5R (Ringkas, Rapi, Resik, Rawat, Rajin) harian divisi K3 & Keamanan lengkap dengan foto eviden — otomatis masuk ke Rekap 5S5R & Laporan K3.',
+        icon: Sparkles,
+        url: k3Program5s5r.index().url,
+        buttonLabel: 'Buka Input 5S 5R K3',
+    },
+    {
         title: 'Rekap 5S5R Seluruh Divisi',
         description:
-            'Pelaksanaan 5S5R (Ringkas, Rapi, Resik, Rawat, Rajin) yang diinput Operasi, Pemeliharaan, PdM, dan Logistik & Gudang — terisi otomatis.',
+            'Pelaksanaan 5S5R (Ringkas, Rapi, Resik, Rawat, Rajin) yang diinput Operasi, Pemeliharaan, K3 & Keamanan, PdM, dan Logistik & Gudang — terisi otomatis.',
         icon: Sparkles,
         url: k3Rekap5s5r.index().url,
         buttonLabel: 'Buka Rekap 5S5R',

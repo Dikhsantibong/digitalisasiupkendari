@@ -21,6 +21,8 @@ use App\Models\K3FireAlarmInspection;
 use App\Models\K3FormulirRecord;
 use App\Models\K3HydrantInspection;
 use App\Models\K3KondisiK3;
+use App\Models\K3Program5s5rEvidence;
+use App\Models\K3Program5s5rItem;
 use App\Models\K3RambuInspection;
 use App\Models\LogistikJadwalRow;
 use App\Models\OperasiFlmMonitoring;
@@ -803,6 +805,8 @@ class JadwalRealisasiSync
             $this->distinctDayColumn(OperasiProgram5s5rEvidence::query()->where('unit_id', $unitId)->where('year', $year)->where('month', $month)),
             $this->distinctDayColumn(HarProgram5s5rItem::query()->where('unit_id', $unitId)->where('year', $year)->where('month', $month)),
             $this->distinctDayColumn(HarProgram5s5rEvidence::query()->where('unit_id', $unitId)->where('year', $year)->where('month', $month)),
+            $this->distinctDayColumn(K3Program5s5rItem::query()->where('unit_id', $unitId)->where('year', $year)->where('month', $month)),
+            $this->distinctDayColumn(K3Program5s5rEvidence::query()->where('unit_id', $unitId)->where('year', $year)->where('month', $month)),
         );
 
         return [

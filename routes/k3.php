@@ -49,6 +49,7 @@ use App\Http\Controllers\K3\PengusahaanMetodePengujianController;
 use App\Http\Controllers\K3\PengusahaanPatrolSecurityController;
 use App\Http\Controllers\K3\PengusahaanPemeriksaanP3kController;
 use App\Http\Controllers\K3\PengusahaanTimeFrameController;
+use App\Http\Controllers\K3\Program5s5rController;
 use App\Http\Controllers\K3\RambuInspectionController;
 use App\Http\Controllers\K3\Rekap5s5rController;
 use App\Http\Controllers\PengusahaanController;
@@ -136,7 +137,12 @@ Route::middleware(['auth', 'verified'])
         Route::post('input/kondisi-k3', [KondisiK3Controller::class, 'store'])->name('input.kondisi-k3.store');
         Route::post('input/kondisi-k3/upload', [KondisiK3Controller::class, 'upload'])->name('input.kondisi-k3.upload');
 
-        // Read-only: the 5S5R inputs of Operasi, Pemeliharaan, PdM and Logistik & Gudang.
+        // K3's own non-shift daily Program 5S 5R input, plus the cross-division Rekap.
+        Route::get('input/program-5s5r', [Program5s5rController::class, 'index'])->name('input.program-5s5r.index');
+        Route::post('input/program-5s5r', [Program5s5rController::class, 'store'])->name('input.program-5s5r.store');
+        Route::get('input/program-5s5r/pdf', [Program5s5rController::class, 'pdf'])->name('input.program-5s5r.pdf');
+
+        // Read-only: the 5S5R inputs of Operasi, Pemeliharaan, K3, PdM and Logistik & Gudang.
         Route::get('input/rekap-5s5r', [Rekap5s5rController::class, 'index'])->name('input.rekap-5s5r.index');
 
         Route::get('input/air-limbah', [AirLimbahController::class, 'index'])->name('input.air-limbah.index');

@@ -18,7 +18,7 @@
            break (columns shift, borders break). Every cell keeps its full
            border, rows never split, the header repeats on each page, and a
            thicker line marks the start of each day/shift slot. */
-        table.grid { width: 100%; border-collapse: collapse; }
+        table.grid { display: table; width: 100%; border-collapse: collapse; }
         table.grid tr { page-break-inside: avoid; }
         table.grid tr.slot-start td { border-top: 1.5px solid #000; }
         table.grid th, table.grid td { border: 1px solid #000; padding: 2px 3px; vertical-align: middle; }

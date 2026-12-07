@@ -20,8 +20,10 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { usePermissions } from '@/hooks/use-permissions';
 import { dashboard } from '@/routes';
 import k3Input from '@/routes/k3/input';
+import k3Program5s5r from '@/routes/k3/input/program-5s5r';
 import k3Rekap5s5r from '@/routes/k3/input/rekap-5s5r';
 import type { IdName } from '@/types';
 
@@ -69,8 +71,9 @@ type Props = {
 };
 
 /**
- * Rekap 5S5R Seluruh Divisi: what Operasi, Pemeliharaan, PdM and Logistik &
- * Gudang filled in their own 5S5R pages for the month, side by side. Read-only.
+ * Rekap 5S5R Seluruh Divisi: what Operasi, Pemeliharaan, K3 & Keamanan, PdM
+ * and Logistik & Gudang filled in their own 5S5R pages for the month, side by
+ * side. Read-only.
  */
 export default function K3Rekap5s5rPage({
     unit,
@@ -81,6 +84,15 @@ export default function K3Rekap5s5rPage({
     summary,
 }: Props) {
     const compact = useCompactLayout();
+    const { can } = usePermissions();
+    const canWriteK3 = can('k3.input.write');
+    const input5s5rUrl = k3Program5s5r.index({
+        query: {
+            unit_id: filters.unit_id,
+            month: filters.month,
+            year: filters.year,
+        },
+    }).url;
     const monthName =
         OPERASI_MONTHS[filters.month - 1] ?? `Bulan ${filters.month}`;
     const selected =
@@ -117,6 +129,18 @@ export default function K3Rekap5s5rPage({
                         title="Rekap 5S5R Divisi"
                         backHref={k3Input.index().url}
                     />
+
+                    {canWriteK3 && (
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => router.get(input5s5rUrl)}
+                            className="w-full gap-1.5"
+                        >
+                            <Sparkles className="size-3.5 text-primary" />
+                            Input 5S 5R K3 &amp; Keamanan
+                        </Button>
+                    )}
 
                     <K3MobileFilterCard
                         unitId={filters.unit_id}
@@ -235,7 +259,19 @@ export default function K3Rekap5s5rPage({
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 <PageHeader
                     title="Rekap 5S5R Seluruh Divisi"
-                    description="Pelaksanaan 5S5R (Ringkas, Rapi, Resik, Rawat, Rajin) yang diinput Operasi, Pemeliharaan, PdM, dan Logistik & Gudang — terisi otomatis dan ikut tercetak di Laporan K3."
+                    description="Pelaksanaan 5S5R (Ringkas, Rapi, Resik, Rawat, Rajin) yang diinput Operasi, Pemeliharaan, K3 & Keamanan, PdM, dan Logistik & Gudang — terisi otomatis dan ikut tercetak di Laporan K3."
+                    actions={
+                        canWriteK3 ? (
+                            <Button
+                                size="sm"
+                                onClick={() => router.get(input5s5rUrl)}
+                                className="gap-1.5"
+                            >
+                                <Sparkles className="size-4" />
+                                Input 5S5R K3
+                            </Button>
+                        ) : undefined
+                    }
                 />
 
                 <Card className="flex flex-row flex-wrap items-end gap-3 p-3 py-3">
@@ -499,6 +535,35 @@ function DivisiTabs({
 }
 
 /**
+ * Desktop CSS safety & readability overrides for `.k3-rekap-sheet`:
+ * protects `<table class="grid">` from Tailwind v4 `.grid { display: grid; }`,
+ * keeps the right MKP logo aligned inside `.kop`, and scales print px fonts
+ * for comfortable desktop reading.
+ */
+const REKAP_SHEET_DESKTOP_CSS = `
+.k3-rekap-sheet table { display: table !important; border-collapse: collapse; }
+.k3-rekap-sheet table.grid { width: 100%; table-layout: auto; }
+.k3-rekap-sheet thead { display: table-header-group !important; }
+.k3-rekap-sheet tbody { display: table-row-group !important; }
+.k3-rekap-sheet tfoot { display: table-footer-group !important; }
+.k3-rekap-sheet tr { display: table-row !important; }
+.k3-rekap-sheet th, .k3-rekap-sheet td { display: table-cell !important; }
+.k3-rekap-sheet .kop { width: 100%; margin-bottom: 6px; }
+.k3-rekap-sheet .kop .logo img { display: inline-block; max-height: 42px; max-width: 135px; }
+.k3-rekap-sheet .kop .line, .k3-rekap-sheet .kop .lines td { font-size: 11.5px; line-height: 1.4; padding: 4px 8px; }
+.k3-rekap-sheet .period, .k3-rekap-sheet .heading, .k3-rekap-sheet .form-title, .k3-rekap-sheet .field-group { font-size: 11.5px; margin: 8px 0 4px; }
+.k3-rekap-sheet table.grid th, .k3-rekap-sheet table.grid td { font-size: 11px; line-height: 1.35; padding: 4px 6px; }
+.k3-rekap-sheet table.grid th { font-size: 10.5px; }
+.k3-rekap-sheet table.grid th.day, .k3-rekap-sheet table.grid td.day { font-size: 10px; padding: 2px 3px; }
+.k3-rekap-sheet .program { font-size: 11px; }
+.k3-rekap-sheet .program em { font-size: 10px; }
+.k3-rekap-sheet .slot-shift { font-size: 10px; padding: 1px 6px; margin-top: 3px; }
+.k3-rekap-sheet .eviden img { display: block; max-width: 136px; max-height: 100px; margin: 4px auto; object-fit: cover; border-radius: 2px; }
+.k3-rekap-sheet .ident th, .k3-rekap-sheet .ident td, .k3-rekap-sheet .field-grid td, .k3-rekap-sheet .fields td, .k3-rekap-sheet .legend td, .k3-rekap-sheet .note, .k3-rekap-sheet .form-note, .k3-rekap-sheet .muted { font-size: 11px; line-height: 1.35; }
+.k3-rekap-sheet .ident th, .k3-rekap-sheet .ident td, .k3-rekap-sheet .field-grid td, .k3-rekap-sheet .fields td { padding: 4px 6px; }
+`;
+
+/**
  * One division's 5S5R lembar, read-only, exactly as its own page prints it
  * (kop, Program Kerja 5S 5R per shift per hari, tindakan, progres, eviden).
  * The HTML is rendered server-side from the division's PDF view; its tables
@@ -562,17 +627,28 @@ function DivisiLembar({
             </div>
 
             {lembar ? (
-                <div className="overflow-x-auto bg-white p-3 text-black">
+                <div className="overflow-x-auto bg-white p-4 text-black">
                     <style>{lembar.css}</style>
+                    <style>{REKAP_SHEET_DESKTOP_CSS}</style>
                     <div
-                        className={`${lembar.scope} min-w-[1000px]`}
+                        className={`${lembar.scope} k3-rekap-sheet min-w-[1060px]`}
                         dangerouslySetInnerHTML={{ __html: html }}
                     />
                 </div>
             ) : (
-                <p className="p-6 text-center text-xs text-muted-foreground">
-                    {program.sumber} belum menginput 5S5R pada periode ini.
-                </p>
+                <div className="flex flex-col items-center gap-2 p-6 text-center text-xs text-muted-foreground">
+                    <p>
+                        {program.sumber} belum menginput 5S5R pada periode ini.
+                    </p>
+                    {program.url && (
+                        <Button size="sm" variant="outline" asChild>
+                            <Link href={program.url} className="gap-1.5">
+                                <ExternalLink className="size-3.5" />
+                                Isi {program.sumber}
+                            </Link>
+                        </Button>
+                    )}
+                </div>
             )}
         </Card>
     );

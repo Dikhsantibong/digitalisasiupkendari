@@ -8,6 +8,7 @@ use App\Models\K3FireAlarmInspection;
 use App\Models\K3HydrantInspection;
 use App\Models\K3KondisiK3;
 use App\Models\K3PatrolEvidence;
+use App\Models\K3Program5s5rEvidence;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -52,6 +53,10 @@ class K3EvidencePhotos
 
         foreach ($period(K3PatrolEvidence::query())->get() as $index => $evidence) {
             $photos[] = $this->photo($evidence->path, 'Patroli Keamanan — foto '.($index + 1), 'Eviden Patroli Keamanan', '/k3/input/patrol');
+        }
+
+        foreach ($period(K3Program5s5rEvidence::query()->orderBy('day'))->get() as $index => $evidence) {
+            $photos[] = $this->photo($evidence->path, 'Program 5S 5R K3 — Tgl '.$evidence->day.' (foto '.($index + 1).')', 'Eviden Program 5S 5R K3', '/k3/input/program-5s5r');
         }
 
         return array_values(array_filter($photos));

@@ -4,12 +4,15 @@ namespace App\Services\K3;
 
 use App\Enums\PermissionName;
 use App\Http\Controllers\Har\Program5s5rController as HarProgram5s5rController;
+use App\Http\Controllers\K3\Program5s5rController as K3Program5s5rController;
 use App\Http\Controllers\Logistik\JadwalSheetController;
 use App\Http\Controllers\Operasi\Program5s5rInputController;
 use App\Http\Controllers\Pdm\FormInputController;
 use App\Models\HarProgram5s5rEvidence;
 use App\Models\HarProgram5s5rItem;
 use App\Models\HarUnsafeCondition;
+use App\Models\K3Program5s5rEvidence;
+use App\Models\K3Program5s5rItem;
 use App\Models\LogistikFormRow;
 use App\Models\LogistikJadwalRow;
 use App\Models\OperasiProgram5s5rEvidence;
@@ -29,10 +32,10 @@ use Illuminate\Support\Facades\View;
 /**
  * What the other divisions report that belongs to K3: every Unsafe Action &
  * Unsafe Condition finding (Operasi, Pemeliharaan, Logistik & Gudang) and
- * every 5S5R input (Operasi, Pemeliharaan, PdM, Logistik & Gudang). Read
- * live from each division's own tables — nothing is copied — so the K3
- * module (Kondisi K3, Rekap 5S5R, Laporan K3) always shows the latest save
- * and the divisions' pages keep working as before.
+ * every 5S5R input (Operasi, Pemeliharaan, K3 & Keamanan, PdM, Logistik &
+ * Gudang). Read live from each division's own tables — nothing is copied — so
+ * the K3 module (Kondisi K3, Rekap 5S5R, Laporan K3) always shows the latest
+ * save and the divisions' pages keep working as before.
  *
  * @phpstan-type Finding array{sumber: string, sumber_key: string, periode: string|null, kategori: string, temuan: string, kondisi: string|null, lokasi: string|null, tindak_lanjut: string|null, rekomendasi: string|null, status: string|null, keterangan: string|null, foto_sebelum: string|null, foto_sesudah: string|null, url: string|null}
  * @phpstan-type ProgramRow array{program: string, rencana: int, realisasi: int, kinerja: string, catatan: string|null}
@@ -160,6 +163,8 @@ class K3DivisionFeed
                 $this->can($viewer, [PermissionName::OperasiInputView, PermissionName::OperasiLapanganProgram5s5r, PermissionName::OperasiLaporanView]) ? route('operasi.input.program-5s5r.index', $period, false) : null),
             $this->shiftDailyProgram('har', 'Pemeliharaan', 'Program 5S 5R Pemeliharaan KIT', HarProgram5s5rItem::class, HarProgram5s5rEvidence::class, $unit, $month, $year,
                 $this->can($viewer, [PermissionName::HarInputView, PermissionName::HarLapanganProgram5s5r, PermissionName::HarLaporanView]) ? route('har.input.program-5s5r.index', $period, false) : null),
+            $this->shiftDailyProgram('k3', 'K3 & Keamanan', 'Program 5S 5R K3 & Keamanan KIT', K3Program5s5rItem::class, K3Program5s5rEvidence::class, $unit, $month, $year,
+                $this->can($viewer, [PermissionName::K3InputView, PermissionName::K3LaporanView]) ? route('k3.input.program-5s5r.index', $period, false) : null),
             $this->pdmChecklist($unit, $month, $year,
                 $this->can($viewer, [PermissionName::PdmInputView, PermissionName::PdmLaporanView]) ? route('pdm.input.forms.index', ['form' => 'checklist-5s5r', ...$period], false) : null),
             $this->logistikChecklist($unit, $month, $year,
@@ -179,6 +184,7 @@ class K3DivisionFeed
         $view = match ($key) {
             'operasi' => fn (): array => app(Program5s5rInputController::class)->pdfView($unit, $month, $year),
             'har' => fn (): array => app(HarProgram5s5rController::class)->pdfView($unit, $month, $year),
+            'k3' => fn (): array => app(K3Program5s5rController::class)->pdfView($unit, $month, $year),
             'pdm' => ($form = PdmForms::find('checklist-5s5r')) === null
                 ? null
                 : fn (): array => app(FormInputController::class)->pdfView($form, $unit, $month, $year, null),
@@ -197,8 +203,8 @@ class K3DivisionFeed
     }
 
     /**
-     * @param  class-string<OperasiProgram5s5rItem|HarProgram5s5rItem>  $itemModel
-     * @param  class-string<OperasiProgram5s5rEvidence|HarProgram5s5rEvidence>  $evidenceModel
+     * @param  class-string<OperasiProgram5s5rItem|HarProgram5s5rItem|K3Program5s5rItem>  $itemModel
+     * @param  class-string<OperasiProgram5s5rEvidence|HarProgram5s5rEvidence|K3Program5s5rEvidence>  $evidenceModel
      * @return Program
      */
     private function shiftDailyProgram(string $key, string $sumber, string $judul, string $itemModel, string $evidenceModel, Unit $unit, int $month, int $year, ?string $url): array

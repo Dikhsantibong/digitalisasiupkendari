@@ -44,7 +44,7 @@ class ScopedHtmlFragment
         $css = (string) preg_replace('#/\*.*?\*/#s', '', $css);
         $css = (string) preg_replace('#@page[^{]*\{[^}]*\}#i', '', $css);
 
-        return (string) preg_replace_callback('#([^{}]+)\{([^{}]*)\}#', function (array $rule) use ($scope): string {
+        $scoped = (string) preg_replace_callback('#([^{}]+)\{([^{}]*)\}#', function (array $rule) use ($scope): string {
             $selectors = array_map(function (string $selector) use ($scope): string {
                 $selector = trim($selector);
                 if (in_array($selector, ['html', 'body'], true)) {
@@ -59,6 +59,16 @@ class ScopedHtmlFragment
 
             return implode(', ', $selectors).' {'.trim($rule[2]).'}'."\n";
         }, $css);
+
+        // Guard against Tailwind `.grid { display: grid; }` colliding with `<table class="grid">` in host pages.
+        $reset = "{$scope} table {display: table;}\n"
+            ."{$scope} thead {display: table-header-group;}\n"
+            ."{$scope} tbody {display: table-row-group;}\n"
+            ."{$scope} tfoot {display: table-footer-group;}\n"
+            ."{$scope} tr {display: table-row;}\n"
+            ."{$scope} th, {$scope} td {display: table-cell;}\n";
+
+        return $reset.$scoped;
     }
 
     private function unInlineLogos(string $html): string

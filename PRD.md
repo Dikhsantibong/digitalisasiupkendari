@@ -932,8 +932,8 @@ Detail penting:
   `har_program_5s5r_items` & `har_program_5s5r_evidences`, 5 program
   (`Ringkas`..`Rajin`), kondisi awal/akhir, tindakan, progres, keterangan (kolom
   **Jumlah** dihapus 2026-11-25),
-  dan maks. 3 foto eviden per hari. Input 5S5R PdM (`checklist-5s5r`) dan Logistik
-  (`inspeksi-5s5r`) memang tanpa shift; K3 tidak punya input 5S5R sendiri (hanya Rekap). Otomatis masuk ke **Laporan
+  dan maks. 3 foto eviden per hari. Input 5S5R PdM (`checklist-5s5r`), Logistik
+  (`inspeksi-5s5r`), dan K3 (`k3/input/program-5s5r`) memang tanpa shift. Otomatis masuk ke **Laporan
   Pemeliharaan (`program-5s5r`)** dan **Rekap 5S5R K3 (`K3DivisionFeed`)**.
 - Halaman lapangan Harmes/Harlist dibuka per halaman (`har.lapangan.*`).
 - **FLM dari Operator** (menu Pemeliharaan, `/har/flm-operasi`, 2026-11-24): temuan **Monitoring FLM** yang diinput
@@ -1030,11 +1030,11 @@ dan Monitoring Kelengkapan hilang, URL lama dialihkan ke hub Jadwal K3; data `k3
 tetap, dan bagian "Jadwal Pekerjaan Rutin" di Laporan K3 masih membaca data tersimpan/daftar
 default `K3PekerjaanRutin::DEFAULT_URAIAN`.)*
 
-**Input (17):** Laporan Kecelakaan · Inspeksi Checklist · Inspeksi APAR/APAB ·
+**Input (18):** Laporan Kecelakaan · Inspeksi Checklist · Inspeksi APAR/APAB ·
 Inspeksi Hydrant · Daftar CCTV · Inspeksi Fire Alarm · Inspeksi Rambu-Rambu K3 & B3 ·
 Pemeriksaan Emergency Facility · Kesiapan APD · Logbook Pemantauan Air Limbah ·
 Dokumen IK K3 (editor visual §9.2) · Fasilitas Darurat · Patroli Keamanan · Sertifikasi Peralatan ·
-Lampiran K3 · Kondisi K3 (Unsafe Action & Unsafe Condition) · Rekap 5S5R Seluruh
+Lampiran K3 · Kondisi K3 (Unsafe Action & Unsafe Condition) · **Program 5S 5R K3 & Keamanan** · Rekap 5S5R Seluruh
 Divisi. *(Patrol Check Sistem Fire Fighting dan Daftar Inventaris APD dihapus 2026-12-05.)*
 
 **Formulir (5):** Atribut, Peralatan, Administrasi & Sarana Prasarana · Kontrol K3
@@ -1056,14 +1056,24 @@ Detail penting:
   kumulatif.
 - **Kondisi K3** (`k3/input/kondisi-k3`, `k3_kondisi_k3s`) menjadi satu-satunya
   halaman input **Unsafe Action & Unsafe Condition** lintas aplikasi (dengan
-  fallback baca-saja untuk arsip temuan divisi lama bila masih ada), sedangkan
-  **Rekap 5S5R** membaca langsung (tidak menyalin) data 5S5R divisi Operasi
-  (rencana dihitung **1 kali 1 hari di Shift Pagi** = `daysInMonth`),
-  HAR (rencana = `daysInMonth`), Logistik, PdM. Sejak 2026-12-05 halaman Rekap
-  punya tab **Ringkasan · Operasi · Pemeliharaan · PdM · Logistik & Gudang**: tab
-  divisi menampilkan **lembar 5S5R divisi itu persis seperti halaman/PDF-nya**
-  (kop, Program Kerja 5S 5R per shift per hari, tindakan, progres, eviden),
-  baca-saja (`K3DivisionFeed::program5s5rSheet`, `?divisi=`).
+  fallback baca-saja untuk arsip temuan divisi lama bila masih ada).
+- **Program 5S 5R K3 & Keamanan** (`k3/input/program-5s5r`, `K3Program5s5r`,
+  `k3_program_5s5r_items` & `k3_program_5s5r_evidences`) — sejak 2026-12-07 divisi
+  K3 & Keamanan juga mengisi **5S 5R harian non-shift** (1×/hari, `Ringkas`..`Rajin`,
+  kondisi awal/akhir, tindakan, progres, keterangan, maks. 3 foto eviden/hari di
+  `k3-5s5r/`, cetak PDF A4 landscape & Excel, desktop & HP). Hasil inputan
+  otomatis masuk ke **Rekap 5S5R Seluruh Divisi**, **Laporan K3 (`#sec-5-17`)**,
+  **Lampiran Dokumentasi K3 (`K3EvidencePhotos`)**, realisasi **Jadwal Kegiatan Rutin
+  (`JadwalRealisasiSync`)**, dan **Monitoring Kelengkapan (`InputCatalog`)**.
+- **Rekap 5S5R Seluruh Divisi** (`k3/input/rekap-5s5r`) membaca langsung (tidak
+  menyalin) data 5S5R dari 5 divisi: **Operasi** (rencana 1×/hari di Shift Pagi =
+  `daysInMonth`), **Pemeliharaan** (`daysInMonth`), **K3 & Keamanan** (`daysInMonth`),
+  **PdM**, dan **Logistik & Gudang**. Tab **Ringkasan · Operasi · Pemeliharaan · K3 &
+  Keamanan · PdM · Logistik & Gudang** menampilkan **lembar 5S5R divisi itu persis
+  seperti halaman/PDF-nya** (kop, Program Kerja 5S 5R, tindakan, progres, eviden),
+  baca-saja (`K3DivisionFeed::program5s5rSheet`, `?divisi=`), dilengkapi reset CSS
+  `table { display: table; }` di `ScopedHtmlFragment` & `.k3-rekap-sheet` agar tabel
+  tetap rapi di desktop tanpa bentrok dengan kelas `.grid` Tailwind.
 - **Layout HP Input K3** (2026-12-03): disamakan dengan input HP Operasi — tanpa
   tombol PDF/Export di daftar HP (cetak dari desktop), bar bawah **Tambah /
   Simpan (Tersimpan)** yang seragam; daftar kosong menampilkan *"Belum ada data.
@@ -1873,7 +1883,7 @@ Tabel modul (ringkas, semua ber-`unit_id`):
 | Operator | `operator_logsheets` (+ `_readings`), `logsheet_templates` (form per jenis mesin), `logsheet_parameters`, `operator_start_stops`, `operator_mutasis`, `operator_opnames`, `kwh_meters`, `work_schedules` (+ `_entries`), `attendance_codes`, `shift_patterns`, `holidays`, `employee_presences`, `attendance_requests` |
 | Operasi | `report_periods`, `feeders`, `auxiliary_sources`, `fuel_tanks`, `bbm_types`, `lubricant_types`, `calibration_factors`, `unit_status_codes`, `daily_engine_reports`, `engine_status_logs`, `daily_feeder_readings`, `daily_auxiliary_readings`, `fuel_receipts`, `operasi_jam_mesin`, `operasi_mesin_harian`, `operasi_persediaan`, `operasi_rekaps`, `operasi_tugs`, `document_templates`, `document_records`, `operasi_report_documents`, tabel jadwal/input `operasi_*` |
 | HAR | `maintenance_types`, `maintenance_cycles`, `wo_statuses`, `work_groups`, `sr_categories`, `work_orders`, `service_requests`, `maintenance_costs`, `har_material_peralatans`, `maintenance_activities` (+ tasks, materials), `maintenance_schedules`, `maintenance_attachments`, `har_unsafe_conditions` *(arsip lama sebelum konsolidasi ke K3)*, `har_laporan_kegiatans`, `har_instruksi_kerjas`, `har_document_records`, tabel formulir/jadwal `har_*` |
-| K3 | master per §7.4, `k3_activity_plans`, `accident_reports`, `inspections` (+ results), `fire_extinguisher_checks`, `emergency_facility_checks`, `security_patrols`, `equipment_certificates`, `k3_kondisi_k3s` (+ `_meta`), `k3_attachments`, `k3_dokumen_iks`, `k3_document_records`, tabel `k3_*` lainnya |
+| K3 | master per §7.4, `k3_activity_plans`, `accident_reports`, `inspections` (+ results), `fire_extinguisher_checks`, `emergency_facility_checks`, `security_patrols`, `equipment_certificates`, `k3_kondisi_k3s` (+ `_meta`), `k3_program_5s5r_items`, `k3_program_5s5r_evidences`, `k3_attachments`, `k3_dokumen_iks`, `k3_document_records`, tabel `k3_*` lainnya |
 | Logistik | `logistik_jadwal_rows`, `logistik_form_rows`, `logistik_rekomendasis`, `logistik_instruksi_kerjas`, `logistik_document_records` |
 | PdM | `pdm_jadwal_harians`, `pdm_jadwal_patrol_checks`, `pdm_jadwal_meetings`, `pdm_jadwal_meta`, `pdm_kesiapan_apds`, `pdm_sample_monitorings` (+ items), `pdm_permit_to_works`, `pdm_form_documents` (+ items), `pdm_realisasi_prediktifs`, `pdm_instruksi_kerjas`, `pdm_document_records` |
 | Fuel Facility | `fuel_facility_bbm_receipts` (formulir penerimaan BBM Via Mobil & Via Kapal beserta detail 3 kompartemen) |
@@ -2098,6 +2108,7 @@ Aturan data:
 | 2026-12-05 | **Program 5S 5R Pemeliharaan — tanpa pilihan shift (non-shift)**: input HP & desktop tidak lagi menampilkan pilihan Shift Pagi/Sore/Malam maupun label shift (pilihan shift hanya di Operasi/Operator); server hanya mengirim satu slot per hari (`HarProgram5s5r::DAILY_SHIFT`, `days(dailyOnly)`), `?shift=` diabaikan; data lama Sore/Malam tidak dihapus dan tetap tercetak di PDF berlabel shift-nya; PDF kini "Pelaksanaan Per Hari" dan kolom "Tanggal". PdM & Logistik sudah tanpa shift, K3 tanpa input 5S5R. Tes `Har\Program5s5rInputTest` (§8.4) |
 | 2026-12-05 | **Rekap 5S5R Seluruh Divisi (K3) — lembar per divisi**: tab Ringkasan / Operasi / Pemeliharaan / PdM / Logistik & Gudang; tab divisi menampilkan lembar 5S5R divisi itu sama seperti halaman 5S5R-nya (dirender dari PDF view masing-masing — Operasi `Program5s5rInputController`, HAR `Program5s5rController`, PdM `checklist-5s5r`, Logistik `inspeksi-5s5r` — via `ScopedHtmlFragment`, baca-saja; tabel tetap utuh di HP). Ringkasan tidak berubah. Tes `K3\K3DivisionFeedTest` (§8.6) |
 | 2026-12-05 | **FLM dari Operator — foto eviden 404 diperbaiki**: URL foto FLM (Pemeliharaan & Monitoring FLM Operasi) kini lewat rute terautentikasi `/media/public/…` (`PublicMediaController`, prefiks `operasi-flm/` ditambahkan) alih-alih tautan `/storage` berbasis `APP_URL` yang 404 di server; file yang hilang tidak lagi menampilkan gambar rusak. Tes `Har\FlmOperasiTest` |
+| 2026-12-07 | **K3 — Perbaikan layout tabel desktop Rekap 5S5R & penambahan Input Program 5S 5R K3 & Keamanan**: (1) memperbaiki tabel lembar divisi pada `/k3/input/rekap-5s5r?divisi=…` yang berantakan di desktop akibat bentrok `.grid { display: grid; }` Tailwind v4 dengan `<table class="grid">` pada fragmen PDF (menambahkan reset `display: table / table-row / table-cell` di `ScopedHtmlFragment::scopeCss()`, CSS `table.grid` view PDF, dan penyempurnaan skala font/logo `.k3-rekap-sheet` pada `k3/input/rekap-5s5r/index.tsx`); (2) menambahkan fitur input **Program 5S 5R K3 & Keamanan** (`/k3/input/program-5s5r`, non-shift 1×/hari, tabel `k3_program_5s5r_items` & `k3_program_5s5r_evidences`, foto eviden di `k3-5s5r/` via `PublicMediaController`, PDF A4 landscape & Excel, desktop & HP) yang otomatis masuk ke **Rekap 5S5R Seluruh Divisi** (kini 5 divisi: Operasi, Pemeliharaan, K3 & Keamanan, PdM, Logistik & Gudang), **Laporan K3 (`#sec-5-17`)**, **Lampiran K3 (`K3EvidencePhotos`)**, sinkronisasi realisasi **Jadwal Kegiatan Rutin (`JadwalRealisasiSync`)**, dan **Monitoring Kelengkapan (`InputCatalog`)**. Tes `K3\Program5s5rInputTest`, `K3\K3DivisionFeedTest` (§8.6) |
 | 2026-12-07 | **Kompatibilitas browser (Safari iOS, Firefox, Edge, Samsung Internet)**: di browser selain Chrome versi terbaru aplikasi hanya tampil layar hitam/putih karena JavaScript berhenti (Vite 8 default menargetkan Safari 16.4+/Chrome 111+, Inertia v3 memakai *class static block* dan `Array.prototype.toSorted`). Kini `vite.config.ts` `build.target` = es2020 / Chrome 100 / Edge 100 / Firefox 100 / Safari & iOS 15 sehingga sintaks diturunkan, dan `resources/js/lib/polyfills.ts` (diimpor pertama di `app.tsx`) menambahkan `at`, `findLast(Index)`, `toSorted`, `toReversed`, `toSpliced`, `with`, `Object.hasOwn` hanya bila browser belum punya. Browser modern tidak terpengaruh. Minimum: iOS/Safari 15.4+, Firefox/Edge/Chrome 100+. Perlu `npm run build` & deploy (§7) |
 
 ---

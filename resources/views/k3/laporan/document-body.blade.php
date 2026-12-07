@@ -658,7 +658,7 @@
         </table>
     @endif
     <div class="k3x-caption">B. Pelaksanaan 5S5R Seluruh Divisi</div>
-    <div class="k3x-note">Sumber data: input 5S5R tiap divisi (Operasi, Pemeliharaan, PdM, Logistik &amp; Gudang) — Rekap 5S5R modul K3.</div>
+    <div class="k3x-note">Sumber data: input 5S5R tiap divisi (Operasi, Pemeliharaan, K3 &amp; Keamanan, PdM, Logistik &amp; Gudang) — Rekap 5S5R modul K3.</div>
     <table class="report-table">
         <thead>
             <tr>

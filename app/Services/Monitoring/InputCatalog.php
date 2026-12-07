@@ -133,6 +133,7 @@ class InputCatalog
                 ['inspections', 'Inspeksi', 'k3.input.inspection.index'],
                 ['k3_kesiapan_apds', 'Kesiapan APD', 'k3.input.kesiapan-apd.index'],
                 ['k3_kondisi_k3s', 'Kondisi K3 (Unsafe Action & Condition)', 'k3.input.kondisi-k3.index'],
+                ['k3_program_5s5r_items', 'Program 5S 5R K3', 'k3.input.program-5s5r.index'],
                 ['k3_rambu_inspections', 'Inspeksi Rambu', 'k3.input.rambu.index'],
                 ['k3_metode_pengujian_peralatans', 'Formulir Metode Pengujian', 'k3.formulir.metode-pengujian.index'],
             ]),
