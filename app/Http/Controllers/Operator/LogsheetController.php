@@ -122,7 +122,9 @@ class LogsheetController extends Controller
             'rows' => $rows,
             'slots' => $slots,
             // Hours already past (+ LOCK_AFTER_MINUTES): shown read-only and refused on save.
-            'locked_slots' => $this->lockedSlots($logDate, $slots, $user),
+            // The hours whose time is over — shown locked to everyone; a corrector
+            // opens them with "Buka Akses Koreksi" (user, 2026-12-05).
+            'locked_slots' => $this->pastSlots($logDate, $slots),
             'lock_after_minutes' => self::LOCK_AFTER_MINUTES,
             'shifts' => self::SHIFTS,
             'options' => [
@@ -420,18 +422,27 @@ class LogsheetController extends Controller
 
     /**
      * The hours of a day whose reading time is over: slot time (WITA, 24:00 =
-     * the next midnight) + LOCK_AFTER_MINUTES has passed. TL, Project Leader & Super Admin
-     * (operator.logsheet.correct) may still correct a sheet.
+     * the next midnight) + LOCK_AFTER_MINUTES has passed — none for a corrector
+     * (operator.logsheet.correct: Super Admin, TL Operasi, TL Ophar, Project
+     * Leader, Koordinator Operasi), who saves after opening them on the page.
      *
      * @param  list<string>  $slots
      * @return list<string>
      */
     private function lockedSlots(string $logDate, array $slots, User $user): array
     {
-        if ($this->corrects($user)) {
-            return [];
-        }
+        return $this->corrects($user) ? [] : $this->pastSlots($logDate, $slots);
+    }
 
+    /**
+     * The hours of a day whose reading time + LOCK_AFTER_MINUTES has passed,
+     * whoever looks at them.
+     *
+     * @param  list<string>  $slots
+     * @return list<string>
+     */
+    private function pastSlots(string $logDate, array $slots): array
+    {
         $now = Carbon::now('Asia/Makassar');
         $day = Carbon::parse(Carbon::parse($logDate)->toDateString(), 'Asia/Makassar');
 
@@ -452,8 +463,8 @@ class LogsheetController extends Controller
     }
 
     /**
-     * Open locked hours (user, 2026-11-24): TL Operasi, TL Ophar, Project Leader
-     * — and Super Admin, who holds every permission.
+     * Open locked hours (user, 2026-11-24): TL Operasi, TL Ophar, Project Leader,
+     * Koordinator Operasi (2026-12-05) — and Super Admin, who holds every permission.
      */
     private function corrects(User $user): bool
     {

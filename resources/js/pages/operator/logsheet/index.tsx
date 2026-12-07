@@ -7,6 +7,7 @@ import {
     FileDown,
     FileSpreadsheet,
     Lock,
+    LockOpen,
     Plus,
     Save,
 } from 'lucide-react';
@@ -351,7 +352,11 @@ export default function LogsheetInput({
     const head = useMemo(() => headerRows(parameters), [parameters]);
     const references = useMemo(() => referenceRows(parameters), [parameters]);
     const multiSheet = sheets.length > 1;
-    const isLocked = (slotValue: string) => locked_slots.includes(slotValue);
+    // Hours past their time stay locked until a corrector (Super Admin, TL,
+    // Koordinator Operasi, Project Leader) presses "Buka Akses Koreksi" (user, 2026-12-05).
+    const [correcting, setCorrecting] = useState(false);
+    const isLocked = (slotValue: string) =>
+        !(can_correct && correcting) && locked_slots.includes(slotValue);
     // Phone: a form with several lembar first shows the interval choice, then that lembar's hours.
     const choosingSheet = compact && multiSheet && !lembar_dipilih;
     // Logsheet Lokal 03: MIN / MAX / RATA2 of each column, live from what is typed.
@@ -786,12 +791,45 @@ export default function LogsheetInput({
                     </div>
                 )}
 
-                {!noEngine && can_correct && (
-                    <p className="flex items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[12.5px] text-amber-800 dark:text-amber-300">
-                        <Lock className="size-4 shrink-0" />
-                        Mode koreksi: Anda dapat mengubah jam yang sudah
-                        terkunci (lewat {lockDurationLabel}).
-                    </p>
+                {!noEngine && can_correct && locked_slots.length > 0 && (
+                    <div
+                        className={cn(
+                            'flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-[12.5px]',
+                            correcting
+                                ? 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300'
+                                : 'border-border bg-muted/40 text-muted-foreground',
+                        )}
+                    >
+                        <span className="flex items-center gap-2">
+                            {correcting ? (
+                                <LockOpen className="size-4 shrink-0" />
+                            ) : (
+                                <Lock className="size-4 shrink-0" />
+                            )}
+                            {correcting
+                                ? `Mode koreksi aktif: ${locked_slots.length} jam yang sudah terkunci dapat diubah. Tekan Simpan setelah mengoreksi.`
+                                : `${locked_slots.length} jam sudah terkunci (lewat ${lockDurationLabel}). Anda dapat membuka aksesnya untuk koreksi.`}
+                        </span>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant={correcting ? 'outline' : 'default'}
+                            className={cn('gap-1.5', compact && 'w-full')}
+                            onClick={() => setCorrecting((on) => !on)}
+                        >
+                            {correcting ? (
+                                <>
+                                    <Lock className="size-3.5" />
+                                    Kunci Kembali
+                                </>
+                            ) : (
+                                <>
+                                    <LockOpen className="size-3.5" />
+                                    Buka Akses Koreksi
+                                </>
+                            )}
+                        </Button>
+                    </div>
                 )}
 
                 {!noEngine && multiSheet && !compact && (

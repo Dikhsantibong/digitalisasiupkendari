@@ -305,6 +305,8 @@ enum RoleName: string
                 // The operators work under the Koordinator Operasi: field
                 // logsheets and the shift schedule & attendance.
                 PermissionName::OperatorLogsheetView,
+                // ... and opens a late / locked logsheet hour to correct it (user, 2026-12-05).
+                PermissionName::OperatorLogsheetCorrect,
                 PermissionName::OperatorMutasiView,
                 PermissionName::OperatorAbsensiView,
                 PermissionName::OperatorAbsensiWrite,

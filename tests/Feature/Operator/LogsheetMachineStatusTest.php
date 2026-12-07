@@ -144,8 +144,9 @@ class LogsheetMachineStatusTest extends TestCase
 
     public function test_only_writers_mark_the_status_and_the_value_is_validated(): void
     {
-        $koordinator = $this->userWithRole(RoleName::KoordinatorOperasi, $this->unit);
-        $this->actingAs($koordinator)->post(route('operator.logsheet.status'), $this->period() + ['machine_status' => 'FO'])
+        // A view-only role (Koordinator Operasi corrects since 2026-12-05).
+        $viewer = $this->userWithRole(RoleName::ManagerUp);
+        $this->actingAs($viewer)->post(route('operator.logsheet.status'), $this->period() + ['machine_status' => 'FO'])
             ->assertForbidden();
         $this->assertSame(0, OperatorLogsheet::query()->count());
 

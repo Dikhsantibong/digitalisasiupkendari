@@ -249,34 +249,39 @@ class LogsheetTest extends TestCase
         $this->travelTo(Carbon::parse('2026-08-11 08:00', 'Asia/Makassar'));
         $this->actingAs($operator)->get(route('operator.logsheet.index', $period))->assertInertia(fn ($page) => $page->has('locked_slots', 29)->where('can_correct', false));
 
-        // TL Operasi, TL Ophar, Project Leader (and Super Admin) open locked hours to correct them (user, 2026-11-24).
-        foreach ([RoleName::TeamLeaderOperasi, RoleName::TeamLeaderOphar, RoleName::ProjectLeaderOperasi] as $i => $role) {
+        // TL Operasi, TL Ophar, Project Leader (and Super Admin) open locked hours to correct them (user, 2026-11-24);
+        // Koordinator Operasi too since 2026-12-05.
+        foreach ([RoleName::TeamLeaderOperasi, RoleName::TeamLeaderOphar, RoleName::ProjectLeaderOperasi, RoleName::KoordinatorOperasi] as $i => $role) {
             $corrector = $this->userWithRole($role, $unit);
             $this->actingAs($corrector)->get(route('operator.logsheet.index', $period))
-                ->assertInertia(fn ($page) => $page->where('can_write', true)->where('can_correct', true)->where('locked_slots', []));
+                ->assertInertia(fn ($page) => $page->where('can_write', true)->where('can_correct', true)
+                    // The page still shows the hours locked; "Buka Akses Koreksi" opens them (user, 2026-12-05).
+                    ->has('locked_slots', 29));
             $this->actingAs($corrector)->post(route('operator.logsheet.store'), $period + ['time_slot' => '03:00', 'values' => ['p_'.$load => (string) (100 + $i)]])
                 ->assertSessionHasNoErrors();
         }
-        $this->assertSame('102', rtrim(rtrim((string) OperatorLogsheet::query()->sole()->readings()->where('time_slot', '03:00')->value('value'), '0'), '.'));
+        $this->assertSame('103', rtrim(rtrim((string) OperatorLogsheet::query()->sole()->readings()->where('time_slot', '03:00')->value('value'), '0'), '.'));
         $this->actingAs($this->userWithRole(RoleName::SuperAdmin))->post(route('operator.logsheet.store'), $period + ['time_slot' => '03:00', 'values' => ['p_'.$load => '100']])
             ->assertSessionHasNoErrors();
 
-        // The Koordinator Operasi only watches.
-        $this->actingAs($this->userWithRole(RoleName::KoordinatorOperasi, $unit))->post(route('operator.logsheet.store'), $period + ['time_slot' => '03:00', 'values' => []])
-            ->assertForbidden();
+        // The operator (no correction permission) still cannot write a locked hour.
+        $this->actingAs($operator)->post(route('operator.logsheet.store'), $period + ['time_slot' => '03:00', 'values' => ['p_'.$load => '999']])
+            ->assertSessionHasErrors('time_slot');
+        $this->assertSame(100.0, (float) OperatorLogsheet::query()->sole()->readings()->where('time_slot', '03:00')->value('value'));
     }
 
-    public function test_tl_operasi_can_view_but_not_write(): void
+    public function test_a_view_only_role_can_view_but_not_write(): void
     {
         $unit = Unit::factory()->create();
         $engine = $this->engineForUnit($unit);
 
-        $this->actingAs($this->userWithRole(RoleName::KoordinatorOperasi, $unit))
+        // Koordinator Operasi corrects since 2026-12-05; Manager UP still only watches.
+        $this->actingAs($this->userWithRole(RoleName::ManagerUp))
             ->get(route('operator.logsheet.index', ['unit_id' => $unit->id, 'engine_id' => $engine->id, 'log_date' => '2026-08-10']))
             ->assertOk()
             ->assertInertia(fn ($page) => $page->where('can_write', false));
 
-        $this->actingAs($this->userWithRole(RoleName::KoordinatorOperasi, $unit))
+        $this->actingAs($this->userWithRole(RoleName::ManagerUp))
             ->post(route('operator.logsheet.store'), [
                 'unit_id' => $unit->id, 'engine_id' => $engine->id, 'log_date' => '2026-08-10', 'time_slot' => '01:00', 'values' => [],
             ])
@@ -339,13 +344,15 @@ class LogsheetTest extends TestCase
 
         $query = ['unit_id' => $unit->id, 'engine_id' => $engine->id, 'log_date' => '2026-08-10'];
 
-        // Koordinator Operasi: read-only access to operator logsheet & PDF.
+        // Koordinator Operasi: views the operator logsheet & PDF and, since 2026-12-05,
+        // opens late / locked hours to correct them (Mode koreksi).
         $koordinator = $this->userWithRole(RoleName::KoordinatorOperasi, $unit);
         $this->actingAs($koordinator)->get(route('operator.logsheet.index', $query))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('can_write', false)
-                ->where('can_correct', false)
+                ->where('can_write', true)
+                ->where('can_correct', true)
+                ->has('locked_slots')
                 ->where('header.shift', 'A')
                 ->where('header.input_by_name', $operator->name)
                 ->where('rows.0.values.p_'.$parameter->id, '345.5')
@@ -354,8 +361,6 @@ class LogsheetTest extends TestCase
         $this->actingAs($koordinator)->get(route('operator.logsheet.pdf', $query))
             ->assertOk()
             ->assertHeader('content-type', 'application/pdf');
-        $this->actingAs($koordinator)->post(route('operator.logsheet.sheet'), $query + ['sheet' => ['01:00' => ['p_'.$parameter->id => '100']]])
-            ->assertForbidden();
 
         // TL Operasi & TL Ophar: view results + PDF + correction mode.
         foreach ([RoleName::TeamLeaderOperasi, RoleName::TeamLeaderOphar] as $role) {
