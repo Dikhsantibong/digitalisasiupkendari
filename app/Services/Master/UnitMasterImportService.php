@@ -80,6 +80,8 @@ class UnitMasterImportService
                 ->orderBy('sort_order')
                 ->orderBy('code')
                 ->get(['id', 'code', 'name'])
+                ->unique(fn (BbmType $bbm): string => mb_strtoupper($bbm->code))
+                ->values()
                 ->map(fn (BbmType $bbm): array => [
                     'id' => $bbm->id,
                     'code' => $bbm->code,
@@ -164,6 +166,18 @@ class UnitMasterImportService
                 ->orderBy('name')
                 ->pluck('name')
                 ->values()
+                ->all(),
+            'bbm_types' => BbmType::query()
+                ->where('unit_id', $unit->id)
+                ->where('is_active', true)
+                ->orderBy('sort_order')
+                ->orderBy('code')
+                ->get(['id', 'code', 'name'])
+                ->map(fn (BbmType $bbm): array => [
+                    'id' => $bbm->id,
+                    'code' => $bbm->code,
+                    'name' => $bbm->name,
+                ])
                 ->all(),
             'existing' => [
                 'pegawai' => $employees->map(fn (Employee $employee): array => [
@@ -291,7 +305,7 @@ class UnitMasterImportService
         $rawKwh = array_values($sheets['kwh_meter'] ?? []);
 
         [$pegawaiRows, $pegawaiPreview, $pegawaiErrors] = $this->validateEmployees($unit, $rawPegawai);
-        [$tangkiRows, $tangkiPreview, $tangkiErrors] = $this->validateFuelTanks($rawTangki);
+        [$tangkiRows, $tangkiPreview, $tangkiErrors] = $this->validateFuelTanks($unit, $rawTangki);
         [$pelumasRows, $pelumasPreview, $pelumasErrors] = $this->validateLubricants($rawPelumas);
         [$kwhRows, $kwhPreview, $kwhErrors] = $this->validateKwhMeters($unit, $rawKwh);
 
@@ -493,16 +507,17 @@ class UnitMasterImportService
      * @param  list<array<string, mixed>>  $rows
      * @return array{0: list<array<string, mixed>>, 1: list<array<string, mixed>>, 2: list<array<string, mixed>>}
      */
-    private function validateFuelTanks(array $rows): array
+    private function validateFuelTanks(Unit $unit, array $rows): array
     {
         $normalized = [];
         $preview = [];
         $errors = [];
 
+        $unitBbms = BbmType::query()->where('unit_id', $unit->id)->get();
         /** @var Collection<string, BbmType> $bbmByCode */
-        $bbmByCode = BbmType::query()->get()->keyBy(fn (BbmType $bbm): string => mb_strtolower($bbm->code));
+        $bbmByCode = $unitBbms->keyBy(fn (BbmType $bbm): string => mb_strtolower($bbm->code));
         /** @var Collection<string, BbmType> $bbmByName */
-        $bbmByName = BbmType::query()->get()->keyBy(fn (BbmType $bbm): string => mb_strtolower($bbm->name));
+        $bbmByName = $unitBbms->keyBy(fn (BbmType $bbm): string => mb_strtolower($bbm->name));
 
         foreach ($rows as $index => $row) {
             $rowNumber = $this->rowNumber($row, $index);
@@ -541,7 +556,7 @@ class UnitMasterImportService
             if ($rawBbm === '') {
                 $errors[] = $this->error('tangki_bbm', $rowNumber, 'Jenis BBM', 'Jenis BBM wajib diisi (mis. HSD, B30, B40, MFO).');
             } elseif ($bbm === null) {
-                $errors[] = $this->error('tangki_bbm', $rowNumber, 'Jenis BBM', "Jenis BBM '{$rawBbm}' tidak ditemukan di master Jenis BBM.");
+                $errors[] = $this->error('tangki_bbm', $rowNumber, 'Jenis BBM', "Jenis BBM '{$rawBbm}' tidak ditemukan di master Jenis BBM unit ini.");
             }
 
             $fuelGroup = $rawKelompok !== '' ? $this->matchEnum($rawKelompok, TankFuelType::cases()) : null;

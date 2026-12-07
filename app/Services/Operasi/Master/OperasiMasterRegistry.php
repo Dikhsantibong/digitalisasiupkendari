@@ -72,7 +72,7 @@ class OperasiMasterRegistry implements MasterRegistry
                     self::text('name', 'Nama', required: true),
                     // Groups the tank in the Opname BBM (empty = storage).
                     self::enumSelect('jenis', 'Jenis Tangki', TankJenis::cases()),
-                    self::relation('bbm_type_id', 'Jenis BBM', 'bbm_types', 'name', unitScoped: false, required: true),
+                    self::relation('bbm_type_id', 'Jenis BBM', 'bbm_types', 'name', unitScoped: true, required: true),
                     self::enumSelect('fuel_type', 'Kelompok BBM (Penerimaan)', TankFuelType::cases(), required: true),
                     self::number('capacity_liter', 'Kapasitas (L)'),
                     self::bool('is_daily_tank', 'Tangki Harian'),
@@ -122,10 +122,10 @@ class OperasiMasterRegistry implements MasterRegistry
             'bbm-types' => [
                 'label' => 'Jenis BBM',
                 'model' => BbmType::class,
-                'unit_scoped' => false,
+                'unit_scoped' => true,
                 'order' => ['sort_order', 'code'],
                 'fields' => [
-                    self::text('code', 'Kode', required: true),
+                    self::text('code', 'Kode', required: true, unique: true),
                     self::text('name', 'Nama', required: true),
                     self::text('material_code', 'Kode Material (TUG)'),
                     self::text('category', 'Kategori'),

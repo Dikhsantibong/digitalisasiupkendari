@@ -38,8 +38,8 @@ class PemakaianBbmTest extends TestCase
         $this->seedAccessControl();
 
         $this->unit = Unit::factory()->forServiceUnit(ServiceUnit::factory()->create())->create(['name' => 'PLTD Wua-Wua']);
-        $hsd = BbmType::factory()->create(['code' => 'HSD', 'name' => 'Bio Solar/HSD', 'material_code' => '8010001', 'sort_order' => 0]);
-        $mfo = BbmType::factory()->create(['code' => 'MFO', 'name' => 'MFO', 'material_code' => '8010031', 'sort_order' => 1]);
+        $hsd = BbmType::factory()->forUnit($this->unit)->create(['code' => 'HSD', 'name' => 'Bio Solar/HSD', 'material_code' => '8010001', 'sort_order' => 0]);
+        $mfo = BbmType::factory()->forUnit($this->unit)->create(['code' => 'MFO', 'name' => 'MFO', 'material_code' => '8010031', 'sort_order' => 1]);
         // The unit's jenis BBM come from its Tangki BBM (master): HSD and MFO here.
         FuelTank::factory()->create(['unit_id' => $this->unit->id, 'bbm_type_id' => $hsd->id, 'fuel_type' => TankFuelType::Hsd, 'is_active' => true]);
         FuelTank::factory()->create(['unit_id' => $this->unit->id, 'bbm_type_id' => $mfo->id, 'fuel_type' => TankFuelType::Mfo, 'is_active' => true]);

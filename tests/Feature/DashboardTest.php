@@ -102,7 +102,7 @@ class DashboardTest extends TestCase
     {
         $this->seedAccessControl();
         $unit = Unit::factory()->create(['name' => 'PLTD Uji']);
-        $b30 = BbmType::factory()->create(['code' => 'B30', 'name' => 'Biosolar B30']);
+        $b30 = BbmType::factory()->forUnit($unit)->create(['code' => 'B30', 'name' => 'Biosolar B30']);
         FuelTank::factory()->create(['unit_id' => $unit->id, 'bbm_type_id' => $b30->id, 'fuel_type' => TankFuelType::Hsd, 'is_active' => true]);
         LubricantType::factory()->forUnit($unit)->create(['name' => 'Sallyx 420', 'is_active' => true]);
 
@@ -190,7 +190,7 @@ class DashboardTest extends TestCase
         Carbon::setTestNow('2026-11-20 08:00:00');
         $unit = Unit::factory()->create(['name' => 'PLTD Uji']);
         $other = Unit::factory()->create(['name' => 'PLTD Lain']);
-        $b30 = BbmType::factory()->create(['code' => 'B30', 'name' => 'Biosolar B30']);
+        $b30 = BbmType::factory()->forUnit($unit)->create(['code' => 'B30', 'name' => 'Biosolar B30']);
         FuelTank::factory()->create(['unit_id' => $unit->id, 'bbm_type_id' => $b30->id, 'fuel_type' => TankFuelType::Hsd, 'capacity_liter' => 100000, 'is_active' => true]);
 
         // Persediaan BBM: 50.000 L received, saldo akhir 40.000 L of a 100.000 L tank.

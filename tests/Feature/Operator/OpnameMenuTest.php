@@ -169,7 +169,7 @@ class OpnameMenuTest extends TestCase
         $tank = FuelTank::factory()->forUnit($this->unit)->create(['name' => 'Tangki 1', 'jenis' => null]);
 
         $this->actingAs($koordinator)->put(route('operasi.master.update', ['fuel-tanks', $tank->id]), [
-            'unit_id' => $this->unit->id, 'name' => 'Tangki 1', 'jenis' => 'setlink', 'bbm_type_id' => $tank->bbm_type_id ?? BbmType::factory()->create()->id, 'fuel_type' => 'hsd', 'is_active' => 1,
+            'unit_id' => $this->unit->id, 'name' => 'Tangki 1', 'jenis' => 'setlink', 'bbm_type_id' => $tank->bbm_type_id ?? BbmType::factory()->forUnit($this->unit)->create()->id, 'fuel_type' => 'hsd', 'is_active' => 1,
         ])->assertSessionHasNoErrors();
         $this->assertSame(TankJenis::Setlink, $tank->fresh()->jenis);
 

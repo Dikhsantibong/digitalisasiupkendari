@@ -31,7 +31,7 @@ class IkhtisarSentralOtomatisTest extends TestCase
     {
         $this->seedAccessControl();
         $unit = Unit::factory()->forServiceUnit(ServiceUnit::factory()->create())->create();
-        $hsd = BbmType::factory()->create(['code' => 'HSD', 'name' => 'Bio Solar']);
+        $hsd = BbmType::factory()->forUnit($unit)->create(['code' => 'HSD', 'name' => 'Bio Solar']);
         FuelTank::factory()->create(['unit_id' => $unit->id, 'bbm_type_id' => $hsd->id, 'fuel_type' => TankFuelType::Hsd, 'is_active' => true]);
         $mak = Machine::factory()->forUnit($unit)->create(['name' => 'MAK #1', 'is_active' => true]);
         $oli = LubricantType::factory()->forUnit($unit)->create(['name' => 'Sallyx 420', 'is_active' => true]);

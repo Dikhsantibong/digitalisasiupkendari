@@ -37,8 +37,8 @@ class PersediaanTest extends TestCase
         $this->seedAccessControl();
 
         $this->unit = Unit::factory()->forServiceUnit(ServiceUnit::factory()->create())->create();
-        $hsd = BbmType::factory()->create(['code' => 'HSD', 'name' => 'Bio Solar', 'sort_order' => 0]);
-        $mfo = BbmType::factory()->create(['code' => 'MFO', 'name' => 'MFO', 'sort_order' => 1]);
+        $hsd = BbmType::factory()->forUnit($this->unit)->create(['code' => 'HSD', 'name' => 'Bio Solar', 'sort_order' => 0]);
+        $mfo = BbmType::factory()->forUnit($this->unit)->create(['code' => 'MFO', 'name' => 'MFO', 'sort_order' => 1]);
         FuelTank::factory()->create(['unit_id' => $this->unit->id, 'bbm_type_id' => $hsd->id, 'fuel_type' => TankFuelType::Hsd, 'is_active' => true]);
         FuelTank::factory()->create(['unit_id' => $this->unit->id, 'bbm_type_id' => $mfo->id, 'fuel_type' => TankFuelType::Mfo, 'is_active' => true]);
         $this->mak1 = Machine::factory()->forUnit($this->unit)->create(['name' => 'MAK #1', 'is_active' => true]);

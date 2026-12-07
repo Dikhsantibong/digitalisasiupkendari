@@ -58,13 +58,6 @@ class OperasiMasterSeeder extends Seeder
 
     public function run(): void
     {
-        foreach (self::BBM_TYPES as $index => $bbm) {
-            BbmType::query()->updateOrCreate(
-                ['code' => $bbm['code']],
-                ['name' => $bbm['name'], 'category' => $bbm['category'], 'material_code' => $bbm['material_code'], 'sort_order' => $index, 'is_active' => true],
-            );
-        }
-
         foreach (self::STATUS_CODES as $status) {
             UnitStatusCode::query()->updateOrCreate(
                 ['unit_id' => null, 'code' => $status['code']],
@@ -72,8 +65,15 @@ class OperasiMasterSeeder extends Seeder
             );
         }
 
-        // The lubricant catalogue is per unit; apply the shared list to each.
+        // The BBM and lubricant catalogues are per unit; apply the shared lists to each.
         foreach (Unit::query()->get() as $unit) {
+            foreach (self::BBM_TYPES as $index => $bbm) {
+                BbmType::query()->updateOrCreate(
+                    ['unit_id' => $unit->id, 'code' => $bbm['code']],
+                    ['name' => $bbm['name'], 'category' => $bbm['category'], 'material_code' => $bbm['material_code'], 'sort_order' => $index, 'is_active' => true],
+                );
+            }
+
             foreach (self::LUBRICANTS as $index => $lubricant) {
                 LubricantType::query()->updateOrCreate(
                     ['unit_id' => $unit->id, 'name' => $lubricant['name']],

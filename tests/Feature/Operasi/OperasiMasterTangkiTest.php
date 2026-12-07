@@ -23,7 +23,7 @@ class OperasiMasterTangkiTest extends TestCase
     {
         $this->seedAccessControl();
         $unit = Unit::factory()->create();
-        $b30 = BbmType::factory()->create(['code' => 'B30', 'name' => 'Biosolar B30', 'material_code' => '8010009']);
+        $b30 = BbmType::factory()->forUnit($unit)->create(['code' => 'B30', 'name' => 'Biosolar B30', 'material_code' => '8010009']);
         $admin = $this->userWithRole(RoleName::SuperAdmin);
 
         $this->actingAs($admin)->post(route('operasi.master.store', 'fuel-tanks'), [

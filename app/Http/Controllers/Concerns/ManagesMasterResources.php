@@ -132,7 +132,7 @@ trait ManagesMasterResources
             abort_unless($user->canAccessUnit($unitId), 403);
         }
 
-        $data = $request->validate($this->masterRules($definition, $unitId));
+        $data = $request->validate($this->masterRules($definition, $unitId, $id));
 
         if ($definition['unit_scoped']) {
             $data['unit_id'] = $unitId;
@@ -197,7 +197,7 @@ trait ManagesMasterResources
      * @param  array<string, mixed>  $definition
      * @return array<string, array<int, mixed>>
      */
-    private function masterRules(array $definition, ?int $unitId): array
+    private function masterRules(array $definition, ?int $unitId, ?int $id = null): array
     {
         $rules = [];
 
@@ -205,10 +205,14 @@ trait ManagesMasterResources
             $rules['unit_id'] = ['required', 'integer', 'exists:units,id'];
         }
 
+        /** @var class-string<Model> $model */
+        $model = $definition['model'];
+        $table = (new $model)->getTable();
+
         foreach ($definition['fields'] as $field) {
             $required = $field['required'] ? 'required' : 'nullable';
 
-            $rules[$field['key']] = match ($field['type']) {
+            $fieldRules = match ($field['type']) {
                 'text' => [$required, 'string', 'max:255'],
                 'number' => [$required, 'numeric'],
                 'date' => [$required, 'date'],
@@ -217,6 +221,19 @@ trait ManagesMasterResources
                 'relation' => $this->relationRule($field, $unitId),
                 default => [$required],
             };
+
+            if ($field['type'] === 'text' && ($field['unique'] ?? false)) {
+                $unique = Rule::unique($table, $field['key']);
+                if ($definition['unit_scoped']) {
+                    $unique->where('unit_id', $unitId);
+                }
+                if ($id !== null) {
+                    $unique->ignore($id);
+                }
+                $fieldRules[] = $unique;
+            }
+
+            $rules[$field['key']] = $fieldRules;
         }
 
         return $rules;

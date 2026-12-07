@@ -142,13 +142,14 @@ class StandMeterTest extends TestCase
     public function test_the_jenis_bbm_follow_the_master_of_each_unit(): void
     {
         // The jenis BBM of a unit are its tanks' Jenis BBM (master), not fixed in code.
-        $hsd = BbmType::factory()->create(['code' => 'HSD', 'name' => 'High Speed Diesel', 'sort_order' => 0]);
-        $mfo = BbmType::factory()->create(['code' => 'MFO', 'name' => 'Marine Fuel Oil 180', 'sort_order' => 1]);
         $poasia = Unit::factory()->create();
+        $hsd = BbmType::factory()->forUnit($poasia)->create(['code' => 'HSD', 'name' => 'High Speed Diesel', 'sort_order' => 0]);
+        $mfo = BbmType::factory()->forUnit($poasia)->create(['code' => 'MFO', 'name' => 'Marine Fuel Oil 180', 'sort_order' => 1]);
         FuelTank::factory()->create(['unit_id' => $poasia->id, 'bbm_type_id' => $mfo->id, 'fuel_type' => TankFuelType::Mfo, 'is_active' => true]);
         FuelTank::factory()->create(['unit_id' => $poasia->id, 'bbm_type_id' => $hsd->id, 'fuel_type' => TankFuelType::Hsd, 'is_active' => true]);
 
         $wuaWua = Unit::factory()->create();
+        BbmType::factory()->forUnit($wuaWua)->create(['code' => 'HSD', 'name' => 'High Speed Diesel', 'sort_order' => 0]);
         FuelTank::factory()->create(['unit_id' => $wuaWua->id, 'fuel_type' => TankFuelType::Hsd, 'is_active' => true]);
         FuelTank::factory()->create(['unit_id' => $wuaWua->id, 'fuel_type' => TankFuelType::Mfo, 'is_active' => false]);
 

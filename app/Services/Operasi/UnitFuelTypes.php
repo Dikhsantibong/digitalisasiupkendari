@@ -63,7 +63,12 @@ class UnitFuelTypes
     private function bbmTypes(Unit $unit): Collection
     {
         $tanks = FuelTank::query()->with('bbmType')->where('unit_id', $unit->id)->where('is_active', true)->get();
-        $master = BbmType::query()->get()->keyBy(fn (BbmType $bbm): string => strtoupper($bbm->code));
+        $master = BbmType::query()
+            ->where(fn ($query) => $query->where('unit_id', $unit->id)->orWhereNull('unit_id'))
+            ->orderByRaw('CASE WHEN unit_id IS NULL THEN 1 ELSE 0 END')
+            ->get()
+            ->unique(fn (BbmType $bbm): string => strtoupper($bbm->code))
+            ->keyBy(fn (BbmType $bbm): string => strtoupper($bbm->code));
 
         return $tanks
             ->map(function (FuelTank $tank) use ($master): BbmType|array {

@@ -66,7 +66,7 @@ class MasterImportTest extends TestCase
         $unit = Unit::factory()->create(['name' => 'PLTD Poasia', 'code' => 'PLTD-POASIA']);
         $otherUnit = Unit::factory()->create(['name' => 'PLTD Bau-Bau', 'code' => 'PLTD-BAUBAU']);
 
-        $bbm = BbmType::factory()->create(['code' => 'HSD', 'name' => 'High Speed Diesel']);
+        $bbm = BbmType::factory()->forUnit($unit)->create(['code' => 'HSD', 'name' => 'High Speed Diesel']);
         $machine = Machine::factory()->create(['unit_id' => $unit->id, 'name' => 'Mesin #1']);
         Machine::factory()->create(['unit_id' => $otherUnit->id, 'name' => 'Mesin Unit Lain']);
 
@@ -101,7 +101,8 @@ class MasterImportTest extends TestCase
             ->assertJsonPath('counts.tangki_bbm', 1)
             ->assertJsonPath('counts.pelumas', 1)
             ->assertJsonPath('counts.kwh_meter', 1)
-            ->assertJsonPath('machines', ['Mesin #1']);
+            ->assertJsonPath('machines', ['Mesin #1'])
+            ->assertJsonPath('bbm_types.0.code', 'HSD');
     }
 
     public function test_preview_validates_rows_and_detects_existing_unit_conflicts(): void
@@ -109,7 +110,7 @@ class MasterImportTest extends TestCase
         $unit = Unit::factory()->create(['name' => 'PLTD Poasia']);
         $otherUnit = Unit::factory()->create(['name' => 'PLTD Bau-Bau']);
 
-        BbmType::factory()->create(['code' => 'HSD', 'name' => 'High Speed Diesel']);
+        BbmType::factory()->forUnit($unit)->create(['code' => 'HSD', 'name' => 'High Speed Diesel']);
         Machine::factory()->create(['unit_id' => $unit->id, 'name' => 'Mesin #1']);
 
         Employee::factory()->forUnit($otherUnit)->create(['nip' => 'NIP-OTHER']);
@@ -166,8 +167,9 @@ class MasterImportTest extends TestCase
         $unit = Unit::factory()->create(['name' => 'PLTD Poasia']);
         $otherUnit = Unit::factory()->create(['name' => 'PLTD Kolaka']);
 
-        $hsd = BbmType::factory()->create(['code' => 'HSD', 'name' => 'High Speed Diesel']);
-        $mfo = BbmType::factory()->create(['code' => 'MFO', 'name' => 'Marine Fuel Oil']);
+        $hsd = BbmType::factory()->forUnit($unit)->create(['code' => 'HSD', 'name' => 'High Speed Diesel']);
+        $mfo = BbmType::factory()->forUnit($unit)->create(['code' => 'MFO', 'name' => 'Marine Fuel Oil']);
+        $otherHsd = BbmType::factory()->forUnit($otherUnit)->create(['code' => 'HSD', 'name' => 'High Speed Diesel']);
         $machine = Machine::factory()->create(['unit_id' => $unit->id, 'name' => 'Mirrlees #1']);
 
         $plUser = $this->userWithRole(RoleName::ProjectLeaderOperasi, $unit);
@@ -187,7 +189,7 @@ class MasterImportTest extends TestCase
             'bbm_type_id' => $hsd->id,
             'fuel_type' => TankFuelType::Hsd,
         ]);
-        $otherTank = FuelTank::factory()->create(['unit_id' => $otherUnit->id, 'bbm_type_id' => $hsd->id, 'name' => 'Tangki Kolaka']);
+        $otherTank = FuelTank::factory()->create(['unit_id' => $otherUnit->id, 'bbm_type_id' => $otherHsd->id, 'name' => 'Tangki Kolaka']);
 
         $admin = $this->userWithRole(RoleName::SuperAdmin);
 
@@ -271,7 +273,7 @@ class MasterImportTest extends TestCase
         $unit = Unit::factory()->create(['name' => 'PLTD Wua-Wua']);
         $otherUnit = Unit::factory()->create(['name' => 'PLTD Raha']);
 
-        $hsd = BbmType::factory()->create(['code' => 'HSD', 'name' => 'High Speed Diesel']);
+        $hsd = BbmType::factory()->forUnit($unit)->create(['code' => 'HSD', 'name' => 'High Speed Diesel']);
         $plUser = $this->userWithRole(RoleName::ProjectLeaderOperasi, $unit);
 
         Employee::factory()->forUnit($unit)->create([

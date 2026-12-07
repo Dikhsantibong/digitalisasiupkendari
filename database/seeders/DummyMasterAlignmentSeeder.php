@@ -144,16 +144,15 @@ class DummyMasterAlignmentSeeder extends Seeder
 
     private function alignMachinesAndTanks(): void
     {
-        $hsdBbm = BbmType::query()->firstOrCreate(
-            ['code' => 'HSD'],
-            ['name' => 'HSD (High Speed Diesel)', 'sort_order' => 1, 'is_active' => true],
-        );
-        $mfoBbm = BbmType::query()->firstOrCreate(
-            ['code' => 'MFO'],
-            ['name' => 'MFO (Marine Fuel Oil)', 'sort_order' => 2, 'is_active' => true],
-        );
-
         foreach (Unit::query()->where('is_active', true)->get() as $unit) {
+            $hsdBbm = BbmType::query()->firstOrCreate(
+                ['unit_id' => $unit->id, 'code' => 'HSD'],
+                ['name' => 'HSD (High Speed Diesel)', 'sort_order' => 1, 'is_active' => true],
+            );
+            $mfoBbm = BbmType::query()->firstOrCreate(
+                ['unit_id' => $unit->id, 'code' => 'MFO'],
+                ['name' => 'MFO (Marine Fuel Oil)', 'sort_order' => 2, 'is_active' => true],
+            );
             $machines = Machine::query()->where('unit_id', $unit->id)->orderBy('id')->get();
             if ($machines->isEmpty()) {
                 for ($i = 1; $i <= 2; $i++) {

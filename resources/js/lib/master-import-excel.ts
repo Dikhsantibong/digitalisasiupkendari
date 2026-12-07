@@ -83,6 +83,7 @@ export type UnitSnapshot = {
     };
     counts: Record<MasterSheetKey, number>;
     machines: string[];
+    bbm_types?: BbmTypeOption[];
     existing: {
         pegawai: EmployeeImportRow[];
         tangki_bbm: FuelTankImportRow[];
@@ -540,11 +541,12 @@ function buildReferenceSheet(
         return `=${SHEET_NAMES.REF}!$${colLetter}$2:$${colLetter}$${values.length + 1}`;
     };
 
+    const bbmTypeOptions = snapshot.bbm_types ?? references.bbm_types;
     const positions = writeCol(1, 'Jabatan', references.positions);
     const bbmTypes = writeCol(
         2,
         'JenisBBM',
-        references.bbm_types.map((b) => b.code),
+        bbmTypeOptions.map((b) => b.code),
     );
     const tankFuelTypes = writeCol(
         3,
@@ -739,10 +741,13 @@ function buildGuideSheet(
         true,
         EXCEL_COLORS.plnLightBlue,
     );
+    const bbmTypeOptions = snapshot.bbm_types ?? references.bbm_types;
     writeRow([
         'Jenis BBM',
-        references.bbm_types.map((b) => `${b.code} (${b.name})`).join(', '),
-        'Wajib cocok dengan master Jenis BBM',
+        bbmTypeOptions.length > 0
+            ? bbmTypeOptions.map((b) => `${b.code} (${b.name})`).join(', ')
+            : '(Belum ada Jenis BBM pada unit ini)',
+        'Wajib cocok dengan master Jenis BBM unit ini',
     ]);
     writeRow([
         'Kelompok BBM',

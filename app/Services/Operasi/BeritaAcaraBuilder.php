@@ -267,7 +267,21 @@ class BeritaAcaraBuilder
         $daysInMonth = (int) $start->daysInMonth;
 
         // 1. Resolve Fuel Name from master data / active unit fuel
-        $availableFuels = BbmType::query()->where('is_active', true)->orderBy('sort_order')->orderBy('code')->get();
+        $availableFuels = BbmType::query()
+            ->where('unit_id', $unit->id)
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('code')
+            ->get();
+
+        if ($availableFuels->isEmpty()) {
+            $availableFuels = BbmType::query()
+                ->whereNull('unit_id')
+                ->where('is_active', true)
+                ->orderBy('sort_order')
+                ->orderBy('code')
+                ->get();
+        }
         $tankFuel = FuelTank::query()->where('unit_id', $unit->id)->where('is_active', true)->value('fuel_type');
 
         $selectedFuel = null;

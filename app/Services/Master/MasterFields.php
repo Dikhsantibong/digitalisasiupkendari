@@ -11,11 +11,11 @@ use BackedEnum;
 trait MasterFields
 {
     /**
-     * @return array{key: string, label: string, type: string, required: bool}
+     * @return array<string, mixed>
      */
-    protected static function text(string $key, string $label, bool $required = false): array
+    protected static function text(string $key, string $label, bool $required = false, bool $unique = false): array
     {
-        return ['key' => $key, 'label' => $label, 'type' => 'text', 'required' => $required];
+        return ['key' => $key, 'label' => $label, 'type' => 'text', 'required' => $required, 'unique' => $unique];
     }
 
     /**
