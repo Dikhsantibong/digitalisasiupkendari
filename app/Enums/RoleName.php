@@ -291,6 +291,7 @@ enum RoleName: string
                 PermissionName::HarExecutiveView,
                 PermissionName::HarMasterViewAny,
                 PermissionName::HarMasterManage,
+                ...PermissionName::harPengusahaanInputs(),
                 PermissionName::OperatorPresensi,
                 PermissionName::MonitoringView,
             ],
@@ -413,6 +414,8 @@ enum RoleName: string
                 PermissionName::PdmLaporanView,
                 PermissionName::PdmMasterViewAny,
                 PermissionName::PdmMasterManage,
+                // PdM also inputs Laporan Kegiatan Pemeliharaan (shared with Pemeliharaan).
+                PermissionName::HarLapanganLaporanKegiatan,
                 PermissionName::OperatorPresensi,
                 PermissionName::MonitoringView,
             ],

@@ -21,6 +21,7 @@ use App\Models\HarTabelRow;
 use App\Models\KondisiAbnormal;
 use App\Models\Machine;
 use App\Models\Unit;
+use App\Services\Pdm\PdmDocumentBuilder;
 use App\Services\Reports\ReportWorkflowService;
 use App\Services\Reports\ScopedHtmlFragment;
 use App\Support\HarLembar\HarLembar;
@@ -48,6 +49,7 @@ class HarDocumentBuilder
         private readonly HarReportBuilder $reports,
         private readonly ReportWorkflowService $workflows,
         private readonly ScopedHtmlFragment $fragments,
+        private readonly PdmDocumentBuilder $pdm,
     ) {}
 
     /**
@@ -70,6 +72,49 @@ class HarDocumentBuilder
             ],
             'report' => $report,
             ...$this->parts($unit, $month, $year),
+        ];
+    }
+
+    /**
+     * Payload for Laporan Pemeliharaan (Akses 2 / Pengusahaan): monthly metrics,
+     * 13 Formulir PdM, HAR formulirs (Daily Meeting, Logbook Mutasi Harian,
+     * LH-05), and all PdM schedules, input forms & saved Instruksi Kerja (IK).
+     *
+     * @return array<string, mixed>
+     */
+    public function buildPengusahaan(Unit $unit, int $month, int $year): array
+    {
+        $report = $this->reports->monthly($unit, $month, $year);
+        $numbers = (array) config('har.document.numbers', []);
+        $signatories = $report['signatories'] ?? $this->reports->resolveSignatories($unit);
+
+        $harFormulir = $this->renderSources($this->formulirSources($unit, $month, $year));
+        $pdm = $this->pdm->embeddableParts($unit, $month, $year);
+
+        $pdmJadwalParts = array_values(array_filter(
+            $pdm['parts'],
+            fn (array $part): bool => $part['group'] === 'jadwal',
+        ));
+        $pdmInputParts = array_values(array_filter(
+            $pdm['parts'],
+            fn (array $part): bool => $part['group'] !== 'jadwal',
+        ));
+
+        return [
+            'document' => [
+                'number' => (string) ($numbers['report'] ?? ''),
+                'title' => (string) config('har.document.title', 'LAPORAN PEMELIHARAAN (HAR)'),
+                'revision' => (string) config('har.document.revision', '00'),
+                'numbers' => $numbers,
+                'signatories' => $signatories,
+                'signature_blocks' => $this->workflows->signatureBlocks(ReportModule::HarPengusahaan, $unit, $month, $year),
+            ],
+            'report' => $report,
+            'har_formulir_parts' => $harFormulir['parts'],
+            'pdm_jadwal_parts' => $pdmJadwalParts,
+            'pdm_input_parts' => $pdmInputParts,
+            'parts' => [...$harFormulir['parts'], ...$pdm['parts']],
+            'styles' => trim($harFormulir['styles']."\n".$pdm['styles']),
         ];
     }
 
@@ -115,10 +160,19 @@ class HarDocumentBuilder
      */
     private function parts(Unit $unit, int $month, int $year): array
     {
+        return $this->renderSources($this->sources($unit, $month, $year));
+    }
+
+    /**
+     * @param  list<array{group: string, key: string, title: string, orientation: string, saved: bool, view: \Closure(): array{0: string, 1: array<string, mixed>}}>  $sources
+     * @return array{parts: list<array{group: string, key: string, title: string, orientation: string, saved: bool, scope: string, body: string}>, styles: string}
+     */
+    private function renderSources(array $sources): array
+    {
         $parts = [];
         $styles = [];
 
-        foreach ($this->sources($unit, $month, $year) as $source) {
+        foreach ($sources as $source) {
             [$view, $data] = ($source['view'])();
             $scope = 'har-v-'.Str::slug(str_replace('.', '-', $view));
             $fragment = $this->fragments->extract(View::make($view, $data)->render(), $scope);
@@ -155,41 +209,7 @@ class HarDocumentBuilder
             }
         }
 
-        $meetings = app(DailyMeetingController::class);
-        $meetingRows = $meetings->meetings($unit, $month, $year);
-        $sources[] = [
-            'group' => 'formulir',
-            'key' => 'daily-meeting',
-            'title' => 'Formulir Daily Meeting Pemeliharaan',
-            'orientation' => 'portrait',
-            'saved' => $meetingRows->isNotEmpty(),
-            'view' => fn (): array => $meetings->pdfView($unit, $meetingRows),
-        ];
-
-        $logbook = app(LogbookMutasiController::class);
-        $logbookRows = $logbook->logbooks($unit, $month, $year);
-        $sources[] = [
-            'group' => 'formulir',
-            'key' => 'logbook-mutasi',
-            'title' => 'Logbook Mutasi Harian Tim Pemeliharaan',
-            'orientation' => 'portrait',
-            'saved' => $logbookRows->isNotEmpty(),
-            'view' => fn (): array => $logbook->pdfView($unit, $logbookRows),
-        ];
-
-        $gangguan = app(LaporanGangguanController::class);
-        $reports = $gangguan->reports($unit, $month, $year);
-        $lh05 = $reports->isNotEmpty() ? $reports->all() : [new HarLaporanGangguan(['unit_id' => $unit->id, 'year' => $year])];
-        foreach ($lh05 as $index => $report) {
-            $sources[] = [
-                'group' => 'formulir',
-                'key' => 'laporan-gangguan-lh05'.($report->exists ? '-'.$report->id : ''),
-                'title' => 'Formulir Laporan Gangguan (LH-05)'.(count($lh05) > 1 ? ' #'.($index + 1) : ''),
-                'orientation' => 'portrait',
-                'saved' => $report->exists,
-                'view' => fn (): array => $gangguan->pdfView($unit, $report),
-            ];
-        }
+        array_push($sources, ...$this->formulirSources($unit, $month, $year));
 
         $tabels = app(TabelController::class);
         foreach (HarTabels::all() as $tabel) {
@@ -254,6 +274,54 @@ class HarDocumentBuilder
             'saved' => HarMaterialPeralatan::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->exists(),
             'view' => fn (): array => app(MaterialPeralatanController::class)->pdfView($unit, $month, $year),
         ];
+
+        return $sources;
+    }
+
+    /**
+     * HAR formulir parts (Daily Meeting, Logbook Mutasi Harian, Laporan Gangguan LH-05).
+     *
+     * @return list<array{group: string, key: string, title: string, orientation: string, saved: bool, view: \Closure(): array{0: string, 1: array<string, mixed>}}>
+     */
+    private function formulirSources(Unit $unit, int $month, int $year): array
+    {
+        $sources = [];
+
+        $meetings = app(DailyMeetingController::class);
+        $meetingRows = $meetings->meetings($unit, $month, $year);
+        $sources[] = [
+            'group' => 'formulir',
+            'key' => 'daily-meeting',
+            'title' => 'Formulir Daily Meeting Pemeliharaan',
+            'orientation' => 'portrait',
+            'saved' => $meetingRows->isNotEmpty(),
+            'view' => fn (): array => $meetings->pdfView($unit, $meetingRows),
+        ];
+
+        $logbook = app(LogbookMutasiController::class);
+        $logbookRows = $logbook->logbooks($unit, $month, $year);
+        $sources[] = [
+            'group' => 'formulir',
+            'key' => 'logbook-mutasi',
+            'title' => 'Logbook Mutasi Harian Tim Pemeliharaan',
+            'orientation' => 'portrait',
+            'saved' => $logbookRows->isNotEmpty(),
+            'view' => fn (): array => $logbook->pdfView($unit, $logbookRows),
+        ];
+
+        $gangguan = app(LaporanGangguanController::class);
+        $reports = $gangguan->reports($unit, $month, $year);
+        $lh05 = $reports->isNotEmpty() ? $reports->all() : [new HarLaporanGangguan(['unit_id' => $unit->id, 'year' => $year])];
+        foreach ($lh05 as $index => $report) {
+            $sources[] = [
+                'group' => 'formulir',
+                'key' => 'laporan-gangguan-lh05'.($report->exists ? '-'.$report->id : ''),
+                'title' => 'Formulir Laporan Gangguan (LH-05)'.(count($lh05) > 1 ? ' #'.($index + 1) : ''),
+                'orientation' => 'portrait',
+                'saved' => $report->exists,
+                'view' => fn (): array => $gangguan->pdfView($unit, $report),
+            ];
+        }
 
         return $sources;
     }

@@ -1,7 +1,8 @@
 import { Head, router } from '@inertiajs/react';
-import { ArrowLeft, Copy, ListPlus, Plus, Printer, RotateCcw, Save, Trash2 } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Cog, Copy, ListPlus, Plus, Printer, RotateCcw, Save, Trash2, Zap } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import type { ReactNode } from 'react';
+import { EntryBadge, MobileEntryCard, MobileFormScreen } from '@/components/mobile/entry-screen';
 import { StickyActionBar } from '@/components/mobile/sticky-action-bar';
 import { OPERASI_MONTHS, OperasiSelect } from '@/components/operasi/filter-select';
 import { Button } from '@/components/ui/button';
@@ -45,12 +46,32 @@ const JENIS_HAR = ['PREVENTIV', 'P0', 'P1', 'P2', 'P3', 'P4', 'P5', 'K', '-'];
 
 const JUDUL = ['PREVENTIV MAINTENANCE P1', 'PREVENTIV MAINTENANCE P2', 'PEMELIHARAAN P3', 'PEMELIHARAAN P4', 'PEMELIHARAAN P5', 'CORRECTIVE MAINTENANCE', 'UMUM'];
 
-const KETERANGAN_FIELDS: { key: TextField; label: (tab: (typeof TABS)[number]) => string; wide?: boolean }[] = [
-    { key: 'data', label: () => 'DATA' },
-    { key: 'no_lh05', label: () => 'NO. LH 05' },
-    { key: 'no_sr_ba', label: (tab) => tab.srLabel },
-    { key: 'no_tug9', label: () => 'NO. TUG 9' },
-    { key: 'no_wo_spki', label: (tab) => tab.woLabel, wide: true },
+const KETERANGAN_FIELDS: {
+    key: TextField;
+    label: (tab: (typeof TABS)[number]) => string;
+    placeholder: (tab: (typeof TABS)[number]) => string;
+    shortPlaceholder: (tab: (typeof TABS)[number]) => string;
+    wide?: boolean;
+}[] = [
+    { key: 'data', label: () => 'DATA', placeholder: () => 'Contoh: Ada / -', shortPlaceholder: () => 'Ada / -' },
+    { key: 'no_lh05', label: () => 'NO. LH 05', placeholder: () => 'Contoh: LH05/001', shortPlaceholder: () => 'LH05/...' },
+    {
+        key: 'no_sr_ba',
+        label: (tab) => tab.srLabel,
+        placeholder: (tab) => (tab.key === 'mesin' ? 'Contoh: SR-001' : 'Contoh: BA-001'),
+        shortPlaceholder: (tab) => (tab.key === 'mesin' ? 'SR-...' : 'BA-...'),
+    },
+    { key: 'no_tug9', label: () => 'NO. TUG 9', placeholder: () => 'Contoh: TUG9/012', shortPlaceholder: () => 'TUG9/...' },
+    {
+        key: 'no_wo_spki',
+        label: (tab) => tab.woLabel,
+        placeholder: (tab) =>
+            tab.key === 'mesin'
+                ? 'Contoh (1 nomor per baris):\nWO13410'
+                : 'Contoh (1 nomor per baris):\nSPKI/001',
+        shortPlaceholder: (tab) => (tab.key === 'mesin' ? 'WO...' : 'SPKI/...'),
+        wide: true,
+    },
 ];
 
 const PRINT_CSS = `
@@ -105,6 +126,42 @@ const lines = (text: string): string[] =>
         .map((line) => line.replace(/^\s*-\s*/, '').trim())
         .filter(Boolean);
 
+const machineOptions = (machines: string[], current: string): string[] => {
+    const unique = Array.from(new Set([...machines, 'UMUM']));
+    const trimmed = current.trim();
+
+    if (trimmed !== '' && !unique.includes(trimmed)) {
+        return [trimmed, ...unique];
+    }
+
+    return unique;
+};
+
+const cloneEntry = (entry: Entry, resetMeta = false): Entry => ({
+    ...entry,
+    key: resetMeta ? nextKey++ : entry.key,
+    activity_date: resetMeta ? '' : entry.activity_date,
+    no_wo_spki: resetMeta ? '' : entry.no_wo_spki,
+    groups: entry.groups.map((g) => ({ ...g })),
+});
+
+const hasilTone = (hasil: string): 'done' | 'open' | 'info' => {
+    const normalized = hasil.trim().toLowerCase();
+
+    if (normalized === 'baik') {
+        return 'done';
+    }
+
+    if (normalized.includes('belum') || normalized.includes('menunggu')) {
+        return 'open';
+    }
+
+    return 'info';
+};
+
+const selectClass =
+    'h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:cursor-not-allowed disabled:opacity-50';
+
 const printDate = (iso: string): string => {
     if (!iso) {
         return '';
@@ -125,6 +182,8 @@ export default function LaporanKegiatanPage({ filters, reports, machines, docume
     const compact = useCompactLayout();
     const inShell = useInMobileShell();
     const [category, setCategory] = useState<Category>('mesin');
+    const [mobileCategory, setMobileCategory] = useState<Category | null>(null);
+    const [editing, setEditing] = useState<{ entry: Entry; isNew: boolean } | null>(null);
     const [entries, setEntries] = useState<Record<Category, Entry[]>>(() => ({ mesin: toEntries(reports.mesin), listrik: toEntries(reports.listrik) }));
     const [dirty, setDirty] = useState<Record<Category, boolean>>({ mesin: false, listrik: false });
     const [saving, setSaving] = useState(false);
@@ -136,6 +195,7 @@ export default function LaporanKegiatanPage({ filters, reports, machines, docume
         setLastSignature(signature);
         setEntries({ mesin: toEntries(reports.mesin), listrik: toEntries(reports.listrik) });
         setDirty({ mesin: false, listrik: false });
+        setEditing(null);
     }
 
     const tab = TABS.find((t) => t.key === category) ?? TABS[0];
@@ -184,7 +244,7 @@ export default function LaporanKegiatanPage({ filters, reports, machines, docume
         }
     };
 
-    const post = (cat: Category, onDone: () => void) =>
+    const submitCategoryEntries = (cat: Category, nextList: Entry[], onSaved?: () => void, onDone?: () => void) =>
         router.post(
             laporanKegiatan.store().url,
             {
@@ -192,7 +252,7 @@ export default function LaporanKegiatanPage({ filters, reports, machines, docume
                 month: filters.month,
                 year: filters.year,
                 category: cat,
-                entries: entries[cat].map((e) => ({
+                entries: nextList.map((e) => ({
                     activity_date: e.activity_date || null,
                     groups: e.groups.map((g) => ({ mesin: g.mesin, judul: g.judul, jenis_har: g.jenis_har, uraian: lines(g.uraian) })),
                     hasil_pekerjaan: e.hasil_pekerjaan,
@@ -209,10 +269,16 @@ export default function LaporanKegiatanPage({ filters, reports, machines, docume
             {
                 preserveScroll: true,
                 preserveState: true,
-                onSuccess: () => setDirty((prev) => ({ ...prev, [cat]: false })),
+                onSuccess: () => {
+                    setEntries((prev) => ({ ...prev, [cat]: nextList }));
+                    setDirty((prev) => ({ ...prev, [cat]: false }));
+                    onSaved?.();
+                },
                 onFinish: onDone,
             },
         );
+
+    const post = (cat: Category, onDone: () => void) => submitCategoryEntries(cat, entries[cat], undefined, onDone);
 
     // Saves every changed report (Mesin and/or Listrik & Kontrol), one after the other.
     const save = () => {
@@ -236,14 +302,15 @@ export default function LaporanKegiatanPage({ filters, reports, machines, docume
         next(0);
     };
 
-    const textCell = (entry: Entry, key: TextField, rowSpan: number, className = '') => (
+    const textCell = (entry: Entry, key: TextField, rowSpan: number, placeholder = '', className = '') => (
         <td rowSpan={rowSpan} className={cn(cell, 'p-1 text-center text-[11px]', className)}>
             {can_write && (
                 <textarea
                     value={entry[key]}
                     onChange={(e) => setEntry(entry.key, { [key]: e.target.value })}
                     rows={Math.max(1, entry[key].split('\n').length)}
-                    className={cn(field, 'resize-none text-center')}
+                    placeholder={placeholder}
+                    className={cn(field, 'resize-none text-center placeholder:text-neutral-400')}
                     aria-label={key}
                 />
             )}
@@ -254,25 +321,23 @@ export default function LaporanKegiatanPage({ filters, reports, machines, docume
     const actions = (
         <>
             {anyDirty && (
-                <Button variant="outline" size={compact ? 'default' : 'sm'} onClick={reset} disabled={saving} className="gap-1.5">
+                <Button variant="outline" size="sm" onClick={reset} disabled={saving} className="gap-1.5">
                     <RotateCcw className="size-4" />
                     Reset
                 </Button>
             )}
             {can_write && (
-                <Button variant="outline" size={compact ? 'default' : 'sm'} onClick={addEntry} className="gap-1.5">
+                <Button variant="outline" size="sm" onClick={addEntry} className="gap-1.5">
                     <Plus className="size-4" />
-                    {compact ? 'Tambah' : 'Tambah Kegiatan'}
+                    Tambah Kegiatan
                 </Button>
             )}
-            {!compact && (
-                <Button variant="outline" size="sm" onClick={() => window.print()} className="gap-1.5">
-                    <Printer className="size-4" />
-                    Cetak
-                </Button>
-            )}
+            <Button variant="outline" size="sm" onClick={() => window.print()} className="gap-1.5">
+                <Printer className="size-4" />
+                Cetak
+            </Button>
             {can_write && (
-                <Button size={compact ? 'default' : 'sm'} onClick={save} disabled={saving || !anyDirty} className="gap-1.5">
+                <Button size="sm" onClick={save} disabled={saving || !anyDirty} className="gap-1.5">
                     <Save className="size-4" />
                     {saving ? 'Menyimpan…' : 'Simpan'}
                 </Button>
@@ -282,11 +347,6 @@ export default function LaporanKegiatanPage({ filters, reports, machines, docume
 
     const datalists = (
         <>
-            <datalist id="lk-mesin">
-                {['UMUM', ...machines].map((m) => (
-                    <option key={m} value={m} />
-                ))}
-            </datalist>
             <datalist id="lk-jenis">
                 {JENIS_HAR.map((j) => (
                     <option key={j} value={j} />
@@ -305,13 +365,468 @@ export default function LaporanKegiatanPage({ filters, reports, machines, docume
         </>
     );
 
+    const saveDraft = () => {
+        if (!editing || saving) {
+            return;
+        }
+
+        const nextList = editing.isNew
+            ? [...entries[category], editing.entry]
+            : entries[category].map((item) => (item.key === editing.entry.key ? editing.entry : item));
+
+        setSaving(true);
+        submitCategoryEntries(category, nextList, () => setEditing(null), () => setSaving(false));
+    };
+
+    const deleteDraft = () => {
+        if (!editing || editing.isNew || saving || !window.confirm('Hapus kegiatan ini?')) {
+            return;
+        }
+
+        const nextList = entries[category].filter((item) => item.key !== editing.entry.key);
+
+        setSaving(true);
+        submitCategoryEntries(category, nextList, () => setEditing(null), () => setSaving(false));
+    };
+
+    const patchDraft = (patch: Partial<Entry>) =>
+        setEditing((prev) => (prev ? { ...prev, entry: { ...prev.entry, ...patch } } : prev));
+
+    const patchDraftGroup = (index: number, patch: Partial<Group>) =>
+        setEditing((prev) =>
+            prev
+                ? {
+                      ...prev,
+                      entry: {
+                          ...prev.entry,
+                          groups: prev.entry.groups.map((g, i) => (i === index ? { ...g, ...patch } : g)),
+                      },
+                  }
+                : prev,
+        );
+
+    const addDraftGroup = () =>
+        setEditing((prev) =>
+            prev ? { ...prev, entry: { ...prev.entry, groups: [...prev.entry.groups, blankGroup()] } } : prev,
+        );
+
+    const removeDraftGroup = (index: number) =>
+        setEditing((prev) =>
+            prev && prev.entry.groups.length > 1
+                ? {
+                      ...prev,
+                      entry: {
+                          ...prev.entry,
+                          groups: prev.entry.groups.filter((_, i) => i !== index),
+                      },
+                  }
+                : prev,
+        );
+
+    if (compact) {
+        const monthLabel = OPERASI_MONTHS[filters.month - 1] ?? '';
+
+        return (
+            <>
+                <Head title={`Laporan Kegiatan Pemeliharaan — ${tab.label}`} />
+                {datalists}
+
+                <div className={cn('flex flex-1 flex-col gap-3 p-4', mobileCategory !== null && can_write ? 'pb-28' : 'pb-8')}>
+                    {!inShell && (
+                        <button
+                            type="button"
+                            onClick={() => router.get(harPengusahaan.index('input').url)}
+                            className="inline-flex w-fit items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+                        >
+                            <ArrowLeft className="size-3.5" />
+                            Kembali ke Input Pemeliharaan
+                        </button>
+                    )}
+
+                    <div className="flex flex-col gap-2.5 rounded-xl border border-border bg-card p-3">
+                        {options.units.length > 1 && (
+                            <OperasiSelect
+                                label="Unit Pembangkit"
+                                value={String(filters.unit_id)}
+                                onChange={(v) => visit({ unit_id: Number(v) })}
+                                options={options.units.map((u) => ({ value: String(u.id), label: u.name }))}
+                                className="w-full"
+                            />
+                        )}
+                        <div className="grid grid-cols-2 gap-2">
+                            <OperasiSelect
+                                label="Bulan"
+                                value={String(filters.month)}
+                                onChange={(v) => visit({ month: Number(v) })}
+                                options={OPERASI_MONTHS.map((label, index) => ({ value: String(index + 1), label }))}
+                                className="w-full"
+                            />
+                            <OperasiSelect
+                                label="Tahun"
+                                value={String(filters.year)}
+                                onChange={(v) => visit({ year: Number(v) })}
+                                options={options.years.map((y) => ({ value: String(y), label: String(y) }))}
+                                className="w-full"
+                            />
+                        </div>
+                    </div>
+
+                    {mobileCategory === null ? (
+                        <div className="flex flex-col gap-2.5">
+                            <p className="px-0.5 text-[11.5px] font-semibold tracking-wide text-muted-foreground uppercase">
+                                Pilih Jenis Kegiatan
+                            </p>
+                            {[
+                                {
+                                    key: 'mesin' as Category,
+                                    title: 'Pemeliharaan Mesin',
+                                    subtitle: 'Mesin pembangkit & komponen mekanik',
+                                    icon: Cog,
+                                    tone: 'bg-sky-500/10 text-sky-600 dark:text-sky-400',
+                                },
+                                {
+                                    key: 'listrik' as Category,
+                                    title: 'Pemeliharaan Listrik & Kontrol',
+                                    subtitle: 'Sistem kelistrikan, panel & kontrol',
+                                    icon: Zap,
+                                    tone: 'bg-amber-500/10 text-amber-600 dark:text-amber-400',
+                                },
+                            ].map((item) => {
+                                const Icon = item.icon;
+                                const count = entries[item.key].length;
+
+                                return (
+                                    <button
+                                        key={item.key}
+                                        type="button"
+                                        onClick={() => {
+                                            setCategory(item.key);
+                                            setMobileCategory(item.key);
+                                        }}
+                                        className="flex w-full items-center gap-3.5 rounded-xl border border-border bg-card p-4 text-left transition active:scale-[0.99] active:bg-muted/50"
+                                    >
+                                        <span className={cn('flex size-11 shrink-0 items-center justify-center rounded-xl', item.tone)}>
+                                            <Icon className="size-5" />
+                                        </span>
+                                        <span className="min-w-0 flex-1">
+                                            <span className="block text-[14.5px] font-semibold text-foreground">{item.title}</span>
+                                            <span className="mt-0.5 block text-[12px] text-muted-foreground">{item.subtitle}</span>
+                                        </span>
+                                        <span className="shrink-0 rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-semibold text-foreground">
+                                            {count} kegiatan
+                                        </span>
+                                        <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    ) : (
+                        <div className="flex flex-col gap-3">
+                            <div className="flex items-center justify-between gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setMobileCategory(null)}
+                                    className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground active:bg-muted"
+                                >
+                                    <ArrowLeft className="size-3.5" />
+                                    Pilih Kategori
+                                </button>
+                                <span className="rounded-full bg-primary/10 px-3 py-1 text-[11.5px] font-semibold text-primary">
+                                    {tab.label} · {rows.length}
+                                </span>
+                            </div>
+
+                            {rows.length === 0 ? (
+                                <div className="rounded-xl border border-dashed border-border bg-card/60 p-8 text-center text-[13px] text-muted-foreground">
+                                    Belum ada kegiatan {tab.label.toLowerCase()} pada periode ini.
+                                    {can_write && ' Tekan Tambah Kegiatan di bawah untuk mulai mengisi.'}
+                                </div>
+                            ) : (
+                                <div className="flex flex-col gap-2.5">
+                                    {rows.map((entry, index) => {
+                                        const machineNames = entry.groups
+                                            .map((g) => g.mesin.trim())
+                                            .filter(Boolean);
+                                        const firstJudul = entry.groups.map((g) => g.judul.trim()).find(Boolean) ?? '';
+                                        const allUraian = entry.groups.flatMap((g) => lines(g.uraian));
+                                        const titleText =
+                                            machineNames.length > 0
+                                                ? `${Array.from(new Set(machineNames)).join(', ')}${firstJudul ? ` · ${firstJudul}` : ''}`
+                                                : firstJudul || `Kegiatan #${index + 1}`;
+                                        const subtitleText =
+                                            allUraian.length > 0
+                                                ? `${allUraian[0]}${allUraian.length > 1 ? ` (+${allUraian.length - 1} uraian lainnya)` : ''}`
+                                                : undefined;
+                                        const jenisList = Array.from(
+                                            new Set(entry.groups.map((g) => g.jenis_har.trim()).filter(Boolean)),
+                                        ).join(', ');
+                                        const badgeLabel = entry.hasil_pekerjaan.trim() || jenisList;
+
+                                        return (
+                                            <MobileEntryCard
+                                                key={entry.key}
+                                                leading={index + 1}
+                                                title={titleText}
+                                                subtitle={subtitleText}
+                                                badge={
+                                                    badgeLabel ? (
+                                                        <EntryBadge tone={hasilTone(entry.hasil_pekerjaan || badgeLabel)}>
+                                                            {badgeLabel}
+                                                        </EntryBadge>
+                                                    ) : undefined
+                                                }
+                                                meta={[
+                                                    ['Tanggal', printDate(entry.activity_date) || '—'],
+                                                    ['Jenis HAR', jenisList || '—'],
+                                                    ['Material', entry.material_nama.trim() || '—'],
+                                                    [tab.woLabel, entry.no_wo_spki.trim() || '—'],
+                                                ]}
+                                                onClick={() => setEditing({ entry: cloneEntry(entry), isNew: false })}
+                                            />
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+                    )}
+                </div>
+
+                {mobileCategory !== null && can_write && editing === null && (
+                    <StickyActionBar>
+                        <Button
+                            size="lg"
+                            className="col-span-full w-full gap-1.5"
+                            onClick={() => setEditing({ entry: blankEntry(), isNew: true })}
+                        >
+                            <Plus className="size-4" />
+                            Tambah Kegiatan
+                        </Button>
+                    </StickyActionBar>
+                )}
+
+                {editing !== null && (
+                    <MobileFormScreen
+                        title={editing.isNew ? 'Tambah Kegiatan' : 'Edit Kegiatan'}
+                        subtitle={`${tab.label} · ${monthLabel} ${filters.year}`}
+                        onBack={() => setEditing(null)}
+                        onSave={saveDraft}
+                        saving={saving}
+                        canWrite={can_write}
+                        onDelete={!editing.isNew && can_write ? deleteDraft : undefined}
+                    >
+                        <div className="flex flex-col gap-2">
+                            <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                                1. Waktu Pelaksanaan
+                            </span>
+                            <MobileField label="Tanggal Kegiatan">
+                                <Input
+                                    type="date"
+                                    value={editing.entry.activity_date}
+                                    onChange={(e) => patchDraft({ activity_date: e.target.value })}
+                                    disabled={!can_write}
+                                    className="h-10 text-sm"
+                                />
+                            </MobileField>
+                        </div>
+
+                        <div className="flex flex-col gap-2.5 border-t border-border pt-3">
+                            <div className="flex items-center justify-between">
+                                <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                                    2. Mesin &amp; Uraian Pekerjaan
+                                </span>
+                                <span className="text-[11px] text-muted-foreground">{editing.entry.groups.length} mesin</span>
+                            </div>
+
+                            {editing.entry.groups.map((group, g) => (
+                                <div key={g} className="flex flex-col gap-2.5 rounded-lg border border-border bg-muted/20 p-3">
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-xs font-semibold text-foreground">Mesin #{g + 1}</span>
+                                        {can_write && editing.entry.groups.length > 1 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => removeDraftGroup(g)}
+                                                className="inline-flex items-center gap-1 text-xs font-medium text-destructive"
+                                            >
+                                                <Trash2 className="size-3.5" />
+                                                Hapus
+                                            </button>
+                                        )}
+                                    </div>
+
+                                    <MobileField label="Pilih Mesin">
+                                        <select
+                                            value={group.mesin}
+                                            onChange={(e) => patchDraftGroup(g, { mesin: e.target.value })}
+                                            disabled={!can_write}
+                                            className={selectClass}
+                                        >
+                                            <option value="">-- Pilih mesin unit ini --</option>
+                                            {machineOptions(machines, group.mesin).map((m) => (
+                                                <option key={m} value={m}>
+                                                    {m}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </MobileField>
+
+                                    <MobileField label="Jenis HAR">
+                                        <Input
+                                            list="lk-jenis"
+                                            value={group.jenis_har}
+                                            onChange={(e) => patchDraftGroup(g, { jenis_har: e.target.value })}
+                                            disabled={!can_write}
+                                            placeholder="Contoh: P0, P1, P2, PREVENTIV, K"
+                                            className="h-10 text-sm"
+                                        />
+                                    </MobileField>
+
+                                    <MobileField label="Judul Kegiatan">
+                                        <Input
+                                            list="lk-judul"
+                                            value={group.judul}
+                                            onChange={(e) => patchDraftGroup(g, { judul: e.target.value })}
+                                            disabled={!can_write}
+                                            placeholder="Contoh: PREVENTIV MAINTENANCE P2"
+                                            className="h-10 text-sm"
+                                        />
+                                    </MobileField>
+
+                                    <MobileField label="Uraian Kegiatan (1 uraian pekerjaan per baris)">
+                                        <Textarea
+                                            value={group.uraian}
+                                            onChange={(e) => patchDraftGroup(g, { uraian: e.target.value })}
+                                            disabled={!can_write}
+                                            rows={3}
+                                            placeholder={'Contoh:\nPengecekan tekanan kompresi\nPembersihan filter oli'}
+                                            className="text-sm"
+                                        />
+                                    </MobileField>
+                                </div>
+                            ))}
+
+                            {can_write && (
+                                <Button type="button" variant="outline" size="sm" onClick={addDraftGroup} className="w-full gap-1.5">
+                                    <ListPlus className="size-4" />
+                                    Tambah Mesin
+                                </Button>
+                            )}
+                        </div>
+
+                        <div className="flex flex-col gap-2.5 border-t border-border pt-3">
+                            <div>
+                                <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                                    3. Hasil &amp; Material Terpakai
+                                </span>
+                                <p className="mt-0.5 text-[11px] text-muted-foreground">
+                                    Kosongkan bagian material jika tidak ada penggantian suku cadang.
+                                </p>
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                                <MobileField label="Hasil Pekerjaan">
+                                    <Input
+                                        list="lk-hasil"
+                                        value={editing.entry.hasil_pekerjaan}
+                                        onChange={(e) => patchDraft({ hasil_pekerjaan: e.target.value })}
+                                        disabled={!can_write}
+                                        placeholder="Contoh: Baik / Belum Selesai"
+                                        className="h-10 text-sm"
+                                    />
+                                </MobileField>
+                                <MobileField label="Jumlah">
+                                    <Input
+                                        value={editing.entry.jumlah}
+                                        onChange={(e) => patchDraft({ jumlah: e.target.value })}
+                                        disabled={!can_write}
+                                        placeholder="Contoh: 2 bh, 1 psg, 5 ltr"
+                                        className="h-10 text-sm"
+                                    />
+                                </MobileField>
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                                <MobileField label="Nama Material">
+                                    <Input
+                                        value={editing.entry.material_nama}
+                                        onChange={(e) => patchDraft({ material_nama: e.target.value })}
+                                        disabled={!can_write}
+                                        placeholder="Contoh: Filter oli, majun, seal"
+                                        className="h-10 text-sm"
+                                    />
+                                </MobileField>
+                                <MobileField label="No. Part">
+                                    <Input
+                                        value={editing.entry.material_no_part}
+                                        onChange={(e) => patchDraft({ material_no_part: e.target.value })}
+                                        disabled={!can_write}
+                                        placeholder="Contoh: PN-12345 / -"
+                                        className="h-10 text-sm"
+                                    />
+                                </MobileField>
+                            </div>
+                        </div>
+
+                        <div className="flex flex-col gap-2.5 border-t border-border pt-3">
+                            <div>
+                                <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                                    4. Keterangan &amp; Nomor Dokumen
+                                </span>
+                                <p className="mt-0.5 text-[11px] text-muted-foreground">
+                                    Opsional — isi nomor dokumen terkait jika ada.
+                                </p>
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                                {KETERANGAN_FIELDS.map((f) => (
+                                    <div key={f.key} className={f.wide ? 'col-span-2' : ''}>
+                                        <MobileField label={f.label(tab)}>
+                                            {f.wide ? (
+                                                <Textarea
+                                                    value={editing.entry[f.key]}
+                                                    onChange={(e) => patchDraft({ [f.key]: e.target.value })}
+                                                    disabled={!can_write}
+                                                    rows={2}
+                                                    className="text-sm"
+                                                    placeholder={f.placeholder(tab)}
+                                                />
+                                            ) : (
+                                                <Input
+                                                    value={editing.entry[f.key]}
+                                                    onChange={(e) => patchDraft({ [f.key]: e.target.value })}
+                                                    disabled={!can_write}
+                                                    placeholder={f.placeholder(tab)}
+                                                    className="h-10 text-sm"
+                                                />
+                                            )}
+                                        </MobileField>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+
+                        {!editing.isNew && can_write && (
+                            <div className="border-t border-border pt-3">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => setEditing({ entry: cloneEntry(editing.entry, true), isNew: true })}
+                                    className="w-full gap-1.5"
+                                >
+                                    <Copy className="size-4" />
+                                    Duplikat Kegiatan ke Entri Baru
+                                </Button>
+                            </div>
+                        )}
+                    </MobileFormScreen>
+                )}
+            </>
+        );
+    }
+
     return (
         <>
             <Head title={`Laporan Kegiatan Pemeliharaan — ${tab.label}`} />
             <style>{PRINT_CSS}</style>
             {datalists}
 
-            <div className={cn('flex flex-1 flex-col gap-4 p-4 md:p-6', compact && 'pb-28')}>
+            <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 <div className="no-print flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
                     <div className="flex min-w-0 items-start gap-3">
                         {!inShell && (
@@ -326,7 +841,7 @@ export default function LaporanKegiatanPage({ filters, reports, machines, docume
                             </p>
                         </div>
                     </div>
-                    {!compact && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>
                 </div>
 
                 <div className="no-print flex flex-col gap-3 rounded-lg border border-border bg-card p-3 sm:flex-row sm:flex-wrap sm:items-end">
@@ -375,92 +890,7 @@ export default function LaporanKegiatanPage({ filters, reports, machines, docume
                     ))}
                 </div>
 
-                {compact ? (
-                    <div className="flex flex-col gap-3">
-                        <p className="rounded-lg bg-muted/50 px-3 py-2 text-[12px] font-semibold text-foreground">
-                            {tab.title} BULAN {monthTitle}
-                        </p>
-                        {rows.length === 0 && <p className="rounded-xl border border-dashed border-border p-6 text-center text-[13px] text-muted-foreground">Belum ada kegiatan. Tekan Tambah Kegiatan.</p>}
-                        {rows.map((entry, index) => (
-                            <div key={entry.key} className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3">
-                                <div className="flex items-center gap-2">
-                                    <span className="flex size-7 items-center justify-center rounded-lg bg-primary/10 text-[12px] font-bold text-primary">{index + 1}</span>
-                                    <Input type="date" value={entry.activity_date} onChange={(e) => setEntry(entry.key, { activity_date: e.target.value })} disabled={!can_write} className="h-10 flex-1 text-sm" />
-                                    {can_write && (
-                                        <>
-                                            <Button variant="ghost" size="icon" onClick={() => duplicate(entry.key)} className="size-9" aria-label="Duplikat kegiatan">
-                                                <Copy className="size-4" />
-                                            </Button>
-                                            <Button variant="ghost" size="icon" onClick={() => remove(entry.key)} className="size-9 text-muted-foreground hover:text-destructive" aria-label="Hapus kegiatan">
-                                                <Trash2 className="size-4" />
-                                            </Button>
-                                        </>
-                                    )}
-                                </div>
-                                {entry.groups.map((group, g) => (
-                                    <div key={g} className="flex flex-col gap-2 rounded-lg border border-dashed border-border p-2.5">
-                                        <div className="grid grid-cols-2 gap-2">
-                                            <MobileField label="Mesin">
-                                                <Input list="lk-mesin" value={group.mesin} onChange={(e) => setGroup(entry.key, g, { mesin: e.target.value })} disabled={!can_write} className="h-10 text-sm" />
-                                            </MobileField>
-                                            <MobileField label="Jenis HAR">
-                                                <Input list="lk-jenis" value={group.jenis_har} onChange={(e) => setGroup(entry.key, g, { jenis_har: e.target.value })} disabled={!can_write} className="h-10 text-sm" />
-                                            </MobileField>
-                                        </div>
-                                        <MobileField label="Judul (mis. PREVENTIV MAINTENANCE P2)">
-                                            <Input list="lk-judul" value={group.judul} onChange={(e) => setGroup(entry.key, g, { judul: e.target.value })} disabled={!can_write} className="h-10 text-sm" />
-                                        </MobileField>
-                                        <MobileField label="Uraian kegiatan (satu baris per kegiatan)">
-                                            <Textarea value={group.uraian} onChange={(e) => setGroup(entry.key, g, { uraian: e.target.value })} disabled={!can_write} rows={4} className="text-sm" />
-                                        </MobileField>
-                                        {can_write && entry.groups.length > 1 && (
-                                            <Button variant="ghost" size="sm" onClick={() => removeGroup(entry.key, g)} className="self-start text-destructive">
-                                                <Trash2 className="size-4" />
-                                                Hapus mesin ini
-                                            </Button>
-                                        )}
-                                    </div>
-                                ))}
-                                {can_write && (
-                                    <Button variant="outline" size="sm" onClick={() => addGroup(entry.key)} className="gap-1.5 self-start">
-                                        <ListPlus className="size-4" />
-                                        Tambah Mesin
-                                    </Button>
-                                )}
-                                <div className="grid grid-cols-2 gap-2">
-                                    <MobileField label="Hasil Pekerjaan">
-                                        <Input list="lk-hasil" value={entry.hasil_pekerjaan} onChange={(e) => setEntry(entry.key, { hasil_pekerjaan: e.target.value })} disabled={!can_write} className="h-10 text-sm" />
-                                    </MobileField>
-                                    <MobileField label="Jumlah">
-                                        <Input value={entry.jumlah} onChange={(e) => setEntry(entry.key, { jumlah: e.target.value })} disabled={!can_write} className="h-10 text-sm" />
-                                    </MobileField>
-                                </div>
-                                <div className="grid grid-cols-2 gap-2">
-                                    <MobileField label="Material (Nama)">
-                                        <Input value={entry.material_nama} onChange={(e) => setEntry(entry.key, { material_nama: e.target.value })} disabled={!can_write} className="h-10 text-sm" />
-                                    </MobileField>
-                                    <MobileField label="No. Part">
-                                        <Input value={entry.material_no_part} onChange={(e) => setEntry(entry.key, { material_no_part: e.target.value })} disabled={!can_write} className="h-10 text-sm" />
-                                    </MobileField>
-                                </div>
-                                <div className="grid grid-cols-2 gap-2">
-                                    {KETERANGAN_FIELDS.map((f) => (
-                                        <div key={f.key} className={f.wide ? 'col-span-2' : ''}>
-                                            <MobileField label={f.label(tab)}>
-                                                {f.wide ? (
-                                                    <Textarea value={entry[f.key]} onChange={(e) => setEntry(entry.key, { [f.key]: e.target.value })} disabled={!can_write} rows={2} className="text-sm" placeholder="Satu nomor per baris" />
-                                                ) : (
-                                                    <Input value={entry[f.key]} onChange={(e) => setEntry(entry.key, { [f.key]: e.target.value })} disabled={!can_write} className="h-10 text-sm" />
-                                                )}
-                                            </MobileField>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                ) : (
-                    <div className="print-container overflow-x-auto rounded-md border border-border bg-white p-2 text-black">
+                <div className="print-container overflow-x-auto rounded-md border border-border bg-white p-2 text-black">
                         <div className="min-w-[1200px]">
                             {/* Kop */}
                             <table className="w-full border-collapse">
@@ -573,13 +1003,19 @@ export default function LaporanKegiatanPage({ filters, reports, machines, docume
                                                         )}
                                                         <td className={cn(cell, 'p-1 text-center text-[11px]')}>
                                                             {can_write && (
-                                                                <input
-                                                                    list="lk-mesin"
+                                                                <select
                                                                     value={group.mesin}
                                                                     onChange={(e) => setGroup(entry.key, g, { mesin: e.target.value })}
-                                                                    placeholder="Mesin"
+                                                                    aria-label={`Mesin kegiatan ${index + 1}`}
                                                                     className={cn(field, 'text-center')}
-                                                                />
+                                                                >
+                                                                    <option value="">Pilih mesin</option>
+                                                                    {machineOptions(machines, group.mesin).map((m) => (
+                                                                        <option key={m} value={m}>
+                                                                            {m}
+                                                                        </option>
+                                                                    ))}
+                                                                </select>
                                                             )}
                                                             <span className={can_write ? 'hidden print:inline' : ''}>{group.mesin}</span>
                                                         </td>
@@ -630,12 +1066,12 @@ export default function LaporanKegiatanPage({ filters, reports, machines, docume
                                                         </td>
                                                         {g === 0 && (
                                                             <>
-                                                                {textCell(entry, 'hasil_pekerjaan', span)}
-                                                                {textCell(entry, 'material_nama', span)}
-                                                                {textCell(entry, 'material_no_part', span)}
-                                                                {textCell(entry, 'jumlah', span)}
+                                                                {textCell(entry, 'hasil_pekerjaan', span, 'Baik')}
+                                                                {textCell(entry, 'material_nama', span, 'Nama material')}
+                                                                {textCell(entry, 'material_no_part', span, 'No. part')}
+                                                                {textCell(entry, 'jumlah', span, '2 bh')}
                                                                 {KETERANGAN_FIELDS.map((f) => (
-                                                                    <Fragment key={f.key}>{textCell(entry, f.key, span, f.wide ? 'font-bold' : '')}</Fragment>
+                                                                    <Fragment key={f.key}>{textCell(entry, f.key, span, f.shortPlaceholder(tab), f.wide ? 'font-bold' : '')}</Fragment>
                                                                 ))}
                                                                 {can_write && (
                                                                     <td rowSpan={span} className={cn(cell, 'no-print p-1')}>
@@ -662,11 +1098,8 @@ export default function LaporanKegiatanPage({ filters, reports, machines, docume
                                 </tbody>
                             </table>
                         </div>
-                    </div>
-                )}
+                </div>
             </div>
-
-            {compact && can_write && <StickyActionBar>{actions}</StickyActionBar>}
         </>
     );
 }

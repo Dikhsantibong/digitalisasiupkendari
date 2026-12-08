@@ -10,12 +10,14 @@ import {
     MessageSquare,
     NotebookPen,
     Package,
+    PackageSearch,
     Siren,
     Sparkles,
     Wrench,
 } from 'lucide-react';
 import type { MobileMenu } from '@/layouts/mobile/types';
 import { PDM_FORMULIR_MENUS } from '@/lib/pdm-formulir-menus';
+import { HAR_PENGUSAHAAN_INPUT_PERMISSIONS } from '@/lib/pengusahaan-menus';
 import flmOperasi from '@/routes/har/flm-operasi';
 import dailyMeeting from '@/routes/har/formulir/daily-meeting';
 import formulirLaporanGangguan from '@/routes/har/formulir/laporan-gangguan';
@@ -30,6 +32,8 @@ import inspeksiP0P5 from '@/routes/har/input/p0-p5';
 import program5s5r from '@/routes/har/input/program-5s5r';
 import serviceRequest from '@/routes/har/input/service-request';
 import workOrder from '@/routes/har/input/work-order';
+import inputLogistik from '@/routes/har/pengusahaan/input-logistik';
+import laporanKegiatan from '@/routes/har/pengusahaan/laporan-kegiatan';
 import rencanaRealisasi from '@/routes/har/pengusahaan/rencana-realisasi';
 import operasiPtw from '@/routes/operasi/input/permit-to-work';
 
@@ -150,6 +154,26 @@ const INPUT_PENGUSAHAAN: Entry[] = [
         rencanaRealisasi.index().url,
         'pengusahaan/har/rencana-realisasi/index',
     ],
+    [
+        'laporan_kegiatan',
+        'Laporan Kegiatan Pemeliharaan',
+        'Laporan Kegiatan',
+        'Kegiatan pemeliharaan mesin & listrik/kontrol',
+        NotebookPen,
+        'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
+        laporanKegiatan.index().url,
+        'pengusahaan/har/laporan-kegiatan/index',
+    ],
+    [
+        'input_logistik',
+        'Input Logistik',
+        'Logistik',
+        'Kondisi stok tools & material pemeliharaan',
+        PackageSearch,
+        'bg-amber-500/10 text-amber-600 dark:text-amber-400',
+        inputLogistik.index().url,
+        'pengusahaan/har/input-logistik/index',
+    ],
 ];
 
 const FORMULIR: Entry[] = [
@@ -188,7 +212,7 @@ const FORMULIR: Entry[] = [
 const toMenus = (
     entries: Entry[],
     group: MobileMenu['group'],
-    coveredBy = 'har.input.view',
+    coveredBy: string | string[] = 'har.input.view',
 ): MobileMenu[] =>
     entries.map(
         ([key, title, short, description, icon, tone, href, component]) => ({
@@ -231,12 +255,19 @@ export const harPdmFormulirMenus = (
         ...(permission ? {} : { coveredBy: 'har.input.view' }),
     }));
 
+/** HAR Pengusahaan inputs also opened to Harmes, Harlist & Koordinator Pemeliharaan. */
+export const HAR_PENGUSAHAAN_INPUT_MENUS: MobileMenu[] = toMenus(
+    INPUT_PENGUSAHAAN,
+    'har-input',
+    ['har.pengusahaan.view', ...HAR_PENGUSAHAAN_INPUT_PERMISSIONS],
+);
+
 /** Input Pemeliharaan & Formulir Pemeliharaan pages with their per-page permission har.lapangan.{key}. */
 export const PEMELIHARAAN_MENUS: MobileMenu[] = [
     ...toMenus(INPUT, 'har-input'),
     ...toMenus(FORMULIR, 'har-formulir'),
     ...harPdmFormulirMenus(),
-    ...toMenus(INPUT_PENGUSAHAAN, 'har-input', 'har.pengusahaan.view'),
+    ...HAR_PENGUSAHAAN_INPUT_MENUS,
     // Laporan P0 - P5 (user 2026-12-02): N / T on the dates of the Jadwal P0 - P5.
     {
         key: 'har-laporan-p0-p5',

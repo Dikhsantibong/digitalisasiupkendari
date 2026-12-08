@@ -216,8 +216,8 @@ class FieldRoleTest extends TestCase
     public function test_each_input_page_has_its_own_permission_in_role_and_akses(): void
     {
         $this->assertCount(13, PermissionName::operasiLapangan());
-        // 27 pages after moving Unsafe Action & Condition exclusively to K3.
-        $this->assertCount(27, PermissionName::harLapangan());
+        // 29 pages after opening Laporan Kegiatan Pemeliharaan & Input Logistik to Harmes / Harlist.
+        $this->assertCount(29, PermissionName::harLapangan());
 
         $operator = Role::query()->where('name', RoleName::Operator->value)->sole()->permissions()->pluck('name');
         $harmes = Role::query()->where('name', RoleName::Harmes->value)->sole()->permissions()->pluck('name');

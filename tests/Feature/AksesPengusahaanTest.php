@@ -62,8 +62,18 @@ class AksesPengusahaanTest extends TestCase
         $this->actingAs($koordinator)->get(route('har.input.index'))->assertOk();
         $this->actingAs($koordinator)->get(route('har.laporan.document.edit', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
             ->assertOk()->assertInertia(fn ($page) => $page->where('can_write', true));
-        $this->actingAs($koordinator)->get(route('har.pengusahaan.index', 'input'))->assertForbidden();
+        // Input Pemeliharaan hub is open for Rencana & Realisasi, Laporan Kegiatan & Input Logistik,
+        // while Formulir Pemeliharaan and Laporan Pengusahaan stay with TL & Staf Pemeliharaan.
+        $this->actingAs($koordinator)->get(route('har.pengusahaan.index', 'input'))->assertOk();
+        $this->actingAs($koordinator)->get(route('har.pengusahaan.index', 'formulir'))->assertForbidden();
         $this->actingAs($koordinator)->get(route('har.laporan.pengusahaan.edit', ['unit_id' => $unit->id]))->assertForbidden();
+
+        foreach ([RoleName::Harmes, RoleName::Harlist, RoleName::KoordinatorPdm] as $role) {
+            $field = $this->userWithRole($role, $unit);
+            $this->actingAs($field)->get(route('har.pengusahaan.index', 'input'))->assertOk();
+            $this->actingAs($field)->get(route('har.pengusahaan.index', 'formulir'))->assertForbidden();
+            $this->actingAs($field)->get(route('har.laporan.pengusahaan.edit', ['unit_id' => $unit->id]))->assertForbidden();
+        }
     }
 
     public function test_staf_reach_only_their_own_module_pengusahaan(): void

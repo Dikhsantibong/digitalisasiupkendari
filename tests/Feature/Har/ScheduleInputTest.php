@@ -28,20 +28,43 @@ class ScheduleInputTest extends TestCase
     public function test_the_page_moved_from_akses_1_to_the_pengusahaan(): void
     {
         $unit = Unit::factory()->create();
+        $foreign = Unit::factory()->create();
 
         $this->assertFalse(app('router')->has('har.input.schedule.index'));
-        $this->actingAs($this->userWithRole(RoleName::KoordinatorPemeliharaan, $unit))
-            ->get(route('har.pengusahaan.rencana-realisasi.index'))
+        $this->actingAs($this->userWithRole(RoleName::ProjectLeaderOperasi, $unit))
+            ->get(route('har.pengusahaan.rencana-realisasi.index', ['unit_id' => $unit->id]))
             ->assertForbidden();
         $this->actingAs($this->userWithRole(RoleName::Operator, $unit))
             ->get(route('har.pengusahaan.rencana-realisasi.index'))
             ->assertForbidden();
+        $this->actingAs($this->userWithRole(RoleName::KoordinatorPdm, $unit))
+            ->get(route('har.pengusahaan.rencana-realisasi.index', ['unit_id' => $unit->id]))
+            ->assertForbidden();
 
-        foreach ([RoleName::TeamLeaderPemeliharaan, RoleName::StafPemeliharaan] as $role) {
-            $this->actingAs($this->userWithRole($role, $unit))
+        foreach ([
+            RoleName::TeamLeaderPemeliharaan,
+            RoleName::StafPemeliharaan,
+            RoleName::KoordinatorPemeliharaan,
+            RoleName::Harmes,
+            RoleName::Harlist,
+        ] as $role) {
+            $user = $this->userWithRole($role, $unit);
+            $this->actingAs($user)
                 ->get(route('har.pengusahaan.rencana-realisasi.index', ['unit_id' => $unit->id]))
                 ->assertOk()
                 ->assertInertia(fn ($page) => $page->component('pengusahaan/har/rencana-realisasi/index')->where('can_write', true));
+
+            $this->actingAs($user)
+                ->post(route('har.pengusahaan.rencana-realisasi.store'), [
+                    'unit_id' => $unit->id, 'month' => 8, 'year' => 2026, 'sheets' => [],
+                ])
+                ->assertSessionHasNoErrors()->assertRedirect();
+
+            $this->actingAs($user)
+                ->post(route('har.pengusahaan.rencana-realisasi.store'), [
+                    'unit_id' => $foreign->id, 'month' => 8, 'year' => 2026, 'sheets' => [],
+                ])
+                ->assertForbidden();
         }
     }
 

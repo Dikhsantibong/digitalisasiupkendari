@@ -36,8 +36,10 @@ body { font-size: 11px; color: #000; }
 .har-muted { color: #555; font-size: 10px; }
 .break-before { page-break-before: always; }
 /* Sections are split into pages by OrientationPdfMerger::renderSections, which
-   already breaks between them — the cover must not add a break of its own. */
+   already breaks between them — the cover and wrapped sections must not add a break of their own. */
 .har-section.har-cover { page-break-after: auto; }
+.har-section.break-before,
+.har-section.har-formulir-page { page-break-before: auto; }
 .har-toc-group td { background: #f8fafc; }
 /* Corporate cover — redesigned matching PLN + MKP branding */
 .har-cover {

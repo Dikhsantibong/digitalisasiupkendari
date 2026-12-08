@@ -35,7 +35,14 @@ class InputLogistikTest extends TestCase
         $unit = Unit::factory()->create(['is_active' => true]);
         $target = ['unit_id' => $unit->id, ...self::PERIOD];
 
-        foreach ([RoleName::TeamLeaderPemeliharaan, RoleName::TeamLeaderOphar, RoleName::StafPemeliharaan] as $role) {
+        foreach ([
+            RoleName::TeamLeaderPemeliharaan,
+            RoleName::TeamLeaderOphar,
+            RoleName::StafPemeliharaan,
+            RoleName::KoordinatorPemeliharaan,
+            RoleName::Harmes,
+            RoleName::Harlist,
+        ] as $role) {
             $user = $this->userWithRole($role, $unit);
 
             $this->actingAs($user)->get(route('har.pengusahaan.input-logistik.index', $target))
@@ -65,9 +72,17 @@ class InputLogistikTest extends TestCase
             ->assertInertia(fn ($page) => $page->where('has_saved', true)
                 ->where('rows', fn ($rows): bool => collect($rows)->contains(fn (array $r): bool => ($r['data']['nama'] ?? null) === 'Majun' && $r['data']['stok_akhir'] === 12 && $r['data']['rop'] === 8)));
 
-        $this->actingAs($this->userWithRole(RoleName::TeamLeaderPemeliharaan, $unit))
-            ->get(route('har.pengusahaan.input-logistik.pdf', $target))
-            ->assertOk()->assertHeader('content-type', 'application/pdf');
+        foreach ([RoleName::TeamLeaderPemeliharaan, RoleName::KoordinatorPemeliharaan, RoleName::Harmes, RoleName::Harlist] as $role) {
+            $user = $this->userWithRole($role, $unit);
+            $this->actingAs($user)->post(route('har.pengusahaan.input-logistik.store'), $target + ['rows' => [
+                ['section' => 'material', 'data' => ['nama' => 'Majun', 'dasar_stok' => 'SPPL', 'nomor_surat' => 'SPPL/001/2026', 'stok_awal' => 10, 'material_masuk' => 5, 'material_keluar' => 3, 'pemakaian_rata' => 2, 'ilt' => 3, 'safety_stock' => 2]],
+                ['section' => 'peralatan', 'data' => []],
+            ]])->assertSessionHasNoErrors()->assertRedirect();
+
+            $this->actingAs($user)
+                ->get(route('har.pengusahaan.input-logistik.pdf', $target))
+                ->assertOk()->assertHeader('content-type', 'application/pdf');
+        }
     }
 
     public function test_only_the_four_dasar_stok_are_accepted(): void
@@ -88,17 +103,20 @@ class InputLogistikTest extends TestCase
         $unit = Unit::factory()->create(['is_active' => true]);
         $target = ['unit_id' => $unit->id, ...self::PERIOD];
 
-        foreach ([RoleName::ProjectLeaderOperasi, RoleName::KoordinatorPemeliharaan, RoleName::KoordinatorLogistik, RoleName::Operator] as $role) {
+        foreach ([RoleName::ProjectLeaderOperasi, RoleName::KoordinatorLogistik, RoleName::KoordinatorPdm, RoleName::Operator] as $role) {
             $user = $this->userWithRole($role, $unit);
             $this->actingAs($user)->get(route('har.pengusahaan.input-logistik.index', $target))->assertForbidden();
             $this->actingAs($user)->post(route('har.pengusahaan.input-logistik.store'), $target + ['rows' => []])->assertForbidden();
             $this->actingAs($user)->get(route('har.pengusahaan.input-logistik.pdf', $target))->assertForbidden();
         }
 
-        // Another unit stays closed, and the Logistik & Gudang form routes never serve this form.
+        // Another unit stays closed for all authorized roles, and the Logistik & Gudang form routes never serve this form.
         $other = Unit::factory()->create(['is_active' => true]);
-        $this->actingAs($this->userWithRole(RoleName::TeamLeaderPemeliharaan, $unit))
-            ->get(route('har.pengusahaan.input-logistik.index', ['unit_id' => $other->id]))->assertForbidden();
+        foreach ([RoleName::TeamLeaderPemeliharaan, RoleName::KoordinatorPemeliharaan, RoleName::Harmes, RoleName::Harlist] as $role) {
+            $user = $this->userWithRole($role, $unit);
+            $this->actingAs($user)->get(route('har.pengusahaan.input-logistik.index', ['unit_id' => $other->id]))->assertForbidden();
+            $this->actingAs($user)->post(route('har.pengusahaan.input-logistik.store'), ['unit_id' => $other->id, ...self::PERIOD, 'rows' => []])->assertForbidden();
+        }
         $this->actingAs($this->userWithRole(RoleName::KoordinatorLogistik, $unit))
             ->get('/logistik/input/form/input-logistik?unit_id='.$unit->id)->assertNotFound();
     }

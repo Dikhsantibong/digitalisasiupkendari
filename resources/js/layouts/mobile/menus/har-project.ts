@@ -1,6 +1,9 @@
 import { Activity, BatteryCharging, Boxes, CalendarClock, FileBarChart, FileText, PhoneCall, ShieldCheck, Wrench } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { PEMELIHARAAN_MENUS } from '@/layouts/mobile/menus/pemeliharaan';
+import {
+    HAR_PENGUSAHAAN_INPUT_MENUS,
+    PEMELIHARAAN_MENUS,
+} from '@/layouts/mobile/menus/pemeliharaan';
 import type { MobileMenu } from '@/layouts/mobile/types';
 import harInstruksiKerja from '@/routes/har/input/instruksi-kerja';
 import harJadwal from '@/routes/har/jadwal';
@@ -53,6 +56,10 @@ export const HAR_PROJECT_MENUS: MobileMenu[] = [
     // The Akses 1 input & formulir pages of the field menus, opened by the Koordinator's own permission.
     ...PEMELIHARAAN_MENUS.filter((menu) => menu.coveredBy === 'har.input.view').map(
         (menu): MobileMenu => ({ ...menu, key: `harp-${menu.key}`, permission: 'har.input.view', coveredBy: undefined }),
+    ),
+    // HAR Pengusahaan inputs opened to Koordinator Pemeliharaan via per-page permissions.
+    ...HAR_PENGUSAHAAN_INPUT_MENUS.map(
+        (menu): MobileMenu => ({ ...menu, key: `harp-${menu.key}`, coveredBy: undefined }),
     ),
     {
         key: 'harp-instruksi-kerja',

@@ -13,6 +13,7 @@ use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\Notifications\EventNotifier;
 use App\Services\Pdm\PdmJadwalSigners;
+use App\Services\Reports\UlReportScope;
 use App\Support\JadwalPdf;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
@@ -401,12 +402,13 @@ class JadwalMeetingController extends Controller
             ];
         })->all();
 
-        $meta = PdmJadwalMeta::query()
-            ->where('unit_id', $unit->id)
-            ->where('type', 'meeting')
-            ->where('year', $year)
-            ->where('month', $month)
-            ->first();
+        $meta = UlReportScope::first(
+            PdmJadwalMeta::query()
+                ->where('unit_id', $unit->id)
+                ->where('type', 'meeting')
+                ->where('year', $year)
+                ->where('month', $month),
+        );
         $meta = app(PdmJadwalSigners::class)->apply($meta, $unit, 'meeting');
 
         $rows = PdmJadwalMeeting::query()

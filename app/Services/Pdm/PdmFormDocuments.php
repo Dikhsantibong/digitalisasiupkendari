@@ -7,6 +7,7 @@ use App\Models\Machine;
 use App\Models\PdmFormDocument;
 use App\Models\PdmFormItem;
 use App\Models\Unit;
+use App\Services\Reports\UlReportScope;
 use App\Support\PdmForms\PdmForm;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -25,10 +26,11 @@ class PdmFormDocuments
      */
     public function load(PdmForm $form, Unit $unit, int $month, int $year, string $subject = '', ?Machine $machine = null, bool $embedImages = false): array
     {
-        $document = PdmFormDocument::query()->with('items')
-            ->where('unit_id', $unit->id)->where('form', $form->key())
-            ->where('year', $year)->where('month', $month)->where('subject', $subject)
-            ->first();
+        $document = UlReportScope::first(
+            PdmFormDocument::query()->with('items')
+                ->where('unit_id', $unit->id)->where('form', $form->key())
+                ->where('year', $year)->where('month', $month)->where('subject', $subject),
+        );
 
         return $this->payload($form, $unit, $month, $year, $document, $machine, $embedImages, $subject);
     }

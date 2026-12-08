@@ -101,6 +101,13 @@ import operasiPengusahaanTugPelumas from '@/routes/operasi/pengusahaan/tug-pelum
 /** The operators' permission to fill the Operasi inputs. */
 export const OPERATOR_PENGUSAHAAN_INPUT = 'operasi.pengusahaan.input';
 
+/** The HAR Pengusahaan inputs also opened to Harmes, Harlist & Koordinator Pemeliharaan. */
+export const HAR_PENGUSAHAAN_INPUT_PERMISSIONS = [
+    'har.lapangan.schedule',
+    'har.lapangan.laporan_kegiatan',
+    'har.lapangan.input_logistik',
+] as const;
+
 /**
  * Akses 2 — Pengusahaan (Team Leader & Staf) of Operasi, Pemeliharaan & K3.
  *
@@ -137,7 +144,7 @@ export const PENGUSAHAAN_MODULES: {
     {
         key: 'har',
         title: 'Pemeliharaan',
-        permission: 'har.pengusahaan.view',
+        permission: ['har.pengusahaan.view', ...HAR_PENGUSAHAAN_INPUT_PERMISSIONS],
         hub: (section) => harPengusahaan.index(section).url,
     },
     {
@@ -809,7 +816,7 @@ const MENUS: PengusahaanMenu[] = [
             'Rencana & realisasi pemeliharaan rutin (P0–P5), pengukuran air dan monitoring pelumas per mesin.',
         icon: CalendarRange,
         href: harPengusahaanRencanaRealisasi.index().url,
-        permission: 'har.pengusahaan.view',
+        permission: ['har.pengusahaan.view', 'har.lapangan.schedule'],
     },
     {
         module: 'har',
@@ -819,10 +826,9 @@ const MENUS: PengusahaanMenu[] = [
             'Kegiatan pemeliharaan mesin serta listrik & kontrol pembangkit per bulan: uraian per mesin, jenis HAR, material dan keterangan.',
         icon: NotebookPen,
         href: harPengusahaanLaporanKegiatan.index().url,
-        permission: 'har.pengusahaan.view',
+        permission: ['har.pengusahaan.view', 'har.lapangan.laporan_kegiatan'],
     },
     {
-        // TL Pemeliharaan / TL Ophar & Staf — not the Project Leader or the Koordinator (user, 2026-11-19).
         module: 'har',
         section: 'input',
         title: 'Input Logistik',
@@ -830,7 +836,7 @@ const MENUS: PengusahaanMenu[] = [
             'Kondisi stok tools & material dengan dasar stok (Cashcard, SPPL, Internal, Kontrak) dan nomor surat / kontrak.',
         icon: PackageSearch,
         href: harPengusahaanInputLogistik.index().url,
-        permission: 'har.pengusahaan.view',
+        permission: ['har.pengusahaan.view', 'har.lapangan.input_logistik'],
     },
 ];
 

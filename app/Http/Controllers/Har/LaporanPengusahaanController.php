@@ -13,11 +13,11 @@ use App\Http\Controllers\Concerns\ResolvesUlReport;
 use App\Http\Controllers\Controller;
 use App\Models\HarDocumentRecord;
 use App\Models\ReportPeriod;
-use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\Har\HarDocumentBuilder;
 use App\Services\Har\HarDocumentGridBuilder;
 use App\Services\Operasi\DocumentGridBuilder;
+use App\Services\Reports\OrientationPdfMerger;
 use App\Services\Reports\ReportAttachmentMerger;
 use App\Services\Reports\UlReportScope;
 use Illuminate\Http\RedirectResponse;
@@ -34,8 +34,10 @@ class LaporanPengusahaanController extends Controller
     use RendersReportPdf;
     use ResolvesUlReport;
 
-    /** v8 = Lembar Pengesahan removed; v9 = one report per UL (every unit of the UL combined, 2026-12-04). */
-    private const BODY_VERSION = 9;
+    /** v8 = Lembar Pengesahan removed; v9 = one report per UL; v10 = embeds Formulir PdM, Formulir HAR, Jadwal & Input PdM. */
+    private const BODY_VERSION = 10;
+
+    private const FOOTER = 'PT PLN NUSANTARA POWER UP KENDARI - LAPORAN PEMELIHARAAN';
 
     public function __construct(
         private readonly HarDocumentBuilder $builder,
@@ -60,12 +62,12 @@ class LaporanPengusahaanController extends Controller
             'filters' => $this->ulFilters($unit, $ul, $month, $year),
             // The document body is built from every input of the month: loaded right after the page opens.
             ...$this->deferredDocument(fn (): array => UlReportScope::run($unit, function () use ($month, $record, $unit, $year): array {
-                $data = $this->builder->build($unit, $month, $year);
+                $data = $this->builder->buildPengusahaan($unit, $month, $year);
 
                 return [
                     'document_number' => $data['document']['number'] ?? 'FMKD-314-10.3.3',
                     'content' => $record?->content_html ?? $this->builder->pengusahaanBodyHtml($data),
-                    'content_styles' => $this->builder->contentStyles(),
+                    'content_styles' => $this->builder->contentStyles($data),
                     'letterhead' => $this->builder->letterhead($data),
                     'grid' => $record?->content_grid ?? $this->gridBuilder->build($data),
                 ];
@@ -80,7 +82,7 @@ class LaporanPengusahaanController extends Controller
         ]);
     }
 
-    public function pdf(Request $request)
+    public function pdf(Request $request, OrientationPdfMerger $merger)
     {
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::HarPengusahaanView), 403);
@@ -88,18 +90,21 @@ class LaporanPengusahaanController extends Controller
         [$unit, , $month, $year] = $this->ulTarget($request);
         $record = $this->currentRecord($unit->id, $month, $year);
 
-        $content = UlReportScope::run($unit, function () use ($month, $record, $unit, $year): string {
-            $data = $this->builder->build($unit, $month, $year);
-
-            return ($record !== null && $record->format === 'grid' && ! empty($record->content_grid))
+        [$styles, $body, $isGrid] = UlReportScope::run($unit, function () use ($month, $record, $unit, $year): array {
+            $data = $this->builder->buildPengusahaan($unit, $month, $year);
+            $isGrid = $record !== null && $record->format === 'grid' && ! empty($record->content_grid);
+            $body = $isGrid
                 ? $this->builder->letterhead($data).$this->grids->gridToHtml($record->content_grid)
                 : ($record?->content_html ?? $this->builder->pengusahaanBodyHtml($data));
+
+            return [$this->builder->contentStyles($data), $body, $isGrid];
         });
 
-        $pdf = $this->renderReportPdf(
-            'har.laporan.pdf-shell',
-            ['content' => $this->embedAssets($content)],
-        );
+        $body = $this->embedAssets($body);
+        $pdf = $isGrid
+            ? $merger->render($styles, $body, [['show' => '', 'orientation' => 'landscape']], [], self::FOOTER)
+            : $merger->renderSections($styles, $body, 'har-section', 'har-landscape', self::FOOTER, unnumberedPages: 1);
+
         $pdf = app(ReportAttachmentMerger::class)->append($pdf, ReportModule::HarPengusahaan, $unit->id, $month, $year);
 
         return $this->pdfBytesResponse($pdf, "Laporan-Pengusahaan-{$unit->id}-{$month}-{$year}.pdf", $request->boolean('download'));
@@ -125,7 +130,7 @@ class LaporanPengusahaanController extends Controller
         $year = (int) $validated['year'];
         $this->ensureReportEditable(ReportModule::HarPengusahaan, $unit, $month, $year);
 
-        $data = UlReportScope::run($unit, fn (): array => $this->builder->build($unit, $month, $year));
+        $data = UlReportScope::run($unit, fn (): array => $this->builder->buildPengusahaan($unit, $month, $year));
         $period = ReportPeriod::query()
             ->where('unit_id', $unit->id)->where('month', $month)->where('year', $year)->first();
 
@@ -169,7 +174,7 @@ class LaporanPengusahaanController extends Controller
         $this->ensureReportEditable(ReportModule::HarPengusahaan, $unit, $month, $year);
 
         [$data, $html, $grid] = UlReportScope::run($unit, function () use ($month, $unit, $year): array {
-            $data = $this->builder->build($unit, $month, $year);
+            $data = $this->builder->buildPengusahaan($unit, $month, $year);
 
             return [$data, $this->builder->pengusahaanBodyHtml($data), $this->gridBuilder->build($data)];
         });

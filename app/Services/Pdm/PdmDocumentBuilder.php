@@ -4,6 +4,7 @@ namespace App\Services\Pdm;
 
 use App\Enums\ReportModule;
 use App\Http\Controllers\Pdm\FormInputController;
+use App\Http\Controllers\Pdm\InstruksiKerjaController;
 use App\Http\Controllers\Pdm\JadwalHarianController;
 use App\Http\Controllers\Pdm\JadwalMeetingController;
 use App\Http\Controllers\Pdm\JadwalPatrolCheckController;
@@ -60,10 +61,58 @@ class PdmDocumentBuilder
      */
     public function build(Unit $unit, int $month, int $year): array
     {
+        $rendered = $this->renderSources($this->sources($unit, $month, $year));
+
+        return [
+            'document' => [
+                'number' => sprintf('LAP-PDM/%s/%02d/%d', Str::upper(Str::slug($unit->name)), $month, $year),
+                'title' => self::TITLE,
+                'grid_name' => 'Laporan PdM',
+            ],
+            'report' => [
+                'unit' => ['id' => $unit->id, 'name' => $unit->name],
+                'period' => ['month' => $month, 'year' => $year, 'label' => Indonesian::monthName($month).' '.$year],
+                'pengesahan' => $this->pengesahan($unit, $month, $year),
+            ],
+            'parts' => $rendered['parts'],
+            'styles' => $rendered['styles'],
+        ];
+    }
+
+    /**
+     * All PdM schedules, input forms, and saved Instruksi Kerja (IK) PdM ready
+     * to be embedded into external reports (e.g. Laporan Pemeliharaan).
+     *
+     * @return array{parts: list<array{group: string, key: string, title: string, orientation: string, saved: bool, scope: string, body: string}>, styles: string}
+     */
+    public function embeddableParts(Unit $unit, int $month, int $year): array
+    {
+        $sources = $this->sources($unit, $month, $year);
+        $ikView = app(InstruksiKerjaController::class)->pdfView($unit);
+        if ($ikView !== null) {
+            $sources[] = [
+                'group' => 'input',
+                'key' => 'instruksi-kerja',
+                'title' => 'Instruksi Kerja (IK) PdM',
+                'orientation' => 'portrait',
+                'saved' => true,
+                'view' => fn (): array => $ikView,
+            ];
+        }
+
+        return $this->renderSources($sources);
+    }
+
+    /**
+     * @param  list<array{group: string, key: string, title: string, orientation: string, saved: bool, view: \Closure(): array{0: string, 1: array<string, mixed>}}>  $sources
+     * @return array{parts: list<array{group: string, key: string, title: string, orientation: string, saved: bool, scope: string, body: string}>, styles: string}
+     */
+    private function renderSources(array $sources): array
+    {
         $parts = [];
         $styles = [];
 
-        foreach ($this->sources($unit, $month, $year) as $source) {
+        foreach ($sources as $source) {
             [$view, $data] = ($source['view'])();
             $scope = 'pdm-v-'.Str::slug(str_replace('.', '-', $view));
             $fragment = $this->fragments->extract(View::make($view, $data)->render(), $scope);
@@ -80,20 +129,7 @@ class PdmDocumentBuilder
             ];
         }
 
-        return [
-            'document' => [
-                'number' => sprintf('LAP-PDM/%s/%02d/%d', Str::upper(Str::slug($unit->name)), $month, $year),
-                'title' => self::TITLE,
-                'grid_name' => 'Laporan PdM',
-            ],
-            'report' => [
-                'unit' => ['id' => $unit->id, 'name' => $unit->name],
-                'period' => ['month' => $month, 'year' => $year, 'label' => Indonesian::monthName($month).' '.$year],
-                'pengesahan' => $this->pengesahan($unit, $month, $year),
-            ],
-            'parts' => $parts,
-            'styles' => implode("\n", $styles),
-        ];
+        return ['parts' => $parts, 'styles' => implode("\n", $styles)];
     }
 
     /**
@@ -181,8 +217,11 @@ class PdmDocumentBuilder
 
             $machines = [null];
             if ($form->perMachine()) {
-                $machines = $documents->isNotEmpty()
+                $savedMachines = $documents->isNotEmpty()
                     ? Machine::query()->whereIn('id', $documents->pluck('subject')->map(fn (string $id): int => (int) $id))->orderBy('name')->get()->all()
+                    : [];
+                $machines = $savedMachines !== []
+                    ? $savedMachines
                     : [Machine::query()->where('unit_id', $unit->id)->orderBy('name')->first()];
             }
 

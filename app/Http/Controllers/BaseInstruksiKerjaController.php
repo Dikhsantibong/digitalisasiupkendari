@@ -228,6 +228,25 @@ abstract class BaseInstruksiKerjaController extends Controller
     }
 
     /**
+     * The PDF view and its data for every saved IK of the unit (or null when
+     * none is saved yet) — shared by embedded reports.
+     *
+     * @return array{0: string, 1: array<string, mixed>}|null
+     */
+    public function pdfView(Unit $unit): ?array
+    {
+        $docs = $this->docs($unit);
+        if ($docs->isEmpty()) {
+            return null;
+        }
+
+        return ['har.instruksi-kerja.pdf', [
+            'docs' => $docs->map(fn (Model $doc): array => $this->present($doc))->all(),
+            'unitName' => $unit->name,
+        ]];
+    }
+
+    /**
      * One IK (?doc=id) or all IK of the unit, A4 portrait.
      */
     public function pdf(Request $request): HttpResponse

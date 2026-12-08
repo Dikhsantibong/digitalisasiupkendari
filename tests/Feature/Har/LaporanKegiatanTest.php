@@ -33,8 +33,16 @@ class LaporanKegiatanTest extends TestCase
         HarLaporanKegiatan::factory()->listrik()->create(['unit_id' => $unit->id]);
         HarLaporanKegiatan::factory()->create(['unit_id' => $unit->id, 'month' => 9]);
 
-        foreach ([RoleName::TeamLeaderPemeliharaan, RoleName::StafPemeliharaan] as $role) {
-            $this->actingAs($this->userWithRole($role, $unit))
+        foreach ([
+            RoleName::TeamLeaderPemeliharaan,
+            RoleName::StafPemeliharaan,
+            RoleName::KoordinatorPemeliharaan,
+            RoleName::Harmes,
+            RoleName::Harlist,
+            RoleName::KoordinatorPdm,
+        ] as $role) {
+            $user = $this->userWithRole($role, $unit);
+            $this->actingAs($user)
                 ->get(route('har.pengusahaan.laporan-kegiatan.index', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
                 ->assertOk()
                 ->assertInertia(fn ($page) => $page
@@ -45,6 +53,22 @@ class LaporanKegiatanTest extends TestCase
                     ->where('machines', ['MAK#1'])
                     ->where('document.number', 'FMKD-314-10.3.3-A3')
                     ->where('can_write', true));
+
+            $this->actingAs($user)->post(route('har.pengusahaan.laporan-kegiatan.store'), [
+                'unit_id' => $unit->id,
+                'month' => 8,
+                'year' => 2026,
+                'category' => 'mesin',
+                'entries' => [[
+                    'activity_date' => '2026-08-04',
+                    'groups' => [[
+                        'mesin' => 'MAK#1',
+                        'judul' => 'PREVENTIV MAINTENANCE P2',
+                        'jenis_har' => 'P2',
+                        'uraian' => ['Pemeriksaan rutin'],
+                    ]],
+                ]],
+            ])->assertSessionHasNoErrors()->assertRedirect();
         }
     }
 
@@ -52,7 +76,7 @@ class LaporanKegiatanTest extends TestCase
     {
         $unit = Unit::factory()->create();
 
-        foreach ([RoleName::KoordinatorPemeliharaan, RoleName::StafOperasi, RoleName::Operator] as $role) {
+        foreach ([RoleName::ProjectLeaderOperasi, RoleName::StafOperasi, RoleName::Operator] as $role) {
             $user = $this->userWithRole($role, $unit);
             $this->actingAs($user)->get(route('har.pengusahaan.laporan-kegiatan.index'))->assertForbidden();
             $this->actingAs($user)->post(route('har.pengusahaan.laporan-kegiatan.store'), [])->assertForbidden();
@@ -117,6 +141,42 @@ class LaporanKegiatanTest extends TestCase
 
         $foreign = Unit::factory()->create();
         $this->actingAs($tl)->post(route('har.pengusahaan.laporan-kegiatan.store'), [
+            'unit_id' => $foreign->id, 'month' => 8, 'year' => 2026, 'category' => 'mesin', 'entries' => [],
+        ])->assertForbidden();
+    }
+
+    public function test_pdm_and_pemeliharaan_share_the_same_laporan_kegiatan_data(): void
+    {
+        $unit = Unit::factory()->create();
+        $foreign = Unit::factory()->create();
+        $pdm = $this->userWithRole(RoleName::KoordinatorPdm, $unit);
+        $tlHar = $this->userWithRole(RoleName::TeamLeaderPemeliharaan, $unit);
+
+        $this->actingAs($pdm)->post(route('har.pengusahaan.laporan-kegiatan.store'), [
+            'unit_id' => $unit->id,
+            'month' => 8,
+            'year' => 2026,
+            'category' => 'mesin',
+            'entries' => [[
+                'activity_date' => '2026-08-12',
+                'groups' => [[
+                    'mesin' => 'MAK#2',
+                    'judul' => 'PEMELIHARAAN P3',
+                    'jenis_har' => 'P3',
+                    'uraian' => ['Pengambilan sampel pelumas & vibrasi oleh tim PdM'],
+                ]],
+            ]],
+        ])->assertSessionHasNoErrors()->assertRedirect();
+
+        $this->actingAs($tlHar)
+            ->get(route('har.pengusahaan.laporan-kegiatan.index', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('reports.mesin', 1)
+                ->where('reports.mesin.0.groups.0.mesin', 'MAK#2')
+                ->where('reports.mesin.0.groups.0.uraian.0', 'Pengambilan sampel pelumas & vibrasi oleh tim PdM'));
+
+        $this->actingAs($pdm)->post(route('har.pengusahaan.laporan-kegiatan.store'), [
             'unit_id' => $foreign->id, 'month' => 8, 'year' => 2026, 'category' => 'mesin', 'entries' => [],
         ])->assertForbidden();
     }

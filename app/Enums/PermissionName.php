@@ -122,6 +122,8 @@ enum PermissionName: string
     case HarLapanganServiceRequest = 'har.lapangan.service_request';
     case HarLapanganActivity = 'har.lapangan.activity';
     case HarLapanganSchedule = 'har.lapangan.schedule';
+    case HarLapanganLaporanKegiatan = 'har.lapangan.laporan_kegiatan';
+    case HarLapanganInputLogistik = 'har.lapangan.input_logistik';
     case HarLapanganAttachment = 'har.lapangan.attachment';
     case HarLapanganRekapGangguan = 'har.lapangan.rekap_gangguan';
     case HarLapanganAbnormalGangguan = 'har.lapangan.abnormal_gangguan';
@@ -314,6 +316,8 @@ enum PermissionName: string
             self::HarLapanganServiceRequest,
             self::HarLapanganActivity,
             self::HarLapanganSchedule,
+            self::HarLapanganLaporanKegiatan,
+            self::HarLapanganInputLogistik,
             self::HarLapanganAttachment,
             self::HarLapanganRekapGangguan,
             self::HarLapanganAbnormalGangguan,
@@ -497,6 +501,8 @@ enum PermissionName: string
             self::HarLapanganServiceRequest => 'Input lapangan: Service Request',
             self::HarLapanganActivity => 'Input lapangan: Log Kegiatan',
             self::HarLapanganSchedule => 'Input lapangan: Rencana vs Realisasi',
+            self::HarLapanganLaporanKegiatan => 'Input lapangan: Laporan Kegiatan Pemeliharaan',
+            self::HarLapanganInputLogistik => 'Input lapangan: Input Logistik',
             self::HarLapanganAttachment => 'Input lapangan: Lampiran Foto',
             self::HarLapanganRekapGangguan => 'Input lapangan: Rekap Laporan Gangguan',
             self::HarLapanganAbnormalGangguan => 'Input lapangan: Laporan Kondisi Abnormal & Gangguan',
@@ -610,6 +616,21 @@ enum PermissionName: string
     public static function harLapangan(): array
     {
         return array_values(array_filter(self::cases(), fn (self $p): bool => $p->group() === PermissionGroup::PemeliharaanLapangan));
+    }
+
+    /**
+     * The Pemeliharaan Pengusahaan input pages also opened to Harmes, Harlist &
+     * Koordinator Pemeliharaan via per-page permissions.
+     *
+     * @return list<self>
+     */
+    public static function harPengusahaanInputs(): array
+    {
+        return [
+            self::HarLapanganSchedule,
+            self::HarLapanganLaporanKegiatan,
+            self::HarLapanganInputLogistik,
+        ];
     }
 
     /**

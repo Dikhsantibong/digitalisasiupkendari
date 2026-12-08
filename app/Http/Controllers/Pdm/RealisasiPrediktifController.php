@@ -12,6 +12,7 @@ use App\Models\PdmJadwalMeta;
 use App\Models\PdmRealisasiPrediktif;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\Reports\UlReportScope;
 use App\Support\Indonesian;
 use App\Support\JadwalPdf;
 use App\Support\PdmInputKop;
@@ -217,8 +218,10 @@ class RealisasiPrediktifController extends Controller
      */
     private function meta(Unit $unit, int $month, int $year): array
     {
-        $meta = PdmJadwalMeta::query()->where('unit_id', $unit->id)->where('type', self::META_TYPE)
-            ->where('year', $year)->where('month', $month)->first();
+        $meta = UlReportScope::first(
+            PdmJadwalMeta::query()->where('unit_id', $unit->id)->where('type', self::META_TYPE)
+                ->where('year', $year)->where('month', $month),
+        );
 
         return [
             'sentral' => $unit->name,

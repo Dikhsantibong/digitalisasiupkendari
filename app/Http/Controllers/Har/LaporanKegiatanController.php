@@ -4,10 +4,12 @@ namespace App\Http\Controllers\Har;
 
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
+use App\Http\Controllers\Concerns\AuthorizesFieldInput;
 use App\Http\Controllers\Controller;
 use App\Models\HarLaporanKegiatan;
 use App\Models\Machine;
 use App\Models\Unit;
+use App\Models\User;
 use App\Services\ActivityLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -25,6 +27,8 @@ use Inertia\Response;
  */
 class LaporanKegiatanController extends Controller
 {
+    use AuthorizesFieldInput;
+
     private const DOCUMENT = ['number' => 'FMKD-314-10.3.3-A3', 'revision' => '01', 'date' => '31 JULI 2024'];
 
     public function __construct(private readonly ActivityLogger $activityLogger) {}
@@ -32,7 +36,7 @@ class LaporanKegiatanController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
-        abort_unless($user->hasPermissionTo(PermissionName::HarPengusahaanView), 403);
+        abort_unless($this->canView($user), 403);
 
         $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
         abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
@@ -60,14 +64,14 @@ class LaporanKegiatanController extends Controller
                 'units' => $units->all(),
                 'years' => range($now->year - 3, $now->year + 1),
             ],
-            'can_write' => $user->hasPermissionTo(PermissionName::HarPengusahaanWrite),
+            'can_write' => $this->canWrite($user),
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->hasPermissionTo(PermissionName::HarPengusahaanWrite), 403);
+        abort_unless($this->canWrite($user), 403);
 
         $unit = Unit::query()->findOrFail($request->integer('unit_id'));
         abort_unless($user->canAccessUnit($unit), 403);
@@ -171,5 +175,15 @@ class LaporanKegiatanController extends Controller
         $value = trim((string) $value);
 
         return $value === '' ? null : $value;
+    }
+
+    private function canView(User $user): bool
+    {
+        return $this->allowsFieldInput($user, PermissionName::HarPengusahaanView, PermissionName::HarLapanganLaporanKegiatan);
+    }
+
+    private function canWrite(User $user): bool
+    {
+        return $this->allowsFieldInput($user, PermissionName::HarPengusahaanWrite, PermissionName::HarLapanganLaporanKegiatan);
     }
 }

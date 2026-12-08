@@ -100,7 +100,7 @@ export type MobileMenu = {
      * that already reach it from their own module menu. The desktop sidebar
      * lists the page as a field menu only for users without it.
      */
-    coveredBy?: string;
+    coveredBy?: string | string[];
 };
 
 export type MobileModule = {

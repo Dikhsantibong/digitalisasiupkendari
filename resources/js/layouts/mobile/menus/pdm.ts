@@ -1,5 +1,4 @@
 import {
-    FileText,
     Activity,
     CalendarCheck2,
     CalendarClock,
@@ -7,9 +6,11 @@ import {
     Droplets,
     FileBarChart,
     FileCheck2,
+    FileText,
     FlaskConical,
     Gauge,
     HardHat,
+    NotebookPen,
     ShieldCheck,
     Sparkles,
     Wrench,
@@ -17,6 +18,7 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import type { MobileMenu } from '@/layouts/mobile/types';
 import { PDM_FORMULIR_MENUS } from '@/lib/pdm-formulir-menus';
+import harLaporanKegiatan from '@/routes/har/pengusahaan/laporan-kegiatan';
 import pdmForms from '@/routes/pdm/input/forms';
 import instruksiKerja from '@/routes/pdm/input/instruksi-kerja';
 import kesiapanApd from '@/routes/pdm/input/kesiapan-apd';
@@ -227,6 +229,18 @@ export const PDM_MENUS: MobileMenu[] = [
         component: `pdm/formulir/${menu.slug}/index`,
         permission: 'pdm.input.view',
     })),
+    {
+        key: 'pdm-har-laporan-kegiatan',
+        group: 'pdm-input',
+        title: 'Laporan Kegiatan Pemeliharaan',
+        short: 'Laporan Kegiatan',
+        description: 'Input kegiatan pemeliharaan & PdM (digabung ke Laporan Pemeliharaan)',
+        icon: NotebookPen,
+        tone: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
+        href: harLaporanKegiatan.index().url,
+        component: 'pengusahaan/har/laporan-kegiatan/index',
+        permission: 'har.lapangan.laporan_kegiatan',
+    },
     {
         key: 'pdm-laporan',
         group: 'pdm-laporan',

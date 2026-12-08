@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Har;
 
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
+use App\Http\Controllers\Concerns\AuthorizesFieldInput;
 use App\Http\Controllers\Concerns\RendersReportPdf;
 use App\Http\Controllers\Controller;
 use App\Models\Unit;
+use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\Logistik\LogistikFormRows;
 use App\Support\Indonesian;
@@ -24,12 +26,13 @@ use Inertia\Response;
  * Akses 2 — Input Logistik of Pemeliharaan (user, 2026-11-19): the stock of
  * tools & material with Dasar Stok and Nomor Surat / Kontrak
  * ({@see InputLogistikForm}), kept by the TL Pemeliharaan / TL Ophar and the
- * Staf Pemeliharaan (har.pengusahaan.view / .write) — not by the Project
- * Leader or the Koordinator. Same table engine & page as the Logistik forms.
+ * Staf Pemeliharaan (har.pengusahaan.view / .write), as well as Harmes,
+ * Harlist & Koordinator Pemeliharaan via `har.lapangan.input_logistik` — not
+ * by the Project Leader. Same table engine & page as the Logistik forms.
  */
 class InputLogistikController extends Controller
 {
-    use RendersReportPdf;
+    use AuthorizesFieldInput, RendersReportPdf;
 
     public function __construct(
         private readonly ActivityLogger $activityLogger,
@@ -53,7 +56,7 @@ class InputLogistikController extends Controller
             'rows' => $this->formRows->rows($form, $unit, $month, $year),
             'summary' => $this->formRows->summary($form, $unit, $month, $year),
             'has_saved' => $this->formRows->query($form, $unit, $month, $year)->exists(),
-            'can_write' => $request->user()->hasPermissionTo(PermissionName::HarPengusahaanWrite),
+            'can_write' => $this->canWrite($request->user()),
             'urls' => [
                 'index' => route('har.pengusahaan.input-logistik.index'),
                 'store' => route('har.pengusahaan.input-logistik.store'),
@@ -66,7 +69,7 @@ class InputLogistikController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->hasPermissionTo(PermissionName::HarPengusahaanWrite), 403);
+        abort_unless($this->canWrite($user), 403);
 
         $request->validate([
             'unit_id' => ['required', 'integer', 'exists:units,id'],
@@ -111,7 +114,7 @@ class InputLogistikController extends Controller
     private function readTarget(Request $request): array
     {
         $user = $request->user();
-        abort_unless($user->hasPermissionTo(PermissionName::HarPengusahaanView), 403);
+        abort_unless($this->canView($user), 403);
 
         $units = Unit::query()->visibleTo($user)->where('is_active', true)->orderBy('name')->get(['id', 'name']);
         abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
@@ -127,5 +130,15 @@ class InputLogistikController extends Controller
             max(1, min(12, (int) ($request->integer('month') ?: $now->month))),
             (int) ($request->integer('year') ?: $now->year),
         ];
+    }
+
+    private function canView(User $user): bool
+    {
+        return $this->allowsFieldInput($user, PermissionName::HarPengusahaanView, PermissionName::HarLapanganInputLogistik);
+    }
+
+    private function canWrite(User $user): bool
+    {
+        return $this->allowsFieldInput($user, PermissionName::HarPengusahaanWrite, PermissionName::HarLapanganInputLogistik);
     }
 }

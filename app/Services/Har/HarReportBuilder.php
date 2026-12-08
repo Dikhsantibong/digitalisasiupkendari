@@ -1378,6 +1378,7 @@ class HarReportBuilder
             $builderInstances[$f['key']] = app($f['builder']);
         }
 
+        $defaultMachine = $machines->first();
         $sections = [];
         $defaultDate = Carbon::create($year, $month, 1)->format('Y-m-d');
 
@@ -1386,45 +1387,56 @@ class HarReportBuilder
             $builder = $builderInstances[$form['key']];
             $sheets = [];
 
-            foreach ($machines as $machine) {
-                $record = null;
-                if ($machine->exists) {
-                    $record = $modelClass::query()
-                        ->where('unit_id', $unit->id)
-                        ->where('machine_id', $machine->id)
-                        ->whereYear('test_date', $year)
-                        ->whereMonth('test_date', $month)
-                        ->latest('test_date')
-                        ->first();
-                }
+            $records = $modelClass::query()
+                ->where('unit_id', $unit->id)
+                ->whereYear('test_date', $year)
+                ->whereMonth('test_date', $month)
+                ->orderBy('machine_id')
+                ->orderBy('test_date')
+                ->orderBy('id')
+                ->get();
 
-                $inputData = $record ? $record->toArray() : [
+            if ($records->isNotEmpty()) {
+                $machineIds = $records->pluck('machine_id')->filter()->unique()->all();
+                $machinesById = $machineIds !== []
+                    ? Machine::query()->whereIn('id', $machineIds)->get()->keyBy('id')
+                    : collect();
+                $countsByMachine = $records->countBy(fn ($r): int => (int) $r->machine_id);
+
+                foreach ($records as $record) {
+                    $machine = $record->machine_id
+                        ? ($machinesById->get($record->machine_id) ?? $defaultMachine)
+                        : $defaultMachine;
+
+                    $label = $machine->name;
+                    if (($countsByMachine[(int) $record->machine_id] ?? 0) > 1 && $record->test_date) {
+                        $label .= ' ('.Carbon::parse($record->test_date)->format('d/m/Y').')';
+                    }
+
+                    $sheets[] = [
+                        'machine_id' => $machine->id,
+                        'machine_name' => $label,
+                        'has_data' => true,
+                        'html' => $this->renderFormulirSheet($builder, $unit, $machine, $record->toArray()),
+                    ];
+                }
+            } else {
+                $inputData = [
                     'test_date' => $defaultDate,
                     'brand' => 'MAK',
-                    'model_type' => $machine->type ?: '8M 453 AK',
-                    'serial_number' => $machine->serial_number ?: '—',
-                    'machine_number' => str_replace(['MIRRLEES #', 'MESIN #', 'PLTD '], '', $machine->name),
-                    'installed_power' => $machine->capacity_kw ?: '2544',
+                    'model_type' => $defaultMachine->type ?: '8M 453 AK',
+                    'serial_number' => $defaultMachine->serial_number ?: '—',
+                    'machine_number' => str_replace(['MIRRLEES #', 'MESIN #', 'PLTD '], '', $defaultMachine->name),
+                    'installed_power' => $defaultMachine->capacity_kw ?: '2544',
                     'rpm' => '600',
                     'cylinders_count' => 8,
                 ];
 
-                $viewData = $builder->buildData($unit, $machine, $inputData);
-                $viewData['logo_pln'] = '/logo/sidebar-logo.png';
-                $viewData['logo_k3'] = '/logo/k3.png';
-                $rawHtml = $builder->renderHtml($viewData);
-
-                if (preg_match('/<body[^>]*>(.*?)<\/body>/is', $rawHtml, $m)) {
-                    $bodyHtml = $m[1];
-                } else {
-                    $bodyHtml = $rawHtml;
-                }
-
                 $sheets[] = [
-                    'machine_id' => $machine->id,
-                    'machine_name' => $machine->name,
-                    'has_data' => $record !== null,
-                    'html' => $bodyHtml,
+                    'machine_id' => $defaultMachine->id,
+                    'machine_name' => $defaultMachine->name,
+                    'has_data' => false,
+                    'html' => $this->renderFormulirSheet($builder, $unit, $defaultMachine, $inputData),
                 ];
             }
 
@@ -1436,5 +1448,24 @@ class HarReportBuilder
         }
 
         return $sections;
+    }
+
+    /**
+     * Render one Formulir PdM sheet fragment (`<body>` inner HTML).
+     *
+     * @param  array<string, mixed>  $inputData
+     */
+    private function renderFormulirSheet(object $builder, Unit $unit, Machine $machine, array $inputData): string
+    {
+        $viewData = $builder->buildData($unit, $machine, $inputData);
+        $viewData['logo_pln'] = '/logo/sidebar-logo.png';
+        $viewData['logo_k3'] = '/logo/k3.png';
+        $rawHtml = $builder->renderHtml($viewData);
+
+        if (preg_match('/<body[^>]*>(.*?)<\/body>/is', $rawHtml, $m)) {
+            return $m[1];
+        }
+
+        return $rawHtml;
     }
 }

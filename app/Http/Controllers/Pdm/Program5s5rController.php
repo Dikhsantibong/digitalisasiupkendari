@@ -15,6 +15,7 @@ use App\Services\Jadwal\JadwalRealisasiSync;
 use App\Services\Notifications\EventNotifier;
 use App\Services\Operasi\ShiftScheduleLookup;
 use App\Services\Pdm\PdmJadwalSigners;
+use App\Services\Reports\UlReportScope;
 use App\Support\JadwalPdf;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
@@ -550,12 +551,13 @@ class Program5s5rController extends Controller
             ];
         })->all();
 
-        $meta = PdmJadwalMeta::query()
-            ->where('unit_id', $unit->id)
-            ->where('type', '5s5r')
-            ->where('year', $year)
-            ->where('month', $month)
-            ->first();
+        $meta = UlReportScope::first(
+            PdmJadwalMeta::query()
+                ->where('unit_id', $unit->id)
+                ->where('type', '5s5r')
+                ->where('year', $year)
+                ->where('month', $month),
+        );
         $meta = app(PdmJadwalSigners::class)->apply($meta, $unit, '5s5r');
 
         $syncedDays = $this->realisasiSync->pdm5s5rDays($unit->id, $year, $month);

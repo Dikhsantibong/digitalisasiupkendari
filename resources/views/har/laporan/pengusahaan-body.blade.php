@@ -252,7 +252,7 @@
     ];
     $resumeTotal = $resumeData['total'] ?? ['target' => 13.67, 'realisasi' => 13.75, 'analisa_kinerja' => 105];
 
-    $sections = [
+    $baseSections = [
         'Executive Summary',
         'Daftar Isi',
         'Istilah dan Definisi',
@@ -268,35 +268,30 @@
         'WO Rekomendasi Enjiniring',
         'WO Waiting Shutdown',
         'WO Waiting Material dan Jasa',
-        'Formulir Checklist Prelube Test',
-        'Formulir Checklist Hydrotest',
-        'Formulir Checklist Timing Injection Pump',
-        'Formulir Pengukuran Defleksi Crankshaft',
-        'Formulir Pemeriksaan Kondisi Kekencangan Baut Counter Weight',
-        'Formulir Pemeriksaan Axial Conrod & Baut Conrod',
-        'Formulir Pengukuran Clearance Valve',
-        'Formulir Pengukuran Tekanan Pembakaran',
-        'Formulir Pengukuran Tekanan Pengabutan Injektor',
-        'Data Pengukuran Arus Kerja Elektro Motor',
-        'Formulir Pengukuran Tekanan Vibrasi',
-        'Formulir Pengukuran Kualitas Pelumas',
-        'Formulir Pengukuran Tegangan Baterai',
-        'Lampiran Foto Kegiatan',
     ];
+    $formulirList = $report['formulir'] ?? [];
+    $harFormulirParts = $data['har_formulir_parts'] ?? collect($data['parts'] ?? [])->where('group', 'formulir')->values()->all();
+    $pdmJadwalParts = $data['pdm_jadwal_parts'] ?? [];
+    $pdmInputParts = $data['pdm_input_parts'] ?? [];
+    $secIndex = 19;
+    $lampiranSecId = 'sec-' . ($secIndex + count($formulirList));
+    $lampiranNum = 18 + count($formulirList) + count($harFormulirParts) + count($pdmJadwalParts) + count($pdmInputParts);
 @endphp
 
 {{-- 1. COVER (sampul yang sama dengan Laporan K3 & Operasi) --}}
-@include('reports.partials.pengusahaan-cover', [
-    'id' => 'sec-1',
-    'title' => 'LAPORAN PEMELIHARAAN',
-    'subtitle' => 'PEMELIHARAAN',
-    'unitName' => $report['unit']['name'] ?? '',
-    'monthName' => \App\Support\Indonesian::monthName((int) ($report['period']['month'] ?? 1)),
-    'year' => $report['period']['year'] ?? '',
-])
+<div class="har-section">
+    @include('reports.partials.pengusahaan-cover', [
+        'id' => 'sec-1',
+        'title' => 'LAPORAN PEMELIHARAAN',
+        'subtitle' => 'PEMELIHARAAN',
+        'unitName' => $report['unit']['name'] ?? '',
+        'monthName' => \App\Support\Indonesian::monthName((int) ($report['period']['month'] ?? 1)),
+        'year' => $report['period']['year'] ?? '',
+    ])
+</div>
 
 {{-- 3. EXECUTIVE SUMMARY (Sesuai Format Standar PLN NP) --}}
-<div class="break-before" id="sec-3">
+<div class="break-before har-section" id="sec-3">
     <table style="width:100%; border-collapse:collapse; border:1px solid #000; font-family:'DejaVu Sans', Arial, sans-serif; margin-bottom:10px;">
         <tr>
             <td style="width:170px; text-align:left; vertical-align:middle; padding:6px 8px; border:1px solid #000; border-bottom:none;">
@@ -496,23 +491,62 @@
 </div>
 
 {{-- 4. DAFTAR ISI --}}
-<div class="har-h2 break-before" id="sec-4">4. Daftar Isi</div>
-@php
-    // Section ids are fixed (sec-2 was the removed Lembar Pengesahan, sec-11 the removed Akumulasi Biaya), so map titles to ids explicitly.
-    $sectionIds = [...array_map(fn (int $n): string => 'sec-'.$n, [...range(3, 10), ...range(12, 18)])];
-    $toc = array_merge([['Cover', 'sec-1']], collect($sections)->map(fn ($t, $i): array => [$t, $sectionIds[$i] ?? 'sec-'.($i + 3)])->all());
-@endphp
-@foreach($toc as $i => [$tocTitle, $anchor])
-    <table class="toc-item"><tr>
-        <td class="n">{{ $i + 1 }}.</td>
-        <td>{{ $tocTitle }}</td>
-        <td class="dots"></td>
-        <td class="pg"><a href="#{{ $anchor }}"></a></td>
-    </tr></table>
-@endforeach
+<div class="break-before har-section" id="sec-4">
+    <div class="har-h2" style="margin-top:0;">4. Daftar Isi</div>
+    @php
+        // Section ids are fixed (sec-2 was the removed Lembar Pengesahan, sec-11 the removed Akumulasi Biaya), so map titles to ids explicitly.
+        $sectionIds = [...array_map(fn (int $n): string => 'sec-'.$n, [...range(3, 10), ...range(12, 18)])];
+        $toc = array_merge(
+            [['Cover', 'sec-1', false]],
+            collect($baseSections)->map(fn ($t, $i): array => [$t, $sectionIds[$i] ?? 'sec-'.($i + 3), false])->all(),
+        );
+        if ($formulirList !== []) {
+            $toc[] = ['Formulir Teknis PdM', null, true];
+            foreach ($formulirList as $fIdx => $form) {
+                $toc[] = [$form['title'], 'sec-'.($secIndex + $fIdx), false];
+            }
+        }
+        if ($harFormulirParts !== []) {
+            $toc[] = ['Formulir Pemeliharaan', null, true];
+            foreach ($harFormulirParts as $part) {
+                $toc[] = [$part['title'], 'har-formulir-'.$part['key'], false];
+            }
+        }
+        if ($pdmJadwalParts !== []) {
+            $toc[] = ['Jadwal PdM', null, true];
+            foreach ($pdmJadwalParts as $part) {
+                $toc[] = [$part['title'], 'pdm-part-'.$part['key'], false];
+            }
+        }
+        if ($pdmInputParts !== []) {
+            $toc[] = ['Input PdM', null, true];
+            foreach ($pdmInputParts as $part) {
+                $toc[] = [$part['title'], 'pdm-part-'.$part['key'], false];
+            }
+        }
+        $toc[] = ['Lampiran Foto Kegiatan', $lampiranSecId, false];
+        $tocNo = 0;
+    @endphp
+    @foreach($toc as [$tocTitle, $anchor, $isGroup])
+        @if($isGroup)
+            <table class="toc-item har-toc-group"><tr>
+                <td class="n"></td>
+                <td colspan="3" style="font-weight:bold; padding:5px 4px;">{{ $tocTitle }}</td>
+            </tr></table>
+        @else
+            @php $tocNo++; @endphp
+            <table class="toc-item"><tr>
+                <td class="n">{{ $tocNo }}.</td>
+                <td>{{ $tocTitle }}</td>
+                <td class="dots"></td>
+                <td class="pg"><a href="#{{ $anchor }}"></a></td>
+            </tr></table>
+        @endif
+    @endforeach
+</div>
 
 {{-- 5. ISTILAH DAN DEFINISI (Sesuai Format Standar PLN NP) --}}
-<div class="break-before" id="sec-5">
+<div class="break-before har-section" id="sec-5">
     <table style="width:100%; border-collapse:collapse; border:1px solid #000; font-family:'DejaVu Sans', Arial, sans-serif; margin-bottom:12px;">
         <tr>
             <td style="width:180px; text-align:left; vertical-align:middle; padding:8px 10px; border-right:1px solid #000;">
@@ -599,7 +633,7 @@
 </div>
 
 {{-- 6. SERVICE REQUEST MAP (Sesuai Format Standar PLN NP) --}}
-<div class="break-before" id="sec-6">
+<div class="break-before har-section" id="sec-6">
     <table style="width:100%; border-collapse:collapse; border:1px solid #000; font-family:'DejaVu Sans', Arial, sans-serif; margin-bottom:10px;">
         <tr>
             <td style="width:170px; text-align:left; vertical-align:middle; padding:6px 8px; border:1px solid #000; border-bottom:none;">
@@ -869,7 +903,7 @@
 </div>
 
 {{-- 7. SERVICE REQUEST SUMMARY (Sesuai Format Standar PLN NP) --}}
-<div class="break-before" id="sec-7">
+<div class="break-before har-section" id="sec-7">
     <table style="width:100%; border-collapse:collapse; border:1px solid #000; font-family:'DejaVu Sans', Arial, sans-serif; margin-bottom:10px;">
         <tr>
             <td style="width:170px; text-align:left; vertical-align:middle; padding:6px 8px; border:1px solid #000; border-bottom:none;">
@@ -1075,7 +1109,7 @@
     $tasksData = $ms['tasks'] ?? [];
     $tasksRows = $tasksData['rows'] ?? [];
 @endphp
-<div class="break-before" id="sec-8">
+<div class="break-before har-section" id="sec-8">
     <table style="width:100%; border-collapse:collapse; border:1px solid #000; font-family:'DejaVu Sans', Arial, sans-serif; margin-bottom:10px;">
         <tr>
             <td style="width:170px; text-align:left; vertical-align:middle; padding:6px 8px; border:1px solid #000; border-bottom:none;">
@@ -1331,72 +1365,76 @@
 </div>
 
 {{-- 9. ISI LAPORAN --}}
-<div class="har-h2 break-before" id="sec-9">9. Isi Laporan</div>
-<p class="har-p">
-    Bagian ini memuat rincian pelaksanaan pemeliharaan {{ $report['unit']['name'] }} periode
-    {{ $report['period']['label'] }}, meliputi rencana versus realisasi
-    pemeliharaan dan log kegiatan HARMES.
-</p>
+<div class="break-before har-section" id="sec-9">
+    <div class="har-h2" style="margin-top:0;">9. Isi Laporan</div>
+    <p class="har-p">
+        Bagian ini memuat rincian pelaksanaan pemeliharaan {{ $report['unit']['name'] }} periode
+        {{ $report['period']['label'] }}, meliputi rencana versus realisasi
+        pemeliharaan dan log kegiatan HARMES.
+    </p>
 
-<div class="har-h3">10.1 Rencana vs Realisasi{!! $num('schedules') !!}</div>
-@forelse($report['schedules'] as $scope)
-    <p><strong>{{ $scope['scope'] }}</strong></p>
-    <table class="har-data">
-        <tr><th>Mesin</th><th>Rencana (tgl:kode)</th><th>Realisasi (tgl:kode)</th></tr>
-        @foreach($scope['rows'] as $r)
-            <tr>
-                <td>{{ $r['engine'] }}</td>
-                <td>{{ $dayMap($r['rencana']) }}</td>
-                <td>{{ $dayMap($r['realisasi']) }}</td>
-            </tr>
-        @endforeach
-    </table>
-@empty
-    <p class="har-note">Belum ada jadwal.</p>
-@endforelse
-
-<div class="har-h3">10.2 Log Kegiatan HARMES{!! $num('activities') !!}</div>
-@forelse($report['activities'] as $a)
-    @if($loop->first)
+    <div class="har-h3">10.1 Rencana vs Realisasi{!! $num('schedules') !!}</div>
+    @forelse($report['schedules'] as $scope)
+        <p><strong>{{ $scope['scope'] }}</strong></p>
         <table class="har-data">
-            <tr>
-                <th>Tanggal</th><th>Mesin</th><th>Jenis</th><th>Uraian Kegiatan</th>
-                <th>Material</th><th>Hasil</th><th>No. WO/SR</th>
-            </tr>
-    @endif
-            <tr>
-                <td class="c">{{ $a['date'] ?? '—' }}</td>
-                <td>{{ $a['engine'] ?? '—' }}</td>
-                <td class="c">{{ $a['type'] ?? '—' }}</td>
-                <td>{{ implode('; ', $a['tasks']) ?: ($a['keterangan'] ?? '—') }}</td>
-                <td>{{ collect($a['materials'])->map(fn ($m) => $m['name'].' ('.($m['quantity'] ?? '').($m['unit_of_measure'] ?? '').')')->implode(', ') ?: '—' }}</td>
-                <td class="c">{{ $a['work_result'] ?? '—' }}</td>
-                <td class="c">{{ $a['no_wo'] ?? $a['no_sr'] ?? '—' }}</td>
-            </tr>
-    @if($loop->last)
+            <tr><th>Mesin</th><th>Rencana (tgl:kode)</th><th>Realisasi (tgl:kode)</th></tr>
+            @foreach($scope['rows'] as $r)
+                <tr>
+                    <td>{{ $r['engine'] }}</td>
+                    <td>{{ $dayMap($r['rencana']) }}</td>
+                    <td>{{ $dayMap($r['realisasi']) }}</td>
+                </tr>
+            @endforeach
         </table>
-    @endif
-@empty
-    <p class="har-note">Belum ada log kegiatan.</p>
-@endforelse
+    @empty
+        <p class="har-note">Belum ada jadwal.</p>
+    @endforelse
+
+    <div class="har-h3">10.2 Log Kegiatan HARMES{!! $num('activities') !!}</div>
+    @forelse($report['activities'] as $a)
+        @if($loop->first)
+            <table class="har-data">
+                <tr>
+                    <th>Tanggal</th><th>Mesin</th><th>Jenis</th><th>Uraian Kegiatan</th>
+                    <th>Material</th><th>Hasil</th><th>No. WO/SR</th>
+                </tr>
+        @endif
+                <tr>
+                    <td class="c">{{ $a['date'] ?? '—' }}</td>
+                    <td>{{ $a['engine'] ?? '—' }}</td>
+                    <td class="c">{{ $a['type'] ?? '—' }}</td>
+                    <td>{{ implode('; ', $a['tasks']) ?: ($a['keterangan'] ?? '—') }}</td>
+                    <td>{{ collect($a['materials'])->map(fn ($m) => $m['name'].' ('.($m['quantity'] ?? '').($m['unit_of_measure'] ?? '').')')->implode(', ') ?: '—' }}</td>
+                    <td class="c">{{ $a['work_result'] ?? '—' }}</td>
+                    <td class="c">{{ $a['no_wo'] ?? $a['no_sr'] ?? '—' }}</td>
+                </tr>
+        @if($loop->last)
+            </table>
+        @endif
+    @empty
+        <p class="har-note">Belum ada log kegiatan.</p>
+    @endforelse
+</div>
 
 {{-- 10. WORK ORDER SUMMARY (FIX) --}}
-<div class="har-h2 break-before" id="sec-10">10. Work Order Summary (Fix){!! $num('wo_summary') !!}</div>
-<table class="har-data">
-    <tr><th>Total WO</th><th>Complete (Fix)</th><th>Open</th><th>% Complete</th></tr>
-    <tr>
-        <td class="c">{{ $report['wo_summary']['total'] }}</td>
-        <td class="c">{{ $report['wo_summary']['complete'] }}</td>
-        <td class="c">{{ $report['wo_summary']['open'] }}</td>
-        <td class="c">{{ $report['wo_summary']['percent'] }}%</td>
-    </tr>
-</table>
+<div class="break-before har-section" id="sec-10">
+    <div class="har-h2" style="margin-top:0;">10. Work Order Summary (Fix){!! $num('wo_summary') !!}</div>
+    <table class="har-data">
+        <tr><th>Total WO</th><th>Complete (Fix)</th><th>Open</th><th>% Complete</th></tr>
+        <tr>
+            <td class="c">{{ $report['wo_summary']['total'] }}</td>
+            <td class="c">{{ $report['wo_summary']['complete'] }}</td>
+            <td class="c">{{ $report['wo_summary']['open'] }}</td>
+            <td class="c">{{ $report['wo_summary']['percent'] }}%</td>
+        </tr>
+    </table>
+</div>
 
 {{-- 11. REKAPITULASI WORK ORDER TASK (FMKD-314-10.3.3-A11) --}}
 @php
     $rekapTask = $report['rekap_task_wo'] ?? [];
 @endphp
-<div class="break-before" id="sec-12">
+<div class="break-before har-section" id="sec-12">
     <table style="width:100%; border-collapse:collapse; border:1px solid #000; font-family:'DejaVu Sans', Arial, sans-serif; margin-bottom:10px;">
         <tr>
             <td style="width:170px; text-align:left; vertical-align:middle; padding:6px 8px; border:1px solid #000; border-bottom:none;">
@@ -1501,7 +1539,7 @@
 </div>
 
 {{-- 13. WO PM (WO PREVENTIVE MAINTANANCE - FMKD-314-10.3.3-A12) --}}
-<div class="break-before" id="sec-13">
+<div class="break-before har-section" id="sec-13">
     <table style="width:100%; border-collapse:collapse; border:1px solid #000; font-family:'DejaVu Sans', Arial, sans-serif; margin-bottom:10px;">
         <tr>
             <td style="width:170px; text-align:left; vertical-align:middle; padding:6px 8px; border:1px solid #000; border-bottom:none;">
@@ -1580,7 +1618,7 @@
 </div>
 
 {{-- 14. WO PDM (WO PREDICTIVE MAINTANANCE - FMKD-314-10.3.3-A13) --}}
-<div class="break-before" id="sec-14">
+<div class="break-before har-section" id="sec-14">
     <table style="width:100%; border-collapse:collapse; border:1px solid #000; font-family:'DejaVu Sans', Arial, sans-serif; margin-bottom:10px;">
         <tr>
             <td style="width:170px; text-align:left; vertical-align:middle; padding:6px 8px; border:1px solid #000; border-bottom:none;">
@@ -1679,7 +1717,7 @@
 </div>
 
 {{-- 15. WO CM (WO CORRECTIVE MAINTANANCE - FMKD-314-10.3.3-A14) --}}
-<div class="break-before" id="sec-15">
+<div class="break-before har-section" id="sec-15">
     <table style="width:100%; border-collapse:collapse; border:1px solid #000; font-family:'DejaVu Sans', Arial, sans-serif; margin-bottom:10px;">
         <tr>
             <td style="width:170px; text-align:left; vertical-align:middle; padding:6px 8px; border:1px solid #000; border-bottom:none;">
@@ -1769,7 +1807,7 @@
 </div>
 
 {{-- 16. WO REKOMENDASI ENJINIRING (FMKD-314-10.3.3-A15) --}}
-<div class="break-before" id="sec-16">
+<div class="break-before har-section" id="sec-16">
     @include('har.laporan.partials.wo-kop', ['title' => 'WO REKOMENDASI ENJINIRING', 'number' => $numbers['wo_enji'] ?? 'FMKD-314-10.3.3-A15', 'revision' => $data['document']['revision'] ?? '01', 'date' => $periodEndDate])
 
     <div style="font-weight:bold; font-size:9.5px; margin-top:8px; margin-bottom:4px; color:#000;">WO REKOMENDASI ENJINIRING YANG TERBIT BULAN INI</div>
@@ -1808,7 +1846,7 @@
 </div>
 
 {{-- 17. WO WAITING SHUTDOWN (FMKD-314-10.3.3-A16) — one block per machine --}}
-<div class="break-before" id="sec-17">
+<div class="break-before har-section" id="sec-17">
     @include('har.laporan.partials.wo-kop', ['title' => 'WO WAITING SHUTDOWN', 'number' => $numbers['wo_waiting_shutdown'] ?? 'FMKD-314-10.3.3-A16', 'revision' => $data['document']['revision'] ?? '01', 'date' => $periodEndDate])
 
     @foreach($shutdownBlocks as $machineName => $blockRows)
@@ -1852,7 +1890,7 @@
 </div>
 
 {{-- 18. WO WAITING MATERIAL DAN JASA (FMKD-314-10.3.3-A17) — per bidang, satu baris per item material/jasa --}}
-<div class="break-before" id="sec-18">
+<div class="break-before har-section" id="sec-18">
     @include('har.laporan.partials.wo-kop', ['title' => 'WO WAITING MATERIAL DAN JASA', 'number' => $numbers['wo_waiting_material'] ?? 'FMKD-314-10.3.3-A17', 'revision' => $data['document']['revision'] ?? '01', 'date' => $periodEndDate])
 
     @foreach($bidangSheets as $bidangKey => $bidang)
@@ -1903,10 +1941,8 @@
     @include('har.laporan.partials.wo-keterangan')
 </div>
 
-{{-- 18. FORMULIR PEMELIHARAAN (13 FORMULIR PER MESIN) --}}
+{{-- 18. FORMULIR TEKNIS PdM (13 FORMULIR) --}}
 @php
-    $formulirList = $report['formulir'] ?? [];
-    $secIndex = 19;
     $formNumber = 18;
 @endphp
 
@@ -1917,7 +1953,7 @@
     @endphp
 
     @foreach($form['sheets'] as $sIdx => $sheet)
-        <div class="har-formulir-page" @if($sIdx === 0) id="{{ $currentSecId }}" @endif>
+        <div class="break-before har-section har-formulir-page" @if($sIdx === 0) id="{{ $currentSecId }}" @endif>
             <div class="har-h2" style="margin: 0 0 4px 0; font-size: 10px; color: #0b2545;">
                 {{ $currentFormNum }}. {{ $form['title'] }} — {{ $sheet['machine_name'] }}
             </div>
@@ -1928,20 +1964,45 @@
     @endforeach
 @endforeach
 
-{{-- LAMPIRAN FOTO KEGIATAN --}}
-@php
-    $lampiranSecId = 'sec-' . ($secIndex + count($formulirList));
-    $lampiranNum = $formNumber + count($formulirList);
-@endphp
-<div class="har-h2 break-before" id="{{ $lampiranSecId }}">{{ $lampiranNum }}. Lampiran Foto Kegiatan</div>
-@forelse($report['attachments'] as $a)
-    <div class="har-fig">
-        <img src="{{ $a['url'] }}" alt="{{ $a['title'] }}">
-        <figcaption>
-            <strong>{{ $a['title'] }}</strong>@if($a['engine']) · {{ $a['engine'] }}@endif @if($a['taken_date']) · {{ $a['taken_date'] }}@endif
-            @if($a['caption'])<br>{{ $a['caption'] }}@endif
-        </figcaption>
+{{-- FORMULIR PEMELIHARAAN (Daily Meeting, Logbook Mutasi Harian, Laporan Gangguan LH-05) --}}
+@foreach($harFormulirParts as $part)
+    <div class="break-before har-section{{ $part['orientation'] === 'landscape' ? ' har-landscape' : '' }}" id="har-formulir-{{ $part['key'] }}">
+        <div class="{{ $part['scope'] }}">
+            {!! $part['body'] !!}
+        </div>
     </div>
-@empty
-    <p class="har-note">Belum ada lampiran foto.</p>
-@endforelse
+@endforeach
+
+{{-- JADWAL PdM (Jadwal Harian, Piket Patrol Check, 5S5R, Meeting PdM) --}}
+@foreach($pdmJadwalParts as $part)
+    <div class="break-before har-section{{ $part['orientation'] === 'landscape' ? ' har-landscape' : '' }}" id="pdm-part-{{ $part['key'] }}">
+        <div class="{{ $part['scope'] }}">
+            {!! $part['body'] !!}
+        </div>
+    </div>
+@endforeach
+
+{{-- INPUT PdM (Kesiapan APD, Sample Monitoring, PTW, Checklist, Realisasi Prediktif, IK PdM) --}}
+@foreach($pdmInputParts as $part)
+    <div class="break-before har-section{{ $part['orientation'] === 'landscape' ? ' har-landscape' : '' }}" id="pdm-part-{{ $part['key'] }}">
+        <div class="{{ $part['scope'] }}">
+            {!! $part['body'] !!}
+        </div>
+    </div>
+@endforeach
+
+{{-- LAMPIRAN FOTO KEGIATAN --}}
+<div class="break-before har-section" id="{{ $lampiranSecId }}">
+    <div class="har-h2" style="margin-top:0;">{{ $lampiranNum }}. Lampiran Foto Kegiatan</div>
+    @forelse($report['attachments'] as $a)
+        <div class="har-fig">
+            <img src="{{ $a['url'] }}" alt="{{ $a['title'] }}">
+            <figcaption>
+                <strong>{{ $a['title'] }}</strong>@if($a['engine']) · {{ $a['engine'] }}@endif @if($a['taken_date']) · {{ $a['taken_date'] }}@endif
+                @if($a['caption'])<br>{{ $a['caption'] }}@endif
+            </figcaption>
+        </div>
+    @empty
+        <p class="har-note">Belum ada lampiran foto.</p>
+    @endforelse
+</div>

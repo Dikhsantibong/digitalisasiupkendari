@@ -11,6 +11,7 @@ use App\Models\PdmJadwalMeta;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\Pdm\PdmJadwalSigners;
+use App\Services\Reports\UlReportScope;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -448,12 +449,13 @@ class JadwalHarianController extends Controller
             ];
         })->all();
 
-        $meta = PdmJadwalMeta::query()
-            ->where('unit_id', $unit->id)
-            ->where('type', 'harian')
-            ->where('year', $year)
-            ->where('month', $month)
-            ->first();
+        $meta = UlReportScope::first(
+            PdmJadwalMeta::query()
+                ->where('unit_id', $unit->id)
+                ->where('type', 'harian')
+                ->where('year', $year)
+                ->where('month', $month),
+        );
         $meta = app(PdmJadwalSigners::class)->apply($meta, $unit, 'harian');
 
         $rows = PdmJadwalHarian::query()

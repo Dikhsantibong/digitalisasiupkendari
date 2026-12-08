@@ -11,6 +11,7 @@ use App\Models\PdmSampleMonitoring;
 use App\Models\PdmSampleMonitoringItem;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\Reports\UlReportScope;
 use App\Support\Indonesian;
 use App\Support\JadwalPdf;
 use App\Support\PdmInputKop;
@@ -165,8 +166,10 @@ class SampleMonitoringController extends Controller
      */
     private function document(Unit $unit, int $month, int $year): array
     {
-        $document = PdmSampleMonitoring::query()->with('items')
-            ->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->first();
+        $document = UlReportScope::first(
+            PdmSampleMonitoring::query()->with('items')
+                ->where('unit_id', $unit->id)->where('year', $year)->where('month', $month),
+        );
 
         $rows = [];
         foreach (PdmSampleMonitoringForm::SECTIONS as $key => $section) {
