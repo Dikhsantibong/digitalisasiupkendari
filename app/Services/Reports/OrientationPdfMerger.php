@@ -4,8 +4,6 @@ namespace App\Services\Reports;
 
 use App\Support\SafeRegex;
 use Barryvdh\DomPDF\Facade\Pdf;
-use Dompdf\Canvas;
-use Dompdf\Frame;
 use setasign\Fpdi\Fpdi;
 use setasign\Fpdi\PdfParser\StreamReader;
 
@@ -16,6 +14,8 @@ use setasign\Fpdi\PdfParser\StreamReader;
  */
 class OrientationPdfMerger
 {
+    public function __construct(private readonly SectionPdfRenderer $sections) {}
+
     /** Inline images from this many base64 characters (~110 KB) are moved to temp files. */
     private const INLINE_IMAGE_LIMIT = 150_000;
 
@@ -53,8 +53,8 @@ class OrientationPdfMerger
     /**
      * Renders a body made of `$sectionClass` blocks in document order, each on
      * A4 portrait — or landscape when the block also carries `$landscapeClass`.
-     * Every section starts on a new page; consecutive sections of the same
-     * orientation share one dompdf pass, and all passes are merged into one PDF.
+     * Every section starts on a new page and is its own dompdf document (kept by
+     * content, rendered in parallel — SectionPdfRenderer); all are merged into one PDF.
      *
      * Table-of-contents links (`<a href="#section-id">`) get the page number the
      * linked element starts on. The first `$unnumberedPages` pages (e.g. the
@@ -114,33 +114,46 @@ class OrientationPdfMerger
     ): string {
         $styles = SafeRegex::replace('#</?style[^>]*>#i', '', $stylesCss);
 
-        $groups = $this->groupSections($bodyHtml, $sectionClass, $landscapeClass);
-        if ($groups === []) {
-            $groups = [['orientation' => 'portrait', 'html' => $bodyHtml]];
+        $sections = $this->splitSections($bodyHtml, $sectionClass, $landscapeClass);
+        if ($sections === []) {
+            $sections = [['orientation' => 'portrait', 'html' => $bodyHtml]];
         }
 
         preg_match_all('/href=(["\'])[^"\']*#([A-Za-z][\w-]*)\1/', $bodyHtml, $matches);
         $linkedIds = array_values(array_unique($matches[2]));
 
-        $rendered = [];
+        // One dompdf document per section: kept by content and rendered side by side (SectionPdfRenderer).
+        $parts = array_map(fn (array $section): array => [
+            'html' => $section['html'],
+            'orientation' => $section['orientation'],
+            'track' => array_values(array_filter($linkedIds, fn (string $id): bool => str_contains($section['html'], 'id="'.$id.'"') || str_contains($section['html'], "id='".$id."'"))),
+        ], $sections);
+
+        $rendered = $this->sections->renderMany($styles, $parts);
+
         $anchorPages = [];
         $offset = 0;
-
-        foreach ($groups as $index => $group) {
-            $rendered[$index] = $this->renderGroup($styles, $group['html'], $group['orientation'], $linkedIds);
-
-            foreach ($rendered[$index]['anchors'] as $id => $page) {
+        foreach ($rendered as $result) {
+            foreach ($result['anchors'] as $id => $page) {
                 $anchorPages[$id] ??= $offset + $page - $unnumberedPages;
             }
 
-            $offset += $rendered[$index]['pages'];
+            $offset += $result['pages'];
         }
 
-        foreach ($groups as $index => $group) {
-            $filled = $this->fillLinkedPages($group['html'], $anchorPages);
+        // Daftar Isi & other links: print the page numbers found above.
+        $refilled = [];
+        foreach ($parts as $index => $part) {
+            $filled = $this->fillLinkedPages($part['html'], $anchorPages);
 
-            if ($filled !== $group['html']) {
-                $rendered[$index] = $this->renderGroup($styles, $filled, $group['orientation'], []);
+            if ($filled !== $part['html']) {
+                $refilled[$index] = ['html' => $filled, 'orientation' => $part['orientation'], 'track' => []];
+            }
+        }
+
+        if ($refilled !== []) {
+            foreach (array_combine(array_keys($refilled), $this->sections->renderMany($styles, array_values($refilled))) as $index => $result) {
+                $rendered[$index] = $result;
             }
         }
 
@@ -292,7 +305,12 @@ class OrientationPdfMerger
      *
      * @return list<array{orientation: string, html: string}>
      */
-    private function groupSections(string $bodyHtml, string $sectionClass, string $landscapeClass): array
+    /**
+     * The top-level `$sectionClass` blocks in document order, each with its orientation.
+     *
+     * @return list<array{orientation: string, html: string}>
+     */
+    private function splitSections(string $bodyHtml, string $sectionClass, string $landscapeClass): array
     {
         $doc = new \DOMDocument;
         libxml_use_internal_errors(true);
@@ -302,66 +320,20 @@ class OrientationPdfMerger
         $hasClass = fn (string $class): string => 'contains(concat(" ", normalize-space(@class), " "), " '.$class.' ")';
         $nodes = (new \DOMXPath($doc))->query('//*['.$hasClass($sectionClass).'][not(ancestor::*['.$hasClass($sectionClass).'])]');
 
-        $groups = [];
+        $sections = [];
         foreach ($nodes as $node) {
             if (! $node instanceof \DOMElement) {
                 continue;
             }
 
             $classes = preg_split('/\s+/', trim($node->getAttribute('class'))) ?: [];
-            $orientation = in_array($landscapeClass, $classes, true) ? 'landscape' : 'portrait';
-            $html = (string) $doc->saveHTML($node);
-
-            $last = array_key_last($groups);
-            if ($last !== null && $groups[$last]['orientation'] === $orientation) {
-                $groups[$last]['html'] .= '<div style="page-break-after: always;"></div>'.$html;
-            } else {
-                $groups[] = ['orientation' => $orientation, 'html' => $html];
-            }
+            $sections[] = [
+                'orientation' => in_array($landscapeClass, $classes, true) ? 'landscape' : 'portrait',
+                'html' => (string) $doc->saveHTML($node),
+            ];
         }
 
-        return $groups;
-    }
-
-    /**
-     * Renders one run of sections, recording the page (within this run) that
-     * each of `$trackIds` starts on.
-     *
-     * @param  list<string>  $trackIds
-     * @return array{pdf: string, pages: int, anchors: array<string, int>}
-     */
-    private function renderGroup(string $styles, string $html, string $orientation, array $trackIds): array
-    {
-        $document = '<!DOCTYPE html><html><head><meta charset="utf-8"><style>'
-            .$styles
-            .' @page{size:A4 '.$orientation.';}'
-            .'</style></head><body>'.$html.'</body></html>';
-
-        $pdf = Pdf::loadHTML($document)->setPaper('a4', $orientation);
-        $dompdf = $pdf->getDomPDF();
-
-        $anchors = [];
-        if ($trackIds !== []) {
-            $wanted = array_flip($trackIds);
-            $dompdf->setCallbacks([[
-                'event' => 'begin_frame',
-                'f' => function (Frame $frame, Canvas $canvas) use (&$anchors, $wanted): void {
-                    $node = $frame->get_node();
-                    if (! $node instanceof \DOMElement) {
-                        return;
-                    }
-
-                    $id = $node->getAttribute('id');
-                    if ($id !== '' && isset($wanted[$id]) && ! isset($anchors[$id])) {
-                        $anchors[$id] = $canvas->get_page_number();
-                    }
-                },
-            ]]);
-        }
-
-        $output = $pdf->output();
-
-        return ['pdf' => $output, 'pages' => $dompdf->getCanvas()->get_page_count(), 'anchors' => $anchors];
+        return $sections;
     }
 
     /**

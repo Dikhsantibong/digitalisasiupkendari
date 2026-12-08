@@ -26,4 +26,21 @@ return [
     | pratinjau menunggu lalu memuatnya otomatis. Dimatikan saat pengujian.
     */
     'pdf_background' => (bool) env('REPORT_PDF_BACKGROUND', true),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Render PDF Per Bagian: Cache & Paralel
+    |--------------------------------------------------------------------------
+    | Setiap bagian laporan dirender sebagai dokumen dompdf sendiri dan disimpan
+    | menurut isinya (pdf_part_cache), sehingga perubahan data satu poin hanya
+    | merender ulang poin itu. Bagian yang belum ada dirender bersamaan oleh
+    | beberapa proses `php artisan reports:render-pdf-parts` (pdf_workers:
+    | 'auto' = jumlah CPU, maks. 4; 1 = tanpa paralel). pdf_php_binary
+    | diisi bila PHP CLI server tidak ditemukan otomatis (mis. /usr/bin/php8.4).
+    */
+    'pdf_workers' => env('REPORT_PDF_WORKERS', 'auto'),
+
+    'pdf_part_cache' => env('REPORT_PDF_PART_CACHE', true) ? storage_path('app/private/report-pdf-parts') : null,
+
+    'pdf_php_binary' => env('REPORT_PDF_PHP_BINARY'),
 ];

@@ -83,3 +83,11 @@ User (2026-12-09): big units hit nginx "504 Gateway Time-out" on the PDF preview
 - Code that depends on `UlReportScope` must re-enter it inside the closure (it runs after the request scope is gone).
 - Throw from the closure when the output is wrong: nothing is stored and the waiting page shows "Coba lagi".
 - Tests run inline (`REPORT_PDF_BACKGROUND=false` in phpunit.xml: renders every time, stores nothing). To test background mode: `config(['reports.pdf_background' => true, 'cache.stores.file' => ['driver' => 'array']])`, `Storage::fake('local')`, `withoutDefer()`.
+
+## Report sections render one by one: cached by content, in parallel (SectionPdfRenderer)
+User (2026-12-09): the background render still took minutes. `OrientationPdfMerger::renderSections` renders every top-level section as its own dompdf document via `SectionPdfRenderer::renderMany()`: parts are kept in storage/app/private/report-pdf-parts under sha1(VERSION, orientation, CSS, HTML with the pdf-tmp/<random>/ folder stripped, tracked ids) and misses run in `php artisan reports:render-pdf-parts` workers (Process::pool, config reports.pdf_workers, PHP CLI from reports.pdf_php_binary or PhpExecutableFinder — PHP_BINARY is FPM under the web server). A failed worker is only logged: its parts render in-process. Rules:
+- Bump `SectionPdfRenderer::VERSION` whenever rendering options change (it invalidates every kept part).
+- Keep `isFontSubsettingEnabled` on for parts — without it every section embeds the full DejaVu font (25 MB PDFs).
+- Do not embed big transparent PNGs in report kop/headers: dompdf decodes alpha PNGs pixel by pixel per document (`EmbedsReportLogo::printLogo` keeps a 600 px copy).
+- Tests run with REPORT_PDF_WORKERS=1 and REPORT_PDF_PART_CACHE=false (phpunit.xml); SectionPdfRendererTest sets its own cache dir and uses Process::fake() for the parallel path.
+

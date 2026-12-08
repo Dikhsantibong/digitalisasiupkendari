@@ -20,7 +20,7 @@ trait EmbedsReportLogo
     {
         $plnPath = public_path('logo/sidebar-logo.png');
         if (is_file($plnPath)) {
-            $plnUri = 'data:image/png;base64,'.base64_encode((string) file_get_contents($plnPath));
+            $plnUri = 'data:image/png;base64,'.base64_encode(self::printLogo($plnPath));
             $html = SafeRegex::replace(
                 '#src=(["\'])(?!data:)[^"\']*logo/(?:sidebar-logo|logo)\.png\1#i',
                 'src="'.$plnUri.'"',
@@ -115,5 +115,46 @@ trait EmbedsReportLogo
         );
 
         return $html;
+    }
+
+    /**
+     * The PLN logo for PDFs: 600 px wide instead of 985 px, transparency kept.
+     * dompdf decodes transparent PNGs pixel by pixel in PHP, once per document —
+     * the full-size logo cost ~0.35 s for every rendered section (user 2026-12-09).
+     * Made once and kept in storage/app/pdf-assets until the logo file changes.
+     */
+    private static function printLogo(string $path): string
+    {
+        $target = storage_path('app/pdf-assets/'.pathinfo($path, PATHINFO_FILENAME).'-600-'.filemtime($path).'.png');
+        if (is_file($target)) {
+            return (string) file_get_contents($target);
+        }
+
+        $original = (string) file_get_contents($path);
+        $source = function_exists('imagecreatefromstring') ? @imagecreatefromstring($original) : false;
+        if ($source === false || imagesx($source) <= 600) {
+            return $original;
+        }
+
+        $width = 600;
+        $height = (int) max(1, round(imagesy($source) * $width / imagesx($source)));
+        $image = imagecreatetruecolor($width, $height);
+        imagealphablending($image, false);
+        imagesavealpha($image, true);
+        imagefill($image, 0, 0, imagecolorallocatealpha($image, 0, 0, 0, 127));
+        imagecopyresampled($image, $source, 0, 0, 0, 0, $width, $height, imagesx($source), imagesy($source));
+
+        ob_start();
+        imagepng($image, null, 9);
+        $bytes = (string) ob_get_clean();
+
+        if ($bytes === '') {
+            return $original;
+        }
+
+        @mkdir(dirname($target), 0775, true);
+        @file_put_contents($target, $bytes);
+
+        return $bytes;
     }
 }
