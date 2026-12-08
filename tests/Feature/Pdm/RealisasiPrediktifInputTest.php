@@ -95,6 +95,37 @@ class RealisasiPrediktifInputTest extends TestCase
         $this->assertSame('L', $reader->getTemplateSize($reader->importPage(1))['orientation']);
     }
 
+    public function test_deleting_rows_including_all_rows_does_not_resurrect_defaults(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $user = $this->userWithRole(RoleName::KoordinatorPdm, $unit);
+
+        $this->actingAs($user)
+            ->post(route('pdm.input.realisasi-prediktif.store'), [
+                'unit_id' => $unit->id, 'month' => 8, 'year' => 2026,
+                'rows' => [['uraian' => 'VIBRASI', 'rencana' => [1], 'realisasi' => []]],
+                'meta' => ['doc_number' => 'SMT-FM-KIT-02.01'],
+            ])
+            ->assertRedirect();
+
+        $this->actingAs($user)
+            ->post(route('pdm.input.realisasi-prediktif.store'), [
+                'unit_id' => $unit->id, 'month' => 8, 'year' => 2026,
+                'rows' => [],
+                'meta' => ['doc_number' => 'SMT-FM-KIT-02.01'],
+            ])
+            ->assertRedirect();
+
+        $this->assertSame(0, PdmRealisasiPrediktif::query()->where('unit_id', $unit->id)->count());
+
+        $this->actingAs($user)
+            ->get(route('pdm.input.realisasi-prediktif.index', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('has_saved', true)
+                ->has('rows', 0));
+    }
+
     public function test_a_role_without_pdm_input_cannot_save(): void
     {
         $unit = Unit::factory()->create(['is_active' => true]);

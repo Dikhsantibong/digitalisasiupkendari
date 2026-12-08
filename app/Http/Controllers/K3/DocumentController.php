@@ -16,6 +16,7 @@ use App\Services\ActivityLogger;
 use App\Services\K3\K3DocumentBuilder;
 use App\Services\K3\K3DocumentGridBuilder;
 use App\Services\Operasi\DocumentGridBuilder;
+use App\Services\Reports\BackgroundReportPdf;
 use App\Services\Reports\OrientationPdfMerger;
 use App\Services\Reports\ReportAttachmentMerger;
 use Illuminate\Http\RedirectResponse;
@@ -128,24 +129,26 @@ class DocumentController extends Controller
         $record = $this->currentRecord($unit->id, $month, $year);
         $styles = $this->builder->contentStyles();
 
-        if ($record !== null && $record->format === 'grid' && ! empty($record->content_grid)) {
-            $body = $this->embedAssets($this->builder->letterhead($data).$this->grids->gridToHtml($record->content_grid));
-            $pdf = $merger->render($styles, $body, [['show' => '', 'orientation' => 'landscape']], [], self::FOOTER);
-        } else {
-            $body = $this->embedAssets($record?->content_html !== null
+        $isGrid = $record !== null && $record->format === 'grid' && ! empty($record->content_grid);
+        $body = $isGrid
+            ? $this->embedAssets($this->builder->letterhead($data).$this->grids->gridToHtml($record->content_grid))
+            : $this->embedAssets($record?->content_html !== null
                 ? $this->withCurrentSignatures($record->content_html, ReportModule::K3, $unit, $month, $year)
                 : $this->builder->bodyHtml($data));
-            $pdf = $merger->renderSections($styles, $body, 'k3-section', 'k3-landscape', self::FOOTER, unnumberedPages: 1);
-        }
 
-        $pdf = app(ReportAttachmentMerger::class)->append($pdf, ReportModule::K3, $unit->id, $month, $year);
-
-        $disposition = $request->boolean('download') ? 'attachment' : 'inline';
-
-        return response($pdf, 200, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => $disposition.'; filename="Laporan-K3-'.$unit->id.'-'.$month.'-'.$year.'.pdf"',
-        ]);
+        // Rendered in the background and kept until the content changes (BackgroundReportPdf).
+        return app(BackgroundReportPdf::class)->respond(
+            $request,
+            "k3-{$unit->id}-{$year}-{$month}",
+            [$isGrid ? 'grid' : 'text', $styles, $body, BackgroundReportPdf::attachmentsSignature(ReportModule::K3, $unit->id, $month, $year)],
+            fn (): string => app(ReportAttachmentMerger::class)->append(
+                $isGrid
+                    ? $merger->render($styles, $body, [['show' => '', 'orientation' => 'landscape']], [], self::FOOTER)
+                    : $merger->renderSections($styles, $body, 'k3-section', 'k3-landscape', self::FOOTER, unnumberedPages: 1),
+                ReportModule::K3, $unit->id, $month, $year,
+            ),
+            'Laporan-K3-'.$unit->id.'-'.$month.'-'.$year.'.pdf',
+        );
     }
 
     public function store(Request $request): RedirectResponse

@@ -17,7 +17,9 @@ import {
 import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { usePermissions } from '@/hooks/use-permissions';
 import { dashboard } from '@/routes';
+import harLaporanKegiatan from '@/routes/har/pengusahaan/laporan-kegiatan';
 import pdmInput from '@/routes/pdm/input';
 import pdmForms from '@/routes/pdm/input/forms';
 import instruksiKerja from '@/routes/pdm/input/instruksi-kerja';
@@ -33,6 +35,8 @@ type InputCard = {
     icon: typeof HardHat;
     /** The form's page; cards without one are still being built. */
     href?: string;
+    /** Required permission (or any of them) to show the card; Super Admin sees all. */
+    permission?: string | string[];
 };
 
 const INPUT_MENUS: InputCard[] = [
@@ -132,9 +136,23 @@ const INPUT_MENUS: InputCard[] = [
         icon: ClipboardCheck,
         href: pdmForms.index('checklist-patrol-check').url,
     },
+    {
+        title: 'Laporan Kegiatan Pemeliharaan',
+        description:
+            'Kegiatan pemeliharaan mesin serta listrik & kontrol pembangkit per bulan — data bersama Pemeliharaan & PdM yang digabung ke Laporan Pemeliharaan.',
+        category: 'Kegiatan Pemeliharaan',
+        icon: NotebookPen,
+        href: harLaporanKegiatan.index().url,
+        permission: ['har.lapangan.laporan_kegiatan', 'har.pengusahaan.view'],
+    },
 ];
 
 export default function PdmInputIndex() {
+    const { can } = usePermissions();
+    const visibleMenus = INPUT_MENUS.filter(
+        (item) => !item.permission || can(item.permission),
+    );
+
     return (
         <>
             <Head title="Input PdM & Maturity Level" />
@@ -145,7 +163,7 @@ export default function PdmInputIndex() {
                 />
 
                 <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                    {INPUT_MENUS.map((item) => {
+                    {visibleMenus.map((item) => {
                         const Icon = item.icon;
 
                         return (

@@ -1,9 +1,7 @@
 import { Head, router } from '@inertiajs/react';
 import {
-    Activity,
     ArrowLeft,
     CheckCheck,
-    Download,
     FileSpreadsheet,
     Pencil,
     Plus,
@@ -45,7 +43,6 @@ import {
     SPECS,
     XLSX_COLORS,
 } from '@/lib/jadwal-excel';
-import type { StyleSpec } from '@/lib/jadwal-excel';
 import { dashboard } from '@/routes';
 import type { IdName } from '@/types';
 
@@ -817,7 +814,7 @@ return { ...SPECS.cellLeft, fill: baseBg };
                 </div>
 
                 {/* Main Table Card */}
-                <div className="rounded-md border border-border bg-card shadow-xs overflow-x-auto">
+                <div className="overflow-hidden rounded-md border border-border bg-card shadow-xs">
                     {/* Official Document Header in View */}
                     <div className="border-b border-border p-4 text-center bg-muted/10">
                         <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
@@ -864,7 +861,8 @@ return { ...SPECS.cellLeft, fill: baseBg };
                             />
                         </div>
                     ) : (
-                    <table className="excel-sheet w-full min-w-[1550px] border-collapse text-xs select-none">
+                    <div className="overflow-x-auto">
+                        <table className="excel-sheet w-full min-w-[1550px] border-collapse text-xs select-none">
                         <thead>
                             <tr className="border-b border-border bg-muted/60 text-muted-foreground">
                                 <th rowSpan={2} className="w-10 min-w-10 border-r border-border px-2 py-2 text-center font-bold">
@@ -1097,7 +1095,8 @@ return { ...SPECS.cellLeft, fill: baseBg };
                                 );
                             })}
                         </tbody>
-                    </table>
+                        </table>
+                    </div>
                     )}
                 </div>
 

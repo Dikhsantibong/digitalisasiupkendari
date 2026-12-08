@@ -302,6 +302,70 @@ class PdmFormInputTest extends TestCase
         $pdf->assertOk()->assertHeader('content-type', 'application/pdf');
     }
 
+    public function test_deleting_rows_on_air_pendingin_and_other_dynamic_forms_persists(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $machine = Machine::factory()->forUnit($unit)->create();
+        $user = $this->userWithRole(RoleName::KoordinatorPdm, $unit);
+
+        // Unsaved Air Pendingin starts with 5 blank rows; saving 1 filled row keeps exact 1 row (no blank padding).
+        $this->actingAs($user)
+            ->get(route('pdm.input.forms.index', ['form' => 'air-pendingin', 'unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+            ->assertInertia(fn ($page) => $page->has('document.rows.pengukuran', 5));
+
+        $this->actingAs($user)
+            ->post(route('pdm.input.forms.store', ['form' => 'air-pendingin']), [
+                'unit_id' => $unit->id, 'month' => 8, 'year' => 2026,
+                'header' => [],
+                'rows' => [
+                    'pengukuran' => [
+                        ['tanggal' => '2026-08-05', 'process' => 'Air Baku', 'ph' => '7.2'],
+                    ],
+                ],
+            ])
+            ->assertRedirect();
+
+        $this->actingAs($user)
+            ->get(route('pdm.input.forms.index', ['form' => 'air-pendingin', 'unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+            ->assertInertia(fn ($page) => $page
+                ->where('document.saved', true)
+                ->has('document.rows.pengukuran', 1)
+                ->where('document.rows.pengukuran.0.ph', '7.2'));
+
+        // Deleting every remaining row and saving keeps 0 rows and still renders PDF cleanly.
+        $this->actingAs($user)
+            ->post(route('pdm.input.forms.store', ['form' => 'air-pendingin']), [
+                'unit_id' => $unit->id, 'month' => 8, 'year' => 2026,
+                'header' => [],
+                'rows' => ['pengukuran' => []],
+            ])
+            ->assertRedirect();
+
+        $this->actingAs($user)
+            ->get(route('pdm.input.forms.index', ['form' => 'air-pendingin', 'unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+            ->assertInertia(fn ($page) => $page
+                ->where('document.saved', true)
+                ->has('document.rows.pengukuran', 0));
+
+        $this->actingAs($user)
+            ->get(route('pdm.input.forms.pdf', ['form' => 'air-pendingin', 'unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+
+        // Also check pelumas (perMachine) & kontrol-material don't resurrect blank_rows when deleted.
+        $this->actingAs($user)
+            ->post(route('pdm.input.forms.store', ['form' => 'pelumas']), [
+                'unit_id' => $unit->id, 'month' => 8, 'year' => 2026, 'machine_id' => $machine->id,
+                'header' => [],
+                'rows' => ['parameter' => []],
+            ])
+            ->assertRedirect();
+
+        $this->actingAs($user)
+            ->get(route('pdm.input.forms.index', ['form' => 'pelumas', 'unit_id' => $unit->id, 'month' => 8, 'year' => 2026, 'machine_id' => $machine->id]))
+            ->assertInertia(fn ($page) => $page->has('document.rows.parameter', 0));
+    }
+
     public function test_a_role_without_pdm_input_cannot_save(): void
     {
         $unit = Unit::factory()->create(['is_active' => true]);

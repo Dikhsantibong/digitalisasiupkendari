@@ -17,6 +17,7 @@ use App\Services\ActivityLogger;
 use App\Services\Har\HarDocumentBuilder;
 use App\Services\Har\HarDocumentGridBuilder;
 use App\Services\Operasi\DocumentGridBuilder;
+use App\Services\Reports\BackgroundReportPdf;
 use App\Services\Reports\OrientationPdfMerger;
 use App\Services\Reports\ReportAttachmentMerger;
 use App\Services\Reports\UlReportScope;
@@ -101,13 +102,20 @@ class LaporanPengusahaanController extends Controller
         });
 
         $body = $this->embedAssets($body);
-        $pdf = $isGrid
-            ? $merger->render($styles, $body, [['show' => '', 'orientation' => 'landscape']], [], self::FOOTER)
-            : $merger->renderSections($styles, $body, 'har-section', 'har-landscape', self::FOOTER, unnumberedPages: 1);
 
-        $pdf = app(ReportAttachmentMerger::class)->append($pdf, ReportModule::HarPengusahaan, $unit->id, $month, $year);
-
-        return $this->pdfBytesResponse($pdf, "Laporan-Pengusahaan-{$unit->id}-{$month}-{$year}.pdf", $request->boolean('download'));
+        // Rendered in the background and kept until the content changes (BackgroundReportPdf).
+        return app(BackgroundReportPdf::class)->respond(
+            $request,
+            "har-pengusahaan-{$unit->id}-{$year}-{$month}",
+            [$isGrid ? 'grid' : 'text', $styles, $body, BackgroundReportPdf::attachmentsSignature(ReportModule::HarPengusahaan, $unit->id, $month, $year)],
+            fn (): string => app(ReportAttachmentMerger::class)->append(
+                $isGrid
+                    ? $merger->render($styles, $body, [['show' => '', 'orientation' => 'landscape']], [], self::FOOTER)
+                    : $merger->renderSections($styles, $body, 'har-section', 'har-landscape', self::FOOTER, unnumberedPages: 1),
+                ReportModule::HarPengusahaan, $unit->id, $month, $year,
+            ),
+            "Laporan-Pengusahaan-{$unit->id}-{$month}-{$year}.pdf",
+        );
     }
 
     public function store(Request $request): RedirectResponse

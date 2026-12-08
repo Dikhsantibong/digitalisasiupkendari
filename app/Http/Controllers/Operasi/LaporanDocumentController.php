@@ -20,17 +20,20 @@ use App\Services\Operasi\OperasiReportSections;
 use App\Services\Operasi\OperasiReportTables;
 use App\Services\Operasi\Reports\OperasiReport;
 use App\Services\Operasi\Reports\ReportRegistry;
+use App\Services\Reports\BackgroundReportPdf;
 use App\Services\Reports\OrientationPdfMerger;
 use App\Services\Reports\ReportAttachmentMerger;
 use App\Support\Indonesian;
 use App\Support\SafeRegex;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use RuntimeException;
+
+use function Illuminate\Support\defer;
 
 /**
  * The editable Operasi report document — same feature as Berita Acara & the HAR
@@ -146,17 +149,22 @@ class LaporanDocumentController extends Controller
         $record = $this->currentRecord($definition, $unit->id, $engine?->id, $month, $year);
 
         $filename = "Laporan-{$definition->code()}-{$unit->id}-{$month}-{$year}.pdf";
+        $identity = "operasi-{$definition->code()}-{$unit->id}-".($engine?->id ?? 0)."-{$year}-{$month}";
+        $attachments = BackgroundReportPdf::attachmentsSignature(ReportModule::Operasi, $unit->id, $month, $year);
+        $appendAttachments = fn (string $pdf): string => app(ReportAttachmentMerger::class)->append($pdf, ReportModule::Operasi, $unit->id, $month, $year);
 
         if ($record !== null && $record->format === 'grid' && ! empty($record->content_grid)) {
             // Excel mode: the letterhead (logo + kop) is added here — a
             // spreadsheet cannot hold it — above the edited grid body.
-            $pdf = $this->renderReportPdf(
-                'operasi.laporan.pdf-shell',
-                ['content' => $this->embedAssets($this->letterhead($definition, $data).$this->gridBuilder->gridToHtml($record->content_grid))],
-            );
-            $pdf = app(ReportAttachmentMerger::class)->append($pdf, ReportModule::Operasi, $unit->id, $month, $year);
+            $content = $this->embedAssets($this->letterhead($definition, $data).$this->gridBuilder->gridToHtml($record->content_grid));
 
-            return $this->pdfBytesResponse($pdf, $filename, $request->boolean('download'));
+            return $this->backgroundPdf()->respond(
+                $request,
+                $identity,
+                ['grid', $content, $attachments],
+                fn (): string => $appendAttachments($this->renderReportPdf('operasi.laporan.pdf-shell', ['content' => $content])),
+                $filename,
+            );
         }
 
         // Text mode: every Daftar Isi point prints in its own orientation and the
@@ -167,43 +175,54 @@ class LaporanDocumentController extends Controller
             ? $merger->externalizeLargeImages($record->content_html, $imageDirectory)
             : [null, []];
 
-        try {
-            $content = $saved !== null
-                ? $this->refreshSavedHtml($saved, $unit, $month, $year)
-                : $this->bodyHtml($definition, $data, $this->documentNumber($unit, $month, $year), $unit, $month, $year);
+        // Runs after the (deferred) render: the temp photos are needed until then.
+        defer(fn () => OrientationPdfMerger::removeImageFiles($imageFiles, $imageDirectory));
 
-            // VI. Lampiran: the full daily Patrol Check & 5S5R sheets, rendered for the PDF only.
-            $lampiran = $this->tables->lampiran($unit, $month, $year);
+        $content = $saved !== null
+            ? $this->refreshSavedHtml($saved, $unit, $month, $year)
+            : $this->bodyHtml($definition, $data, $this->documentNumber($unit, $month, $year), $unit, $month, $year);
 
-            $styles = $this->styles($unit, $month, $year, $data).PHP_EOL.$lampiran['css'];
-            $body = $this->embedAssets(self::withPdfLampiran($content, $lampiran['html']));
+        // VI. Lampiran: the full daily Patrol Check & 5S5R sheets, rendered for the PDF only.
+        $lampiran = $this->tables->lampiran($unit, $month, $year);
 
-            // dompdf takes 15–25 s for this report: the rendered PDF is reused while the
-            // exact HTML & CSS are unchanged (any data or template change → new key; the
-            // per-request temp folder is left out of the key).
-            $cacheKey = 'operasi-report-pdf:v3:'.sha1(self::BODY_VERSION.'|'.$styles.'|'.str_replace(str_replace(DIRECTORY_SEPARATOR, '/', $imageDirectory), '', $body));
-            $pdf = Cache::store('file')->get($cacheKey);
-            if (! is_string($pdf) || $pdf === '') {
+        $styles = $this->styles($unit, $month, $year, $data).PHP_EOL.$lampiran['css'];
+        $body = $this->embedAssets(self::withPdfLampiran($content, $lampiran['html']));
+        $sections = max(self::sectionCount($saved ?? ''), self::sectionCount($body), 1);
+
+        // dompdf needs 15–60 s+ for this report — longer than the web server waits — so
+        // it renders in the background and is kept until the HTML, CSS or attachments
+        // change (the per-request temp folder is left out of the key).
+        return $this->backgroundPdf()->respond(
+            $request,
+            $identity,
+            [
+                'text-v'.self::BODY_VERSION,
+                $styles,
+                str_replace(str_replace(DIRECTORY_SEPARATOR, '/', $imageDirectory), '', $body),
+                $attachments,
+            ],
+            function () use ($merger, $styles, $body, $sections, $appendAttachments, $unit, $month, $year): string {
                 $pdf = $merger->renderSections($styles, $body, 'op-section', 'op-landscape', self::FOOTER, unnumberedPages: 1);
 
-                // Every section starts a page: fewer pages means a failed render — never cache it.
-                $sections = max(self::sectionCount($saved ?? ''), self::sectionCount($body), 1);
-                if (self::pdfPageCount($pdf) >= $sections) {
-                    Cache::store('file')->put($cacheKey, $pdf, now()->addDays(2));
-                } else {
-                    Log::warning('Laporan Operasi PDF has fewer pages than sections; not cached.', [
+                // Every section starts a page: fewer pages means a failed render — never keep it.
+                if (self::pdfPageCount($pdf) < $sections) {
+                    Log::warning('Laporan Operasi PDF has fewer pages than sections; not kept.', [
                         'unit_id' => $unit->id, 'month' => $month, 'year' => $year,
                         'pages' => self::pdfPageCount($pdf), 'sections' => $sections, 'body_bytes' => strlen($body),
                     ]);
+
+                    throw new RuntimeException('Halaman PDF lebih sedikit dari jumlah bagian laporan.');
                 }
-            }
-        } finally {
-            OrientationPdfMerger::removeImageFiles($imageFiles, $imageDirectory);
-        }
 
-        $pdf = app(ReportAttachmentMerger::class)->append($pdf, ReportModule::Operasi, $unit->id, $month, $year);
+                return $appendAttachments($pdf);
+            },
+            $filename,
+        );
+    }
 
-        return $this->pdfBytesResponse($pdf, $filename, $request->boolean('download'));
+    private function backgroundPdf(): BackgroundReportPdf
+    {
+        return app(BackgroundReportPdf::class);
     }
 
     public function store(Request $request, string $report): RedirectResponse

@@ -203,6 +203,13 @@ export default function PdmPermitToWorkInput({ unit, kop_lines, filters, options
                             </tr>
                         </thead>
                         <tbody>
+                            {rows.length === 0 && (
+                                <tr>
+                                    <td colSpan={can_write ? 6 : 5} className="border border-border p-3 text-center text-muted-foreground">
+                                        Belum ada baris data. Klik &quot;Tambah Baris&quot; untuk menambahkan.
+                                    </td>
+                                </tr>
+                            )}
                             {rows.map((row, index) => (
                                 <tr key={index} className="hover:bg-muted/30">
                                     <td className="border border-border p-1 text-center">{index + 1}</td>
@@ -228,6 +235,7 @@ export default function PdmPermitToWorkInput({ unit, kop_lines, filters, options
                                     {can_write && (
                                         <td className="border border-border p-0 text-center">
                                             <Button
+                                                type="button"
                                                 variant="ghost"
                                                 size="icon"
                                                 className="size-7 text-muted-foreground hover:text-destructive"

@@ -55,7 +55,7 @@ class RealisasiPrediktifController extends Controller
             'days' => $this->days($month, $year),
             'rows' => $this->rows($unit, $month, $year),
             'meta' => $this->meta($unit, $month, $year),
-            'has_saved' => PdmRealisasiPrediktif::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->exists(),
+            'has_saved' => $this->hasSaved($unit, $month, $year),
             'can_write' => $request->user()->hasPermissionTo(PermissionName::PdmInputWrite),
         ]);
     }
@@ -195,7 +195,9 @@ class RealisasiPrediktifController extends Controller
             ->orderBy('sort_order')->orderBy('id')->get();
 
         $rows = $saved->isEmpty()
-            ? array_map(fn (string $uraian): array => ['id' => null, 'uraian' => $uraian, 'mesin' => '', 'rencana' => [], 'realisasi' => [], 'durasi' => null, 'keterangan' => ''], self::DEFAULT_URAIAN)
+            ? ($this->hasSaved($unit, $month, $year)
+                ? []
+                : array_map(fn (string $uraian): array => ['id' => null, 'uraian' => $uraian, 'mesin' => '', 'rencana' => [], 'realisasi' => [], 'durasi' => null, 'keterangan' => ''], self::DEFAULT_URAIAN))
             : $saved->map(fn (PdmRealisasiPrediktif $r): array => [
                 'id' => $r->id,
                 'uraian' => $r->uraian,
@@ -211,6 +213,12 @@ class RealisasiPrediktifController extends Controller
             'realisasi_count' => count($row['realisasi']),
             'kinerja' => count($row['rencana']) > 0 ? round(count($row['realisasi']) / count($row['rencana']) * 100).'%' : '-',
         ], $rows);
+    }
+
+    private function hasSaved(Unit $unit, int $month, int $year): bool
+    {
+        return PdmRealisasiPrediktif::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->exists()
+            || PdmJadwalMeta::query()->where('unit_id', $unit->id)->where('type', self::META_TYPE)->where('year', $year)->where('month', $month)->exists();
     }
 
     /**

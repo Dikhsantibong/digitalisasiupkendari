@@ -10,6 +10,7 @@ use App\Models\UlReportDocument;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\Operasi\DocumentGridBuilder;
+use App\Services\Reports\BackgroundReportPdf;
 use App\Services\Reports\OrientationPdfMerger;
 use App\Services\Reports\UlReport;
 use App\Services\Reports\UlReportDocumentBuilder;
@@ -109,22 +110,25 @@ class LaporanUlController extends Controller
         $data = $this->builder->build($kind, $ul, $month, $year, $document, $request->user());
         $styles = $this->builder->contentStyles();
 
-        if ($record !== null && $record->format === 'grid' && ! empty($record->content_grid)) {
-            $body = $this->embedAssets($this->builder->letterhead($data).$this->grids->gridToHtml($record->content_grid));
-            $pdf = $merger->render($styles, $body, [['show' => '', 'orientation' => 'landscape']], [], self::FOOTER);
-        } else {
-            $body = $this->embedAssets($record?->content_html !== null
+        $isGrid = $record !== null && $record->format === 'grid' && ! empty($record->content_grid);
+        $body = $isGrid
+            ? $this->embedAssets($this->builder->letterhead($data).$this->grids->gridToHtml($record->content_grid))
+            : $this->embedAssets($record?->content_html !== null
                 ? $this->builder->withCurrentSignatures($record->content_html, $data['signatures'])
                 : $this->builder->bodyHtml($data));
-            $pdf = $merger->renderSections($styles, $body, 'ul-section', 'ul-landscape', self::FOOTER, unnumberedPages: 1);
-        }
 
         $filename = sprintf('%s_%s_%02d_%d.pdf', str_replace(' ', '_', UlReport::KINDS[$kind][0]), str_replace(' ', '_', $ul->name), $month, $year);
 
-        return response($pdf, 200, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => ($request->boolean('download') ? 'attachment' : 'inline').'; filename="'.$filename.'"',
-        ]);
+        // Rendered in the background and kept until the content changes (BackgroundReportPdf).
+        return app(BackgroundReportPdf::class)->respond(
+            $request,
+            "ul-{$kind}-{$ul->id}-{$year}-{$month}",
+            [$isGrid ? 'grid' : 'text', $styles, $body],
+            fn (): string => $isGrid
+                ? $merger->render($styles, $body, [['show' => '', 'orientation' => 'landscape']], [], self::FOOTER)
+                : $merger->renderSections($styles, $body, 'ul-section', 'ul-landscape', self::FOOTER, unnumberedPages: 1),
+            $filename,
+        );
     }
 
     public function store(Request $request, string $kind): RedirectResponse

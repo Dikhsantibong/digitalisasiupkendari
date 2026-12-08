@@ -141,8 +141,10 @@ class PdmFormDocuments
                     $this->row($section, $saved[$i] ?? []),
                     array_filter($default, fn ($v, string $col): bool => $this->type($section, $col) === 'readonly', ARRAY_FILTER_USE_BOTH),
                 ), $defaults, array_keys($defaults));
+            } elseif ($document !== null) {
+                $list = $saved;
             } else {
-                $list = $document !== null ? $saved : array_map(fn (array $default): array => $this->row($section, $default), $defaults);
+                $list = array_map(fn (array $default): array => $this->row($section, $default), $defaults);
                 $minimum = max((int) ($section['blank_rows'] ?? 0), count($list));
                 while (count($list) < $minimum) {
                     $list[] = $this->row($section, []);

@@ -23,3 +23,7 @@ User (2026-11-26/27): the operator shell input menus (Abnormal, Material, PTW, F
 
 ## Entry flow everywhere on the phone (HAR, K3, Logistik, PdM)
 User (2026-11-27): the list → full-screen form pattern applies to every module's phone input. Shared pieces: components/mobile/entry-screen.tsx (MobileEntryCard, EntryBadge, MobileFormScreen — no page logic, imported by row-editor/compact-rows without a cycle), entry-flow.tsx (MobileEntryList, MobileRowFlow, MobileFrame, formScreenOpen for server-driven sheets via ?form=1). MobileRowEditor `flow` prop (cards + Tambah/Simpan bar + screen; `bar: false` for grouped editors; a just-added row opens and is dropped again if left untouched); MobileCompactRows `onSave` (rows open on a screen, blank rows hidden). Pages pass save(onSaved). Desktop markup unchanged. Time Frame K3 lives in the Jadwal K3 hub (route stays k3.input.time-frame).
+
+## Phone dropdowns use the React Select, not a native <select>
+User (2026-12-09, Laporan Kegiatan Pemeliharaan): in phone forms, pick-one dropdowns (e.g. Mesin) use `@/components/ui/select` (Radix: SelectTrigger h-11 w-full + SelectContent position="popper"; its z-50 sits above MobileFormScreen's z-40), wrapped in a `div` (not a `<label>`). Short fixed lists (Jenis HAR, Hasil) are tap chips; optional blocks (material, nomor dokumen) fold in `<details>` and open when filled. A menu shown in a desktop sidebar section sits in the same phone group (Laporan Kegiatan for Koordinator PdM → group `har-input`).
+

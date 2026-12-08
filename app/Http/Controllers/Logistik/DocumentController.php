@@ -14,6 +14,7 @@ use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\Logistik\LogistikDocumentBuilder;
 use App\Services\Operasi\DocumentGridBuilder;
+use App\Services\Reports\BackgroundReportPdf;
 use App\Services\Reports\FragmentGridBuilder;
 use App\Services\Reports\OrientationPdfMerger;
 use App\Services\Reports\ReportAttachmentMerger;
@@ -99,24 +100,26 @@ class DocumentController extends Controller
         $record = $this->currentRecord($unit->id, $month, $year);
         $styles = $this->builder->contentStyles($data);
 
-        if ($record !== null && $record->format === 'grid' && ! empty($record->content_grid)) {
-            $body = $this->embedAssets($this->builder->letterhead($data).$this->grids->gridToHtml($record->content_grid));
-            $pdf = $merger->render($styles, $body, [['show' => '', 'orientation' => 'landscape']], [], self::FOOTER);
-        } else {
-            $body = $this->embedAssets($record?->content_html !== null
+        $isGrid = $record !== null && $record->format === 'grid' && ! empty($record->content_grid);
+        $body = $isGrid
+            ? $this->embedAssets($this->builder->letterhead($data).$this->grids->gridToHtml($record->content_grid))
+            : $this->embedAssets($record?->content_html !== null
                 ? $this->withCurrentSignatures($record->content_html, ReportModule::Logistik, $unit, $month, $year)
                 : $this->builder->bodyHtml($data));
-            $pdf = $merger->renderSections($styles, $body, 'lg-section', 'lg-landscape', self::FOOTER, unnumberedPages: 1);
-        }
 
-        $pdf = app(ReportAttachmentMerger::class)->append($pdf, ReportModule::Logistik, $unit->id, $month, $year);
-
-        $filename = sprintf('Laporan_Logistik_Gudang_%s_%02d_%d.pdf', str_replace(' ', '_', $unit->name), $month, $year);
-
-        return response($pdf, 200, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => ($request->boolean('download') ? 'attachment' : 'inline').'; filename="'.$filename.'"',
-        ]);
+        // Rendered in the background and kept until the content changes (BackgroundReportPdf).
+        return app(BackgroundReportPdf::class)->respond(
+            $request,
+            "logistik-{$unit->id}-{$year}-{$month}",
+            [$isGrid ? 'grid' : 'text', $styles, $body, BackgroundReportPdf::attachmentsSignature(ReportModule::Logistik, $unit->id, $month, $year)],
+            fn (): string => app(ReportAttachmentMerger::class)->append(
+                $isGrid
+                    ? $merger->render($styles, $body, [['show' => '', 'orientation' => 'landscape']], [], self::FOOTER)
+                    : $merger->renderSections($styles, $body, 'lg-section', 'lg-landscape', self::FOOTER, unnumberedPages: 1),
+                ReportModule::Logistik, $unit->id, $month, $year,
+            ),
+            sprintf('Laporan_Logistik_Gudang_%s_%02d_%d.pdf', str_replace(' ', '_', $unit->name), $month, $year),
+        );
     }
 
     public function store(Request $request): RedirectResponse

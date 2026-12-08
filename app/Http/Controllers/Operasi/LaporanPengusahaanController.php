@@ -15,6 +15,7 @@ use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\Operasi\DocumentGridBuilder;
 use App\Services\Operasi\OperasiPengusahaanDocument;
+use App\Services\Reports\BackgroundReportPdf;
 use App\Services\Reports\OrientationPdfMerger;
 use App\Services\Reports\ReportAttachmentMerger;
 use App\Services\Reports\UlReportScope;
@@ -105,26 +106,28 @@ class LaporanPengusahaanController extends Controller
         $record = $this->currentRecord($unit->id, $month, $year);
         $styles = $this->document->styles($data);
 
-        if ($record !== null && $record->format === 'grid' && ! empty($record->content_grid)) {
-            $body = $this->embedAssets($this->document->letterhead($data).$this->grids->gridToHtml($record->content_grid));
-            $pdf = $merger->render($styles, $body, [['show' => '', 'orientation' => 'landscape']], [], self::FOOTER);
-        } else {
+        $isGrid = $record !== null && $record->format === 'grid' && ! empty($record->content_grid);
+        $body = $isGrid
+            ? $this->embedAssets($this->document->letterhead($data).$this->grids->gridToHtml($record->content_grid))
             // Every chapter prints in its own orientation; portrait and landscape pages are merged in order.
-            $rawBody = $record?->content_html !== null
+            : $this->embedAssets($record?->content_html !== null
                 ? $this->document->refreshSignatureBlock($record->content_html, $unit, $month, $year, $request->user())
-                : $this->document->bodyHtml($data);
-            $body = $this->embedAssets($rawBody);
-            $pdf = $merger->renderSections($styles, $body, 'op-p-section', 'op-p-landscape', self::FOOTER, unnumberedPages: 1);
-        }
+                : $this->document->bodyHtml($data));
 
-        $pdf = app(ReportAttachmentMerger::class)->append($pdf, ReportModule::OperasiPengusahaan, $unit->id, $month, $year);
-
-        $disposition = $request->boolean('download') ? 'attachment' : 'inline';
-
-        return response($pdf, 200, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => $disposition.'; filename="Laporan-Pengusahaan-Operasi-'.$unit->id.'-'.$month.'-'.$year.'.pdf"',
-        ]);
+        // Rendered in the background (outside this request, so the UL scope is applied
+        // again there) and kept until the content changes (BackgroundReportPdf).
+        return app(BackgroundReportPdf::class)->respond(
+            $request,
+            "operasi-pengusahaan-{$unit->id}-{$year}-{$month}",
+            [$isGrid ? 'grid' : 'text', $styles, $body, BackgroundReportPdf::attachmentsSignature(ReportModule::OperasiPengusahaan, $unit->id, $month, $year)],
+            fn (): string => UlReportScope::run($unit, fn (): string => app(ReportAttachmentMerger::class)->append(
+                $isGrid
+                    ? $merger->render($styles, $body, [['show' => '', 'orientation' => 'landscape']], [], self::FOOTER)
+                    : $merger->renderSections($styles, $body, 'op-p-section', 'op-p-landscape', self::FOOTER, unnumberedPages: 1),
+                ReportModule::OperasiPengusahaan, $unit->id, $month, $year,
+            )),
+            'Laporan-Pengusahaan-Operasi-'.$unit->id.'-'.$month.'-'.$year.'.pdf',
+        );
     }
 
     public function store(Request $request): RedirectResponse

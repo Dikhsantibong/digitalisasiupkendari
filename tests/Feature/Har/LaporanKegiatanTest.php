@@ -180,4 +180,32 @@ class LaporanKegiatanTest extends TestCase
             'unit_id' => $foreign->id, 'month' => 8, 'year' => 2026, 'category' => 'mesin', 'entries' => [],
         ])->assertForbidden();
     }
+
+    public function test_super_admin_and_koordinator_pdm_reach_laporan_kegiatan_from_pdm_input_hub(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $superAdmin = $this->userWithRole(RoleName::SuperAdmin);
+        $pdm = $this->userWithRole(RoleName::KoordinatorPdm, $unit);
+
+        $this->actingAs($superAdmin)
+            ->get(route('pdm.input.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('pdm/input/index')
+                ->where('auth.isSuperAdmin', true));
+
+        $this->actingAs($superAdmin)
+            ->get(route('har.pengusahaan.laporan-kegiatan.index', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('pengusahaan/har/laporan-kegiatan/index')
+                ->where('can_write', true));
+
+        $this->actingAs($pdm)
+            ->get(route('pdm.input.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('pdm/input/index')
+                ->where('auth.permissions', fn ($permissions): bool => collect($permissions)->contains('har.lapangan.laporan_kegiatan')));
+    }
 }

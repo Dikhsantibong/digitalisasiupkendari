@@ -939,7 +939,7 @@ return { ...SPECS.cell, fill: baseBg };
                 </div>
 
                 {/* Main Table Card */}
-                <div className="rounded-md border border-border bg-card shadow-xs overflow-x-auto">
+                <div className="overflow-hidden rounded-md border border-border bg-card shadow-xs">
                     {/* Official Document Header in View */}
                     <div className="border-b border-border p-4 text-center bg-muted/10">
                         <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
@@ -1009,53 +1009,54 @@ return { ...SPECS.cell, fill: baseBg };
                             />
                         </div>
                     ) : (
-                    <table className="excel-sheet w-full min-w-[1550px] border-collapse text-xs">
-                        <thead>
-                            <tr className="border-b border-border bg-muted/60 text-muted-foreground">
-                                <th rowSpan={2} className="w-10 min-w-10 border-r border-border px-2 py-2 text-center font-bold">
-                                    No.
-                                </th>
-                                <th rowSpan={2} className="min-w-[180px] border-r border-border px-3 py-2 text-left font-bold">
-                                    Nama Personil
-                                </th>
-                                <th rowSpan={2} className="w-28 min-w-28 border-r border-border px-2 py-2 text-center font-bold">
-                                    No. Hp
-                                </th>
-                                <th
-                                    colSpan={daysInMonth}
-                                    className="border-r border-border px-2 py-1 text-center font-bold uppercase tracking-wider bg-muted/40"
-                                >
-                                    {month_name} {filters.year}
-                                </th>
-                                <th rowSpan={2} className="w-14 min-w-14 border-r border-border px-1 py-2 text-center font-bold">
-                                    TARGET
-                                </th>
-                                <th rowSpan={2} className="w-14 min-w-14 border-r border-border px-1 py-2 text-center font-bold">
-                                    REALISASI
-                                </th>
-                                <th rowSpan={2} className="w-16 min-w-16 border-r border-border px-1 py-2 text-center font-bold">
-                                    A. KINERJA
-                                </th>
-                                <th rowSpan={2} className="w-24 min-w-24 px-2 py-2 text-center font-bold no-print">
-                                    Aksi
-                                </th>
-                            </tr>
-                            <tr className="border-b border-border bg-muted/30 text-[11px]">
-                                {days.map((d) => (
-                                    <th
-                                        key={d.day}
-                                        title={d.holiday || (d.is_weekend ? 'Akhir Pekan' : `Hari ke-${d.day}`)}
-                                        className={`w-8 min-w-8 border-r border-border py-1 text-center font-medium ${
-                                            d.is_red
-                                                ? 'bg-[#ff0000] text-white font-bold'
-                                                : 'text-muted-foreground'
-                                        }`}
-                                    >
-                                        {d.day}
+                    <div className="overflow-x-auto">
+                        <table className="excel-sheet w-full min-w-[1360px] border-collapse text-xs">
+                            <thead>
+                                <tr className="border-b border-border bg-muted/60 text-muted-foreground">
+                                    <th rowSpan={2} className="w-10 min-w-10 border-r border-border px-2 py-2 text-center font-bold">
+                                        No.
                                     </th>
-                                ))}
-                            </tr>
-                        </thead>
+                                    <th rowSpan={2} className="w-[220px] min-w-[220px] border-r border-border px-3 py-2 text-left font-bold">
+                                        Nama Personil
+                                    </th>
+                                    <th rowSpan={2} className="w-[110px] min-w-[110px] border-r border-border px-2 py-2 text-center font-bold">
+                                        No. Hp
+                                    </th>
+                                    <th
+                                        colSpan={daysInMonth}
+                                        className="border-r border-border px-2 py-1 text-center font-bold uppercase tracking-wider bg-muted/40"
+                                    >
+                                        {month_name} {filters.year}
+                                    </th>
+                                    <th rowSpan={2} className="w-14 min-w-14 border-r border-border px-1 py-2 text-center font-bold">
+                                        TARGET
+                                    </th>
+                                    <th rowSpan={2} className="w-16 min-w-16 border-r border-border px-1 py-2 text-center font-bold">
+                                        REALISASI
+                                    </th>
+                                    <th rowSpan={2} className="w-16 min-w-16 border-r border-border px-1 py-2 text-center font-bold">
+                                        A. KINERJA
+                                    </th>
+                                    <th rowSpan={2} className="w-[128px] min-w-[128px] px-2 py-2 text-center font-bold no-print">
+                                        Aksi
+                                    </th>
+                                </tr>
+                                <tr className="border-b border-border bg-muted/30 text-[11px]">
+                                    {days.map((d) => (
+                                        <th
+                                            key={d.day}
+                                            title={d.holiday || (d.is_weekend ? 'Akhir Pekan' : `Hari ke-${d.day}`)}
+                                            className={`w-7 min-w-7 border-r border-border py-1 text-center font-medium ${
+                                                d.is_red
+                                                    ? 'bg-[#ff0000] text-white font-bold'
+                                                    : 'text-muted-foreground'
+                                            }`}
+                                        >
+                                            {d.day}
+                                        </th>
+                                    ))}
+                                </tr>
+                            </thead>
                         <tbody>
                             {rows.map((row, rIdx) => {
                                 const isCategory = row.is_category_header;
@@ -1111,14 +1112,15 @@ return { ...SPECS.cell, fill: baseBg };
                                         </td>
 
                                         {/* Nama */}
-                                        <td className="border-r border-border px-2 py-1 font-semibold text-foreground min-w-[180px] align-middle whitespace-normal">
+                                        <td className="w-[220px] min-w-[220px] border-r border-border px-2 py-1 align-middle font-semibold whitespace-normal text-foreground">
                                             <div className="flex items-center gap-1">
                                                 <AutoWrapCellInput
                                                     value={row.nama}
                                                     onChange={(val) => handleUpdateNama(rIdx, val)}
                                                     placeholder="Nama Teknisi..."
                                                     emptyFallback="-"
-                                                    className="min-w-0 flex-1 font-semibold"
+                                                    wrapperClassName="min-w-0 flex-1"
+                                                    className="font-semibold"
                                                     readOnly={!can_write}
                                                 />
                                                 {can_write && (
@@ -1127,6 +1129,7 @@ return { ...SPECS.cell, fill: baseBg };
                                                         employeeId={row.employee_id}
                                                         labelText={row.nama}
                                                         onSelect={(id, name) => handlePickEmployee(rIdx, id, name)}
+                                                        variant="icon"
                                                         placeholder="Pilih personil pemeliharaan"
                                                     />
                                                 )}
@@ -1157,7 +1160,7 @@ return { ...SPECS.cell, fill: baseBg };
                                                 <td
                                                     key={d.day}
                                                     onClick={() => handleToggleDay(rIdx, d.day)}
-                                                    className={`w-8 min-w-8 border-r border-border p-0 text-center font-bold transition-colors ${
+                                                    className={`w-7 min-w-7 border-r border-border p-0 text-center font-bold transition-colors ${
                                                         isRed
                                                             ? 'bg-[#ff0000] text-white'
                                                             : isMarked
@@ -1166,7 +1169,7 @@ return { ...SPECS.cell, fill: baseBg };
                                                     } ${can_write ? 'cursor-pointer select-none' : ''}`}
                                                     title={`Hari ${d.day} (${d.dow}): Klik untuk centang piket patrol`}
                                                 >
-                                                    <div className="flex h-7 w-8 min-w-8 items-center justify-center">
+                                                    <div className="flex h-7 w-7 min-w-7 items-center justify-center">
                                                         {isMarked ? '1' : ''}
                                                     </div>
                                                 </td>
@@ -1269,7 +1272,8 @@ return { ...SPECS.cell, fill: baseBg };
                                 );
                             })}
                         </tbody>
-                    </table>
+                        </table>
+                    </div>
                     )}
                 </div>
 

@@ -105,6 +105,42 @@ class KesiapanApdInputTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_deleting_rows_including_all_rows_does_not_resurrect_defaults(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $user = $this->userWithRole(RoleName::KoordinatorPdm, $unit);
+
+        $this->actingAs($user)
+            ->post(route('pdm.input.kesiapan-apd.store'), [
+                'unit_id' => $unit->id, 'month' => 8, 'year' => 2026,
+                'rows' => [
+                    ['kelompok' => 'APD', 'inspeksi' => 'Helm', 'jumlah' => 5],
+                    ['kelompok' => 'APD', 'inspeksi' => 'Rompi', 'jumlah' => 3],
+                ],
+                'meta' => ['catatan' => 'Catatan awal'],
+            ])
+            ->assertRedirect();
+
+        // Remove all rows and save -> stays 0 rows on reload instead of restoring defaults.
+        $this->actingAs($user)
+            ->post(route('pdm.input.kesiapan-apd.store'), [
+                'unit_id' => $unit->id, 'month' => 8, 'year' => 2026,
+                'rows' => [],
+                'meta' => ['catatan' => 'Semua baris dihapus'],
+            ])
+            ->assertRedirect();
+
+        $this->assertSame(0, PdmKesiapanApd::query()->where('unit_id', $unit->id)->count());
+
+        $this->actingAs($user)
+            ->get(route('pdm.input.kesiapan-apd.index', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('has_saved', true)
+                ->has('rows', 0)
+                ->where('meta.catatan', 'Semua baris dihapus'));
+    }
+
     public function test_a_foreign_unit_cannot_be_opened(): void
     {
         $own = Unit::factory()->create(['is_active' => true]);

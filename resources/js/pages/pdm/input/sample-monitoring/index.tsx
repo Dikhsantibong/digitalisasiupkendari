@@ -200,6 +200,13 @@ export default function PdmSampleMonitoringInput({ unit, kop_lines, filters, opt
                             </tr>
                         </thead>
                         <tbody>
+                            {rows[key].length === 0 && (
+                                <tr>
+                                    <td colSpan={section.columns.length + (can_write ? 2 : 1)} className="border border-border p-3 text-center text-muted-foreground">
+                                        Belum ada baris data. Klik &quot;Tambah Baris&quot; untuk menambahkan.
+                                    </td>
+                                </tr>
+                            )}
                             {rows[key].map((row, index) => (
                                 <tr key={index} className="hover:bg-muted/30">
                                     <td className="border border-border p-1 text-center">{index + 1}</td>
@@ -208,7 +215,7 @@ export default function PdmSampleMonitoringInput({ unit, kop_lines, filters, opt
                                     ))}
                                     {can_write && (
                                         <td className="border border-border p-0 text-center">
-                                            <Button variant="ghost" size="icon" className="size-7 text-muted-foreground hover:text-destructive" onClick={() => removeRow(key, index)} title="Hapus baris">
+                                            <Button type="button" variant="ghost" size="icon" className="size-7 text-muted-foreground hover:text-destructive" onClick={() => removeRow(key, index)} title="Hapus baris">
                                                 <Trash2 className="size-3.5" />
                                             </Button>
                                         </td>

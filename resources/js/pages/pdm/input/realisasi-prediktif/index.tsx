@@ -95,7 +95,23 @@ export default function PdmRealisasiPrediktifInput({ unit, kop_lines, filters, o
         }
 
         setSaving(true);
-        router.post(realisasiPrediktif.store().url, { ...query, rows, meta }, { preserveScroll: true, onSuccess: () => setDirty(false), onFinish: () => setSaving(false) });
+        router.post(
+            realisasiPrediktif.store().url,
+            { ...query, rows, meta },
+            {
+                preserveScroll: true,
+                onSuccess: (page) => {
+                    const nextRows = (page.props as unknown as Partial<Props>).rows;
+
+                    if (nextRows) {
+                        setRows(nextRows);
+                    }
+
+                    setDirty(false);
+                },
+                onFinish: () => setSaving(false),
+            },
+        );
     };
 
     const exportExcel = async () => {
@@ -214,6 +230,13 @@ export default function PdmRealisasiPrediktifInput({ unit, kop_lines, filters, o
                             </tr>
                         </thead>
                         <tbody>
+                            {rows.length === 0 && (
+                                <tr>
+                                    <td colSpan={8 + days.length + (can_write ? 1 : 0)} className="border border-border p-3 text-center text-muted-foreground">
+                                        Belum ada kegiatan prediktif. Klik &quot;Tambah Kegiatan&quot; untuk menambahkan.
+                                    </td>
+                                </tr>
+                            )}
                             {rows.map((row, index) => (
                                 <Fragment key={index}>
                                     <tr>
@@ -243,6 +266,7 @@ export default function PdmRealisasiPrediktifInput({ unit, kop_lines, filters, o
                                         {can_write && (
                                             <td rowSpan={2} className="border border-border p-0 text-center">
                                                 <Button
+                                                    type="button"
                                                     variant="ghost"
                                                     size="icon"
                                                     className="size-7 text-muted-foreground hover:text-destructive"

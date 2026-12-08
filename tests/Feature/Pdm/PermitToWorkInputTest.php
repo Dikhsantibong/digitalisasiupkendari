@@ -72,6 +72,31 @@ class PermitToWorkInputTest extends TestCase
         $this->assertSame('P', $reader->getTemplateSize($reader->importPage(1))['orientation']);
     }
 
+    public function test_deleting_a_saved_permit_row_removes_it_from_database(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $user = $this->userWithRole(RoleName::KoordinatorPdm, $unit);
+
+        $this->actingAs($user)->post(route('pdm.input.permit-to-work.store'), [
+            'unit_id' => $unit->id, 'month' => 8, 'year' => 2026,
+            'rows' => [
+                ['uraian' => 'PTW #1 Dihapus', 'tanggal' => '2026-08-04', 'status' => 'open'],
+                ['uraian' => 'PTW #2 Disimpan', 'tanggal' => '2026-08-05', 'status' => 'close'],
+            ],
+        ])->assertRedirect();
+
+        $this->actingAs($user)->post(route('pdm.input.permit-to-work.store'), [
+            'unit_id' => $unit->id, 'month' => 8, 'year' => 2026,
+            'rows' => [
+                ['uraian' => 'PTW #2 Disimpan', 'tanggal' => '2026-08-05', 'status' => 'close'],
+            ],
+        ])->assertRedirect();
+
+        $permits = PdmPermitToWork::query()->where('unit_id', $unit->id)->orderBy('no_urut')->get();
+        $this->assertCount(1, $permits);
+        $this->assertSame('PTW #2 Disimpan', $permits[0]->uraian);
+    }
+
     public function test_an_invalid_status_is_rejected(): void
     {
         $unit = Unit::factory()->create(['is_active' => true]);

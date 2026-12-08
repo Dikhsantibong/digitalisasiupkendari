@@ -229,12 +229,14 @@ export const PDM_MENUS: MobileMenu[] = [
         component: `pdm/formulir/${menu.slug}/index`,
         permission: 'pdm.input.view',
     })),
+    // Same place as on the desktop sidebar (Pemeliharaan › Input Pemeliharaan), user 2026-12-09.
     {
         key: 'pdm-har-laporan-kegiatan',
-        group: 'pdm-input',
+        group: 'har-input',
         title: 'Laporan Kegiatan Pemeliharaan',
         short: 'Laporan Kegiatan',
-        description: 'Input kegiatan pemeliharaan & PdM (digabung ke Laporan Pemeliharaan)',
+        description:
+            'Input kegiatan pemeliharaan & PdM (digabung ke Laporan Pemeliharaan)',
         icon: NotebookPen,
         tone: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
         href: harLaporanKegiatan.index().url,

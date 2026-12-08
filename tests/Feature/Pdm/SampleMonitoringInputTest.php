@@ -116,6 +116,37 @@ class SampleMonitoringInputTest extends TestCase
         $this->assertSame('L', $reader->getTemplateSize($reader->importPage(1))['orientation']);
     }
 
+    public function test_deleting_a_saved_sample_row_removes_it_from_database(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $user = $this->userWithRole(RoleName::KoordinatorPdm, $unit);
+
+        $this->actingAs($user)->post(route('pdm.input.sample-monitoring.store'), [
+            'unit_id' => $unit->id, 'month' => 8, 'year' => 2026,
+            'rows' => [
+                'pengiriman' => [
+                    ['jenis_sample' => 'Sample Oli', 'unit_peralatan' => 'Mesin #1', 'status_pengiriman' => 'Dikirim'],
+                    ['jenis_sample' => 'Sample Oli', 'unit_peralatan' => 'Mesin #2', 'status_pengiriman' => 'Dikirim'],
+                ],
+            ],
+        ])->assertRedirect();
+
+        // Save again after deleting the first row -> only Mesin #2 remains in DB.
+        $this->actingAs($user)->post(route('pdm.input.sample-monitoring.store'), [
+            'unit_id' => $unit->id, 'month' => 8, 'year' => 2026,
+            'rows' => [
+                'pengiriman' => [
+                    ['jenis_sample' => 'Sample Oli', 'unit_peralatan' => 'Mesin #2', 'status_pengiriman' => 'Dikirim'],
+                ],
+            ],
+        ])->assertRedirect();
+
+        $document = PdmSampleMonitoring::query()->with('items')->where('unit_id', $unit->id)->firstOrFail();
+        $pengiriman = $document->items->where('section', 'pengiriman')->values();
+        $this->assertCount(1, $pengiriman);
+        $this->assertSame('Mesin #2', $pengiriman[0]->data['unit_peralatan']);
+    }
+
     public function test_a_role_without_pdm_input_cannot_open_the_form(): void
     {
         $unit = Unit::factory()->create(['is_active' => true]);

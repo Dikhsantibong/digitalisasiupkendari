@@ -16,6 +16,7 @@ use App\Services\ActivityLogger;
 use App\Services\Har\HarDocumentBuilder;
 use App\Services\Har\HarDocumentGridBuilder;
 use App\Services\Operasi\DocumentGridBuilder;
+use App\Services\Reports\BackgroundReportPdf;
 use App\Services\Reports\OrientationPdfMerger;
 use App\Services\Reports\ReportAttachmentMerger;
 use Illuminate\Http\RedirectResponse;
@@ -127,11 +128,11 @@ class DocumentController extends Controller
 
         $styles = $this->builder->contentStyles($data);
 
-        if ($record !== null && $record->format === 'grid' && ! empty($record->content_grid)) {
+        $isGrid = $record !== null && $record->format === 'grid' && ! empty($record->content_grid);
+        if ($isGrid) {
             // Excel mode: the letterhead (logo + kop) is added here — a
             // spreadsheet cannot hold it — above the edited grid body.
             $body = $this->embedAssets($this->builder->letterhead($data).$this->grids->gridToHtml($record->content_grid));
-            $pdf = $merger->render($styles, $body, [['show' => '', 'orientation' => 'landscape']], [], self::FOOTER);
         } else {
             // Text mode: the body already contains the letterhead inline; each
             // `.har-section` prints on its own orientation (jadwal & input
@@ -139,17 +140,21 @@ class DocumentController extends Controller
             $body = $this->embedAssets($record?->content_html !== null
                 ? $this->withCurrentSignatures($record->content_html, ReportModule::Har, $unit, $month, $year)
                 : $this->builder->bodyHtml($data));
-            $pdf = $merger->renderSections($styles, $body, 'har-section', 'har-landscape', self::FOOTER, unnumberedPages: 1);
         }
 
-        $pdf = app(ReportAttachmentMerger::class)->append($pdf, ReportModule::Har, $unit->id, $month, $year);
-
-        $filename = "Laporan-HAR-{$unit->id}-{$month}-{$year}.pdf";
-
-        return response($pdf, 200, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => ($request->boolean('download') ? 'attachment' : 'inline').'; filename="'.$filename.'"',
-        ]);
+        // Rendered in the background and kept until the content changes (BackgroundReportPdf).
+        return app(BackgroundReportPdf::class)->respond(
+            $request,
+            "har-{$unit->id}-{$year}-{$month}",
+            [$isGrid ? 'grid' : 'text', $styles, $body, BackgroundReportPdf::attachmentsSignature(ReportModule::Har, $unit->id, $month, $year)],
+            fn (): string => app(ReportAttachmentMerger::class)->append(
+                $isGrid
+                    ? $merger->render($styles, $body, [['show' => '', 'orientation' => 'landscape']], [], self::FOOTER)
+                    : $merger->renderSections($styles, $body, 'har-section', 'har-landscape', self::FOOTER, unnumberedPages: 1),
+                ReportModule::Har, $unit->id, $month, $year,
+            ),
+            "Laporan-HAR-{$unit->id}-{$month}-{$year}.pdf",
+        );
     }
 
     public function store(Request $request): RedirectResponse

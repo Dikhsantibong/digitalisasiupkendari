@@ -16,6 +16,7 @@ use App\Services\ActivityLogger;
 use App\Services\K3\K3DocumentBuilder;
 use App\Services\K3\K3DocumentGridBuilder;
 use App\Services\Operasi\DocumentGridBuilder;
+use App\Services\Reports\BackgroundReportPdf;
 use App\Services\Reports\OrientationPdfMerger;
 use App\Services\Reports\ReportAttachmentMerger;
 use App\Services\Reports\UlReportScope;
@@ -94,9 +95,12 @@ class LaporanPengusahaanController extends Controller
         $bodyHtml = $record?->content_html ?? UlReportScope::run($unit, fn (): string => $this->builder->pengusahaanBodyHtml($data));
 
         if ($record !== null && $record->format === 'grid' && ! empty($record->content_grid)) {
+            $kind = 'grid';
             $body = $this->embedAssets($this->builder->letterhead($data).$this->grids->gridToHtml($record->content_grid));
-            $pdf = $merger->render($styles, $body, [['show' => '', 'orientation' => 'landscape']], [], self::FOOTER);
+            $segments = [['show' => '', 'orientation' => 'landscape']];
+            $only = [];
         } else {
+            $kind = 'text';
             $body = $this->embedAssets($bodyHtml);
             // Portrait cover & narrow sections, landscape wide tables (and the photo
             // appendix of documents saved before the report moved to pengusahaan data).
@@ -105,17 +109,20 @@ class LaporanPengusahaanController extends Controller
                 ['show' => 'seg-tables-wide', 'orientation' => 'landscape'],
                 ['show' => 'seg-attachments', 'orientation' => 'portrait'],
             ], fn (array $segment): bool => str_contains($body, $segment['show'])));
-            $pdf = $merger->render($styles, $body, $segments, array_column($segments, 'show'), self::FOOTER);
+            $only = array_column($segments, 'show');
         }
 
-        $pdf = app(ReportAttachmentMerger::class)->append($pdf, ReportModule::K3Pengusahaan, $unit->id, $month, $year);
-
-        $disposition = $request->boolean('download') ? 'attachment' : 'inline';
-
-        return response($pdf, 200, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => $disposition.'; filename="Laporan-Pengusahaan-K3-'.$unit->id.'-'.$month.'-'.$year.'.pdf"',
-        ]);
+        // Rendered in the background and kept until the content changes (BackgroundReportPdf).
+        return app(BackgroundReportPdf::class)->respond(
+            $request,
+            "k3-pengusahaan-{$unit->id}-{$year}-{$month}",
+            [$kind, $styles, $body, BackgroundReportPdf::attachmentsSignature(ReportModule::K3Pengusahaan, $unit->id, $month, $year)],
+            fn (): string => app(ReportAttachmentMerger::class)->append(
+                $merger->render($styles, $body, $segments, $only, self::FOOTER),
+                ReportModule::K3Pengusahaan, $unit->id, $month, $year,
+            ),
+            'Laporan-Pengusahaan-K3-'.$unit->id.'-'.$month.'-'.$year.'.pdf',
+        );
     }
 
     public function store(Request $request): RedirectResponse

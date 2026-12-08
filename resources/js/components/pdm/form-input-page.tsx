@@ -2,6 +2,7 @@ import { Head, router } from '@inertiajs/react';
 import {
     Check,
     Download,
+    Eraser,
     FileSpreadsheet,
     ImagePlus,
     Plus,
@@ -737,6 +738,21 @@ export function PdmFormInputPage({
                             )}
                         </thead>
                         <tbody>
+                            {list.length === 0 && (
+                                <tr>
+                                    <td
+                                        colSpan={
+                                            1 +
+                                            section.columns.length +
+                                            (hasActionCol ? 1 : 0)
+                                        }
+                                        className="border border-border p-3 text-center text-muted-foreground"
+                                    >
+                                        Belum ada baris data. Klik &quot;Tambah
+                                        Baris&quot; untuk menambahkan.
+                                    </td>
+                                </tr>
+                            )}
                             {list.map((row, index) => (
                                 <tr key={index} className="hover:bg-muted/30">
                                     <td className="border border-border p-1 text-center">
@@ -766,22 +782,41 @@ export function PdmFormInputPage({
                                             )}
                                         </td>
                                     ))}
-                                    {canAdd && (
+                                    {hasActionCol && (
                                         <td className="border border-border p-0 text-center">
-                                            <Button
-                                                variant="ghost"
-                                                size="icon"
-                                                className="size-7 text-muted-foreground hover:text-destructive"
-                                                onClick={() =>
-                                                    removeRow(
-                                                        section.key,
-                                                        index,
-                                                    )
-                                                }
-                                                title="Hapus baris"
-                                            >
-                                                <Trash2 className="size-3.5" />
-                                            </Button>
+                                            {canAdd ? (
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    className="size-7 text-muted-foreground hover:text-destructive"
+                                                    onClick={() =>
+                                                        removeRow(
+                                                            section.key,
+                                                            index,
+                                                        )
+                                                    }
+                                                    title="Hapus baris"
+                                                >
+                                                    <Trash2 className="size-3.5" />
+                                                </Button>
+                                            ) : (
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    className="size-7 text-muted-foreground hover:text-destructive"
+                                                    onClick={() =>
+                                                        clearFixedRow(
+                                                            section,
+                                                            index,
+                                                        )
+                                                    }
+                                                    title="Kosongkan isi baris"
+                                                >
+                                                    <Eraser className="size-3.5" />
+                                                </Button>
+                                            )}
                                         </td>
                                     )}
                                 </tr>
@@ -806,7 +841,7 @@ export function PdmFormInputPage({
                                                 : ''}
                                         </td>
                                     ))}
-                                    {canAdd && (
+                                    {hasActionCol && (
                                         <td className="border border-border" />
                                     )}
                                 </tr>

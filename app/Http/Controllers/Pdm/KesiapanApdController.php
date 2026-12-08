@@ -51,7 +51,7 @@ class KesiapanApdController extends Controller
             ],
             'rows' => $this->rows($unit, $month, $year),
             'meta' => $this->meta($unit, $month, $year),
-            'has_saved' => PdmKesiapanApd::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->exists(),
+            'has_saved' => $this->hasSaved($unit, $month, $year),
             'can_write' => $request->user()->hasPermissionTo(PermissionName::PdmInputWrite),
         ]);
     }
@@ -163,7 +163,7 @@ class KesiapanApdController extends Controller
             ->orderBy('sort_order')->orderBy('id')->get();
 
         if ($saved->isEmpty()) {
-            return PdmKesiapanApdForm::defaultRows();
+            return $this->hasSaved($unit, $month, $year) ? [] : PdmKesiapanApdForm::defaultRows();
         }
 
         return $saved->map(fn (PdmKesiapanApd $r): array => [
@@ -176,6 +176,12 @@ class KesiapanApdController extends Controller
             ...collect(array_keys(PdmKesiapanApdForm::OPTIONS))->mapWithKeys(fn (string $field): array => [$field => $r->{$field}])->all(),
             'keterangan' => (string) ($r->keterangan ?? ''),
         ])->all();
+    }
+
+    private function hasSaved(Unit $unit, int $month, int $year): bool
+    {
+        return PdmKesiapanApd::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->exists()
+            || PdmJadwalMeta::query()->where('unit_id', $unit->id)->where('type', self::META_TYPE)->where('year', $year)->where('month', $month)->exists();
     }
 
     /**

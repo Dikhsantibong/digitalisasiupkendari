@@ -36,6 +36,7 @@ use App\Services\Operasi\OperasiReportTables;
 use App\Services\Reports\OrientationPdfMerger;
 use Database\Seeders\AttendanceCodeSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia;
 use setasign\Fpdi\Fpdi;
 use setasign\Fpdi\PdfParser\StreamReader;
@@ -383,24 +384,31 @@ class LaporanDocumentStructureTest extends TestCase
         $this->assertStringContainsString('Membersihkan area ruang mesin', $lampiran);
     }
 
-    public function test_an_unchanged_report_pdf_is_served_from_the_cache(): void
+    public function test_an_unchanged_report_pdf_is_rendered_in_the_background_once_and_then_served_from_disk(): void
     {
+        $this->useBackgroundPdfs();
         [$unit, $engine] = $this->unitWithEngine();
         $user = $this->userWithRole(RoleName::KoordinatorOperasi, $unit);
         $url = route('operasi.laporan.document.pdf', [
             'report' => self::REPORT, 'unit_id' => $unit->id, 'engine_id' => $engine->id, 'month' => 8, 'year' => 2026,
         ]);
 
-        $first = $this->actingAs($user)->get($url)->assertOk()->getContent();
+        // The first visit gets the waiting page at once; the render runs after the response.
+        $this->actingAs($user)->get($url)->assertOk()->assertSee('Menyiapkan PDF laporan', false);
+        $this->actingAs($user)->get($url.'&pdf_status=1')->assertOk()->assertExactJson(['state' => 'ready']);
+        $this->assertCount(1, Storage::disk('local')->allFiles('report-pdfs'));
 
         $merger = $this->mock(OrientationPdfMerger::class);
         $merger->shouldNotReceive('renderSections');
 
-        $this->assertSame($first, $this->actingAs($user)->get($url)->assertOk()->getContent());
+        $response = $this->actingAs($user)->get($url)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF', (string) $response->getContent());
+        $this->assertStringStartsWith('attachment;', (string) $this->actingAs($user)->get($url.'&download=1')->headers->get('Content-Disposition'));
     }
 
-    public function test_a_failed_render_with_fewer_pages_than_sections_is_not_cached(): void
+    public function test_a_failed_render_with_fewer_pages_than_sections_is_not_kept(): void
     {
+        $this->useBackgroundPdfs();
         [$unit, $engine] = $this->unitWithEngine();
         $user = $this->userWithRole(RoleName::KoordinatorOperasi, $unit);
         $url = route('operasi.laporan.document.pdf', [
@@ -412,7 +420,24 @@ class LaporanDocumentStructureTest extends TestCase
         $merger->shouldReceive('renderSections')->twice()->andReturn($blank);
 
         $this->actingAs($user)->get($url)->assertOk();
-        $this->actingAs($user)->get($url)->assertOk();
+        $this->actingAs($user)->get($url.'&pdf_status=1')->assertExactJson(['state' => 'failed']);
+        $this->actingAs($user)->get($url)->assertOk()->assertSee('PDF gagal dibuat', false)->assertSee('Coba lagi', false);
+
+        // "Coba lagi" renders again.
+        $this->actingAs($user)->get($url.'&pdf_retry=1')->assertOk();
+        $this->assertSame([], Storage::disk('local')->allFiles('report-pdfs'));
+    }
+
+    public function test_the_pdf_renders_inline_when_background_rendering_is_off(): void
+    {
+        [$unit, $engine] = $this->unitWithEngine();
+        $user = $this->userWithRole(RoleName::KoordinatorOperasi, $unit);
+        $url = route('operasi.laporan.document.pdf', [
+            'report' => self::REPORT, 'unit_id' => $unit->id, 'engine_id' => $engine->id, 'month' => 8, 'year' => 2026,
+        ]);
+
+        $response = $this->actingAs($user)->get($url)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF', (string) $response->getContent());
     }
 
     public function test_the_pdf_page_count_reads_fpdf_output(): void
@@ -436,6 +461,14 @@ class LaporanDocumentStructureTest extends TestCase
         $this->assertStringStartsWith('-<a href="#sec-lampiran-5s5r">…</a>', $merged);
         $this->assertStringEndsWith($lampiran, $merged);
         $this->assertStringContainsString('<div class="page-break"></div>', $merged);
+    }
+
+    /** Background PDFs as in production, with the deferred render run at once. */
+    private function useBackgroundPdfs(): void
+    {
+        config(['reports.pdf_background' => true, 'cache.stores.file' => ['driver' => 'array']]);
+        Storage::fake('local');
+        $this->withoutDefer();
     }
 
     private function unitWithEngine(): array

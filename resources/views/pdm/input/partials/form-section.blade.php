@@ -90,14 +90,21 @@
         @endif
     </thead>
     <tbody>
-        @foreach($rows as $row)
+        @forelse($rows as $row)
             <tr>
                 <td class="c">{{ $numberOffset + $loop->iteration }}</td>
                 @foreach($columns as $c)
                     <td class="{{ $align($c) }}">{{ $format($c, $row[$c['key']] ?? null) }}</td>
                 @endforeach
             </tr>
-        @endforeach
+        @empty
+            <tr>
+                <td class="c">{{ $numberOffset + 1 }}</td>
+                @foreach($columns as $c)
+                    <td></td>
+                @endforeach
+            </tr>
+        @endforelse
         @if(! empty($section['totals']))
             <tr class="total">
                 <td colspan="2" class="c">TOTAL</td>

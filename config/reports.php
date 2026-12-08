@@ -15,4 +15,15 @@ return [
     | 'text' (teks stempel elektronik saja).
     */
     'signature_mode' => env('REPORT_SIGNATURE_MODE', SignatureMode::Qr->value),
+
+    /*
+    |--------------------------------------------------------------------------
+    | PDF Laporan Dibuat di Latar Belakang
+    |--------------------------------------------------------------------------
+    | Laporan unit dengan data banyak butuh lebih lama dari batas tunggu web
+    | server (504 Gateway Time-out). Bila aktif, PDF dibuat setelah respons
+    | terkirim dan disimpan di storage/app/private/report-pdfs; halaman
+    | pratinjau menunggu lalu memuatnya otomatis. Dimatikan saat pengujian.
+    */
+    'pdf_background' => (bool) env('REPORT_PDF_BACKGROUND', true),
 ];

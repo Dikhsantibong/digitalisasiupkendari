@@ -165,7 +165,13 @@ export default function PdmKesiapanApdInput({ unit, kop_lines, filters, options,
         router.post(
             kesiapanApd.store().url,
             { ...query, rows, meta },
-            { preserveScroll: true, onSuccess: () => {
+            { preserveScroll: true, onSuccess: (page) => {
+                const nextRows = (page.props as unknown as Partial<Props>).rows;
+
+                if (nextRows) {
+                    setRows(nextRows);
+                }
+
                 setDirty(false);
                 onSaved?.();
             }, onFinish: () => setSaving(false) },
@@ -320,6 +326,13 @@ export default function PdmKesiapanApdInput({ unit, kop_lines, filters, options,
                             </tr>
                         </thead>
                         <tbody>
+                            {groups.length === 0 && (
+                                <tr>
+                                    <td colSpan={can_write ? 14 : 13} className="border border-border p-3 text-center text-muted-foreground">
+                                        Belum ada item inspeksi. Klik &quot;Tambah Kelompok Inspeksi&quot; untuk menambahkan.
+                                    </td>
+                                </tr>
+                            )}
                             {groups.map((group, groupIndex) => (
                                 <Fragment key={`${group.kelompok}-${groupIndex}`}>
                                     <tr className="bg-muted/50 font-semibold">
@@ -377,7 +390,7 @@ export default function PdmKesiapanApdInput({ unit, kop_lines, filters, options,
                                             </td>
                                             {can_write && (
                                                 <td className="border border-border p-0 text-center">
-                                                    <Button variant="ghost" size="icon" className="size-7 text-muted-foreground hover:text-destructive" onClick={() => removeRow(index)} title="Hapus baris">
+                                                    <Button type="button" variant="ghost" size="icon" className="size-7 text-muted-foreground hover:text-destructive" onClick={() => removeRow(index)} title="Hapus baris">
                                                         <Trash2 className="size-3.5" />
                                                     </Button>
                                                 </td>
