@@ -210,7 +210,9 @@ function LoadedDocumentEditor({
     const readOnly =
         (usePage().props.auth as Auth | undefined)?.readOnly ?? false;
     const canEdit = canEditProp && !readOnly;
-    const [mode, setModeState] = useState<ViewMode>(format);
+    // Opens on the PDF preview (user, 2026-12-08): the heavy read view / editors
+    // render only once Teks or Excel is chosen.
+    const [mode, setModeState] = useState<ViewMode>('pdf');
     const [html, setHtml] = useState(content);
     // Text mode opens as a light read view; TinyMCE is only loaded to edit.
     const [editingText, setEditingText] = useState(false);
@@ -628,8 +630,8 @@ function LoadedDocumentEditor({
                             {canEdit && (
                                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-2 pt-1 pb-2 text-[12px] text-muted-foreground">
                                     <span>
-                                        Tampilan baca ringan per bagian. Klik Edit
-                                        Teks untuk mengubah isi dokumen.
+                                        Tampilan baca ringan per bagian. Klik
+                                        Edit Teks untuk mengubah isi dokumen.
                                     </span>
                                     <Button
                                         size="sm"

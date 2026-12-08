@@ -26,6 +26,7 @@ use App\Support\Indonesian;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -171,11 +172,23 @@ class LaporanDocumentController extends Controller
 
         // dompdf takes 15–25 s for this report: the rendered PDF is reused while the
         // exact HTML & CSS are unchanged (any data or template change → new key).
-        $pdf = Cache::store('file')->remember(
-            'operasi-report-pdf:'.sha1(self::BODY_VERSION.'|'.$styles.'|'.$body),
-            now()->addDays(2),
-            fn (): string => $merger->renderSections($styles, $body, 'op-section', 'op-landscape', self::FOOTER, unnumberedPages: 1),
-        );
+        // v2: drops the blank PDFs cached before large photos were externalized.
+        $cacheKey = 'operasi-report-pdf:v2:'.sha1(self::BODY_VERSION.'|'.$styles.'|'.$body);
+        $pdf = Cache::store('file')->get($cacheKey);
+        if (! is_string($pdf) || $pdf === '') {
+            $pdf = $merger->renderSections($styles, $body, 'op-section', 'op-landscape', self::FOOTER, unnumberedPages: 1);
+
+            // Every section starts a page: fewer pages means a failed render — never cache it.
+            $sections = preg_match_all('#class="(?:[^"]*\s)?op-section(?=[\s"])#', $body);
+            if (self::pdfPageCount($pdf) >= max(1, (int) $sections)) {
+                Cache::store('file')->put($cacheKey, $pdf, now()->addDays(2));
+            } else {
+                Log::warning('Laporan Operasi PDF has fewer pages than sections; not cached.', [
+                    'unit_id' => $unit->id, 'month' => $month, 'year' => $year,
+                    'pages' => self::pdfPageCount($pdf), 'sections' => $sections, 'body_bytes' => strlen($body),
+                ]);
+            }
+        }
         $pdf = app(ReportAttachmentMerger::class)->append($pdf, ReportModule::Operasi, $unit->id, $month, $year);
 
         return $this->pdfBytesResponse($pdf, $filename, $request->boolean('download'));
@@ -400,6 +413,12 @@ class LaporanDocumentController extends Controller
      * Lampiran link to a sheet that has no data this month prints "-" instead
      * of an unresolved page number.
      */
+    /** Page count of a PDF written by FPDF / dompdf (uncompressed page objects). */
+    public static function pdfPageCount(string $pdf): int
+    {
+        return (int) preg_match_all('#/Type\s*/Page(?![s\w])#', $pdf);
+    }
+
     public static function withPdfLampiran(string $content, string $lampiranHtml): string
     {
         foreach (self::PDF_LAMPIRAN_IDS as $id) {

@@ -71,3 +71,6 @@ Decided by the user on 2026-12-04. Laporan Operasi, Laporan Pemeliharaan and Lap
 
 **Bump `BODY_VERSION` when you change what is combined.**
 - UlReportScope re-adds its global scope (and the Unit rename listener) on every run(): Laravel drops global scopes when models are re-booted (between tests, long-lived workers), so never cache "registered" in a static flag. Keyed arrays merge induk-first (mergeKeyed); lists are concatenated.
+
+## Report PDFs: never hand dompdf/libxml multi-MB inline images
+User (2026-12-08): a saved report with 3 base64 photos (16 MB HTML) printed ONE BLANK PAGE in production (newer libxml refuses the document; local libxml 2.9.14 does not). `OrientationPdfMerger::renderSections` therefore runs `externalizeLargeImages()` first (data:image ≥150k base64 chars → downscaled file in storage/app/pdf-tmp inside dompdf's chroot, deleted in finally) and parses with LIBXML_PARSEHUGE. A cached report PDF must be checked before caching (Operasi: pages ≥ op-section count, `LaporanDocumentController::pdfPageCount`), and bump the cache key version when a bad PDF may already be cached.

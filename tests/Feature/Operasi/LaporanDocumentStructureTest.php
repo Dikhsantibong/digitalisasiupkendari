@@ -399,6 +399,32 @@ class LaporanDocumentStructureTest extends TestCase
         $this->assertSame($first, $this->actingAs($user)->get($url)->assertOk()->getContent());
     }
 
+    public function test_a_failed_render_with_fewer_pages_than_sections_is_not_cached(): void
+    {
+        [$unit, $engine] = $this->unitWithEngine();
+        $user = $this->userWithRole(RoleName::KoordinatorOperasi, $unit);
+        $url = route('operasi.laporan.document.pdf', [
+            'report' => self::REPORT, 'unit_id' => $unit->id, 'engine_id' => $engine->id, 'month' => 8, 'year' => 2026,
+        ]);
+        $blank = (new Fpdi)->Output('S');
+
+        $merger = $this->mock(OrientationPdfMerger::class);
+        $merger->shouldReceive('renderSections')->twice()->andReturn($blank);
+
+        $this->actingAs($user)->get($url)->assertOk();
+        $this->actingAs($user)->get($url)->assertOk();
+    }
+
+    public function test_the_pdf_page_count_reads_fpdf_output(): void
+    {
+        $pdf = new Fpdi;
+        $pdf->AddPage();
+        $pdf->AddPage('L');
+        $pdf->AddPage();
+
+        $this->assertSame(3, LaporanDocumentController::pdfPageCount($pdf->Output('S')));
+    }
+
     public function test_the_pdf_lampiran_links_print_a_dash_when_the_sheet_has_no_data(): void
     {
         $content = '<a href="#sec-lampiran-patrol">…</a><a href="#sec-lampiran-5s5r">…</a>';

@@ -19,3 +19,6 @@ DocumentEditor's Excel mode and "Unduh Excel" use lib/report-book.ts: the report
 
 ## Read view scroll: build once, let content-visibility skip off-screen sheets
 User (2026-12-08, "tidak berat saat di scroll"): DocumentReadView keeps a sheet mounted once built when the browser supports `content-visibility` (wrapper gets `content-visibility: auto; contain-intrinsic-size: auto <h>px`), builds the remaining sheets one per idle callback, and only falls back to mount/unmount virtualization on browsers without it. Images get `decoding=async` + `loading=lazy`. No `backdrop-blur` on the sticky toolbar (repaints every scroll frame). Keep these when changing the read view.
+
+## Document page opens on the PDF preview (user, 2026-12-08)
+LoadedDocumentEditor starts in mode 'pdf' (all modules); the read view / TinyMCE / spreadsheet render only after Teks or Excel is picked. Simpan stays hidden in pdf mode, so a saved grid is never overwritten by opening the page.

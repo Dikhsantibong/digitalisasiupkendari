@@ -15,6 +15,12 @@ use setasign\Fpdi\PdfParser\StreamReader;
  */
 class OrientationPdfMerger
 {
+    /** Inline images from this many base64 characters (~110 KB) are moved to temp files. */
+    private const INLINE_IMAGE_LIMIT = 150_000;
+
+    /** Longest side, in pixels, of a photo printed in a report. */
+    private const MAX_IMAGE_SIDE = 1600;
+
     /**
      * @param  list<array{show: string, orientation: string}>  $segments  in output order
      * @param  list<string>  $allSegments  every segment class
@@ -65,6 +71,27 @@ class OrientationPdfMerger
         @ini_set('memory_limit', '512M');
         @set_time_limit(300);
 
+        // Multi-MB base64 photos make the HTML too big for libxml on some servers
+        // (the whole body is then dropped → one blank page): they go to temp files.
+        [$bodyHtml, $imageFiles] = $this->externalizeLargeImages($bodyHtml);
+
+        try {
+            return $this->renderSectionGroups($stylesCss, $bodyHtml, $sectionClass, $landscapeClass, $footerLabel, $unnumberedPages);
+        } finally {
+            foreach ($imageFiles as $file) {
+                @unlink($file);
+            }
+        }
+    }
+
+    private function renderSectionGroups(
+        string $stylesCss,
+        string $bodyHtml,
+        string $sectionClass,
+        string $landscapeClass,
+        string $footerLabel,
+        int $unnumberedPages,
+    ): string {
         $styles = (string) preg_replace('#</?style[^>]*>#i', '', $stylesCss);
 
         $groups = $this->groupSections($bodyHtml, $sectionClass, $landscapeClass);
@@ -103,6 +130,119 @@ class OrientationPdfMerger
     }
 
     /**
+     * Moves every large inline image (`data:image/…;base64,…`, e.g. photos saved
+     * in an edited report) into a temp file under storage/app/pdf-tmp — inside
+     * dompdf's chroot — downscaled to at most MAX_IMAGE_SIDE px, and points the
+     * HTML at that file. Small images (logos, icons) stay inline.
+     *
+     * @return array{0: string, 1: list<string>} the HTML and the temp files to delete
+     */
+    public function externalizeLargeImages(string $html): array
+    {
+        if (! str_contains($html, ';base64,')) {
+            return [$html, []];
+        }
+
+        $directory = storage_path('app/pdf-tmp');
+        if (! is_dir($directory) && ! @mkdir($directory, 0775, true) && ! is_dir($directory)) {
+            return [$html, []];
+        }
+
+        $files = [];
+        $result = preg_replace_callback(
+            '#data:image/(png|jpe?g|gif|webp);base64,([A-Za-z0-9+/=]+)#i',
+            function (array $match) use (&$files, $directory): string {
+                if (strlen($match[2]) < self::INLINE_IMAGE_LIMIT) {
+                    return $match[0];
+                }
+
+                $bytes = base64_decode($match[2], true);
+                if ($bytes === false || $bytes === '') {
+                    return $match[0];
+                }
+
+                [$bytes, $extension] = $this->shrinkImage($bytes, strtolower($match[1]));
+                $path = $directory.DIRECTORY_SEPARATOR.bin2hex(random_bytes(12)).'.'.$extension;
+                if (@file_put_contents($path, $bytes) === false) {
+                    return $match[0];
+                }
+                $files[] = $path;
+
+                return str_replace(DIRECTORY_SEPARATOR, '/', $path);
+            },
+            $html,
+        );
+
+        if ($result === null) {
+            foreach ($files as $file) {
+                @unlink($file);
+            }
+
+            return [$html, []];
+        }
+
+        return [$result, $files];
+    }
+
+    /**
+     * Downscales a photo larger than MAX_IMAGE_SIDE (keeps PNG as PNG, the rest
+     * becomes JPEG). Returns the original bytes when GD cannot read the image.
+     *
+     * @return array{0: string, 1: string} bytes and file extension
+     */
+    private function shrinkImage(string $bytes, string $type): array
+    {
+        $extension = match ($type) {
+            'png' => 'png',
+            'gif' => 'gif',
+            'webp' => 'webp',
+            default => 'jpg',
+        };
+
+        if (! function_exists('imagecreatefromstring')) {
+            return [$bytes, $extension];
+        }
+
+        $size = @getimagesizefromstring($bytes);
+        $image = $size !== false ? @imagecreatefromstring($bytes) : false;
+        if ($image === false) {
+            return [$bytes, $extension];
+        }
+
+        try {
+            [$width, $height] = [imagesx($image), imagesy($image)];
+            $scale = min(1, self::MAX_IMAGE_SIDE / max($width, $height, 1));
+            if ($scale >= 1 && $type !== 'webp') {
+                return [$bytes, $extension];
+            }
+
+            $resized = $scale < 1 ? imagescale($image, max(1, (int) round($width * $scale)), max(1, (int) round($height * $scale))) : $image;
+            if ($resized === false) {
+                return [$bytes, $extension];
+            }
+
+            ob_start();
+            $png = $type === 'png' || $type === 'webp';
+            if ($png) {
+                imagealphablending($resized, false);
+                imagesavealpha($resized, true);
+                imagepng($resized, null, 6);
+            } else {
+                imagejpeg($resized, null, 82);
+            }
+            $output = (string) ob_get_clean();
+
+            if ($resized !== $image) {
+                imagedestroy($resized);
+            }
+
+            return $output !== '' ? [$output, $png ? 'png' : 'jpg'] : [$bytes, $extension];
+        } finally {
+            imagedestroy($image);
+        }
+    }
+
+    /**
      * Splits the body into runs of consecutive same-orientation sections. Only
      * outermost sections count, so a nested block never renders twice.
      *
@@ -112,7 +252,7 @@ class OrientationPdfMerger
     {
         $doc = new \DOMDocument;
         libxml_use_internal_errors(true);
-        $doc->loadHTML('<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>'.$bodyHtml.'</body></html>');
+        $doc->loadHTML('<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>'.$bodyHtml.'</body></html>', LIBXML_PARSEHUGE);
         libxml_clear_errors();
 
         $hasClass = fn (string $class): string => 'contains(concat(" ", normalize-space(@class), " "), " '.$class.' ")';
