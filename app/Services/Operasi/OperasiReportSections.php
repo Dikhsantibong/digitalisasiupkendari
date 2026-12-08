@@ -3,8 +3,6 @@
 namespace App\Services\Operasi;
 
 use App\Enums\ScheduleGroupType;
-use App\Models\HarUnsafeCondition;
-use App\Models\K3KondisiK3;
 use App\Models\KondisiAbnormal;
 use App\Models\Operasi5s5rJadwal;
 use App\Models\OperasiBlackstartJadwal;
@@ -25,13 +23,34 @@ use Illuminate\Support\Carbon;
  * Gathers the unit-wide data behind the "IV. Laporan Operasi" points of the
  * Laporan Operasi Pembangkit document: every jadwal (shift operator, FLM, 5S5R,
  * meeting shift, inventarisasi, IK, data teknis, blackstart, performance &
- * commissioning test) and input (unsafe condition, kondisi abnormal) for the
+ * commissioning test) and input (kondisi abnormal) for the
  * period, plus the resume statistik derived from them. A point whose input is
  * empty comes back as an empty list so the document can mark it with a red line.
  */
 class OperasiReportSections
 {
-    public function __construct(private readonly AbsensiDocumentBuilder $absensi) {}
+    public function __construct(
+        private readonly AbsensiDocumentBuilder $absensi,
+        private readonly OperasiDailyRecaps $recaps,
+    ) {}
+
+    /**
+     * Only what the Laporan Operasi document body prints itself (the jadwal &
+     * input tables come from OperasiReportTables): the shift roster and the
+     * compact monthly recaps of the daily Patrol Check Mesin & Program 5S 5R
+     * input — their full daily sheets are Lampiran of the downloaded PDF.
+     *
+     * @return array{days_in_month: int, shift_operator: array<string, mixed>, patrol_check: array<string, mixed>, program_5s5r: array<string, mixed>}
+     */
+    public function document(Unit $unit, int $month, int $year): array
+    {
+        return [
+            'days_in_month' => (int) Carbon::create($year, $month, 1)->daysInMonth,
+            'shift_operator' => $this->shiftOperator($unit, $month, $year),
+            'patrol_check' => $this->recaps->patrolCheck($unit, $month, $year),
+            'program_5s5r' => $this->recaps->program5s5r($unit, $month, $year),
+        ];
+    }
 
     /**
      * @param  array<string, mixed>  $engineReport  the MonthlyEngineReport payload (for "Input data aplikasi pembangkit")
@@ -67,7 +86,6 @@ class OperasiReportSections
             'performance_test' => $this->performanceTest($unit->id, $month, $year),
             'data_teknis_bulan_ini' => array_values(array_filter($dataTeknis, fn (array $row): bool => ! empty($row['months'][(string) $month]))),
             'commissioning' => $this->commissioning($unit->id, $month, $year),
-            'unsafe_conditions' => $this->unsafeConditions($unit->id, $month, $year),
             'kondisi_abnormal' => $this->kondisiAbnormal($unit->id, $month, $year),
             'resume' => $this->resume([
                 'Jadwal FLM' => $this->totals(array_filter($flm, fn (array $r): bool => $r['row_type'] === 'mark'), 'target', 'realisasi'),
@@ -81,19 +99,20 @@ class OperasiReportSections
     }
 
     /**
-     * Operator shift roster (from the Operator module), only employees with at
-     * least one scheduled day.
+     * Operator shift & non-shift schedules (from the Operator module).
      *
-     * @return array{days: list<array<string, mixed>>, employees: list<array<string, mixed>>}
+     * @return array{days: list<array<string, mixed>>, employees: list<array<string, mixed>>, non_shift_employees: list<array<string, mixed>>, codes: list<array<string, mixed>>}
      */
-    private function shiftOperator(Unit $unit, int $month, int $year): array
+    public function shiftOperator(Unit $unit, int $month, int $year): array
     {
-        $roster = $this->absensi->build($unit, $month, $year, ScheduleGroupType::Shift);
+        $shift = $this->absensi->build($unit, $month, $year, ScheduleGroupType::Shift);
+        $nonShift = $this->absensi->build($unit, $month, $year, ScheduleGroupType::NonShift);
 
         return [
-            'days' => $roster['days'],
-            // Operators with a schedule or at least one absen masuk this month.
-            'employees' => array_values(array_filter($roster['employees'], fn (array $e): bool => $e['cells'] !== [] || ($e['status'] ?? []) !== [])),
+            'days' => $shift['days'],
+            'employees' => $shift['employees'],
+            'non_shift_employees' => $nonShift['employees'],
+            'codes' => $shift['codes'],
         ];
     }
 
@@ -323,37 +342,6 @@ class OperasiReportSections
                     'keterangan' => (string) ($r->keterangan ?? ''),
                 ];
             })->all();
-    }
-
-    /**
-     * @return list<array<string, mixed>>
-     */
-    private function unsafeConditions(int $unitId, int $month, int $year): array
-    {
-        $k3Rows = K3KondisiK3::query()
-            ->where('unit_id', $unitId)->where('year', $year)->where('month', $month)
-            ->orderBy('sort_order')->orderBy('id')->get();
-
-        if ($k3Rows->isNotEmpty()) {
-            return $k3Rows->map(fn (K3KondisiK3 $u): array => [
-                'kategori' => $u->kategori,
-                'temuan' => $u->temuan,
-                'lokasi' => $u->lokasi,
-                'tindak_lanjut' => $u->tindak_lanjut,
-                'rekomendasi' => $u->rekomendasi,
-            ])->all();
-        }
-
-        return HarUnsafeCondition::query()
-            ->where('unit_id', $unitId)->where('year', $year)->where('month', $month)
-            ->orderBy('sort_order')->get()
-            ->map(fn (HarUnsafeCondition $u): array => [
-                'kategori' => $u->kategori,
-                'temuan' => $u->temuan,
-                'lokasi' => $u->lokasi,
-                'tindak_lanjut' => $u->tindak_lanjut,
-                'rekomendasi' => $u->rekomendasi,
-            ])->all();
     }
 
     /**

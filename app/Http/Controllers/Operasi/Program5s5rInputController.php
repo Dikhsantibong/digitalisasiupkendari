@@ -7,15 +7,13 @@ use App\Enums\PermissionName;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\PublicMediaController;
-use App\Models\Operasi5s5rJadwal;
 use App\Models\OperasiProgram5s5rEvidence;
 use App\Models\OperasiProgram5s5rItem;
 use App\Models\OperasiReportDocument;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\ActivityLogger;
-use App\Services\Jadwal\JadwalRealisasiSync;
-use App\Services\Reports\ScopedHtmlFragment;
+use App\Services\Operasi\OperasiDailyRecaps;
 use App\Support\Indonesian;
 use App\Support\JadwalPdf;
 use App\Support\OperasiProgram5s5r;
@@ -28,7 +26,6 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Facades\View;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -431,7 +428,7 @@ class Program5s5rInputController extends Controller
     }
 
     /**
-     * Update section #sec-4-14 (14. Laporan 5S5R) inside any saved OperasiReportDocument
+     * Update section #sec-4-14 (12. Laporan 5S5R) inside any saved OperasiReportDocument
      * for this unit, month, and year so Laporan Project stays in sync immediately after save.
      */
     private function syncLaporanProjectDocument(Unit $unit, int $month, int $year): void
@@ -446,107 +443,19 @@ class Program5s5rInputController extends Controller
             return;
         }
 
-        $replacementSection = $this->renderLaporanProjectSectionHtml($unit, $month, $year);
-        $pattern = '/<div class="op-section op-landscape" id="sec-4-14">.*?<\/div>\s*(?=<div class="page-break"><\/div>)/s';
+        // 12. Laporan 5S5R is a compact monthly recap (daily sheets = PDF Lampiran).
+        $replacementSection = app(OperasiDailyRecaps::class)->renderProgram5s5rSection($unit, $month, $year);
 
         foreach ($documents as $doc) {
             if (! is_string($doc->content_html) || $doc->content_html === '') {
                 continue;
             }
 
-            if (preg_match($pattern, $doc->content_html) === 1) {
-                $doc->content_html = (string) preg_replace($pattern, $replacementSection."\n\n", $doc->content_html, 1);
-                $doc->save();
+            $updated = OperasiDailyRecaps::replaceSection($doc->content_html, 'sec-4-14', $replacementSection);
+            if ($updated !== $doc->content_html) {
+                $doc->update(['content_html' => $updated]);
             }
         }
-    }
-
-    private function renderLaporanProjectSectionHtml(Unit $unit, int $month, int $year): string
-    {
-        $unit->loadMissing('serviceUnit');
-        $periodLabel = Indonesian::monthName($month).' '.$year;
-        $kop = [
-            'unitName' => $unit->name,
-            ...JadwalPdf::logos(),
-        ];
-
-        $rawRows = Operasi5s5rJadwal::query()
-            ->where('unit_id', $unit->id)
-            ->where('year', $year)
-            ->where('month', $month)
-            ->orderBy('sort_order')
-            ->orderBy('id')
-            ->get();
-
-        $syncedByRow = app(JadwalRealisasiSync::class)->operasi5s5rDaysForRows(
-            $unit->id,
-            $year,
-            $month,
-            $rawRows->map(fn (Operasi5s5rJadwal $r): array => [
-                'employee_id' => $r->employee_id,
-                'shift' => $r->shift,
-                'rencana' => $r->rencana ?? [],
-            ])->all(),
-        );
-
-        $jadwalRows = $rawRows
-            ->values()
-            ->map(function (Operasi5s5rJadwal $r, int $idx) use ($syncedByRow): array {
-                $rencana = array_map('intval', (array) ($r->rencana ?? []));
-                $realisasi = JadwalRealisasiSync::mergeDays(
-                    (array) ($r->realisasi ?? []),
-                    $syncedByRow[$idx] ?? [],
-                );
-
-                return [
-                    'pelaksana' => $r->displayPelaksana(),
-                    'rencana' => $rencana,
-                    'realisasi' => $realisasi,
-                    'rencana_count' => count($rencana),
-                    'target' => (int) $r->target,
-                    'realisasi_count' => count($realisasi),
-                    'performance' => $r->target > 0 ? (int) round(count($realisasi) / $r->target * 100) : 0,
-                ];
-            })->all();
-
-        [$view, $data] = $this->pdfView($unit, $month, $year);
-        $inputBody = '';
-        $inputScope = 'op-v-operasi-input-program-5s5r-pdf';
-        if (! empty($data['has_saved'])) {
-            $fragment = app(ScopedHtmlFragment::class)->extract(View::make($view, $data)->render(), $inputScope);
-            $inputBody = $fragment['body'];
-        }
-
-        $html = '<div class="op-section op-landscape" id="sec-4-14">'."\n";
-        if ($inputBody !== '') {
-            $html .= View::make('operasi.laporan.partials.table-fragment', [
-                'part' => ['title' => 'Laporan 5S5R', 'scope' => $inputScope, 'body' => $inputBody],
-            ])->render()."\n";
-        }
-
-        if ($jadwalRows !== []) {
-            if ($inputBody === '') {
-                $html .= View::make('operasi.laporan.partials.kop', $kop + ['title' => 'LAPORAN 5S5R'])->render()."\n";
-                $html .= '<div class="op-sub-title">13. Laporan Pelaksanaan 5S5R — '.e($periodLabel).'</div>'."\n";
-            } else {
-                $html .= '<div class="op-sub-title" style="margin-top: 10px;">Rekapitulasi Jadwal Pelaksanaan 5S5R — '.e($periodLabel).'</div>'."\n";
-            }
-            $html .= '<table class="op-data"><tr><th style="width: 30px;">No</th><th>Pelaksana</th><th style="width: 70px;">Target</th><th style="width: 70px;">Rencana</th><th style="width: 70px;">Realisasi</th><th style="width: 80px;">Kinerja</th></tr>';
-            foreach ($jadwalRows as $idx => $row) {
-                $html .= '<tr><td class="c">'.($idx + 1).'</td><td>'.e($row['pelaksana']).'</td><td class="c">'.$row['target'].'</td><td class="c">'.$row['rencana_count'].'</td><td class="c">'.$row['realisasi_count'].'</td><td class="c">'.$row['performance'].'%</td></tr>';
-            }
-            $html .= '</table>'."\n";
-        }
-
-        if ($inputBody === '' && $jadwalRows === []) {
-            $html .= View::make('operasi.laporan.partials.kop', $kop + ['title' => 'LAPORAN 5S5R'])->render()."\n";
-            $html .= '<div class="op-sub-title">13. Laporan Pelaksanaan 5S5R — '.e($periodLabel).'</div>'."\n";
-            $html .= View::make('operasi.laporan.partials.no-data', ['message' => 'Belum ada pelaksanaan 5S5R pada periode ini.'])->render()."\n";
-        }
-
-        $html .= '</div>';
-
-        return $html;
     }
 
     /**

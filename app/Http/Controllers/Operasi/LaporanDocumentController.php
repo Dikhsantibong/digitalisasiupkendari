@@ -15,14 +15,17 @@ use App\Models\OperasiReportDocument;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\Operasi\DocumentGridBuilder;
+use App\Services\Operasi\OperasiDailyRecaps;
 use App\Services\Operasi\OperasiReportSections;
 use App\Services\Operasi\OperasiReportTables;
 use App\Services\Operasi\Reports\OperasiReport;
 use App\Services\Operasi\Reports\ReportRegistry;
 use App\Services\Reports\OrientationPdfMerger;
 use App\Services\Reports\ReportAttachmentMerger;
+use App\Support\Indonesian;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -55,9 +58,18 @@ class LaporanDocumentController extends Controller
      * v8 = Jadwal Shift Operator carries the real attendance from the presensi
      *      (hadir / tidak hadir marks, Hadir, Tdk Hadir, % Hadir);
      * v12 = removes duplicate point 10 (Pembuatan Data Teknis, #sec-4-10),
-     *       keeping Jadwal Pembuatan Data Teknis KIT (#sec-4-7).
+     *       keeping Jadwal Pembuatan Data Teknis KIT (#sec-4-7);
+     * v13 = embeds both Kerja Shift & Non Shift schedules (color-coded + recap)
+     *       in #sec-4-1 and live-refreshes #sec-4-1 on saved documents;
+     * v14 = removes Laporan Unsafe Action & Unsafe Condition (#sec-4-13); points
+     *       11 Patrol Check (#sec-4-12) & 12 Laporan 5S5R (#sec-4-14) print a
+     *       compact monthly recap — the full daily sheets with eviden photos are
+     *       VI. Lampiran of the downloaded PDF only (OperasiReportTables::lampiran).
      */
-    private const BODY_VERSION = 12;
+    private const BODY_VERSION = 14;
+
+    /** VI. Lampiran sheets that exist only in the downloaded PDF. */
+    private const PDF_LAMPIRAN_IDS = ['sec-lampiran-patrol', 'sec-lampiran-5s5r'];
 
     private const FOOTER = 'PT PLN NUSANTARA POWER UP KENDARI - LAPORAN OPERASI PEMBANGKIT';
 
@@ -66,6 +78,7 @@ class LaporanDocumentController extends Controller
         private readonly DocumentGridBuilder $gridBuilder,
         private readonly OperasiReportSections $sections,
         private readonly OperasiReportTables $tables,
+        private readonly OperasiDailyRecaps $recaps,
         private readonly ActivityLogger $activityLogger,
     ) {}
 
@@ -99,10 +112,7 @@ class LaporanDocumentController extends Controller
                 return [
                     'document_number' => $documentNumber,
                     'content' => $record?->content_html !== null
-                        ? PatrolCheckMesinController::replaceSection412(
-                            $this->withCurrentSignatures($record->content_html, ReportModule::Operasi, $unit, $month, $year),
-                            PatrolCheckMesinController::renderLaporanProjectSectionHtml($unit, $year, $month),
-                        )
+                        ? $this->refreshSavedHtml($record->content_html, $unit, $month, $year)
                         : $this->bodyHtml($definition, $data, $documentNumber, $unit, $month, $year),
                     'content_styles' => $this->styles($unit, $month, $year, $data),
                     'letterhead' => $this->letterhead($definition, $data),
@@ -150,19 +160,21 @@ class LaporanDocumentController extends Controller
         // Text mode: every Daftar Isi point prints in its own orientation and the
         // portrait & landscape pages are merged into one PDF.
         $content = $record?->content_html !== null
-            ? PatrolCheckMesinController::replaceSection412(
-                $this->withCurrentSignatures($record->content_html, ReportModule::Operasi, $unit, $month, $year),
-                PatrolCheckMesinController::renderLaporanProjectSectionHtml($unit, $year, $month),
-            )
+            ? $this->refreshSavedHtml($record->content_html, $unit, $month, $year)
             : $this->bodyHtml($definition, $data, $this->documentNumber($unit, $month, $year), $unit, $month, $year);
 
-        $pdf = $merger->renderSections(
-            $this->styles($unit, $month, $year, $data),
-            $this->embedAssets($content),
-            'op-section',
-            'op-landscape',
-            self::FOOTER,
-            unnumberedPages: 1,
+        // VI. Lampiran: the full daily Patrol Check & 5S5R sheets, rendered for the PDF only.
+        $lampiran = $this->tables->lampiran($unit, $month, $year);
+
+        $styles = $this->styles($unit, $month, $year, $data).PHP_EOL.$lampiran['css'];
+        $body = $this->embedAssets(self::withPdfLampiran($content, $lampiran['html']));
+
+        // dompdf takes 15–25 s for this report: the rendered PDF is reused while the
+        // exact HTML & CSS are unchanged (any data or template change → new key).
+        $pdf = Cache::store('file')->remember(
+            'operasi-report-pdf:'.sha1(self::BODY_VERSION.'|'.$styles.'|'.$body),
+            now()->addDays(2),
+            fn (): string => $merger->renderSections($styles, $body, 'op-section', 'op-landscape', self::FOOTER, unnumberedPages: 1),
         );
         $pdf = app(ReportAttachmentMerger::class)->append($pdf, ReportModule::Operasi, $unit->id, $month, $year);
 
@@ -328,7 +340,7 @@ class LaporanDocumentController extends Controller
     {
         return view('operasi.laporan.document-body', [
             'report' => $data,
-            'sections' => $this->sections->build($unit, $month, $year, $data),
+            'sections' => $this->sections->document($unit, $month, $year),
             'tables' => $this->tables($unit, $month, $year, $data),
             'pengesahan' => $this->tables->pengesahan($unit, $month, $year),
             'documentNumber' => $documentNumber,
@@ -370,5 +382,51 @@ class LaporanDocumentController extends Controller
             'report' => $data,
             'title' => $definition->title(),
         ])->render();
+    }
+
+    private function refreshSavedHtml(string $html, Unit $unit, int $month, int $year): string
+    {
+        $signed = $this->withCurrentSignatures($html, ReportModule::Operasi, $unit, $month, $year);
+        $withShift = self::replaceSection41($signed, $this->renderSection41Html($unit, $month, $year));
+
+        // Points 11 & 12 are compact recaps: always re-rendered from the latest input.
+        $withPatrol = OperasiDailyRecaps::replaceSection($withShift, 'sec-4-12', $this->recaps->renderPatrolCheckSection($unit, $month, $year));
+
+        return OperasiDailyRecaps::replaceSection($withPatrol, 'sec-4-14', $this->recaps->renderProgram5s5rSection($unit, $month, $year));
+    }
+
+    /**
+     * Append the PDF-only Lampiran sheets after the body; a Daftar Isi /
+     * Lampiran link to a sheet that has no data this month prints "-" instead
+     * of an unresolved page number.
+     */
+    public static function withPdfLampiran(string $content, string $lampiranHtml): string
+    {
+        foreach (self::PDF_LAMPIRAN_IDS as $id) {
+            if (! str_contains($lampiranHtml, 'id="'.$id.'"')) {
+                $content = (string) preg_replace('#<a\b[^>]*href="\#'.$id.'"[^>]*>.*?</a>#s', '-', $content);
+            }
+        }
+
+        return trim($lampiranHtml) === '' ? $content : $content.PHP_EOL.'<div class="page-break"></div>'.PHP_EOL.$lampiranHtml;
+    }
+
+    private function renderSection41Html(Unit $unit, int $month, int $year): string
+    {
+        return view('operasi.laporan.partials.jadwal-shift-section', [
+            'kop' => ['unitName' => $unit->name],
+            'periodLabel' => Indonesian::monthName($month).' '.$year,
+            'shiftOperator' => $this->sections->shiftOperator($unit, $month, $year),
+        ])->render();
+    }
+
+    public static function replaceSection41(string $html, string $replacementSection): string
+    {
+        $pattern = '#<div\b(?=[^>]*\bclass="[^"]*\bop-section\b[^"]*")(?=[^>]*\bid="sec-4-1")[^>]*>.*?(?=<div\b[^>]*\bclass="[^"]*\bpage-break\b[^"]*"[^>]*>(?:\s|&nbsp;)*</div>\s*(?:<!--.*?-->\s*)?<div\b[^>]*\bid="sec-4-1-kegiatan")#si';
+        if (preg_match($pattern, $html)) {
+            return (string) preg_replace_callback($pattern, static fn (): string => $replacementSection."\n\n", $html, 1);
+        }
+
+        return $html;
     }
 }

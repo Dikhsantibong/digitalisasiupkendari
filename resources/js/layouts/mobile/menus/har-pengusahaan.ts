@@ -1,6 +1,10 @@
 import { FileBarChart } from 'lucide-react';
+import { harPdmFormulirMenus } from '@/layouts/mobile/menus/pemeliharaan';
 import type { MobileMenu } from '@/layouts/mobile/types';
-import { PENGUSAHAAN_MENUS, pengusahaanComponent } from '@/lib/pengusahaan-menus';
+import {
+    PENGUSAHAAN_MENUS,
+    pengusahaanComponent,
+} from '@/lib/pengusahaan-menus';
 import harLaporan from '@/routes/har/laporan';
 
 const TONES = [
@@ -21,19 +25,21 @@ const TONES = [
  * shows up here without further changes.
  */
 export const HAR_PENGUSAHAAN_MENUS: MobileMenu[] = [
-    ...PENGUSAHAAN_MENUS.filter((menu) => menu.module === 'har' && menu.href !== null).map(
-        (menu, index): MobileMenu => ({
-            key: `har-pengusahaan-${pengusahaanComponent(menu)}`,
-            group: menu.section === 'formulir' ? 'har-formulir' : 'har-input',
-            title: menu.title,
-            description: menu.description,
-            icon: menu.icon,
-            tone: TONES[index % TONES.length],
-            href: menu.href as string,
-            component: pengusahaanComponent(menu),
-            permission: menu.permission,
-        }),
-    ),
+    ...PENGUSAHAAN_MENUS.filter(
+        (menu) => menu.module === 'har' && menu.href !== null,
+    ).map((menu, index): MobileMenu => ({
+        key: `har-pengusahaan-${pengusahaanComponent(menu)}`,
+        group: menu.section === 'formulir' ? 'har-formulir' : 'har-input',
+        title: menu.title,
+        description: menu.description,
+        icon: menu.icon,
+        tone: TONES[index % TONES.length],
+        href: menu.href as string,
+        component: pengusahaanComponent(menu),
+        permission: menu.permission,
+    })),
+    // Formulir PdM, also opened from Pemeliharaan (user, 2026-12-08).
+    ...harPdmFormulirMenus('har.pengusahaan.view', 'har-pengusahaan-pdm'),
     {
         key: 'har-pengusahaan-laporan',
         group: 'har-laporan',

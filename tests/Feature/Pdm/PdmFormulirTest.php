@@ -20,8 +20,10 @@ use Tests\TestCase;
  * The 13 technical formulir moved from Akses 2 — Pengusahaan HAR to the PdM
  * module (user, 2026-12-03, fase 1): /pdm/formulir/{slug}, pages
  * pdm/formulir/{slug}/index, opened with pdm.input.view and saved with
- * pdm.input.write. The kop is static, the signatories come from the unit's
- * jabatan holders and the PDF is rendered from the saved data.
+ * pdm.input.write — and by Pemeliharaan too (user, 2026-12-08). The Data Mesin
+ * is the formulir's own editable copy of Master Mesin. The kop is static, the
+ * signatories come from the unit's jabatan holders and the PDF is rendered
+ * from the saved data.
  */
 class PdmFormulirTest extends TestCase
 {
@@ -189,14 +191,6 @@ class PdmFormulirTest extends TestCase
             $this->assertFalse(app('router')->has("har.pengusahaan.prelube-test.{$action}"));
         }
 
-        // TL & Staf Pemeliharaan and the Harmes no longer open them.
-        foreach ([RoleName::TeamLeaderPemeliharaan, RoleName::StafPemeliharaan, RoleName::KoordinatorPemeliharaan, RoleName::Harmes] as $role) {
-            $user = $this->userWithRole($role, $this->unit);
-            $this->actingAs($user)->get(route('pdm.formulir.index'))->assertForbidden();
-            $this->actingAs($user)->get(route('pdm.formulir.prelube-test.index', $query))->assertForbidden();
-            $this->actingAs($user)->post(route('pdm.formulir.prelube-test.store'), $query)->assertForbidden();
-        }
-
         // The Koordinator PdM opens the hub; the Manager UL still prints the PDF (pdm.laporan.view).
         $pdm = $this->userWithRole(RoleName::KoordinatorPdm, $this->unit);
         $this->actingAs($pdm)->get('/har/pengusahaan/prelube-test')->assertRedirect('/pdm/formulir/prelube-test');
@@ -208,6 +202,127 @@ class PdmFormulirTest extends TestCase
         $this->unit->update(['service_unit_id' => $serviceUnit->id]);
         $manager = $this->userWithRole(RoleName::ManagerUl, $serviceUnit);
         $this->actingAs($manager)->get(route('pdm.formulir.prelube-test.pdf', $query))->assertOk();
+        // Manager UL reads it through har.pengusahaan.view (user, 2026-12-08), without saving.
+        $this->actingAs($manager)->get(route('pdm.formulir.prelube-test.index', $query))
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('can_write', false));
+    }
+
+    public function test_pemeliharaan_opens_and_saves_every_formulir_too(): void
+    {
+        $query = ['unit_id' => $this->unit->id, 'machine_id' => $this->machine->id, 'test_date' => '2026-09-10'];
+
+        // Akses 1 (Koordinator), Akses 2 (TL & Staf) and the Harmes / Harlist field staff (user, 2026-12-08).
+        foreach ([RoleName::KoordinatorPemeliharaan, RoleName::TeamLeaderPemeliharaan, RoleName::StafPemeliharaan, RoleName::Harmes, RoleName::Harlist] as $role) {
+            $user = $this->userWithRole($role, $this->unit);
+            $this->actingAs($user)->get(route('pdm.formulir.index'))->assertOk();
+
+            foreach (self::SLUGS as $slug) {
+                $this->actingAs($user)->get(route("pdm.formulir.{$slug}.index", $query))
+                    ->assertOk()
+                    ->assertInertia(fn (AssertableInertia $page) => $page->where('can_write', true));
+            }
+        }
+
+        $staf = $this->userWithRole(RoleName::StafPemeliharaan, $this->unit);
+        $this->actingAs($staf)->post(route('pdm.formulir.prelube-test.store'), [
+            ...$query,
+            'cylinders_count' => 1,
+            'checklist_items' => [['cylinder' => 1, 'camshaft' => 'v', 'conrod' => 'v', 'piston' => 'v', 'rocker_arm' => 'v', 'notes' => '']],
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(1, HarPrelubeTest::query()->count());
+
+        // A record saved from Pemeliharaan is the same PdM record.
+        $pdm = $this->userWithRole(RoleName::KoordinatorPdm, $this->unit);
+        $this->actingAs($pdm)->get(route('pdm.formulir.prelube-test.index', $query))
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('has_saved', true));
+    }
+
+    public function test_the_upper_pemeliharaan_roles_only_read_the_formulir(): void
+    {
+        $query = ['unit_id' => $this->unit->id, 'machine_id' => $this->machine->id, 'test_date' => '2026-09-10'];
+        $asman = $this->userWithRole(RoleName::AsmanPemeliharaan, $this->unit);
+
+        $this->actingAs($asman)->get(route('pdm.formulir.prelube-test.index', $query))
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('can_write', false));
+        $this->actingAs($asman)->post(route('pdm.formulir.prelube-test.store'), $query)->assertForbidden();
+    }
+
+    public function test_roles_outside_pdm_and_pemeliharaan_cannot_open_the_formulir(): void
+    {
+        $query = ['unit_id' => $this->unit->id, 'machine_id' => $this->machine->id, 'test_date' => '2026-09-10'];
+
+        foreach ([RoleName::KoordinatorK3, RoleName::Operator] as $role) {
+            $user = $this->userWithRole($role, $this->unit);
+            $this->actingAs($user)->get(route('pdm.formulir.index'))->assertForbidden();
+            $this->actingAs($user)->get(route('pdm.formulir.prelube-test.index', $query))->assertForbidden();
+            $this->actingAs($user)->post(route('pdm.formulir.prelube-test.store'), $query)->assertForbidden();
+        }
+    }
+
+    public function test_the_machine_data_is_edited_in_the_formulir_only_never_in_master_mesin(): void
+    {
+        $pdm = $this->userWithRole(RoleName::KoordinatorPdm, $this->unit);
+        $query = ['unit_id' => $this->unit->id, 'machine_id' => $this->machine->id, 'test_date' => '2026-09-10'];
+
+        foreach (self::SLUGS as $slug) {
+            $form = null;
+            $this->actingAs($pdm)->get(route("pdm.formulir.{$slug}.index", $query))
+                ->assertInertia(function (AssertableInertia $page) use (&$form): void {
+                    $form = $page->toArray()['props']['form'];
+                });
+
+            $edited = array_intersect_key([
+                'brand' => 'MERK FORMULIR',
+                'model_type' => 'TYPE FORMULIR',
+                'serial_number' => 'SN-FORMULIR',
+                'machine_number' => '9',
+                'installed_power' => '1234',
+                'capable_power' => '1000',
+                'rpm' => '500',
+                'unit_sentral' => 'SENTRAL FORMULIR',
+                'machine_name' => 'MESIN FORMULIR',
+            ], $form);
+            $this->assertNotEmpty($edited, "{$slug} has no Data Mesin field");
+
+            $this->actingAs($pdm)->post(route("pdm.formulir.{$slug}.store"), [...$query, ...$form, ...$edited])
+                ->assertSessionHasNoErrors();
+
+            // The edited values come back on the page and in the PDF data …
+            $this->actingAs($pdm)->get(route("pdm.formulir.{$slug}.index", $query))
+                ->assertInertia(function (AssertableInertia $page) use ($edited, $slug): void {
+                    foreach ($edited as $key => $value) {
+                        $this->assertSame($value, (string) $page->toArray()['props']['form'][$key], "{$slug}.{$key}");
+                    }
+                });
+        }
+
+        // … while Master Mesin keeps its own values.
+        $this->machine->refresh();
+        $this->assertSame('MIRRLEES #3', $this->machine->merk);
+        $this->assertSame('ESL 16 MK 2', $this->machine->type);
+        $this->assertSame('01-99-88', $this->machine->serial_number);
+        $this->assertSame(750, (int) $this->machine->engine_rpm);
+    }
+
+    public function test_a_cleared_machine_field_falls_back_to_master_mesin(): void
+    {
+        $pdm = $this->userWithRole(RoleName::KoordinatorPdm, $this->unit);
+        $query = ['unit_id' => $this->unit->id, 'machine_id' => $this->machine->id, 'test_date' => '2026-09-10'];
+
+        $this->actingAs($pdm)->post(route('pdm.formulir.prelube-test.store'), [
+            ...$query,
+            'brand' => '',
+            'model_type' => 'TYPE FORMULIR',
+            'cylinders_count' => 1,
+            'checklist_items' => [['cylinder' => 1]],
+        ])->assertSessionHasNoErrors();
+
+        $this->actingAs($pdm)->get(route('pdm.formulir.prelube-test.index', $query))
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('form.brand', 'MIRRLEES #3')
+                ->where('form.model_type', 'TYPE FORMULIR'));
     }
 
     public function test_a_saved_formulir_can_be_deleted_by_the_koordinator_pdm(): void

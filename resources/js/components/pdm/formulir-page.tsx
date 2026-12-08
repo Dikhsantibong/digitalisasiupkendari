@@ -85,19 +85,6 @@ export type PdmFormulirProps = {
     can_write: boolean;
 };
 
-/** Machine identity keys populated automatically from Master Mesin when a machine is selected. */
-const AUTO_MASTER_KEYS = new Set([
-    'brand',
-    'model_type',
-    'serial_number',
-    'machine_number',
-    'installed_power',
-    'capable_power',
-    'rpm',
-    'unit_sentral',
-    'machine_name',
-]);
-
 /** The engine identity block shared by most formulir. */
 export const MACHINE_FIELDS: FormulirField[] = [
     { key: 'brand', label: 'Merk' },
@@ -413,12 +400,9 @@ export function PdmFormulirPage({
         </>
     );
 
-    const machineSelected = Boolean(filters.machine_id);
     const hasCylinders = tables.some((table) => Boolean(table.cylinders));
-    const visibleIdentity =
-        compact && machineSelected
-            ? identity.filter((field) => !AUTO_MASTER_KEYS.has(field.key))
-            : identity;
+    // Data Mesin is filled from Master Mesin but stays editable on every screen: it is saved in this formulir only (user, 2026-12-08).
+    const visibleIdentity = identity;
     const showIdentitySection =
         visibleIdentity.length > 0 || (compact && hasCylinders);
 
@@ -747,13 +731,14 @@ export function PdmFormulirPage({
                             </div>
                         )}
 
-                        {/* Identity: full table on Desktop; on Mobile hide auto Master Mesin fields once machine is selected */}
+                        {/* Identity (Data Mesin): sheet on desktop, fields on a phone — always editable, saved per formulir */}
                         {showIdentitySection && (
                             <Section
-                                title={
-                                    compact && machineSelected
-                                        ? 'Parameter Tambahan'
-                                        : 'Data Mesin'
+                                title="Data Mesin"
+                                description={
+                                    identity.length > 0
+                                        ? 'Terisi otomatis dari Master Mesin dan dapat diubah. Perubahan hanya tersimpan di formulir ini, tidak mengubah Master Mesin (kosongkan untuk kembali ke nilai master).'
+                                        : undefined
                                 }
                             >
                                 {!compact ? (

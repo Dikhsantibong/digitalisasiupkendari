@@ -15,6 +15,7 @@ import {
     Wrench,
 } from 'lucide-react';
 import type { MobileMenu } from '@/layouts/mobile/types';
+import { PDM_FORMULIR_MENUS } from '@/lib/pdm-formulir-menus';
 import flmOperasi from '@/routes/har/flm-operasi';
 import dailyMeeting from '@/routes/har/formulir/daily-meeting';
 import formulirLaporanGangguan from '@/routes/har/formulir/laporan-gangguan';
@@ -205,10 +206,36 @@ const toMenus = (
         }),
     );
 
+/**
+ * The Formulir PdM (Prelube Test … Battery Voltage) opened from Pemeliharaan
+ * too (user, 2026-12-08): the same pdm/formulir pages, saved to the same
+ * records. Field staff open each by har.lapangan.{formulir}; pass `permission`
+ * to open them by one module permission instead (Akses 2 TL & Staf).
+ */
+export const harPdmFormulirMenus = (
+    permission?: string,
+    keyPrefix = 'har-pdm',
+): MobileMenu[] =>
+    PDM_FORMULIR_MENUS.map((menu) => ({
+        key: `${keyPrefix}-${menu.slug}`,
+        group: 'har-formulir',
+        title: menu.title,
+        short: menu.short,
+        description: 'Formulir PdM — per mesin & tanggal uji',
+        icon: menu.icon,
+        tone: menu.tone,
+        href: menu.href,
+        component: `pdm/formulir/${menu.slug}/index`,
+        permission:
+            permission ?? `har.lapangan.${menu.slug.replace(/-/g, '_')}`,
+        ...(permission ? {} : { coveredBy: 'har.input.view' }),
+    }));
+
 /** Input Pemeliharaan & Formulir Pemeliharaan pages with their per-page permission har.lapangan.{key}. */
 export const PEMELIHARAAN_MENUS: MobileMenu[] = [
     ...toMenus(INPUT, 'har-input'),
     ...toMenus(FORMULIR, 'har-formulir'),
+    ...harPdmFormulirMenus(),
     ...toMenus(INPUT_PENGUSAHAAN, 'har-input', 'har.pengusahaan.view'),
     // Laporan P0 - P5 (user 2026-12-02): N / T on the dates of the Jadwal P0 - P5.
     {
@@ -237,7 +264,11 @@ export const PEMELIHARAAN_MENUS: MobileMenu[] = [
         tone: 'bg-amber-500/10 text-amber-600 dark:text-amber-400',
         href: flmOperasi.index().url,
         component: 'har/flm-operasi/index',
-        permission: ['har.input.view', 'har.pengusahaan.view', 'har.laporan.view'],
+        permission: [
+            'har.input.view',
+            'har.pengusahaan.view',
+            'har.laporan.view',
+        ],
     },
     {
         key: 'har-ptw-operasi',
@@ -249,6 +280,10 @@ export const PEMELIHARAAN_MENUS: MobileMenu[] = [
         tone: 'bg-teal-500/10 text-teal-600 dark:text-teal-400',
         href: operasiPtw.index().url,
         component: 'operasi/input/permit-to-work/index',
-        permission: ['har.input.view', 'har.pengusahaan.view', 'har.laporan.view'],
+        permission: [
+            'har.input.view',
+            'har.pengusahaan.view',
+            'har.laporan.view',
+        ],
     },
 ];

@@ -93,26 +93,50 @@ class OperasiReportTables
             $tables[$key] = ['title' => $title, 'scope' => $scope, 'body' => $fragment['body']];
         }
 
-        // 12. Pembuatan Patrol Check: the Patrol Check Mesin input (Input Project) of every machine
-        // saved for the month, each its own PDF view — empty body when none is saved.
-        $patrol = $this->patrolChecks($unit, $month, $year);
-        if ($patrol['css'] !== '') {
-            $styles[$patrol['scope']] = $patrol['css'];
-        }
-        $tables['patrol_check'] = ['title' => 'Patrol Check Mesin', 'scope' => $patrol['scope'], 'body' => $patrol['body']];
-
-        // 14. Laporan 5S5R: the Program 5S 5R Pengoperasian KIT input (per shift per hari)
-        // when saved for the month.
-        $program5s5rInput = $this->program5s5rInput($unit, $month, $year);
-        if ($program5s5rInput['css'] !== '') {
-            $styles[$program5s5rInput['scope']] = $program5s5rInput['css'];
-        }
-        $tables['program_5s5r_input'] = ['title' => 'Laporan 5S5R', 'scope' => $program5s5rInput['scope'], 'body' => $program5s5rInput['body']];
-
         return [
             'tables' => $tables,
             'styles' => implode("\n", $styles),
             'resume' => $this->resume($unit, $payloads, $month, $year, $engineDaysFilled),
+        ];
+    }
+
+    /**
+     * VI. Lampiran of the downloaded PDF: the full daily sheets behind the
+     * compact recaps of points 11 (Patrol Check Mesin, one sheet per machine)
+     * and 12 (Program 5S 5R per shift per day, with eviden photos). They are
+     * rendered only for the PDF — never in the editor — so the report page
+     * stays light. Empty html when neither input was saved this month.
+     *
+     * @return array{html: string, css: string}
+     */
+    public function lampiran(Unit $unit, int $month, int $year): array
+    {
+        $kop = ['unitName' => $unit->name];
+        $periodLabel = Indonesian::monthName($month).' '.$year;
+        $sections = [];
+        $styles = [];
+
+        $parts = [
+            'sec-lampiran-patrol' => ['DOKUMEN PATROL CHECK MESIN', 'Dokumen Patrol Check Mesin', $this->patrolChecks($unit, $month, $year)],
+            'sec-lampiran-5s5r' => ['LEMBAR HARIAN PROGRAM 5S 5R', 'Lembar Harian Program 5S 5R Pengoperasian KIT', $this->program5s5rInput($unit, $month, $year)],
+        ];
+
+        foreach ($parts as $id => [$kopTitle, $title, $part]) {
+            if (trim($part['body']) === '') {
+                continue;
+            }
+            $styles[$part['scope']] = $part['css'];
+            $sections[] = View::make('operasi.laporan.partials.lampiran-section', [
+                'id' => $id,
+                'kop' => $kop + ['title' => 'LAMPIRAN — '.$kopTitle],
+                'title' => 'Lampiran — '.$title.' — '.$periodLabel,
+                'part' => ['title' => $title, 'scope' => $part['scope'], 'body' => $part['body']],
+            ])->render();
+        }
+
+        return [
+            'html' => implode(PHP_EOL.'<div class="page-break"></div>'.PHP_EOL, $sections),
+            'css' => implode(PHP_EOL, $styles),
         ];
     }
 

@@ -197,7 +197,9 @@
 .op-mark-tidak_hadir { color: #e11d48; }
 .op-mark-menunggu { color: #64748b; }
 .op-mark-di_luar_jadwal { color: #7c3aed; }
-td.op-absent { background: #ffe4e6; }
+td.op-absent { background: #ffe4e6; border: 1.2px solid #e11d48; }
+.op-shift-chip { display: inline-block; padding: 0 3px; border: 1px solid #555; font-weight: bold; font-size: 6px; }
+.op-lampiran-note { margin: 8px 0 0; padding: 4px 8px; border-left: 3px solid #0284c7; background: #f0f9ff; font-size: 8pt; color: #0b2545; }
 .op-legend { font-size: 6.5px; color: #333; margin-top: 3px; }
 
 /* Red line shown in place of a table whose data has not been input yet */

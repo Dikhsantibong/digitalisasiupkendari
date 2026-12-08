@@ -340,11 +340,13 @@ class PatrolCheckMesinTest extends TestCase
         $this->assertSame('', $entries[0]->items[1]['catatan']);
         $this->assertNull($entries[0]->items[1]['eviden']);
 
-        // Saved Laporan Project document (#sec-4-12) is automatically updated with the new Patrol Check data & eviden.
+        // Saved Laporan Project document (#sec-4-12) is automatically updated with the new Patrol Check recap
+        // (findings, no photos — the full form with eviden is a Lampiran of the downloaded PDF).
         $savedReportDoc->refresh();
         $this->assertStringNotContainsString('OLD PATROL CHECK', (string) $savedReportDoc->content_html);
         $this->assertStringContainsString('Getaran slightly tinggi, monitoring lanjut', (string) $savedReportDoc->content_html);
-        $this->assertStringContainsString('data:image/', (string) $savedReportDoc->content_html);
+        $this->assertStringNotContainsString('data:image/', (string) $savedReportDoc->content_html);
+        $this->assertStringContainsString('SEC 13', (string) $savedReportDoc->content_html);
 
         // 5. PDF output succeeds and has logos, form code, embedded eviden, no signature section.
         $this->actingAs($operator)->get(route('operasi.input.patrol-check-mesin.pdf', [

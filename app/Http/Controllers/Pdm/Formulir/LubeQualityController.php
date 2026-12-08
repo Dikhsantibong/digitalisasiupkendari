@@ -123,11 +123,16 @@ class LubeQualityController extends PdmFormulirController
             return $data;
         }
 
-        $data['unit_sentral'] = 'ULPLTD '.strtoupper($unit->serviceUnit?->name ?? $unit->name);
-        $data['machine_name'] = $machine->name;
-        $data['machine_number'] = $this->resolveMachineNumber($machine);
-        if (! empty($machine->serial_number)) {
-            $data['serial_number'] = $machine->serial_number;
+        $master = [
+            'unit_sentral' => 'ULPLTD '.strtoupper($unit->serviceUnit?->name ?? $unit->name),
+            'machine_name' => $machine->name,
+            'machine_number' => $this->resolveMachineNumber($machine),
+            'serial_number' => (string) $machine->serial_number,
+        ];
+        foreach ($master as $key => $value) {
+            if (self::isBlank($data[$key] ?? null) && $value !== '') {
+                $data[$key] = $value;
+            }
         }
 
         return $data;

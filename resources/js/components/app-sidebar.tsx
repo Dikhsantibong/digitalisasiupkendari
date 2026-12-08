@@ -524,6 +524,12 @@ export function AppSidebar() {
                         icon: ClipboardCheck,
                     },
                 ...pengusahaanItems('har'),
+                // Formulir PdM, also opened from Pemeliharaan (user, 2026-12-08); Harmes / Harlist reach each formulir from their field menus.
+                can(['har.input.view', 'har.pengusahaan.view']) && {
+                    title: 'Formulir PdM',
+                    href: pdmFormulir.index(),
+                    icon: ClipboardList,
+                },
                 // The operators' FLM findings, closed by Pemeliharaan (user, 2026-11-24).
                 can([
                     'har.input.view',

@@ -53,11 +53,10 @@
         return $cells;
     };
 
-    $shiftOperator = $sections['shift_operator'] ?? ['days' => [], 'employees' => []];
-    // Attendance marks of the Jadwal Shift (AttendanceCalculator statuses from the presensi).
-    $statusMarks = ['hadir' => '&#10003;', 'terlambat' => '&#10003;', 'tidak_hadir' => '&#10007;', 'menunggu' => '&#8226;', 'di_luar_jadwal' => '&#9679;'];
-    $program5s5r = $sections['program_5s5r'] ?? [];
-    $unsafeConditions = $sections['unsafe_conditions'] ?? [];
+    $shiftOperator = $sections['shift_operator'] ?? ['days' => [], 'employees' => [], 'non_shift_employees' => [], 'codes' => []];
+    // Compact monthly recaps of the daily inputs; their full sheets are Lampiran of the PDF.
+    $patrolRecap = $sections['patrol_check'] ?? [];
+    $program5s5rRecap = $sections['program_5s5r'] ?? [];
     $resume = $tables['resume'] ?? ['rows' => [], 'summary' => [], 'charts' => []];
     $table = fn (string $key): array => $tables['tables'][$key];
 
@@ -84,7 +83,6 @@
         ['num' => '', 'title' => '- Jadwal pelaksanaan performance test mesin pembangkit', 'anchor' => 'sec-4-9', 'indent' => true],
         ['num' => '', 'title' => '- Jadwal pelaksanaan commissioning test mesin pembangkit', 'anchor' => 'sec-4-11', 'indent' => true],
         ['num' => '', 'title' => '- Pembuatan patrol check', 'anchor' => 'sec-4-12', 'indent' => true],
-        ['num' => '', 'title' => '- Laporan Unsafe Action & Unsafe Condition', 'anchor' => 'sec-4-13', 'indent' => true],
         ['num' => '', 'title' => '- Laporan 5S5R', 'anchor' => 'sec-4-14', 'indent' => true],
         ['num' => '', 'title' => '- Laporan Kondisi Abnormal & Gangguan', 'anchor' => 'sec-4-15', 'indent' => true],
         ['num' => '', 'title' => '- Input data aplikasi pembangkit', 'anchor' => 'sec-4-16', 'indent' => true],
@@ -95,7 +93,8 @@
         ['num' => '', 'title' => 'Dokumen/ laporan FLM mesin dan peralatan pembangkit', 'anchor' => 'sec-4-2-monitoring', 'suffix' => '.a', 'indent' => true],
         ['num' => '', 'title' => 'Dokumen meeting shift', 'anchor' => 'sec-4-4', 'suffix' => '.a', 'indent' => true],
         ['num' => '', 'title' => 'Dokumen IK', 'anchor' => 'sec-4-6', 'suffix' => '.a', 'indent' => true],
-        ['num' => '', 'title' => 'Dokumen patrol check', 'anchor' => 'sec-4-12', 'suffix' => '.a', 'indent' => true],
+        ['num' => '', 'title' => 'Dokumen patrol check mesin (form harian per mesin)', 'anchor' => 'sec-lampiran-patrol', 'suffix' => '', 'indent' => true],
+        ['num' => '', 'title' => 'Lembar harian Program 5S 5R (per shift, dengan foto eviden)', 'anchor' => 'sec-lampiran-5s5r', 'suffix' => '', 'indent' => true],
     ];
     $lampiran = array_values(array_filter($tocItems, fn (array $item): bool => isset($item['suffix'])));
 @endphp
@@ -297,55 +296,11 @@
 {{-- ===================== V. LAPORAN OPERASI (landscape) ===================== --}}
 
 {{-- 1. Jadwal shift operator --}}
-<div class="op-section op-landscape" id="sec-4-1">
-    @include('operasi.laporan.partials.kop', $kop + ['title' => 'JADWAL SHIFT OPERATOR'])
-
-    <div class="op-part-title">V. LAPORAN OPERASI</div>
-    <div class="op-sub-title">1. Jadwal Shift Operator — {{ $periodLabel }}</div>
-
-    @if(empty($shiftOperator['employees']))
-        @include('operasi.laporan.partials.no-data', ['message' => 'Belum ada jadwal shift operator untuk periode ini.'])
-    @else
-        <table class="op-data op-grid">
-            <tr>
-                <th rowspan="2" style="width: 20px;">No</th>
-                <th rowspan="2" style="width: 130px;">Nama</th>
-                <th rowspan="2" style="width: 34px;">Regu</th>
-                <th colspan="{{ count($shiftOperator['days']) }}">Tanggal</th>
-                <th rowspan="2" style="width: 26px;">Hadir</th>
-                <th rowspan="2" style="width: 26px;">Tdk Hadir</th>
-                <th rowspan="2" style="width: 30px;">% Hadir</th>
-            </tr>
-            <tr>
-                @foreach($shiftOperator['days'] as $day)
-                    <th class="{{ $day['is_weekend'] || $day['is_holiday'] ? 'op-day-off' : '' }}">{{ $day['day'] }}</th>
-                @endforeach
-            </tr>
-            @foreach($shiftOperator['employees'] as $idx => $employee)
-                <tr>
-                    <td class="c">{{ $idx + 1 }}</td>
-                    <td class="op-name">{{ $employee['name'] }}</td>
-                    <td class="c">{{ $employee['regu'] ?? '—' }}</td>
-                    @foreach($shiftOperator['days'] as $day)
-                        @php $status = $employee['status'][$day['day']] ?? null; @endphp
-                        <td class="c{{ $status === 'tidak_hadir' ? ' op-absent' : '' }}">{{ $employee['cells'][$day['day']] ?? '' }}@if($status)<span class="op-mark op-mark-{{ $status }}">{!! $statusMarks[$status] !!}</span>@endif</td>
-                    @endforeach
-                    <td class="c" style="font-weight: bold; color: #047857;">{{ $employee['hadir'] ?? 0 }}</td>
-                    <td class="c" style="font-weight: bold; color: {{ ($employee['tidak_hadir'] ?? 0) > 0 ? '#be123c' : '#555' }};">{{ $employee['tidak_hadir'] ?? 0 }}</td>
-                    <td class="c">{{ ($employee['percent'] ?? null) !== null ? number_format($employee['percent'] * 100, 1, ',', '.').'%' : '-' }}</td>
-                </tr>
-            @endforeach
-        </table>
-        <div class="op-legend">
-            Kehadiran dari absen masuk akun operator:
-            <span class="op-mark op-mark-hadir">&#10003;</span> hadir
-            &nbsp;<span class="op-mark op-mark-terlambat">&#10003;</span> hadir terlambat
-            &nbsp;<span class="op-mark op-mark-tidak_hadir">&#10007;</span> tidak hadir (jadwal kerja tanpa absen)
-            &nbsp;<span class="op-mark op-mark-di_luar_jadwal">&#9679;</span> absen di luar jadwal.
-            % Hadir = jadwal kerja (P/S/M) yang diabsen &divide; jadwal kerja yang sudah lewat.
-        </div>
-    @endif
-</div>
+@include('operasi.laporan.partials.jadwal-shift-section', [
+    'kop' => $kop,
+    'periodLabel' => $periodLabel,
+    'shiftOperator' => $shiftOperator,
+])
 
 <div class="page-break"></div>
 
@@ -426,111 +381,28 @@
 
 <div class="page-break"></div>
 
-{{-- 11. Pembuatan patrol check: the Patrol Check Mesin input (Input Project) of every machine of the month --}}
-<div class="op-section op-landscape" id="sec-4-12">
-    @if(trim($table('patrol_check')['body']) !== '')
-        @include('operasi.laporan.partials.table-fragment', ['part' => $table('patrol_check')])
-    @else
-        @include('operasi.laporan.partials.kop', $kop + ['title' => 'PEMBUATAN PATROL CHECK'])
-
-        <div class="op-sub-title">11. Pembuatan Patrol Check — {{ $periodLabel }}</div>
-        @include('operasi.laporan.partials.no-data', ['message' => 'Belum ada Patrol Check Mesin yang diisi pada periode ini.'])
-    @endif
-</div>
+{{-- 11. Pembuatan patrol check: monthly recap per machine + Tidak Normal findings (full forms = Lampiran) --}}
+@include('operasi.laporan.partials.patrol-check-section', ['kop' => $kop, 'periodLabel' => $periodLabel, 'patrol' => $patrolRecap])
 
 <div class="page-break"></div>
 
-{{-- 12. Laporan Unsafe Action & Unsafe Condition --}}
-<div class="op-section op-landscape" id="sec-4-13">
-    @include('operasi.laporan.partials.kop', $kop + ['title' => 'LAPORAN UNSAFE ACTION & UNSAFE CONDITION'])
-
-    <div class="op-sub-title">12. Laporan Unsafe Action &amp; Unsafe Condition — {{ $periodLabel }}</div>
-
-    @if(empty($unsafeConditions))
-        @include('operasi.laporan.partials.no-data', ['message' => 'Belum ada laporan unsafe action / unsafe condition pada periode ini.'])
-    @else
-        <table class="op-data">
-            <tr>
-                <th style="width: 30px;">No</th>
-                <th style="width: 100px;">Kategori</th>
-                <th>Uraian Temuan</th>
-                <th style="width: 120px;">Lokasi</th>
-                <th>Tindak Lanjut</th>
-                <th>Rekomendasi</th>
-            </tr>
-            @foreach($unsafeConditions as $idx => $uc)
-                <tr>
-                    <td class="c">{{ $idx + 1 }}</td>
-                    <td>{{ $uc['kategori'] ?? '—' }}</td>
-                    <td>{{ $uc['temuan'] ?? '—' }}</td>
-                    <td>{{ $uc['lokasi'] ?? '—' }}</td>
-                    <td>{{ $uc['tindak_lanjut'] ?? '—' }}</td>
-                    <td>{{ $uc['rekomendasi'] ?? '—' }}</td>
-                </tr>
-            @endforeach
-        </table>
-    @endif
-</div>
+{{-- 12. Laporan 5S5R: monthly recap of the daily Program 5S 5R input + jadwal (daily sheets = Lampiran) --}}
+@include('operasi.laporan.partials.program-5s5r-section', ['kop' => $kop, 'periodLabel' => $periodLabel, 'recap' => $program5s5rRecap])
 
 <div class="page-break"></div>
 
-{{-- 13. Laporan 5S5R --}}
-<div class="op-section op-landscape" id="sec-4-14">
-    @php($program5s5rInputPart = $table('program_5s5r_input'))
-    @if($program5s5rInputPart['body'] !== '')
-        @include('operasi.laporan.partials.table-fragment', ['part' => $program5s5rInputPart])
-    @endif
-
-    @if(!empty($program5s5r))
-        @if($program5s5rInputPart['body'] === '')
-            @include('operasi.laporan.partials.kop', $kop + ['title' => 'LAPORAN 5S5R'])
-            <div class="op-sub-title">13. Laporan Pelaksanaan 5S5R — {{ $periodLabel }}</div>
-        @else
-            <div class="op-sub-title" style="margin-top: 10px;">Rekapitulasi Jadwal Pelaksanaan 5S5R — {{ $periodLabel }}</div>
-        @endif
-        <table class="op-data">
-            <tr>
-                <th style="width: 30px;">No</th>
-                <th>Pelaksana</th>
-                <th style="width: 70px;">Target</th>
-                <th style="width: 70px;">Rencana</th>
-                <th style="width: 70px;">Realisasi</th>
-                <th style="width: 80px;">Kinerja</th>
-            </tr>
-            @foreach($program5s5r as $idx => $row)
-                <tr>
-                    <td class="c">{{ $idx + 1 }}</td>
-                    <td>{{ $row['pelaksana'] }}</td>
-                    <td class="c">{{ $row['target'] }}</td>
-                    <td class="c">{{ $row['rencana_count'] }}</td>
-                    <td class="c">{{ $row['realisasi_count'] }}</td>
-                    <td class="c">{{ $row['performance'] }}%</td>
-                </tr>
-            @endforeach
-        </table>
-    @endif
-
-    @if($program5s5rInputPart['body'] === '' && empty($program5s5r))
-        @include('operasi.laporan.partials.kop', $kop + ['title' => 'LAPORAN 5S5R'])
-        <div class="op-sub-title">13. Laporan Pelaksanaan 5S5R — {{ $periodLabel }}</div>
-        @include('operasi.laporan.partials.no-data', ['message' => 'Belum ada pelaksanaan 5S5R pada periode ini.'])
-    @endif
-</div>
-
-<div class="page-break"></div>
-
-{{-- 14. Laporan Kondisi Abnormal & Gangguan --}}
+{{-- 13. Laporan Kondisi Abnormal & Gangguan --}}
 <div class="op-section op-landscape" id="sec-4-15">
     @include('operasi.laporan.partials.table-fragment', ['part' => $table('kondisi_abnormal')])
 </div>
 
 <div class="page-break"></div>
 
-{{-- 15. Input data aplikasi pembangkit --}}
+{{-- 14. Input data aplikasi pembangkit --}}
 <div class="op-section op-landscape" id="sec-4-16">
     @include('operasi.laporan.partials.kop', $kop + ['title' => 'INPUT DATA APLIKASI PEMBANGKIT'])
 
-    <div class="op-sub-title">15. Input Data Aplikasi Pembangkit — {{ $unitName }}@if(!empty($report['engine']['name'])) · {{ $report['engine']['name'] }}@endif · {{ $periodLabel }}</div>
+    <div class="op-sub-title">14. Input Data Aplikasi Pembangkit — {{ $unitName }}@if(!empty($report['engine']['name'])) · {{ $report['engine']['name'] }}@endif · {{ $periodLabel }}</div>
 
     @if(! $hasEngineData)
         @include('operasi.laporan.partials.no-data', ['message' => 'Belum ada input data harian pembangkit untuk periode ini.'])
@@ -593,21 +465,21 @@
 
 <div class="page-break"></div>
 
-{{-- 16. Laporan material dan peralatan --}}
+{{-- 15. Laporan material dan peralatan --}}
 <div class="op-section op-landscape" id="sec-4-17">
     @include('operasi.laporan.partials.table-fragment', ['part' => $table('material_peralatan')])
 </div>
 
 <div class="page-break"></div>
 
-{{-- 17. Laporan permit to work pembangkit --}}
+{{-- 16. Laporan permit to work pembangkit --}}
 <div class="op-section op-landscape" id="sec-4-18">
     @include('operasi.laporan.partials.table-fragment', ['part' => $table('permit_to_work')])
 </div>
 
 <div class="page-break"></div>
 
-{{-- 18. Laporan resource pembangkit --}}
+{{-- 17. Laporan resource pembangkit --}}
 <div class="op-section op-landscape" id="sec-4-19">
     @include('operasi.laporan.partials.table-fragment', ['part' => $table('resource_pembangkit')])
 </div>

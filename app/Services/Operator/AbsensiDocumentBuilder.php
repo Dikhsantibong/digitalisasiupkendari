@@ -35,12 +35,56 @@ class AbsensiDocumentBuilder
             ->orderBy('sort_order')->orderBy('id')->get();
 
         $employees = $this->roster->employees($unit, $groupType);
+        $oppositeGroup = $groupType === ScheduleGroupType::Shift ? ScheduleGroupType::NonShift : ScheduleGroupType::Shift;
+        $oppositeIds = $this->roster->employees($unit, $oppositeGroup)->pluck('id')->all();
 
-        $schedule = WorkSchedule::query()->with('entries')
+        $schedules = WorkSchedule::query()->with('entries')
             ->where('unit_id', $unit->id)->where('year', $year)
-            ->where('month', $month)->where('group_type', $groupType->value)->first();
+            ->where('month', $month)->get();
 
-        $entries = $schedule?->entries ?? collect();
+        $primarySchedule = $schedules->firstWhere('group_type', $groupType->value);
+        $activeIds = $employees->pluck('id')->all();
+
+        // Preserve operators who were scheduled on this group's sheet earlier in the month
+        // even if they were deactivated or had their regu cleared later (unless they now
+        // sit on the opposite active roster).
+        $extraEmployeeIds = $primarySchedule?->entries
+            ->filter(fn ($entry): bool => $entry->attendance_code_id !== null
+                && ! in_array($entry->employee_id, $activeIds, true)
+                && ! in_array($entry->employee_id, $oppositeIds, true))
+            ->pluck('employee_id')
+            ->unique()
+            ->values()
+            ->all() ?? [];
+
+        if ($extraEmployeeIds !== []) {
+            $extraEmployees = Employee::query()
+                ->whereIn('id', $extraEmployeeIds)
+                ->orderBy('regu')
+                ->orderBy('name')
+                ->get(['id', 'name', 'nip', 'position', 'regu', 'is_shift_leader', 'user_id']);
+            $employees = $employees->concat($extraEmployees)->values();
+        }
+
+        $employeeIds = $employees->pluck('id')->all();
+        $orderedSchedules = $schedules->sortBy(fn (WorkSchedule $s): int => $s->group_type === $groupType->value ? 0 : 1);
+
+        // Read entries across all unit schedules of the month (primary group first) just like
+        // AbsensiController::index(), deduplicating by employee+date and preferring coded entries.
+        $entryMap = [];
+        foreach ($orderedSchedules as $schedule) {
+            foreach ($schedule->entries as $entry) {
+                if (! in_array($entry->employee_id, $employeeIds, true)) {
+                    continue;
+                }
+                $key = "{$entry->employee_id}:{$entry->work_date->toDateString()}";
+                if (! isset($entryMap[$key]) || ($entryMap[$key]->attendance_code_id === null && $entry->attendance_code_id !== null)) {
+                    $entryMap[$key] = $entry;
+                }
+            }
+        }
+
+        $entries = collect(array_values($entryMap));
         $codeById = $codes->keyBy('id');
 
         $cells = [];

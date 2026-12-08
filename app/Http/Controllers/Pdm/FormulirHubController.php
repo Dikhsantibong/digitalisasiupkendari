@@ -18,6 +18,7 @@ use App\Http\Controllers\Pdm\Formulir\PdmFormulirController;
 use App\Http\Controllers\Pdm\Formulir\PrelubeTestController;
 use App\Http\Controllers\Pdm\Formulir\TimingInjectionPumpController;
 use App\Http\Controllers\Pdm\Formulir\VibrationController;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -49,12 +50,24 @@ class FormulirHubController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
-        abort_unless(
-            $user->hasPermissionTo(PermissionName::PdmInputView) ||
-            $user->hasPermissionTo(PermissionName::PdmInputWrite),
-            403
-        );
+        abort_unless(self::canOpen($user), 403);
 
         return Inertia::render('pdm/formulir/index');
+    }
+
+    /** PdM, or Pemeliharaan (user, 2026-12-08): Akses 1, Akses 2 or the Harmes / Harlist per-formulir permission. */
+    public static function canOpen(User $user): bool
+    {
+        if (collect([
+            PermissionName::PdmInputView,
+            PermissionName::PdmInputWrite,
+            PermissionName::HarInputView,
+            PermissionName::HarPengusahaanView,
+        ])->contains(fn (PermissionName $permission): bool => $user->hasPermissionTo($permission))) {
+            return true;
+        }
+
+        return collect(array_keys(self::CONTROLLERS))
+            ->contains(fn (string $slug): bool => $user->hasPermissionTo('har.lapangan.'.str_replace('-', '_', $slug)));
     }
 }

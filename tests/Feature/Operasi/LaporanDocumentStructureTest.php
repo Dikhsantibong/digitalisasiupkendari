@@ -4,6 +4,9 @@ namespace Tests\Feature\Operasi;
 
 use App\Enums\FuelType;
 use App\Enums\RoleName;
+use App\Enums\ScheduleGroupType;
+use App\Http\Controllers\Operasi\LaporanDocumentController;
+use App\Models\AttendanceCode;
 use App\Models\Employee;
 use App\Models\EmployeePresence;
 use App\Models\K3KondisiK3;
@@ -24,9 +27,13 @@ use App\Models\OperasiPatrolCheckMesin;
 use App\Models\OperasiPatrolCheckTemplate;
 use App\Models\OperasiPembuatanIk;
 use App\Models\OperasiProgram5s5rItem;
+use App\Models\OperasiReportDocument;
 use App\Models\ServiceUnit;
 use App\Models\Unit;
+use App\Models\WorkSchedule;
+use App\Models\WorkScheduleEntry;
 use App\Services\Operasi\OperasiReportTables;
+use App\Services\Reports\OrientationPdfMerger;
 use Database\Seeders\AttendanceCodeSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia;
@@ -38,9 +45,11 @@ use Tests\TestCase;
 /**
  * The Laporan Operasi Pembangkit document follows the official Daftar Isi:
  * I. Sampul, II. Daftar Isi, III. Lembar Pengesahan, IV. Resume Statistik
- * (with 3D charts), V. 18 Laporan Operasi points (landscape; point 10
+ * (with 3D charts), V. 17 Laporan Operasi points (landscape; point 10
  * Pembuatan Data Teknis removed because Jadwal Pembuatan Data Teknis KIT #sec-4-7
- * already prints it; the jadwal & input points embed their own PDF view), VI. Lampiran.
+ * already prints it, Unsafe Action & Condition #sec-4-13 removed; the jadwal &
+ * input points embed their own PDF view, Patrol Check & 5S5R print a compact
+ * recap), VI. Lampiran (+ the full daily sheets in the downloaded PDF only).
  */
 class LaporanDocumentStructureTest extends TestCase
 {
@@ -49,7 +58,7 @@ class LaporanDocumentStructureTest extends TestCase
     private const REPORT = 'laporan-operasi-bulanan';
 
     /** @var list<int> */
-    private const ACTIVE_POINTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19];
+    private const ACTIVE_POINTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 14, 15, 16, 17, 18, 19];
 
     protected function setUp(): void
     {
@@ -77,6 +86,9 @@ class LaporanDocumentStructureTest extends TestCase
         $this->assertSame($sorted, $positions);
         $this->assertStringNotContainsString('id="sec-4-10"', $html);
         $this->assertStringNotContainsString('- Pembuatan data teknis', $html);
+        // Unsafe Action & Unsafe Condition is no longer part of the Laporan Operasi.
+        $this->assertStringNotContainsString('id="sec-4-13"', $html);
+        $this->assertStringNotContainsString('Unsafe', $html);
     }
 
     public function test_every_laporan_operasi_point_is_landscape_and_the_jadwal_tables_are_always_printed(): void
@@ -198,8 +210,9 @@ class LaporanDocumentStructureTest extends TestCase
             'sec-4-8' => 'Cek Baterai Blackstart',
             'sec-4-9' => 'COMPRESOR 1',
             'sec-4-11' => mb_strtoupper($engine->name),
-            'sec-4-13' => 'Kabel terkelupas',
         ];
+        // The K3 unsafe condition is reported by K3, not in the Laporan Operasi.
+        $this->assertStringNotContainsString('Kabel terkelupas', $html);
 
         $this->assertStringNotContainsString('id="sec-4-10"', $html);
 
@@ -255,13 +268,24 @@ class LaporanDocumentStructureTest extends TestCase
 
         $section = $this->section($this->content($unit, $engine), 'sec-4-12');
 
+        // The report body prints the compact recap per machine — not the full forms.
         $this->assertStringNotContainsString('op-red-line', $section);
-        $this->assertStringContainsString('class="op-v-operasi-input-patrol-check-mesin-pdf"', $section);
+        $this->assertStringNotContainsString('op-v-operasi-input-patrol-check-mesin-pdf', $section);
+        $this->assertStringContainsString('Rekapitulasi Patrol Check per Mesin', $section);
         $this->assertStringContainsString('DAIHATSU #3', $section);
         $this->assertStringContainsString('DEUTZ BV #1', $section);
-        $this->assertStringContainsString('Lube Oil Line Pipe', $section);
+        $this->assertStringContainsString('Kebocoran kecil', $section);
+        $this->assertStringContainsString('VI. Lampiran', $section);
         $this->assertStringNotContainsString('MESIN JULI', $section);
         $this->assertLessThan(strpos($section, 'DEUTZ BV #1'), strpos($section, 'DAIHATSU #3'));
+
+        // The full form of every machine is a Lampiran of the downloaded PDF.
+        $lampiran = app(OperasiReportTables::class)->lampiran($unit, 8, 2026)['html'];
+        $this->assertStringContainsString('id="sec-lampiran-patrol"', $lampiran);
+        $this->assertStringContainsString('class="op-v-operasi-input-patrol-check-mesin-pdf"', $lampiran);
+        $this->assertStringContainsString('Lube Oil Line Pipe', $lampiran);
+        $this->assertStringNotContainsString('MESIN JULI', $lampiran);
+        $this->assertStringNotContainsString('id="sec-lampiran-5s5r"', $lampiran);
     }
 
     public function test_the_pembuatan_patrol_check_includes_poasia_checklist_entries_without_signatures(): void
@@ -303,12 +327,17 @@ class LaporanDocumentStructureTest extends TestCase
 
         $section = $this->section($this->content($unit, $engine), 'sec-4-12');
 
+        // Recap: the Tidak Normal finding with its petugas & note.
         $this->assertStringNotContainsString('op-red-line', $section);
-        $this->assertStringContainsString('class="op-v-operasi-input-patrol-check-mesin-pdf"', $section);
-        $this->assertStringContainsString('POA-OPR-CHK-01', $section);
+        $this->assertStringContainsString('Temuan Tidak Normal', $section);
         $this->assertStringContainsString('Budi Poasia', $section);
+        $this->assertStringContainsString('Block Cam', $section);
         $this->assertStringContainsString('Perlu pengecekan baut', $section);
         $this->assertStringNotContainsString('Mengetahui,', $section);
+
+        $lampiran = app(OperasiReportTables::class)->lampiran($unit, 8, 2026)['html'];
+        $this->assertStringContainsString('POA-OPR-CHK-01', $lampiran);
+        $this->assertStringNotContainsString('Mengetahui,', $lampiran);
     }
 
     public function test_the_laporan_5s5r_section_includes_per_shift_per_day_program_5s5r_input(): void
@@ -337,12 +366,50 @@ class LaporanDocumentStructureTest extends TestCase
 
         $section = $this->section($this->content($unit, $engine), 'sec-4-14');
 
+        // Recap: matrix per program x tanggal, per-shift summary and the Kurang Baik finding.
         $this->assertStringNotContainsString('op-red-line', $section);
-        $this->assertStringContainsString('class="op-v-operasi-input-program-5s5r-pdf"', $section);
+        $this->assertStringNotContainsString('op-v-operasi-input-program-5s5r-pdf', $section);
+        $this->assertStringContainsString('12. Laporan Pelaksanaan 5S5R', $section);
+        $this->assertStringContainsString('Matriks Pelaksanaan', $section);
         $this->assertStringContainsString('10 Agustus 2026', $section);
         $this->assertStringContainsString('Shift Sore', $section);
         $this->assertStringContainsString('Operator Shift B (Sore)', $section);
         $this->assertStringContainsString('Pembersihan lantai mesin Mirrlees shift sore', $section);
+
+        // The daily sheet (all shifts, with eviden photos) is a Lampiran of the downloaded PDF.
+        $lampiran = app(OperasiReportTables::class)->lampiran($unit, 8, 2026)['html'];
+        $this->assertStringContainsString('id="sec-lampiran-5s5r"', $lampiran);
+        $this->assertStringContainsString('class="op-v-operasi-input-program-5s5r-pdf"', $lampiran);
+        $this->assertStringContainsString('Membersihkan area ruang mesin', $lampiran);
+    }
+
+    public function test_an_unchanged_report_pdf_is_served_from_the_cache(): void
+    {
+        [$unit, $engine] = $this->unitWithEngine();
+        $user = $this->userWithRole(RoleName::KoordinatorOperasi, $unit);
+        $url = route('operasi.laporan.document.pdf', [
+            'report' => self::REPORT, 'unit_id' => $unit->id, 'engine_id' => $engine->id, 'month' => 8, 'year' => 2026,
+        ]);
+
+        $first = $this->actingAs($user)->get($url)->assertOk()->getContent();
+
+        $merger = $this->mock(OrientationPdfMerger::class);
+        $merger->shouldNotReceive('renderSections');
+
+        $this->assertSame($first, $this->actingAs($user)->get($url)->assertOk()->getContent());
+    }
+
+    public function test_the_pdf_lampiran_links_print_a_dash_when_the_sheet_has_no_data(): void
+    {
+        $content = '<a href="#sec-lampiran-patrol">…</a><a href="#sec-lampiran-5s5r">…</a>';
+
+        $this->assertSame('--', LaporanDocumentController::withPdfLampiran($content, ''));
+
+        $lampiran = '<div class="op-section op-landscape" id="sec-lampiran-5s5r">LEMBAR</div>';
+        $merged = LaporanDocumentController::withPdfLampiran($content, $lampiran);
+        $this->assertStringStartsWith('-<a href="#sec-lampiran-5s5r">…</a>', $merged);
+        $this->assertStringEndsWith($lampiran, $merged);
+        $this->assertStringContainsString('<div class="page-break"></div>', $merged);
     }
 
     private function unitWithEngine(): array
@@ -422,5 +489,144 @@ class LaporanDocumentStructureTest extends TestCase
         $this->assertStringContainsString('op-mark-hadir', $section);
         $this->assertStringContainsString('op-absent', $section);
         $this->assertStringContainsString('50,0%', $section);
+    }
+
+    public function test_jadwal_shift_operator_includes_both_kerja_shift_and_non_shift_schedules(): void
+    {
+        [$unit, $engine] = $this->unitWithEngine();
+        $this->seed(AttendanceCodeSeeder::class);
+
+        $shiftOp = Employee::factory()->create([
+            'unit_id' => $unit->id,
+            'is_active' => true,
+            'regu' => 'A',
+            'name' => 'Budi Shift Operator',
+            'position' => 'Operator',
+        ]);
+        $nonShiftStaff = Employee::factory()->create([
+            'unit_id' => $unit->id,
+            'is_active' => true,
+            'regu' => null,
+            'name' => 'Siti Non Shift PL',
+            'position' => 'Project Leader',
+        ]);
+
+        $this->actingAs($this->userWithRole(RoleName::ProjectLeaderOperasi, $unit))->post(route('operator.absensi.store'), [
+            'unit_id' => $unit->id,
+            'year' => 2026,
+            'month' => 8,
+            'cells' => [
+                ['employee_id' => $shiftOp->id, 'day' => 1, 'code' => 'P'],
+                ['employee_id' => $shiftOp->id, 'day' => 2, 'code' => 'S'],
+                ['employee_id' => $nonShiftStaff->id, 'day' => 1, 'code' => 'P'],
+                ['employee_id' => $nonShiftStaff->id, 'day' => 2, 'code' => 'OFF'],
+            ],
+        ])->assertRedirect();
+
+        $section = $this->section($this->content($unit, $engine), 'sec-4-1');
+
+        $this->assertStringNotContainsString('op-red-line', $section);
+        $this->assertStringContainsString('KERJA SHIFT', $section);
+        $this->assertStringContainsString('NON SHIFT', $section);
+        $this->assertStringContainsString('Budi Shift Operator', $section);
+        $this->assertStringContainsString('Siti Non Shift PL', $section);
+        $this->assertStringContainsString('>S<', $section);
+        $this->assertStringContainsString('>OFF<', $section);
+    }
+
+    public function test_jadwal_shift_operator_recovers_entries_saved_under_another_group_type(): void
+    {
+        [$unit, $engine] = $this->unitWithEngine();
+        $this->seed(AttendanceCodeSeeder::class);
+
+        $operator = Employee::factory()->create([
+            'unit_id' => $unit->id,
+            'is_active' => true,
+            'regu' => 'B',
+            'name' => 'Andi Pindah Regu',
+            'position' => 'Operator',
+        ]);
+
+        $nonShiftSchedule = WorkSchedule::query()->create([
+            'unit_id' => $unit->id,
+            'year' => 2026,
+            'month' => 8,
+            'group_type' => ScheduleGroupType::NonShift,
+        ]);
+        $malamCode = AttendanceCode::query()->where('code', 'M')->firstOrFail();
+
+        WorkScheduleEntry::query()->create([
+            'work_schedule_id' => $nonShiftSchedule->id,
+            'employee_id' => $operator->id,
+            'work_date' => '2026-08-05',
+            'attendance_code_id' => $malamCode->id,
+        ]);
+
+        $section = $this->section($this->content($unit, $engine), 'sec-4-1');
+
+        $this->assertStringNotContainsString('op-red-line', $section);
+        $this->assertStringContainsString('Andi Pindah Regu', $section);
+        $this->assertStringContainsString('>M<', $section);
+    }
+
+    public function test_saved_laporan_project_operasi_live_refreshes_jadwal_shift_section(): void
+    {
+        [$unit, $engine] = $this->unitWithEngine();
+        $this->seed(AttendanceCodeSeeder::class);
+
+        $operator = Employee::factory()->create([
+            'unit_id' => $unit->id,
+            'is_active' => true,
+            'regu' => 'C',
+            'name' => 'Rudi Live Refresh',
+            'position' => 'Operator',
+        ]);
+
+        OperasiReportDocument::query()->create([
+            'unit_id' => $unit->id,
+            'report_code' => self::REPORT,
+            'engine_id' => $engine->id,
+            'month' => 8,
+            'year' => 2026,
+            'format' => 'html',
+            'content_version' => 14,
+            'content_html' => '<div class="op-section op-landscape" id="sec-4-1"><div class="op-red-line"></div><div class="op-no-data-text">Belum ada jadwal shift operator untuk periode ini.</div></div><div class="page-break"></div><div class="op-section op-landscape" id="sec-4-1-kegiatan"><p>KEGIATAN</p></div>'
+                .'<div class="page-break"></div><div class="op-section op-landscape" id="sec-4-12"><p>OLD PATROL SHEET</p></div>'
+                .'<div class="page-break"></div><div class="op-section op-landscape" id="sec-4-14"><p>OLD 5S5R SHEET</p></div>'
+                .'<div class="page-break"></div><div class="op-section op-landscape" id="sec-4-15"><p>KONDISI</p></div>',
+        ]);
+
+        $this->actingAs($this->userWithRole(RoleName::ProjectLeaderOperasi, $unit))->post(route('operator.absensi.store'), [
+            'unit_id' => $unit->id,
+            'year' => 2026,
+            'month' => 8,
+            'cells' => [
+                ['employee_id' => $operator->id, 'day' => 6, 'code' => 'S'],
+            ],
+        ])->assertRedirect();
+
+        $section = $this->section($this->content($unit, $engine), 'sec-4-1');
+
+        $this->assertStringNotContainsString('Belum ada jadwal shift operator untuk periode ini.', $section);
+        $this->assertStringContainsString('Rudi Live Refresh', $section);
+        $this->assertStringContainsString('>S<', $section);
+
+        // Points 11 & 12 of a saved document are re-rendered as the live recap.
+        $content = $this->content($unit, $engine);
+        $this->assertStringNotContainsString('OLD PATROL SHEET', $content);
+        $this->assertStringNotContainsString('OLD 5S5R SHEET', $content);
+        $this->assertStringContainsString('11. Pembuatan Patrol Check', $this->section($content, 'sec-4-12'));
+        $this->assertStringContainsString('12. Laporan Pelaksanaan 5S5R', $this->section($content, 'sec-4-14'));
+        $this->assertStringContainsString('KONDISI', $content);
+
+        $this->actingAs($this->userWithRole(RoleName::KoordinatorOperasi, $unit))
+            ->get(route('operasi.laporan.document.pdf', [
+                'report' => self::REPORT,
+                'unit_id' => $unit->id,
+                'engine_id' => $engine->id,
+                'month' => 8,
+                'year' => 2026,
+            ]))
+            ->assertOk();
     }
 }

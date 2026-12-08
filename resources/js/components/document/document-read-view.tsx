@@ -14,6 +14,28 @@ const PAGE_WIDTH_PX = 794;
 const INITIAL_MOUNTED = [0, 1, 2];
 /** Above this section count, virtualize off-screen sheets with IntersectionObserver. */
 const VIRTUALIZE_THRESHOLD = 4;
+/**
+ * Browsers with `content-visibility` skip layout & paint of off-screen sheets
+ * themselves, so a sheet is built once and kept (no re-parse of big tables when
+ * scrolling back) and the remaining sheets are built ahead while the browser is
+ * idle. Older browsers keep the mount/unmount virtualization.
+ */
+const SUPPORTS_CONTENT_VISIBILITY =
+    typeof CSS !== 'undefined' &&
+    typeof CSS.supports === 'function' &&
+    CSS.supports('content-visibility', 'auto');
+
+function whenIdle(callback: () => void): () => void {
+    if (typeof window.requestIdleCallback === 'function') {
+        const id = window.requestIdleCallback(callback, { timeout: 500 });
+
+        return () => window.cancelIdleCallback(id);
+    }
+
+    const id = window.setTimeout(callback, 60);
+
+    return () => window.clearTimeout(id);
+}
 
 type ReadMode = 'all' | 'single';
 
@@ -94,6 +116,16 @@ const ShadowSectionSheet = memo(function ShadowSectionSheet({
         }
 
         wrapper.style.height = '';
+
+        if (SUPPORTS_CONTENT_VISIBILITY) {
+            // Off-screen sheets are skipped by the browser; `auto` remembers the last rendered height.
+            wrapper.style.setProperty('content-visibility', 'auto');
+            wrapper.style.setProperty(
+                'contain-intrinsic-size',
+                `auto ${getEstimatedHeight(section.index, section.isCover)}px`,
+            );
+        }
+
         const host = hostRef.current;
 
         if (!host) {
@@ -121,6 +153,11 @@ const ShadowSectionSheet = memo(function ShadowSectionSheet({
             ? 'doc-sheet-body is-cover'
             : 'doc-sheet-body';
         bodyEl.innerHTML = section.html;
+        // Decode photos & charts off the main thread so they never stall scrolling.
+        bodyEl.querySelectorAll('img').forEach((img) => {
+            img.decoding = 'async';
+            img.loading = 'lazy';
+        });
         shadow.appendChild(bodyEl);
 
         const rescale = () => applyNarrowScaling(bodyEl, host);
@@ -299,6 +336,7 @@ const DocumentReadViewInner = memo(function DocumentReadViewInner({
                             visibleIndices.delete(idx);
 
                             if (
+                                !SUPPORTS_CONTENT_VISIBILITY &&
                                 next.has(idx) &&
                                 !INITIAL_MOUNTED.includes(idx)
                             ) {
@@ -339,6 +377,35 @@ const DocumentReadViewInner = memo(function DocumentReadViewInner({
             observerRef.current = null;
         };
     }, [shouldVirtualize, totalSections]);
+
+    // Build the remaining sheets one at a time while the browser is idle, so a
+    // sheet is ready (never parsed mid-scroll) by the time it is scrolled to.
+    useEffect(() => {
+        if (!shouldVirtualize || !SUPPORTS_CONTENT_VISIBILITY) {
+            return;
+        }
+
+        const nextUnmounted = parsed.sections.findIndex(
+            (section) => !mountedSet.has(section.index),
+        );
+
+        if (nextUnmounted === -1) {
+            return;
+        }
+
+        return whenIdle(() => {
+            setMountedSet((prev) => {
+                if (prev.has(nextUnmounted)) {
+                    return prev;
+                }
+
+                const next = new Set(prev);
+                next.add(nextUnmounted);
+
+                return next;
+            });
+        });
+    }, [shouldVirtualize, parsed.sections, mountedSet]);
 
     const jumpToSection = useCallback(
         (targetIndex: number) => {
@@ -383,8 +450,7 @@ const DocumentReadViewInner = memo(function DocumentReadViewInner({
 
     const displayedSections = useMemo(() => {
         if (viewMode === 'single') {
-            const current =
-                parsed.sections[activeIndex] ?? parsed.sections[0];
+            const current = parsed.sections[activeIndex] ?? parsed.sections[0];
 
             return current ? [current] : [];
         }
@@ -408,7 +474,7 @@ const DocumentReadViewInner = memo(function DocumentReadViewInner({
     return (
         <div className="flex flex-col">
             {totalSections > 1 && (
-                <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b border-border bg-card/95 px-3 py-2 text-xs backdrop-blur-xs">
+                <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-3 py-2 text-xs">
                     <div className="flex min-w-0 flex-1 items-center gap-2">
                         <ListFilter className="size-3.5 shrink-0 text-muted-foreground" />
                         <label

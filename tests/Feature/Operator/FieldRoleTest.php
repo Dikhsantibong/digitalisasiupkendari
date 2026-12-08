@@ -108,8 +108,9 @@ class FieldRoleTest extends TestCase
             $this->actingAs($user)->get(route('har.input.laporan-gangguan.index', $query))->assertOk();
             $this->actingAs($user)->get(route('har.input.work-order.index', $query))->assertOk();
             $this->actingAs($user)->get(route('har.formulir.logbook-mutasi.index', $query))->assertOk();
-            // The technical formulir (Prelube Test …) moved to the PdM module (user, 2026-12-03).
-            $this->actingAs($user)->get(route('pdm.formulir.prelube-test.index', $query))->assertForbidden();
+            // The technical formulir (Prelube Test …) live in the PdM module and open to Pemeliharaan too (user, 2026-12-08).
+            $this->actingAs($user)->get(route('pdm.formulir.prelube-test.index', ['unit_id' => $unit->id]))
+                ->assertOk()->assertInertia(fn ($page) => $page->where('can_write', true));
 
             // The TL's hubs, jadwal, and the operator's own menus stay closed.
             $this->actingAs($user)->get(route('har.input.index'))->assertForbidden();

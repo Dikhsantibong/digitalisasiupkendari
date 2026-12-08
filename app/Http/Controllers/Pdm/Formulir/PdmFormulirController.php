@@ -29,7 +29,9 @@ use Inertia\Response as InertiaResponse;
  * module (user, 2026-12-03, fase 1): opened with pdm.input.view, saved with
  * pdm.input.write; the data (tables, models, PDF builders) is unchanged.
  *
- * The page edits only the measured data. The kop (document number, revision,
+ * The page edits the measured data and the Data Mesin block (taken from
+ * Master Mesin for a new formulir, then kept as the formulir's own copy —
+ * never written back to the master). The kop (document number, revision,
  * effective date) is static per formulir, the signatories are the unit's
  * Manager UL, Team Leader Pemeliharaan and Staf Pemeliharaan, and the PDF is
  * always rendered from the data by the formulir's PDF builder — no page
@@ -167,8 +169,8 @@ abstract class PdmFormulirController extends Controller
 
         $modelClass = $this->model();
         $existing = $this->findRecord($unit, $machine, $testDate);
+        // The submitted values (Data Mesin included) are the formulir's own copy: never synced back to, nor overwritten by, Master Mesin.
         $data = $this->prepareForSave(Arr::except($validated, ['unit_id', 'machine_id', 'test_date']), $request, $existing);
-        $data = $this->applyMachineIdentity($unit, $machine, $data);
 
         // Static kop on the first save; signatories re-resolved from the unit's jabatan holders.
         $kop = $existing ? [] : Arr::only(
@@ -306,8 +308,11 @@ abstract class PdmFormulirController extends Controller
     }
 
     /**
-     * Sync master machine identity attributes onto loaded/submitted form data so
-     * selecting a machine always reflects the current Master Mesin record.
+     * Fills the blank engine identity fields of a loaded formulir from Master
+     * Mesin. A value saved in the formulir always wins: the identity is the
+     * formulir's own editable copy (user, 2026-12-08), so editing it changes
+     * only this formulir and never the Master Mesin record; clearing a field
+     * falls back to the current master value again.
      *
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
@@ -325,12 +330,17 @@ abstract class PdmFormulirController extends Controller
 
         $master = $this->machineDefaults($machine);
         foreach (['brand', 'model_type', 'serial_number', 'machine_number', 'installed_power', 'capable_power', 'rpm'] as $key) {
-            if (($master[$key] ?? '') !== '') {
+            if (self::isBlank($data[$key] ?? null) && ($master[$key] ?? '') !== '') {
                 $data[$key] = $master[$key];
             }
         }
 
         return $data;
+    }
+
+    protected static function isBlank(mixed $value): bool
+    {
+        return $value === null || (is_string($value) && trim($value) === '');
     }
 
     protected function resolveMachineNumber(Machine $machine): string
@@ -348,14 +358,31 @@ abstract class PdmFormulirController extends Controller
         return $stripped !== '' ? $stripped : $machine->name;
     }
 
+    /**
+     * PdM opens and fills the formulir; so does Pemeliharaan (user, 2026-12-08):
+     * Akses 1 (har.input.*), Akses 2 (har.pengusahaan.*) and the Harmes /
+     * Harlist field staff by the formulir's own har.lapangan.{formulir}.
+     */
     protected function canView(User $user): bool
     {
-        return $user->hasPermissionTo(PermissionName::PdmInputView) || $this->canWrite($user);
+        return $user->hasPermissionTo(PermissionName::PdmInputView)
+            || $user->hasPermissionTo(PermissionName::HarInputView)
+            || $user->hasPermissionTo(PermissionName::HarPengusahaanView)
+            || $this->canWrite($user);
     }
 
     protected function canWrite(User $user): bool
     {
-        return $user->hasPermissionTo(PermissionName::PdmInputWrite);
+        return $user->hasPermissionTo(PermissionName::PdmInputWrite)
+            || $user->hasPermissionTo(PermissionName::HarInputWrite)
+            || $user->hasPermissionTo(PermissionName::HarPengusahaanWrite)
+            || $user->hasPermissionTo($this->harLapanganPermission());
+    }
+
+    /** The legacy per-formulir permission of the Pemeliharaan field staff, e.g. har.lapangan.prelube_test. */
+    public function harLapanganPermission(): string
+    {
+        return 'har.lapangan.'.str_replace('-', '_', $this->slug());
     }
 
     /**

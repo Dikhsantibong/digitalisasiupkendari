@@ -19,7 +19,7 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Models\WorkScheduleEntry;
 use App\Services\ActivityLogger;
-use App\Services\Operasi\OperasiReportTables;
+use App\Services\Operasi\OperasiDailyRecaps;
 use App\Services\Operasi\PatrolCheckFollowUpSync;
 use App\Services\Operator\MutasiShiftWindow;
 use App\Services\Operator\PresenceRecorder;
@@ -1259,32 +1259,19 @@ class PatrolCheckMesinController extends Controller
         }
     }
 
+    /**
+     * Point 11 of the Laporan Project Operasi: the compact monthly recap per
+     * machine + Tidak Normal findings (no photos; the full forms are Lampiran
+     * of the downloaded PDF) — cheap, no rebuild of the whole report.
+     */
     public static function renderLaporanProjectSectionHtml(Unit $unit, int $year, int $month): string
     {
-        $built = app(OperasiReportTables::class)->build($unit, $month, $year, 0);
-        $part = $built['tables']['patrol_check'] ?? ['scope' => '', 'css' => '', 'body' => ''];
-        $periodLabel = Indonesian::monthName($month).' '.$year;
-        $kop = ['unitName' => $unit->name];
-
-        if (trim((string) ($part['body'] ?? '')) !== '') {
-            $inner = view('operasi.laporan.partials.table-fragment', ['part' => $part])->render();
-        } else {
-            $inner = view('operasi.laporan.partials.kop', $kop + ['title' => 'PEMBUATAN PATROL CHECK'])->render()
-                .'<div class="op-sub-title">11. Pembuatan Patrol Check — '.e($periodLabel).'</div>'
-                .view('operasi.laporan.partials.no-data', ['message' => 'Belum ada Patrol Check Mesin yang diisi pada periode ini.'])->render();
-        }
-
-        return '<div class="op-section op-landscape" id="sec-4-12">'.$inner.'</div>';
+        return app(OperasiDailyRecaps::class)->renderPatrolCheckSection($unit, $month, $year);
     }
 
     public static function replaceSection412(string $html, string $replacementSection): string
     {
-        $pattern = '#<div\s+class="op-section\s+op-landscape"\s+id="sec-4-12">.*?(?=<div\s+class="page-break">\s*</div>\s*(?:{{--\s*13\.|<div\s+class="op-section[^>]*id="sec-4-13"))#si';
-        if (preg_match($pattern, $html)) {
-            return (string) preg_replace($pattern, $replacementSection."\n\n", $html, 1);
-        }
-
-        return $html;
+        return OperasiDailyRecaps::replaceSection($html, 'sec-4-12', $replacementSection);
     }
 
     /**
