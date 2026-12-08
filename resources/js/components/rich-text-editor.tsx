@@ -30,7 +30,7 @@ const PAGE_WIDTH_PX = 794;
  * and scale it down to the editor's width, like a page preview, instead of
  * reflowing the kop & tables into a narrow column. Wide screens are left as is.
  */
-function fitPageToWidth(editor: TinyMceEditor): void {
+function fitPageToWidth(editor: TinyMceEditor, autoGrow: boolean): void {
     const doc = editor.getDoc();
     const body = editor.getBody();
 
@@ -44,7 +44,9 @@ function fitPageToWidth(editor: TinyMceEditor): void {
     const available = doc.documentElement.clientWidth;
 
     if (available >= PAGE_WIDTH_PX) {
-        editor.execCommand('mceAutoResize');
+        if (autoGrow) {
+            editor.execCommand('mceAutoResize');
+        }
 
         return;
     }
@@ -58,7 +60,10 @@ function fitPageToWidth(editor: TinyMceEditor): void {
     const needed = body.getBoundingClientRect().width + margins;
     body.style.zoom = String(Math.min(1, available / needed));
     doc.documentElement.style.overflowX = 'auto';
-    editor.execCommand('mceAutoResize');
+
+    if (autoGrow) {
+        editor.execCommand('mceAutoResize');
+    }
 }
 
 /**
@@ -100,6 +105,11 @@ export function RichTextEditor({
           }
         : { value, onEditorChange: (html: string) => onChange(html) };
 
+    const boundedHeight =
+        typeof window !== 'undefined'
+            ? Math.max(560, Math.round(window.innerHeight * 0.75))
+            : 680;
+
     return (
         <Editor
             licenseKey="gpl"
@@ -115,9 +125,9 @@ export function RichTextEditor({
                     body { font-family: 'DejaVu Sans', Arial, sans-serif; font-size: 12px; color: #000; margin: 12px; }
                     table { border-collapse: collapse; }
                     ${extraContentStyle}`,
-                // With autoGrow the editor expands to the content height (whole
-                // document visible, no inner scrollbar); otherwise a fixed box.
-                height: autoGrow ? undefined : 640,
+                // With autoGrow the editor expands to the content height; large reports
+                // stay inside a bounded scrollable viewport so the toolbar stays pinned.
+                height: autoGrow ? undefined : boundedHeight,
                 min_height: autoGrow ? 640 : undefined,
                 autoresize_bottom_margin: 24,
                 setup: (editor: TinyMceEditor) => {
@@ -125,7 +135,7 @@ export function RichTextEditor({
                         return;
                     }
 
-                    const fit = () => fitPageToWidth(editor);
+                    const fit = () => fitPageToWidth(editor, autoGrow);
                     editor.on('init SetContent ResizeWindow', fit);
                 },
                 menubar: 'edit view insert format table',

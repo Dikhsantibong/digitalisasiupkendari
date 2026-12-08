@@ -215,13 +215,12 @@ function LoadedDocumentEditor({
     // Text mode opens as a light read view; TinyMCE is only loaded to edit.
     const [editingText, setEditingText] = useState(false);
     const readEditorHtml = useRef<(() => string) | null>(null);
-    // Excel mode: one sheet per lembar (Sampul, then each input), built from the
-    // report text unless an Excel version was saved (user, 2026-11-25).
-    const [gridState, setGridState] = useState<DocumentGrid>(() =>
-        (hasSaved && format === 'grid') || typeof DOMParser === 'undefined'
-            ? grid
-            : reportBook(content),
+    // Excel mode: built lazily on first switch to Excel tab so opening long reports
+    // in Text mode never blocks on parsing the whole HTML into spreadsheet sheets.
+    const [gridState, setGridState] = useState<DocumentGrid | null>(() =>
+        hasSaved && format === 'grid' ? grid : null,
     );
+    const gridEditedRef = useRef(false);
     const [saving, setSaving] = useState(false);
     const [regenerating, setRegenerating] = useState(false);
     const [savedFormat, setSavedFormat] = useState<DocumentEditorMode | null>(
@@ -235,12 +234,32 @@ function LoadedDocumentEditor({
     /** The text as edited: read from TinyMCE (uncontrolled, see RichTextEditor `contentRef`). */
     const currentHtml = (): string => readEditorHtml.current?.() ?? html;
 
+    const ensureGrid = (): DocumentGrid => {
+        if (gridState !== null) {
+            return gridState;
+        }
+
+        const built =
+            typeof DOMParser === 'undefined' ? grid : reportBook(currentHtml());
+        setGridState(built);
+
+        return built;
+    };
+
     /** Leaving the text editor keeps what was typed. */
+    const finishEditingText = () => {
+        setHtml(currentHtml());
+        readEditorHtml.current = null;
+        setEditingText(false);
+    };
+
     const setMode = (next: ViewMode) => {
         if (mode === 'html' && editingText && next !== 'html') {
-            setHtml(currentHtml());
-            readEditorHtml.current = null;
-            setEditingText(false);
+            finishEditingText();
+        }
+
+        if (next === 'grid') {
+            ensureGrid();
         }
 
         setModeState(next);
@@ -254,13 +273,14 @@ function LoadedDocumentEditor({
     const save = () => {
         setSaving(true);
         const savedHtml = editMode === 'html' ? currentHtml() : undefined;
+        const savedGrid = editMode === 'grid' ? ensureGrid() : undefined;
         router.post(
             saveUrl,
             {
                 ...saveExtra,
                 format: editMode,
                 content_html: savedHtml,
-                content_grid: editMode === 'grid' ? gridState : undefined,
+                content_grid: savedGrid,
             },
             {
                 preserveScroll: true,
@@ -315,20 +335,22 @@ function LoadedDocumentEditor({
     // out on the sheets exactly as it prints (report-layout-workbook); an edited / saved Excel version is
     // written as it is in the sheet editor (report-workbook).
     const [exporting, setExporting] = useState(false);
-    const initialGrid = useRef(gridState);
     const downloadWorkbookXlsx = async () => {
         setExporting(true);
 
         try {
             const useSheets =
                 mode === 'grid' &&
-                (savedFormat === 'grid' || gridState !== initialGrid.current);
+                (savedFormat === 'grid' || gridEditedRef.current);
 
             if (useSheets) {
+                const activeGrid = ensureGrid();
                 const { downloadReportWorkbook } =
                     await import('@/lib/report-workbook');
                 await downloadReportWorkbook(
-                    gridState.sheets ? gridState : withExportHeader(),
+                    activeGrid.sheets
+                        ? activeGrid
+                        : withExportHeader(activeGrid),
                     `${baseName}.xlsx`,
                 );
             } else {
@@ -346,8 +368,8 @@ function LoadedDocumentEditor({
     };
 
     /** A single (older) saved grid gets the organisation lines on top, as before. */
-    const withExportHeader = (): DocumentGrid => {
-        const cols = gridState.cols;
+    const withExportHeader = (sourceGrid: DocumentGrid): DocumentGrid => {
+        const cols = sourceGrid.cols;
         const header: GridCell[][] = [
             ...xlsxHeaderLines.map((line): GridCell[] => [
                 { t: line.text, b: line.bold, a: 'c', noborder: true },
@@ -355,7 +377,7 @@ function LoadedDocumentEditor({
             [{ t: `${numberLabel}: ${documentNumber}`, noborder: true }],
         ];
         const offset = header.length;
-        const shifted = (gridState.merges ?? []).map(
+        const shifted = (sourceGrid.merges ?? []).map(
             ([r1, c1, r2, c2]): [number, number, number, number] => [
                 r1 + offset,
                 c1,
@@ -368,8 +390,8 @@ function LoadedDocumentEditor({
         );
 
         return {
-            ...gridState,
-            rows: [...header, ...gridState.rows],
+            ...sourceGrid,
+            rows: [...header, ...sourceGrid.rows],
             merges: [...headerMerges, ...shifted],
         };
     };
@@ -573,23 +595,41 @@ function LoadedDocumentEditor({
             ) : (
                 <div className="rounded-md border border-border bg-card p-1 md:p-2">
                     {mode === 'html' && canEdit && editingText ? (
-                        <Suspense fallback={<EditorLoading />}>
-                            <RichTextEditor
-                                value={html}
-                                extraContentStyle={contentStyles}
-                                onChange={setHtml}
-                                contentRef={readEditorHtml}
-                                autoGrow
-                                fitPage
-                            />
-                        </Suspense>
+                        <>
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-2 pt-1 pb-2 text-[12px] text-muted-foreground">
+                                <span>
+                                    Mode edit teks aktif.
+                                    {html.length >= 80_000
+                                        ? ' Dokumen besar menggunakan area gulir internal agar pengeditan tetap ringan.'
+                                        : ''}
+                                </span>
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={finishEditingText}
+                                >
+                                    <FileText className="size-4" />
+                                    Selesai Edit (Mode Baca)
+                                </Button>
+                            </div>
+                            <Suspense fallback={<EditorLoading />}>
+                                <RichTextEditor
+                                    value={html}
+                                    extraContentStyle={contentStyles}
+                                    onChange={setHtml}
+                                    contentRef={readEditorHtml}
+                                    autoGrow={html.length < 80_000}
+                                    fitPage
+                                />
+                            </Suspense>
+                        </>
                     ) : mode === 'html' ? (
                         <>
                             {canEdit && (
                                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-2 pt-1 pb-2 text-[12px] text-muted-foreground">
                                     <span>
-                                        Tampilan baca. Klik Edit Teks untuk
-                                        mengubah isi dokumen.
+                                        Tampilan baca ringan per bagian. Klik Edit
+                                        Teks untuk mengubah isi dokumen.
                                     </span>
                                     <Button
                                         size="sm"
@@ -608,8 +648,11 @@ function LoadedDocumentEditor({
                     ) : (
                         <Suspense fallback={<EditorLoading />}>
                             <SpreadsheetEditor
-                                grid={gridState}
-                                onChange={setGridState}
+                                grid={gridState ?? grid}
+                                onChange={(nextGrid) => {
+                                    gridEditedRef.current = true;
+                                    setGridState(nextGrid);
+                                }}
                             />
                         </Suspense>
                     )}
