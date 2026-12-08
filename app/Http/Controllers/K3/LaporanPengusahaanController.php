@@ -117,7 +117,7 @@ class LaporanPengusahaanController extends Controller
             $request,
             "k3-pengusahaan-{$unit->id}-{$year}-{$month}",
             [$kind, $styles, $body, BackgroundReportPdf::attachmentsSignature(ReportModule::K3Pengusahaan, $unit->id, $month, $year)],
-            fn (): string => app(ReportAttachmentMerger::class)->append(
+            static fn (): string => app(ReportAttachmentMerger::class)->append(
                 $merger->render($styles, $body, $segments, $only, self::FOOTER),
                 ReportModule::K3Pengusahaan, $unit->id, $month, $year,
             ),

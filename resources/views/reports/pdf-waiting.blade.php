@@ -33,6 +33,8 @@
             display: inline-block; margin-top: 14px; padding: 9px 18px; border-radius: 8px;
             background: #1d4ed8; color: #fff; text-decoration: none; font-size: 14px; font-weight: 600;
         }
+        .progress { height: 6px; margin: 12px auto 4px; max-width: 280px; border-radius: 999px; background: #dbeafe; overflow: hidden; }
+        .progress span { display: block; height: 100%; width: 0; background: #1d4ed8; transition: width .4s ease; }
         .hidden { display: none; }
     </style>
 </head>
@@ -44,6 +46,8 @@
             {{ $failed ?: 'Laporan dengan data banyak dibuat di latar belakang. Halaman ini akan menampilkan PDF otomatis begitu siap — tidak perlu dimuat ulang.' }}
         </p>
         <p class="name">{{ $filename }}</p>
+        <div id="pdf-progress" class="progress hidden" aria-hidden="true"><span id="pdf-progress-bar"></span></div>
+        <p id="pdf-progress-text" class="name hidden"></p>
         <p id="pdf-elapsed" class="elapsed {{ $failed ? 'hidden' : '' }}">0 detik</p>
         <a id="pdf-retry" class="button {{ $failed ? '' : 'hidden' }}" href="{{ $retryUrl }}">Coba lagi</a>
     </main>
@@ -92,7 +96,17 @@
                             window.location.replace(readyUrl);
                             return;
                         }
-                        timer = setTimeout(poll, 3000);
+                        if (status.total > 0) {
+                            var percent = Math.min(100, Math.round((status.done / status.total) * 100));
+                            document.getElementById('pdf-progress').classList.remove('hidden');
+                            document.getElementById('pdf-progress-bar').style.width = percent + '%';
+                            var label = document.getElementById('pdf-progress-text');
+                            label.classList.remove('hidden');
+                            label.textContent = status.done >= status.total
+                                ? 'Menggabungkan halaman…'
+                                : 'Bagian ' + status.done + ' dari ' + status.total + ' selesai';
+                        }
+                        timer = setTimeout(poll, 2000);
                     })
                     .catch(function () { timer = setTimeout(poll, 5000); });
             }

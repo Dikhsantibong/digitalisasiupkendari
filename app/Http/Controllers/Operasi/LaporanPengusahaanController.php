@@ -120,7 +120,7 @@ class LaporanPengusahaanController extends Controller
             $request,
             "operasi-pengusahaan-{$unit->id}-{$year}-{$month}",
             [$isGrid ? 'grid' : 'text', $styles, $body, BackgroundReportPdf::attachmentsSignature(ReportModule::OperasiPengusahaan, $unit->id, $month, $year)],
-            fn (): string => UlReportScope::run($unit, fn (): string => app(ReportAttachmentMerger::class)->append(
+            static fn (): string => UlReportScope::run($unit, static fn (): string => app(ReportAttachmentMerger::class)->append(
                 $isGrid
                     ? $merger->render($styles, $body, [['show' => '', 'orientation' => 'landscape']], [], self::FOOTER)
                     : $merger->renderSections($styles, $body, 'op-p-section', 'op-p-landscape', self::FOOTER, unnumberedPages: 1),

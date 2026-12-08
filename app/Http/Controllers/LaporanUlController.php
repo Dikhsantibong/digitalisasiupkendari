@@ -124,7 +124,7 @@ class LaporanUlController extends Controller
             $request,
             "ul-{$kind}-{$ul->id}-{$year}-{$month}",
             [$isGrid ? 'grid' : 'text', $styles, $body],
-            fn (): string => $isGrid
+            static fn (): string => $isGrid
                 ? $merger->render($styles, $body, [['show' => '', 'orientation' => 'landscape']], [], self::FOOTER)
                 : $merger->renderSections($styles, $body, 'ul-section', 'ul-landscape', self::FOOTER, unnumberedPages: 1),
             $filename,

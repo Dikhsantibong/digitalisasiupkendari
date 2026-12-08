@@ -4,6 +4,7 @@ namespace App\Services\Reports;
 
 use App\Support\SafeRegex;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Closure;
 use Dompdf\Canvas;
 use Dompdf\Frame;
 use Illuminate\Process\Pool;
@@ -34,6 +35,13 @@ class SectionPdfRenderer
     private const KEEP_DAYS = 21;
 
     /**
+     * Told how many sections are done while a report renders (BackgroundReportPdf's heartbeat).
+     *
+     * @var (Closure(int, int): void)|null
+     */
+    public static ?Closure $progress = null;
+
+    /**
      * @param  list<array{html: string, orientation: string, track: list<string>}>  $parts
      * @return list<array{pdf: string, pages: int, anchors: array<string, int>}>
      */
@@ -53,13 +61,17 @@ class SectionPdfRenderer
             }
         }
 
+        $total = count($parts);
+        self::reportProgress(count($results), $total);
+
         if ($missing !== []) {
-            $rendered = $this->renderInWorkers($styles, $parts, array_keys($missing));
+            $rendered = $this->renderInWorkers($styles, $parts, array_keys($missing), count($results));
 
             foreach ($missing as $index => $key) {
                 $results[$index] = $rendered[$index]
                     ?? self::renderDocument(self::document($styles, $parts[$index]['html'], $parts[$index]['orientation']), $parts[$index]['orientation'], $parts[$index]['track']);
                 $this->remember($key, $results[$index]);
+                self::reportProgress(count($results), $total);
             }
 
             $this->pruneNowAndThen();
@@ -134,7 +146,7 @@ class SectionPdfRenderer
      * @param  list<int>  $indexes
      * @return array<int, array{pdf: string, pages: int, anchors: array<string, int>}>
      */
-    private function renderInWorkers(string $styles, array $parts, array $indexes): array
+    private function renderInWorkers(string $styles, array $parts, array $indexes, int $alreadyDone): array
     {
         $workers = min(self::workers(), count($indexes));
         if ($workers < 2) {
@@ -168,13 +180,21 @@ class SectionPdfRenderer
             }
 
             $command = [self::phpBinary(), 'artisan', 'reports:render-pdf-parts'];
-            $results = Process::pool(function (Pool $pool) use ($jobs, $directory, $command): void {
+            $running = Process::pool(function (Pool $pool) use ($jobs, $directory, $command): void {
                 foreach ($jobs as $worker => $workerJobs) {
                     $manifest = $directory.DIRECTORY_SEPARATOR.'worker-'.$worker.'.json';
                     file_put_contents($manifest, (string) json_encode($workerJobs));
-                    $pool->as('worker-'.$worker)->path(base_path())->timeout(900)->command([...$command, $manifest]);
+                    $pool->as('worker-'.$worker)->path(base_path())->timeout(1800)->command([...$command, $manifest]);
                 }
-            })->start()->wait();
+            })->start();
+
+            // Heartbeat with the sections the workers have finished so far.
+            while ($running->running()->isNotEmpty()) {
+                self::reportProgress($alreadyDone + count(glob($directory.DIRECTORY_SEPARATOR.'*.json') ?: []) - $workers, count($parts));
+                usleep(500_000);
+            }
+
+            $results = $running->wait();
 
             foreach ($results as $name => $result) {
                 if ($result->failed()) {
@@ -287,7 +307,7 @@ class SectionPdfRenderer
         }
     }
 
-    private static function phpBinary(): string
+    public static function phpBinary(): string
     {
         $configured = config('reports.pdf_php_binary');
         if (is_string($configured) && $configured !== '') {
@@ -300,6 +320,13 @@ class SectionPdfRenderer
         }
 
         return (new PhpExecutableFinder)->find(false) ?: 'php';
+    }
+
+    private static function reportProgress(int $done, int $total): void
+    {
+        if (self::$progress !== null) {
+            (self::$progress)(max(0, $done), $total);
+        }
     }
 
     private static function cpuCount(): int

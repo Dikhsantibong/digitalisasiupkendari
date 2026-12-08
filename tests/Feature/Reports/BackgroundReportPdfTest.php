@@ -3,10 +3,12 @@
 namespace Tests\Feature\Reports;
 
 use App\Services\Reports\BackgroundReportPdf;
+use App\Services\Reports\SectionPdfRenderer;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Defer\DeferredCallbackCollection;
 use Illuminate\Support\Facades\Storage;
+use Laravel\SerializableClosure\SerializableClosure;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -117,6 +119,90 @@ class BackgroundReportPdfTest extends TestCase
 
         $this->assertSame(2, $renders);
         $this->assertSame([], Storage::disk('local')->allFiles('report-pdfs'));
+    }
+
+    public function test_a_render_whose_heartbeat_stops_restarts_once_then_reports_the_failure(): void
+    {
+        $renders = 0;
+        $render = function () use (&$renders): string {
+            $renders++;
+
+            return self::PDF;
+        };
+
+        $this->respond('/laporan/pdf', ['a'], $render); // starts; the deferred render never runs (killed)
+        $this->assertSame('rendering', $this->state(['a'], $render));
+
+        $this->travel(4)->minutes();
+        $this->assertSame('idle', $this->state(['a'], $render)); // dead → the page reloads and starts again
+
+        $this->respond('/laporan/pdf', ['a'], $render);
+        $this->assertSame('rendering', $this->state(['a'], $render));
+
+        $this->travel(4)->minutes();
+        $this->assertSame('failed', $this->state(['a'], $render));
+        $this->assertStringContainsString('terhenti di server', (string) $this->respond('/laporan/pdf', ['a'], $render)->getContent());
+        $this->assertSame(0, $renders);
+
+        // "Coba lagi" starts from scratch.
+        $this->withoutDefer();
+        $this->respond('/laporan/pdf?pdf_retry=1', ['a'], $render);
+        $this->assertSame('ready', $this->state(['a'], $render));
+    }
+
+    public function test_the_status_reports_the_sections_done(): void
+    {
+        $render = function (): string {
+            SectionPdfRenderer::$progress?->__invoke(7, 24);
+            $status = json_decode((string) $this->respond('/laporan/pdf?pdf_status=1', ['a'], fn (): string => '')->getContent(), true);
+            $this->assertSame(['state' => 'rendering', 'done' => 7, 'total' => 24], $status);
+
+            return self::PDF;
+        };
+
+        $this->withoutDefer();
+        $this->respond('/laporan/pdf', ['a'], $render);
+
+        $this->assertSame('ready', $this->state(['a'], $render));
+        $this->assertNull(SectionPdfRenderer::$progress);
+    }
+
+    public function test_the_cleanup_runs_after_the_render_or_at_once_when_nothing_renders(): void
+    {
+        $cleaned = 0;
+        $cleanup = function () use (&$cleaned): void {
+            $cleaned++;
+        };
+
+        app(BackgroundReportPdf::class)->respond(Request::create('/laporan/pdf'), 'laporan-1', ['a'], fn (): string => self::PDF, 'Laporan.pdf', $cleanup);
+        $this->assertSame(0, $cleaned); // the render still needs the temp files
+
+        app(DeferredCallbackCollection::class)->invoke();
+        $this->assertSame(1, $cleaned);
+
+        // Already on disk: nothing to render, cleaned at once.
+        app(BackgroundReportPdf::class)->respond(Request::create('/laporan/pdf'), 'laporan-1', ['a'], fn (): string => self::PDF, 'Laporan.pdf', $cleanup);
+        $this->assertSame(2, $cleaned);
+    }
+
+    public function test_the_render_process_runs_a_job_file(): void
+    {
+        $file = storage_path('framework/testing/report-'.bin2hex(random_bytes(4)).'.job');
+        @mkdir(dirname($file), 0775, true);
+        $marker = 'dijalankan';
+        file_put_contents($file, serialize([
+            'identity' => 'laporan-1',
+            'path' => BackgroundReportPdf::path('laporan-1', BackgroundReportPdf::key(['a'])),
+            'key' => BackgroundReportPdf::key(['a']),
+            'render' => new SerializableClosure(static fn (): string => self::PDF.$marker),
+            'cleanup' => null,
+        ]));
+
+        $this->artisan('reports:render-pdf', ['job' => $file])->assertSuccessful();
+
+        $this->assertFileDoesNotExist($file);
+        $this->assertSame(self::PDF.'dijalankan', Storage::disk('local')->get(BackgroundReportPdf::path('laporan-1', BackgroundReportPdf::key(['a']))));
+        $this->artisan('reports:render-pdf', ['job' => $file])->assertFailed();
     }
 
     /**

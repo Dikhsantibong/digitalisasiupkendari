@@ -43,4 +43,7 @@ return [
     'pdf_part_cache' => env('REPORT_PDF_PART_CACHE', true) ? storage_path('app/private/report-pdf-parts') : null,
 
     'pdf_php_binary' => env('REPORT_PDF_PHP_BINARY'),
+
+    // PDF dibuat di proses `php artisan reports:render-pdf` tersendiri (bebas batas waktu PHP-FPM/nginx).
+    'pdf_detached' => (bool) env('REPORT_PDF_DETACHED', true),
 ];

@@ -141,7 +141,7 @@ class DocumentController extends Controller
             $request,
             "k3-{$unit->id}-{$year}-{$month}",
             [$isGrid ? 'grid' : 'text', $styles, $body, BackgroundReportPdf::attachmentsSignature(ReportModule::K3, $unit->id, $month, $year)],
-            fn (): string => app(ReportAttachmentMerger::class)->append(
+            static fn (): string => app(ReportAttachmentMerger::class)->append(
                 $isGrid
                     ? $merger->render($styles, $body, [['show' => '', 'orientation' => 'landscape']], [], self::FOOTER)
                     : $merger->renderSections($styles, $body, 'k3-section', 'k3-landscape', self::FOOTER, unnumberedPages: 1),

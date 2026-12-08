@@ -33,8 +33,6 @@ use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
 
-use function Illuminate\Support\defer;
-
 /**
  * The editable Operasi report document — same feature as Berita Acara & the HAR
  * report: the report is generated with its figures filled in, opened in a
@@ -151,7 +149,9 @@ class LaporanDocumentController extends Controller
         $filename = "Laporan-{$definition->code()}-{$unit->id}-{$month}-{$year}.pdf";
         $identity = "operasi-{$definition->code()}-{$unit->id}-".($engine?->id ?? 0)."-{$year}-{$month}";
         $attachments = BackgroundReportPdf::attachmentsSignature(ReportModule::Operasi, $unit->id, $month, $year);
-        $appendAttachments = fn (string $pdf): string => app(ReportAttachmentMerger::class)->append($pdf, ReportModule::Operasi, $unit->id, $month, $year);
+        $unitId = $unit->id;
+        // Static closures: the render runs in its own process (BackgroundReportPdf) and must not carry the controller.
+        $appendAttachments = static fn (string $pdf): string => app(ReportAttachmentMerger::class)->append($pdf, ReportModule::Operasi, $unitId, $month, $year);
 
         if ($record !== null && $record->format === 'grid' && ! empty($record->content_grid)) {
             // Excel mode: the letterhead (logo + kop) is added here — a
@@ -174,9 +174,6 @@ class LaporanDocumentController extends Controller
         [$saved, $imageFiles] = $record?->content_html !== null
             ? $merger->externalizeLargeImages($record->content_html, $imageDirectory)
             : [null, []];
-
-        // Runs after the (deferred) render: the temp photos are needed until then.
-        defer(fn () => OrientationPdfMerger::removeImageFiles($imageFiles, $imageDirectory));
 
         $content = $saved !== null
             ? $this->refreshSavedHtml($saved, $unit, $month, $year)
@@ -201,13 +198,13 @@ class LaporanDocumentController extends Controller
                 str_replace(str_replace(DIRECTORY_SEPARATOR, '/', $imageDirectory), '', $body),
                 $attachments,
             ],
-            function () use ($merger, $styles, $body, $sections, $appendAttachments, $unit, $month, $year): string {
+            static function () use ($merger, $styles, $body, $sections, $appendAttachments, $unitId, $month, $year): string {
                 $pdf = $merger->renderSections($styles, $body, 'op-section', 'op-landscape', self::FOOTER, unnumberedPages: 1);
 
                 // Every section starts a page: fewer pages means a failed render — never keep it.
                 if (self::pdfPageCount($pdf) < $sections) {
                     Log::warning('Laporan Operasi PDF has fewer pages than sections; not kept.', [
-                        'unit_id' => $unit->id, 'month' => $month, 'year' => $year,
+                        'unit_id' => $unitId, 'month' => $month, 'year' => $year,
                         'pages' => self::pdfPageCount($pdf), 'sections' => $sections, 'body_bytes' => strlen($body),
                     ]);
 
@@ -217,6 +214,8 @@ class LaporanDocumentController extends Controller
                 return $appendAttachments($pdf);
             },
             $filename,
+            // The temp photos are needed until the render is over.
+            static fn () => OrientationPdfMerger::removeImageFiles($imageFiles, $imageDirectory),
         );
     }
 

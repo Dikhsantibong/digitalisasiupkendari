@@ -79,7 +79,7 @@ Root cause found (2026-12-08): production PCRE has NO JIT, so pcre.backtrack_lim
 ## Report PDFs render in the background (BackgroundReportPdf)
 User (2026-12-09): big units hit nginx "504 Gateway Time-out" on the PDF preview (dompdf 30–60 s+). Every report `pdf()` (Operasi/Har/K3/Logistik/Pdm documents, Operasi/Har/K3 pengusahaan, Laporan UL) builds its HTML in the request (~1 s) and hands the dompdf part as a closure to `App\Services\Reports\BackgroundReportPdf::respond()`: it serves a stored PDF, or returns the `reports.pdf-waiting` page and renders after the response via `defer()` (no queue worker on production). Rules:
 - Key parts must include EVERYTHING printed (template/BODY_VERSION, CSS, body, `attachmentsSignature()`); strip per-request temp paths from the body.
-- Never run slow work (dompdf, attachment merge) before `respond()`; keep it inside the closure. Temp files the closure needs are removed by a `defer()` registered AFTER `respond()` (defer callbacks run in order).
+- Never run slow work (dompdf, attachment merge) before `respond()`; keep it inside the closure. Temp files the closure needs are removed by the `$cleanup` closure passed to `respond()`.
 - Code that depends on `UlReportScope` must re-enter it inside the closure (it runs after the request scope is gone).
 - Throw from the closure when the output is wrong: nothing is stored and the waiting page shows "Coba lagi".
 - Tests run inline (`REPORT_PDF_BACKGROUND=false` in phpunit.xml: renders every time, stores nothing). To test background mode: `config(['reports.pdf_background' => true, 'cache.stores.file' => ['driver' => 'array']])`, `Storage::fake('local')`, `withoutDefer()`.
@@ -90,4 +90,10 @@ User (2026-12-09): the background render still took minutes. `OrientationPdfMerg
 - Keep `isFontSubsettingEnabled` on for parts — without it every section embeds the full DejaVu font (25 MB PDFs).
 - Do not embed big transparent PNGs in report kop/headers: dompdf decodes alpha PNGs pixel by pixel per document (`EmbedsReportLogo::printLogo` keeps a 600 px copy).
 - Tests run with REPORT_PDF_WORKERS=1 and REPORT_PDF_PART_CACHE=false (phpunit.xml); SectionPdfRendererTest sets its own cache dir and uses Process::fake() for the parallel path.
+
+## The background render runs in a detached CLI process (reports:render-pdf)
+User (2026-12-09): on production the status stayed "rendering" forever — PHP-FPM time/memory limits killed the `defer()` render. `BackgroundReportPdf::start()` now serializes the job (SerializableClosure, signed with APP_KEY) to storage/app/pdf-tmp/jobs and starts `nohup php artisan reports:render-pdf FILE &` (config reports.pdf_detached); `defer()` is only the fallback when the process does not claim the job within 12 s. Rules:
+- Render and cleanup closures passed to `respond()` MUST be `static fn` capturing only serializable values (ids, strings, arrays) — never `$this`, models with closures, or requests. Temp files go through `respond()`'s `$cleanup` argument (runs after the render, or at once when nothing renders), not a separate `defer()`.
+- The render beats `report-pdf-rendering:{key}` on every finished section (`SectionPdfRenderer::$progress`); no beat for 180 s = dead → idle once (page restarts it), failed from the 2nd attempt. `pdf_retry` clears the attempts.
+- Tests run with REPORT_PDF_DETACHED=false (phpunit.xml).
 
