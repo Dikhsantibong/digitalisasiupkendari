@@ -6,6 +6,7 @@ use App\Enums\PermissionName;
 use App\Enums\ReportModule;
 use App\Models\Unit;
 use App\Services\Reports\ReportWorkflowService;
+use App\Support\SafeRegex;
 use Illuminate\Http\Request;
 
 /**
@@ -59,7 +60,7 @@ trait InteractsWithReportWorkflow
      */
     protected function withCurrentSignatures(string $html, ReportModule $module, Unit $unit, int $month, int $year): string
     {
-        $html = (string) preg_replace('#src=(["\'])(\.\./)+logo/#i', 'src=$1/logo/', $html);
+        $html = SafeRegex::replace('#src=(["\'])(\.\./)+logo/#i', 'src=$1/logo/', $html);
 
         return $this->reportWorkflows()->refreshSignatureBlocks($html, $module, $unit, $month, $year);
     }

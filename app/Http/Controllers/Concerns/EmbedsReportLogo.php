@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Concerns;
 
+use App\Support\SafeRegex;
+
 /**
  * Inlines the letterhead logo as a base64 data URI before a report is handed to
  * dompdf, which cannot fetch files over HTTP. Shared by every report/document
@@ -19,8 +21,8 @@ trait EmbedsReportLogo
         $plnPath = public_path('logo/sidebar-logo.png');
         if (is_file($plnPath)) {
             $plnUri = 'data:image/png;base64,'.base64_encode((string) file_get_contents($plnPath));
-            $html = (string) preg_replace(
-                '#src=(["\'])[^"\']*logo/(?:sidebar-logo|logo)\.png\1#i',
+            $html = SafeRegex::replace(
+                '#src=(["\'])(?!data:)[^"\']*logo/(?:sidebar-logo|logo)\.png\1#i',
                 'src="'.$plnUri.'"',
                 $html,
             );
@@ -29,8 +31,8 @@ trait EmbedsReportLogo
         $mkpPath = public_path('logo/mkp.jpg');
         if (is_file($mkpPath)) {
             $mkpUri = 'data:image/jpeg;base64,'.base64_encode((string) file_get_contents($mkpPath));
-            $html = (string) preg_replace(
-                '#src=(["\'])[^"\']*logo/mkp\.jpg\1#i',
+            $html = SafeRegex::replace(
+                '#src=(["\'])(?!data:)[^"\']*logo/mkp\.jpg\1#i',
                 'src="'.$mkpUri.'"',
                 $html,
             );
@@ -39,8 +41,8 @@ trait EmbedsReportLogo
         $k3Path = public_path('logo/k3.png');
         if (is_file($k3Path)) {
             $k3Uri = 'data:image/png;base64,'.base64_encode((string) file_get_contents($k3Path));
-            $html = (string) preg_replace(
-                '#src=(["\'])[^"\']*logo/k3\.png\1#i',
+            $html = SafeRegex::replace(
+                '#src=(["\'])(?!data:)[^"\']*logo/k3\.png\1#i',
                 'src="'.$k3Uri.'"',
                 $html,
             );
@@ -50,15 +52,15 @@ trait EmbedsReportLogo
         $coverPath = public_path('background/bg-login.jpeg');
         if (is_file($coverPath)) {
             $coverUri = 'data:image/jpeg;base64,'.base64_encode((string) file_get_contents($coverPath));
-            $html = (string) preg_replace(
-                '#src=(["\'])[^"\']*background/bg-login\.jpeg\1#i',
+            $html = SafeRegex::replace(
+                '#src=(["\'])(?!data:)[^"\']*background/bg-login\.jpeg\1#i',
                 'src="'.$coverUri.'"',
                 $html,
             );
         }
 
         // Convert any stored images (signatures, attachments) to base64 data URI for dompdf
-        $html = (string) preg_replace_callback(
+        $html = SafeRegex::replaceCallback(
             '#src=(["\'])(?:https?://[^/"\']+)?/storage/([^"\']+)\1#i',
             function (array $matches): string {
                 $relative = urldecode($matches[2]);
@@ -77,10 +79,10 @@ trait EmbedsReportLogo
 
         // Convert inline <svg> elements (such as report cover backgrounds and pillar icons)
         // into <img src="data:image/svg+xml;base64,..."> so dompdf renders them identically to the editor preview.
-        $html = (string) preg_replace_callback(
+        $html = SafeRegex::replaceCallback(
             '#<svg\b([^>]*)>(.*?)</svg>#is',
             function (array $matches): string {
-                $attrs = (string) preg_replace('/\bviewbox=/i', 'viewBox=', $matches[1]);
+                $attrs = SafeRegex::replace('/\bviewbox=/i', 'viewBox=', $matches[1]);
                 $inner = $matches[2];
 
                 $classAttr = '';

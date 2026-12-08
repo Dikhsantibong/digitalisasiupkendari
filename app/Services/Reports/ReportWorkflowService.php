@@ -10,6 +10,7 @@ use App\Models\ReportWorkflow;
 use App\Models\ReportWorkflowStep;
 use App\Models\Unit;
 use App\Models\User;
+use App\Support\SafeRegex;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\View;
 use Illuminate\Validation\ValidationException;
@@ -325,7 +326,7 @@ class ReportWorkflowService
         $blocks = $this->signatureBlocks($module, $unit, $month, $year);
 
         foreach (['ttd-pengesahan' => $blocks['pengesahan'], 'ttd-laporan' => $blocks['laporan']] as $id => $block) {
-            $html = (string) preg_replace_callback(
+            $html = SafeRegex::replaceCallback(
                 '/<table\b[^>]*\bid=["\']'.$id.'["\'][^>]*>.*?<\/table>/is',
                 fn (): string => $block,
                 $html,

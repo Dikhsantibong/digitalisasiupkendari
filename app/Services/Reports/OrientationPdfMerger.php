@@ -2,6 +2,7 @@
 
 namespace App\Services\Reports;
 
+use App\Support\SafeRegex;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Dompdf\Canvas;
 use Dompdf\Frame;
@@ -73,14 +74,33 @@ class OrientationPdfMerger
 
         // Multi-MB base64 photos make the HTML too big for libxml on some servers
         // (the whole body is then dropped → one blank page): they go to temp files.
-        [$bodyHtml, $imageFiles] = $this->externalizeLargeImages($bodyHtml);
+        $imageDirectory = self::temporaryImageDirectory();
+        [$bodyHtml, $imageFiles] = $this->externalizeLargeImages($bodyHtml, $imageDirectory);
 
         try {
             return $this->renderSectionGroups($stylesCss, $bodyHtml, $sectionClass, $landscapeClass, $footerLabel, $unnumberedPages);
         } finally {
-            foreach ($imageFiles as $file) {
-                @unlink($file);
-            }
+            self::removeImageFiles($imageFiles, $imageDirectory);
+        }
+    }
+
+    /** A fresh folder under storage/app/pdf-tmp (inside dompdf's chroot) for one render's images. */
+    public static function temporaryImageDirectory(): string
+    {
+        return storage_path('app'.DIRECTORY_SEPARATOR.'pdf-tmp'.DIRECTORY_SEPARATOR.bin2hex(random_bytes(8)));
+    }
+
+    /**
+     * @param  list<string>  $files
+     */
+    public static function removeImageFiles(array $files, string $directory): void
+    {
+        foreach ($files as $file) {
+            @unlink($file);
+        }
+
+        if (is_dir($directory)) {
+            @rmdir($directory);
         }
     }
 
@@ -92,7 +112,7 @@ class OrientationPdfMerger
         string $footerLabel,
         int $unnumberedPages,
     ): string {
-        $styles = (string) preg_replace('#</?style[^>]*>#i', '', $stylesCss);
+        $styles = SafeRegex::replace('#</?style[^>]*>#i', '', $stylesCss);
 
         $groups = $this->groupSections($bodyHtml, $sectionClass, $landscapeClass);
         if ($groups === []) {
@@ -137,51 +157,75 @@ class OrientationPdfMerger
      *
      * @return array{0: string, 1: list<string>} the HTML and the temp files to delete
      */
-    public function externalizeLargeImages(string $html): array
+    public function externalizeLargeImages(string $html, ?string $directory = null): array
     {
         if (! str_contains($html, ';base64,')) {
             return [$html, []];
         }
 
-        $directory = storage_path('app/pdf-tmp');
+        $directory ??= storage_path('app/pdf-tmp');
         if (! is_dir($directory) && ! @mkdir($directory, 0775, true) && ! is_dir($directory)) {
             return [$html, []];
         }
 
+        // Plain string scanning, no regex: a multi-MB base64 run must never hit a PCRE limit.
+        $base64Chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=';
         $files = [];
-        $result = preg_replace_callback(
-            '#data:image/(png|jpe?g|gif|webp);base64,([A-Za-z0-9+/=]+)#i',
-            function (array $match) use (&$files, $directory): string {
-                if (strlen($match[2]) < self::INLINE_IMAGE_LIMIT) {
-                    return $match[0];
-                }
+        $output = '';
+        $offset = 0;
 
-                $bytes = base64_decode($match[2], true);
-                if ($bytes === false || $bytes === '') {
-                    return $match[0];
-                }
+        while (($start = stripos($html, 'data:image/', $offset)) !== false) {
+            $marker = strpos($html, ';base64,', $start);
+            $type = $marker !== false ? strtolower(substr($html, $start + 11, $marker - $start - 11)) : '';
+            if (! in_array($type, ['png', 'jpeg', 'jpg', 'gif', 'webp'], true)) {
+                $output .= substr($html, $offset, $start + 11 - $offset);
+                $offset = $start + 11;
 
-                [$bytes, $extension] = $this->shrinkImage($bytes, strtolower($match[1]));
-                $path = $directory.DIRECTORY_SEPARATOR.bin2hex(random_bytes(12)).'.'.$extension;
-                if (@file_put_contents($path, $bytes) === false) {
-                    return $match[0];
-                }
-                $files[] = $path;
-
-                return str_replace(DIRECTORY_SEPARATOR, '/', $path);
-            },
-            $html,
-        );
-
-        if ($result === null) {
-            foreach ($files as $file) {
-                @unlink($file);
+                continue;
             }
 
-            return [$html, []];
+            $dataStart = $marker + 8;
+            $length = strspn($html, $base64Chars, $dataStart);
+            $output .= substr($html, $offset, $start - $offset);
+            $offset = $dataStart + $length;
+            $original = substr($html, $start, $offset - $start);
+
+            $path = $length >= self::INLINE_IMAGE_LIMIT
+                ? $this->writeImageFile(substr($html, $dataStart, $length), $type, $directory)
+                : null;
+
+            if ($path === null) {
+                $output .= $original;
+
+                continue;
+            }
+
+            $files[$path] = $path;
+            $output .= str_replace(DIRECTORY_SEPARATOR, '/', $path);
         }
 
-        return [$result, $files];
+        return [$output.substr($html, $offset), array_values($files)];
+    }
+
+    /**
+     * Decodes one inline image to a (downscaled) file named after its content,
+     * so the same document always yields the same HTML.
+     */
+    private function writeImageFile(string $base64, string $type, string $directory): ?string
+    {
+        $bytes = base64_decode($base64, true);
+        if ($bytes === false || $bytes === '') {
+            return null;
+        }
+
+        [$bytes, $extension] = $this->shrinkImage($bytes, $type === 'jpg' ? 'jpeg' : $type);
+        $path = $directory.DIRECTORY_SEPARATOR.substr(sha1($base64), 0, 24).'.'.$extension;
+
+        if (! is_file($path) && @file_put_contents($path, $bytes) === false) {
+            return null;
+        }
+
+        return $path;
     }
 
     /**
@@ -331,7 +375,7 @@ class OrientationPdfMerger
             return $html;
         }
 
-        return (string) preg_replace_callback(
+        return SafeRegex::replaceCallback(
             '/(<a\b[^>]*href=(["\'])[^"\']*#([A-Za-z][\w-]*)\2[^>]*>)(.*?)(<\/a>)/is',
             fn (array $m): string => isset($anchorPages[$m[3]]) ? $m[1].max(1, $anchorPages[$m[3]]).$m[5] : $m[0],
             $html,

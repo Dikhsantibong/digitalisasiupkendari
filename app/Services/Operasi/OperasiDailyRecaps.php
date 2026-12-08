@@ -11,6 +11,7 @@ use App\Models\Unit;
 use App\Services\Jadwal\JadwalRealisasiSync;
 use App\Support\Indonesian;
 use App\Support\OperasiProgram5s5r;
+use App\Support\SafeRegex;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\View;
 
@@ -353,7 +354,7 @@ class OperasiDailyRecaps
         $pattern = '#<div\b(?=[^>]*\bclass="[^"]*\bop-section\b[^"]*")(?=[^>]*\bid="'.$id.'")[^>]*>.*?(?=<div\b[^>]*\bclass="[^"]*\bpage-break\b[^"]*"[^>]*>(?:\s|&nbsp;)*</div>\s*(?:<!--.*?-->\s*|\{\{--.*?--\}\}\s*)?<div\b[^>]*\bclass="[^"]*\bop-section\b)#si';
 
         if (preg_match($pattern, $html) === 1) {
-            return (string) preg_replace_callback($pattern, static fn (): string => $replacement."\n\n", $html, 1);
+            return SafeRegex::replaceCallback($pattern, static fn (): string => $replacement."\n\n", $html, 1);
         }
 
         return $html;

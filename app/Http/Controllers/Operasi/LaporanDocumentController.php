@@ -23,6 +23,7 @@ use App\Services\Operasi\Reports\ReportRegistry;
 use App\Services\Reports\OrientationPdfMerger;
 use App\Services\Reports\ReportAttachmentMerger;
 use App\Support\Indonesian;
+use App\Support\SafeRegex;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -159,36 +160,47 @@ class LaporanDocumentController extends Controller
         }
 
         // Text mode: every Daftar Isi point prints in its own orientation and the
-        // portrait & landscape pages are merged into one PDF.
-        $content = $record?->content_html !== null
-            ? $this->refreshSavedHtml($record->content_html, $unit, $month, $year)
-            : $this->bodyHtml($definition, $data, $this->documentNumber($unit, $month, $year), $unit, $month, $year);
+        // portrait & landscape pages are merged into one PDF. Large photos saved in the
+        // document go to temp files first, so the HTML handled below stays small.
+        $imageDirectory = OrientationPdfMerger::temporaryImageDirectory();
+        [$saved, $imageFiles] = $record?->content_html !== null
+            ? $merger->externalizeLargeImages($record->content_html, $imageDirectory)
+            : [null, []];
 
-        // VI. Lampiran: the full daily Patrol Check & 5S5R sheets, rendered for the PDF only.
-        $lampiran = $this->tables->lampiran($unit, $month, $year);
+        try {
+            $content = $saved !== null
+                ? $this->refreshSavedHtml($saved, $unit, $month, $year)
+                : $this->bodyHtml($definition, $data, $this->documentNumber($unit, $month, $year), $unit, $month, $year);
 
-        $styles = $this->styles($unit, $month, $year, $data).PHP_EOL.$lampiran['css'];
-        $body = $this->embedAssets(self::withPdfLampiran($content, $lampiran['html']));
+            // VI. Lampiran: the full daily Patrol Check & 5S5R sheets, rendered for the PDF only.
+            $lampiran = $this->tables->lampiran($unit, $month, $year);
 
-        // dompdf takes 15–25 s for this report: the rendered PDF is reused while the
-        // exact HTML & CSS are unchanged (any data or template change → new key).
-        // v2: drops the blank PDFs cached before large photos were externalized.
-        $cacheKey = 'operasi-report-pdf:v2:'.sha1(self::BODY_VERSION.'|'.$styles.'|'.$body);
-        $pdf = Cache::store('file')->get($cacheKey);
-        if (! is_string($pdf) || $pdf === '') {
-            $pdf = $merger->renderSections($styles, $body, 'op-section', 'op-landscape', self::FOOTER, unnumberedPages: 1);
+            $styles = $this->styles($unit, $month, $year, $data).PHP_EOL.$lampiran['css'];
+            $body = $this->embedAssets(self::withPdfLampiran($content, $lampiran['html']));
 
-            // Every section starts a page: fewer pages means a failed render — never cache it.
-            $sections = preg_match_all('#class="(?:[^"]*\s)?op-section(?=[\s"])#', $body);
-            if (self::pdfPageCount($pdf) >= max(1, (int) $sections)) {
-                Cache::store('file')->put($cacheKey, $pdf, now()->addDays(2));
-            } else {
-                Log::warning('Laporan Operasi PDF has fewer pages than sections; not cached.', [
-                    'unit_id' => $unit->id, 'month' => $month, 'year' => $year,
-                    'pages' => self::pdfPageCount($pdf), 'sections' => $sections, 'body_bytes' => strlen($body),
-                ]);
+            // dompdf takes 15–25 s for this report: the rendered PDF is reused while the
+            // exact HTML & CSS are unchanged (any data or template change → new key; the
+            // per-request temp folder is left out of the key).
+            $cacheKey = 'operasi-report-pdf:v3:'.sha1(self::BODY_VERSION.'|'.$styles.'|'.str_replace(str_replace(DIRECTORY_SEPARATOR, '/', $imageDirectory), '', $body));
+            $pdf = Cache::store('file')->get($cacheKey);
+            if (! is_string($pdf) || $pdf === '') {
+                $pdf = $merger->renderSections($styles, $body, 'op-section', 'op-landscape', self::FOOTER, unnumberedPages: 1);
+
+                // Every section starts a page: fewer pages means a failed render — never cache it.
+                $sections = max(self::sectionCount($saved ?? ''), self::sectionCount($body), 1);
+                if (self::pdfPageCount($pdf) >= $sections) {
+                    Cache::store('file')->put($cacheKey, $pdf, now()->addDays(2));
+                } else {
+                    Log::warning('Laporan Operasi PDF has fewer pages than sections; not cached.', [
+                        'unit_id' => $unit->id, 'month' => $month, 'year' => $year,
+                        'pages' => self::pdfPageCount($pdf), 'sections' => $sections, 'body_bytes' => strlen($body),
+                    ]);
+                }
             }
+        } finally {
+            OrientationPdfMerger::removeImageFiles($imageFiles, $imageDirectory);
         }
+
         $pdf = app(ReportAttachmentMerger::class)->append($pdf, ReportModule::Operasi, $unit->id, $month, $year);
 
         return $this->pdfBytesResponse($pdf, $filename, $request->boolean('download'));
@@ -413,6 +425,12 @@ class LaporanDocumentController extends Controller
      * Lampiran link to a sheet that has no data this month prints "-" instead
      * of an unresolved page number.
      */
+    /** Number of `.op-section` blocks (each prints from a new page). */
+    public static function sectionCount(string $html): int
+    {
+        return (int) preg_match_all('#class="(?:[^"]*\s)?op-section(?=[\s"])#', $html);
+    }
+
     /** Page count of a PDF written by FPDF / dompdf (uncompressed page objects). */
     public static function pdfPageCount(string $pdf): int
     {
@@ -423,7 +441,7 @@ class LaporanDocumentController extends Controller
     {
         foreach (self::PDF_LAMPIRAN_IDS as $id) {
             if (! str_contains($lampiranHtml, 'id="'.$id.'"')) {
-                $content = (string) preg_replace('#<a\b[^>]*href="\#'.$id.'"[^>]*>.*?</a>#s', '-', $content);
+                $content = SafeRegex::replace('#<a\b[^>]*href="\#'.$id.'"[^>]*>.*?</a>#s', '-', $content);
             }
         }
 
@@ -443,7 +461,7 @@ class LaporanDocumentController extends Controller
     {
         $pattern = '#<div\b(?=[^>]*\bclass="[^"]*\bop-section\b[^"]*")(?=[^>]*\bid="sec-4-1")[^>]*>.*?(?=<div\b[^>]*\bclass="[^"]*\bpage-break\b[^"]*"[^>]*>(?:\s|&nbsp;)*</div>\s*(?:<!--.*?-->\s*)?<div\b[^>]*\bid="sec-4-1-kegiatan")#si';
         if (preg_match($pattern, $html)) {
-            return (string) preg_replace_callback($pattern, static fn (): string => $replacementSection."\n\n", $html, 1);
+            return SafeRegex::replaceCallback($pattern, static fn (): string => $replacementSection."\n\n", $html, 1);
         }
 
         return $html;
