@@ -202,6 +202,17 @@ export default function OperasiFlmMonitoringInput({
                     setDirty(false);
                     onSaved?.();
                 },
+                // A refused save (e.g. a photo the server cannot take) says why; the open form stays (user, 2026-12-10).
+                onError: (errors) => {
+                    const [key, message] = Object.entries(errors)[0] ?? [];
+                    const row = key?.match(/^rows\.(\d+)\./);
+
+                    toast.error(
+                        row
+                            ? `Temuan #${Number(row[1]) + 1}: ${message}`
+                            : (message ?? 'Gagal menyimpan Monitoring FLM.'),
+                    );
+                },
                 onFinish: () => setSaving(false),
             },
         );
@@ -228,10 +239,17 @@ export default function OperasiFlmMonitoringInput({
 
     if (compact) {
         // Phone (user, 2026-11-26): the month's findings as cards; Tambah or a card opens its form on its own screen.
+        // A finding with only a photo is kept too (the server keeps it), so its photo is never dropped.
         const isBlank = (row: FlmMonitoringRow) =>
             row.mesin.trim() === '' &&
             !row.tanggal &&
-            row.masalah.trim() === '';
+            row.masalah.trim() === '' &&
+            FLM_PHOTOS.every(
+                ([column]) =>
+                    !row[column] &&
+                    !row[`${column}_url`] &&
+                    !row[`${column}_file`],
+            );
         const listed = rows
             .map((row, index) => ({ row, index }))
             .filter(({ row, index }) => !isBlank(row) || index === openRow);
