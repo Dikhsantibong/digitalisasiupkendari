@@ -44,6 +44,12 @@ return [
 
     'pdf_php_binary' => env('REPORT_PDF_PHP_BINARY'),
 
+    /*
+    | Foto unggahan (eviden, Patrol Check, 5S5R) dimasukkan ke PDF sebagai salinan
+    | kecil (maks. 800 px) yang disimpan di sini dan dipakai ulang (App\Support\PdfPhoto).
+    */
+    'pdf_photo_cache' => storage_path('app/pdf-assets/photos'),
+
     // PDF dibuat di proses `php artisan reports:render-pdf` tersendiri (bebas batas waktu PHP-FPM/nginx).
     'pdf_detached' => (bool) env('REPORT_PDF_DETACHED', true),
 ];

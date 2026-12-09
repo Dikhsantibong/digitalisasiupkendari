@@ -14,6 +14,7 @@ use App\Services\ActivityLogger;
 use App\Services\Notifications\EventNotifier;
 use App\Services\Operator\MutasiShiftWindow;
 use App\Support\HarTabel\AbnormalGangguanTabel;
+use App\Support\PdfPhoto;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
@@ -618,7 +619,7 @@ class KondisiAbnormalController extends Controller
         }
 
         return $embed
-            ? 'data:'.($disk->mimeType($path) ?: 'image/jpeg').';base64,'.base64_encode((string) $disk->get($path))
+            ? PdfPhoto::dataUri($path)
             : $disk->url($path);
     }
 

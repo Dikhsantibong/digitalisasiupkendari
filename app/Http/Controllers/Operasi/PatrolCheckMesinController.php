@@ -25,6 +25,7 @@ use App\Services\Operator\MutasiShiftWindow;
 use App\Services\Operator\PresenceRecorder;
 use App\Support\Indonesian;
 use App\Support\JadwalPdf;
+use App\Support\PdfPhoto;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
@@ -1227,7 +1228,7 @@ class PatrolCheckMesinController extends Controller
             return PublicMediaController::url($path);
         }
 
-        return 'data:'.($disk->mimeType($path) ?: 'image/jpeg').';base64,'.base64_encode((string) $disk->get($path));
+        return PdfPhoto::dataUri($path);
     }
 
     /**

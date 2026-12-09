@@ -97,3 +97,5 @@ User (2026-12-09): on production the status stayed "rendering" forever — PHP-F
 - The render beats `report-pdf-rendering:{key}` on every finished section (`SectionPdfRenderer::$progress`); no beat for 180 s = dead → idle once (page restarts it), failed from the 2nd attempt. `pdf_retry` clears the attempts.
 - Tests run with REPORT_PDF_DETACHED=false (phpunit.xml).
 
+## Uploaded photos go into PDFs through App\Support\PdfPhoto
+User (2026-12-09): photos (up to 1600 px) were embedded at full size, making PDFs heavy and slow. Use `PdfPhoto::dataUri($path)` (public disk) for every eviden/Patrol/5S5R photo in a PDF view: a copy of at most 800 px is kept in `config('reports.pdf_photo_cache')` keyed by path+size+mtime and reused; small photos are embedded unchanged. Never base64 the original file for a PDF again.

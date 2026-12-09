@@ -123,15 +123,18 @@ class PembuatanIkController extends Controller
      */
     public function pdfView(Unit $unit, int $month, int $year): array
     {
-        $rows = OperasiPembuatanIk::query()->where('unit_id', $unit->id)->where('year', $year)
-            ->orderBy('sort_order')->orderBy('id')->get()
-            ->map(fn (OperasiPembuatanIk $r): array => [
-                'nama' => $r->nama ?? '', 'pic' => $r->pic ?? '', 'months' => $r->months ?? [],
-                'jumlah' => count(array_filter($r->months ?? [], fn ($v): bool => trim((string) $v) !== '')),
-            ])->all();
+        $saved = OperasiPembuatanIk::query()->where('unit_id', $unit->id)->where('year', $year)->orderBy('sort_order')->orderBy('id')->get();
+        // Same rows as the page: the default IK list when nothing is saved yet.
+        $source = $saved->isEmpty()
+            ? array_map(fn (array $d): array => [...$d, 'months' => []], self::DEFAULTS)
+            : $saved->map(fn (OperasiPembuatanIk $r): array => ['nama' => $r->nama ?? '', 'pic' => $r->pic ?? '', 'months' => $r->months ?? []])->all();
+        $rows = array_map(fn (array $r): array => [
+            ...$r,
+            'jumlah' => count(array_filter($r['months'], fn ($v): bool => trim((string) $v) !== '')),
+        ], $source);
 
         return ['operasi.jadwal.pembuatan-pdf', [
-            'unit' => $unit, 'year' => $year, 'rows' => $rows,
+            'unit' => $unit, 'year' => $year, 'rows' => $rows, 'has_saved' => $saved->isNotEmpty(),
             'barTitle' => 'JADWAL PEMBUATAN IK', 'namaHeader' => 'INSTRUKSI KERJA', 'sectionTitle' => 'A. PEMBUATAN INSTRUKSI KERJA',
             ...JadwalPdf::logos(),
         ]];

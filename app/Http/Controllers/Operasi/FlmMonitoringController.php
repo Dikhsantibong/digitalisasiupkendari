@@ -15,6 +15,7 @@ use App\Services\ActivityLogger;
 use App\Services\Operator\MutasiShiftWindow;
 use App\Support\Indonesian;
 use App\Support\JadwalPdf;
+use App\Support\PdfPhoto;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -256,7 +257,7 @@ class FlmMonitoringController extends Controller
         }
 
         return $embed
-            ? 'data:'.($disk->mimeType($path) ?: 'image/jpeg').';base64,'.base64_encode((string) $disk->get($path))
+            ? PdfPhoto::dataUri($path)
             : PublicMediaController::url($path);
     }
 

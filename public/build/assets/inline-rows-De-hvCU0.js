@@ -1,0 +1,1 @@
+import{Aa as e}from"./app-3HSvGkzI.js";function t(t,n,r,i){let a=[];for(let[o,s]of t.entries()){if((n(s)??``).trim()!==``){a.push(s);continue}if(r(s))return e.error(`${i} baris ${o+1} belum diisi.`),null}return a}export{t};

@@ -16,6 +16,16 @@ function Toaster({ ...props }: ToasterProps) {
             className="toaster group"
             position={isMobile ? 'top-center' : 'bottom-right'}
             mobileOffset={{ top: 64 }}
+            // Phones (user, 2026-12-09): the toast covers the page's filters, so it has a close
+            // button, can be swiped up and leaves after 2.5 s. Desktop keeps sonner's defaults.
+            closeButton={isMobile}
+            duration={isMobile ? 2500 : undefined}
+            swipeDirections={isMobile ? ['top', 'left', 'right'] : undefined}
+            toastOptions={
+                isMobile
+                    ? { classNames: { closeButton: '!size-6 [&>svg]:!size-3.5' } }
+                    : undefined
+            }
             style={
                 {
                     '--normal-bg': 'var(--popover)',

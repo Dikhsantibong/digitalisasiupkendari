@@ -25,7 +25,8 @@
 .op-toc td.n { width: 28px; font-weight: bold; }
 .op-data { width: 100%; border-collapse: collapse; margin-top: 4px; font-size: 10px; }
 .op-data th, .op-data td { border: 1px solid #000; padding: 2px 4px; }
-.op-data th { background: #eee; text-align: center; }
+.op-data th { background: #ea7315; color: #fff; font-weight: bold; text-align: center; }
+.op-data th.op-day-off { background: #fcd34d; color: #451a03; }
 .op-data td.r { text-align: right; white-space: nowrap; }
 .op-data td.c { text-align: center; }
 .op-wide { font-size: 8px; }
@@ -182,6 +183,34 @@
 .op-layout { width: 100%; border-collapse: collapse; margin-top: 10px; }
 .op-layout > tr > td, .op-layout td { vertical-align: top; }
 .op-legend { font-size: 8px; color: #475569; margin-top: 4px; }
+
+/* 1. Jadwal Shift Operator: same look as the Operator > Jadwal Shift sheet */
+.op-js { width: 100%; border-collapse: collapse; table-layout: fixed; border: 1.5px solid #000; font-size: 6.5px; margin-top: 4px; }
+.op-js th, .op-js td { border: 1px solid #000; padding: 1.5px 1px; text-align: center; vertical-align: middle; }
+.op-js th { background: #fef08a; color: #000; font-weight: bold; }
+.op-js th.op-js-purple { background: #5b2c8f; color: #fff; }
+.op-js th.op-js-day { background: #fff; color: #0f172a; font-weight: normal; }
+.op-js th.op-js-weekend { background: #fcd34d; color: #451a03; font-weight: normal; }
+.op-js th.op-js-holiday { background: #dc2626; color: #fff; font-weight: normal; }
+.op-js tr.op-js-num th { font-weight: bold; font-size: 6px; }
+.op-js tr.op-js-num th.op-js-recap { font-size: 5.5px; padding: 1.5px 0; }
+.op-js th.op-js-dow { font-size: 5.5px; padding: 2px 0; }
+.op-js th.op-js-attend { background: #047857; color: #fff; }
+.op-js th.op-js-hadir { background: #d1fae5; color: #064e3b; }
+.op-js th.op-js-absen { background: #ffe4e6; color: #881337; }
+.op-js th.op-js-pct { background: #fecdd3; color: #4c0519; }
+.op-js td.op-js-group { background: #171717; color: #fff; font-weight: bold; text-align: left; padding: 2px 4px; letter-spacing: 0.5px; }
+.op-js td.op-js-group span { color: #a3a3a3; font-weight: normal; }
+.op-js td.op-js-left { text-align: left; padding-left: 2px; }
+.op-js td.op-js-nip { font-size: 5.5px; }
+.op-js td.op-js-name { text-align: left; padding-left: 2px; font-weight: bold; }
+.op-js .op-js-badge { font-size: 5px; font-weight: bold; padding: 0 1px; }
+.op-js .op-js-regu { background: #e0e7ff; color: #3730a3; }
+.op-js .op-js-leader { background: #fef3c7; color: #b45309; }
+.op-js td.op-js-off-weekend { background: #fffbeb; }
+.op-js td.op-js-off-holiday { background: #fef2f2; }
+.op-js td.op-js-absent { border: 1.2px solid #e11d48; }
+.op-js td.op-js-code { font-weight: bold; }
 
 /* Day / month matrices on landscape pages */
 .op-grid { font-size: 7px; }

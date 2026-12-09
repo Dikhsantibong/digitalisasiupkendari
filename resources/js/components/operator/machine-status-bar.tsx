@@ -247,3 +247,237 @@ export function MachineStatusBar({
         </div>
     );
 }
+
+/** One machine on the Status Mesin list; `code` is null while not picked that day. */
+export type MachineDayStatus = {
+    id: number;
+    name: string;
+    code: string | null;
+    label: string | null;
+    note: string | null;
+};
+
+/**
+ * Langkah 1 of the logsheet (user, 2026-12-09): every machine of the unit on
+ * the date, each starting "Belum diisi"; one tap saves its status. When all
+ * are filled the page opens the readings of the OPS machines (Langkah 2).
+ */
+export function MachineStatusStep({
+    machines,
+    options,
+    unitId,
+    logDate,
+    dateLabel,
+    compact = false,
+    onComplete,
+    onClose,
+}: {
+    machines: MachineDayStatus[];
+    options: MachineStatusOption[];
+    unitId: number;
+    logDate: string;
+    dateLabel: string;
+    compact?: boolean;
+    /** Called with the fresh list after a save once every machine has a status. */
+    onComplete: (machines: MachineDayStatus[]) => void;
+    /** Present when the list was reopened from the logsheet (all filled already). */
+    onClose?: () => void;
+}) {
+    const [savingId, setSavingId] = useState<number | null>(null);
+    const filled = machines.filter((m) => m.code !== null).length;
+    const running = machines.filter((m) => m.code === 'OPS').length;
+    const done = filled === machines.length;
+
+    const choose = (machine: MachineDayStatus, code: string) => {
+        if (machine.code === code) {
+            return;
+        }
+
+        setSavingId(machine.id);
+        router.post(
+            logsheet.status().url,
+            {
+                unit_id: unitId,
+                engine_id: machine.id,
+                log_date: logDate,
+                machine_status: code,
+                silent: true,
+            },
+            {
+                preserveScroll: true,
+                preserveState: true,
+                onSuccess: (page) => {
+                    const fresh =
+                        (
+                            page.props as {
+                                machine_statuses?: MachineDayStatus[];
+                            }
+                        ).machine_statuses ?? [];
+
+                    if (
+                        fresh.length > 0 &&
+                        fresh.every((m) => m.code !== null) &&
+                        !onClose
+                    ) {
+                        onComplete(fresh);
+                    }
+                },
+                onFinish: () => setSavingId(null),
+            },
+        );
+    };
+
+    return (
+        <div className="flex flex-col gap-3">
+            <div className="rounded-xl border border-border bg-card p-4">
+                <div className="flex items-start justify-between gap-3">
+                    <div>
+                        <p className="text-[11px] font-semibold tracking-wide text-primary uppercase">
+                            Langkah 1 dari 2
+                        </p>
+                        <p className="text-[16px] font-semibold text-foreground">
+                            Status Mesin Hari Ini
+                        </p>
+                        <p className="text-[12.5px] text-muted-foreground">
+                            {dateLabel}. Pilih status setiap mesin — setelah
+                            semua terisi, logsheet mesin yang{' '}
+                            <b className="text-emerald-700 dark:text-emerald-400">
+                                OPS
+                            </b>{' '}
+                            langsung dibuka.
+                        </p>
+                    </div>
+                    <span
+                        className={cn(
+                            'shrink-0 rounded-full px-2.5 py-1 text-[12px] font-semibold tabular-nums',
+                            done
+                                ? 'bg-emerald-600/10 text-emerald-700 dark:text-emerald-400'
+                                : 'bg-amber-500/15 text-amber-800 dark:text-amber-300',
+                        )}
+                    >
+                        {filled}/{machines.length} terisi
+                    </span>
+                </div>
+                <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted">
+                    <div
+                        className="h-full rounded-full bg-emerald-500 transition-all"
+                        style={{
+                            width: `${machines.length > 0 ? (filled / machines.length) * 100 : 0}%`,
+                        }}
+                    />
+                </div>
+            </div>
+
+            <div
+                className={cn(
+                    'grid gap-3',
+                    !compact && machines.length > 1 && 'lg:grid-cols-2',
+                )}
+            >
+                {machines.map((machine) => {
+                    const saving = savingId === machine.id;
+
+                    return (
+                        <div
+                            key={machine.id}
+                            className={cn(
+                                'flex flex-col gap-2.5 rounded-xl border bg-card p-3',
+                                machine.code === null
+                                    ? 'border-amber-500/50'
+                                    : 'border-border',
+                            )}
+                        >
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="font-semibold text-foreground">
+                                    {machine.name}
+                                </span>
+                                {machine.code === null ? (
+                                    <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                                        Belum diisi
+                                    </span>
+                                ) : (
+                                    <span className="flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
+                                        {saving ? 'Menyimpan…' : machine.label}
+                                        <MachineStatusBadge
+                                            code={machine.code}
+                                        />
+                                    </span>
+                                )}
+                            </div>
+                            <div
+                                className="grid grid-cols-6 gap-1.5"
+                                role="radiogroup"
+                                aria-label={`Status ${machine.name}`}
+                            >
+                                {options.map((option) => {
+                                    const active = machine.code === option.code;
+
+                                    return (
+                                        <button
+                                            key={option.code}
+                                            type="button"
+                                            role="radio"
+                                            aria-checked={active}
+                                            title={`${option.label} — ${option.description}`}
+                                            disabled={savingId !== null}
+                                            onClick={() =>
+                                                choose(machine, option.code)
+                                            }
+                                            className={cn(
+                                                'flex h-11 flex-col items-center justify-center rounded-lg border text-[13px] font-bold transition active:scale-[0.97] disabled:opacity-60',
+                                                active
+                                                    ? cn(
+                                                          MACHINE_STATUS_TONE[
+                                                              option.code
+                                                          ],
+                                                          'ring-2 ring-current',
+                                                      )
+                                                    : 'border-border bg-background text-foreground hover:bg-muted',
+                                            )}
+                                        >
+                                            {option.code}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    );
+                })}
+            </div>
+
+            <p className="px-0.5 text-[11.5px] leading-relaxed text-muted-foreground">
+                {options
+                    .map((option) => `${option.code} = ${option.label}`)
+                    .join(' · ')}
+                . Mesin selain OPS tidak perlu diisi logsheetnya.
+            </p>
+
+            {(onClose || done) && (
+                <div
+                    className={cn(
+                        'flex flex-col items-stretch gap-2 rounded-xl border p-3 sm:flex-row sm:items-center sm:justify-between',
+                        running > 0
+                            ? 'border-emerald-500/40 bg-emerald-500/5'
+                            : 'border-amber-500/40 bg-amber-500/5',
+                    )}
+                >
+                    <span className="text-[13px] text-foreground">
+                        {running > 0
+                            ? `${running} mesin beroperasi (OPS) — siap diisi logsheetnya.`
+                            : 'Tidak ada mesin yang beroperasi — logsheet tidak perlu diisi hari ini.'}
+                    </span>
+                    {running > 0 && (
+                        <Button
+                            onClick={() =>
+                                onClose ? onClose() : onComplete(machines)
+                            }
+                            disabled={!done || savingId !== null}
+                        >
+                            Lanjut isi logsheet
+                        </Button>
+                    )}
+                </div>
+            )}
+        </div>
+    );
+}

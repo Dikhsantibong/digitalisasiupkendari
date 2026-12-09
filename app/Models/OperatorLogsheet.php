@@ -28,10 +28,11 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $submitted_at
  * @property MachineStatus|null $machine_status null = belum ditandai (OPS)
  * @property string|null $machine_status_note
+ * @property array<string, string>|null $slot_statuses status mesin per jam ("HH:MM" => OPS/FO/…)
  */
 #[Fillable([
     'unit_id', 'engine_id', 'log_date', 'operator_employee_id', 'operator_name',
-    'shift', 'status', 'submitted_at', 'input_by', 'machine_status', 'machine_status_note',
+    'shift', 'status', 'submitted_at', 'input_by', 'machine_status', 'machine_status_note', 'slot_statuses',
 ])]
 class OperatorLogsheet extends Model
 {
@@ -49,6 +50,7 @@ class OperatorLogsheet extends Model
             'log_date' => 'date',
             'status' => LogsheetStatus::class,
             'machine_status' => MachineStatus::class,
+            'slot_statuses' => 'array',
             'submitted_at' => 'datetime',
         ];
     }
@@ -57,6 +59,19 @@ class OperatorLogsheet extends Model
     public function currentMachineStatus(): MachineStatus
     {
         return $this->machine_status ?? MachineStatus::Ops;
+    }
+
+    /**
+     * Record the status mesin at a time ("HH:MM") and make the day's status
+     * the one of the latest time recorded — the status the machine is in now.
+     */
+    public function recordSlotStatus(string $time, MachineStatus $status): void
+    {
+        $statuses = $this->slot_statuses ?? [];
+        $statuses[$time] = $status->value;
+        uksort($statuses, fn (string $a, string $b): int => strcmp(str_pad($a, 5, '0', STR_PAD_LEFT), str_pad($b, 5, '0', STR_PAD_LEFT)));
+        $this->slot_statuses = $statuses;
+        $this->machine_status = MachineStatus::from((string) end($statuses));
     }
 
     /**

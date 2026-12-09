@@ -67,9 +67,13 @@ class LaporanDocumentController extends Controller
      * v14 = removes Laporan Unsafe Action & Unsafe Condition (#sec-4-13); points
      *       11 Patrol Check (#sec-4-12) & 12 Laporan 5S5R (#sec-4-14) print a
      *       compact monthly recap — the full daily sheets with eviden photos are
-     *       VI. Lampiran of the downloaded PDF only (OperasiReportTables::lampiran).
+     *       VI. Lampiran of the downloaded PDF only (OperasiReportTables::lampiran);
+     * v15 = Monitoring FLM & Kondisi Abnormal fit the page width (Eviden no
+     *       longer cut off), Meeting Shift / Inventarisasi / Pembuatan IK / Data
+     *       Teknis print the page's default rows when nothing is saved, coloured
+     *       table headers, Jadwal Shift styled like Operator > Jadwal Shift.
      */
-    private const BODY_VERSION = 14;
+    private const BODY_VERSION = 15;
 
     /** VI. Lampiran sheets that exist only in the downloaded PDF. */
     private const PDF_LAMPIRAN_IDS = ['sec-lampiran-patrol', 'sec-lampiran-5s5r'];

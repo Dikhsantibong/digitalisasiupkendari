@@ -18,8 +18,12 @@ import type { ExportFormat } from '@/components/operator/logsheet-export-dialog'
 import {
     MachineStatusBadge,
     MachineStatusBar,
+    MachineStatusStep,
 } from '@/components/operator/machine-status-bar';
-import type { MachineStatusInfo } from '@/components/operator/machine-status-bar';
+import type {
+    MachineDayStatus,
+    MachineStatusInfo,
+} from '@/components/operator/machine-status-bar';
 import { PageHeader } from '@/components/page-header';
 import { SummaryCard } from '@/components/summary-card';
 import { Button } from '@/components/ui/button';
@@ -87,6 +91,10 @@ type Props = {
     can_write: boolean;
     /** Status mesin of the day (OPS / RSH / FO / MO / PO / MB), for every lembar. */
     machine_status?: MachineStatusInfo;
+    /** Langkah 1: the status of every machine that day (code null = not picked yet). */
+    machine_statuses?: MachineDayStatus[];
+    /** Operators on today's (or a later) date pick every status before the readings. */
+    status_required?: boolean;
     is_submitted: boolean;
     /** The machine's logsheet template (jenis mesin); the default one keeps the original sheet. */
     template?: { id: number; name: string; is_default: boolean } | null;
@@ -224,6 +232,8 @@ export default function LogsheetInput({
     options,
     can_write: canWritePermission,
     machine_status = DEFAULT_MACHINE_STATUS,
+    machine_statuses = [],
+    status_required = false,
     is_submitted,
     template,
     sheets = [],
@@ -255,6 +265,9 @@ export default function LogsheetInput({
 
     const periodKey = `${filters.unit_id}-${filters.engine_id ?? ''}-${filters.log_date}-${filters.lembar ?? ''}`;
     const [prevPeriodKey, setPrevPeriodKey] = useState(periodKey);
+    // Two steps (user, 2026-12-09): 1. Status Mesin Hari Ini — every machine, starting empty;
+    // 2. the readings, offered only for the OPS machines. The list can be reopened any time.
+    const [statusListOpen, setStatusListOpen] = useState(false);
 
     if (periodKey !== prevPeriodKey) {
         setPrevPeriodKey(periodKey);
@@ -434,6 +447,45 @@ export default function LogsheetInput({
     };
 
     const noEngine = filters.engine_id === null;
+    const runningMachines = machine_statuses.filter((m) => m.code === 'OPS');
+    const unpicked = machine_statuses.filter((m) => m.code === null).length;
+    const statusStep =
+        canWritePermission &&
+        !noEngine &&
+        machine_statuses.length > 0 &&
+        (statusListOpen ||
+            (status_required &&
+                (unpicked > 0 || runningMachines.length === 0)));
+    const stoppedHidden = canWritePermission && !noEngine && !operating;
+    const formHidden = statusStep || stoppedHidden;
+    /** Langkah 2: open the readings of a running machine (the current one when it runs). */
+    const openRunning = (list: MachineDayStatus[]) => {
+        const running = list.filter((m) => m.code === 'OPS');
+        const target =
+            running.find((m) => m.id === filters.engine_id) ?? running[0];
+
+        setStatusListOpen(false);
+
+        if (target && target.id !== filters.engine_id) {
+            visit({ engine_id: target.id, lembar: null });
+        }
+    };
+    // Operators get only the running machines (plus the open one) in the Mesin picker.
+    const machineOptions =
+        canWritePermission && machine_statuses.length > 0
+            ? machine_statuses
+                  .filter((m) => m.code === 'OPS' || m.id === filters.engine_id)
+                  .map((m) => ({
+                      value: String(m.id),
+                      label:
+                          m.code && m.code !== 'OPS'
+                              ? `${m.name} (${m.code})`
+                              : m.name,
+                  }))
+            : options.machines.map((m) => ({
+                  value: String(m.id),
+                  label: m.name,
+              }));
     const [exportDialogOpen, setExportDialogOpen] = useState(false);
     const [exportInitialFormat, setExportInitialFormat] =
         useState<ExportFormat>('pdf');
@@ -593,7 +645,9 @@ export default function LogsheetInput({
                                 'grid gap-2',
                                 options.units.length > 1
                                     ? 'grid-cols-1 sm:grid-cols-3'
-                                    : 'grid-cols-2',
+                                    : statusStep
+                                      ? 'grid-cols-1'
+                                      : 'grid-cols-2',
                             )}
                         >
                             {options.units.length > 1 && (
@@ -614,25 +668,24 @@ export default function LogsheetInput({
                                     className="w-full"
                                 />
                             )}
-                            <OperasiSelect
-                                label="Mesin"
-                                value={
-                                    filters.engine_id
-                                        ? String(filters.engine_id)
-                                        : ''
-                                }
-                                onChange={(value) =>
-                                    visit({
-                                        engine_id: Number(value),
-                                        lembar: null,
-                                    })
-                                }
-                                options={options.machines.map((m) => ({
-                                    value: String(m.id),
-                                    label: m.name,
-                                }))}
-                                className="w-full"
-                            />
+                            {!statusStep && (
+                                <OperasiSelect
+                                    label="Mesin"
+                                    value={
+                                        filters.engine_id
+                                            ? String(filters.engine_id)
+                                            : ''
+                                    }
+                                    onChange={(value) =>
+                                        visit({
+                                            engine_id: Number(value),
+                                            lembar: null,
+                                        })
+                                    }
+                                    options={machineOptions}
+                                    className="w-full"
+                                />
+                            )}
                             <label className="flex flex-col gap-1 text-[13px]">
                                 <span className="text-muted-foreground">
                                     Tanggal
@@ -704,22 +757,21 @@ export default function LogsheetInput({
                             }))}
                             className={compact ? 'w-full' : undefined}
                         />
-                        <OperasiSelect
-                            label="Mesin"
-                            value={
-                                filters.engine_id
-                                    ? String(filters.engine_id)
-                                    : ''
-                            }
-                            onChange={(value) =>
-                                visit({ engine_id: Number(value) })
-                            }
-                            options={options.machines.map((m) => ({
-                                value: String(m.id),
-                                label: m.name,
-                            }))}
-                            className={compact ? 'w-full' : undefined}
-                        />
+                        {!statusStep && (
+                            <OperasiSelect
+                                label="Mesin"
+                                value={
+                                    filters.engine_id
+                                        ? String(filters.engine_id)
+                                        : ''
+                                }
+                                onChange={(value) =>
+                                    visit({ engine_id: Number(value) })
+                                }
+                                options={machineOptions}
+                                className={compact ? 'w-full' : undefined}
+                            />
+                        )}
                         <label className="flex flex-col gap-1 text-[13px]">
                             <span className="text-muted-foreground">
                                 Hari/Tanggal
@@ -757,7 +809,46 @@ export default function LogsheetInput({
                     </div>
                 )}
 
-                {!noEngine && (
+                {statusStep && (
+                    <MachineStatusStep
+                        machines={machine_statuses}
+                        options={machine_status.options}
+                        unitId={filters.unit_id}
+                        logDate={filters.log_date}
+                        dateLabel={dateLabel}
+                        compact={compact}
+                        onComplete={openRunning}
+                        onClose={
+                            statusListOpen && unpicked === 0
+                                ? () => openRunning(machine_statuses)
+                                : undefined
+                        }
+                    />
+                )}
+
+                {canWritePermission &&
+                    !noEngine &&
+                    !statusStep &&
+                    machine_statuses.length > 1 && (
+                        <button
+                            type="button"
+                            onClick={() => setStatusListOpen(true)}
+                            className="flex items-center justify-between gap-2 rounded-md border border-border bg-card px-3 py-2 text-left text-[12.5px] transition hover:bg-muted/50"
+                        >
+                            <span className="text-muted-foreground">
+                                Status semua mesin:{' '}
+                                <b className="text-foreground">
+                                    {runningMachines.length} OPS
+                                </b>{' '}
+                                dari {machine_statuses.length} mesin
+                            </span>
+                            <span className="font-medium text-primary">
+                                Ubah status
+                            </span>
+                        </button>
+                    )}
+
+                {!noEngine && !statusStep && (
                     <MachineStatusBar
                         status={machine_status}
                         canChange={canWritePermission}
@@ -771,7 +862,41 @@ export default function LogsheetInput({
                     />
                 )}
 
-                {!noEngine && !compact && stats.length > 0 && (
+                {stoppedHidden && !statusStep && (
+                    <div className="flex flex-col items-center gap-2 rounded-md border border-dashed border-amber-500/50 bg-amber-500/5 p-6 text-center">
+                        <MachineStatusBadge code={machine_status.code} />
+                        <p className="text-[13.5px] font-medium text-foreground">
+                            {engineName} tidak beroperasi (
+                            {machine_status.label}) — input logsheet tidak
+                            ditampilkan.
+                        </p>
+                        <p className="text-[12.5px] text-muted-foreground">
+                            Pilih <b>OPS</b> pada Status Mesin di atas bila
+                            mesin beroperasi kembali.
+                        </p>
+                        {runningMachines.length > 0 && (
+                            <div className="mt-1 flex flex-wrap justify-center gap-2">
+                                {runningMachines.map((m) => (
+                                    <Button
+                                        key={m.id}
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={() =>
+                                            visit({
+                                                engine_id: m.id,
+                                                lembar: null,
+                                            })
+                                        }
+                                    >
+                                        Isi logsheet {m.name}
+                                    </Button>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {!noEngine && !formHidden && !compact && stats.length > 0 && (
                     <div
                         className={
                             compact
@@ -791,48 +916,51 @@ export default function LogsheetInput({
                     </div>
                 )}
 
-                {!noEngine && can_correct && locked_slots.length > 0 && (
-                    <div
-                        className={cn(
-                            'flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-[12.5px]',
-                            correcting
-                                ? 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300'
-                                : 'border-border bg-muted/40 text-muted-foreground',
-                        )}
-                    >
-                        <span className="flex items-center gap-2">
-                            {correcting ? (
-                                <LockOpen className="size-4 shrink-0" />
-                            ) : (
-                                <Lock className="size-4 shrink-0" />
+                {!noEngine &&
+                    !formHidden &&
+                    can_correct &&
+                    locked_slots.length > 0 && (
+                        <div
+                            className={cn(
+                                'flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-[12.5px]',
+                                correcting
+                                    ? 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300'
+                                    : 'border-border bg-muted/40 text-muted-foreground',
                             )}
-                            {correcting
-                                ? `Mode koreksi aktif: ${locked_slots.length} jam yang sudah terkunci dapat diubah. Tekan Simpan setelah mengoreksi.`
-                                : `${locked_slots.length} jam sudah terkunci (lewat ${lockDurationLabel}). Anda dapat membuka aksesnya untuk koreksi.`}
-                        </span>
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant={correcting ? 'outline' : 'default'}
-                            className={cn('gap-1.5', compact && 'w-full')}
-                            onClick={() => setCorrecting((on) => !on)}
                         >
-                            {correcting ? (
-                                <>
-                                    <Lock className="size-3.5" />
-                                    Kunci Kembali
-                                </>
-                            ) : (
-                                <>
-                                    <LockOpen className="size-3.5" />
-                                    Buka Akses Koreksi
-                                </>
-                            )}
-                        </Button>
-                    </div>
-                )}
+                            <span className="flex items-center gap-2">
+                                {correcting ? (
+                                    <LockOpen className="size-4 shrink-0" />
+                                ) : (
+                                    <Lock className="size-4 shrink-0" />
+                                )}
+                                {correcting
+                                    ? `Mode koreksi aktif: ${locked_slots.length} jam yang sudah terkunci dapat diubah. Tekan Simpan setelah mengoreksi.`
+                                    : `${locked_slots.length} jam sudah terkunci (lewat ${lockDurationLabel}). Anda dapat membuka aksesnya untuk koreksi.`}
+                            </span>
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant={correcting ? 'outline' : 'default'}
+                                className={cn('gap-1.5', compact && 'w-full')}
+                                onClick={() => setCorrecting((on) => !on)}
+                            >
+                                {correcting ? (
+                                    <>
+                                        <Lock className="size-3.5" />
+                                        Kunci Kembali
+                                    </>
+                                ) : (
+                                    <>
+                                        <LockOpen className="size-3.5" />
+                                        Buka Akses Koreksi
+                                    </>
+                                )}
+                            </Button>
+                        </div>
+                    )}
 
-                {!noEngine && multiSheet && !compact && (
+                {!noEngine && !formHidden && multiSheet && !compact && (
                     <div
                         className={cn(
                             'gap-2',
@@ -891,7 +1019,7 @@ export default function LogsheetInput({
                     </div>
                 )}
 
-                {noEngine ? (
+                {formHidden ? null : noEngine ? (
                     <div className="rounded-md border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
                         Unit ini belum punya mesin aktif.
                     </div>
@@ -1554,14 +1682,18 @@ export default function LogsheetInput({
                 )}
             </div>
 
-            {compact && can_write && !noEngine && !choosingSheet && (
-                <div className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-1 gap-2 border-t border-border bg-background/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
-                    <Button size="lg" onClick={() => openFor()}>
-                        <Plus className="size-4" />
-                        Isi Data
-                    </Button>
-                </div>
-            )}
+            {compact &&
+                can_write &&
+                !noEngine &&
+                !formHidden &&
+                !choosingSheet && (
+                    <div className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-1 gap-2 border-t border-border bg-background/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
+                        <Button size="lg" onClick={() => openFor()}>
+                            <Plus className="size-4" />
+                            Isi Data
+                        </Button>
+                    </div>
+                )}
 
             {compact &&
                 (() => {

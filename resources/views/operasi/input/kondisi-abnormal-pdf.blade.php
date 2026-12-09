@@ -155,28 +155,35 @@
         LAPORAN KONDISI ABNORMAL DAN GANGGUAN PEMBANGKIT
     </div>
 
-    <table class="data-table">
+    @php
+        // Column widths as a share of the page width (the px are the design
+        // ratios), so the table never runs past the right margin of A4 landscape.
+        $tindakWidth = count($tindakPendek) > 0 ? 24 * (count($tindakPendek) - 1) + 70 : 0;
+        $widthTotal = 20 + 115 + 46 + 44 + 34 + 48 + 34 + 75 + 92 + $tindakWidth + 85 + 80 + 80 + 62;
+        $w = fn (int $px): string => round($px / $widthTotal * 100, 3).'%';
+    @endphp
+    <table class="data-table" style="table-layout: fixed;">
         <thead>
             <tr>
-                <th rowspan="2" style="width: 20px;">NO</th>
-                <th rowspan="2" style="width: 125px;">INDIKASI / URAIAN KONDISI</th>
-                <th rowspan="2" style="width: 46px;">TANGGAL</th>
+                <th rowspan="2" style="width: {{ $w(20) }};">NO</th>
+                <th rowspan="2" style="width: {{ $w(115) }};">INDIKASI / URAIAN KONDISI</th>
+                <th rowspan="2" style="width: {{ $w(46) }};">TANGGAL</th>
                 <th colspan="4">STATUS &amp; DURASI (JAM)</th>
-                <th rowspan="2" style="width: 75px;">PARAMETER TERKAIT</th>
-                <th rowspan="2" style="width: 100px;">KRONOLOGI (GANGGUAN)</th>
+                <th rowspan="2" style="width: {{ $w(75) }};">PARAMETER TERKAIT</th>
+                <th rowspan="2" style="width: {{ $w(92) }};">KRONOLOGI (GANGGUAN)</th>
                 <th colspan="{{ count($tindakPendek) }}">TINDAK LANJUT JANGKA PENDEK</th>
-                <th rowspan="2" style="width: 85px;">TINDAK LANJUT JANGKA PANJANG</th>
-                <th rowspan="2" style="width: 80px;">DAMPAK TERHADAP SISTEM</th>
-                <th rowspan="2" style="width: 80px;">DAMPAK TERHADAP PEMBANGKIT</th>
-                <th rowspan="2" style="width: 62px;">EVIDEN</th>
+                <th rowspan="2" style="width: {{ $w(85) }};">TINDAK LANJUT JANGKA PANJANG</th>
+                <th rowspan="2" style="width: {{ $w(80) }};">DAMPAK TERHADAP SISTEM</th>
+                <th rowspan="2" style="width: {{ $w(80) }};">DAMPAK TERHADAP PEMBANGKIT</th>
+                <th rowspan="2" style="width: {{ $w(62) }};">EVIDEN</th>
             </tr>
             <tr>
-                <th style="width: 36px;">ABNORMAL</th>
-                <th style="width: 30px;">DURASI</th>
-                <th style="width: 36px;">GANGGUAN</th>
-                <th style="width: 30px;">DURASI</th>
+                <th style="width: {{ $w(44) }}; font-size: 6px;">ABNORMAL</th>
+                <th style="width: {{ $w(34) }}; font-size: 6px;">DURASI</th>
+                <th style="width: {{ $w(48) }}; font-size: 6px;">GANGGUAN</th>
+                <th style="width: {{ $w(34) }}; font-size: 6px;">DURASI</th>
                 @foreach($tindakPendek as $label)
-                    <th style="width: {{ $loop->last ? 70 : 24 }}px;">{{ strtoupper($label) }}</th>
+                    <th style="width: {{ $w($loop->last ? 70 : 24) }}; font-size: 6px;">{{ strtoupper($label) }}</th>
                 @endforeach
             </tr>
         </thead>

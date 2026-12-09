@@ -18,7 +18,7 @@
         table.grid tr { page-break-inside: avoid; }
         table.grid tr.slot-start td { border-top: 1.5px solid #000; }
         table.grid th, table.grid td { border: 1px solid #000; padding: 2px 3px; vertical-align: middle; }
-        table.grid th { background: #f2f2f2; font-weight: bold; text-align: center; }
+        table.grid th { background: #ea7315; color: #fff; font-weight: bold; text-align: center; }
         .c { text-align: center; }
         .program { text-align: center; font-size: 8.5px; }
         .program em { font-size: 7.5px; }

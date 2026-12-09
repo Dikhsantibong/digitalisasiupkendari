@@ -46,12 +46,8 @@ class InventarisController extends Controller
         $year = (int) ($request->integer('year') ?: $now->year);
         $daysInMonth = (int) Carbon::create($year, $month, 1)->daysInMonth;
 
-        $saved = OperasiInventarisJadwal::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->orderBy('sort_order')->orderBy('id')->get();
         $syncedDays = $this->realisasiSync->operasiInventarisDays($unit->id, $year, $month);
-
-        $baseRows = $saved->isEmpty()
-            ? [['id' => null, 'uraian' => 'Inventarisasi Tools & Material Operasi', 'shift' => 'JADWAL', 'rencana' => [], 'realisasi' => [], 'target' => 5]]
-            : $saved->map(fn (OperasiInventarisJadwal $r): array => ['id' => $r->id, 'uraian' => $r->uraian, 'shift' => $r->shift ?? '', 'rencana' => $r->rencana ?? [], 'realisasi' => $r->realisasi ?? [], 'target' => $r->target])->all();
+        $baseRows = $this->baseRows($unit->id, $month, $year);
 
         $rows = array_map(function (array $row) use ($syncedDays): array {
             $manual = array_values(array_map('intval', (array) ($row['realisasi'] ?? [])));
@@ -145,28 +141,46 @@ class InventarisController extends Controller
 
         $syncedDays = $this->realisasiSync->operasiInventarisDays($unit->id, $year, $month);
 
-        $rows = OperasiInventarisJadwal::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)
-            ->orderBy('sort_order')->orderBy('id')->get()
-            ->map(function (OperasiInventarisJadwal $r) use ($syncedDays): array {
-                $rencana = array_map('intval', (array) ($r->rencana ?? []));
-                $realisasi = JadwalRealisasiSync::mergeDays((array) ($r->realisasi ?? []), $syncedDays);
-                $rc = count($rencana);
-                $re = count($realisasi);
+        // Same rows as the page: the default row when nothing is saved yet, so
+        // the realisasi synced from the input still prints.
+        $rows = array_map(function (array $r) use ($syncedDays): array {
+            $rencana = array_map('intval', (array) ($r['rencana'] ?? []));
+            $realisasi = JadwalRealisasiSync::mergeDays((array) ($r['realisasi'] ?? []), $syncedDays);
+            $re = count($realisasi);
+            $target = (int) $r['target'];
 
-                return [
-                    'pelaksana' => trim(($r->uraian ?? '').($r->shift ? ' — '.$r->shift : '')),
-                    'rencana' => $rencana,
-                    'realisasi' => $realisasi,
-                    'rencana_count' => $rc,
-                    'target' => $r->target,
-                    'realisasi_count' => $re,
-                    'performance' => $r->target > 0 ? (int) round(($re / $r->target) * 100) : 0,
-                ];
-            })->all();
+            return [
+                'pelaksana' => trim(($r['uraian'] ?? '').($r['shift'] ? ' — '.$r['shift'] : '')),
+                'rencana' => $rencana,
+                'realisasi' => $realisasi,
+                'rencana_count' => count($rencana),
+                'target' => $target,
+                'realisasi_count' => $re,
+                'performance' => $target > 0 ? (int) round(($re / $target) * 100) : 0,
+            ];
+        }, $this->baseRows($unit->id, $month, $year));
 
         return ['operasi.jadwal.program-5s-5r-pdf', [
             'unit' => $unit, 'month' => $month, 'year' => $year, 'monthName' => JadwalPdf::monthName($month),
-            'daysInMonth' => $daysInMonth, 'rows' => $rows, 'barTitle' => 'JADWAL INVENTARISASI TOOLS DAN MATERIAL OPERASI', ...JadwalPdf::logos(),
+            'daysInMonth' => $daysInMonth, 'rows' => $rows,
+            'has_saved' => OperasiInventarisJadwal::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->exists(),
+            'barTitle' => 'JADWAL INVENTARISASI TOOLS DAN MATERIAL OPERASI', ...JadwalPdf::logos(),
         ]];
+    }
+
+    /**
+     * The saved rows of the period, or the default row when none are saved.
+     *
+     * @return list<array{id: int|null, uraian: string, shift: string, rencana: array<int, mixed>, realisasi: array<int, mixed>, target: int}>
+     */
+    private function baseRows(int $unitId, int $month, int $year): array
+    {
+        $saved = OperasiInventarisJadwal::query()->where('unit_id', $unitId)->where('year', $year)->where('month', $month)->orderBy('sort_order')->orderBy('id')->get();
+
+        if ($saved->isEmpty()) {
+            return [['id' => null, 'uraian' => 'Inventarisasi Tools & Material Operasi', 'shift' => 'JADWAL', 'rencana' => [], 'realisasi' => [], 'target' => 5]];
+        }
+
+        return $saved->map(fn (OperasiInventarisJadwal $r): array => ['id' => $r->id, 'uraian' => (string) $r->uraian, 'shift' => $r->shift ?? '', 'rencana' => $r->rencana ?? [], 'realisasi' => $r->realisasi ?? [], 'target' => (int) $r->target])->all();
     }
 }

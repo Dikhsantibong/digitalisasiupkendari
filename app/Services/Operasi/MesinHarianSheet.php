@@ -25,6 +25,8 @@ use Illuminate\Support\Carbon;
  */
 class MesinHarianSheet
 {
+    public function __construct(private readonly LogsheetMachineHours $logsheetHours) {}
+
     /**
      * @return list<array{id: int, name: string, merk: string|null, type: string|null, serial_number: string|null, capacity_kw: float|null}>
      */
@@ -217,6 +219,28 @@ class MesinHarianSheet
                 ksort($readings[$first->engine_id]);
             } else {
                 unset($readings[$first->engine_id][$first->tanggal->day]);
+            }
+        }
+
+        // Status mesin of the Logsheet Operator: each change into FO is a gangguan. A day also in
+        // Start Stop keeps the larger count — both record the same trips, so they are not added up.
+        $fromLogsheet = $this->logsheetHours->month($unit, $month, $year, array_column($machines, 'id'));
+        $startStopDays = [];
+        foreach ($runs as $run) {
+            $startStopDays[$run->engine_id][$run->tanggal->day] = true;
+        }
+        foreach ($fromLogsheet['days'] as $machineId => $days) {
+            foreach (array_keys($days) as $day) {
+                $count = (float) ($fromLogsheet['gangguan'][$machineId][$day] ?? 0);
+                $value = isset($startStopDays[$machineId][$day]) ? max($count, (float) ($readings[$machineId][$day] ?? 0)) : $count;
+                if ($value > 0) {
+                    $readings[$machineId][$day] = $value;
+                } else {
+                    unset($readings[$machineId][$day]);
+                }
+            }
+            if (isset($readings[$machineId])) {
+                ksort($readings[$machineId]);
             }
         }
 

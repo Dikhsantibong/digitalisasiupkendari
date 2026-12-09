@@ -102,10 +102,14 @@ class OperasiReportTables
 
     /**
      * VI. Lampiran of the downloaded PDF: the full daily sheets behind the
-     * compact recaps of points 11 (Patrol Check Mesin, one sheet per machine)
-     * and 12 (Program 5S 5R per shift per day, with eviden photos). They are
-     * rendered only for the PDF — never in the editor — so the report page
-     * stays light. Empty html when neither input was saved this month.
+     * compact recaps of points 11 (Patrol Check Mesin) and 12 (Program 5S 5R
+     * per shift per day, with eviden photos). They are rendered only for the
+     * PDF — never in the editor — so the report page stays light. Empty html
+     * when neither input was saved this month.
+     *
+     * Every sheet (one Patrol Check entry, one 5S5R day) is its own top-level
+     * section, so the per-section PDF cache only renders the sheets added or
+     * changed since the last PDF instead of the whole month again.
      *
      * @return array{html: string, css: string}
      */
@@ -122,16 +126,18 @@ class OperasiReportTables
         ];
 
         foreach ($parts as $id => [$kopTitle, $title, $part]) {
-            if (trim($part['body']) === '') {
+            if ($part['sheets'] === []) {
                 continue;
             }
             $styles[$part['scope']] = $part['css'];
-            $sections[] = View::make('operasi.laporan.partials.lampiran-section', [
-                'id' => $id,
-                'kop' => $kop + ['title' => 'LAMPIRAN — '.$kopTitle],
-                'title' => 'Lampiran — '.$title.' — '.$periodLabel,
-                'part' => ['title' => $title, 'scope' => $part['scope'], 'body' => $part['body']],
-            ])->render();
+            foreach ($part['sheets'] as $index => $sheet) {
+                $sections[] = View::make('operasi.laporan.partials.lampiran-section', [
+                    'id' => $index === 0 ? $id : null,
+                    'kop' => $index === 0 ? $kop + ['title' => 'LAMPIRAN — '.$kopTitle] : null,
+                    'title' => $index === 0 ? 'Lampiran — '.$title.' — '.$periodLabel : null,
+                    'part' => ['title' => $title, 'scope' => $part['scope'], 'body' => $sheet],
+                ])->render();
+            }
         }
 
         return [
@@ -141,33 +147,41 @@ class OperasiReportTables
     }
 
     /**
-     * @return array{scope: string, css: string, body: string}
+     * The daily 5S5R sheets of the month: one sheet per day (its saved shifts).
+     *
+     * @return array{scope: string, css: string, sheets: list<string>}
      */
     private function program5s5rInput(Unit $unit, int $month, int $year): array
     {
         $scope = 'op-v-operasi-input-program-5s5r-pdf';
         [$view, $data] = app(Program5s5rInputController::class)->pdfView($unit, $month, $year);
         if (empty($data['has_saved'])) {
-            return ['scope' => $scope, 'css' => '', 'body' => ''];
+            return ['scope' => $scope, 'css' => '', 'sheets' => []];
         }
 
-        $fragment = $this->fragments->extract(View::make($view, $data)->render(), $scope);
+        $css = '';
+        $sheets = [];
+        foreach (collect($data['slots'])->groupBy('day') as $slots) {
+            $fragment = $this->fragments->extract(View::make($view, [...$data, 'slots' => $slots->values()->all()])->render(), $scope);
+            $css = $fragment['css'];
+            $sheets[] = $fragment['body'];
+        }
 
-        return ['scope' => $scope, 'css' => $fragment['css'], 'body' => $fragment['body']];
+        return ['scope' => $scope, 'css' => $css, 'sheets' => $sheets];
     }
 
     /**
-     * The saved Patrol Check Mesin sheets of the month (one per machine, by
-     * machine name), each rendered from the input's own PDF view, one after
-     * another.
+     * The saved Patrol Check Mesin sheets of the month (machines by name),
+     * each rendered from the input's own PDF view: a checklist machine gives
+     * one sheet per patrol entry, a monthly-matrix machine one sheet.
      *
-     * @return array{scope: string, css: string, body: string}
+     * @return array{scope: string, css: string, sheets: list<string>}
      */
     private function patrolChecks(Unit $unit, int $month, int $year): array
     {
         $scope = 'op-v-operasi-input-patrol-check-mesin-pdf';
         $css = '';
-        $bodies = [];
+        $sheets = [];
 
         $machines = OperasiPatrolCheckMesin::query()
             ->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)
@@ -176,12 +190,19 @@ class OperasiReportTables
 
         foreach ($machines as $name) {
             [$view, $data] = app(PatrolCheckMesinController::class)->pdfView($unit, $year, $month, null, (string) $name);
-            $fragment = $this->fragments->extract(View::make($view, $data)->render(), $scope);
-            $css = $fragment['css'];
-            $bodies[] = $fragment['body'];
+            // "Hal. n" without the month's total: a new entry must not change the sheets already printed.
+            $variants = ($data['patrolFormat'] ?? '') === OperasiPatrolCheckMesin::FORMAT_CHECKLIST && count($data['entries']) > 1
+                ? array_map(fn (array $entry, int $i): array => [...$data, 'entries' => [$entry], 'pageOffset' => $i, 'showPageTotal' => false], $data['entries'], array_keys($data['entries']))
+                : [$data];
+
+            foreach ($variants as $variant) {
+                $fragment = $this->fragments->extract(View::make($view, $variant)->render(), $scope);
+                $css = $fragment['css'];
+                $sheets[] = $fragment['body'];
+            }
         }
 
-        return ['scope' => $scope, 'css' => $css, 'body' => implode('<div class="op-patrol-gap" style="height: 10px;"></div>', $bodies)];
+        return ['scope' => $scope, 'css' => $css, 'sheets' => $sheets];
     }
 
     /**
@@ -201,15 +222,17 @@ class OperasiReportTables
             ? array_filter($rows('flm'), fn (array $r): bool => ($r['section'] ?? '') === $section && ($r['row_type'] ?? '') === 'mark')
             : [];
         $dayPlan = fn (string $key): array => [
-            $sum($rows($key), fn (array $r): int => (int) (($r['target'] ?? 0) > 0 ? $r['target'] : ($r['rencana_count'] ?? 0))),
-            $sum($rows($key), fn (array $r): int => (int) ($r['realisasi_count'] ?? 0)),
+            $sum($hasSaved($key) ? $rows($key) : [], fn (array $r): int => (int) (($r['target'] ?? 0) > 0 ? $r['target'] : ($r['rencana_count'] ?? 0))),
+            $sum($hasSaved($key) ? $rows($key) : [], fn (array $r): int => (int) ($r['realisasi_count'] ?? 0)),
         ];
         $thisMonth = fn (string $key, string $field = 'months'): int => count(array_filter(
-            $rows($key),
+            $hasSaved($key) ? $rows($key) : [],
             fn (array $r): bool => trim((string) (($r[$field] ?? [])[(string) $month] ?? '')) !== '',
         ));
         $weeks = fn (array $keys): int => count(array_filter((array) $keys, fn ($k): bool => str_starts_with((string) $k, $month.'-')));
-        $meeting = array_filter($rows('meeting_shift'), fn (array $r): bool => ($r['row_type'] ?? '') !== 'shift');
+        // The default rows printed for a jadwal not saved yet do not count in the resume.
+        $savedRows = fn (string $key): array => $hasSaved($key) ? $rows($key) : [];
+        $meeting = array_filter($savedRows('meeting_shift'), fn (array $r): bool => ($r['row_type'] ?? '') !== 'shift');
         $performanceRows = $hasSaved('performance_test') ? $rows('performance_test') : [];
         // Performance test keys are month numbers since 2026-12-05 (once a month).
         $inMonth = fn (array $keys): bool => in_array((string) $month, OperasiPerformanceTestMesin::monthKeys($keys), true);

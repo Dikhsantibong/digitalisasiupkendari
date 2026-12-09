@@ -139,6 +139,13 @@ class LogsheetController extends Controller
                 'note' => $logsheet?->machine_status_note,
                 'options' => MachineStatus::options(),
             ],
+            // Status mesin per jam (user, 2026-12-09): picked on every save, the source of Jam Pembangkit.
+            'slot_statuses' => (object) ($logsheet?->slot_statuses ?? []),
+            // Langkah 1 (user, 2026-12-09): the status of every machine that day — null = not picked
+            // yet. An operator opening today's (or a later) logsheet first picks them all; then only
+            // the OPS machines are offered for the readings.
+            'machine_statuses' => $this->machineStatuses($machines, $logDate),
+            'status_required' => $this->writes($user) && $logDate >= Carbon::now('Asia/Makassar')->toDateString(),
             // The operator can always edit the sheet; TL/Manager never write.
             'can_write' => $this->writes($user),
             // TL & Project Leader may open locked hours to correct them.
@@ -166,9 +173,15 @@ class LogsheetController extends Controller
             'time_slot' => ['required', Rule::in($this->slotsOf($engine, $lembar))],
             'values' => ['array'],
             'values.*' => ['nullable', 'max:60'],
+            'machine_status' => ['nullable', Rule::enum(MachineStatus::class)],
+            'machine_status_note' => ['nullable', 'string', 'max:255'],
         ]);
         $this->checkValues($validated['values'] ?? [], $parameters, 'values');
-        $this->ensureOperating($engine->id, $validated['log_date']);
+        // The status picked for the hour; a client that sends none saves as before (only while OPS).
+        $slotStatus = isset($validated['machine_status']) ? MachineStatus::from($validated['machine_status']) : null;
+        if ($slotStatus === null) {
+            $this->ensureOperating($engine->id, $validated['log_date']);
+        }
         if (in_array($validated['time_slot'], $this->lockedSlots($validated['log_date'], [$validated['time_slot']], $user), true)) {
             throw ValidationException::withMessages(['time_slot' => "Jam {$validated['time_slot']} sudah lewat, tidak bisa diisi lagi."]);
         }
@@ -176,16 +189,20 @@ class LogsheetController extends Controller
         $logDate = Carbon::parse($validated['log_date'])->toDateString();
         $logsheet = $this->findOrNewSheet($engine->id, $logDate);
 
-        DB::transaction(function () use ($logsheet, $validated, $unit, $engine, $user, $parameters): void {
+        DB::transaction(function () use ($logsheet, $validated, $unit, $engine, $user, $parameters, $slotStatus): void {
             $logsheet->fill(['unit_id' => $unit->id, 'engine_id' => $engine->id, 'input_by' => $user->id]);
             if (array_key_exists('shift', $validated)) {
                 $logsheet->shift = $validated['shift'];
             }
+            $this->recordStatuses($logsheet, [$validated['time_slot'] => $slotStatus ?? MachineStatus::Ops], $validated['machine_status_note'] ?? null);
             $logsheet->save();
 
-            // Only this lembar's parameters: another lembar may share the same hour.
-            $logsheet->readings()->where('time_slot', $validated['time_slot'])->whereIn('parameter_id', $parameters->pluck('id'))->delete();
-            $this->createReadings($logsheet, $validated['time_slot'], $validated['values'] ?? [], $parameters);
+            // A stopped machine has no readings that hour: what was typed before stays untouched.
+            if (($slotStatus ?? MachineStatus::Ops)->allowsReadings()) {
+                // Only this lembar's parameters: another lembar may share the same hour.
+                $logsheet->readings()->where('time_slot', $validated['time_slot'])->whereIn('parameter_id', $parameters->pluck('id'))->delete();
+                $this->createReadings($logsheet, $validated['time_slot'], $validated['values'] ?? [], $parameters);
+            }
         });
 
         $this->activityLogger->log(
@@ -195,7 +212,7 @@ class LogsheetController extends Controller
             unit: $unit->id,
         );
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => "Data jam {$validated['time_slot']} disimpan."]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => "Data jam {$validated['time_slot']} disimpan".($slotStatus !== null && ! $slotStatus->allowsReadings() ? " (status {$slotStatus->value})." : '.')]);
 
         return back();
     }
@@ -221,6 +238,8 @@ class LogsheetController extends Controller
             'sheet' => ['required', 'array', 'max:'.count($templateSlots)],
             'sheet.*' => ['array'],
             'sheet.*.*' => ['nullable', 'max:60'],
+            'statuses' => ['nullable', 'array'],
+            'statuses.*' => ['nullable', Rule::enum(MachineStatus::class)],
         ]);
 
         $slots = array_map('strval', array_keys($validated['sheet']));
@@ -229,7 +248,16 @@ class LogsheetController extends Controller
         foreach ($validated['sheet'] as $slot => $values) {
             $this->checkValues($values, $parameters, "sheet.{$slot}");
         }
-        $this->ensureOperating($engine->id, $validated['log_date']);
+        // The status picked per hour; hours sent without one save as before (only while OPS).
+        $statuses = [];
+        foreach ($slots as $slot) {
+            $code = $validated['statuses'][$slot] ?? null;
+            $statuses[$slot] = $code === null ? null : MachineStatus::from($code);
+        }
+        if (in_array(null, $statuses, true)) {
+            $this->ensureOperating($engine->id, $validated['log_date']);
+        }
+        $statuses = array_map(fn (?MachineStatus $status): MachineStatus => $status ?? MachineStatus::Ops, $statuses);
         $locked = $this->lockedSlots($validated['log_date'], $slots, $user);
         if ($locked !== []) {
             throw ValidationException::withMessages(['sheet' => 'Jam '.implode(', ', $locked).' sudah lewat, tidak bisa diisi lagi.']);
@@ -238,16 +266,21 @@ class LogsheetController extends Controller
         $logDate = Carbon::parse($validated['log_date'])->toDateString();
         $logsheet = $this->findOrNewSheet($engine->id, $logDate);
 
-        DB::transaction(function () use ($logsheet, $validated, $unit, $engine, $user, $parameters, $slots): void {
+        DB::transaction(function () use ($logsheet, $validated, $unit, $engine, $user, $parameters, $statuses): void {
             $logsheet->fill(['unit_id' => $unit->id, 'engine_id' => $engine->id, 'input_by' => $user->id]);
             if (array_key_exists('shift', $validated)) {
                 $logsheet->shift = $validated['shift'];
             }
+            $this->recordStatuses($logsheet, $statuses);
             $logsheet->save();
 
-            $logsheet->readings()->whereIn('time_slot', $slots)->whereIn('parameter_id', $parameters->pluck('id'))->delete();
+            // Only the hours the machine ran get readings; a stopped hour keeps what was typed before.
+            $running = array_map('strval', array_keys(array_filter($statuses, fn (MachineStatus $status): bool => $status->allowsReadings())));
+            $logsheet->readings()->whereIn('time_slot', $running)->whereIn('parameter_id', $parameters->pluck('id'))->delete();
             foreach ($validated['sheet'] as $slot => $values) {
-                $this->createReadings($logsheet, (string) $slot, $values, $parameters);
+                if (in_array((string) $slot, $running, true)) {
+                    $this->createReadings($logsheet, (string) $slot, $values, $parameters);
+                }
             }
         });
 
@@ -278,6 +311,7 @@ class LogsheetController extends Controller
             'log_date' => ['required', 'date'],
             'machine_status' => ['required', Rule::enum(MachineStatus::class)],
             'machine_status_note' => ['nullable', 'string', 'max:255'],
+            'silent' => ['nullable', 'boolean'],
         ]);
 
         $logDate = Carbon::parse($validated['log_date'])->toDateString();
@@ -285,6 +319,11 @@ class LogsheetController extends Controller
         $note = trim((string) ($validated['machine_status_note'] ?? ''));
         $logsheet = $this->findOrNewSheet($engine->id, $logDate);
 
+        // Marked today: the change is also recorded at this minute for Jam Pembangkit.
+        $now = Carbon::now('Asia/Makassar');
+        if ($now->toDateString() === $logDate) {
+            $logsheet->recordSlotStatus($now->format('H:i'), $status);
+        }
         $logsheet->fill([
             'unit_id' => $unit->id,
             'engine_id' => $engine->id,
@@ -305,11 +344,16 @@ class LogsheetController extends Controller
             unit: $unit->id,
         );
 
+        // The Status Mesin list saves one tap at a time and shows the result itself: no toast.
+        if ($request->boolean('silent')) {
+            return back();
+        }
+
         Inertia::flash('toast', [
             'type' => 'success',
             'message' => $status->allowsReadings()
-                ? "Status {$engine->name} kembali OPS — logsheet dapat diisi."
-                : "Status {$engine->name} ditandai {$status->value} ({$status->label()}) — logsheet dikunci untuk semua lembar.",
+                ? "{$engine->name}: OPS — logsheet dibuka."
+                : "{$engine->name}: {$status->value} ({$status->label()}) — input disembunyikan.",
         ]);
 
         return back();
@@ -618,6 +662,56 @@ class LogsheetController extends Controller
                 'machine_status' => "Mesin berstatus {$status->value} ({$status->label()}). Logsheet hanya dapat diisi saat status OPS.",
             ]);
         }
+    }
+
+    /**
+     * Record the status mesin of each saved hour; the day's status becomes the
+     * latest one and its note is kept only while the machine is stopped.
+     *
+     * @param  array<string, MachineStatus>  $statuses
+     */
+    private function recordStatuses(OperatorLogsheet $logsheet, array $statuses, ?string $note = null): void
+    {
+        foreach ($statuses as $slot => $status) {
+            $logsheet->recordSlotStatus((string) $slot, $status);
+        }
+
+        $note = trim((string) $note);
+        if ($logsheet->currentMachineStatus()->allowsReadings()) {
+            $logsheet->machine_status_note = null;
+        } elseif ($note !== '') {
+            $logsheet->machine_status_note = $note;
+        }
+    }
+
+    /**
+     * The status mesin of every machine of the list on a date; `code` is null
+     * while nothing was picked for it that day.
+     *
+     * @param  Collection<int, Machine>  $machines
+     * @return list<array{id: int, name: string, code: string|null, label: string|null, note: string|null}>
+     */
+    private function machineStatuses(Collection $machines, string $logDate): array
+    {
+        $sheets = OperatorLogsheet::query()
+            ->whereIn('engine_id', $machines->pluck('id'))
+            ->whereDate('log_date', $logDate)
+            ->get(['id', 'engine_id', 'machine_status', 'machine_status_note', 'slot_statuses'])
+            ->keyBy('engine_id');
+
+        return $machines->map(function (Machine $machine) use ($sheets): array {
+            $sheet = $sheets->get($machine->id);
+            $picked = $sheet !== null && ($sheet->machine_status !== null || ! empty($sheet->slot_statuses));
+            $status = $picked ? $sheet->currentMachineStatus() : null;
+
+            return [
+                'id' => $machine->id,
+                'name' => $machine->name,
+                'code' => $status?->value,
+                'label' => $status?->label(),
+                'note' => $picked ? $sheet->machine_status_note : null,
+            ];
+        })->values()->all();
     }
 
     private function findOrNewSheet(int $engineId, string $logDate): OperatorLogsheet

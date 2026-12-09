@@ -46,18 +46,7 @@ class MeetingShiftController extends Controller
         $year = (int) ($request->integer('year') ?: $now->year);
         $daysInMonth = (int) Carbon::create($year, $month, 1)->daysInMonth;
 
-        $saved = OperasiMeetingShiftJadwal::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->orderBy('sort_order')->orderBy('id')->get();
-
-        $baseRows = $saved->isEmpty()
-            ? [
-                ['id' => null, 'label' => 'Serah Terima Tugas (PAGI)', 'row_type' => 'mark', 'days' => [], 'target' => $daysInMonth],
-                ['id' => null, 'label' => 'Meeting Shift (PAGI)', 'row_type' => 'mark', 'days' => [], 'target' => $daysInMonth],
-                ['id' => null, 'label' => 'Serah Terima Tugas (SORE)', 'row_type' => 'mark', 'days' => [], 'target' => $daysInMonth],
-                ['id' => null, 'label' => 'Meeting Shift (SORE)', 'row_type' => 'mark', 'days' => [], 'target' => $daysInMonth],
-                ['id' => null, 'label' => 'PAGI (07.00 - 15.00)', 'row_type' => 'shift', 'days' => [], 'target' => 0],
-                ['id' => null, 'label' => 'SORE (15.00 - 23.00)', 'row_type' => 'shift', 'days' => [], 'target' => 0],
-            ]
-            : $saved->map(fn (OperasiMeetingShiftJadwal $r): array => ['id' => $r->id, 'label' => $r->label, 'row_type' => $r->row_type, 'days' => $r->days ?? [], 'target' => $r->target])->all();
+        $baseRows = $this->baseRows($unit->id, $month, $year, $daysInMonth);
 
         $mutasiByPeriod = $this->realisasiSync->operasiMeetingShiftDaysByPeriod($unit->id, $year, $month);
         $rows = array_map(function (array $row) use ($mutasiByPeriod): array {
@@ -153,30 +142,57 @@ class MeetingShiftController extends Controller
         $daysInMonth = (int) Carbon::create($year, $month, 1)->daysInMonth;
         $mutasiByPeriod = $this->realisasiSync->operasiMeetingShiftDaysByPeriod($unit->id, $year, $month);
 
-        $rows = OperasiMeetingShiftJadwal::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)
-            ->orderBy('sort_order')->orderBy('id')->get()
-            ->map(function (OperasiMeetingShiftJadwal $r) use ($mutasiByPeriod): array {
-                $days = (array) ($r->days ?? []);
-                if ($r->row_type === 'mark') {
-                    $synced = $mutasiByPeriod[self::periodKeyForLabel($r->label)] ?? [];
-                    $days = JadwalRealisasiSync::mergeDayMap($days, $synced, '1');
-                }
-                $re = count(array_filter($days, fn ($v): bool => trim((string) $v) !== ''));
+        // Same rows as the page: the default rows when nothing is saved yet, so
+        // the realisasi synced from Lembar Mutasi still prints.
+        $rows = array_map(function (array $r) use ($mutasiByPeriod): array {
+            $days = (array) ($r['days'] ?? []);
+            $isShift = $r['row_type'] === 'shift';
+            if (! $isShift) {
+                $synced = $mutasiByPeriod[self::periodKeyForLabel((string) $r['label'])] ?? [];
+                $days = JadwalRealisasiSync::mergeDayMap($days, $synced, '1');
+            }
+            $re = count(array_filter($days, fn ($v): bool => trim((string) $v) !== ''));
+            $target = (int) $r['target'];
 
-                return [
-                    'label' => $r->label,
-                    'row_type' => $r->row_type,
-                    'days' => $days,
-                    'target' => $r->target,
-                    'realisasi' => $r->row_type === 'shift' ? null : $re,
-                    'performance' => $r->row_type === 'shift' ? null : ($r->target > 0 ? (int) round(($re / $r->target) * 100) : 0),
-                ];
-            })->all();
+            return [
+                'label' => $r['label'],
+                'row_type' => $r['row_type'],
+                'days' => $days,
+                'target' => $target,
+                'realisasi' => $isShift ? null : $re,
+                'performance' => $isShift ? null : ($target > 0 ? (int) round(($re / $target) * 100) : 0),
+            ];
+        }, $this->baseRows($unit->id, $month, $year, $daysInMonth));
 
         return ['operasi.jadwal.meeting-shift-pdf', [
             'unit' => $unit, 'month' => $month, 'year' => $year, 'monthName' => JadwalPdf::monthName($month),
-            'daysInMonth' => $daysInMonth, 'rows' => $rows, ...JadwalPdf::logos(),
+            'daysInMonth' => $daysInMonth, 'rows' => $rows,
+            'has_saved' => OperasiMeetingShiftJadwal::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->exists(),
+            ...JadwalPdf::logos(),
         ]];
+    }
+
+    /**
+     * The saved rows of the period, or the default rows when none are saved.
+     *
+     * @return list<array{id: int|null, label: string, row_type: string, days: array<string, mixed>, target: int}>
+     */
+    private function baseRows(int $unitId, int $month, int $year, int $daysInMonth): array
+    {
+        $saved = OperasiMeetingShiftJadwal::query()->where('unit_id', $unitId)->where('year', $year)->where('month', $month)->orderBy('sort_order')->orderBy('id')->get();
+
+        if ($saved->isEmpty()) {
+            return [
+                ['id' => null, 'label' => 'Serah Terima Tugas (PAGI)', 'row_type' => 'mark', 'days' => [], 'target' => $daysInMonth],
+                ['id' => null, 'label' => 'Meeting Shift (PAGI)', 'row_type' => 'mark', 'days' => [], 'target' => $daysInMonth],
+                ['id' => null, 'label' => 'Serah Terima Tugas (SORE)', 'row_type' => 'mark', 'days' => [], 'target' => $daysInMonth],
+                ['id' => null, 'label' => 'Meeting Shift (SORE)', 'row_type' => 'mark', 'days' => [], 'target' => $daysInMonth],
+                ['id' => null, 'label' => 'PAGI (07.00 - 15.00)', 'row_type' => 'shift', 'days' => [], 'target' => 0],
+                ['id' => null, 'label' => 'SORE (15.00 - 23.00)', 'row_type' => 'shift', 'days' => [], 'target' => 0],
+            ];
+        }
+
+        return $saved->map(fn (OperasiMeetingShiftJadwal $r): array => ['id' => $r->id, 'label' => $r->label, 'row_type' => $r->row_type, 'days' => $r->days ?? [], 'target' => (int) $r->target])->all();
     }
 
     private static function periodKeyForLabel(string $label): string

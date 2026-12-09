@@ -52,25 +52,31 @@
 
     <div class="period">PRIODE : {{ $periodLabel }}</div>
 
-    <table class="grid">
+    @php
+        // Column widths as a share of the page width (the px are the design
+        // ratios), so the Eviden columns never run past the right margin.
+        $widthTotal = 22 + 110 + 90 + 140 + 58 * count($kondisiAwal) + 80 + 130 + 42 + 70 * count($photos);
+        $w = fn (int $px): string => round($px / $widthTotal * 100, 3).'%';
+    @endphp
+    <table class="grid" style="table-layout: fixed;">
         <thead>
             <tr>
-                <th rowspan="2" style="width: 22px;">No</th>
-                <th rowspan="2" style="width: 110px;">Mesin / Peralatan</th>
-                <th rowspan="2" style="width: 90px;">Tanggal</th>
-                <th rowspan="2" style="width: 140px;">Masalah Awal yg ditemukan</th>
+                <th rowspan="2" style="width: {{ $w(22) }};">No</th>
+                <th rowspan="2" style="width: {{ $w(110) }};">Mesin / Peralatan</th>
+                <th rowspan="2" style="width: {{ $w(90) }};">Tanggal</th>
+                <th rowspan="2" style="width: {{ $w(140) }};">Masalah Awal yg ditemukan</th>
                 <th colspan="{{ count($kondisiAwal) }}">Tindakan</th>
-                <th rowspan="2" style="width: 80px;">Kondisi Akhir</th>
-                <th rowspan="2" style="width: 130px;">Catatan FLM</th>
-                <th rowspan="2" style="width: 42px;">Status</th>
+                <th rowspan="2" style="width: {{ $w(80) }};">Kondisi Akhir</th>
+                <th rowspan="2" style="width: {{ $w(130) }};">Catatan FLM</th>
+                <th rowspan="2" style="width: {{ $w(42) }};">Status</th>
                 <th colspan="{{ count($photos) }}">Eviden</th>
             </tr>
             <tr>
                 @foreach($kondisiAwal as $label)
-                    <th style="width: 58px;">{{ $label }}</th>
+                    <th style="width: {{ $w(58) }};">{{ $label }}</th>
                 @endforeach
                 @foreach($photos as $label)
-                    <th style="width: 70px;">{{ $label }}</th>
+                    <th style="width: {{ $w(70) }};">{{ $label }}</th>
                 @endforeach
             </tr>
         </thead>

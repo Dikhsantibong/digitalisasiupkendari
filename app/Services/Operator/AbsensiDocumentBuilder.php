@@ -113,7 +113,10 @@ class AbsensiDocumentBuilder
             return [
                 'day' => $day,
                 'dow' => ['M', 'S', 'S', 'R', 'K', 'J', 'S'][$date->dayOfWeek],
+                'name' => ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'][$date->dayOfWeek],
                 'is_weekend' => $date->isSunday(),
+                // Saturday & Sunday, as highlighted on the Jadwal Shift page.
+                'is_sat_sun' => $date->isWeekend(),
                 'is_holiday' => $holidayDates->contains(fn ($h): bool => $h->date->day === $day),
             ];
         })->all();
@@ -133,7 +136,9 @@ class AbsensiDocumentBuilder
                 'id' => $e->id,
                 'nip' => $e->nip,
                 'name' => $e->name,
+                'position' => $e->position,
                 'regu' => $e->regu,
+                'is_shift_leader' => (bool) $e->is_shift_leader,
                 'cells' => $cells[$e->id] ?? [],
                 'recap' => $recap['per_employee'][$e->id]['counts'] ?? [],
                 'hadir' => $recap['per_employee'][$e->id]['hadir'] ?? 0,

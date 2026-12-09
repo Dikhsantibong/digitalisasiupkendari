@@ -20,6 +20,8 @@ class JamMesinSheet
 {
     public const HOURS_PER_DAY = 24;
 
+    public function __construct(private readonly LogsheetMachineHours $logsheetHours) {}
+
     /**
      * The active machines of the unit, in the order of the sheet.
      *
@@ -102,8 +104,51 @@ class JamMesinSheet
     public function readings(Unit $unit, JamMesinJenis $jenis, int $month, int $year, array $machines): array
     {
         $sheet = $this->record($unit, $jenis, $month, $year);
+        $readings = $this->sanitize($sheet?->readings ?? [], $machines, Carbon::create($year, $month, 1)->daysInMonth);
 
-        return $this->sanitize($sheet?->readings ?? [], $machines, Carbon::create($year, $month, 1)->daysInMonth);
+        return $this->withLogsheet($readings, $unit, $jenis, $month, $year, $machines);
+    }
+
+    /**
+     * The days whose hours come from the status mesin of the Logsheet
+     * Operator ({@see LogsheetMachineHours}): machine id => day => true.
+     *
+     * @param  list<array{id: int}>  $machines
+     * @return array<int, array<int, true>>
+     */
+    public function logsheetDays(Unit $unit, int $month, int $year, array $machines): array
+    {
+        return $this->logsheetHours->month($unit, $month, $year, array_column($machines, 'id'))['days'];
+    }
+
+    /**
+     * Readings of one jenis with the days that have a logsheet status
+     * replaced by the hours of those statuses (the five jenis of such a day
+     * add up to 24 jam).
+     *
+     * @param  array<int, array<int, float>>  $readings
+     * @param  list<array{id: int}>  $machines
+     * @return array<int, array<int, float>>
+     */
+    public function withLogsheet(array $readings, Unit $unit, JamMesinJenis $jenis, int $month, int $year, array $machines): array
+    {
+        $fromLogsheet = $this->logsheetHours->month($unit, $month, $year, array_column($machines, 'id'));
+
+        foreach ($fromLogsheet['days'] as $machineId => $days) {
+            foreach (array_keys($days) as $day) {
+                $hours = $fromLogsheet['hours'][$jenis->value][$machineId][$day] ?? null;
+                if ($hours === null) {
+                    unset($readings[$machineId][$day]);
+                } else {
+                    $readings[$machineId][$day] = $hours;
+                }
+            }
+            if (isset($readings[$machineId])) {
+                ksort($readings[$machineId]);
+            }
+        }
+
+        return array_filter($readings);
     }
 
     public function record(Unit $unit, JamMesinJenis $jenis, int $month, int $year): ?OperasiJamMesin

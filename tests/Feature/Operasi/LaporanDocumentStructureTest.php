@@ -5,7 +5,13 @@ namespace Tests\Feature\Operasi;
 use App\Enums\FuelType;
 use App\Enums\RoleName;
 use App\Enums\ScheduleGroupType;
+use App\Http\Controllers\Operasi\DataTeknisController;
+use App\Http\Controllers\Operasi\FlmMonitoringController;
+use App\Http\Controllers\Operasi\InventarisController;
+use App\Http\Controllers\Operasi\KondisiAbnormalController;
 use App\Http\Controllers\Operasi\LaporanDocumentController;
+use App\Http\Controllers\Operasi\MeetingShiftController;
+use App\Http\Controllers\Operasi\PembuatanIkController;
 use App\Models\AttendanceCode;
 use App\Models\Employee;
 use App\Models\EmployeePresence;
@@ -648,7 +654,7 @@ class LaporanDocumentStructureTest extends TestCase
             'month' => 8,
             'year' => 2026,
             'format' => 'html',
-            'content_version' => 14,
+            'content_version' => 15,
             'content_html' => '<div class="op-section op-landscape" id="sec-4-1"><div class="op-red-line"></div><div class="op-no-data-text">Belum ada jadwal shift operator untuk periode ini.</div></div><div class="page-break"></div><div class="op-section op-landscape" id="sec-4-1-kegiatan"><p>KEGIATAN</p></div>'
                 .'<div class="page-break"></div><div class="op-section op-landscape" id="sec-4-12"><p>OLD PATROL SHEET</p></div>'
                 .'<div class="page-break"></div><div class="op-section op-landscape" id="sec-4-14"><p>OLD 5S5R SHEET</p></div>'
@@ -687,5 +693,116 @@ class LaporanDocumentStructureTest extends TestCase
                 'year' => 2026,
             ]))
             ->assertOk();
+    }
+
+    public function test_unsaved_jadwal_tables_print_the_default_rows_of_their_page(): void
+    {
+        [$unit] = $this->unitWithEngine();
+
+        [, $meeting] = app(MeetingShiftController::class)->pdfView($unit, 8, 2026);
+        $this->assertSame(
+            ['Serah Terima Tugas (PAGI)', 'Meeting Shift (PAGI)', 'Serah Terima Tugas (SORE)', 'Meeting Shift (SORE)', 'PAGI (07.00 - 15.00)', 'SORE (15.00 - 23.00)'],
+            array_column($meeting['rows'], 'label'),
+        );
+        $this->assertSame(31, $meeting['rows'][0]['target']);
+
+        [, $inventaris] = app(InventarisController::class)->pdfView($unit, 8, 2026);
+        $this->assertSame(['Inventarisasi Tools & Material Operasi — JADWAL'], array_column($inventaris['rows'], 'pelaksana'));
+
+        [, $ik] = app(PembuatanIkController::class)->pdfView($unit, 8, 2026);
+        $this->assertSame(['IK Pengoperasian Mesin', 'IK Penggantian filter bbm'], array_column($ik['rows'], 'nama'));
+
+        [, $dataTeknis] = app(DataTeknisController::class)->pdfView($unit, 8, 2026);
+        $this->assertCount(7, $dataTeknis['rows']);
+        $this->assertFalse($dataTeknis['has_saved']);
+
+        $tables = app(OperasiReportTables::class)->build($unit, 8, 2026)['tables'];
+        $this->assertStringContainsString('Serah Terima Tugas (PAGI)', $tables['meeting_shift']['body']);
+        $this->assertStringContainsString('Inventarisasi Tools &amp; Material Operasi', $tables['inventarisasi']['body']);
+        $this->assertStringContainsString('IK Penggantian filter bbm', $tables['pembuatan_ik']['body']);
+
+        // A saved jadwal still prints only its own rows.
+        OperasiMeetingShiftJadwal::query()->create([
+            'unit_id' => $unit->id, 'year' => 2026, 'month' => 8, 'no_urut' => 1, 'label' => 'Meeting Shift Khusus',
+            'row_type' => 'mark', 'days' => ['3' => '1'], 'target' => 4, 'sort_order' => 0,
+        ]);
+        [, $meeting] = app(MeetingShiftController::class)->pdfView($unit, 8, 2026);
+        $this->assertSame(['Meeting Shift Khusus'], array_column($meeting['rows'], 'label'));
+        $this->assertSame([1, 25], [$meeting['rows'][0]['realisasi'], $meeting['rows'][0]['performance']]);
+    }
+
+    public function test_the_wide_landscape_tables_size_their_columns_to_the_page(): void
+    {
+        [$unit] = $this->unitWithEngine();
+
+        foreach ([FlmMonitoringController::class, KondisiAbnormalController::class] as $controller) {
+            [$view, $data] = app($controller)->pdfView($unit, 8, 2026);
+            $html = view($view, $data)->render();
+
+            $this->assertStringContainsString('table-layout: fixed', $html, $controller);
+            $this->assertDoesNotMatchRegularExpression('/<th[^>]*style="width: \d+px/', $html, $controller);
+            // Every column has its share; the grouping headers (colspan) have none.
+            preg_match_all('/<th[^>]*style="width: ([\d.]+)%/', $html, $widths);
+            $total = array_sum(array_map('floatval', $widths[1]));
+            $this->assertEqualsWithDelta(100, $total, 0.5, $controller);
+        }
+    }
+
+    public function test_the_lampiran_prints_every_patrol_entry_and_5s5r_day_as_its_own_section(): void
+    {
+        $unit = Unit::factory()->create(['code' => 'PLTD-POASIA', 'name' => 'PLTD Poasia', 'is_active' => true]);
+        $template = OperasiPatrolCheckTemplate::query()->where('code', 'poasia-checklist')->firstOrFail();
+        $engine = Machine::factory()->forUnit($unit)->create(['name' => 'MIRRLEES #1', 'fuel_type' => FuelType::HsdOnly, 'patrol_check_template_id' => $template->id]);
+        $parent = OperasiPatrolCheckMesin::query()->create([
+            'unit_id' => $unit->id, 'machine_id' => $engine->id, 'nama_mesin' => $engine->name,
+            'year' => 2026, 'month' => 8, 'format' => OperasiPatrolCheckMesin::FORMAT_CHECKLIST,
+        ]);
+        foreach (['2026-08-10', '2026-08-11'] as $tanggal) {
+            OperasiPatrolCheckEntry::query()->create([
+                'patrol_check_mesin_id' => $parent->id, 'tanggal' => $tanggal, 'shift' => 'Pagi', 'jam' => '09:00',
+                'operator_name' => 'Petugas '.$tanggal, 'items' => [], 'catatan' => '',
+            ]);
+        }
+        foreach ([10, 11] as $day) {
+            OperasiProgram5s5rItem::query()->create([
+                'unit_id' => $unit->id, 'year' => 2026, 'month' => 8, 'day' => $day, 'shift' => 'Pagi',
+                'tanggal' => sprintf('2026-08-%02d', $day), 'minggu' => 2, 'program' => 'resik',
+                'detail' => 'Resik hari '.$day, 'pic' => 'Operator', 'kondisi_awal' => 'Baik',
+                'progres' => '76-100', 'kondisi_akhir' => 'Baik', 'jumlah' => 1,
+            ]);
+        }
+
+        $html = app(OperasiReportTables::class)->lampiran($unit, 8, 2026)['html'];
+
+        // 2 patrol entries + 2 days of 5S5R, each its own section; the id & kop only on the first sheet.
+        $this->assertSame(4, substr_count($html, 'class="op-section op-landscape"'));
+        $this->assertSame(1, substr_count($html, 'id="sec-lampiran-patrol"'));
+        $this->assertSame(1, substr_count($html, 'id="sec-lampiran-5s5r"'));
+        $this->assertSame(1, substr_count($html, 'LAMPIRAN — DOKUMEN PATROL CHECK MESIN'));
+        // "Hal. n" keeps the earlier sheets unchanged when a new entry is added.
+        $this->assertStringContainsString('Hal. 1', $html);
+        $this->assertStringContainsString('Hal. 2', $html);
+        $this->assertStringNotContainsString('Hal. 1/2', $html);
+        $this->assertLessThan(strpos($html, 'Resik hari 11'), strpos($html, 'Resik hari 10'));
+    }
+
+    public function test_the_jadwal_shift_operator_looks_like_the_operator_sheet(): void
+    {
+        [$unit, $engine] = $this->unitWithEngine();
+        $this->seed(AttendanceCodeSeeder::class);
+        Employee::factory()->create([
+            'unit_id' => $unit->id, 'is_active' => true, 'regu' => 'A', 'is_shift_leader' => true,
+            'name' => 'Budi Leader', 'position' => 'Operator', 'nip' => '7726114KDN',
+        ]);
+
+        $section = $this->section($this->content($unit, $engine), 'sec-4-1');
+
+        $this->assertStringContainsString('class="op-js"', $section);
+        foreach (['NIP', 'Jabatan', 'Rekap Jadwal', 'Kehadiran (Absen)', '% Hadir', '7726114KDN', 'Regu A', 'Leader', 'KERJA SHIFT', '· 1 ORANG'] as $text) {
+            $this->assertStringContainsString($text, $section);
+        }
+        // 1 Aug 2026 is a Saturday, 2 Aug a Sunday: highlighted like the page.
+        $this->assertMatchesRegularExpression('/op-js-weekend[^>]*>Sab</', $section);
+        $this->assertMatchesRegularExpression('/op-js-weekend[^>]*>Min</', $section);
     }
 }

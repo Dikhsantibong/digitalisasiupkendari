@@ -90,3 +90,9 @@ Keputusan user (2026-11-23): Patrol Check Mesin configuration belongs to Operasi
 
 ## Jadwal Commissioning / Performance Test controllers: month keys
 Validation accepts `^(?:[1-9]|1[0-2])(?:-[1-4])?$` (legacy week keys still post) and the model normalizes to months; `pdfView` columnTotals are keyed "1".."12"; PDF blades and pages render 12 month columns. The page toggle removes the month from the other loads. OperasiReportSections puts a month's test in week 1 of its `weeks` shape; Resume Statistik uses `OperasiPerformanceTestMesin::monthKeys`.
+
+## Jadwal pdfView prints the same rows as the page
+User (2026-12-09): Meeting Shift, Inventarisasi Tools, Pembuatan IK and Data Teknis printed only the header in the Laporan Operasi because `pdfView()` read saved rows only while the page shows default rows (+ realisasi synced from Lembar Mutasi / input) when nothing is saved. Each controller now has one source (`baseRows()` / DEFAULTS) used by both `index()` and `pdfView()`. A new jadwal must do the same; `has_saved` stays false for defaults.
+
+## Wide landscape PDF tables size their columns in %
+Monitoring FLM and Kondisi Abnormal cut off the Eviden columns: dompdf never shrinks px widths that exceed A4 landscape. Their blades keep the px as design ratios and print `width: {{ $w(px) }}` (= px / total %) with `table-layout: fixed`. Do the same for any PDF table with many fixed-width columns.

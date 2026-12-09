@@ -40,6 +40,22 @@ enum MachineStatus: string
         };
     }
 
+    /**
+     * The Jam Pembangkit column the hours of this status count in: OPS → Jam
+     * Operasi, PO → Jam Pemeliharaan, MO → Jam MO, FO → Jam Gangguan, RSH and
+     * MB (not run, not out for a fault or maintenance) → Jam Standby.
+     */
+    public function jamMesinJenis(): JamMesinJenis
+    {
+        return match ($this) {
+            self::Ops => JamMesinJenis::Operasi,
+            self::Po => JamMesinJenis::Pemeliharaan,
+            self::Mo => JamMesinJenis::MaintenanceOutage,
+            self::Fo => JamMesinJenis::Gangguan,
+            self::Rsh, self::Mb => JamMesinJenis::Standby,
+        };
+    }
+
     /** Whether the logsheet readings can be filled in this status. */
     public function allowsReadings(): bool
     {

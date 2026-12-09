@@ -74,6 +74,8 @@ class PengusahaanJamPembangkitController extends Controller
             'jenis' => collect(JamMesinJenis::cases())->map(fn (JamMesinJenis $jenis): array => ['value' => $jenis->value, 'label' => $jenis->label()])->all(),
             'readings' => $readings,
             'star_stop' => $starStop,
+            // Days filled from the status mesin of the Logsheet Operator: shown read-only (machine id => day => true).
+            'from_logsheet' => (object) array_map(fn (array $days): object => (object) $days, $this->sheet->logsheetDays($unit, $month, $year, $machines)),
             'catatan' => $catatan,
             'saved_at' => $savedAt?->toIso8601String(),
             'can_write' => $this->canWrite($user),
@@ -110,7 +112,11 @@ class PengusahaanJamPembangkitController extends Controller
 
         $sheets = [];
         foreach (JamMesinJenis::cases() as $jenis) {
-            $sheets[$jenis->value] = $this->sheet->sanitize($validated['readings'][$jenis->value] ?? [], $machines, $daysInMonth);
+            // A day with a logsheet status keeps the hours of the logsheet, whatever was sent.
+            $sheets[$jenis->value] = $this->sheet->withLogsheet(
+                $this->sheet->sanitize($validated['readings'][$jenis->value] ?? [], $machines, $daysInMonth),
+                $unit, $jenis, $month, $year, $machines,
+            );
         }
 
         // A filled day of one mesin is Operasi + PO + MO + Gangguan + Standby = exactly 24 jam.

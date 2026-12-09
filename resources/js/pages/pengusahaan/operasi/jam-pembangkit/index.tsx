@@ -33,6 +33,8 @@ type Props = {
     jenis: { value: Jenis; label: string }[];
     readings: Sheets;
     star_stop: Sheets;
+    /** Days filled from the status mesin of the Logsheet Operator (machine id => day => true): read-only. */
+    from_logsheet?: Record<string, Record<string, boolean>>;
     catatan: string;
     saved_at: string | null;
     can_write: boolean;
@@ -89,6 +91,7 @@ export default function JamPembangkitIndex({
     days_in_month,
     readings: saved,
     star_stop,
+    from_logsheet = {},
     catatan,
     saved_at,
     can_write,
@@ -110,6 +113,8 @@ export default function JamPembangkitIndex({
     const visibleMachines = shown === 'all' ? machines : machines.filter((m) => m.id === shown);
     const starStopCells = JENIS.reduce((count, jenis) => count + Object.values(star_stop[jenis] ?? {}).reduce((n, row) => n + Object.keys(row).length, 0), 0);
 
+    const fromLogsheet = (machineId: number | string, day: number | string) => Boolean(from_logsheet[String(machineId)]?.[String(day)]);
+    const logsheetDays = Object.values(from_logsheet).reduce((n, row) => n + Object.keys(row).length, 0);
     const cell = (jenis: Jenis, machineId: number, day: number) => toNumber(sheets[jenis]?.[machineId]?.[day]);
     const used = (machineId: number, day: number) => Math.round(JENIS.reduce((total, jenis) => total + cell(jenis, machineId, day), 0) * 100) / 100;
     const monthTotal = (jenis: Jenis | 'total', machineId: number) =>
@@ -140,7 +145,7 @@ export default function JamPembangkitIndex({
                     const merged = { ...(sheet[machineId] ?? {}) };
 
                     for (const [day, value] of Object.entries(row)) {
-                        if (toNumber(merged[day]) === 0) {
+                        if (toNumber(merged[day]) === 0 && !fromLogsheet(machineId, day)) {
                             merged[day] = value;
                         }
                     }
@@ -317,7 +322,7 @@ export default function JamPembangkitIndex({
                                                 inputMode="decimal"
                                                 value={String(sheets[jenis]?.[machine.id]?.[selectedDay] ?? '')}
                                                 onChange={(e) => setCell(jenis, machine.id, selectedDay, e.target.value)}
-                                                disabled={!can_write}
+                                                disabled={!can_write || fromLogsheet(machine.id, selectedDay)}
                                                 placeholder="0"
                                                 className="h-10 w-full rounded-md border border-input bg-background px-2 text-center text-[15px] font-semibold text-foreground tabular-nums outline-none focus:ring-2 focus:ring-primary"
                                                 aria-label={`${LABEL[jenis]} ${machine.name} tanggal ${selectedDay}`}
@@ -325,12 +330,18 @@ export default function JamPembangkitIndex({
                                         </label>
                                     ))}
                                 </div>
+                                {fromLogsheet(machine.id, selectedDay) && (
+                                    <p className="text-[12px] text-emerald-700 dark:text-emerald-400">Terisi otomatis dari status mesin Logsheet Operator.</p>
+                                )}
                                 {off && <p className="text-[12px] text-destructive">Total jam harus 24 jam.</p>}
                             </div>
                         );
                     })}
 
                     <p className="px-0.5 text-[12px] text-muted-foreground">OPS = operasi · PO = pemeliharaan · MO = maintenance outage · GGN = gangguan · STBY = standby. Totalnya harus 24 jam.</p>
+                    {logsheetDays > 0 && (
+                        <p className="px-0.5 text-[12px] text-muted-foreground">Tanggal yang berisi status mesin di Logsheet Operator terisi otomatis dan tidak bisa diubah di sini.</p>
+                    )}
                 </div>
 
                 {can_write && (
@@ -402,6 +413,13 @@ export default function JamPembangkitIndex({
                     ))}
                 </div>
 
+                {logsheetDays > 0 && (
+                    <p className="text-[12px] text-muted-foreground">
+                        <span className="mr-1 inline-block size-3 rounded-sm border border-black/30 bg-emerald-50 align-middle" /> Terisi otomatis dari status mesin
+                        Logsheet Operator (tidak bisa diubah di sini).
+                    </p>
+                )}
+
                 {errorBox}
 
                 {machines.length === 0 ? (
@@ -440,13 +458,19 @@ export default function JamPembangkitIndex({
                                                 ...JENIS.map((jenis, i) => {
                                                     const error = errors[`readings.${jenis}.${machine.id}.${day}`];
 
+                                                    const auto = fromLogsheet(machine.id, day);
+
                                                     return (
-                                                        <td key={`${machine.id}-${jenis}`} className={cn(xlTd, (error || off) && 'bg-destructive/10', i === 0 && 'border-l-2 border-l-black dark:border-l-white')} title={error}>
+                                                        <td
+                                                            key={`${machine.id}-${jenis}`}
+                                                            className={cn(xlTd, (error || off) && 'bg-destructive/10', auto && 'bg-emerald-50 dark:bg-emerald-950/30', i === 0 && 'border-l-2 border-l-black dark:border-l-white')}
+                                                            title={error ?? (auto ? 'Otomatis dari status mesin Logsheet Operator' : undefined)}
+                                                        >
                                                             <input
                                                                 inputMode="decimal"
                                                                 value={String(sheets[jenis]?.[machine.id]?.[day] ?? '')}
                                                                 onChange={(e) => setCell(jenis, machine.id, day, e.target.value)}
-                                                                disabled={!can_write}
+                                                                disabled={!can_write || auto}
                                                                 className={xlInput}
                                                                 aria-label={`${LABEL[jenis]} ${machine.name} tanggal ${day}`}
                                                             />

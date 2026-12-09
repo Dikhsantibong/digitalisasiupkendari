@@ -339,7 +339,7 @@
                     <td style="width: 22%;"><strong>Unit/Mesin:</strong> {{ $namaMesin }}</td>
                     <td style="width: 22%;"><strong>Operator:</strong> {{ $entry['operator_name'] }}</td>
                     <td class="chk-form-code" style="width: 18%;">
-                        {{ $patrolMeta['form_number'] ?? 'POA-OPR-CHK-01' }} · {{ $patrolMeta['revision'] ?? 'Rev. 00' }} | Hal. {{ $loop->iteration }}/{{ count($entries) }}
+                        {{ $patrolMeta['form_number'] ?? 'POA-OPR-CHK-01' }} · {{ $patrolMeta['revision'] ?? 'Rev. 00' }} | Hal. {{ ($pageOffset ?? 0) + $loop->iteration }}@if($showPageTotal ?? true)/{{ count($entries) }}@endif
                     </td>
                 </tr>
             </table>
