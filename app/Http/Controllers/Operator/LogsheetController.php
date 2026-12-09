@@ -12,6 +12,7 @@ use App\Models\LogsheetParameter;
 use App\Models\LogsheetTemplate;
 use App\Models\Machine;
 use App\Models\OperatorLogsheet;
+use App\Models\OperatorLogsheetReading;
 use App\Models\Unit;
 use App\Models\User;
 use App\Models\WorkScheduleEntry;
@@ -84,6 +85,7 @@ class LogsheetController extends Controller
         [$parameters, $logsheet, $rows] = $this->sheet($engine, $logDate, $lembar);
 
         $isSubmitted = $logsheet?->status === LogsheetStatus::Submitted;
+        $reviewMode = $this->reviews($user);
 
         return Inertia::render('operator/logsheet/index', [
             'filters' => ['unit_id' => $unit->id, 'engine_id' => $engine?->id, 'log_date' => $logDate, 'lembar' => $lembar],
@@ -143,9 +145,10 @@ class LogsheetController extends Controller
             'slot_statuses' => (object) ($logsheet?->slot_statuses ?? []),
             // Langkah 1 (user, 2026-12-09): the status of every machine that day — null = not picked
             // yet. An operator opening today's (or a later) logsheet first picks them all; then only
-            // the OPS machines are offered for the readings.
+            // the OPS machines are offered for the readings. Reviewers skip Langkah 1.
             'machine_statuses' => $this->machineStatuses($machines, $logDate),
-            'status_required' => $this->writes($user) && $logDate >= Carbon::now('Asia/Makassar')->toDateString(),
+            'review_mode' => $reviewMode,
+            'status_required' => ! $reviewMode && $this->writes($user) && $logDate >= Carbon::now('Asia/Makassar')->toDateString(),
             // The operator can always edit the sheet; TL/Manager never write.
             'can_write' => $this->writes($user),
             // TL & Project Leader may open locked hours to correct them.
@@ -507,6 +510,18 @@ class LogsheetController extends Controller
     }
 
     /**
+     * Review layout (user, 2026-12-09): Super Admin, TL Operasi, TL Ophar,
+     * Koordinator Operasi, and view-only roles open the logsheet directly in a
+     * review layout showing both operating (OPS) and non-operating machines,
+     * without the operator's Langkah 1 status-picking gate.
+     */
+    private function reviews(User $user): bool
+    {
+        return $user->isSuperAdmin()
+            || ! $user->hasPermissionTo(PermissionName::OperatorLogsheetWrite);
+    }
+
+    /**
      * Open locked hours (user, 2026-11-24): TL Operasi, TL Ophar, Project Leader,
      * Koordinator Operasi (2026-12-05) — and Super Admin, who holds every permission.
      */
@@ -685,24 +700,65 @@ class LogsheetController extends Controller
     }
 
     /**
-     * The status mesin of every machine of the list on a date; `code` is null
-     * while nothing was picked for it that day.
+     * The status mesin and daily input summary of every machine of the list on a date;
+     * `code` is null while nothing was picked for it that day.
      *
      * @param  Collection<int, Machine>  $machines
-     * @return list<array{id: int, name: string, code: string|null, label: string|null, note: string|null}>
+     * @return list<array{id: int, name: string, code: string|null, label: string|null, note: string|null, shift: string|null, input_by_name: string|null, updated_at: string|null, filled_slots: int, total_slots: int, peak_load: string|null, slot_status_counts: object}>
      */
     private function machineStatuses(Collection $machines, string $logDate): array
     {
         $sheets = OperatorLogsheet::query()
+            ->with('inputBy:id,name')
             ->whereIn('engine_id', $machines->pluck('id'))
             ->whereDate('log_date', $logDate)
-            ->get(['id', 'engine_id', 'machine_status', 'machine_status_note', 'slot_statuses'])
+            ->get(['id', 'engine_id', 'shift', 'operator_name', 'input_by', 'machine_status', 'machine_status_note', 'slot_statuses', 'updated_at'])
             ->keyBy('engine_id');
 
-        return $machines->map(function (Machine $machine) use ($sheets): array {
+        $sheetIds = $sheets->pluck('id')->all();
+        $filledBySheet = [];
+        $peakBySheet = [];
+
+        if ($sheetIds !== []) {
+            $loadParamIds = LogsheetParameter::query()->whereIn('code', ['LOAD', 'L01_BEBAN'])->pluck('id')->all();
+            $readings = OperatorLogsheetReading::query()
+                ->whereIn('logsheet_id', $sheetIds)
+                ->get(['logsheet_id', 'time_slot', 'parameter_id', 'value']);
+
+            $slotsPerSheet = [];
+            foreach ($readings as $reading) {
+                $sheetId = (int) $reading->logsheet_id;
+                $slot = substr((string) $reading->time_slot, 0, 5);
+                $slotsPerSheet[$sheetId][$slot] = true;
+
+                if ($reading->value !== null && in_array((int) $reading->parameter_id, $loadParamIds, true)) {
+                    $val = (float) $reading->value;
+                    if (! isset($peakBySheet[$sheetId]) || $val > $peakBySheet[$sheetId]) {
+                        $peakBySheet[$sheetId] = $val;
+                    }
+                }
+            }
+
+            foreach ($slotsPerSheet as $sheetId => $slotSet) {
+                $filledBySheet[$sheetId] = count($slotSet);
+            }
+        }
+
+        return $machines->map(function (Machine $machine) use ($sheets, $filledBySheet, $peakBySheet): array {
             $sheet = $sheets->get($machine->id);
-            $picked = $sheet !== null && ($sheet->machine_status !== null || ! empty($sheet->slot_statuses));
+            $filledSlots = $sheet !== null ? ($filledBySheet[$sheet->id] ?? 0) : 0;
+            $picked = $sheet !== null && ($sheet->machine_status !== null || ! empty($sheet->slot_statuses) || $filledSlots > 0);
             $status = $picked ? $sheet->currentMachineStatus() : null;
+
+            $template = LogsheetTemplate::forMachine($machine);
+            $totalSlots = $template === null
+                ? count(LogsheetTemplate::DEFAULT_SLOTS)
+                : collect($template->sheetList())->flatMap(fn (array $s): array => $s['slots'])->unique()->count();
+
+            $slotStatusCounts = [];
+            foreach ((array) ($sheet?->slot_statuses ?? []) as $code) {
+                $slotStatusCounts[(string) $code] = ($slotStatusCounts[(string) $code] ?? 0) + 1;
+            }
 
             return [
                 'id' => $machine->id,
@@ -710,6 +766,13 @@ class LogsheetController extends Controller
                 'code' => $status?->value,
                 'label' => $status?->label(),
                 'note' => $picked ? $sheet->machine_status_note : null,
+                'shift' => $sheet?->shift,
+                'input_by_name' => $sheet ? ($sheet->operator_name ?: $sheet->inputBy?->name) : null,
+                'updated_at' => $sheet?->updated_at?->timezone('Asia/Makassar')->format('H:i'),
+                'filled_slots' => $filledSlots,
+                'total_slots' => $totalSlots,
+                'peak_load' => $sheet !== null && isset($peakBySheet[$sheet->id]) ? $this->trimNumber($peakBySheet[$sheet->id]) : null,
+                'slot_status_counts' => (object) $slotStatusCounts,
             ];
         })->values()->all();
     }

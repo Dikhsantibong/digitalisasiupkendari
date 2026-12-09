@@ -405,4 +405,71 @@ class LogsheetTest extends TestCase
 
         $this->actingAs($koordinator->fresh())->get(route('operator.logsheet.index', $query))->assertOk();
     }
+
+    public function test_super_admin_tl_operasi_and_koordinator_operasi_open_review_mode_for_operating_and_stopped_machines(): void
+    {
+        $unit = Unit::factory()->create(['name' => 'PLTD Bau-Bau', 'is_active' => true]);
+        $opsMachine = Machine::factory()->create(['unit_id' => $unit->id, 'is_active' => true, 'name' => 'Mesin 01 OPS']);
+        $foMachine = Machine::factory()->create(['unit_id' => $unit->id, 'is_active' => true, 'name' => 'Mesin 02 FO']);
+        Machine::factory()->create(['unit_id' => $unit->id, 'is_active' => true, 'name' => 'Mesin 03 Kosong']);
+
+        $operator = $this->userWithRole(RoleName::Operator, $unit);
+        $loadId = LogsheetParameter::query()->ofTemplate(LogsheetTemplate::default())->where('code', 'LOAD')->value('id');
+        $today = '2026-08-10';
+
+        // Operator records OPS reading on Mesin 01 OPS and marks Mesin 02 FO as non-operating (FO with reason).
+        $this->actingAs($operator)->post(route('operator.logsheet.store'), [
+            'unit_id' => $unit->id,
+            'engine_id' => $opsMachine->id,
+            'log_date' => $today,
+            'shift' => 'A',
+            'time_slot' => '01:00',
+            'values' => ['p_'.$loadId => '420'],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->actingAs($operator)->post(route('operator.logsheet.status'), [
+            'unit_id' => $unit->id,
+            'engine_id' => $foMachine->id,
+            'log_date' => $today,
+            'machine_status' => 'FO',
+            'machine_status_note' => 'Trip proteksi overspeed',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $query = ['unit_id' => $unit->id, 'engine_id' => $opsMachine->id, 'log_date' => $today];
+
+        foreach ([
+            $this->userWithRole(RoleName::SuperAdmin),
+            $this->userWithRole(RoleName::TeamLeaderOperasi, $unit),
+            $this->userWithRole(RoleName::TeamLeaderOphar, $unit),
+            $this->userWithRole(RoleName::KoordinatorOperasi, $unit),
+        ] as $reviewer) {
+            $this->actingAs($reviewer)->get(route('operator.logsheet.index', $query))
+                ->assertOk()
+                ->assertInertia(fn ($page) => $page
+                    ->where('review_mode', true)
+                    ->where('status_required', false)
+                    ->where('can_write', true)
+                    ->where('can_correct', true)
+                    ->has('machine_statuses', 3)
+                    ->where('machine_statuses.0.name', 'Mesin 01 OPS')
+                    ->where('machine_statuses.0.code', 'OPS')
+                    ->where('machine_statuses.0.filled_slots', 1)
+                    ->where('machine_statuses.0.peak_load', '420')
+                    ->where('machine_statuses.0.input_by_name', $operator->name)
+                    ->where('machine_statuses.1.name', 'Mesin 02 FO')
+                    ->where('machine_statuses.1.code', 'FO')
+                    ->where('machine_statuses.1.note', 'Trip proteksi overspeed')
+                    ->where('machine_statuses.1.filled_slots', 0)
+                    ->where('machine_statuses.2.name', 'Mesin 03 Kosong')
+                    ->where('machine_statuses.2.code', null)
+                    ->where('machine_statuses.2.filled_slots', 0));
+        }
+
+        // Operators keep the 2-step workflow (review_mode = false, status_required = true on today).
+        $this->actingAs($operator)->get(route('operator.logsheet.index', $query))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('review_mode', false)
+                ->where('status_required', true));
+    }
 }

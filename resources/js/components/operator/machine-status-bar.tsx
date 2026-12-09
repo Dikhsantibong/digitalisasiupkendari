@@ -255,6 +255,15 @@ export type MachineDayStatus = {
     code: string | null;
     label: string | null;
     note: string | null;
+    /** The status saved before this visit — shown as a hint only, never pre-picked. */
+    last?: string | null;
+    shift?: string | null;
+    input_by_name?: string | null;
+    updated_at?: string | null;
+    filled_slots?: number;
+    total_slots?: number;
+    peak_load?: string | null;
+    slot_status_counts?: Record<string, number>;
 };
 
 /**
@@ -269,7 +278,7 @@ export function MachineStatusStep({
     logDate,
     dateLabel,
     compact = false,
-    onComplete,
+    onPicked,
     onClose,
 }: {
     machines: MachineDayStatus[];
@@ -278,8 +287,8 @@ export function MachineStatusStep({
     logDate: string;
     dateLabel: string;
     compact?: boolean;
-    /** Called with the fresh list after a save once every machine has a status. */
-    onComplete: (machines: MachineDayStatus[]) => void;
+    /** Called after each saved tap with the machine and the fresh list of the server. */
+    onPicked: (machineId: number, fresh: MachineDayStatus[]) => void;
     /** Present when the list was reopened from the logsheet (all filled already). */
     onClose?: () => void;
 }) {
@@ -306,22 +315,15 @@ export function MachineStatusStep({
             {
                 preserveScroll: true,
                 preserveState: true,
-                onSuccess: (page) => {
-                    const fresh =
+                onSuccess: (page) =>
+                    onPicked(
+                        machine.id,
                         (
                             page.props as {
                                 machine_statuses?: MachineDayStatus[];
                             }
-                        ).machine_statuses ?? [];
-
-                    if (
-                        fresh.length > 0 &&
-                        fresh.every((m) => m.code !== null) &&
-                        !onClose
-                    ) {
-                        onComplete(fresh);
-                    }
-                },
+                        ).machine_statuses ?? [],
+                    ),
                 onFinish: () => setSavingId(null),
             },
         );
@@ -392,8 +394,21 @@ export function MachineStatusStep({
                                     {machine.name}
                                 </span>
                                 {machine.code === null ? (
-                                    <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
-                                        Belum diisi
+                                    <span className="flex items-center gap-1.5">
+                                        {saving ? (
+                                            <span className="text-[11.5px] text-muted-foreground">
+                                                Menyimpan…
+                                            </span>
+                                        ) : (
+                                            machine.last && (
+                                                <span className="text-[11px] text-muted-foreground">
+                                                    terakhir {machine.last}
+                                                </span>
+                                            )
+                                        )}
+                                        <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                                            Belum diisi
+                                        </span>
                                     </span>
                                 ) : (
                                     <span className="flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
@@ -452,7 +467,7 @@ export function MachineStatusStep({
                 . Mesin selain OPS tidak perlu diisi logsheetnya.
             </p>
 
-            {(onClose || done) && (
+            {onClose && (
                 <div
                     className={cn(
                         'flex flex-col items-stretch gap-2 rounded-xl border p-3 sm:flex-row sm:items-center sm:justify-between',
@@ -468,9 +483,7 @@ export function MachineStatusStep({
                     </span>
                     {running > 0 && (
                         <Button
-                            onClick={() =>
-                                onClose ? onClose() : onComplete(machines)
-                            }
+                            onClick={() => onClose?.()}
                             disabled={!done || savingId !== null}
                         >
                             Lanjut isi logsheet

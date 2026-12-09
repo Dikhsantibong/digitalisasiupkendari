@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\FuelFacility\AnalisaAirPendinginController;
 use App\Http\Controllers\FuelFacility\HubController;
 use App\Http\Controllers\FuelFacility\PenerimaanBbmController;
 use Illuminate\Support\Facades\Route;
@@ -24,5 +25,14 @@ Route::middleware(['auth', 'verified'])
                 Route::put('{penerimaanBbm}', [PenerimaanBbmController::class, 'update'])->name('update');
                 Route::delete('{penerimaanBbm}', [PenerimaanBbmController::class, 'destroy'])->name('destroy');
                 Route::get('{penerimaanBbm}/pdf', [PenerimaanBbmController::class, 'pdf'])->name('pdf');
+            });
+
+        // Form Analisa Air Pendingin — Make Up / Raw Water (user, 2026-12-09).
+        Route::prefix('input/analisa-air-pendingin')
+            ->name('input.analisa-air-pendingin.')
+            ->group(function (): void {
+                Route::get('/', [AnalisaAirPendinginController::class, 'index'])->name('index');
+                Route::post('/', [AnalisaAirPendinginController::class, 'store'])->name('store');
+                Route::get('pdf', [AnalisaAirPendinginController::class, 'pdf'])->name('pdf');
             });
     });

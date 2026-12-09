@@ -136,10 +136,12 @@ export default function FuelFacilityPenerimaanBbmPage({
         setSyncedTab(filters.tab);
         setSyncedReceipts(receipts);
         setActiveTab(filters.tab);
+
         if (filters.edit !== null) {
             setDraft(receipts.find((r) => r.id === filters.edit) ?? null);
         } else if (draft?.id) {
             const refreshed = receipts.find((r) => r.id === draft.id) ?? null;
+
             if (refreshed) {
                 setDraft(refreshed);
             }
@@ -187,6 +189,7 @@ export default function FuelFacilityPenerimaanBbmPage({
     const closeEditor = () => {
         setErrors({});
         setDraft(null);
+
         if (filters.edit !== null) {
             visit({ edit: null });
         }
@@ -196,6 +199,7 @@ export default function FuelFacilityPenerimaanBbmPage({
         if (!draft || !canEdit) {
             return;
         }
+
         setSaving(true);
         setErrors({});
 
@@ -247,6 +251,7 @@ export default function FuelFacilityPenerimaanBbmPage({
     const handleExcel = async (record: PenerimaanBbmRecord) => {
         const key = record.id ?? 'draft';
         setExporting(key);
+
         try {
             await downloadPenerimaanBbmExcel(
                 record,
@@ -261,6 +266,7 @@ export default function FuelFacilityPenerimaanBbmPage({
 
     const handleRekapExcel = async () => {
         setExporting('rekap');
+
         try {
             await downloadRekapPenerimaanBbmExcel(
                 rekap,
@@ -590,6 +596,7 @@ export default function FuelFacilityPenerimaanBbmPage({
                             rekap={rekap}
                             onSelectReceipt={(id) => {
                                 const found = receipts.find((r) => r.id === id);
+
                                 if (found) {
                                     openExisting(found);
                                 }
