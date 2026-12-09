@@ -261,7 +261,8 @@ class JadwalRealisasiAutoSyncTest extends TestCase
         $harEmp = Employee::factory()->forUnit($unit)->create([
             'user_id' => $harUser->id,
             'name' => 'Teknisi HAR Patrol',
-            'position' => 'Operator',
+            // Petugas patrol HAR = Harmes / Harlist (user, 2026-12-10).
+            'position' => 'Harmes',
             'is_active' => true,
         ]);
 

@@ -560,6 +560,9 @@ class ScheduleTaskTracker
             'operasi:meeting-shift' => $this->isOperasiMeetingShiftCompleted($row, $regu, $unitId, $year, $month, $day, $dateString),
             'operasi:inventarisasi-tools' => $this->isOperasiInventarisCompleted($row, $unitId, $year, $month, $day, $dateString),
             'har:patrol-check' => $this->isHarPatrolCompleted($row, $unitId, $year, $month, $day),
+            // Recorded when the petugas checks Material & Peralatan (realisasi_cek), or typed on the jadwal.
+            'har:inventarisasi-tools' => (isset($row->realisasi) && self::cellValue($row->realisasi, $day) !== null)
+                || (isset($row->realisasi_cek) && self::cellValue($row->realisasi_cek, $day) !== null),
             // The Laporan P0 - P5 marks the realisasi of the planned date.
             'har:p0-p5' => isset($row->realisasi) && self::cellValue($row->realisasi, $day) !== null,
             'har:meeting-pemeliharaan' => $this->isHarMeetingCompleted($row, $unitId, $day, $dateString),

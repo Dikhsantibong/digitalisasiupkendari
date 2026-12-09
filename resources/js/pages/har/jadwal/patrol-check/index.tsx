@@ -80,6 +80,42 @@ type Props = {
     can_write: boolean;
 };
 
+/**
+ * What differs between the HAR petugas jadwal sheets that share this page
+ * (Piket Patrol Check, Inventarisasi Tools & Material — user 2026-12-10):
+ * titles, routes and hints. The rows are always the unit's Harmes / Harlist.
+ */
+export type PetugasJadwalMeta = {
+    title: string;
+    description: string;
+    sheetName: string;
+    filePrefix: string;
+    dayLabel: string;
+    autoFillHint: string;
+    syncHint: string;
+    empty: string;
+    urls: { index: string; store: string; autoFill: string; pdf: string };
+};
+
+const PATROL_META: PetugasJadwalMeta = {
+    title: 'Jadwal Piket Patrol Check Harian',
+    description:
+        'Jadwal inspeksi patroli harian pemantauan vibrasi, temperatur, kebocoran, dan kondisi mesin oleh Harmes / Harlist.',
+    sheetName: 'Patrol Check',
+    filePrefix: 'Jadwal_Patrol_Check',
+    dayLabel: 'Hari Piket',
+    autoFillHint:
+        'Isi RENCANA sesuai Jadwal Shift Harmes / Harlist: tiap hari kerja 1 petugas yang masuk (bila Jadwal Shift kosong, bergiliran pada hari kerja)',
+    syncHint: 'Otomatis dari input Patrol Check Pemeliharaan',
+    empty: 'Belum ada Harmes / Harlist di unit ini.',
+    urls: {
+        index: patrolCheck.index().url,
+        store: patrolCheck.store().url,
+        autoFill: patrolCheck.autoFill().url,
+        pdf: patrolCheck.pdf().url,
+    },
+};
+
 const PRINT_CSS = `
 @media print {
     @page {
@@ -132,7 +168,13 @@ const PRINT_CSS = `
 }
 `;
 
-export default function HarJadwalPatrolCheckPage({
+export default function HarJadwalPatrolCheckPage(props: Props) {
+    return <PetugasJadwalSheet {...props} />;
+}
+
+/** The petugas (Harmes / Harlist) jadwal sheet: rencana & realisasi per day. */
+export function PetugasJadwalSheet({
+    meta = PATROL_META,
     unit,
     filters,
     options,
@@ -140,7 +182,7 @@ export default function HarJadwalPatrolCheckPage({
     target_working_days,
     rows: initialRows,
     can_write,
-}: Props) {
+}: Props & { meta?: PetugasJadwalMeta }) {
     const [rows, setRows] = useState<OperatorRow[]>(initialRows);
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
@@ -165,7 +207,7 @@ export default function HarJadwalPatrolCheckPage({
 
     const visit = (patch: Partial<Props['filters']>) => {
         router.get(
-            patrolCheck.index().url,
+            meta.urls.index,
             { ...filters, ...patch },
             { preserveState: true, preserveScroll: true, replace: true },
         );
@@ -243,7 +285,7 @@ export default function HarJadwalPatrolCheckPage({
 
         setAutoFilling(true);
         router.post(
-            patrolCheck.autoFill().url,
+            meta.urls.autoFill,
             {
                 unit_id: filters.unit_id,
                 month: filters.month,
@@ -332,7 +374,7 @@ export default function HarJadwalPatrolCheckPage({
         setSaving(true);
 
         router.post(
-            patrolCheck.store().url,
+            meta.urls.store,
             {
                 unit_id: filters.unit_id,
                 month: filters.month,
@@ -385,7 +427,7 @@ export default function HarJadwalPatrolCheckPage({
     // Export Excel
     const handleExportExcel = async () => {
         const safeUnit = unit.name.replace(/\s+/g, '_');
-        const fileName = `Jadwal_Patrol_Check_${safeUnit}_${filters.month}_${filters.year}.xlsx`;
+        const fileName = `${meta.filePrefix}_${safeUnit}_${filters.month}_${filters.year}.xlsx`;
 
         const headerRow1 = [
             'NAMA',
@@ -441,14 +483,14 @@ export default function HarJadwalPatrolCheckPage({
             headerRow1,
             ...dataRows,
             [],
-            ['Keterangan: 1 = Hari Piket, OFF = Off/Libur'],
+            [`Keterangan: 1 = ${meta.dayLabel}, OFF = Off/Libur`],
             [
                 'Note: Jika personel berhalangan, harap digantikan dengan personel lain',
             ],
         ];
 
         const { workbook, worksheet: ws } = createSheet(
-            'Patrol Check',
+            meta.sheetName,
             sheetData,
         );
 
@@ -558,7 +600,7 @@ export default function HarJadwalPatrolCheckPage({
                     `PLN NP UP KENDARI - ${unit.name.toUpperCase()}`,
                     'LAPORAN PROJECT',
                 ],
-                barTitle: `JADWAL PIKET PATROL CHECK HARIAN - ${monthName.toUpperCase()} ${filters.year}`,
+                barTitle: `${meta.title.toUpperCase()} - ${monthName.toUpperCase()} ${filters.year}`,
             },
         );
         await downloadWorkbook(workbook, fileName);
@@ -566,7 +608,7 @@ export default function HarJadwalPatrolCheckPage({
 
     return (
         <>
-            <Head title={`Jadwal Piket Patrol Check Harian - ${unit.name}`} />
+            <Head title={`${meta.title} - ${unit.name}`} />
             <style>{PRINT_CSS}</style>
 
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
@@ -584,7 +626,7 @@ export default function HarJadwalPatrolCheckPage({
                         <div>
                             <div className="flex items-center gap-2">
                                 <h1 className="text-xl font-bold text-foreground">
-                                    Jadwal Piket Patrol Check Harian
+                                    {meta.title}
                                 </h1>
                                 <Badge
                                     variant="outline"
@@ -594,9 +636,7 @@ export default function HarJadwalPatrolCheckPage({
                                 </Badge>
                             </div>
                             <p className="text-xs text-muted-foreground">
-                                Jadwal inspeksi patroli harian pemantauan
-                                vibrasi, temperatur, kebocoran, dan kondisi
-                                mesin.
+                                {meta.description}
                             </p>
                         </div>
                     </div>
@@ -610,13 +650,13 @@ export default function HarJadwalPatrolCheckPage({
                                     size="sm"
                                     onClick={handleAutoFillFromShift}
                                     disabled={saving || autoFilling}
-                                    title="Isi RENCANA sesuai Jadwal Shift: tiap shift kerja per hari 1 petugas yang masuk (1 shift 1 kali)"
+                                    title={meta.autoFillHint}
                                     className="gap-1.5 text-xs"
                                 >
                                     <CalendarCheck className="size-3.5 text-primary" />
                                     {autoFilling
                                         ? 'Mengisi…'
-                                        : 'Isi Otomatis (Jadwal Shift)'}
+                                        : 'Atur Jadwal Otomatis'}
                                 </Button>
                                 <Button
                                     variant="outline"
@@ -674,7 +714,7 @@ export default function HarJadwalPatrolCheckPage({
                             Excel
                         </Button>
                         <a
-                            href={`${patrolCheck.pdf().url}?unit_id=${filters.unit_id}&month=${filters.month}&year=${filters.year}`}
+                            href={`${meta.urls.pdf}?unit_id=${filters.unit_id}&month=${filters.month}&year=${filters.year}`}
                             target="_blank"
                             rel="noreferrer"
                         >
@@ -771,7 +811,7 @@ export default function HarJadwalPatrolCheckPage({
                                     LAPORAN PROJECT
                                 </div>
                                 <div className="text-xs font-bold text-foreground">
-                                    JADWAL PIKET PATROL CHECK HARIAN
+                                    {meta.title.toUpperCase()}
                                 </div>
                                 <div className="mt-0.5 text-xs font-semibold text-foreground">
                                     PERIODE : {monthName.toUpperCase()}{' '}
@@ -801,7 +841,7 @@ export default function HarJadwalPatrolCheckPage({
                                 <div className="flex items-center gap-2">
                                     <span className="size-3.5 shrink-0 border border-black/80 bg-[#00b0f0] shadow-xs" />
                                     <span className="text-[11px] font-semibold text-foreground">
-                                        : Hari Piket
+                                        : {meta.dayLabel}
                                     </span>
                                 </div>
                                 <div className="flex items-center gap-2">
@@ -856,7 +896,7 @@ export default function HarJadwalPatrolCheckPage({
                                 readOnly={!can_write}
                                 editing={mobileEditing}
                                 onEditingChange={setMobileEditing}
-                                empty="Belum ada personil patrol check."
+                                empty={meta.empty}
                             />
                         </div>
                     ) : (
@@ -1156,7 +1196,7 @@ export default function HarJadwalPatrolCheckPage({
                                                                 } ${can_write && !fromInput ? 'cursor-pointer' : 'cursor-default'}`}
                                                                 title={
                                                                     fromInput
-                                                                        ? 'Otomatis dari input Patrol Check Pemeliharaan'
+                                                                        ? meta.syncHint
                                                                         : can_write
                                                                           ? isPiket
                                                                               ? 'Klik untuk membatalkan piket'
@@ -1191,7 +1231,7 @@ export default function HarJadwalPatrolCheckPage({
                                 <div className="flex items-center gap-2">
                                     <span className="inline-block h-3.5 w-6 rounded border border-border bg-[#00b0f0]" />
                                     <span className="font-medium text-foreground">
-                                        : Hari Piket
+                                        : {meta.dayLabel}
                                     </span>
                                 </div>
                                 <div className="flex items-center gap-2">

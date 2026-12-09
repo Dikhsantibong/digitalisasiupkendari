@@ -4,6 +4,7 @@ namespace App\Services\Notifications;
 
 use App\Enums\PermissionName;
 use App\Models\HarJadwalHarian;
+use App\Models\HarJadwalInventaris;
 use App\Models\HarJadwalMeetingPemeliharaan;
 use App\Models\HarJadwalP0P5;
 use App\Models\HarJadwalPatrolCheck;
@@ -30,6 +31,7 @@ use App\Models\PdmJadwal5s5r;
 use App\Models\PdmJadwalHarian;
 use App\Models\PdmJadwalMeeting;
 use App\Models\PdmJadwalPatrolCheck;
+use App\Services\Har\HarFieldStaff;
 use App\Support\LogistikJadwal;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -243,6 +245,8 @@ class ScheduleCatalog
                 'period' => 'month',
                 'cells' => ['rencana'],
                 'with' => ['employee'],
+                // Only Harmes / Harlist do the HAR patrol check (user, 2026-12-10); older operator rows stay silent.
+                'where' => fn (Builder $q) => $q->whereHas('employee', fn (Builder $e) => HarFieldStaff::constrain($e)),
                 'person' => 'employee_id',
                 'requires_input' => true,
                 'action' => [
@@ -266,11 +270,30 @@ class ScheduleCatalog
                 'title' => fn ($r): string => (string) $r->nama,
             ],
             ['key' => 'har:pembuatan-ik', 'module' => 'har', 'label' => 'Pembuatan IK', 'model' => HarJadwalPembuatanIk::class, 'route' => 'har.jadwal.pembuatan-ik.index', 'period' => 'year', 'match' => 'month', 'cells' => ['rencana_bulan'], 'title' => fn ($r): string => (string) $r->instruksi_kerja],
-            ['key' => 'har:inventarisasi-tools', 'module' => 'har', 'label' => 'Inventarisasi Tools & Material', 'model' => HarLembarRow::class, 'route' => 'har.jadwal.lembar.index', 'route_params' => ['lembar' => 'inventarisasi-tools'], 'period' => 'month', 'match' => 'w_week', 'cells' => ['cells.main'], 'where' => fn (Builder $q) => $q->where('lembar', 'inventarisasi-tools'), 'title' => fn ($r): string => (string) ($r->fields['uraian'] ?? 'Tools')],
+            [
+                // Per Harmes / Harlist (user, 2026-12-10): the planned petugas checks Material & Peralatan that day.
+                'key' => 'har:inventarisasi-tools',
+                'module' => 'har',
+                'label' => 'Inventarisasi Tools & Material',
+                'model' => HarJadwalInventaris::class,
+                'route' => 'har.jadwal.inventaris.index',
+                'period' => 'month',
+                'cells' => ['rencana'],
+                'with' => ['employee'],
+                'where' => fn (Builder $q) => $q->whereHas('employee', fn (Builder $e) => HarFieldStaff::constrain($e)),
+                'person' => 'employee_id',
+                'requires_input' => true,
+                'action' => [
+                    'route' => 'har.input.material-peralatan.index',
+                    'permissions' => [PermissionName::HarLapanganMaterialPeralatan, PermissionName::HarInputWrite, PermissionName::HarInputView],
+                    'label' => 'Cek Material & Peralatan',
+                ],
+                'title' => fn ($r): string => (string) ($r->employee?->name ?? 'Petugas'),
+            ],
             ['key' => 'har:blackstart', 'module' => 'har', 'label' => 'Pemeriksaan Blackstart', 'model' => HarLembarRow::class, 'route' => 'har.jadwal.lembar.index', 'route_params' => ['lembar' => 'pemeriksaan-blackstart'], 'period' => 'year', 'match' => 'mw_week', 'cells' => ['cells.rencana'], 'where' => fn (Builder $q) => $q->where('lembar', 'pemeriksaan-blackstart'), 'title' => fn ($r): string => (string) ($r->fields['uraian'] ?? 'Blackstart')],
 
             // K3 & Keamanan (Instruksi Kerja K3L, On Call & Time Frame removed — user, 2026-12-05; Kegiatan Rutin restored)
-            ['key' => 'k3:kegiatan-rutin', 'module' => 'k3', 'label' => 'Kegiatan Rutin', 'model' => K3KegiatanRutin::class, 'route' => 'k3.jadwal.kegiatan-rutin.index', 'period' => 'month', 'cells' => ['jadwal'], 'title' => fn ($r): string => (string) $r->kegiatan],
+            ['key' => 'k3:kegiatan-rutin', 'module' => 'k3', 'label' => 'Jadwal Harian, Mingguan, Bulanan K3L', 'model' => K3KegiatanRutin::class, 'route' => 'k3.jadwal.kegiatan-rutin.index', 'period' => 'month', 'cells' => ['jadwal'], 'title' => fn ($r): string => (string) $r->kegiatan],
             [
                 'key' => 'k3:patrol-check',
                 'module' => 'k3',

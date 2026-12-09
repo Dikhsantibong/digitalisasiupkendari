@@ -26,24 +26,18 @@ class JadwalPatrolCheckTest extends TestCase
         $this->seedAccessControl();
     }
 
-    public function test_super_admin_can_view_jadwal_patrol_check_page_and_filters_operators(): void
+    /** The petugas are the unit's Harmes / Harlist only — never the shift operators (user, 2026-12-10). */
+    public function test_super_admin_can_view_jadwal_patrol_check_page_listing_only_harmes_and_harlist(): void
     {
         $superAdmin = $this->userWithRole(RoleName::SuperAdmin);
         $unit = Unit::factory()->create(['name' => 'PLTD Poasia Containerized', 'is_active' => true]);
 
-        // Create Operator (should appear)
-        $operator1 = Employee::factory()->create([
-            'unit_id' => $unit->id,
-            'name' => 'AMIRULLAH',
-            'position' => 'Operator',
-            'is_active' => true,
-        ]);
-        $operator2 = Employee::factory()->create([
-            'unit_id' => $unit->id,
-            'name' => 'RIDWAN B.',
-            'position' => 'Operator',
-            'is_active' => true,
-        ]);
+        Employee::factory()->create(['unit_id' => $unit->id, 'name' => 'RIDWAN B.', 'position' => 'Harlist', 'is_active' => true]);
+        Employee::factory()->create(['unit_id' => $unit->id, 'name' => 'AMIRULLAH', 'position' => 'Harmes', 'is_active' => true]);
+        // A shift operator (with regu) and a Harmes account with another jabatan text.
+        Employee::factory()->create(['unit_id' => $unit->id, 'name' => 'OPERATOR SHIFT', 'position' => 'Operator', 'regu' => 'A', 'is_active' => true]);
+        $harmesAccount = $this->userWithRole(RoleName::Harmes, $unit);
+        Employee::factory()->create(['unit_id' => $unit->id, 'user_id' => $harmesAccount->id, 'name' => 'BAHAR', 'position' => 'Teknisi Mesin', 'is_active' => true]);
 
         // Create Manager UL, Staf, TL (should NOT appear)
         Employee::factory()->create([
@@ -77,9 +71,10 @@ class JadwalPatrolCheckTest extends TestCase
             ->has('unit')
             ->has('days')
             ->has('target_working_days')
-            ->has('rows', 2)
+            ->has('rows', 3)
             ->where('rows.0.name', 'AMIRULLAH')
-            ->where('rows.1.name', 'RIDWAN B.')
+            ->where('rows.1.name', 'BAHAR')
+            ->where('rows.2.name', 'RIDWAN B.')
         );
     }
 
@@ -114,9 +109,10 @@ class JadwalPatrolCheckTest extends TestCase
         $operator = Employee::factory()->create([
             'unit_id' => $unit->id,
             'name' => 'AMIRULLAH',
-            'position' => 'Operator',
+            'position' => 'Harmes',
             'is_active' => true,
         ]);
+        $shiftOperator = Employee::factory()->create(['unit_id' => $unit->id, 'position' => 'Operator', 'regu' => 'B', 'is_active' => true]);
 
         $payload = [
             'unit_id' => $unit->id,
@@ -128,6 +124,8 @@ class JadwalPatrolCheckTest extends TestCase
                     'rencana' => ['3' => '1', '7' => '1', '13' => '1', '20' => '1', '27' => '1'],
                     'realisasi' => ['3' => '1', '7' => '1', '13' => '1', '20' => '1', '27' => '1'],
                 ],
+                // Not a Harmes / Harlist: ignored.
+                ['employee_id' => $shiftOperator->id, 'rencana' => ['4' => '1']],
             ],
         ];
 
@@ -143,6 +141,7 @@ class JadwalPatrolCheckTest extends TestCase
             'year' => 2026,
         ]);
 
+        $this->assertDatabaseMissing('har_jadwal_patrol_checks', ['employee_id' => $shiftOperator->id]);
         $record = HarJadwalPatrolCheck::query()->first();
         $this->assertNotNull($record);
         $this->assertEquals(['3' => '1', '7' => '1', '13' => '1', '20' => '1', '27' => '1'], $record->rencana);
@@ -171,11 +170,15 @@ class JadwalPatrolCheckTest extends TestCase
         $andi = Employee::factory()->create(['unit_id' => $unit->id, 'name' => 'ANDI', 'position' => 'Harlist', 'is_active' => true]);
         $cici = Employee::factory()->create(['unit_id' => $unit->id, 'name' => 'CICI', 'position' => 'Harlist', 'is_active' => true]);
 
-        // Nothing in the Jadwal Shift yet: a warning, nothing saved.
+        // Nothing in the Jadwal Shift yet: the petugas take turns over the working days (Mon–Fri).
         $this->actingAs($koordinator)
             ->post(route('har.jadwal.patrol-check.auto-fill'), ['unit_id' => $unit->id, 'month' => 12, 'year' => 2026])
-            ->assertSessionHas('toast.type', 'warning');
-        $this->assertSame(0, HarJadwalPatrolCheck::query()->count());
+            ->assertSessionHas('toast.type', 'success');
+        $rotation = HarJadwalPatrolCheck::query()->get()->flatMap(fn (HarJadwalPatrolCheck $r): array => array_map('intval', array_keys($r->rencana ?? [])));
+        $this->assertSame(23, $rotation->count());
+        $this->assertSame($rotation->count(), $rotation->unique()->count());
+        $this->assertNotContains(5, $rotation->all()); // Saturday 5 December
+        $this->assertTrue(HarJadwalPatrolCheck::query()->get()->every(fn (HarJadwalPatrolCheck $r): bool => in_array(count($r->rencana ?? []), [7, 8], true)));
 
         $pagi = AttendanceCode::query()->firstOrCreate(['code' => 'P'], ['label' => 'Pagi', 'type' => AttendanceCodeType::Shift, 'jam_mulai' => '08:00', 'jam_selesai' => '16:00', 'hitung_hadir' => true, 'sort_order' => 1, 'is_active' => true]);
         $sore = AttendanceCode::query()->firstOrCreate(['code' => 'S'], ['label' => 'Sore', 'type' => AttendanceCodeType::Shift, 'jam_mulai' => '16:00', 'jam_selesai' => '24:00', 'hitung_hadir' => true, 'sort_order' => 2, 'is_active' => true]);
@@ -193,7 +196,7 @@ class JadwalPatrolCheckTest extends TestCase
         }
 
         // Budi's realisasi typed earlier is kept.
-        HarJadwalPatrolCheck::query()->create(['unit_id' => $unit->id, 'employee_id' => $budi->id, 'year' => 2026, 'month' => 12, 'rencana' => ['20' => '1'], 'realisasi' => ['1' => '1']]);
+        HarJadwalPatrolCheck::query()->updateOrCreate(['unit_id' => $unit->id, 'employee_id' => $budi->id, 'year' => 2026, 'month' => 12], ['rencana' => ['20' => '1'], 'realisasi' => ['1' => '1']]);
 
         $this->actingAs($koordinator)
             ->post(route('har.jadwal.patrol-check.auto-fill'), ['unit_id' => $unit->id, 'month' => 12, 'year' => 2026])
@@ -229,7 +232,7 @@ class JadwalPatrolCheckTest extends TestCase
         $operator = Employee::factory()->create([
             'unit_id' => $unit->id,
             'name' => 'AMIRULLAH',
-            'position' => 'Operator',
+            'position' => 'Harmes',
             'is_active' => true,
         ]);
 

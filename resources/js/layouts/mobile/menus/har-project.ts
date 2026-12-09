@@ -30,7 +30,7 @@ const JADWAL: Entry[] = [
     ['patrol-check', 'Jadwal Piket Patrol Check Harian', 'Patrol Check', ShieldCheck, harJadwal.patrolCheck.index().url, 'har/jadwal/patrol-check/index'],
     ['meeting', 'Jadwal Meeting Pemeliharaan', 'Meeting', CalendarClock, harJadwal.meetingPemeliharaan.index().url, 'har/jadwal/meeting-pemeliharaan/index'],
     ['pembuatan-ik', 'Jadwal Pembuatan IK Pemeliharaan', 'Pembuatan IK', FileText, harJadwal.pembuatanIk.index().url, 'har/jadwal/pembuatan-ik/index'],
-    ['inventarisasi-tools', 'Jadwal Inventarisasi Tools & Material', 'Inventarisasi', Boxes, harJadwalLembar.index('inventarisasi-tools').url, 'har/jadwal/inventarisasi-tools/index'],
+    ['inventarisasi-tools', 'Jadwal Inventarisasi Tools & Material', 'Inventarisasi', Boxes, harJadwal.inventaris.index().url, 'har/jadwal/inventaris-petugas/index'],
     ['pemeriksaan-blackstart', 'Jadwal Pemeriksaan Instalasi Blackstart', 'Blackstart', BatteryCharging, harJadwalLembar.index('pemeriksaan-blackstart').url, 'har/jadwal/pemeriksaan-blackstart/index'],
 ];
 

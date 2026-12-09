@@ -78,7 +78,7 @@ const section = (group: MobileMenuGroup, permission: string, description: string
 // Time Frame, On Call, Jadwal IK K3L, Pekerjaan Rutin 11 KIT, Inventaris APD & Monitoring K3 removed (user, 2026-12-05); Kegiatan Rutin restored.
 export const K3_PROJECT_MENUS: MobileMenu[] = [
     ...section('k3p-jadwal', 'k3.input.view', 'Jadwal K3 & Lingkungan', [
-        ['kegiatan-rutin', 'Jadwal Kegiatan Rutin K3L KIT', 'Kegiatan Rutin', CalendarDays, '/k3/jadwal/kegiatan-rutin', 'k3/jadwal/kegiatan-rutin/index'],
+        ['kegiatan-rutin', 'Jadwal Kegiatan Harian, Mingguan, Bulanan & Non Rutin K3L KIT', 'Harian, Mingguan, Bulanan', CalendarDays, '/k3/jadwal/kegiatan-rutin', 'k3/jadwal/kegiatan-rutin/index'],
         ['jadwal-patrol', 'Jadwal Patrol Check Harian K3L', 'Patrol Check', ShieldCheck, '/k3/jadwal/patrol-check', 'k3/jadwal/patrol-check/index'],
         ['pembuatan-ik', 'Jadwal Pembuatan IK K3', 'Pembuatan IK', FilePen, '/k3/jadwal/pembuatan-ik', 'k3/jadwal/pembuatan-ik/index'],
     ]),

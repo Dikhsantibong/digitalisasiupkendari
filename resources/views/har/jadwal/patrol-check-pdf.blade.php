@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <title>Jadwal Piket Patrol Check Harian - {{ $unit->name }}</title>
+    <title>{{ $title ?? 'Jadwal Piket Patrol Check Harian' }} - {{ $unit->name }}</title>
     <style>
         @page {
             size: A4 landscape;
@@ -139,7 +139,7 @@
                 <h1>JASA PENDUKUNG TEKNIS - 6 SITE</h1>
                 <h1>PLN NP UP KENDARI - {{ strtoupper($unit->name) }}</h1>
                 <h2>LAPORAN PROJECT</h2>
-                <h2>JADWAL PIKET PATROL CHECK HARIAN</h2>
+                <h2>{{ mb_strtoupper($title ?? 'Jadwal Piket Patrol Check Harian') }}</h2>
                 <h3>PERIODE : {{ $monthName }} {{ $year }}</h3>
             </td>
             <td class="logo-box">
@@ -229,7 +229,7 @@
         <tr>
             <td style="width: 90px; font-weight: bold;">Keterangan:</td>
             <td style="width: 28px;"><div class="color-box" style="background-color: #00b0f0;"></div></td>
-            <td>: Hari Piket</td>
+            <td>: {{ $dayLabel ?? 'Hari Piket' }}</td>
         </tr>
         <tr>
             <td></td>

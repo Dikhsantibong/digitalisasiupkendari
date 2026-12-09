@@ -91,7 +91,7 @@ class KegiatanRutinController extends BaseJadwalKegiatanController
 
     protected function label(): string
     {
-        return 'Jadwal Kegiatan Rutin K3L KIT';
+        return 'Jadwal Kegiatan Harian, Mingguan, Bulanan & Non Rutin K3L KIT';
     }
 
     protected function kopTitle(): string

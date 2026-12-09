@@ -13,6 +13,7 @@ use App\Http\Controllers\Har\InspeksiP0P5Controller;
 use App\Http\Controllers\Har\InstruksiKerjaController;
 use App\Http\Controllers\Har\JadwalController;
 use App\Http\Controllers\Har\JadwalHarianController;
+use App\Http\Controllers\Har\JadwalInventarisController;
 use App\Http\Controllers\Har\JadwalMeetingPemeliharaanController;
 use App\Http\Controllers\Har\JadwalP0P5Controller;
 use App\Http\Controllers\Har\JadwalPatrolCheckController;
@@ -66,6 +67,11 @@ Route::middleware(['auth', 'verified'])
         Route::post('jadwal/patrol-check', [JadwalPatrolCheckController::class, 'store'])->name('jadwal.patrol-check.store');
         Route::post('jadwal/patrol-check/auto-fill', [JadwalPatrolCheckController::class, 'autoFill'])->name('jadwal.patrol-check.auto-fill');
         Route::get('jadwal/patrol-check/pdf', [JadwalPatrolCheckController::class, 'pdf'])->name('jadwal.patrol-check.pdf');
+        // Jadwal Inventarisasi Tools & Material per Harmes / Harlist (user, 2026-12-10); the old weekly lembar stays at jadwal/lembar/inventarisasi-tools.
+        Route::get('jadwal/inventaris-tools-material', [JadwalInventarisController::class, 'index'])->name('jadwal.inventaris.index');
+        Route::post('jadwal/inventaris-tools-material', [JadwalInventarisController::class, 'store'])->name('jadwal.inventaris.store');
+        Route::post('jadwal/inventaris-tools-material/auto-fill', [JadwalInventarisController::class, 'autoFill'])->name('jadwal.inventaris.auto-fill');
+        Route::get('jadwal/inventaris-tools-material/pdf', [JadwalInventarisController::class, 'pdf'])->name('jadwal.inventaris.pdf');
         Route::get('jadwal/meeting-pemeliharaan', [JadwalMeetingPemeliharaanController::class, 'index'])->name('jadwal.meeting-pemeliharaan.index');
         Route::post('jadwal/meeting-pemeliharaan', [JadwalMeetingPemeliharaanController::class, 'store'])->name('jadwal.meeting-pemeliharaan.store');
         Route::get('jadwal/meeting-pemeliharaan/pdf', [JadwalMeetingPemeliharaanController::class, 'pdf'])->name('jadwal.meeting-pemeliharaan.pdf');

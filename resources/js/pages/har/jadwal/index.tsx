@@ -58,7 +58,7 @@ const JADWAL_LIST: JadwalCard[] = [
     },
     {
         title: 'Jadwal Piket Patrol Check Harian Pemeliharaan',
-        description: 'Jadwal inspeksi patroli harian pemantauan vibrasi, temperatur, kebocoran, dan kondisi mesin.',
+        description: 'Jadwal inspeksi patroli harian pemantauan vibrasi, temperatur, kebocoran, dan kondisi mesin oleh Harmes / Harlist.',
         icon: ShieldCheck,
         target: '/har/jadwal/patrol-check',
     },
@@ -76,10 +76,9 @@ const JADWAL_LIST: JadwalCard[] = [
     },
     {
         title: 'Jadwal Inventarisasi Tools & Material',
-        description: 'Inventarisasi tools & material per minggu (1 baik, 2 tidak baik, 3 rusak) dengan merek, penerimaan, satuan, jumlah, dan keterangan.',
+        description: 'Jadwal pengecekan inventaris tools & material oleh Harmes / Harlist; realisasi otomatis dari cek Input Material & Peralatan.',
         icon: Boxes,
-        target: lembar.index('inventarisasi-tools').url,
-        lembarKey: 'inventarisasi-tools',
+        target: '/har/jadwal/inventaris-tools-material',
     },
     {
         title: 'Jadwal Pemeriksaan Instalasi Blackstart',
@@ -137,6 +136,7 @@ export default function HarJadwalIndex({ filters, options }: Props) {
                             item.target === '/har/jadwal/harian' ||
                             item.target === '/har/jadwal/p0-p5' ||
                             item.target === '/har/jadwal/patrol-check' ||
+                            item.target === '/har/jadwal/inventaris-tools-material' ||
                             item.target === '/har/jadwal/meeting-pemeliharaan' ||
                             item.target === '/har/jadwal/piket-on-call' ||
                             item.target === '/har/jadwal/pembuatan-ik';
@@ -145,7 +145,9 @@ export default function HarJadwalIndex({ filters, options }: Props) {
                                 ? 'Buka Jadwal Harian'
                                 : item.target === '/har/jadwal/p0-p5'
                                   ? 'Buka Jadwal P0 - P5'
-                                  : item.target === '/har/jadwal/patrol-check'
+                                  : item.target === '/har/jadwal/inventaris-tools-material'
+                                    ? 'Buka Jadwal Inventaris'
+                                    : item.target === '/har/jadwal/patrol-check'
                                     ? 'Buka Jadwal Patrol Check'
                                     : item.target === '/har/jadwal/meeting-pemeliharaan'
                                       ? 'Buka Jadwal Meeting'

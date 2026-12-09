@@ -394,10 +394,19 @@ abstract class BaseMaterialPeralatanController extends Controller
             unit: $unit->id,
         );
 
+        $this->afterCheck($unit, $user);
+
         Inertia::flash('toast', ['type' => 'success', 'message' => "Pengecekan tersimpan ({$changed} item diperbarui)."]);
 
         return back();
     }
+
+    /**
+     * Runs after the field staff saved a kelengkapan check (each save is that
+     * day's check, even when nothing changed). A module records its jadwal
+     * realisasi here.
+     */
+    protected function afterCheck(Unit $unit, User $user): void {}
 
     public function destroy(Request $request, int $materialPeralatan): RedirectResponse
     {

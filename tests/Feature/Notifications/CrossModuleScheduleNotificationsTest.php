@@ -372,7 +372,7 @@ class CrossModuleScheduleNotificationsTest extends TestCase
         $done = $tracker->forUser($assignee, $now);
         $this->assertTrue($done[0]['completed']);
 
-        // Inventarisasi Tools (w_week) and Blackstart (mw_week) plan entries fire on week starts (1, 8, 15, 22).
+        // Blackstart (mw_week) plan entries fire on week starts (1, 8, 15, 22); the old Inventarisasi lembar is ignored.
         HarLembarRow::query()->create([
             'unit_id' => $this->unit->id,
             'lembar' => 'inventarisasi-tools',
@@ -397,7 +397,8 @@ class CrossModuleScheduleNotificationsTest extends TestCase
         $reminders = app(ScheduleReminders::class);
         $weekStartPlan = $reminders->plan(Carbon::parse('2026-10-01', PresenceRecorder::TIMEZONE));
         $harLabels = collect($weekStartPlan['units']['har'][$this->unit->id] ?? [])->pluck('label')->all();
-        $this->assertContains('Inventarisasi Tools & Material', $harLabels);
+        // Inventarisasi Tools & Material is a per-petugas jadwal now (user, 2026-12-10): the old weekly lembar no longer reminds.
+        $this->assertNotContains('Inventarisasi Tools & Material', $harLabels);
         $this->assertContains('Pemeriksaan Blackstart', $harLabels);
 
         $midWeekPlan = $reminders->plan(Carbon::parse('2026-10-05', PresenceRecorder::TIMEZONE));

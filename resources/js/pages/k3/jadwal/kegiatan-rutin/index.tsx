@@ -4,13 +4,13 @@ import { dashboard } from '@/routes';
 import jadwal from '@/routes/k3/jadwal';
 import kegiatanRutin from '@/routes/k3/jadwal/kegiatan-rutin';
 
-/** Jadwal Kegiatan Rutin K3L KIT: harian, mingguan, bulanan & non rutin. */
+/** Jadwal Kegiatan Harian, Mingguan, Bulanan & Non Rutin K3L KIT (the old "Kegiatan Rutin" name is gone — user, 2026-12-10). */
 export default function K3KegiatanRutinPage(props: KegiatanJadwalProps) {
     return (
         <KegiatanJadwalPage
             {...props}
             config={{
-                title: 'Jadwal Kegiatan Rutin K3L',
+                title: 'Jadwal Harian, Mingguan, Bulanan K3L',
                 longTitle:
                     'Jadwal Kegiatan Harian, Mingguan, Bulanan & Non Rutin K3L KIT',
                 kopTitle: 'JADWAL KEGIATAN K3L',
@@ -32,6 +32,9 @@ K3KegiatanRutinPage.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
         { title: 'Jadwal K3 & Lingkungan', href: jadwal.index() },
-        { title: 'Kegiatan Rutin K3L KIT', href: kegiatanRutin.index() },
+        {
+            title: 'Jadwal Harian, Mingguan, Bulanan K3L',
+            href: kegiatanRutin.index(),
+        },
     ],
 };
