@@ -631,76 +631,147 @@ export default function LogsheetInput({
             <div
                 className={cn(
                     'flex flex-1 flex-col gap-4 p-4 md:p-6',
+                    isReview && !compact && 'gap-2.5 p-3 md:px-5 md:py-3.5',
                     compact && 'gap-3 pb-28',
                 )}
             >
-                {!compact && (
+                {!compact && isReview ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <h1 className="mr-1 text-base font-bold tracking-tight text-foreground">
+                                Review Logsheet Operator
+                            </h1>
+                            <Select
+                                value={String(filters.unit_id)}
+                                onValueChange={(value) =>
+                                    visit({
+                                        unit_id: Number(value),
+                                        engine_id: null,
+                                        lembar: null,
+                                    })
+                                }
+                            >
+                                <SelectTrigger className="h-8 w-auto min-w-[140px] text-xs">
+                                    <SelectValue placeholder="Pilih Unit" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {options.units.map((u) => (
+                                        <SelectItem
+                                            key={u.id}
+                                            value={String(u.id)}
+                                        >
+                                            {u.name}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                            <Input
+                                type="date"
+                                aria-label="Hari/Tanggal"
+                                value={filters.log_date}
+                                onChange={(e) =>
+                                    visit({ log_date: e.target.value })
+                                }
+                                className="h-8 w-[142px] text-xs"
+                            />
+                            {correcting && (
+                                <Select
+                                    value={shift}
+                                    onValueChange={setShift}
+                                    disabled={!can_write}
+                                >
+                                    <SelectTrigger className="h-8 w-24 text-xs">
+                                        <SelectValue placeholder="Shift" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {shifts.map((s) => (
+                                            <SelectItem key={s} value={s}>
+                                                Shift {s}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            )}
+                        </div>
+
+                        {!noEngine && (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => openExport('pdf')}
+                                    className="h-8 gap-1.5 text-xs"
+                                >
+                                    <FileDown className="size-3.5 text-rose-600" />
+                                    Export PDF
+                                </Button>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => openExport('excel')}
+                                    className="h-8 gap-1.5 text-xs"
+                                >
+                                    <FileSpreadsheet className="size-3.5 text-emerald-600" />
+                                    Export Excel
+                                </Button>
+                                {can_correct && correcting && dirtySlots.length > 0 && (
+                                    <span className="px-1 text-xs font-medium text-amber-600">
+                                        {dirtySlots.length} jam belum disimpan
+                                    </span>
+                                )}
+                                {can_correct && correcting && operating && (
+                                    <Button
+                                        onClick={saveGrid}
+                                        disabled={
+                                            saving || dirtySlots.length === 0
+                                        }
+                                        size="sm"
+                                        className="h-8 gap-1.5 text-xs"
+                                    >
+                                        <Save className="size-3.5" />
+                                        {saving
+                                            ? 'Menyimpan…'
+                                            : 'Simpan Koreksi'}
+                                    </Button>
+                                )}
+                                {can_correct && (
+                                    <Button
+                                        type="button"
+                                        variant={
+                                            correcting ? 'secondary' : 'outline'
+                                        }
+                                        size="sm"
+                                        className="h-8 gap-1.5 text-xs"
+                                        onClick={() =>
+                                            setCorrecting((on) => !on)
+                                        }
+                                    >
+                                        {correcting ? (
+                                            <>
+                                                <Lock className="size-3.5" />
+                                                Tutup Mode Koreksi
+                                            </>
+                                        ) : (
+                                            <>
+                                                <LockOpen className="size-3.5" />
+                                                Buka Mode Koreksi
+                                            </>
+                                        )}
+                                    </Button>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                ) : !compact ? (
                     <PageHeader
-                        title={
-                            isReview
-                                ? 'Review Logsheet Operator'
-                                : 'Logsheet Operator'
-                        }
+                        title="Logsheet Operator"
                         description={
-                            isReview
-                                ? 'Pantau dan review hasil inputan logsheet harian seluruh mesin — baik mesin beroperasi (OPS) maupun tidak beroperasi.'
-                                : can_write
-                                  ? `Pembacaan parameter mesin per jam. Satu lembar per mesin per hari. Ketik langsung di tabel, lalu tekan Simpan. Jam yang sudah lewat lebih dari ${lockDurationLabel} terkunci.`
-                                  : 'Hasil inputan parameter mesin per jam dari operator. Satu lembar per mesin per hari (mode baca saja).'
+                            can_write
+                                ? `Pembacaan parameter mesin per jam. Satu lembar per mesin per hari. Ketik langsung di tabel, lalu tekan Simpan. Jam yang sudah lewat lebih dari ${lockDurationLabel} terkunci.`
+                                : 'Hasil inputan parameter mesin per jam dari operator. Satu lembar per mesin per hari (mode baca saja).'
                         }
                         actions={
-                            isReview ? (
-                                !noEngine && can_correct ? (
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        {correcting && dirtySlots.length > 0 && (
-                                            <span className="text-[13px] text-amber-600">
-                                                {dirtySlots.length} jam belum
-                                                disimpan
-                                            </span>
-                                        )}
-                                        {correcting && operating && (
-                                            <Button
-                                                onClick={saveGrid}
-                                                disabled={
-                                                    saving ||
-                                                    dirtySlots.length === 0
-                                                }
-                                                size="sm"
-                                            >
-                                                <Save className="size-4" />
-                                                {saving
-                                                    ? 'Menyimpan…'
-                                                    : 'Simpan Koreksi'}
-                                            </Button>
-                                        )}
-                                        <Button
-                                            type="button"
-                                            variant={
-                                                correcting
-                                                    ? 'secondary'
-                                                    : 'outline'
-                                            }
-                                            size="sm"
-                                            className="gap-1.5"
-                                            onClick={() =>
-                                                setCorrecting((on) => !on)
-                                            }
-                                        >
-                                            {correcting ? (
-                                                <>
-                                                    <Lock className="size-4" />
-                                                    Tutup Mode Koreksi
-                                                </>
-                                            ) : (
-                                                <>
-                                                    <LockOpen className="size-4" />
-                                                    Buka Mode Koreksi
-                                                </>
-                                            )}
-                                        </Button>
-                                    </div>
-                                ) : undefined
-                            ) : can_write && !noEngine ? (
+                            can_write && !noEngine ? (
                                 <div className="flex flex-wrap items-center gap-3">
                                     {errors.sheet && (
                                         <span className="text-[13px] text-destructive">
@@ -726,7 +797,7 @@ export default function LogsheetInput({
                             ) : undefined
                         }
                     />
-                )}
+                ) : null}
 
                 {!noEngine && !compact && !isReview && (
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -881,7 +952,7 @@ export default function LogsheetInput({
                             </div>
                         )}
                     </div>
-                ) : (
+                ) : !isReview ? (
                     <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3">
                         <OperasiSelect
                             label="Unit"
@@ -953,7 +1024,7 @@ export default function LogsheetInput({
                             </label>
                         )}
                     </div>
-                )}
+                ) : null}
 
                 {isReview && machine_statuses.length > 0 && (
                     <LogsheetReviewPanel
@@ -971,85 +1042,83 @@ export default function LogsheetInput({
                 )}
 
                 {isReview && !noEngine && (
-                    <div className="flex flex-col gap-3 rounded-lg border border-border bg-card p-3 md:p-4">
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                            <div className="space-y-1">
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <h3 className="text-base font-bold text-foreground">
-                                        {engineName}
-                                    </h3>
-                                    {selectedMachine?.code ? (
-                                        <MachineStatusBadge
-                                            code={selectedMachine.code}
-                                        />
-                                    ) : (
-                                        <span className="inline-flex items-center rounded border border-border bg-muted px-1.5 py-px text-[10.5px] font-semibold text-muted-foreground">
-                                            Belum diisi
-                                        </span>
-                                    )}
-                                    <span className="text-xs text-muted-foreground">
-                                        {selectedMachine?.code
-                                            ? selectedMachine.label
-                                            : 'Belum ada status mesin pada tanggal ini'}
+                    <div className="flex flex-col gap-2 rounded-lg border border-border bg-card px-3 py-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                            <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+                                <h3 className="text-sm font-bold text-foreground">
+                                    {engineName}
+                                </h3>
+                                {selectedMachine?.code ? (
+                                    <MachineStatusBadge
+                                        code={selectedMachine.code}
+                                    />
+                                ) : (
+                                    <span className="inline-flex items-center rounded border border-border bg-muted px-1.5 py-px text-[10.5px] font-semibold text-muted-foreground">
+                                        Belum diisi
                                     </span>
-                                </div>
+                                )}
+                                <span className="text-xs text-muted-foreground">
+                                    {selectedMachine?.code
+                                        ? selectedMachine.label
+                                        : 'Belum ada status pada tanggal ini'}
+                                </span>
+                                {(header.shift || header.input_by_name) && (
+                                    <span className="text-xs text-muted-foreground">
+                                        ·{' '}
+                                        {header.shift && (
+                                            <>
+                                                Shift{' '}
+                                                <b className="text-foreground">
+                                                    {header.shift}
+                                                </b>
+                                                {header.input_by_name
+                                                    ? ' · '
+                                                    : ''}
+                                            </>
+                                        )}
+                                        {header.input_by_name && (
+                                            <>
+                                                <b className="text-foreground">
+                                                    {header.input_by_name}
+                                                </b>
+                                                {header.updated_at &&
+                                                    ` (${header.updated_at} WITA)`}
+                                            </>
+                                        )}
+                                    </span>
+                                )}
                                 {(selectedMachine?.note ||
                                     machine_status.note) && (
-                                    <p className="text-xs font-medium text-amber-800 dark:text-amber-300">
-                                        Catatan status:{' '}
+                                    <span className="rounded bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                                        Catatan:{' '}
                                         {selectedMachine?.note ||
                                             machine_status.note}
-                                    </p>
+                                    </span>
                                 )}
-                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                                    {header.shift && (
-                                        <span>
-                                            Shift{' '}
-                                            <b className="text-foreground">
-                                                {header.shift}
-                                            </b>
-                                        </span>
-                                    )}
-                                    {header.input_by_name ? (
-                                        <span>
-                                            Diinput oleh{' '}
-                                            <b className="text-foreground">
-                                                {header.input_by_name}
-                                            </b>
-                                            {header.updated_at &&
-                                                ` · ${header.updated_at} WITA`}
-                                        </span>
-                                    ) : (
-                                        <span>
-                                            Belum ada operator yang mengisi pada
-                                            tanggal ini
-                                        </span>
-                                    )}
-                                </div>
                             </div>
-                            <div className="flex flex-wrap items-center gap-2">
-                                {!compact && (
-                                    <>
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            onClick={() => openExport('pdf')}
-                                            className="gap-1.5"
+
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                {!formHidden &&
+                                    !reviewEmptyStopped &&
+                                    stats.map((stat) => (
+                                        <div
+                                            key={stat.label}
+                                            title={stat.hint}
+                                            className="flex items-baseline gap-1.5 rounded border border-border/80 bg-muted/40 px-2 py-1 text-xs"
                                         >
-                                            <FileDown className="size-4 text-rose-600" />
-                                            Export PDF
-                                        </Button>
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            onClick={() => openExport('excel')}
-                                            className="gap-1.5"
-                                        >
-                                            <FileSpreadsheet className="size-4 text-emerald-600" />
-                                            Export Excel
-                                        </Button>
-                                    </>
-                                )}
+                                            <span className="text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
+                                                {stat.label}
+                                            </span>
+                                            <span className="font-bold tabular-nums text-foreground">
+                                                {stat.value}
+                                            </span>
+                                            {stat.unit && (
+                                                <span className="text-[10px] text-muted-foreground">
+                                                    {stat.unit}
+                                                </span>
+                                            )}
+                                        </div>
+                                    ))}
                                 {compact && can_correct && (
                                     <Button
                                         type="button"
@@ -1057,7 +1126,7 @@ export default function LogsheetInput({
                                         variant={
                                             correcting ? 'secondary' : 'outline'
                                         }
-                                        className="gap-1.5"
+                                        className="h-7 gap-1.5 text-xs"
                                         onClick={() =>
                                             setCorrecting((on) => !on)
                                         }
@@ -1193,7 +1262,8 @@ export default function LogsheetInput({
                     </div>
                 )}
 
-                {!noEngine &&
+                {!isReview &&
+                    !noEngine &&
                     !formHidden &&
                     !reviewEmptyStopped &&
                     !compact &&
@@ -1265,8 +1335,7 @@ export default function LogsheetInput({
                 {!noEngine && !formHidden && multiSheet && !compact && (
                     <div
                         className={cn(
-                            'gap-2',
-                            compact ? 'grid grid-cols-2' : 'flex flex-wrap',
+                            isReview ? 'flex flex-wrap gap-1.5' : 'flex flex-wrap gap-2',
                         )}
                         role="tablist"
                         aria-label="Lembar logsheet"
@@ -1285,7 +1354,10 @@ export default function LogsheetInput({
                                         visit({ lembar: sheet.key })
                                     }
                                     className={cn(
-                                        'flex min-w-0 shrink-0 flex-col items-start rounded-lg border px-3 py-2 text-left transition',
+                                        'flex min-w-0 shrink-0 rounded-lg border text-left transition',
+                                        isReview
+                                            ? 'items-center gap-1.5 rounded-md px-2.5 py-1'
+                                            : 'flex-col items-start px-3 py-2',
                                         selected
                                             ? 'border-primary bg-primary/10 ring-1 ring-primary/30'
                                             : 'border-border bg-card hover:bg-muted/50',
@@ -1293,10 +1365,8 @@ export default function LogsheetInput({
                                 >
                                     <span
                                         className={cn(
-                                            'text-[13px] font-semibold',
-                                            compact
-                                                ? 'leading-tight'
-                                                : 'whitespace-nowrap',
+                                            'font-semibold whitespace-nowrap',
+                                            isReview ? 'text-xs' : 'text-[13px]',
                                             selected
                                                 ? 'text-primary'
                                                 : 'text-foreground',
@@ -1312,7 +1382,7 @@ export default function LogsheetInput({
                                     {!operating && (
                                         <MachineStatusBadge
                                             code={machine_status.code}
-                                            className="mt-1"
+                                            className={isReview ? '' : 'mt-1'}
                                         />
                                     )}
                                 </button>
