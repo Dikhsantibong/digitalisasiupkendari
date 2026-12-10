@@ -20,6 +20,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $uraian
  * @property Carbon|null $tanggal
  * @property string $status
+ * @property string|null $eviden
  * @property int|null $input_by
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -34,6 +35,7 @@ use Illuminate\Support\Carbon;
     'uraian',
     'tanggal',
     'status',
+    'eviden',
     'input_by',
 ])]
 class OperasiPermitToWork extends Model

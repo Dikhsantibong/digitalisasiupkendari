@@ -109,6 +109,12 @@
         .font-bold {
             font-weight: bold;
         }
+        .eviden img {
+            max-width: 68px;
+            max-height: 48px;
+            display: block;
+            margin: 0 auto;
+        }
     </style>
 </head>
 <body>
@@ -147,14 +153,15 @@
     <table class="data-table">
         <thead>
             <tr>
-                <th rowspan="2" style="width: 32px;">NO</th>
-                <th rowspan="2" style="width: 290px;">URAIAN</th>
-                <th rowspan="2" style="width: 90px;">TANGGAL</th>
+                <th rowspan="2" style="width: 28px;">NO</th>
+                <th rowspan="2">URAIAN</th>
+                <th rowspan="2" style="width: 75px;">TANGGAL</th>
                 <th colspan="2">STATUS</th>
+                <th rowspan="2" style="width: 78px;">EVIDEN FOTO</th>
             </tr>
             <tr>
-                <th style="width: 65px;">OPEN</th>
-                <th style="width: 65px;">CLOSE</th>
+                <th style="width: 50px;">OPEN</th>
+                <th style="width: 50px;">CLOSE</th>
             </tr>
         </thead>
         <tbody>
@@ -165,12 +172,18 @@
                     <td class="text-center">{{ $row['tanggal'] }}</td>
                     <td class="text-center font-bold">{{ $row['open'] }}</td>
                     <td class="text-center font-bold">{{ $row['close'] }}</td>
+                    <td class="text-center eviden">
+                        @if(!empty($row['eviden_url']))
+                            <img src="{{ $row['eviden_url'] }}" alt="Eviden PTW {{ $row['no_urut'] }}">
+                        @endif
+                    </td>
                 </tr>
             @endforeach
             <tr style="background-color: #f9f9f9;" class="font-bold">
                 <td colspan="3" class="text-center font-bold">TOTAL</td>
                 <td class="text-center">{{ $totalOpen }}</td>
                 <td class="text-center">{{ $totalClose }}</td>
+                <td class="text-center">{{ ($totalEviden ?? 0) > 0 ? $totalEviden.' foto' : '' }}</td>
             </tr>
         </tbody>
     </table>

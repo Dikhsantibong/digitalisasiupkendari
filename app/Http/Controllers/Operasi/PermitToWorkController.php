@@ -7,20 +7,31 @@ use App\Enums\PermissionName;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Har\FlmOperasiController;
+use App\Http\Controllers\PublicMediaController;
 use App\Models\OperasiPermitToWork;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Support\PdfPhoto;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class PermitToWorkController extends Controller
 {
     use AuthorizesFieldInput;
+
+    /** @var array<string, string> */
+    private const EVIDEN_MESSAGES = [
+        'rows.*.eviden_file.image' => 'Eviden PTW harus berupa foto.',
+        'rows.*.eviden_file.max' => 'Ukuran foto eviden PTW paling besar 10 MB.',
+    ];
 
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
@@ -63,7 +74,7 @@ class PermitToWorkController extends Controller
 
         for ($i = 1; $i <= $rowCount; $i++) {
             $rec = $records->get($i);
-            $hasData = $rec && (! empty($rec->uraian) || ! empty($rec->tanggal));
+            $hasData = $rec && (! empty($rec->uraian) || ! empty($rec->tanggal) || ! empty($rec->eviden));
             $status = $rec ? strtolower($rec->status) : 'open';
 
             if ($hasData) {
@@ -80,6 +91,8 @@ class PermitToWorkController extends Controller
                 'uraian' => $rec?->uraian ?? '',
                 'tanggal' => $rec?->tanggal?->format('Y-m-d') ?? '',
                 'status' => $status,
+                'eviden' => $rec?->eviden,
+                'eviden_url' => $this->evidenUrl($rec?->eviden),
             ];
         }
 
@@ -123,36 +136,71 @@ class PermitToWorkController extends Controller
             'rows.*.uraian' => ['nullable', 'string'],
             'rows.*.tanggal' => ['nullable', 'date'],
             'rows.*.status' => ['required', 'string', 'in:open,close'],
-        ]);
+            // Keep existing photo via stored path; upload a new one via eviden_file.
+            'rows.*.eviden' => ['nullable', 'string', 'max:255'],
+            'rows.*.eviden_file' => ['nullable', 'image', 'max:10240'],
+        ], self::EVIDEN_MESSAGES);
 
-        foreach ($validated['rows'] as $row) {
-            $hasData = ! empty(trim($row['uraian'] ?? '')) || ! empty($row['tanggal']);
+        $month = (int) $validated['month'];
+        $year = (int) $validated['year'];
+        $folder = "operasi-ptw/{$unit->id}";
 
-            if (! $hasData) {
-                OperasiPermitToWork::query()
-                    ->where('unit_id', $unit->id)
-                    ->where('year', (int) $validated['year'])
-                    ->where('month', (int) $validated['month'])
-                    ->where('no_urut', (int) $row['no_urut'])
-                    ->delete();
+        $existing = OperasiPermitToWork::query()
+            ->where('unit_id', $unit->id)
+            ->where('year', $year)
+            ->where('month', $month)
+            ->get()
+            ->keyBy('no_urut');
 
-                continue;
+        $previousPhotos = $existing->pluck('eviden')->filter()->values()->all();
+        $keptPhotos = [];
+
+        DB::transaction(function () use ($validated, $request, $unit, $year, $month, $user, $folder, $existing, &$keptPhotos): void {
+            foreach ($validated['rows'] as $index => $row) {
+                $noUrut = (int) $row['no_urut'];
+                /** @var OperasiPermitToWork|null $old */
+                $old = $existing->get($noUrut);
+                $upload = $request->file("rows.{$index}.eviden_file");
+                $eviden = $this->resolveEviden($row, $upload, $old?->eviden, $folder);
+
+                $hasData = ! empty(trim((string) ($row['uraian'] ?? ''))) || ! empty($row['tanggal']) || $eviden !== null;
+
+                if (! $hasData) {
+                    OperasiPermitToWork::query()
+                        ->where('unit_id', $unit->id)
+                        ->where('year', $year)
+                        ->where('month', $month)
+                        ->where('no_urut', $noUrut)
+                        ->delete();
+
+                    continue;
+                }
+
+                if ($eviden !== null) {
+                    $keptPhotos[] = $eviden;
+                }
+
+                OperasiPermitToWork::query()->updateOrCreate(
+                    [
+                        'unit_id' => $unit->id,
+                        'year' => $year,
+                        'month' => $month,
+                        'no_urut' => $noUrut,
+                    ],
+                    [
+                        'uraian' => $row['uraian'] ?? null,
+                        'tanggal' => ! empty($row['tanggal']) ? Carbon::parse($row['tanggal'])->toDateString() : null,
+                        'status' => strtolower($row['status']),
+                        'eviden' => $eviden,
+                        'input_by' => $user->id,
+                    ]
+                );
             }
+        });
 
-            OperasiPermitToWork::query()->updateOrCreate(
-                [
-                    'unit_id' => $unit->id,
-                    'year' => (int) $validated['year'],
-                    'month' => (int) $validated['month'],
-                    'no_urut' => (int) $row['no_urut'],
-                ],
-                [
-                    'uraian' => $row['uraian'] ?? null,
-                    'tanggal' => $row['tanggal'] ? Carbon::parse($row['tanggal'])->toDateString() : null,
-                    'status' => strtolower($row['status']),
-                    'input_by' => $user->id,
-                ]
-            );
+        $removedPhotos = array_values(array_diff($previousPhotos, $keptPhotos));
+        if ($removedPhotos !== []) {
+            Storage::disk('public')->delete($removedPhotos);
         }
 
         $this->activityLogger->log(
@@ -217,12 +265,13 @@ class PermitToWorkController extends Controller
         $rows = [];
         $totalOpen = 0;
         $totalClose = 0;
+        $totalEviden = 0;
 
         $rowCount = max(30, $records->keys()->max() ?? 30);
 
         for ($i = 1; $i <= $rowCount; $i++) {
             $rec = $records->get($i);
-            $hasData = $rec && (! empty($rec->uraian) || ! empty($rec->tanggal));
+            $hasData = $rec && (! empty($rec->uraian) || ! empty($rec->tanggal) || ! empty($rec->eviden));
             $status = $rec ? strtolower($rec->status) : 'open';
 
             $isOpen = $hasData && $status === 'open';
@@ -235,12 +284,18 @@ class PermitToWorkController extends Controller
                 $totalClose += 1;
             }
 
+            $evidenUrl = $this->evidenUrl($rec?->eviden, embed: true);
+            if ($evidenUrl !== null) {
+                $totalEviden += 1;
+            }
+
             $rows[] = [
                 'no_urut' => $i,
                 'uraian' => $rec?->uraian ?? '',
                 'tanggal' => $rec?->tanggal?->format('d/m/Y') ?? '',
                 'open' => $isOpen ? '✓' : '',
                 'close' => $isClose ? '✓' : '',
+                'eviden_url' => $evidenUrl,
             ];
         }
 
@@ -264,8 +319,47 @@ class PermitToWorkController extends Controller
             'rows' => $rows,
             'totalOpen' => $totalOpen,
             'totalClose' => $totalClose,
+            'totalEviden' => $totalEviden,
             'logoLeft' => $logoLeft,
             'logoRight' => $logoRight,
         ]];
+    }
+
+    /**
+     * Resolve the stored eviden photo path for a row after save.
+     *
+     * @param  array<string, mixed>  $row
+     */
+    private function resolveEviden(array $row, mixed $upload, ?string $current, string $folder): ?string
+    {
+        if ($upload instanceof UploadedFile) {
+            return $upload->store($folder, 'public');
+        }
+
+        if (! array_key_exists('eviden', $row)) {
+            return $current;
+        }
+
+        $candidate = trim((string) ($row['eviden'] ?? ''));
+
+        if ($candidate !== '' && str_starts_with($candidate, $folder.'/') && ($candidate === $current || Storage::disk('public')->exists($candidate))) {
+            return $candidate;
+        }
+
+        return null;
+    }
+
+    /**
+     * Public media URL for the UI, or resized base64 data URI for dompdf.
+     */
+    private function evidenUrl(?string $path, bool $embed = false): ?string
+    {
+        if ($path === null || $path === '' || ! Storage::disk('public')->exists($path)) {
+            return null;
+        }
+
+        return $embed
+            ? PdfPhoto::dataUri($path)
+            : PublicMediaController::url($path);
     }
 }

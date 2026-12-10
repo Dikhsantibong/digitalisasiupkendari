@@ -72,3 +72,6 @@ Two steps (user wants this, 2026-12-09): `index` sends `machine_statuses` (every
 
 ## PLTD Wua-Wua = template MaK (logsheet & patrol check)
 User (2026-12-09): PLTD Wua-Wua machines (MAK #1–#5) use logsheet template `mak-pltd-wua-wua` (3 hourly lembar `logsheet-1` Mesin, `logsheet-2` Panel, `logsheet-3` Mesin, slots 00:00–23:00) and Patrol Check template `mak-pltd-wua-wua` (monthly, 17 components; `system` = "N. COMPONENT", `peralatan` = the check). Both were added by migrations that only set machines whose template was null. Load / kWh Meter keep the codes `LOAD` / `KWH_METER` (read across templates by Jam Mesin, kWh and Monitoring) — keep those codes when editing the form. Earlier Wua-Wua readings stay on the Cummins parameters.
+
+## Resume Statistik per bagian
+User (2026-12-10): Resume Statistik is every employee's summary, not operator-only. Kehadiran is shared; the pekerjaan counted follow `OperatorResume::bagianOf()` (employees.division, else Employee::fieldDivision, else 'umum'): 'operasi' keeps OperatorResume::PEKERJAAN, other bagian use `OperatorResume::BAGIAN_PEKERJAAN` (table + ym/created/checked counted by input_by / checked_by of the employee's account) + Total Aktivitas. Frontend reads `options.pekerjaan_bagian[row.bagian]`. Add a new module input to its bagian there.

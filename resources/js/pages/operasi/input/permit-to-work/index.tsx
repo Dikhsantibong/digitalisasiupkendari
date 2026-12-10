@@ -9,9 +9,11 @@ import {
     Trash2,
 } from 'lucide-react';
 import { useState } from 'react';
+import { toast } from 'sonner';
 import { EntryBadge, entryDate, MobileRowFlow } from '@/components/mobile/entry-flow';
 import { MobileRowEditor } from '@/components/mobile/row-editor';
 import { StickyActionBar } from '@/components/mobile/sticky-action-bar';
+import { EvidencePhotoField } from '@/components/operasi/evidence-photo-field';
 import { OperasiSelect } from '@/components/operasi/filter-select';
 import { PageHeader } from '@/components/page-header';
 import { AutoWrapCellInput } from '@/components/ui/auto-wrap-input';
@@ -29,6 +31,9 @@ type PtwRow = {
     uraian: string;
     tanggal: string;
     status: 'open' | 'close';
+    eviden?: string | null;
+    eviden_url?: string | null;
+    eviden_file?: File | null;
 };
 
 type Props = {
@@ -119,13 +124,19 @@ export default function PermitToWorkInput({
                 uraian: '',
                 tanggal: '',
                 status: 'open',
+                eviden: null,
+                eviden_url: null,
+                eviden_file: null,
             },
         ]);
         setIsDirty(true);
     };
 
     const [shownBlank, setShownBlank] = useState(1);
-    const filled = (row: PtwRow) => row.uraian.trim() !== '' || row.tanggal !== '';
+    const hasPhoto = (row: PtwRow) =>
+        Boolean(row.eviden || row.eviden_url || row.eviden_file);
+    const filled = (row: PtwRow) =>
+        row.uraian.trim() !== '' || row.tanggal !== '' || hasPhoto(row);
     const blankIndexes = rows.map((row, index) => (filled(row) ? -1 : index)).filter((index) => index >= 0);
     const mobileIndexes = rows
         .map((row, index) => index)
@@ -141,6 +152,28 @@ export default function PermitToWorkInput({
         }
     };
 
+    const handlePickPhoto = (index: number, file: File) => {
+        const updated = [...rows];
+        updated[index] = {
+            ...updated[index],
+            eviden_file: file,
+        };
+        setRows(updated);
+        setIsDirty(true);
+    };
+
+    const handleRemovePhoto = (index: number) => {
+        const updated = [...rows];
+        updated[index] = {
+            ...updated[index],
+            eviden: null,
+            eviden_url: null,
+            eviden_file: null,
+        };
+        setRows(updated);
+        setIsDirty(true);
+    };
+
     const handleClearRow = (index: number) => {
         const updated = [...rows];
         updated[index] = {
@@ -148,6 +181,9 @@ export default function PermitToWorkInput({
             uraian: '',
             tanggal: '',
             status: 'open',
+            eviden: null,
+            eviden_url: null,
+            eviden_file: null,
         };
         setRows(updated);
         setIsDirty(true);
@@ -161,13 +197,35 @@ export default function PermitToWorkInput({
                 unit_id: filters.unit_id,
                 month: filters.month,
                 year: filters.year,
-                rows,
+                rows: rows.map(
+                    ({ no_urut, uraian, tanggal, status, eviden, eviden_file }) => ({
+                        no_urut,
+                        uraian,
+                        tanggal,
+                        status,
+                        eviden: eviden ?? null,
+                        ...(eviden_file ? { eviden_file } : {}),
+                    }),
+                ),
             },
             {
                 preserveScroll: true,
-                onSuccess: () => {
+                onSuccess: (page) => {
+                    const nextRows = (page.props as unknown as Props).rows;
+                    setSyncedRows(nextRows);
+                    setRows(nextRows);
                     setIsDirty(false);
                     onSaved?.();
+                },
+                onError: (errors) => {
+                    const [key, message] = Object.entries(errors)[0] ?? [];
+                    const match = key?.match(/^rows\.(\d+)\./);
+
+                    toast.error(
+                        match
+                            ? `Baris #${Number(match[1]) + 1}: ${message}`
+                            : (message ?? 'Gagal menyimpan Permit to Work.'),
+                    );
                 },
                 onFinish: () => setSaving(false),
             },
@@ -185,11 +243,10 @@ export default function PermitToWorkInput({
         window.open(url, '_blank');
     };
 
-    const activeRows = rows.filter(
-        (r) => r.uraian.trim() !== '' || r.tanggal !== '',
-    );
+    const activeRows = rows.filter(filled);
     const totalOpen = activeRows.filter((r) => r.status === 'open').length;
     const totalClose = activeRows.filter((r) => r.status === 'close').length;
+    const totalEviden = activeRows.filter(hasPhoto).length;
     const totalPtw = activeRows.length;
     const completionRate =
         totalPtw > 0 ? Math.round((totalClose / totalPtw) * 100) : 0;
@@ -208,7 +265,17 @@ export default function PermitToWorkInput({
                     empty="Belum ada izin kerja (PTW) periode ini. Tekan Tambah untuk mengisi."
                     title={(row) => row.uraian || 'Izin kerja'}
                     badge={(row) => <EntryBadge tone={row.status === 'close' ? 'done' : 'open'}>{row.status}</EntryBadge>}
-                    meta={(row) => [['Tanggal', entryDate(row.tanggal)]]}
+                    meta={(row) => {
+                        const items: [string, string][] = [
+                            ['Tanggal', entryDate(row.tanggal)],
+                        ];
+
+                        if (hasPhoto(row)) {
+                            items.push(['Eviden', 'Ada foto']);
+                        }
+
+                        return items;
+                    }}
                     formTitle={(row, index, isNew) => (isNew ? 'Izin kerja baru' : `PTW #${index + 1}`)}
                     formSubtitle="Permit to Work"
                     onChange={(index, key, value) => handleRowChange(index, key, value)}
@@ -238,6 +305,36 @@ export default function PermitToWorkInput({
                             options: ['OPEN', 'CLOSE'],
                             parse: (value) => (value === 'CLOSE' ? 'close' : 'open'),
                             display: (row) => row.status.toUpperCase(),
+                        },
+                        {
+                            key: 'eviden',
+                            label: 'Eviden Foto',
+                            type: 'custom',
+                            render: (row) => {
+                                const rowIndex = rows.findIndex(
+                                    (item) => item.no_urut === row.no_urut,
+                                );
+
+                                return (
+                                    <EvidencePhotoField
+                                        label={`Eviden PTW #${row.no_urut}`}
+                                        url={row.eviden_url ?? null}
+                                        file={row.eviden_file ?? null}
+                                        onPick={(file) => {
+                                            if (rowIndex >= 0) {
+                                                handlePickPhoto(rowIndex, file);
+                                            }
+                                        }}
+                                        onRemove={() => {
+                                            if (rowIndex >= 0) {
+                                                handleRemovePhoto(rowIndex);
+                                            }
+                                        }}
+                                        disabled={!can_write}
+                                        size="md"
+                                    />
+                                );
+                            },
                         },
                     ]}
                 />
@@ -446,19 +543,20 @@ export default function PermitToWorkInput({
                                 <thead>
                                     <tr>
                                         <th rowSpan={2} className={cn(xlTh, 'w-14')}>NO</th>
-                                        <th rowSpan={2} className={cn(xlTh, 'min-w-[320px] text-left')}>URAIAN</th>
-                                        <th rowSpan={2} className={cn(xlTh, 'w-40')}>TANGGAL</th>
+                                        <th rowSpan={2} className={cn(xlTh, 'min-w-[300px] text-left')}>URAIAN</th>
+                                        <th rowSpan={2} className={cn(xlTh, 'w-36')}>TANGGAL</th>
                                         <th colSpan={2} className={xlTh}>STATUS</th>
+                                        <th rowSpan={2} className={cn(xlTh, 'w-24')}>EVIDEN FOTO</th>
                                         {can_write && <th rowSpan={2} className={cn(xlTh, 'w-12')} />}
                                     </tr>
                                     <tr>
-                                        <th className={cn(xlTh, 'w-28 bg-yellow-100 dark:bg-yellow-900')}>OPEN</th>
-                                        <th className={cn(xlTh, 'w-28 bg-yellow-100 dark:bg-yellow-900')}>CLOSE</th>
+                                        <th className={cn(xlTh, 'w-24 bg-yellow-100 dark:bg-yellow-900')}>OPEN</th>
+                                        <th className={cn(xlTh, 'w-24 bg-yellow-100 dark:bg-yellow-900')}>CLOSE</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {rows.map((row, index) => {
-                                        const hasData = row.uraian.trim() !== '' || row.tanggal !== '';
+                                        const hasData = filled(row);
 
                                         return (
                                             <tr key={row.no_urut} className="hover:bg-muted/30">
@@ -508,6 +606,23 @@ export default function PermitToWorkInput({
                                                         </td>
                                                     );
                                                 })}
+                                                <td className={cn(xlTd, 'h-auto p-1 text-center align-middle')}>
+                                                    <div className="flex justify-center">
+                                                        {!can_write && !hasPhoto(row) ? (
+                                                            <span className="text-xs text-muted-foreground">-</span>
+                                                        ) : (
+                                                            <EvidencePhotoField
+                                                                label={`Eviden PTW #${row.no_urut}`}
+                                                                url={row.eviden_url ?? null}
+                                                                file={row.eviden_file ?? null}
+                                                                onPick={(file) => handlePickPhoto(index, file)}
+                                                                onRemove={() => handleRemovePhoto(index)}
+                                                                disabled={!can_write}
+                                                                size="sm"
+                                                            />
+                                                        )}
+                                                    </div>
+                                                </td>
                                                 {can_write && (
                                                     <td className={cn(xlTd, 'text-center')}>
                                                         <Button
@@ -528,6 +643,9 @@ export default function PermitToWorkInput({
                                         <td colSpan={3} className={cn(xlTd, 'text-center')}>TOTAL</td>
                                         <td className={cn(xlTd, 'text-center text-amber-700 dark:text-amber-200')}>{totalOpen}</td>
                                         <td className={cn(xlTd, 'text-center text-emerald-700 dark:text-emerald-200')}>{totalClose}</td>
+                                        <td className={cn(xlTd, 'text-center text-xs')}>
+                                            {totalEviden > 0 ? `${totalEviden} foto` : ''}
+                                        </td>
                                         {can_write && <td className={xlTd} />}
                                     </tr>
                                 </tbody>

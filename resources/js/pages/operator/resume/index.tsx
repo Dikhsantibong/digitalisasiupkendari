@@ -26,6 +26,9 @@ type EmployeeResume = {
     regu: string | null;
     is_shift_leader: boolean;
     group: 'shift' | 'non_shift';
+    /** The bagian whose pekerjaan are counted (Operasi, Pemeliharaan, K3, …). */
+    bagian: string;
+    bagian_label: string;
     has_account: boolean;
     kehadiran: {
         jadwal_kerja: number;
@@ -76,6 +79,7 @@ type Props = {
         units: IdName[];
         years: number[];
         pekerjaan: Record<string, string>;
+        pekerjaan_bagian: Record<string, Record<string, string>>;
         absen: Record<string, string>;
     };
     employees: EmployeeResume[];
@@ -115,7 +119,8 @@ const percent = (value: number | null) =>
     value === null ? '-' : `${Math.round(value * 100)}%`;
 
 /**
- * Resume Statistik — realisasi shift harian per operator: kehadiran against the
+ * Resume Statistik — every employee's summary (kegiatan follow their bagian):
+ * realisasi harian: kehadiran against the
  * Jadwal Shift, tukar shift, the work saved and, per day, the planned shift,
  * the absen masuk / pulang and what was done. An operator sees only their own.
  */
@@ -137,7 +142,11 @@ export default function OperatorResume({
             { ...filters, ...patch },
             { preserveScroll: true },
         );
-    const pekerjaan = Object.entries(options.pekerjaan);
+    // Each card counts the pekerjaan of the employee's own bagian (user, 2026-12-10).
+    const pekerjaanOf = (employee: EmployeeResume): [string, string][] =>
+        Object.entries(
+            options.pekerjaan_bagian[employee.bagian] ?? options.pekerjaan,
+        );
     const groups = (['shift', 'non_shift'] as const)
         .map((group) => ({
             group,
@@ -151,7 +160,7 @@ export default function OperatorResume({
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 <PageHeader
                     title="Resume Statistik"
-                    description={`Realisasi shift harian & pekerjaan ${sees_all ? 'setiap operator' : 'Anda'} — ${unit.name}, ${period_label}. Kehadiran dihitung dari absen masuk terhadap Jadwal Shift; pekerjaan dari data yang disimpan dengan akun masing-masing.`}
+                    description={`Ringkasan kehadiran & kegiatan ${sees_all ? 'setiap pegawai' : 'Anda'} sesuai bagian dan tugasnya — ${unit.name}, ${period_label}. Kehadiran dihitung dari absen masuk terhadap Jadwal Shift; kegiatan dari data yang disimpan dengan akun masing-masing.`}
                 />
 
                 <Card className="grid grid-cols-2 gap-3 p-3 py-3 sm:flex sm:flex-row sm:flex-wrap sm:items-end">
@@ -229,7 +238,7 @@ export default function OperatorResume({
                                 >
                                     <EmployeeCard
                                         employee={employee}
-                                        pekerjaan={pekerjaan}
+                                        pekerjaan={pekerjaanOf(employee)}
                                         absen={options.absen}
                                     />
                                 </button>
@@ -242,7 +251,7 @@ export default function OperatorResume({
                     <section className="flex flex-col gap-2">
                         <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
                             <CalendarDays className="size-4 text-primary" />
-                            Realisasi shift harian — {selected.name}
+                            Realisasi harian — {selected.name}
                         </h2>
                         {!selected.has_account && (
                             <p className="text-[12px] text-amber-600">
@@ -403,6 +412,10 @@ function EmployeeCard({
                             {e.regu
                                 ? `Regu ${e.regu}${e.is_shift_leader ? ' · Leader Shift' : ''}`
                                 : (e.position ?? '-')}
+                            {' · '}
+                            <span className="font-medium text-primary">
+                                {e.bagian_label}
+                            </span>
                         </div>
                     </div>
                 </div>
@@ -472,7 +485,7 @@ function EmployeeCard({
             <div className="border-t border-border pt-2">
                 <div className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-muted-foreground uppercase">
                     <BarChart3 className="size-3.5" />
-                    Pekerjaan bulan ini
+                    Kegiatan {e.bagian_label} bulan ini
                 </div>
                 <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-[12px]">
                     {pekerjaan.map(([key, label]) => (

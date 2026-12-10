@@ -16,7 +16,9 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Resume Statistik (modul OPERATOR) — realisasi shift harian per operator:
+ * Resume Statistik — every employee's own summary; the pekerjaan follow their
+ * bagian (Operasi, Pemeliharaan, K3, PdM, Logistik, Fuel Facility; user,
+ * 2026-12-10). For Operasi: realisasi shift harian per operator:
  * kehadiran against the Jadwal Shift, tukar shift and the work saved, plus the
  * day-by-day detail of one employee ({@see OperatorResume}).
  *
@@ -71,6 +73,8 @@ class ResumeController extends Controller
                 'units' => $units->map(fn (Unit $u): array => ['id' => $u->id, 'name' => $u->name])->all(),
                 'years' => range($now->year - 1, $now->year + 1),
                 'pekerjaan' => OperatorResume::PEKERJAAN,
+                // Each employee's pekerjaan follow their bagian (row.bagian).
+                'pekerjaan_bagian' => OperatorResume::pekerjaanLabels(),
                 'absen' => OperatorResume::ABSENCE_CODES,
             ],
             'employees' => $employees,

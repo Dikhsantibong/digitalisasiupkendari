@@ -8,6 +8,9 @@ use App\Models\AttendanceCode;
 use App\Models\AttendanceRequest;
 use App\Models\Employee;
 use App\Models\EmployeePresence;
+use App\Models\HarMaterialPeralatan;
+use App\Models\HarPatrolCheckReading;
+use App\Models\Machine;
 use App\Models\Unit;
 use App\Models\User;
 use App\Models\WorkSchedule;
@@ -102,6 +105,7 @@ class ResumeStatistikTest extends TestCase
                 ->where('employees.0.pekerjaan.kondisi_abnormal', 1)
                 ->where('employees.0.pekerjaan.unsafe', 0)
                 ->where('employees.0.pekerjaan.aktivitas', 2)
+                ->where('employees.0.bagian', 'operasi')
                 // Day by day: the 3rd attended with the saves of that day, the 4th late, the 5th missed.
                 ->has('days', 31)
                 ->where('days.2.code', 'P')
@@ -137,6 +141,41 @@ class ResumeStatistikTest extends TestCase
         // TL Operasi (read-only) also sees every operator; without a choice the first one is shown.
         $this->actingAs($this->userWithRole(RoleName::TeamLeaderOperasi, $this->unit))->get(route('operator.resume.index', $this->period))
             ->assertInertia(fn ($page) => $page->has('employees', 2)->where('selected.id', fn ($id): bool => in_array($id, [$this->operatorA->id, $this->operatorB->id], true)));
+    }
+
+    /** Every employee's kegiatan follow their bagian, not the operator work (user, 2026-12-10). */
+    public function test_a_pemeliharaan_account_sees_its_own_pemeliharaan_kegiatan(): void
+    {
+        $harmes = $this->userWithRole(RoleName::Harmes, $this->unit);
+        $employee = Employee::factory()->create(['unit_id' => $this->unit->id, 'user_id' => $harmes->id, 'is_active' => true, 'name' => 'Harun', 'position' => 'Harmes']);
+        $machine = Machine::factory()->create(['unit_id' => $this->unit->id, 'is_active' => true]);
+        foreach ([3, 4] as $day) {
+            HarPatrolCheckReading::query()->create(['unit_id' => $this->unit->id, 'machine_id' => $machine->id, 'year' => 2026, 'month' => 8, 'day' => $day, 'values' => ['temp' => '70'], 'input_by' => $harmes->id]);
+        }
+        // Two checks on one day count once.
+        foreach (['Kunci Momen', 'Feeler Gauge'] as $item) {
+            HarMaterialPeralatan::query()->create(['unit_id' => $this->unit->id, 'year' => 2026, 'month' => 8, 'kategori' => 'PERALATAN', 'nama_item' => $item, 'satuan' => 'Unit', 'kelengkapan' => 'lengkap', 'checked_by' => $harmes->id, 'checked_at' => Carbon::parse('2026-08-05 10:00', 'Asia/Makassar')->utc()]);
+        }
+
+        $this->actingAs($harmes)
+            ->get(route('operator.resume.index', $this->period))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('selected.id', $employee->id)
+                ->where('employees.0.bagian', 'pemeliharaan')
+                ->where('employees.0.bagian_label', 'Pemeliharaan')
+                ->where('employees.0.pekerjaan.patrol_check', 2)
+                ->where('employees.0.pekerjaan.cek_material', 1)
+                ->where('employees.0.pekerjaan', fn ($pekerjaan): bool => ! isset($pekerjaan['logsheet']) && ! isset($pekerjaan['mutasi']))
+                ->where('options.pekerjaan_bagian.pemeliharaan.patrol_check', 'Patrol Check Pemeliharaan')
+                ->where('options.pekerjaan_bagian.k3.apar', 'Inspeksi APAR/APAB'));
+
+        // A Koordinator K3 gets the K3 kegiatan.
+        $koordK3 = $this->userWithRole(RoleName::KoordinatorK3, $this->unit);
+        Employee::factory()->create(['unit_id' => $this->unit->id, 'user_id' => $koordK3->id, 'is_active' => true, 'name' => 'Koord K3', 'position' => 'Koordinator K3']);
+        $this->actingAs($koordK3)
+            ->get(route('operator.resume.index', $this->period))
+            ->assertInertia(fn ($page) => $page->where('employees.0.bagian', 'k3')->has('employees.0.pekerjaan.inspeksi'));
     }
 
     public function test_access_is_limited_to_the_operator_module_and_the_unit(): void

@@ -128,7 +128,7 @@ export const UMUM_MENUS: MobileMenu[] = [
         group: 'umum',
         title: 'Resume Statistik',
         short: 'Resume Saya',
-        description: 'Realisasi shift harian & pekerjaan yang sudah dikerjakan',
+        description: 'Ringkasan kehadiran & kegiatan sesuai bagian Anda',
         icon: BarChart3,
         tone: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
         href: resume.index().url,

@@ -23,9 +23,16 @@ use App\Models\WorkScheduleEntry;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
- * Resume Statistik — realisasi shift harian per operator for a unit & month:
+ * Resume Statistik — every employee's own summary for a unit & month (user,
+ * 2026-12-10: not only operators). Kehadiran is the same for everyone; the
+ * "pekerjaan" counted follow the employee's bagian ({@see self::BAGIAN}):
+ * Operasi keeps the operator work below, Pemeliharaan / K3 / PdM / Logistik /
+ * Fuel Facility count their own inputs ({@see self::BAGIAN_PEKERJAAN}).
+ *
+ * Operasi: realisasi shift harian per operator for a unit & month:
  * the Jadwal Shift against the presensi ({@see AttendanceCalculator}: hadir,
  * terlambat, tidak hadir, % hadir, izin / sakit / cuti), the tukar shift
  * done, and the work each one saved under their own account (logsheet, lembar
@@ -47,6 +54,70 @@ class OperatorResume
         'flm' => 'Monitoring FLM',
         'program_5s5r' => 'Program 5S5R',
         'aktivitas' => 'Total Aktivitas',
+    ];
+
+    /** Bagian (employees.division) => label. */
+    public const BAGIAN = [
+        'operasi' => 'Operasi',
+        'pemeliharaan' => 'Pemeliharaan',
+        'k3' => 'K3 & Keamanan',
+        'pdm' => 'PdM',
+        'logistik' => 'Logistik',
+        'fuel_facility' => 'Fuel Facility',
+        'umum' => 'Umum',
+    ];
+
+    /**
+     * The inputs counted per bagian (Operasi uses {@see self::PEKERJAAN}): key
+     * => [label, table, how]. "ym" = rows of the month (year / month columns)
+     * saved by the account (input_by), "created" = rows created in the month
+     * by the account, "checked" = days the account checked the list.
+     *
+     * @var array<string, array<string, array{0: string, 1: string, 2: string}>>
+     */
+    public const BAGIAN_PEKERJAAN = [
+        'pemeliharaan' => [
+            'patrol_check' => ['Patrol Check Pemeliharaan', 'har_patrol_check_readings', 'ym'],
+            'cek_material' => ['Cek Material & Peralatan (hari)', 'har_material_peralatans', 'checked'],
+            'laporan_kegiatan' => ['Laporan Kegiatan', 'har_laporan_kegiatans', 'ym'],
+            'laporan_gangguan' => ['Laporan Gangguan', 'har_laporan_gangguans', 'created'],
+            'logbook_mutasi' => ['Logbook Mutasi', 'har_logbook_mutasis', 'ym'],
+            'daily_meeting' => ['Daily Meeting', 'har_daily_meetings', 'ym'],
+            'unsafe' => ['Unsafe Condition', 'har_unsafe_conditions', 'ym'],
+            'program_5s5r' => ['Program 5S5R', 'har_program_5s5r_items', 'ym'],
+            'work_order' => ['Work Order', 'work_orders', 'created'],
+        ],
+        'k3' => [
+            'inspeksi' => ['Inspeksi Checklist', 'inspections', 'ym'],
+            'apar' => ['Inspeksi APAR/APAB', 'fire_extinguisher_checks', 'ym'],
+            'hydrant' => ['Inspeksi Hydrant', 'k3_hydrant_inspections', 'ym'],
+            'fire_alarm' => ['Inspeksi Fire Alarm', 'k3_fire_alarm_inspections', 'ym'],
+            'rambu' => ['Inspeksi Rambu', 'k3_rambu_inspections', 'ym'],
+            'kesiapan_apd' => ['Kesiapan APD', 'k3_kesiapan_apds', 'ym'],
+            'air_limbah' => ['Pemantauan Air Limbah', 'k3_air_limbahs', 'ym'],
+            'unsafe' => ['Unsafe Action/Condition', 'k3_kondisi_k3s', 'ym'],
+            'kecelakaan' => ['Laporan Kecelakaan', 'accident_reports', 'ym'],
+            'program_5s5r' => ['Program 5S5R', 'k3_program_5s5r_items', 'ym'],
+        ],
+        'pdm' => [
+            'realisasi_prediktif' => ['Realisasi Prediktif', 'pdm_realisasi_prediktifs', 'ym'],
+            'sample_monitoring' => ['Sample Monitoring', 'pdm_sample_monitorings', 'ym'],
+            'formulir' => ['Formulir PdM', 'pdm_form_documents', 'ym'],
+            'kesiapan_apd' => ['Kesiapan APD', 'pdm_kesiapan_apds', 'ym'],
+            'permit_to_work' => ['Permit to Work', 'pdm_permit_to_works', 'ym'],
+        ],
+        'logistik' => [
+            'formulir' => ['Formulir Logistik', 'logistik_form_rows', 'ym'],
+            'rekomendasi' => ['Rekomendasi', 'logistik_rekomendasis', 'ym'],
+            'penerimaan_bbm' => ['Penerimaan BBM', 'fuel_receipts', 'created'],
+            'penerimaan_pelumas' => ['Penerimaan Pelumas', 'lubricant_receipts', 'created'],
+            'stock_opname' => ['Stock Opname', 'physical_stock_takes', 'created'],
+        ],
+        'fuel_facility' => [
+            'penerimaan_bbm' => ['Penerimaan BBM', 'fuel_facility_bbm_receipts', 'created'],
+            'analisa_air_pendingin' => ['Analisa Air Pendingin', 'fuel_facility_cooling_water_analyses', 'ym'],
+        ],
+        'umum' => [],
     ];
 
     /** The absence codes counted apart. */
@@ -81,9 +152,10 @@ class OperatorResume
             }
 
             $ids = $employees->pluck('id')->all();
-            // The roster reads a few columns only; the account links what each one saved.
-            $accounts = Employee::query()->whereIn('id', $ids)->pluck('user_id', 'id');
-            $employees->each(fn (Employee $employee) => $employee->setAttribute('user_id', $accounts[$employee->id] ?? null));
+            // The roster reads a few columns only; the account links what each one saved, the divisi their bagian.
+            $accounts = Employee::query()->whereIn('id', $ids)->get(['id', 'user_id', 'division'])->keyBy('id');
+            $employees->each(fn (Employee $employee) => $employee->setAttribute('user_id', $accounts[$employee->id]->user_id ?? null)
+                ->setAttribute('division', $accounts[$employee->id]->division ?? null));
             $summary = $this->calculator->summarise(
                 $this->entries($unit, $month, $year, $ids),
                 $codes,
@@ -94,6 +166,7 @@ class OperatorResume
 
             foreach ($employees as $employee) {
                 $attendance = $summary[$employee->id] ?? null;
+                $bagian = self::bagianOf($employee);
                 $counts = $attendance['counts'] ?? [];
 
                 $rows[] = [
@@ -103,6 +176,8 @@ class OperatorResume
                     'regu' => $employee->regu,
                     'is_shift_leader' => (bool) $employee->is_shift_leader,
                     'group' => $group->value,
+                    'bagian' => $bagian,
+                    'bagian_label' => self::BAGIAN[$bagian],
                     'has_account' => $employee->user_id !== null,
                     'kehadiran' => [
                         'jadwal_kerja' => (int) ($attendance['jadwal_kerja'] ?? 0),
@@ -115,7 +190,9 @@ class OperatorResume
                         'absen' => collect(self::ABSENCE_CODES)->keys()->mapWithKeys(fn (string $code): array => [$code => $counts[$code] ?? 0])->all(),
                     ],
                     'tukar_shift' => $tukar[$employee->id] ?? ['menggantikan' => 0, 'digantikan' => 0],
-                    'pekerjaan' => $this->pekerjaan($unit, $employee, $month, $year, $from, $to),
+                    'pekerjaan' => $bagian === 'operasi'
+                        ? $this->pekerjaan($unit, $employee, $month, $year, $from, $to)
+                        : $this->bagianPekerjaan($bagian, $unit, $employee, $month, $year, $from, $to),
                 ];
             }
         }
@@ -248,6 +325,69 @@ class OperatorResume
                 ->where('created_at', '<=', $to->copy()->endOfDay()->shiftTimezone(PresenceRecorder::TIMEZONE)->utc())
                 ->count(),
         ];
+    }
+
+    /**
+     * The bagian of an employee: the divisi (shift operators and HAR field
+     * staff get theirs from the regu / jabatan), else Umum.
+     */
+    public static function bagianOf(Employee $employee): string
+    {
+        $division = $employee->division ?: Employee::fieldDivision($employee->position, $employee->regu);
+
+        return isset(self::BAGIAN[(string) $division]) ? (string) $division : 'umum';
+    }
+
+    /**
+     * The pekerjaan labels per bagian, Total Aktivitas last.
+     *
+     * @return array<string, array<string, string>>
+     */
+    public static function pekerjaanLabels(): array
+    {
+        $labels = ['operasi' => self::PEKERJAAN];
+
+        foreach (self::BAGIAN_PEKERJAAN as $bagian => $items) {
+            $labels[$bagian] = [...array_map(fn (array $item): string => $item[0], $items), 'aktivitas' => 'Total Aktivitas'];
+        }
+
+        return $labels;
+    }
+
+    /**
+     * What a non-Operasi employee saved under their account in the month.
+     *
+     * @return array<string, int>
+     */
+    private function bagianPekerjaan(string $bagian, Unit $unit, Employee $employee, int $month, int $year, Carbon $from, Carbon $to): array
+    {
+        $userId = $employee->user_id;
+        $fromUtc = $from->copy()->shiftTimezone(PresenceRecorder::TIMEZONE)->utc();
+        $toUtc = $to->copy()->endOfDay()->shiftTimezone(PresenceRecorder::TIMEZONE)->utc();
+        $counts = [];
+
+        foreach (self::BAGIAN_PEKERJAAN[$bagian] as $key => [, $table, $how]) {
+            if ($userId === null) {
+                $counts[$key] = 0;
+
+                continue;
+            }
+
+            $query = DB::table($table)->where('unit_id', $unit->id);
+            $counts[$key] = match ($how) {
+                'ym' => $query->where('year', $year)->where('month', $month)->where('input_by', $userId)->count(),
+                'checked' => $query->where('checked_by', $userId)->whereBetween('checked_at', [$fromUtc, $toUtc])
+                    ->pluck('checked_at')
+                    ->map(fn ($at): string => Carbon::parse($at, 'UTC')->timezone(PresenceRecorder::TIMEZONE)->toDateString())
+                    ->unique()->count(),
+                default => $query->where('input_by', $userId)->whereBetween('created_at', [$fromUtc, $toUtc])->count(),
+            };
+        }
+
+        $counts['aktivitas'] = $userId === null ? 0 : ActivityLog::query()->where('user_id', $userId)
+            ->whereBetween('created_at', [$fromUtc, $toUtc])->count();
+
+        return $counts;
     }
 
     /**
