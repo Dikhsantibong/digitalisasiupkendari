@@ -21,10 +21,11 @@ class ChecklistPatrolCheckPdmForm extends PdmForm
      * @var array<string, array{title: string, items: list<string>}>
      */
     public const AREAS = [
-        'turbin' => ['title' => 'A. TURBIN', 'items' => [
-            'Bearing Turbin',
+        // Section key stays `turbin` (saved rows); shown as Turbo Charger (user, 2026-12-11).
+        'turbin' => ['title' => 'A. TURBO CHARGER', 'items' => [
+            'Bearing Turbo Charger',
             'Suhu bearing normal',
-            'Shaft Turbin: bunyi abnormal',
+            'Shaft Turbo Charger: bunyi abnormal',
             'Rumah Bearing: kebocoran oli/grease',
         ]],
         'generator' => ['title' => 'B. GENERATOR', 'items' => [
@@ -62,7 +63,7 @@ class ChecklistPatrolCheckPdmForm extends PdmForm
 
     public function description(): string
     {
-        return 'Checklist patrol per area (turbin, generator, pelumasan, pendingin, monitoring PdM) dengan status OK/NOK/N/A, temuan, tindak lanjut, dan eviden.';
+        return 'Checklist patrol per area (turbo charger, generator, pelumasan, pendingin, monitoring PdM) dengan status OK/NOK/N/A, temuan, tindak lanjut, dan eviden.';
     }
 
     public function kopLines(string $unitName): array

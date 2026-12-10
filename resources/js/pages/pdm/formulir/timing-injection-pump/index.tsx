@@ -1,8 +1,8 @@
 import { CHECK_FIELD, PdmFormulirPage } from '@/components/pdm/formulir-page';
 import type { PdmFormulirProps } from '@/components/pdm/formulir-page';
 import { dashboard } from '@/routes';
-import pdmFormulir from '@/routes/pdm/formulir';
-import timingInjectionPumpRoutes from '@/routes/pdm/formulir/timing-injection-pump';
+import formulirPemeliharaan from '@/routes/har/formulir-pemeliharaan';
+import timingInjectionPumpRoutes from '@/routes/har/formulir-pemeliharaan/timing-injection-pump';
 
 export default function TimingInjectionPumpPage(props: PdmFormulirProps) {
     return (
@@ -36,7 +36,7 @@ export default function TimingInjectionPumpPage(props: PdmFormulirProps) {
 TimingInjectionPumpPage.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Formulir PdM', href: pdmFormulir.index() },
+        { title: 'Formulir Pemeliharaan', href: formulirPemeliharaan.index() },
         { title: 'Timing Injection Pump', href: timingInjectionPumpRoutes.index() },
     ],
 };

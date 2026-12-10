@@ -60,6 +60,19 @@ enum RoleName: string
     case AsmanPemeliharaan = 'asman_pemeliharaan';
     case AsmanK3 = 'asman_k3';
 
+    /**
+     * Pemeliharaan inputs Harmes & Harlist do not fill, so their menus stay
+     * hidden for them (user, 2026-12-11): Log Kegiatan, Lampiran Foto and
+     * Rekap Laporan Gangguan.
+     *
+     * @var list<PermissionName>
+     */
+    public const HAR_FIELD_HIDDEN_INPUTS = [
+        PermissionName::HarLapanganActivity,
+        PermissionName::HarLapanganAttachment,
+        PermissionName::HarLapanganRekapGangguan,
+    ];
+
     public function label(): string
     {
         return match ($this) {
@@ -532,7 +545,10 @@ enum RoleName: string
                 PermissionName::MachineViewAny,
                 PermissionName::MachineView,
                 PermissionName::OperatorPresensi,
-                ...PermissionName::harLapangan(),
+                ...array_values(array_filter(
+                    PermissionName::harLapangan(),
+                    fn (PermissionName $permission): bool => ! in_array($permission, self::HAR_FIELD_HIDDEN_INPUTS, true),
+                )),
             ],
 
             // A unit's own account: every divisi of that unit, view & input (no master data management, users or approvals).

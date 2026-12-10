@@ -154,6 +154,7 @@ class DocumentController extends Controller
                 ReportModule::Har, $unit->id, $month, $year,
             ),
             "Laporan-HAR-{$unit->id}-{$month}-{$year}.pdf",
+            draftWatermark: $this->isReportDraft(ReportModule::Har, $unit->id, $month, $year),
         );
     }
 

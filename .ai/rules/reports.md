@@ -99,3 +99,6 @@ User (2026-12-09): on production the status stayed "rendering" forever — PHP-F
 
 ## Uploaded photos go into PDFs through App\Support\PdfPhoto
 User (2026-12-09): photos (up to 1600 px) were embedded at full size, making PDFs heavy and slow. Use `PdfPhoto::dataUri($path)` (public disk) for every eviden/Patrol/5S5R photo in a PDF view: a copy of at most 800 px is kept in `config('reports.pdf_photo_cache')` keyed by path+size+mtime and reused; small photos are embedded unchanged. Never base64 the original file for a PDF again.
+
+## DRAFT watermark until FINAL (user, 2026-12-11)
+Every Laporan Project (Operasi/Har/K3/Logistik/Pdm document) and Laporan per divisi (Operasi/Har/K3 pengusahaan) PDF passes `draftWatermark: $this->isReportDraft(module, unit, month, year)` to `BackgroundReportPdf::respond()`; respond then adds a key part (draft and final PDFs are cached apart) and wraps the render with `DraftWatermarkPdf::stamp()` (FPDI, ExtGState alpha, rotated "DRAFT" on every page incl. attachments). Draft = workflow status is not `ReportStatus::Final` (`ReportWorkflowService::isFinal`). A new report `pdf()` must pass the same argument. The document read view shows it via `data-report-draft` (document-editor.tsx) + CSS in app.css. Tests count `(DRAFT) Tj` by reading streams via their /Length (binary streams may end in \r).

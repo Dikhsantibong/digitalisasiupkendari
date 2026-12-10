@@ -7,6 +7,8 @@ use App\Models\HarLaporanKegiatan;
 use App\Models\Machine;
 use App\Models\Unit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
@@ -207,5 +209,63 @@ class LaporanKegiatanTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->component('pdm/input/index')
                 ->where('auth.permissions', fn ($permissions): bool => collect($permissions)->contains('har.lapangan.laporan_kegiatan')));
+    }
+
+    /** Eviden foto per kegiatan (user, 2026-12-11): kept across saves, removed ones deleted. */
+    public function test_each_kegiatan_keeps_its_eviden_photos(): void
+    {
+        Storage::fake('public');
+        $unit = Unit::factory()->create();
+        $user = $this->userWithRole(RoleName::TeamLeaderPemeliharaan, $unit);
+        $period = ['unit_id' => $unit->id, 'month' => 12, 'year' => 2026, 'category' => 'mesin'];
+        $entry = fn (array $extra = []): array => [
+            'activity_date' => '2026-12-09',
+            'groups' => [['mesin' => 'MIRRLEES #1', 'judul' => 'CORRECTIVE MAINTENANCE', 'jenis_har' => '-', 'uraian' => ['Angkat liner B3 #1']]],
+            'hasil_pekerjaan' => 'Baik',
+            ...$extra,
+        ];
+
+        $this->actingAs($user)->post(route('har.pengusahaan.laporan-kegiatan.store'), $period + ['entries' => [
+            $entry(['new_photos' => [UploadedFile::fake()->image('a.jpg'), UploadedFile::fake()->image('b.jpg')]]),
+            $entry(),
+        ]])->assertSessionHasNoErrors();
+
+        $photos = HarLaporanKegiatan::query()->orderBy('sort_order')->get()->map->photos->all();
+        $this->assertCount(2, $photos[0]);
+        $this->assertNull($photos[1]);
+        Storage::disk('public')->assertExists($photos[0]);
+
+        $this->actingAs($user)
+            ->get(route('har.pengusahaan.laporan-kegiatan.index', $period))
+            ->assertInertia(fn ($page) => $page
+                ->where('reports.mesin.0.photos.0.path', $photos[0][0])
+                ->where('reports.mesin.0.photos.0.url', Storage::disk('public')->url($photos[0][0]))
+                ->where('reports.mesin.1.photos', []));
+
+        // Saving again keeps one photo, drops the other, and ignores a path that is not of this report.
+        $this->actingAs($user)->post(route('har.pengusahaan.laporan-kegiatan.store'), $period + ['entries' => [
+            $entry(['photos' => [$photos[0][0], 'har-laporan-kegiatan/other.jpg']]),
+        ]])->assertSessionHasNoErrors();
+
+        $this->assertSame([$photos[0][0]], HarLaporanKegiatan::query()->sole()->photos);
+        Storage::disk('public')->assertExists($photos[0][0]);
+        Storage::disk('public')->assertMissing($photos[0][1]);
+    }
+
+    public function test_an_eviden_photo_must_be_an_image(): void
+    {
+        Storage::fake('public');
+        $unit = Unit::factory()->create();
+        $user = $this->userWithRole(RoleName::TeamLeaderPemeliharaan, $unit);
+
+        $this->actingAs($user)->post(route('har.pengusahaan.laporan-kegiatan.store'), [
+            'unit_id' => $unit->id, 'month' => 12, 'year' => 2026, 'category' => 'mesin',
+            'entries' => [[
+                'groups' => [['mesin' => 'MAK#1', 'uraian' => ['x']]],
+                'new_photos' => [UploadedFile::fake()->create('doc.pdf', 10, 'application/pdf')],
+            ]],
+        ])->assertSessionHasErrors('entries.0.new_photos.0');
+
+        $this->assertSame(0, HarLaporanKegiatan::query()->count());
     }
 }

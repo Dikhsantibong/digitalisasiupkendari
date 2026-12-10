@@ -1,8 +1,8 @@
 import { PdmFormulirPage } from '@/components/pdm/formulir-page';
 import type { PdmFormulirProps } from '@/components/pdm/formulir-page';
 import { dashboard } from '@/routes';
-import pdmFormulir from '@/routes/pdm/formulir';
-import batteryVoltageRoutes from '@/routes/pdm/formulir/battery-voltage';
+import formulirPemeliharaan from '@/routes/har/formulir-pemeliharaan';
+import batteryVoltageRoutes from '@/routes/har/formulir-pemeliharaan/battery-voltage';
 
 export default function BatteryVoltagePage(props: PdmFormulirProps) {
     return (
@@ -89,7 +89,7 @@ export default function BatteryVoltagePage(props: PdmFormulirProps) {
 BatteryVoltagePage.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Formulir PdM', href: pdmFormulir.index() },
+        { title: 'Formulir Pemeliharaan', href: formulirPemeliharaan.index() },
         { title: 'Tegangan Baterai', href: batteryVoltageRoutes.index() },
     ],
 };

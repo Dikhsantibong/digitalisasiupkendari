@@ -53,6 +53,39 @@ class PatrolCheckTemplateTest extends TestCase
         $this->assertSame('Memeriksa kondisi transfer pump BBM & filter ROT', $poasia->items[17]['peralatan']);
     }
 
+    /** PLTD Wua-Wua has its own form (user, 2026-12-11); Poasia and the default stay as they were. */
+    public function test_a_wua_wua_machine_gets_its_own_tindakan_perawatan_items(): void
+    {
+        $wuaWua = HarPatrolCheckTemplate::query()->where('code', 'pltd-wua-wua')->firstOrFail();
+        $this->assertFalse($wuaWua->is_default);
+        $this->assertCount(18, $wuaWua->items);
+        $this->assertSame('Memeriksa kebersihan mesin (lap mesin)', $wuaWua->items[0]['peralatan']);
+        $this->assertSame('Periksa kebocoran saluran gas buang', $wuaWua->items[13]['peralatan']);
+        $this->assertSame('Memeriksa kondisi transfer pump BBM & filter ROT', $wuaWua->items[17]['peralatan']);
+        $this->assertCount(18, $this->poasia()->items);
+        $this->assertSame('containerized-default', HarPatrolCheckTemplate::default()->code);
+
+        $unit = Unit::factory()->create(['is_active' => true]);
+        [$mak, $other] = Machine::factory()->forUnit($unit)->count(2)->create();
+        $mak->update(['har_patrol_check_template_id' => $wuaWua->id]);
+        $user = $this->userWithRole(RoleName::KoordinatorPemeliharaan, $unit);
+        $period = ['unit_id' => $unit->id, 'month' => 12, 'year' => 2026];
+
+        $this->actingAs($user)
+            ->get($this->lembarUrl('index', $period + ['machine_id' => $mak->id]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('rows', 18)
+                ->where('rows.0.section', 'tindakan-perawatan')
+                ->where('rows.13.fields.peralatan', 'Periksa kebocoran saluran gas buang')
+                ->where('lembar.fields.0.label', 'TINDAKAN PERAWATAN'),
+            );
+
+        $this->actingAs($user)
+            ->get($this->lembarUrl('index', $period + ['machine_id' => $other->id]))
+            ->assertInertia(fn ($page) => $page->has('rows', 29));
+    }
+
     public function test_a_poasia_machine_gets_the_eighteen_items_and_other_machines_keep_the_default(): void
     {
         $unit = Unit::factory()->create(['is_active' => true]);
@@ -155,7 +188,7 @@ class PatrolCheckTemplateTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->component('har/patrol-check-template/index')
                 ->where('can_manage', true)
-                ->has('templates', 2),
+                ->has('templates', 3), // default, PLTD Poasia, PLTD Wua-Wua
             );
 
         $this->actingAs($admin)

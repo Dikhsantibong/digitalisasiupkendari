@@ -168,6 +168,7 @@ class LaporanDocumentController extends Controller
                 ['grid', $content, $attachments],
                 fn (): string => $appendAttachments($this->renderReportPdf('operasi.laporan.pdf-shell', ['content' => $content])),
                 $filename,
+                draftWatermark: $this->isReportDraft(ReportModule::Operasi, $unit->id, $month, $year),
             );
         }
 
@@ -220,6 +221,7 @@ class LaporanDocumentController extends Controller
             $filename,
             // The temp photos are needed until the render is over.
             static fn () => OrientationPdfMerger::removeImageFiles($imageFiles, $imageDirectory),
+            draftWatermark: $this->isReportDraft(ReportModule::Operasi, $unit->id, $month, $year),
         );
     }
 

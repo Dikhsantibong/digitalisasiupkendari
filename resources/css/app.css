@@ -534,3 +534,19 @@ table.excel-sheet:not([data-mc])
 [data-sidebar='content']::-webkit-scrollbar-button {
     display: none;
 }
+
+/* Laporan belum FINAL (belum disahkan Manager UL): watermark DRAFT di setiap lembar tampilan baca (user, 2026-12-11). */
+[data-report-draft] [data-section-index] {
+    position: relative;
+}
+[data-report-draft] [data-section-index]::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 5;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='794' height='1123' viewBox='0 0 794 1123'><text x='397' y='561' text-anchor='middle' dominant-baseline='middle' transform='rotate(-54.7 397 561)' font-family='Helvetica,Arial,sans-serif' font-weight='700' font-size='300' fill='rgb(200,30,30)' fill-opacity='0.16'>DRAFT</text></svg>");
+    background-repeat: repeat-y;
+    background-position: center top;
+    background-size: 100% auto;
+}

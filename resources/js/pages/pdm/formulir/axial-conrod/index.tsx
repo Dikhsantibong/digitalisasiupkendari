@@ -1,8 +1,8 @@
 import { CONDITION_FIELD, PdmFormulirPage } from '@/components/pdm/formulir-page';
 import type { PdmFormulirProps } from '@/components/pdm/formulir-page';
 import { dashboard } from '@/routes';
-import pdmFormulir from '@/routes/pdm/formulir';
-import axialConrodRoutes from '@/routes/pdm/formulir/axial-conrod';
+import formulirPemeliharaan from '@/routes/har/formulir-pemeliharaan';
+import axialConrodRoutes from '@/routes/har/formulir-pemeliharaan/axial-conrod';
 
 export default function AxialConrodPage(props: PdmFormulirProps) {
     return (
@@ -37,7 +37,7 @@ export default function AxialConrodPage(props: PdmFormulirProps) {
 AxialConrodPage.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Formulir PdM', href: pdmFormulir.index() },
+        { title: 'Formulir Pemeliharaan', href: formulirPemeliharaan.index() },
         { title: 'Axial Conrod', href: axialConrodRoutes.index() },
     ],
 };

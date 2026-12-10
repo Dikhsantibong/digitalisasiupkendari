@@ -251,6 +251,9 @@ class PdmFormInputTest extends TestCase
                 ->where('kop_lines.2', 'DOKUMEN/LAPORAN CHECKLIST PATROL CHECK PdM')
                 ->where('document.header.nama_pembangkit', $unit->name)
                 ->has('document.rows.turbin', 4)
+                ->where('document.rows.turbin.0.item', 'Bearing Turbo Charger')
+                ->where('document.rows.turbin.2.item', 'Shaft Turbo Charger: bunyi abnormal')
+                ->where('form.sections.0.title', 'A. TURBO CHARGER')
                 ->has('document.rows.monitoring', 4)
                 ->where('document.rows.pelumasan.0.item', 'Tangki: level oli')
                 ->where('document.summary.rows.0', ['17', '0', '0', '0', '17', '0%']),
@@ -268,7 +271,7 @@ class PdmFormInputTest extends TestCase
                 'header' => ['nama_pembangkit' => $unit->name, 'tanggal_patroli' => '2026-07-10', 'supervisor' => 'Project Leader'],
                 'rows' => [
                     'turbin' => [
-                        ['item' => 'Bearing Turbin', 'status' => 'OK'],
+                        ['item' => 'Bearing Turbo Charger', 'status' => 'OK'],
                         ['item' => 'Suhu bearing normal', 'status' => 'NOK', 'keterangan' => 'Suhu 92°C', 'tindakan' => 'Cek pelumasan bearing'],
                     ],
                     'generator' => [

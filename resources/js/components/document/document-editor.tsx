@@ -642,10 +642,19 @@ function LoadedDocumentEditor({
                                     </Button>
                                 </div>
                             )}
-                            <DocumentReadView
-                                html={html}
-                                contentStyles={contentStyles}
-                            />
+                            {/* DRAFT watermark on every sheet until the Manager UL ratifies (FINAL) — user, 2026-12-11. */}
+                            <div
+                                data-report-draft={
+                                    workflow && workflow.status !== 'final'
+                                        ? ''
+                                        : undefined
+                                }
+                            >
+                                <DocumentReadView
+                                    html={html}
+                                    contentStyles={contentStyles}
+                                />
+                            </div>
                         </>
                     ) : (
                         <Suspense fallback={<EditorLoading />}>

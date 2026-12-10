@@ -105,11 +105,14 @@ class FieldRoleTest extends TestCase
             }
 
             // Every other HAR input & formulir page opens too, each through its own permission.
-            $this->actingAs($user)->get(route('har.input.laporan-gangguan.index', $query))->assertOk();
             $this->actingAs($user)->get(route('har.input.work-order.index', $query))->assertOk();
+            // Log Kegiatan, Lampiran Foto & Rekap Laporan Gangguan are not theirs to fill (user, 2026-12-11).
+            $this->actingAs($user)->get(route('har.input.laporan-gangguan.index', $query))->assertForbidden();
+            $this->actingAs($user)->get(route('har.input.activity.index', $query))->assertForbidden();
+            $this->actingAs($user)->get(route('har.input.attachment.index', $query))->assertForbidden();
             $this->actingAs($user)->get(route('har.formulir.logbook-mutasi.index', $query))->assertOk();
             // The technical formulir (Prelube Test …) live in the PdM module and open to Pemeliharaan too (user, 2026-12-08).
-            $this->actingAs($user)->get(route('pdm.formulir.prelube-test.index', ['unit_id' => $unit->id]))
+            $this->actingAs($user)->get(route('har.formulir-pemeliharaan.prelube-test.index', ['unit_id' => $unit->id]))
                 ->assertOk()->assertInertia(fn ($page) => $page->where('can_write', true));
 
             // The TL's hubs, jadwal, and the operator's own menus stay closed.
@@ -236,7 +239,8 @@ class FieldRoleTest extends TestCase
             $this->assertSame(PermissionGroup::OperasiLapangan, $permission->group());
         }
         foreach (PermissionName::harLapangan() as $permission) {
-            $this->assertTrue($harmes->contains($permission->value), $permission->value);
+            // Except the pages Harmes / Harlist do not fill (user, 2026-12-11).
+            $this->assertSame(! in_array($permission, RoleName::HAR_FIELD_HIDDEN_INPUTS, true), $harmes->contains($permission->value), $permission->value);
             $this->assertSame(PermissionGroup::PemeliharaanLapangan, $permission->group());
         }
 

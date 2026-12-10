@@ -59,9 +59,16 @@ class BackgroundReportPdf
      * @param  list<string>  $keyParts  everything that changes the printed PDF
      * @param  Closure(): string  $render  the slow part: returns the final PDF bytes
      * @param  (Closure(): void)|null  $cleanup  runs once the render is over (or at once when none starts)
+     * @param  bool  $draftWatermark  stamp "DRAFT" on every page — the report is not FINAL yet (DraftWatermarkPdf)
      */
-    public function respond(Request $request, string $identity, array $keyParts, Closure $render, string $filename, ?Closure $cleanup = null): Response
+    public function respond(Request $request, string $identity, array $keyParts, Closure $render, string $filename, ?Closure $cleanup = null, bool $draftWatermark = false): Response
     {
+        if ($draftWatermark) {
+            $keyParts[] = 'draft-watermark-v1';
+            $unstamped = $render;
+            $render = static fn (): string => DraftWatermarkPdf::stamp($unstamped());
+        }
+
         $key = self::key($keyParts);
         $path = self::path($identity, $key);
         $started = false;

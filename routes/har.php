@@ -114,9 +114,18 @@ Route::middleware(['auth', 'verified'])
         Route::post('pengusahaan/input-logistik', [InputLogistikController::class, 'store'])->name('pengusahaan.input-logistik.store');
         Route::get('pengusahaan/input-logistik/pdf', [InputLogistikController::class, 'pdf'])->name('pengusahaan.input-logistik.pdf');
 
-        // Formulir teknis pindah ke PdM (user 2026-12-03, fase 1): link lama /har/pengusahaan/{formulir} diarahkan ke /pdm/formulir/{formulir}.
+        // Formulir teknis (user 2026-12-03): link lama /har/pengusahaan/{formulir} diarahkan ke halaman formulirnya sekarang.
         foreach (array_keys(FormulirHubController::CONTROLLERS) as $slug) {
-            Route::permanentRedirect("pengusahaan/{$slug}", "/pdm/formulir/{$slug}");
+            Route::permanentRedirect("pengusahaan/{$slug}", in_array($slug, FormulirHubController::HAR_SLUGS, true) ? "/har/formulir-pemeliharaan/{$slug}" : "/pdm/formulir/{$slug}");
+        }
+
+        // Formulir Pemeliharaan (user 2026-12-11): the formulir of a P1–P5 pemeliharaan (Prelube … Tegangan Baterai), same records as before.
+        Route::get('formulir-pemeliharaan', [FormulirHubController::class, 'harIndex'])->name('formulir-pemeliharaan.index');
+        foreach (FormulirHubController::harControllers() as $slug => $controller) {
+            Route::get("formulir-pemeliharaan/{$slug}", [$controller, 'index'])->name("formulir-pemeliharaan.{$slug}.index");
+            Route::post("formulir-pemeliharaan/{$slug}", [$controller, 'store'])->name("formulir-pemeliharaan.{$slug}.store");
+            Route::get("formulir-pemeliharaan/{$slug}/pdf", [$controller, 'pdf'])->name("formulir-pemeliharaan.{$slug}.pdf");
+            Route::delete("formulir-pemeliharaan/{$slug}/{record}", [$controller, 'destroy'])->name("formulir-pemeliharaan.{$slug}.destroy")->whereNumber('record');
         }
 
         // Laporan Pemeriksaan P0 - P5 (user 2026-12-02): N / T on the dates of the Jadwal P0 - P5, synced to its realisasi.

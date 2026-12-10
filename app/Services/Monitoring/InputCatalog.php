@@ -2,6 +2,7 @@
 
 namespace App\Services\Monitoring;
 
+use App\Http\Controllers\Pdm\FormulirHubController;
 use App\Support\HarLembar\HarLembars;
 use App\Support\HarTabel\HarTabels;
 use App\Support\K3FormulirRegistry;
@@ -189,7 +190,7 @@ class InputCatalog
             ]),
             ...array_map(fn ($form): array => $this->entry('pdm', 'pdm_form_documents', $form->title(), 'pdm.input.forms.index', 'month', ['where' => ['form' => $form->key()], 'params' => ['form' => $form->key()]]), PdmForms::all()),
             // Formulir PdM (pindahan dari Pemeliharaan, 2026-12-03): pengukuran per mesin & tanggal uji.
-            ...array_map(fn (array $m): array => $this->entry('pdm', $m[0], $m[1], "pdm.formulir.{$m[2]}.index", 'date', ['date' => 'test_date']), [
+            ...array_map(fn (array $m): array => $this->entry('pdm', $m[0], $m[1], FormulirHubController::routePrefix($m[2]).".{$m[2]}.index", 'date', ['date' => 'test_date']), [
                 ['har_prelube_tests', 'Checklist Prelube Test', 'prelube-test'],
                 ['har_hydrotests', 'Checklist Hydrotest', 'hydrotest'],
                 ['har_timing_injection_pumps', 'Timing Injection Pump', 'timing-injection-pump'],

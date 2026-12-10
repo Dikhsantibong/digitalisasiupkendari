@@ -23,6 +23,7 @@ use App\Models\PdmFormDocument;
 use App\Models\Unit;
 use App\Models\User;
 use App\Models\WorkScheduleEntry;
+use App\Services\Har\P0P5Formulir;
 use App\Services\Operasi\PatrolCheckJadwalSync;
 use App\Services\Operator\PresenceRecorder;
 use Carbon\CarbonInterface;
@@ -62,6 +63,7 @@ class ScheduleTaskTracker
      *     completed: bool,
      *     action_label: string|null,
      *     url: string|null,
+     *     forms: list<array{slug: string, label: string, done: bool, url: string|null}>,
      * }>
      */
     public function forUser(User $user, CarbonInterface $now): array
@@ -119,6 +121,7 @@ class ScheduleTaskTracker
      *     completed: bool,
      *     action_label: string|null,
      *     url: string|null,
+     *     forms: list<array{slug: string, label: string, done: bool, url: string|null}>,
      * }}>
      */
     public function dutiesForTableOnDate(array $table, CarbonInterface $date, ?int $unitId = null): array
@@ -285,7 +288,7 @@ class ScheduleTaskTracker
 
                     $duties[] = [
                         $user,
-                        $this->buildTaskPayload($table, $moduleLabel, $title, $rowUnitId, $unitName, $localDate, 'personal', $regu, null, $requiresInput, $completed, $user),
+                        $this->buildTaskPayload($table, $moduleLabel, $title, $rowUnitId, $unitName, $localDate, 'personal', $regu, null, $requiresInput, $completed, $user, $row, $entry['details']),
                     ];
                 }
 
@@ -329,6 +332,8 @@ class ScheduleTaskTracker
                                 $requiresInput,
                                 $completed,
                                 $user,
+                                $row,
+                                $entry['details'],
                             ),
                         ];
                     }
@@ -383,6 +388,8 @@ class ScheduleTaskTracker
                             $requiresInput,
                             $completed,
                             $user,
+                            $row,
+                            $entry['details'],
                         ),
                     ];
                 }
@@ -965,6 +972,7 @@ class ScheduleTaskTracker
      *     completed: bool,
      *     action_label: string|null,
      *     url: string|null,
+     *     forms: list<array{slug: string, label: string, done: bool, url: string|null}>,
      * }
      */
     private function buildTaskPayload(
@@ -980,8 +988,18 @@ class ScheduleTaskTracker
         bool $requiresInput,
         bool $completed,
         User $user,
+        ?Model $row = null,
+        array $details = [],
     ): array {
         [$url, $actionLabel] = $this->resolveUrlAndLabel($user, $table, $unitId, $date);
+
+        // P0 - P5 (user, 2026-12-11): the Formulir Pemeliharaan due with the day's P1–P5; the task stays open until they are saved too.
+        $forms = $table['key'] === 'har:p0-p5'
+            ? P0P5Formulir::forTask($details[0] ?? null, $unitId, $row?->getAttribute('machine_id'), $date->toDateString(), $user)
+            : [];
+        if ($forms !== [] && collect($forms)->contains(fn (array $form): bool => ! $form['done'])) {
+            $completed = false;
+        }
 
         return [
             'id' => $table['key'].':'.$unitId.':'.substr(md5($title), 0, 8),
@@ -1000,6 +1018,7 @@ class ScheduleTaskTracker
             'completed' => $completed,
             'action_label' => $actionLabel,
             'url' => $url,
+            'forms' => $forms,
         ];
     }
 

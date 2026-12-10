@@ -119,6 +119,7 @@ class DocumentController extends Controller
                 ReportModule::Pdm, $unit->id, $month, $year,
             ),
             sprintf('Laporan_PdM_Maturity_Level_%s_%02d_%d.pdf', str_replace(' ', '_', $unit->name), $month, $year),
+            draftWatermark: $this->isReportDraft(ReportModule::Pdm, $unit->id, $month, $year),
         );
     }
 

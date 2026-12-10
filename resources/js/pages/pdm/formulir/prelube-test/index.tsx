@@ -1,8 +1,8 @@
 import { CHECK_FIELD, PdmFormulirPage } from '@/components/pdm/formulir-page';
 import type { PdmFormulirProps } from '@/components/pdm/formulir-page';
 import { dashboard } from '@/routes';
-import pdmFormulir from '@/routes/pdm/formulir';
-import prelubeTestRoutes from '@/routes/pdm/formulir/prelube-test';
+import formulirPemeliharaan from '@/routes/har/formulir-pemeliharaan';
+import prelubeTestRoutes from '@/routes/har/formulir-pemeliharaan/prelube-test';
 
 export default function PrelubeTestPage(props: PdmFormulirProps) {
     return (
@@ -37,7 +37,7 @@ export default function PrelubeTestPage(props: PdmFormulirProps) {
 PrelubeTestPage.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Formulir PdM', href: pdmFormulir.index() },
+        { title: 'Formulir Pemeliharaan', href: formulirPemeliharaan.index() },
         { title: 'Prelube Test', href: prelubeTestRoutes.index() },
     ],
 };

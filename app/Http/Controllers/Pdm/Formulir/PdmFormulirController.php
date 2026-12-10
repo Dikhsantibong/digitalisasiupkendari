@@ -6,6 +6,7 @@ use App\Enums\ActivityEvent;
 use App\Enums\EmployeePosition;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Pdm\FormulirHubController;
 use App\Models\Employee;
 use App\Models\Machine;
 use App\Models\Unit;
@@ -41,7 +42,7 @@ abstract class PdmFormulirController extends Controller
 {
     public function __construct(protected readonly ActivityLogger $activityLogger) {}
 
-    /** URL / page slug: route pdm.formulir.{slug}.*, page pdm/formulir/{slug}/index. */
+    /** URL / page slug: route {FormulirHubController::routePrefix}.{slug}.*, page pdm/formulir/{slug}/index. */
     abstract protected function slug(): string;
 
     /** Formulir title, e.g. "Formulir Checklist Prelube Test". */
@@ -140,7 +141,7 @@ abstract class PdmFormulirController extends Controller
             ],
             'has_saved' => $record !== null,
             'history' => $this->history($unit, $machine),
-            'pdf_url' => route("pdm.formulir.{$this->slug()}.pdf", [
+            'pdf_url' => route(FormulirHubController::routePrefix($this->slug()).".{$this->slug()}.pdf", [
                 'unit_id' => $unit->id,
                 'machine_id' => $machine?->id,
                 'test_date' => $testDate,
@@ -198,7 +199,7 @@ abstract class PdmFormulirController extends Controller
 
         Inertia::flash('toast', ['type' => 'success', 'message' => "{$this->title()} berhasil disimpan."]);
 
-        return to_route("pdm.formulir.{$this->slug()}.index", [
+        return to_route(FormulirHubController::routePrefix($this->slug()).".{$this->slug()}.index", [
             'unit_id' => $unit->id,
             'machine_id' => $machine->id,
             'test_date' => $testDate,

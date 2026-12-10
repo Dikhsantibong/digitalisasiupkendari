@@ -119,6 +119,7 @@ class DocumentController extends Controller
                 ReportModule::Logistik, $unit->id, $month, $year,
             ),
             sprintf('Laporan_Logistik_Gudang_%s_%02d_%d.pdf', str_replace(' ', '_', $unit->name), $month, $year),
+            draftWatermark: $this->isReportDraft(ReportModule::Logistik, $unit->id, $month, $year),
         );
     }
 

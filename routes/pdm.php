@@ -67,7 +67,12 @@ Route::middleware(['auth', 'verified'])
 
         // Formulir PdM (user, 2026-12-03 — fase 1): the technical formulir per mesin & tanggal uji, moved from Akses 2 — Pengusahaan HAR.
         Route::get('formulir', [FormulirHubController::class, 'index'])->name('formulir.index');
-        foreach (FormulirHubController::CONTROLLERS as $slug => $controller) {
+        // The Formulir Pemeliharaan moved to /har/formulir-pemeliharaan (user, 2026-12-11): old links redirect.
+        foreach (FormulirHubController::HAR_SLUGS as $slug) {
+            Route::get("formulir/{$slug}", [FormulirHubController::class, 'moved'])->defaults('slug', $slug);
+            Route::get("formulir/{$slug}/pdf", [FormulirHubController::class, 'moved'])->defaults('slug', $slug)->defaults('action', 'pdf');
+        }
+        foreach (FormulirHubController::pdmControllers() as $slug => $controller) {
             Route::get("formulir/{$slug}", [$controller, 'index'])->name("formulir.{$slug}.index");
             Route::post("formulir/{$slug}", [$controller, 'store'])->name("formulir.{$slug}.store");
             Route::get("formulir/{$slug}/pdf", [$controller, 'pdf'])->name("formulir.{$slug}.pdf");

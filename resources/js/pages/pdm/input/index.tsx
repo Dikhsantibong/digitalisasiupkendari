@@ -131,7 +131,7 @@ const INPUT_MENUS: InputCard[] = [
     {
         title: 'Laporan Checklist Patrol Check PdM',
         description:
-            'Checklist patrol per area (turbin, generator, pelumasan, pendingin, monitoring PdM) dengan status OK/NOK/N/A, temuan, tindak lanjut, eviden foto, dan ringkasan hasil.',
+            'Checklist patrol per area (turbo charger, generator, pelumasan, pendingin, monitoring PdM) dengan status OK/NOK/N/A, temuan, tindak lanjut, eviden foto, dan ringkasan hasil.',
         category: 'Pelaporan PdM',
         icon: ClipboardCheck,
         href: pdmForms.index('checklist-patrol-check').url,

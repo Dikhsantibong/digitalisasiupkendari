@@ -4,6 +4,7 @@ namespace Tests\Feature\Pdm;
 
 use App\Enums\EmployeePosition;
 use App\Enums\RoleName;
+use App\Http\Controllers\Pdm\FormulirHubController;
 use App\Models\Employee;
 use App\Models\HarBatteryVoltage;
 use App\Models\HarPrelubeTest;
@@ -12,6 +13,7 @@ use App\Models\Machine;
 use App\Models\ServiceUnit;
 use App\Models\Unit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Route;
 use Inertia\Testing\AssertableInertia;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
@@ -73,7 +75,7 @@ class PdmFormulirTest extends TestCase
         $query = ['unit_id' => $this->unit->id, 'machine_id' => $this->machine->id, 'test_date' => '2026-09-10'];
 
         $this->actingAs($pdm)
-            ->get(route('pdm.formulir.crankshaft-deflection.index', $query))
+            ->get(route('har.formulir-pemeliharaan.crankshaft-deflection.index', $query))
             ->assertOk()
             ->assertInertia(fn (AssertableInertia $page) => $page
                 ->where('form.brand', 'MIRRLEES #3')
@@ -94,7 +96,7 @@ class PdmFormulirTest extends TestCase
         foreach (self::SLUGS as $slug) {
             $form = null;
 
-            $this->actingAs($pdm)->get(route("pdm.formulir.{$slug}.index", $query))
+            $this->actingAs($pdm)->get(route(FormulirHubController::routePrefix($slug).".{$slug}.index", $query))
                 ->assertOk()
                 ->assertInertia(function (AssertableInertia $page) use ($slug, &$form): void {
                     $page->component("pdm/formulir/{$slug}/index")
@@ -106,14 +108,14 @@ class PdmFormulirTest extends TestCase
                 });
 
             // The page's own form posted back as-is saves the record.
-            $this->actingAs($pdm)->post(route("pdm.formulir.{$slug}.store"), [...$query, ...$form])
+            $this->actingAs($pdm)->post(route(FormulirHubController::routePrefix($slug).".{$slug}.store"), [...$query, ...$form])
                 ->assertSessionHasNoErrors()
-                ->assertRedirect(route("pdm.formulir.{$slug}.index", $query));
+                ->assertRedirect(route(FormulirHubController::routePrefix($slug).".{$slug}.index", $query));
 
-            $this->actingAs($pdm)->get(route("pdm.formulir.{$slug}.index", $query))
+            $this->actingAs($pdm)->get(route(FormulirHubController::routePrefix($slug).".{$slug}.index", $query))
                 ->assertInertia(fn (AssertableInertia $page) => $page->where('has_saved', true)->has('history', 1));
 
-            $this->actingAs($pdm)->get(route("pdm.formulir.{$slug}.pdf", $query))
+            $this->actingAs($pdm)->get(route(FormulirHubController::routePrefix($slug).".{$slug}.pdf", $query))
                 ->assertOk()
                 ->assertHeader('Content-Type', 'application/pdf');
         }
@@ -125,7 +127,7 @@ class PdmFormulirTest extends TestCase
         $staf = $this->userWithRole(RoleName::KoordinatorPdm, $this->unit);
         $stafEmployee = Employee::factory()->forUnit($this->unit)->create(['position' => 'Staf Pemeliharaan', 'name' => 'Sari Staf']);
 
-        $this->actingAs($staf)->post(route('pdm.formulir.prelube-test.store'), [
+        $this->actingAs($staf)->post(route('har.formulir-pemeliharaan.prelube-test.store'), [
             'unit_id' => $this->unit->id,
             'machine_id' => $this->machine->id,
             'test_date' => '2026-09-10',
@@ -148,7 +150,7 @@ class PdmFormulirTest extends TestCase
         $this->assertSame('form', $record->format);
         $this->assertSame('X', $record->checklist_items[0]['piston']);
 
-        $this->actingAs($staf)->get(route('pdm.formulir.prelube-test.index', ['unit_id' => $this->unit->id, 'machine_id' => $this->machine->id, 'test_date' => '2026-09-10']))
+        $this->actingAs($staf)->get(route('har.formulir-pemeliharaan.prelube-test.index', ['unit_id' => $this->unit->id, 'machine_id' => $this->machine->id, 'test_date' => '2026-09-10']))
             ->assertInertia(fn (AssertableInertia $page) => $page
                 ->where('signatories.1.name', 'Budi TL')
                 ->where('signatories.2.name', 'Sari Staf')
@@ -160,7 +162,7 @@ class PdmFormulirTest extends TestCase
         $pdm = $this->userWithRole(RoleName::KoordinatorPdm, $this->unit);
         $base = ['unit_id' => $this->unit->id, 'machine_id' => $this->machine->id, 'test_date' => '2026-09-10'];
 
-        $this->actingAs($pdm)->post(route('pdm.formulir.battery-voltage.store'), [
+        $this->actingAs($pdm)->post(route('har.formulir-pemeliharaan.battery-voltage.store'), [
             ...$base,
             'cells_24v' => [['cell' => 1, 'voltage' => '2,10'], ['cell' => 2, 'voltage' => '2,30']],
             'cells_110v' => [['cell' => 1, 'voltage' => '1.9']],
@@ -193,7 +195,7 @@ class PdmFormulirTest extends TestCase
 
         // The Koordinator PdM opens the hub; the Manager UL still prints the PDF (pdm.laporan.view).
         $pdm = $this->userWithRole(RoleName::KoordinatorPdm, $this->unit);
-        $this->actingAs($pdm)->get('/har/pengusahaan/prelube-test')->assertRedirect('/pdm/formulir/prelube-test');
+        $this->actingAs($pdm)->get('/har/pengusahaan/prelube-test')->assertRedirect('/har/formulir-pemeliharaan/prelube-test');
         $this->actingAs($pdm)->get(route('pdm.formulir.index'))
             ->assertOk()
             ->assertInertia(fn (AssertableInertia $page) => $page->component('pdm/formulir/index'));
@@ -201,9 +203,9 @@ class PdmFormulirTest extends TestCase
         $serviceUnit = ServiceUnit::factory()->create();
         $this->unit->update(['service_unit_id' => $serviceUnit->id]);
         $manager = $this->userWithRole(RoleName::ManagerUl, $serviceUnit);
-        $this->actingAs($manager)->get(route('pdm.formulir.prelube-test.pdf', $query))->assertOk();
+        $this->actingAs($manager)->get(route('har.formulir-pemeliharaan.prelube-test.pdf', $query))->assertOk();
         // Manager UL reads it through har.pengusahaan.view (user, 2026-12-08), without saving.
-        $this->actingAs($manager)->get(route('pdm.formulir.prelube-test.index', $query))
+        $this->actingAs($manager)->get(route('har.formulir-pemeliharaan.prelube-test.index', $query))
             ->assertOk()
             ->assertInertia(fn (AssertableInertia $page) => $page->where('can_write', false));
     }
@@ -218,14 +220,14 @@ class PdmFormulirTest extends TestCase
             $this->actingAs($user)->get(route('pdm.formulir.index'))->assertOk();
 
             foreach (self::SLUGS as $slug) {
-                $this->actingAs($user)->get(route("pdm.formulir.{$slug}.index", $query))
+                $this->actingAs($user)->get(route(FormulirHubController::routePrefix($slug).".{$slug}.index", $query))
                     ->assertOk()
                     ->assertInertia(fn (AssertableInertia $page) => $page->where('can_write', true));
             }
         }
 
         $staf = $this->userWithRole(RoleName::StafPemeliharaan, $this->unit);
-        $this->actingAs($staf)->post(route('pdm.formulir.prelube-test.store'), [
+        $this->actingAs($staf)->post(route('har.formulir-pemeliharaan.prelube-test.store'), [
             ...$query,
             'cylinders_count' => 1,
             'checklist_items' => [['cylinder' => 1, 'camshaft' => 'v', 'conrod' => 'v', 'piston' => 'v', 'rocker_arm' => 'v', 'notes' => '']],
@@ -234,7 +236,7 @@ class PdmFormulirTest extends TestCase
 
         // A record saved from Pemeliharaan is the same PdM record.
         $pdm = $this->userWithRole(RoleName::KoordinatorPdm, $this->unit);
-        $this->actingAs($pdm)->get(route('pdm.formulir.prelube-test.index', $query))
+        $this->actingAs($pdm)->get(route('har.formulir-pemeliharaan.prelube-test.index', $query))
             ->assertInertia(fn (AssertableInertia $page) => $page->where('has_saved', true));
     }
 
@@ -243,10 +245,10 @@ class PdmFormulirTest extends TestCase
         $query = ['unit_id' => $this->unit->id, 'machine_id' => $this->machine->id, 'test_date' => '2026-09-10'];
         $asman = $this->userWithRole(RoleName::AsmanPemeliharaan, $this->unit);
 
-        $this->actingAs($asman)->get(route('pdm.formulir.prelube-test.index', $query))
+        $this->actingAs($asman)->get(route('har.formulir-pemeliharaan.prelube-test.index', $query))
             ->assertOk()
             ->assertInertia(fn (AssertableInertia $page) => $page->where('can_write', false));
-        $this->actingAs($asman)->post(route('pdm.formulir.prelube-test.store'), $query)->assertForbidden();
+        $this->actingAs($asman)->post(route('har.formulir-pemeliharaan.prelube-test.store'), $query)->assertForbidden();
     }
 
     public function test_roles_outside_pdm_and_pemeliharaan_cannot_open_the_formulir(): void
@@ -256,8 +258,8 @@ class PdmFormulirTest extends TestCase
         foreach ([RoleName::KoordinatorK3, RoleName::Operator] as $role) {
             $user = $this->userWithRole($role, $this->unit);
             $this->actingAs($user)->get(route('pdm.formulir.index'))->assertForbidden();
-            $this->actingAs($user)->get(route('pdm.formulir.prelube-test.index', $query))->assertForbidden();
-            $this->actingAs($user)->post(route('pdm.formulir.prelube-test.store'), $query)->assertForbidden();
+            $this->actingAs($user)->get(route('har.formulir-pemeliharaan.prelube-test.index', $query))->assertForbidden();
+            $this->actingAs($user)->post(route('har.formulir-pemeliharaan.prelube-test.store'), $query)->assertForbidden();
         }
     }
 
@@ -268,7 +270,7 @@ class PdmFormulirTest extends TestCase
 
         foreach (self::SLUGS as $slug) {
             $form = null;
-            $this->actingAs($pdm)->get(route("pdm.formulir.{$slug}.index", $query))
+            $this->actingAs($pdm)->get(route(FormulirHubController::routePrefix($slug).".{$slug}.index", $query))
                 ->assertInertia(function (AssertableInertia $page) use (&$form): void {
                     $form = $page->toArray()['props']['form'];
                 });
@@ -286,11 +288,11 @@ class PdmFormulirTest extends TestCase
             ], $form);
             $this->assertNotEmpty($edited, "{$slug} has no Data Mesin field");
 
-            $this->actingAs($pdm)->post(route("pdm.formulir.{$slug}.store"), [...$query, ...$form, ...$edited])
+            $this->actingAs($pdm)->post(route(FormulirHubController::routePrefix($slug).".{$slug}.store"), [...$query, ...$form, ...$edited])
                 ->assertSessionHasNoErrors();
 
             // The edited values come back on the page and in the PDF data …
-            $this->actingAs($pdm)->get(route("pdm.formulir.{$slug}.index", $query))
+            $this->actingAs($pdm)->get(route(FormulirHubController::routePrefix($slug).".{$slug}.index", $query))
                 ->assertInertia(function (AssertableInertia $page) use ($edited, $slug): void {
                     foreach ($edited as $key => $value) {
                         $this->assertSame($value, (string) $page->toArray()['props']['form'][$key], "{$slug}.{$key}");
@@ -311,7 +313,7 @@ class PdmFormulirTest extends TestCase
         $pdm = $this->userWithRole(RoleName::KoordinatorPdm, $this->unit);
         $query = ['unit_id' => $this->unit->id, 'machine_id' => $this->machine->id, 'test_date' => '2026-09-10'];
 
-        $this->actingAs($pdm)->post(route('pdm.formulir.prelube-test.store'), [
+        $this->actingAs($pdm)->post(route('har.formulir-pemeliharaan.prelube-test.store'), [
             ...$query,
             'brand' => '',
             'model_type' => 'TYPE FORMULIR',
@@ -319,7 +321,7 @@ class PdmFormulirTest extends TestCase
             'checklist_items' => [['cylinder' => 1]],
         ])->assertSessionHasNoErrors();
 
-        $this->actingAs($pdm)->get(route('pdm.formulir.prelube-test.index', $query))
+        $this->actingAs($pdm)->get(route('har.formulir-pemeliharaan.prelube-test.index', $query))
             ->assertInertia(fn (AssertableInertia $page) => $page
                 ->where('form.brand', 'MIRRLEES #3')
                 ->where('form.model_type', 'TYPE FORMULIR'));
@@ -336,7 +338,32 @@ class PdmFormulirTest extends TestCase
             'checklist_items' => [['cylinder' => 1]],
         ]);
 
-        $this->actingAs($pdm)->delete(route('pdm.formulir.prelube-test.destroy', $record->id))->assertRedirect();
+        $this->actingAs($pdm)->delete(route('har.formulir-pemeliharaan.prelube-test.destroy', $record->id))->assertRedirect();
         $this->assertModelMissing($record);
+    }
+
+    /** Formulir Pemeliharaan vs Formulir PdM (user, 2026-12-11): own hubs & URLs, old links redirect. */
+    public function test_the_pemeliharaan_formulir_live_under_har_and_the_pdm_menu_keeps_three(): void
+    {
+        $pdm = $this->userWithRole(RoleName::KoordinatorPdm, $this->unit);
+        $query = ['unit_id' => $this->unit->id, 'machine_id' => $this->machine->id, 'test_date' => '2026-09-10'];
+
+        $this->assertSame(['combustion-pressure', 'vibration', 'lube-quality'], array_keys(FormulirHubController::pdmControllers()));
+        $this->assertCount(10, FormulirHubController::harControllers());
+
+        $this->actingAs($pdm)->get(route('har.formulir-pemeliharaan.index'))
+            ->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->component('pdm/formulir/index')->where('scope', 'har'));
+        $this->actingAs($pdm)->get(route('pdm.formulir.index'))
+            ->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->where('scope', 'pdm'));
+
+        $this->assertStringContainsString('/har/formulir-pemeliharaan/hydrotest', route('har.formulir-pemeliharaan.hydrotest.index'));
+        $this->actingAs($pdm)->get('/pdm/formulir/hydrotest?'.http_build_query($query))
+            ->assertRedirect(route('har.formulir-pemeliharaan.hydrotest.index', $query));
+        $this->actingAs($pdm)->get('/pdm/formulir/hydrotest/pdf?'.http_build_query($query))
+            ->assertRedirect(route('har.formulir-pemeliharaan.hydrotest.pdf', $query));
+        $this->actingAs($pdm)->get(route('har.formulir-pemeliharaan.hydrotest.index', $query))
+            ->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->where('pdf_url', fn (string $url) => str_contains($url, '/har/formulir-pemeliharaan/hydrotest/pdf')));
+        $this->actingAs($pdm)->get(route('pdm.formulir.vibration.index', $query))->assertOk();
+        $this->assertFalse(Route::has('pdm.formulir.hydrotest.index'));
     }
 }

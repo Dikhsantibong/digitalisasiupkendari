@@ -1,26 +1,53 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, setLayoutProps } from '@inertiajs/react';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
-import { PDM_FORMULIR_MENUS } from '@/lib/pdm-formulir-menus';
+import {
+    HAR_FORMULIR_MENUS,
+    PDM_FORMULIR_MENUS,
+} from '@/lib/pdm-formulir-menus';
 import { dashboard } from '@/routes';
+import formulirPemeliharaan from '@/routes/har/formulir-pemeliharaan';
 import pdmFormulir from '@/routes/pdm/formulir';
 
 /**
- * Formulir PdM hub (user, 2026-12-03 — fase 1): the technical formulir per
- * mesin & tanggal uji, moved from Formulir Pemeliharaan (Akses 2 HAR).
+ * Formulir hub per mesin & tanggal uji (user, 2026-12-11): `scope` har is the
+ * Formulir Pemeliharaan (/har/formulir-pemeliharaan: Prelube … Tegangan
+ * Baterai), `scope` pdm the Formulir PdM (Kualitas Pelumas, Vibrasi, Tekanan
+ * Pembakaran).
  */
-export default function PdmFormulirIndex() {
+export default function PdmFormulirIndex({
+    scope = 'pdm',
+}: {
+    scope?: 'har' | 'pdm';
+}) {
+    const isHar = scope === 'har';
+    const title = isHar ? 'Formulir Pemeliharaan' : 'Formulir PdM';
+
+    setLayoutProps({
+        breadcrumbs: [
+            { title: 'Dashboard', href: dashboard() },
+            {
+                title,
+                href: isHar ? formulirPemeliharaan.index() : pdmFormulir.index(),
+            },
+        ],
+    });
+
     return (
         <>
-            <Head title="Formulir PdM" />
+            <Head title={title} />
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 <PageHeader
-                    title="Formulir PdM"
-                    description="Formulir teknis pemeliharaan prediktif per mesin & tanggal uji — isi data, simpan, dan cetak PDF."
+                    title={title}
+                    description={
+                        isHar
+                            ? 'Formulir pemeliharaan P1 – P5 per mesin & tanggal uji — isi data, simpan, dan cetak PDF.'
+                            : 'Formulir pemeliharaan prediktif per mesin & tanggal uji — isi data, simpan, dan cetak PDF.'
+                    }
                 />
 
                 <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                    {PDM_FORMULIR_MENUS.map((item) => {
+                    {(isHar ? HAR_FORMULIR_MENUS : PDM_FORMULIR_MENUS).map((item) => {
                         const Icon = item.icon;
 
                         return (
@@ -57,10 +84,3 @@ export default function PdmFormulirIndex() {
         </>
     );
 }
-
-PdmFormulirIndex.layout = {
-    breadcrumbs: [
-        { title: 'Dashboard', href: dashboard() },
-        { title: 'Formulir PdM', href: pdmFormulir.index() },
-    ],
-};

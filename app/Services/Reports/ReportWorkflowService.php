@@ -57,6 +57,18 @@ class ReportWorkflowService
     }
 
     /**
+     * Ratified by the Manager UL (FINAL): until then every page of the PDF
+     * carries the DRAFT watermark (user, 2026-12-11).
+     */
+    public function isFinal(ReportModule $module, int $unitId, int $month, int $year): bool
+    {
+        return ReportWorkflow::query()
+            ->where('module', $module)->where('unit_id', $unitId)
+            ->where('month', $month)->where('year', $year)
+            ->first(['id', 'status'])?->status === ReportStatus::Final;
+    }
+
+    /**
      * Only a draft or rejected report may be edited, saved or regenerated.
      */
     public function isEditable(ReportModule $module, int $unitId, int $month, int $year): bool

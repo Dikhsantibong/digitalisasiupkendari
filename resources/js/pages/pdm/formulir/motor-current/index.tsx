@@ -1,8 +1,8 @@
 import { PdmFormulirPage } from '@/components/pdm/formulir-page';
 import type { PdmFormulirProps } from '@/components/pdm/formulir-page';
 import { dashboard } from '@/routes';
-import pdmFormulir from '@/routes/pdm/formulir';
-import motorCurrentRoutes from '@/routes/pdm/formulir/motor-current';
+import formulirPemeliharaan from '@/routes/har/formulir-pemeliharaan';
+import motorCurrentRoutes from '@/routes/har/formulir-pemeliharaan/motor-current';
 
 export default function MotorCurrentPage(props: PdmFormulirProps) {
     return (
@@ -37,7 +37,7 @@ export default function MotorCurrentPage(props: PdmFormulirProps) {
 MotorCurrentPage.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Formulir PdM', href: pdmFormulir.index() },
+        { title: 'Formulir Pemeliharaan', href: formulirPemeliharaan.index() },
         { title: 'Arus Elektro Motor', href: motorCurrentRoutes.index() },
     ],
 };

@@ -33,6 +33,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout, useInMobileShell } from '@/hooks/use-mobile-module';
 import { cn } from '@/lib/utils';
+import formulirPemeliharaan from '@/routes/har/formulir-pemeliharaan';
 import pdmFormulir from '@/routes/pdm/formulir';
 import type { IdName } from '@/types';
 
@@ -203,6 +204,13 @@ export function PdmFormulirPage({
         setForm(props.form);
         setDirty(false);
     }
+
+    // Formulir Pemeliharaan (/har/formulir-pemeliharaan) or Formulir PdM (user, 2026-12-11).
+    const isHarFormulir = indexUrl.startsWith('/har/');
+    const hubUrl = isHarFormulir
+        ? formulirPemeliharaan.index().url
+        : pdmFormulir.index().url;
+    const hubLabel = isHarFormulir ? 'Formulir Pemeliharaan' : 'Formulir PdM';
 
     const machineName =
         machines.find((m) => m.id === filters.machine_id)?.name ?? '—';
@@ -524,9 +532,9 @@ export function PdmFormulirPage({
                                     variant="outline"
                                     size="icon"
                                     onClick={() =>
-                                        router.get(pdmFormulir.index().url)
+                                        router.get(hubUrl)
                                     }
-                                    title="Kembali ke Formulir PdM"
+                                    title={`Kembali ke ${hubLabel}`}
                                     className="shrink-0"
                                 >
                                     <ArrowLeft className="size-4" />
@@ -581,7 +589,7 @@ export function PdmFormulirPage({
                                 variant="outline"
                                 size="icon"
                                 onClick={() =>
-                                    router.get(pdmFormulir.index().url)
+                                    router.get(hubUrl)
                                 }
                                 title="Kembali"
                                 className="size-8 shrink-0"

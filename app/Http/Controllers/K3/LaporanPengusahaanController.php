@@ -122,6 +122,7 @@ class LaporanPengusahaanController extends Controller
                 ReportModule::K3Pengusahaan, $unit->id, $month, $year,
             ),
             'Laporan-Pengusahaan-K3-'.$unit->id.'-'.$month.'-'.$year.'.pdf',
+            draftWatermark: $this->isReportDraft(ReportModule::K3Pengusahaan, $unit->id, $month, $year),
         );
     }
 

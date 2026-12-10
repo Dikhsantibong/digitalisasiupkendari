@@ -6,6 +6,7 @@ import {
     Clock,
     Eye,
     FileDown,
+    ClipboardCopy,
     FileSpreadsheet,
     Lock,
     LockOpen,
@@ -14,6 +15,7 @@ import {
     Save,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { toast } from 'sonner';
 import { OperasiSelect } from '@/components/operasi/filter-select';
 import { LogsheetExportDialog } from '@/components/operator/logsheet-export-dialog';
 import type { ExportFormat } from '@/components/operator/logsheet-export-dialog';
@@ -40,6 +42,7 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { copyTablesToClipboard } from '@/lib/copy-table-excel';
 import { showValidationErrors } from '@/lib/form-errors';
 import {
     headerRows,
@@ -549,7 +552,9 @@ export default function LogsheetInput({
         ? machine_statuses.length > 0
             ? machine_statuses.map((m) => ({
                   value: String(m.id),
-                  label: m.code ? `${m.name} (${m.code})` : `${m.name} (Belum diisi)`,
+                  label: m.code
+                      ? `${m.name} (${m.code})`
+                      : `${m.name} (Belum diisi)`,
               }))
             : options.machines.map((m) => ({
                   value: String(m.id),
@@ -620,13 +625,37 @@ export default function LogsheetInput({
             `${exportName}.xlsx`,
         );
     };
+    /** Review: copy the logsheet as shown (merged headers, fills) to paste into Excel (user, 2026-12-11). */
+    const copyToExcel = async () => {
+        const tables = [
+            ...document.querySelectorAll<HTMLTableElement>(
+                'table[data-logsheet-copy]',
+            ),
+        ];
+        const copied = await copyTablesToClipboard(tables, [
+            `LOGSHEET ${engineName}${multiSheet && active_sheet ? ` — ${active_sheet.name}` : ''}`,
+            `${unitName} · ${dateLabel}${header.shift ? ` · Shift ${header.shift}` : ''}`,
+        ]);
+
+        if (copied) {
+            toast.success('Logsheet disalin. Tempel (Ctrl+V) di Excel.');
+        } else {
+            toast.error(
+                tables.length === 0
+                    ? 'Belum ada tabel logsheet untuk disalin.'
+                    : 'Browser menolak akses clipboard. Gunakan Export Excel.',
+            );
+        }
+    };
     const filledCount = (row: Row) =>
         parameters.filter((p) => toStr(row.values[`p_${p.id}`]) !== '').length;
 
     return (
         <>
             <Head
-                title={isReview ? 'Review Logsheet Operator' : 'Logsheet Operator'}
+                title={
+                    isReview ? 'Review Logsheet Operator' : 'Logsheet Operator'
+                }
             />
             <div
                 className={cn(
@@ -714,11 +743,24 @@ export default function LogsheetInput({
                                     <FileSpreadsheet className="size-3.5 text-emerald-600" />
                                     Export Excel
                                 </Button>
-                                {can_correct && correcting && dirtySlots.length > 0 && (
-                                    <span className="px-1 text-xs font-medium text-amber-600">
-                                        {dirtySlots.length} jam belum disimpan
-                                    </span>
-                                )}
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={copyToExcel}
+                                    title="Salin tabel logsheet (format sama) lalu tempel di Excel"
+                                    className="h-8 gap-1.5 text-xs"
+                                >
+                                    <ClipboardCopy className="size-3.5 text-emerald-600" />
+                                    Salin ke Excel
+                                </Button>
+                                {can_correct &&
+                                    correcting &&
+                                    dirtySlots.length > 0 && (
+                                        <span className="px-1 text-xs font-medium text-amber-600">
+                                            {dirtySlots.length} jam belum
+                                            disimpan
+                                        </span>
+                                    )}
                                 {can_correct && correcting && operating && (
                                     <Button
                                         onClick={saveGrid}
@@ -1109,7 +1151,7 @@ export default function LogsheetInput({
                                             <span className="text-[10px] font-medium tracking-wide text-muted-foreground uppercase">
                                                 {stat.label}
                                             </span>
-                                            <span className="font-bold tabular-nums text-foreground">
+                                            <span className="font-bold text-foreground tabular-nums">
                                                 {stat.value}
                                             </span>
                                             {stat.unit && (
@@ -1335,7 +1377,9 @@ export default function LogsheetInput({
                 {!noEngine && !formHidden && multiSheet && !compact && (
                     <div
                         className={cn(
-                            isReview ? 'flex flex-wrap gap-1.5' : 'flex flex-wrap gap-2',
+                            isReview
+                                ? 'flex flex-wrap gap-1.5'
+                                : 'flex flex-wrap gap-2',
                         )}
                         role="tablist"
                         aria-label="Lembar logsheet"
@@ -1366,7 +1410,9 @@ export default function LogsheetInput({
                                     <span
                                         className={cn(
                                             'font-semibold whitespace-nowrap',
-                                            isReview ? 'text-xs' : 'text-[13px]',
+                                            isReview
+                                                ? 'text-xs'
+                                                : 'text-[13px]',
                                             selected
                                                 ? 'text-primary'
                                                 : 'text-foreground',
@@ -1606,7 +1652,10 @@ export default function LogsheetInput({
                                 </>
                             )}
                         </div>
-                        <table className="w-full border-collapse border-2 border-black text-center text-xs dark:border-white">
+                        <table
+                            data-logsheet-copy
+                            className="w-full border-collapse border-2 border-black text-center text-xs dark:border-white"
+                        >
                             <thead>
                                 {head.map((cells, level) => (
                                     <tr key={level}>
@@ -1832,7 +1881,10 @@ export default function LogsheetInput({
                 ) : (
                     <div className="overflow-x-auto rounded-md border border-border bg-card">
                         {/* Spreadsheet look like the Patrol Check sheet: black grid, sticky JAM column, compact cells. */}
-                        <table className="w-full border-collapse border-2 border-black text-center text-xs dark:border-white">
+                        <table
+                            data-logsheet-copy
+                            className="w-full border-collapse border-2 border-black text-center text-xs dark:border-white"
+                        >
                             <thead>
                                 <tr>
                                     <th
@@ -2021,102 +2073,107 @@ export default function LogsheetInput({
                     !compact &&
                     !grouped &&
                     bearingParam && (
-                    <div className="overflow-x-auto rounded-md border border-border bg-card">
-                        <table className="w-full border-collapse border-2 border-black text-center text-xs dark:border-white">
-                            <thead>
-                                <tr>
-                                    <th
-                                        colSpan={rows.length + 1}
-                                        className={cn(sheetTh, 'text-left')}
-                                    >
-                                        BEARING GENERATOR TEMPERATUR
-                                        {bearingParam.unit_of_measure
-                                            ? ` (${bearingParam.unit_of_measure})`
-                                            : ''}
-                                    </th>
-                                </tr>
-                                <tr>
-                                    <th
-                                        className={cn(
-                                            sheetTh,
-                                            sheetJamTh,
-                                            'sticky left-0 z-20 w-16 min-w-16',
-                                        )}
-                                    >
-                                        JAM
-                                    </th>
-                                    {rows.map((row) => (
+                        <div className="overflow-x-auto rounded-md border border-border bg-card">
+                            <table
+                                data-logsheet-copy
+                                className="w-full border-collapse border-2 border-black text-center text-xs dark:border-white"
+                            >
+                                <thead>
+                                    <tr>
                                         <th
-                                            key={row.time_slot}
+                                            colSpan={rows.length + 1}
+                                            className={cn(sheetTh, 'text-left')}
+                                        >
+                                            BEARING GENERATOR TEMPERATUR
+                                            {bearingParam.unit_of_measure
+                                                ? ` (${bearingParam.unit_of_measure})`
+                                                : ''}
+                                        </th>
+                                    </tr>
+                                    <tr>
+                                        <th
                                             className={cn(
                                                 sheetTh,
-                                                sheetSubTh,
-                                                'min-w-12',
+                                                sheetJamTh,
+                                                'sticky left-0 z-20 w-16 min-w-16',
                                             )}
                                         >
-                                            {row.time_slot}
+                                            JAM
                                         </th>
-                                    ))}
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr>
-                                    <td
-                                        className={cn(
-                                            sheetTd,
-                                            'sticky left-0 z-10 bg-card font-semibold',
-                                        )}
-                                    >
-                                        Suhu
-                                    </td>
-                                    {rows.map((row) => (
+                                        {rows.map((row) => (
+                                            <th
+                                                key={row.time_slot}
+                                                className={cn(
+                                                    sheetTh,
+                                                    sheetSubTh,
+                                                    'min-w-12',
+                                                )}
+                                            >
+                                                {row.time_slot}
+                                            </th>
+                                        ))}
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
                                         <td
-                                            key={row.time_slot}
                                             className={cn(
                                                 sheetTd,
-                                                'p-0',
-                                                isLocked(row.time_slot) &&
-                                                    'bg-muted/50',
+                                                'sticky left-0 z-10 bg-card font-semibold',
                                             )}
                                         >
-                                            {can_write &&
-                                            !isLocked(row.time_slot) ? (
-                                                <input
-                                                    inputMode="decimal"
-                                                    value={
-                                                        grid[row.time_slot]?.[
-                                                            `p_${bearingParam.id}`
-                                                        ] ?? ''
-                                                    }
-                                                    onChange={(e) =>
-                                                        setCell(
-                                                            row.time_slot,
-                                                            `p_${bearingParam.id}`,
-                                                            e.target.value.replace(
-                                                                ',',
-                                                                '.',
-                                                            ),
-                                                        )
-                                                    }
-                                                    aria-label={`Bearing jam ${row.time_slot}`}
-                                                    className={sheetInput}
-                                                />
-                                            ) : (
-                                                <span className="block px-1.5 tabular-nums">
-                                                    {toStr(
-                                                        row.values[
-                                                            `p_${bearingParam.id}`
-                                                        ],
-                                                    )}
-                                                </span>
-                                            )}
+                                            Suhu
                                         </td>
-                                    ))}
-                                </tr>
-                            </tbody>
-                        </table>
-                    </div>
-                )}
+                                        {rows.map((row) => (
+                                            <td
+                                                key={row.time_slot}
+                                                className={cn(
+                                                    sheetTd,
+                                                    'p-0',
+                                                    isLocked(row.time_slot) &&
+                                                        'bg-muted/50',
+                                                )}
+                                            >
+                                                {can_write &&
+                                                !isLocked(row.time_slot) ? (
+                                                    <input
+                                                        inputMode="decimal"
+                                                        value={
+                                                            grid[
+                                                                row.time_slot
+                                                            ]?.[
+                                                                `p_${bearingParam.id}`
+                                                            ] ?? ''
+                                                        }
+                                                        onChange={(e) =>
+                                                            setCell(
+                                                                row.time_slot,
+                                                                `p_${bearingParam.id}`,
+                                                                e.target.value.replace(
+                                                                    ',',
+                                                                    '.',
+                                                                ),
+                                                            )
+                                                        }
+                                                        aria-label={`Bearing jam ${row.time_slot}`}
+                                                        className={sheetInput}
+                                                    />
+                                                ) : (
+                                                    <span className="block px-1.5 tabular-nums">
+                                                        {toStr(
+                                                            row.values[
+                                                                `p_${bearingParam.id}`
+                                                            ],
+                                                        )}
+                                                    </span>
+                                                )}
+                                            </td>
+                                        ))}
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
             </div>
 
             {compact &&

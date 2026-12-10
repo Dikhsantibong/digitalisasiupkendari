@@ -11,6 +11,7 @@ use App\Models\HarJadwalP0P5;
 use App\Models\Machine;
 use App\Models\Unit;
 use App\Services\Har\HarDocumentBuilder;
+use App\Services\Har\P0P5Formulir;
 use App\Services\Notifications\ScheduleTaskTracker;
 use App\Support\HarP0P5Items;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -135,8 +136,49 @@ class InspeksiP0P5Test extends TestCase
             ->post(route('har.input.p0-p5.store'), $this->period(['days' => [['day' => 22, 'results' => [HarP0P5Items::CONTAINERIZED[0] => 'N']]]]))
             ->assertSessionHasNoErrors();
 
+        // Day 22 is a P2: its Formulir Pemeliharaan are due too (user, 2026-12-11), so the task stays open until they are saved.
+        $open = collect(app(ScheduleTaskTracker::class)->forUser($harmes, $at))->where('table_key', 'har:p0-p5')->values();
+        $this->assertFalse($open[0]['completed']);
+        $this->assertSame(P0P5Formulir::RULES['P2'], array_column($open[0]['forms'], 'slug'));
+        $this->assertSame([false], array_values(array_unique(array_column($open[0]['forms'], 'done'))));
+        $this->assertStringContainsString('/har/formulir-pemeliharaan/prelube-test?', (string) $open[0]['forms'][0]['url']);
+        $this->assertStringContainsString('test_date=2026-07-22', (string) $open[0]['forms'][0]['url']);
+
+        foreach (P0P5Formulir::RULES['P2'] as $slug) {
+            $this->saveFormulir($slug, '2026-07-22');
+        }
+
         $done = collect(app(ScheduleTaskTracker::class)->forUser($harmes, $at))->where('table_key', 'har:p0-p5')->values();
         $this->assertTrue($done[0]['completed']);
+        $this->assertSame([true], array_values(array_unique(array_column($done[0]['forms'], 'done'))));
+    }
+
+    public function test_p3_to_p5_ask_for_their_own_formulir_and_p0_for_none(): void
+    {
+        $this->assertSame(['prelube-test', 'hydrotest', 'timing-injection-pump', 'axial-conrod', 'motor-current', 'battery-voltage'], P0P5Formulir::slugsFor('P1'));
+        $this->assertSame(['prelube-test', 'hydrotest', 'timing-injection-pump', 'axial-conrod', 'clearance-valve', 'injector-pressure', 'crankshaft-deflection', 'counter-weight'], P0P5Formulir::slugsFor('p4'));
+        $this->assertSame(P0P5Formulir::slugsFor('P4'), P0P5Formulir::slugsFor('P5'));
+        $this->assertSame([], P0P5Formulir::slugsFor('P0'));
+
+        $this->saveFormulir('clearance-valve', '2026-07-08');
+        $forms = collect(P0P5Formulir::forTask('P3', $this->unit->id, $this->machine->id, '2026-07-08'))->keyBy('slug');
+        $this->assertTrue($forms['clearance-valve']['done']);
+        $this->assertFalse($forms['injector-pressure']['done']);
+        $this->assertSame([], P0P5Formulir::forTask('P0', $this->unit->id, $this->machine->id, '2026-07-08'));
+    }
+
+    private function saveFormulir(string $slug, string $date): void
+    {
+        $required = [
+            'axial-conrod' => ['measurements'], 'clearance-valve' => ['measurements'], 'injector-pressure' => ['measurements'],
+            'crankshaft-deflection' => ['measurements'], 'counter-weight' => ['measurements'], 'motor-current' => ['items'],
+            'battery-voltage' => ['cells_24v', 'cells_110v', 'charging_conditions'],
+        ][$slug] ?? ['checklist_items'];
+        $model = P0P5Formulir::FORMULIR[$slug][1];
+        $model::query()->forceCreate([
+            'unit_id' => $this->unit->id, 'machine_id' => $this->machine->id, 'test_date' => $date,
+            ...array_fill_keys($required, []),
+        ]);
     }
 
     public function test_the_job_card_pdf_has_the_pelaksana_signers_and_verifiable_qr(): void

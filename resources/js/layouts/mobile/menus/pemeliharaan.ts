@@ -16,7 +16,7 @@ import {
     Wrench,
 } from 'lucide-react';
 import type { MobileMenu } from '@/layouts/mobile/types';
-import { PDM_FORMULIR_MENUS } from '@/lib/pdm-formulir-menus';
+import { HAR_FORMULIR_MENUS } from '@/lib/pdm-formulir-menus';
 import { HAR_PENGUSAHAAN_INPUT_PERMISSIONS } from '@/lib/pengusahaan-menus';
 import flmOperasi from '@/routes/har/flm-operasi';
 import dailyMeeting from '@/routes/har/formulir/daily-meeting';
@@ -231,21 +231,21 @@ const toMenus = (
     );
 
 /**
- * The Formulir PdM (Prelube Test … Battery Voltage) opened from Pemeliharaan
- * too (user, 2026-12-08): the same pdm/formulir pages, saved to the same
- * records. Field staff open each by har.lapangan.{formulir}; pass `permission`
+ * The Formulir Pemeliharaan (Prelube Test … Tegangan Baterai, user
+ * 2026-12-11): /har/formulir-pemeliharaan pages (pdm/formulir components),
+ * saved to the same records. Field staff open each by har.lapangan.{formulir}; pass `permission`
  * to open them by one module permission instead (Akses 2 TL & Staf).
  */
 export const harPdmFormulirMenus = (
     permission?: string,
     keyPrefix = 'har-pdm',
 ): MobileMenu[] =>
-    PDM_FORMULIR_MENUS.map((menu) => ({
+    HAR_FORMULIR_MENUS.map((menu) => ({
         key: `${keyPrefix}-${menu.slug}`,
         group: 'har-formulir',
         title: menu.title,
         short: menu.short,
-        description: 'Formulir PdM — per mesin & tanggal uji',
+        description: 'Formulir Pemeliharaan — per mesin & tanggal uji',
         icon: menu.icon,
         tone: menu.tone,
         href: menu.href,

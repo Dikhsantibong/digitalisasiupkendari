@@ -15,6 +15,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -30,6 +31,11 @@ class LaporanKegiatanController extends Controller
     use AuthorizesFieldInput;
 
     private const DOCUMENT = ['number' => 'FMKD-314-10.3.3-A3', 'revision' => '01', 'date' => '31 JULI 2024'];
+
+    /** Eviden foto per kegiatan (user, 2026-12-11). */
+    public const MAX_PHOTOS = 6;
+
+    private const PHOTO_DIR = 'har-laporan-kegiatan';
 
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
@@ -89,6 +95,10 @@ class LaporanKegiatanController extends Controller
             'entries.*.groups.*.uraian' => ['nullable', 'array', 'max:50'],
             'entries.*.groups.*.uraian.*' => ['nullable', 'string', 'max:500'],
             'entries.*.hasil_pekerjaan' => ['nullable', 'string', 'max:100'],
+            'entries.*.photos' => ['nullable', 'array', 'max:'.self::MAX_PHOTOS],
+            'entries.*.photos.*' => ['string', 'max:255'],
+            'entries.*.new_photos' => ['nullable', 'array', 'max:'.self::MAX_PHOTOS],
+            'entries.*.new_photos.*' => ['image', 'max:5120'],
             ...collect(['material_nama', 'material_no_part', 'jumlah', 'data', 'no_lh05', 'no_sr_ba', 'no_tug9', 'no_wo_spki'])
                 ->mapWithKeys(fn (string $field): array => ["entries.*.{$field}" => ['nullable', 'string', 'max:2000']])
                 ->all(),
@@ -98,42 +108,69 @@ class LaporanKegiatanController extends Controller
         $month = (int) $validated['month'];
         $year = (int) $validated['year'];
 
-        DB::transaction(function () use ($validated, $unit, $category, $month, $year, $user): void {
-            HarLaporanKegiatan::query()
-                ->where('unit_id', $unit->id)->where('category', $category)->where('year', $year)->where('month', $month)
-                ->delete();
-
-            foreach (array_values($validated['entries']) as $index => $entry) {
-                HarLaporanKegiatan::query()->create([
-                    'unit_id' => $unit->id,
-                    'category' => $category,
-                    'year' => $year,
-                    'month' => $month,
-                    'sort_order' => $index,
-                    'activity_date' => $entry['activity_date'] ?? null,
-                    'groups' => collect($entry['groups'])->map(fn (array $group): array => [
-                        'mesin' => trim((string) ($group['mesin'] ?? '')),
-                        'judul' => trim((string) ($group['judul'] ?? '')),
-                        'jenis_har' => trim((string) ($group['jenis_har'] ?? '')),
-                        'uraian' => collect($group['uraian'] ?? [])
-                            ->map(fn ($line): string => trim((string) $line))
-                            ->filter(fn (string $line): bool => $line !== '')
-                            ->values()
-                            ->all(),
-                    ])->values()->all(),
-                    'hasil_pekerjaan' => $this->text($entry['hasil_pekerjaan'] ?? null),
-                    'material_nama' => $this->text($entry['material_nama'] ?? null),
-                    'material_no_part' => $this->text($entry['material_no_part'] ?? null),
-                    'jumlah' => $this->text($entry['jumlah'] ?? null),
-                    'data' => $this->text($entry['data'] ?? null),
-                    'no_lh05' => $this->text($entry['no_lh05'] ?? null),
-                    'no_sr_ba' => $this->text($entry['no_sr_ba'] ?? null),
-                    'no_tug9' => $this->text($entry['no_tug9'] ?? null),
-                    'no_wo_spki' => $this->text($entry['no_wo_spki'] ?? null),
-                    'input_by' => $user->id,
-                ]);
+        $existing = HarLaporanKegiatan::query()
+            ->where('unit_id', $unit->id)->where('category', $category)->where('year', $year)->where('month', $month);
+        // Only photos of this report may be kept; anything else sent back is ignored.
+        $savedPhotos = $existing->clone()->pluck('photos')->flatten()->filter()->unique()->values()->all();
+        $entries = array_values($validated['entries']);
+        $stored = [];
+        $photosByEntry = [];
+        foreach ($entries as $index => $entry) {
+            $kept = array_values(array_intersect(array_unique($entry['photos'] ?? []), $savedPhotos));
+            $added = [];
+            foreach (array_slice($request->file("entries.{$index}.new_photos") ?? [], 0, max(0, self::MAX_PHOTOS - count($kept))) as $file) {
+                $added[] = $stored[] = $file->store(self::PHOTO_DIR, 'public');
             }
-        });
+            $photosByEntry[$index] = [...$kept, ...$added];
+        }
+
+        try {
+            DB::transaction(function () use ($entries, $photosByEntry, $existing, $unit, $category, $month, $year, $user): void {
+                $existing->clone()->delete();
+
+                foreach ($entries as $index => $entry) {
+                    HarLaporanKegiatan::query()->create([
+                        'unit_id' => $unit->id,
+                        'category' => $category,
+                        'year' => $year,
+                        'month' => $month,
+                        'sort_order' => $index,
+                        'activity_date' => $entry['activity_date'] ?? null,
+                        'groups' => collect($entry['groups'])->map(fn (array $group): array => [
+                            'mesin' => trim((string) ($group['mesin'] ?? '')),
+                            'judul' => trim((string) ($group['judul'] ?? '')),
+                            'jenis_har' => trim((string) ($group['jenis_har'] ?? '')),
+                            'uraian' => collect($group['uraian'] ?? [])
+                                ->map(fn ($line): string => trim((string) $line))
+                                ->filter(fn (string $line): bool => $line !== '')
+                                ->values()
+                                ->all(),
+                        ])->values()->all(),
+                        'hasil_pekerjaan' => $this->text($entry['hasil_pekerjaan'] ?? null),
+                        'material_nama' => $this->text($entry['material_nama'] ?? null),
+                        'material_no_part' => $this->text($entry['material_no_part'] ?? null),
+                        'jumlah' => $this->text($entry['jumlah'] ?? null),
+                        'data' => $this->text($entry['data'] ?? null),
+                        'no_lh05' => $this->text($entry['no_lh05'] ?? null),
+                        'no_sr_ba' => $this->text($entry['no_sr_ba'] ?? null),
+                        'no_tug9' => $this->text($entry['no_tug9'] ?? null),
+                        'no_wo_spki' => $this->text($entry['no_wo_spki'] ?? null),
+                        'photos' => $photosByEntry[$index] === [] ? null : $photosByEntry[$index],
+                        'input_by' => $user->id,
+                    ]);
+                }
+            });
+        } catch (\Throwable $e) {
+            Storage::disk('public')->delete($stored);
+
+            throw $e;
+        }
+
+        // Photos removed from the report are deleted from the disk.
+        $removed = array_diff($savedPhotos, array_merge(...array_values($photosByEntry ?: [[]])));
+        if ($removed !== []) {
+            Storage::disk('public')->delete(array_values($removed));
+        }
 
         $label = $category === HarLaporanKegiatan::MESIN ? 'Mesin' : 'Listrik & Kontrol';
         $this->activityLogger->log(
@@ -167,6 +204,10 @@ class LaporanKegiatanController extends Controller
             'no_sr_ba' => (string) $entry->no_sr_ba,
             'no_tug9' => (string) $entry->no_tug9,
             'no_wo_spki' => (string) $entry->no_wo_spki,
+            'photos' => collect($entry->photos ?? [])->map(fn (string $path): array => [
+                'path' => $path,
+                'url' => Storage::disk('public')->url($path),
+            ])->values()->all(),
         ])->values()->all();
     }
 

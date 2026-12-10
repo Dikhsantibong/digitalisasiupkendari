@@ -1,8 +1,8 @@
 import { PdmFormulirPage } from '@/components/pdm/formulir-page';
 import type { PdmFormulirProps } from '@/components/pdm/formulir-page';
 import { dashboard } from '@/routes';
-import pdmFormulir from '@/routes/pdm/formulir';
-import crankshaftDeflectionRoutes from '@/routes/pdm/formulir/crankshaft-deflection';
+import formulirPemeliharaan from '@/routes/har/formulir-pemeliharaan';
+import crankshaftDeflectionRoutes from '@/routes/har/formulir-pemeliharaan/crankshaft-deflection';
 
 export default function CrankshaftDeflectionPage(props: PdmFormulirProps) {
     return (
@@ -41,7 +41,7 @@ export default function CrankshaftDeflectionPage(props: PdmFormulirProps) {
 CrankshaftDeflectionPage.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Formulir PdM', href: pdmFormulir.index() },
+        { title: 'Formulir Pemeliharaan', href: formulirPemeliharaan.index() },
         { title: 'Defleksi Crankshaft', href: crankshaftDeflectionRoutes.index() },
     ],
 };

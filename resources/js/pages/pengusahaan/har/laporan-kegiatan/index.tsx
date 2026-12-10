@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import type { ReactNode } from 'react';
+import { KegiatanPhotos } from '@/components/har/kegiatan-photos';
+import type { SavedPhoto } from '@/components/har/kegiatan-photos';
 import {
     EntryBadge,
     MobileEntryCard,
@@ -65,6 +67,7 @@ type ServerEntry = {
     id?: number;
     activity_date: string;
     groups: ServerGroup[];
+    photos?: SavedPhoto[];
 } & Record<TextField, string>;
 
 /** On screen the activity lines are edited as one text, a line each. */
@@ -75,10 +78,14 @@ type Group = {
     uraian: string;
 };
 
-type Entry = { key: number; activity_date: string; groups: Group[] } & Record<
-    TextField,
-    string
->;
+type Entry = {
+    key: number;
+    activity_date: string;
+    groups: Group[];
+    /** Eviden foto already saved, and the files chosen since (user, 2026-12-11). */
+    photos: SavedPhoto[];
+    newPhotos: File[];
+} & Record<TextField, string>;
 
 type Props = {
     filters: { unit_id: number; month: number; year: number };
@@ -208,6 +215,8 @@ const blankEntry = (): Entry => ({
     no_sr_ba: '',
     no_tug9: '',
     no_wo_spki: '',
+    photos: [],
+    newPhotos: [],
 });
 
 const toEntries = (entries: ServerEntry[]): Entry[] =>
@@ -215,6 +224,8 @@ const toEntries = (entries: ServerEntry[]): Entry[] =>
         ...blankEntry(),
         ...entry,
         key: nextKey++,
+        photos: entry.photos ?? [],
+        newPhotos: [],
         groups: (entry.groups.length
             ? entry.groups
             : [{ mesin: '', judul: '', jenis_har: '', uraian: [] }]
@@ -248,6 +259,8 @@ const cloneEntry = (entry: Entry, resetMeta = false): Entry => ({
     key: resetMeta ? nextKey++ : entry.key,
     activity_date: resetMeta ? '' : entry.activity_date,
     no_wo_spki: resetMeta ? '' : entry.no_wo_spki,
+    photos: resetMeta ? [] : entry.photos,
+    newPhotos: resetMeta ? [] : entry.newPhotos,
     groups: entry.groups.map((g) => ({ ...g })),
 });
 
@@ -379,6 +392,8 @@ export default function LaporanKegiatanPage({
                               activity_date: '',
                               groups: e.groups.map((g) => ({ ...g })),
                               no_wo_spki: '',
+                              photos: [],
+                              newPhotos: [],
                           },
                       ]
                     : [e],
@@ -453,13 +468,25 @@ export default function LaporanKegiatanPage({
                     no_sr_ba: e.no_sr_ba,
                     no_tug9: e.no_tug9,
                     no_wo_spki: e.no_wo_spki,
+                    photos: e.photos.map((photo) => photo.path),
+                    new_photos: e.newPhotos,
                 })),
             },
             {
                 preserveScroll: true,
                 preserveState: true,
-                onSuccess: () => {
-                    setEntries((prev) => ({ ...prev, [cat]: nextList }));
+                onSuccess: (page) => {
+                    // The saved entries come back in the same order: take their stored photos.
+                    const saved =
+                        (page.props.reports as Props['reports'] | undefined)?.[
+                            cat
+                        ] ?? [];
+                    const withPhotos = nextList.map((e, i) => ({
+                        ...e,
+                        photos: saved[i]?.photos ?? e.photos,
+                        newPhotos: [],
+                    }));
+                    setEntries((prev) => ({ ...prev, [cat]: withPhotos }));
                     setDirty((prev) => ({ ...prev, [cat]: false }));
                     onSaved?.();
                 },
@@ -1147,6 +1174,27 @@ export default function LaporanKegiatanPage({
                         </FoldSection>
 
                         <FoldSection
+                            title="Eviden foto"
+                            hint={
+                                draft.photos.length + draft.newPhotos.length > 0
+                                    ? `${draft.photos.length + draft.newPhotos.length} foto`
+                                    : 'Opsional'
+                            }
+                            defaultOpen={
+                                draft.photos.length + draft.newPhotos.length > 0
+                            }
+                        >
+                            <KegiatanPhotos
+                                photos={draft.photos}
+                                files={draft.newPhotos}
+                                onChange={(photos, newPhotos) =>
+                                    patchDraft({ photos, newPhotos })
+                                }
+                                disabled={!can_write}
+                            />
+                        </FoldSection>
+
+                        <FoldSection
                             title="Nomor dokumen"
                             hint={
                                 documentsFilled > 0
@@ -1421,6 +1469,12 @@ export default function LaporanKegiatanPage({
                                     >
                                         KETERANGAN
                                     </th>
+                                    <th
+                                        rowSpan={2}
+                                        className={cn(head, 'no-print w-32')}
+                                    >
+                                        EVIDEN FOTO
+                                    </th>
                                     {can_write && (
                                         <th
                                             rowSpan={2}
@@ -1455,7 +1509,7 @@ export default function LaporanKegiatanPage({
                                     <tr>
                                         <td
                                             colSpan={
-                                                9 +
+                                                10 +
                                                 KETERANGAN_FIELDS.length +
                                                 (can_write ? 1 : 0)
                                             }
@@ -1785,6 +1839,38 @@ export default function LaporanKegiatanPage({
                                                                     </Fragment>
                                                                 ),
                                                             )}
+                                                            <td
+                                                                rowSpan={span}
+                                                                className={cn(
+                                                                    cell,
+                                                                    'no-print p-1',
+                                                                )}
+                                                            >
+                                                                <KegiatanPhotos
+                                                                    photos={
+                                                                        entry.photos
+                                                                    }
+                                                                    files={
+                                                                        entry.newPhotos
+                                                                    }
+                                                                    onChange={(
+                                                                        photos,
+                                                                        newPhotos,
+                                                                    ) =>
+                                                                        setEntry(
+                                                                            entry.key,
+                                                                            {
+                                                                                photos,
+                                                                                newPhotos,
+                                                                            },
+                                                                        )
+                                                                    }
+                                                                    disabled={
+                                                                        !can_write
+                                                                    }
+                                                                    size="sm"
+                                                                />
+                                                            </td>
                                                             {can_write && (
                                                                 <td
                                                                     rowSpan={
@@ -1839,6 +1925,42 @@ export default function LaporanKegiatanPage({
                                 })}
                             </tbody>
                         </table>
+
+                        {rows.some((e) => e.photos.length > 0) && (
+                            <div className="mt-3 hidden break-before-page print:block">
+                                <div className="mb-2 text-center text-xs font-bold">
+                                    LAMPIRAN EVIDEN FOTO — {tab.title} BULAN{' '}
+                                    {monthTitle}
+                                </div>
+                                {rows.map((entry, index) =>
+                                    entry.photos.length === 0 ? null : (
+                                        <div
+                                            key={entry.key}
+                                            className="mb-2 break-inside-avoid"
+                                        >
+                                            <div className="text-[11px] font-bold">
+                                                {index + 1}.{' '}
+                                                {printDate(entry.activity_date)}{' '}
+                                                {entry.groups
+                                                    .map((g) => g.mesin)
+                                                    .filter(Boolean)
+                                                    .join(', ')}
+                                            </div>
+                                            <div className="mt-1 flex flex-wrap gap-2">
+                                                {entry.photos.map((photo) => (
+                                                    <img
+                                                        key={photo.path}
+                                                        src={photo.url}
+                                                        alt="Eviden kegiatan"
+                                                        className="h-40 border border-black object-contain"
+                                                    />
+                                                ))}
+                                            </div>
+                                        </div>
+                                    ),
+                                )}
+                            </div>
+                        )}
                     </div>
                 </div>
             </div>

@@ -56,3 +56,12 @@ User (2026-12-10): Jadwal Piket Patrol Check and Jadwal Inventarisasi Tools & Ma
 ## Rencana & Realisasi Pemeliharaan ↔ P0–P5, Jadwal Air/Pelumas (2026-12-10)
 HarJadwalP0P5 is the source of truth for P0–P5 day codes & durasi; its `saved` event mirrors to maintenance_schedules scope har (HarP0P5ScheduleSync::mirror) and Pengusahaan ScheduleController::save writes back via fromSheets. jam_operasi/keterangan/status_note stay per page. Jadwal Pengukuran Kualitas Air / Monitoring Pelumas (ScheduleController::jadwal/storeJadwal, scope locked by route default) edit the same ms sheets and are NOT part of HarDocumentBuilder (Laporan Project). Pelumas realisasi = typed days + HarLubeQuality test dates per machine (PelumasRealisasiSync::merge at read time — page props & HarReportBuilder::schedules); never write those marks into the DB.
 Reminders: ScheduleCatalog har:pengukuran-air / har:monitoring-pelumas read maintenance_schedules rencana (scope air/pelumas, assign_permissions); ScheduleTaskTracker::isMaintenanceRealisasiCompleted checks the realisasi sheet (+ HarLubeQuality for pelumas). ScheduleController::save calls EventNotifier::scheduleUpdated for the saved air/pelumas scopes.
+
+## HAR Patrol Check templates per unit (2026-12-11)
+har_patrol_check_templates: containerized-default (is_default), pltd-poasia, pltd-wua-wua — each unit's form differs; new unit forms go in as a new template via migration that only sets machines whose har_patrol_check_template_id is null. Never edit another unit's template items (saved months match rows by section::peralatan).
+
+## Laporan Kegiatan Pemeliharaan eviden foto (2026-12-11)
+LaporanKegiatanController::store deletes & recreates the month's entries, so photos travel as `entries.*.photos` (kept paths, intersected with the report's saved paths) + `entries.*.new_photos` (files, max MAX_PHOTOS total). Paths no longer referenced are deleted from the public disk after the transaction. Frontend: components/har/kegiatan-photos.tsx; refresh saved photos from the response props by entry index.
+
+## Harmes/Harlist hidden inputs (2026-12-11)
+RoleName::HAR_FIELD_HIDDEN_INPUTS (Log Kegiatan, Lampiran Foto, Rekap Laporan Gangguan) are excluded from the Harmes/Harlist role permissions; menus (mobile modules & desktop FIELD_MENUS) follow the permission. Don't re-grant them in later "grant harLapangan()" migrations.

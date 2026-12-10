@@ -31,10 +31,11 @@ use Illuminate\Support\Carbon;
  * @property string|null $no_sr_ba
  * @property string|null $no_tug9
  * @property string|null $no_wo_spki
+ * @property list<string>|null $photos
  */
 #[Fillable([
     'unit_id', 'category', 'year', 'month', 'sort_order', 'activity_date', 'groups', 'hasil_pekerjaan',
-    'material_nama', 'material_no_part', 'jumlah', 'data', 'no_lh05', 'no_sr_ba', 'no_tug9', 'no_wo_spki', 'input_by',
+    'material_nama', 'material_no_part', 'jumlah', 'data', 'no_lh05', 'no_sr_ba', 'no_tug9', 'no_wo_spki', 'photos', 'input_by',
 ])]
 class HarLaporanKegiatan extends Model
 {
@@ -55,6 +56,7 @@ class HarLaporanKegiatan extends Model
         return [
             'activity_date' => 'date',
             'groups' => 'array',
+            'photos' => 'array',
         ];
     }
 }

@@ -89,6 +89,7 @@ import approvals from '@/routes/approvals';
 import fuelFacilityInput from '@/routes/fuel-facility/input';
 import harFlmOperasi from '@/routes/har/flm-operasi';
 import harFormulir from '@/routes/har/formulir';
+import formulirPemeliharaan from '@/routes/har/formulir-pemeliharaan';
 import harInput from '@/routes/har/input';
 import harJadwal from '@/routes/har/jadwal';
 import harLaporan from '@/routes/har/laporan';
@@ -524,10 +525,10 @@ export function AppSidebar() {
                         icon: ClipboardCheck,
                     },
                 ...pengusahaanItems('har'),
-                // Formulir PdM, also opened from Pemeliharaan (user, 2026-12-08); Harmes / Harlist reach each formulir from their field menus.
+                // Formulir Pemeliharaan (Prelube … Tegangan Baterai, user 2026-12-11); Harmes / Harlist reach each formulir from their field menus.
                 can(['har.input.view', 'har.pengusahaan.view']) && {
-                    title: 'Formulir PdM',
-                    href: pdmFormulir.index(),
+                    title: 'Formulir Pemeliharaan',
+                    href: formulirPemeliharaan.index(),
                     icon: ClipboardList,
                 },
                 // The operators' FLM findings, closed by Pemeliharaan (user, 2026-11-24).

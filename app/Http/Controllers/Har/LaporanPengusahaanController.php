@@ -115,6 +115,7 @@ class LaporanPengusahaanController extends Controller
                 ReportModule::HarPengusahaan, $unit->id, $month, $year,
             ),
             "Laporan-Pengusahaan-{$unit->id}-{$month}-{$year}.pdf",
+            draftWatermark: $this->isReportDraft(ReportModule::HarPengusahaan, $unit->id, $month, $year),
         );
     }
 

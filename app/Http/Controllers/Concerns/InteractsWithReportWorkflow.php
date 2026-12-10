@@ -55,6 +55,14 @@ trait InteractsWithReportWorkflow
     }
 
     /**
+     * Not yet ratified by the Manager UL: the PDF carries the DRAFT watermark.
+     */
+    protected function isReportDraft(ReportModule $module, int $unitId, int $month, int $year): bool
+    {
+        return ! $this->reportWorkflows()->isFinal($module, $unitId, $month, $year);
+    }
+
+    /**
      * The saved document body with its signature blocks replaced by the
      * current ones (signers, and signatures once FINAL).
      */

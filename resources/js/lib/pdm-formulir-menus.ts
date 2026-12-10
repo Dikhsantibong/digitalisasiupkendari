@@ -13,22 +13,22 @@ import {
     Zap,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import axialConrod from '@/routes/pdm/formulir/axial-conrod';
-import batteryVoltage from '@/routes/pdm/formulir/battery-voltage';
-import clearanceValve from '@/routes/pdm/formulir/clearance-valve';
+import axialConrod from '@/routes/har/formulir-pemeliharaan/axial-conrod';
+import batteryVoltage from '@/routes/har/formulir-pemeliharaan/battery-voltage';
+import clearanceValve from '@/routes/har/formulir-pemeliharaan/clearance-valve';
+import counterWeight from '@/routes/har/formulir-pemeliharaan/counter-weight';
+import crankshaftDeflection from '@/routes/har/formulir-pemeliharaan/crankshaft-deflection';
+import hydrotest from '@/routes/har/formulir-pemeliharaan/hydrotest';
+import injectorPressure from '@/routes/har/formulir-pemeliharaan/injector-pressure';
+import motorCurrent from '@/routes/har/formulir-pemeliharaan/motor-current';
+import prelubeTest from '@/routes/har/formulir-pemeliharaan/prelube-test';
+import timingInjectionPump from '@/routes/har/formulir-pemeliharaan/timing-injection-pump';
 import combustionPressure from '@/routes/pdm/formulir/combustion-pressure';
-import counterWeight from '@/routes/pdm/formulir/counter-weight';
-import crankshaftDeflection from '@/routes/pdm/formulir/crankshaft-deflection';
-import hydrotest from '@/routes/pdm/formulir/hydrotest';
-import injectorPressure from '@/routes/pdm/formulir/injector-pressure';
 import lubeQuality from '@/routes/pdm/formulir/lube-quality';
-import motorCurrent from '@/routes/pdm/formulir/motor-current';
-import prelubeTest from '@/routes/pdm/formulir/prelube-test';
-import timingInjectionPump from '@/routes/pdm/formulir/timing-injection-pump';
 import vibration from '@/routes/pdm/formulir/vibration';
 
 export type PdmFormulirMenu = {
-    /** URL slug (pdm/formulir/{slug}); the page is pdm/formulir/{slug}/index. */
+    /** URL slug (har/formulir-pemeliharaan/{slug} or pdm/formulir/{slug}); the page is pdm/formulir/{slug}/index. */
     slug: string;
     title: string;
     short: string;
@@ -44,7 +44,7 @@ export type PdmFormulirMenu = {
  * pdm.input.view, saved with pdm.input.write. Read by the Formulir PdM hub,
  * the sidebar, and the phone menu.
  */
-export const PDM_FORMULIR_MENUS: PdmFormulirMenu[] = [
+const FORMULIR_MENUS: PdmFormulirMenu[] = [
     {
         slug: 'prelube-test',
         title: 'Checklist Prelube Test',
@@ -171,3 +171,29 @@ export const PDM_FORMULIR_MENUS: PdmFormulirMenu[] = [
         href: batteryVoltage.index().url,
     },
 ];
+
+/**
+ * Formulir Pemeliharaan (user, 2026-12-11): the formulir of a P1–P5
+ * pemeliharaan, under /har/formulir-pemeliharaan in the Pemeliharaan menu.
+ */
+export const HAR_FORMULIR_SLUGS = [
+    'prelube-test',
+    'hydrotest',
+    'timing-injection-pump',
+    'crankshaft-deflection',
+    'counter-weight',
+    'axial-conrod',
+    'clearance-valve',
+    'injector-pressure',
+    'motor-current',
+    'battery-voltage',
+];
+
+export const HAR_FORMULIR_MENUS: PdmFormulirMenu[] = FORMULIR_MENUS.filter(
+    (menu) => HAR_FORMULIR_SLUGS.includes(menu.slug),
+);
+
+/** Formulir PdM (user, 2026-12-11): Kualitas Pelumas, Vibrasi & Tekanan Pembakaran. */
+export const PDM_FORMULIR_MENUS: PdmFormulirMenu[] = FORMULIR_MENUS.filter(
+    (menu) => !HAR_FORMULIR_SLUGS.includes(menu.slug),
+);

@@ -1,8 +1,8 @@
 import { PdmFormulirPage } from '@/components/pdm/formulir-page';
 import type { PdmFormulirProps } from '@/components/pdm/formulir-page';
 import { dashboard } from '@/routes';
-import pdmFormulir from '@/routes/pdm/formulir';
-import injectorPressureRoutes from '@/routes/pdm/formulir/injector-pressure';
+import formulirPemeliharaan from '@/routes/har/formulir-pemeliharaan';
+import injectorPressureRoutes from '@/routes/har/formulir-pemeliharaan/injector-pressure';
 
 export default function InjectorPressurePage(props: PdmFormulirProps) {
     return (
@@ -37,7 +37,7 @@ export default function InjectorPressurePage(props: PdmFormulirProps) {
 InjectorPressurePage.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Formulir PdM', href: pdmFormulir.index() },
+        { title: 'Formulir Pemeliharaan', href: formulirPemeliharaan.index() },
         { title: 'Tekanan Pengabutan Injektor', href: injectorPressureRoutes.index() },
     ],
 };

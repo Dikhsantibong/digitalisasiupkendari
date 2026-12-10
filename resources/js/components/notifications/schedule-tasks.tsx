@@ -29,6 +29,13 @@ export type ScheduleTaskItem = {
     completed: boolean;
     action_label: string | null;
     url: string | null;
+    /** P0 - P5: the Formulir Pemeliharaan due with the day's P1–P5 (user, 2026-12-11). */
+    forms?: {
+        slug: string;
+        label: string;
+        done: boolean;
+        url: string | null;
+    }[];
 };
 
 /** Re-check live schedule completion every 5 minutes on an open tab. */
@@ -402,6 +409,53 @@ export function TodayScheduleCard({
                                         ? ` · Leader Shift: ${task.leader_name}`
                                         : ''}
                                 </p>
+                                {(task.forms ?? []).length > 0 && (
+                                    <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                                        <span className="text-[11px] font-medium text-muted-foreground">
+                                            Formulir:
+                                        </span>
+                                        {(task.forms ?? []).map((form) => {
+                                            const chip = cn(
+                                                'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium',
+                                                form.done
+                                                    ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-200'
+                                                    : 'bg-amber-500/20 text-amber-900 hover:bg-amber-500/30 dark:text-amber-200',
+                                            );
+                                            const content = (
+                                                <>
+                                                    {form.done ? (
+                                                        <CheckCircle2 className="size-3" />
+                                                    ) : (
+                                                        <Clock className="size-3" />
+                                                    )}
+                                                    {form.label}
+                                                </>
+                                            );
+
+                                            return form.url ? (
+                                                <Link
+                                                    key={form.slug}
+                                                    href={form.url}
+                                                    className={chip}
+                                                    title={
+                                                        form.done
+                                                            ? `${form.label} sudah diisi`
+                                                            : `Isi formulir ${form.label}`
+                                                    }
+                                                >
+                                                    {content}
+                                                </Link>
+                                            ) : (
+                                                <span
+                                                    key={form.slug}
+                                                    className={chip}
+                                                >
+                                                    {content}
+                                                </span>
+                                            );
+                                        })}
+                                    </div>
+                                )}
                             </div>
 
                             {task.url && (

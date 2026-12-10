@@ -136,7 +136,7 @@ class LaporanPdmTest extends TestCase
         $user = $this->userWithRole(RoleName::KoordinatorPdm, $unit);
         $this->actingAs($user)->post(route('pdm.input.forms.store', ['form' => 'checklist-patrol-check']), [
             'unit_id' => $unit->id, 'month' => 8, 'year' => 2026,
-            'rows' => ['turbin' => [['item' => 'Bearing Turbin', 'status' => 'OK']]],
+            'rows' => ['turbin' => [['item' => 'Bearing Turbo Charger', 'status' => 'OK']]],
         ]);
 
         $this->actingAs($user)
