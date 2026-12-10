@@ -37,9 +37,9 @@
     $certificates = $report['certificates'] ?? [];
     $patrol = $report['patrol'] ?? [];
     $patrolTotal = collect($patrol)->sum('total');
-    $pekerjaanRutin = $report['pekerjaan_rutin'] ?? ['days' => [], 'rows' => []];
-    $prDays = $pekerjaanRutin['days'] ?? [];
-    $prRows = $pekerjaanRutin['rows'] ?? [];
+    $kegiatanK3l = $report['kegiatan_k3l'] ?? ['days' => [], 'groups' => [], 'rows' => []];
+    $kgDays = $kegiatanK3l['days'] ?? [];
+    $kgGroups = $kegiatanK3l['groups'] ?? [];
     $pembuatanIk = $report['pembuatan_ik'] ?? [];
     $dokumenIk = $report['dokumen_ik'] ?? [];
     $employees = $report['employees'] ?? [];
@@ -52,7 +52,7 @@
     $formulirSheets = $report['formulir_sheets']['sheets'] ?? [];
     $metodePengujian = $report['formulir_sheets']['metode_pengujian'] ?? null;
     $unitName = $report['unit']['name'] ?? '';
-    $jadwalNote = 'Belum ada data inspeksi tersimpan untuk poin ini — ditampilkan kegiatan terkait dari Jadwal K3 (Pekerjaan Rutin, Patrol Check).';
+    $jadwalNote = 'Belum ada data inspeksi tersimpan untuk poin ini — ditampilkan kegiatan terkait dari Jadwal K3 (Kegiatan Harian, Mingguan, Bulanan & Non Rutin K3L, Patrol Check).';
 
     $kop = ['unitHeaderName' => $unitHeaderName];
     $secNo = 0;
@@ -65,7 +65,7 @@
         ['num' => 'IV.', 'title' => 'RESUME STATISTIK', 'anchor' => 'sec-4', 'indent' => false],
         ['num' => 'V.', 'title' => 'LAPORAN K3LH PEMBANGKIT', 'anchor' => 'sec-5-2', 'indent' => false],
         ['num' => '', 'title' => '- Form Inspeksi K3', 'anchor' => 'sec-5-2', 'indent' => true],
-        ['num' => '', 'title' => '- Jadwal Pekerjaan Rutin K3L & Lingkungan 6 site', 'anchor' => 'sec-5-4', 'indent' => true],
+        ['num' => '', 'title' => '- Jadwal Kegiatan Harian, Mingguan, Bulanan & Non Rutin K3L KIT', 'anchor' => 'sec-5-4', 'indent' => true],
         ['num' => '', 'title' => '- Jadwal Daily Meeting Bersama Mekanik & Operasi', 'anchor' => 'sec-5-5', 'indent' => true],
         ['num' => '', 'title' => '- Jadwal Patrol Check Harian K3L & Lingkungan', 'anchor' => 'sec-5-6', 'indent' => true],
         ['num' => '', 'title' => '- Daftar CCTV', 'anchor' => 'sec-5-7', 'indent' => true],
@@ -316,29 +316,28 @@
 
 <div class="page-break"></div>
 
-{{-- 4. Jadwal Pekerjaan Rutin K3L & Lingkungan 6 site (landscape) --}}
+{{-- 4. Jadwal Kegiatan Harian, Mingguan, Bulanan & Non Rutin K3L KIT (landscape) — the K3L jadwal page (user, 2026-12-10) --}}
 <div class="k3-section k3-landscape" id="sec-5-4">
-    @include('k3.laporan.partials.kop', $kop + ['title' => 'JADWAL PEKERJAAN RUTIN K3L & LINGKUNGAN 6 SITE'])
+    @include('k3.laporan.partials.kop', $kop + ['title' => 'JADWAL KEGIATAN HARIAN, MINGGUAN, BULANAN & NON RUTIN K3L KIT'])
 
-    <div class="k3-sub-title">{{ ++$secNo }}. Jadwal Pekerjaan Rutin K3L &amp; Lingkungan 6 Site Bulan {{ $period['month_name'] ?? '' }} {{ $period['year'] ?? '' }}</div>
+    <div class="k3-sub-title">{{ ++$secNo }}. Jadwal Kegiatan Harian, Mingguan, Bulanan &amp; Non Rutin K3L KIT Bulan {{ $period['month_name'] ?? '' }} {{ $period['year'] ?? '' }}</div>
 
-    @if(empty($prRows))
-        @include('k3.laporan.partials.no-data', ['message' => 'Belum ada data pekerjaan rutin untuk periode ini.'])
+    @if(collect($kgGroups)->sum(fn ($g) => count($g['rows'] ?? [])) === 0)
+        @include('k3.laporan.partials.no-data', ['message' => 'Belum ada Jadwal Kegiatan K3L untuk periode ini.'])
     @else
         <table class="wide-table">
             <thead>
                 <tr>
                     <th rowspan="2" style="width: 20px;">No</th>
-                    <th rowspan="2" style="width: 200px;">URAIAN</th>
-                    <th rowspan="2" style="width: 32px;">STATUS</th>
-                    <th colspan="{{ count($prDays) }}">TANGGAL</th>
+                    <th rowspan="2" style="width: 200px;">KEGIATAN</th>
+                    <th colspan="{{ count($kgDays) }}">TANGGAL</th>
                     <th rowspan="2" style="width: 32px;">TARGET</th>
                     <th rowspan="2" style="width: 32px;">REAL</th>
                     <th rowspan="2" style="width: 42px;">KINERJA</th>
-                    <th rowspan="2" style="width: 50px;">PARAF</th>
+                    <th rowspan="2" style="width: 70px;">KETERANGAN</th>
                 </tr>
                 <tr>
-                    @foreach($prDays as $day)
+                    @foreach($kgDays as $day)
                         <th class="day-col {{ $day['is_red'] ? 'th-day-red' : '' }}">
                             {{ str_pad($day['day'], 2, '0', STR_PAD_LEFT) }}
                         </th>
@@ -346,55 +345,39 @@
                 </tr>
             </thead>
             <tbody>
-                @foreach($prRows as $row)
+                @foreach($kgGroups as $group)
+                    @continue(empty($group['rows']))
                     <tr>
-                        <td rowspan="2" class="text-center font-bold">{{ $row['no_urut'] }}</td>
-                        <td rowspan="2" class="name-cell">{{ $row['uraian'] }}</td>
-                        <td class="status-cell">RENC</td>
-                        @foreach($prDays as $day)
-                            @php
-                                $planned = in_array($day['day'], $row['rencana'] ?? []);
-                                $realized = in_array($day['day'], $row['realisasi'] ?? []);
-                            @endphp
-                            @if($day['is_red'])
-                                <td class="day-col td-red"></td>
-                            @elseif($planned)
-                                <td class="day-col {{ $realized ? 'td-green' : 'td-yellow' }}">1</td>
-                            @else
-                                <td class="day-col"></td>
-                            @endif
-                        @endforeach
-                        <td rowspan="2" class="stat-cell">{{ $row['target'] }}</td>
-                        <td rowspan="2" class="stat-cell">{{ $row['realisasi_count'] }}</td>
-                        <td rowspan="2" class="stat-cell">
-                            @if($row['target'] > 0)
-                                {{ $row['performance'] }}%
-                            @else
-                                -
-                            @endif
-                        </td>
-                        <td rowspan="2" class="paraf-cell">{{ $row['paraf'] ?: '' }}</td>
+                        <td class="text-center font-bold">{{ $group['roman'] }}</td>
+                        <td colspan="{{ count($kgDays) + 5 }}" class="name-cell font-bold">{{ $group['label'] }}</td>
                     </tr>
-                    <tr>
-                        <td class="status-cell">REAL</td>
-                        @foreach($prDays as $day)
-                            @if($day['is_red'])
-                                <td class="day-col td-red"></td>
-                            @elseif(in_array($day['day'], $row['realisasi'] ?? []))
-                                <td class="day-col td-green">1</td>
-                            @else
-                                <td class="day-col"></td>
-                            @endif
-                        @endforeach
-                    </tr>
+                    @foreach($group['rows'] as $row)
+                        <tr>
+                            <td class="text-center">{{ $row['no_urut'] }}</td>
+                            <td class="name-cell">{{ $row['kegiatan'] }}</td>
+                            @foreach($kgDays as $day)
+                                @if(in_array($day['day'], array_map('intval', $row['jadwal'] ?? []), true))
+                                    <td class="day-col td-green">1</td>
+                                @elseif($day['is_red'])
+                                    <td class="day-col td-red"></td>
+                                @else
+                                    <td class="day-col"></td>
+                                @endif
+                            @endforeach
+                            <td class="stat-cell">{{ $row['target'] }}</td>
+                            <td class="stat-cell">{{ $row['realisasi_count'] }}</td>
+                            <td class="stat-cell">{{ $row['target'] > 0 ? $row['performance'].'%' : '-' }}</td>
+                            <td class="paraf-cell">{{ $row['keterangan'] ?? '' }}</td>
+                        </tr>
+                    @endforeach
                 @endforeach
             </tbody>
         </table>
 
         <div class="legend-box">
             <div style="font-weight: bold; margin-bottom: 2px;">Keterangan :</div>
-            <div>v : kondisi baik</div>
-            <div>x : kondisi tidak baik</div>
+            <div>1 : kegiatan terlaksana (realisasi)</div>
+            <div>Merah : Sabtu, Minggu &amp; Libur Nasional</div>
         </div>
     @endif
 </div>

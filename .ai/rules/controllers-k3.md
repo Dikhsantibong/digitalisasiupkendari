@@ -13,3 +13,6 @@ Input Dokumen IK (k3.input.dokumen-ik.*, DokumenIkController, table k3_dokumen_i
 
 ## Removed K3 report points (2026-12-05)
 Laporan K3 no longer has Time Frame, Kegiatan Rutin, Instruksi Kerja K3L, MATLEV/Inventaris APD and Program Kerja (old points 1, 3, 22, 24, 27); numbering is sequential (LaporanDocumentTest POINTS/REMOVED_POINTS). Daily Meeting (formulir point) used to be filled from Kegiatan Rutin and now shows the red line unless Pekerjaan Rutin / Patrol Check has a matching row. Don't reintroduce K3KegiatanRutin / K3InstruksiKerja / K3ApdInventory / K3ActivityPlan sources.
+
+## Laporan K3 point V.4 = Jadwal Kegiatan K3L (2026-12-10)
+Point V.4 (sec-5-4) is the Jadwal Kegiatan Harian, Mingguan, Bulanan & Non Rutin K3L KIT, built from KegiatanRutinController::pdfView (same rows/realisasi as the page). Formulir points without own input are filled from those rows (sumber "Jadwal Kegiatan K3L") + Patrol Check. Don't reintroduce K3PekerjaanRutin (Pekerjaan Rutin 11 KIT) into the report. Bump BODY_VERSION on layout changes.

@@ -8,12 +8,16 @@ use App\Enums\PermissionName;
 use App\Enums\SchedulePlanType;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
 use App\Http\Controllers\Controller;
+use App\Models\HarJadwalP0P5;
 use App\Models\Holiday;
 use App\Models\Machine;
 use App\Models\MaintenanceSchedule;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Services\Har\HarP0P5ScheduleSync;
+use App\Services\Har\PelumasRealisasiSync;
+use App\Services\Notifications\EventNotifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -30,6 +34,11 @@ use Inertia\Response;
  * values (P0–P5 codes for HAR, a "v" mark for air / pelumas), the realised
  * durations (HAR realisasi), the operating hours, a remark and a condition
  * note that replaces the day grid when the machine is out (e.g. gangguan).
+ *
+ * The har sheets share their P0 - P5 days with the Jadwal / Laporan P0 - P5
+ * of Akses 1 ({@see HarP0P5ScheduleSync}); the air and pelumas sheets are also
+ * edited as a Jadwal Pemeliharaan (Akses 1, {@see self::jadwal()}) — the same
+ * records, so both pages always agree (user, 2026-12-10).
  */
 class ScheduleController extends Controller
 {
@@ -38,13 +47,64 @@ class ScheduleController extends Controller
     /** Static kop of the six sheets (FMKD-314-10.3.1-A1). */
     private const DOCUMENT = ['number' => 'FMKD-314-10.3.1-A1', 'revision' => '01', 'date' => '31 JULI 2024'];
 
-    public function __construct(private readonly ActivityLogger $activityLogger) {}
+    /** The Tugas Hari Ini reminders of the Air / Pelumas jadwal (user, 2026-12-10). */
+    private const REMINDERS = ['air' => 'har:pengukuran-air', 'pelumas' => 'har:monitoring-pelumas'];
+
+    public function __construct(
+        private readonly ActivityLogger $activityLogger,
+        private readonly EventNotifier $notifier,
+    ) {}
+
+    /** Jadwal Pemeliharaan pages of one scope: titles of the Akses 1 sheets. */
+    private const JADWAL = [
+        'air' => ['title' => 'Jadwal Pengukuran Kualitas Air', 'description' => 'Rencana & realisasi pengukuran kualitas air per mesin — sinkron dengan Rencana & Realisasi Pengukuran Air di Input Pemeliharaan (Pengusahaan).'],
+        'pelumas' => ['title' => 'Jadwal Monitoring Pelumas', 'description' => 'Rencana & realisasi monitoring kualitas pelumas per mesin — sinkron dengan Rencana & Realisasi Monitoring Pelumas di Input Pemeliharaan (Pengusahaan); realisasi otomatis tercentang dari tanggal uji Formulir PdM Pengukuran Kualitas Pelumas.'],
+    ];
 
     public function index(Request $request): Response
     {
         $user = $request->user();
         abort_unless($this->canView($user), 403);
 
+        return Inertia::render('pengusahaan/har/rencana-realisasi/index', $this->pageProps($request, $this->canWrite($user)));
+    }
+
+    /**
+     * Jadwal Pengukuran Kualitas Air / Jadwal Monitoring Pelumas (Jadwal
+     * Pemeliharaan, Akses 1): the air or pelumas rencana & realisasi sheets
+     * only. Not a source of the Laporan Project Pemeliharaan — the Laporan
+     * Pengusahaan already holds them.
+     */
+    public function jadwal(Request $request, string $scope): Response
+    {
+        $user = $request->user();
+        abort_unless($user->hasPermissionTo(PermissionName::HarInputView) || $user->hasPermissionTo(PermissionName::HarLaporanView), 403);
+        abort_unless(isset(self::JADWAL[$scope]), 404);
+
+        return Inertia::render($scope === 'air' ? 'har/jadwal/pengukuran-air/index' : 'har/jadwal/monitoring-pelumas/index', [
+            ...$this->pageProps($request, $user->hasPermissionTo(PermissionName::HarInputWrite)),
+            'jadwal' => ['scope' => $scope, ...self::JADWAL[$scope]],
+        ]);
+    }
+
+    /** Saves the sheets of one Jadwal Pemeliharaan scope (air or pelumas). */
+    public function storeJadwal(Request $request, string $scope): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->hasPermissionTo(PermissionName::HarInputWrite), 403);
+        abort_unless(isset(self::JADWAL[$scope]), 404);
+
+        $request->validate(['sheets.*.scope' => ['required', Rule::in([$scope])]]);
+
+        return $this->save($request, self::JADWAL[$scope]['title']);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function pageProps(Request $request, bool $canWrite): array
+    {
+        $user = $request->user();
         $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
         abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
 
@@ -60,10 +120,15 @@ class ScheduleController extends Controller
             ->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)
             ->get()
             ->groupBy(fn (MaintenanceSchedule $s): string => $s->scope->value);
+        // The P0 - P5 days are those of the Jadwal / Laporan P0 - P5 when it holds the machine.
+        $p0p5 = HarJadwalP0P5::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->get()->keyBy('machine_id');
+        // Realisasi Monitoring Pelumas also marks the Formulir PdM Pengukuran Kualitas Pelumas test dates.
+        $lubeTests = PelumasRealisasiSync::testDays($unit->id, $year, $month);
 
         $scopes = collect(MaintenanceScope::cases())->mapWithKeys(fn (MaintenanceScope $scope): array => [
-            $scope->value => $machines->map(function (Machine $machine) use ($stored, $scope): array {
+            $scope->value => $machines->map(function (Machine $machine) use ($stored, $scope, $p0p5, $lubeTests): array {
                 $records = ($stored->get($scope->value) ?? collect())->where('engine_id', $machine->id);
+                $jadwal = $scope === MaintenanceScope::Har ? $p0p5->get($machine->id) : null;
 
                 return [
                     'engine_id' => $machine->id,
@@ -71,13 +136,18 @@ class ScheduleController extends Controller
                     'type' => $machine->type,
                     'serial_number' => $machine->serial_number,
                     ...collect(SchedulePlanType::cases())->mapWithKeys(fn (SchedulePlanType $plan): array => [
-                        $plan->value => $this->sheet($records->firstWhere('plan_type', $plan)),
+                        $plan->value => $this->sheet(
+                            $records->firstWhere('plan_type', $plan),
+                            $jadwal,
+                            $plan,
+                            $scope === MaintenanceScope::Pelumas && $plan === SchedulePlanType::Realisasi ? ($lubeTests[$machine->id] ?? []) : [],
+                        ),
                     ])->all(),
                 ];
             })->values()->all(),
         ])->all();
 
-        return Inertia::render('pengusahaan/har/rencana-realisasi/index', [
+        return [
             'filters' => ['unit_id' => $unit->id, 'month' => $month, 'year' => $year],
             'unit_label' => 'UL'.strtoupper($unit->name),
             'days' => $this->days($year, $month),
@@ -87,15 +157,20 @@ class ScheduleController extends Controller
                 'units' => $units->all(),
                 'years' => range($now->year - 3, $now->year + 1),
             ],
-            'can_write' => $this->canWrite($user),
-        ]);
+            'can_write' => $canWrite,
+        ];
     }
 
     public function store(Request $request): RedirectResponse
     {
-        $user = $request->user();
-        abort_unless($this->canWrite($user), 403);
+        abort_unless($this->canWrite($request->user()), 403);
 
+        return $this->save($request, 'rencana & realisasi pemeliharaan');
+    }
+
+    private function save(Request $request, string $label): RedirectResponse
+    {
+        $user = $request->user();
         $unit = Unit::query()->findOrFail($request->integer('unit_id'));
         abort_unless($user->canAccessUnit($unit), 403);
 
@@ -116,6 +191,9 @@ class ScheduleController extends Controller
 
         $month = (int) $validated['month'];
         $year = (int) $validated['year'];
+        $reminderKeys = collect($validated['sheets'])->pluck('scope')->unique()
+            ->map(fn (string $scope): ?string => self::REMINDERS[$scope] ?? null)->filter()->values();
+        $before = $reminderKeys->mapWithKeys(fn (string $key): array => [$key => $this->notifier->todayScheduleRecipientKeys($key, $unit->id, $month, $year)]);
 
         DB::transaction(function () use ($validated, $unit, $month, $year, $user): void {
             foreach ($validated['sheets'] as $sheet) {
@@ -137,11 +215,32 @@ class ScheduleController extends Controller
                     );
                 }
             }
+
+            // The P0 - P5 days go to the Jadwal / Laporan P0 - P5 too.
+            $har = collect($validated['sheets'])->where('scope', MaintenanceScope::Har->value)->keyBy('plan_type');
+            if ($har->isNotEmpty()) {
+                $rencana = collect($har->get(SchedulePlanType::Rencana->value)['rows'] ?? [])->keyBy('engine_id');
+                $realisasi = collect($har->get(SchedulePlanType::Realisasi->value)['rows'] ?? [])->keyBy('engine_id');
+
+                foreach ($rencana->keys()->merge($realisasi->keys())->unique() as $engineId) {
+                    HarP0P5ScheduleSync::fromSheets(
+                        $unit->id, (int) $engineId, $year, $month,
+                        $this->dayValues($rencana->get($engineId)['days'] ?? []),
+                        $this->dayValues($realisasi->get($engineId)['days'] ?? []),
+                        $this->dayValues($realisasi->get($engineId)['durasi'] ?? []),
+                        $user->id,
+                    );
+                }
+            }
         });
+
+        foreach ($before as $key => $previous) {
+            $this->notifier->scheduleUpdated($unit, $key, $month, $year, $user, $previous);
+        }
 
         $this->activityLogger->log(
             ActivityEvent::Updated,
-            "Menyimpan rencana & realisasi pemeliharaan {$unit->name} {$month}/{$year}",
+            "Menyimpan {$label} {$unit->name} {$month}/{$year}",
             $unit,
             unit: $unit->id,
         );
@@ -154,11 +253,24 @@ class ScheduleController extends Controller
     /**
      * @return array{days: object, durasi: object, jam_operasi: string, keterangan: string, status_note: string}
      */
-    private function sheet(?MaintenanceSchedule $record): array
+    /**
+     * @param  list<int>  $testDays  Formulir PdM test days added as realisasi (pelumas)
+     */
+    private function sheet(?MaintenanceSchedule $record, ?HarJadwalP0P5 $jadwal = null, ?SchedulePlanType $plan = null, array $testDays = []): array
     {
+        $days = $record?->schedule_data ?? [];
+        $durasi = $record?->durasi_data ?? [];
+
+        if ($jadwal !== null) {
+            $days = HarP0P5ScheduleSync::days($plan === SchedulePlanType::Rencana ? $jadwal->rencana : $jadwal->realisasi);
+            $durasi = $plan === SchedulePlanType::Realisasi ? HarP0P5ScheduleSync::days($jadwal->durasi) : [];
+        }
+
+        $days = PelumasRealisasiSync::merge($days, $testDays);
+
         return [
-            'days' => (object) ($record?->schedule_data ?? []),
-            'durasi' => (object) ($record?->durasi_data ?? []),
+            'days' => (object) $days,
+            'durasi' => (object) $durasi,
             'jam_operasi' => (string) ($record?->jam_operasi ?? ''),
             'keterangan' => (string) ($record?->keterangan ?? ''),
             'status_note' => (string) ($record?->status_note ?? ''),

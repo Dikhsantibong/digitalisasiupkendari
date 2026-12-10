@@ -2,11 +2,14 @@
 
 namespace App\Services\Notifications;
 
+use App\Enums\MaintenanceScope;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\Employee;
 use App\Models\HarDailyMeeting;
 use App\Models\HarLembarRow;
+use App\Models\HarLubeQuality;
 use App\Models\LogistikJadwalRow;
+use App\Models\MaintenanceSchedule;
 use App\Models\Operasi5s5rJadwal;
 use App\Models\OperasiFlmJadwal;
 use App\Models\OperasiFlmMonitoring;
@@ -566,6 +569,7 @@ class ScheduleTaskTracker
             // The Laporan P0 - P5 marks the realisasi of the planned date.
             'har:p0-p5' => isset($row->realisasi) && self::cellValue($row->realisasi, $day) !== null,
             'har:meeting-pemeliharaan' => $this->isHarMeetingCompleted($row, $unitId, $day, $dateString),
+            'har:pengukuran-air', 'har:monitoring-pelumas' => $this->isMaintenanceRealisasiCompleted($row, $year, $month, $day, $dateString),
             'pdm:patrol-check' => $this->isPdmPatrolCompleted($unitId, $year, $month, $dateString),
             'pdm:5s-5r' => $this->isPdm5s5rCompleted($row, $unitId, $year, $month, $day, $dateString),
             'pdm:meeting' => isset($row->realisasi) && self::cellValue($row->realisasi, $day) !== null,
@@ -575,6 +579,33 @@ class ScheduleTaskTracker
             'logistik:meeting', 'logistik:pemeliharaan', 'logistik:inventarisasi' => $row instanceof LogistikJadwalRow && strtoupper((string) self::cellValue($row->days, $day)) === 'D',
             default => false,
         };
+    }
+
+    /**
+     * Pengukuran Air / Monitoring Pelumas: the realisasi sheet of that mesin
+     * marks the day; pelumas also counts the Formulir PdM Kualitas Pelumas.
+     */
+    private function isMaintenanceRealisasiCompleted(Model $row, int $year, int $month, int $day, string $dateString): bool
+    {
+        if (! $row instanceof MaintenanceSchedule) {
+            return false;
+        }
+
+        $realisasi = MaintenanceSchedule::query()
+            ->where('unit_id', $row->unit_id)->where('year', $year)->where('month', $month)
+            ->where('engine_id', $row->engine_id)->where('scope', $row->scope)->where('plan_type', 'realisasi')
+            ->value('schedule_data');
+
+        if (self::cellValue($realisasi, $day) !== null) {
+            return true;
+        }
+
+        return $row->scope === MaintenanceScope::Pelumas
+            && HarLubeQuality::query()
+                ->where('unit_id', $row->unit_id)
+                ->where('machine_id', $row->engine_id)
+                ->whereDate('test_date', $dateString)
+                ->exists();
     }
 
     private function isHarMeetingCompleted(Model $row, int $unitId, int $day, string $dateString): bool

@@ -60,6 +60,11 @@ Route::middleware(['auth', 'verified'])
         Route::get('jadwal/p0-p5', [JadwalP0P5Controller::class, 'index'])->name('jadwal.p0-p5.index');
         Route::post('jadwal/p0-p5', [JadwalP0P5Controller::class, 'store'])->name('jadwal.p0-p5.store');
         Route::get('jadwal/p0-p5/pdf', [JadwalP0P5Controller::class, 'pdf'])->name('jadwal.p0-p5.pdf');
+        // Jadwal Pengukuran Kualitas Air & Monitoring Pelumas = the air / pelumas sheets of Rencana & Realisasi (user, 2026-12-10).
+        Route::get('jadwal/pengukuran-air', [ScheduleController::class, 'jadwal'])->defaults('scope', 'air')->name('jadwal.pengukuran-air.index');
+        Route::post('jadwal/pengukuran-air', [ScheduleController::class, 'storeJadwal'])->defaults('scope', 'air')->name('jadwal.pengukuran-air.store');
+        Route::get('jadwal/monitoring-pelumas', [ScheduleController::class, 'jadwal'])->defaults('scope', 'pelumas')->name('jadwal.monitoring-pelumas.index');
+        Route::post('jadwal/monitoring-pelumas', [ScheduleController::class, 'storeJadwal'])->defaults('scope', 'pelumas')->name('jadwal.monitoring-pelumas.store');
         Route::get('jadwal/piket-on-call', [JadwalPiketOnCallController::class, 'index'])->name('jadwal.piket-on-call.index');
         Route::post('jadwal/piket-on-call', [JadwalPiketOnCallController::class, 'store'])->name('jadwal.piket-on-call.store');
         Route::get('jadwal/piket-on-call/pdf', [JadwalPiketOnCallController::class, 'pdf'])->name('jadwal.piket-on-call.pdf');

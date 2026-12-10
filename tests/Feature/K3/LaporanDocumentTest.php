@@ -6,6 +6,7 @@ use App\Enums\RoleName;
 use App\Models\K3DocumentRecord;
 use App\Models\K3FormulirRecord;
 use App\Models\K3HydrantInspection;
+use App\Models\K3KegiatanRutin;
 use App\Models\K3MetodePengujianPeralatan;
 use App\Models\K3MetodePengujianPeralatanMeta;
 use App\Models\K3PatrolCheckJadwal;
@@ -230,19 +231,36 @@ class LaporanDocumentTest extends TestCase
         // Nothing saved: the jadwal defaults (as their pages show them) fill the formulir points.
         $oilTrap = $this->section($html, 'sec-5-13');
         $this->assertStringNotContainsString('k3-red-line', $oilTrap);
-        $this->assertStringContainsString('CEK DAN BERSIHKAN OIL TRAP', $oilTrap);
+        $this->assertStringContainsString('Periksa kesiapan pompa oil trap', $oilTrap);
         $this->assertStringContainsString('Jadwal Patrol Check', $oilTrap);
 
-        // Daily meeting, pengawasan APD and the patrol checklist were filled from the
-        // Jadwal Kegiatan Rutin defaults, removed 2026-12-05: without input they stay red.
-        $this->assertStringContainsString('k3-red-line', $this->section($html, 'sec-5-5'));
-        $this->assertStringNotContainsString('Pemeriksaan APD Personil', $this->section($html, 'sec-5-16'));
-        $this->assertStringNotContainsString('Laporan checklist patrol chek K3L KIT', $this->section($html, 'sec-5-23'));
+        // Daily meeting and pengawasan APD come from the Jadwal Kegiatan Harian, Mingguan,
+        // Bulanan & Non Rutin K3L defaults (user, 2026-12-10).
+        $this->assertStringContainsString('Daily Meeting / Safety Briefing', $this->section($html, 'sec-5-5'));
+        $this->assertStringContainsString('Jadwal Kegiatan K3L', $this->section($html, 'sec-5-5'));
+        $this->assertStringContainsString('Pemeriksaan APD Personil', $this->section($html, 'sec-5-16'));
 
         // Hydrant without inspections falls back to the related jadwal rows, with a note.
         $hydrant = $this->section($html, 'sec-5-8');
         $this->assertStringContainsString('ditampilkan kegiatan terkait dari Jadwal K3', $hydrant);
-        $this->assertStringContainsString('PILAR DAN PANEL PENYIMPANAN SELANG HIDRANT', $hydrant);
+        $this->assertStringContainsString('Bersihkan pilar dan panel peralatan hydrant', $hydrant);
+    }
+
+    /** Point 4 is the Jadwal Kegiatan Harian, Mingguan, Bulanan & Non Rutin K3L KIT, not Pekerjaan Rutin 11 KIT (user, 2026-12-10). */
+    public function test_point_4_is_the_kegiatan_harian_mingguan_bulanan_jadwal(): void
+    {
+        $unit = Unit::factory()->create();
+        K3KegiatanRutin::query()->create([
+            'unit_id' => $unit->id, 'year' => 2026, 'month' => 8, 'grup' => 'harian', 'no_urut' => 1,
+            'kegiatan' => 'Absensi Petugas K3L', 'target' => 21, 'jadwal' => [3, 4], 'sort_order' => 0,
+        ]);
+
+        $point = $this->section($this->bodyHtml($unit), 'sec-5-4');
+
+        $this->assertStringContainsString('Jadwal Kegiatan Harian, Mingguan, Bulanan &amp; Non Rutin K3L KIT', $point);
+        $this->assertStringContainsString('Absensi Petugas K3L', $point);
+        $this->assertStringNotContainsString('PEKERJAAN RUTIN', $point);
+        $this->assertSame(2, substr_count($point, 'td-green">1<'));
     }
 
     public function test_saved_formulir_fill_their_report_points(): void
@@ -306,7 +324,7 @@ class LaporanDocumentTest extends TestCase
         $oilTrap = $this->section($this->bodyHtml($unit), 'sec-5-13');
 
         $this->assertStringNotContainsString('Kolam Bulan Juli', $oilTrap);
-        $this->assertStringContainsString('CEK DAN BERSIHKAN OIL TRAP', $oilTrap);
+        $this->assertStringContainsString('Periksa kesiapan pompa oil trap', $oilTrap);
     }
 
     public function test_the_pdf_merges_portrait_and_landscape_pages_in_daftar_isi_order(): void

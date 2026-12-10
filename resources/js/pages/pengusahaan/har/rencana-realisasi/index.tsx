@@ -17,7 +17,7 @@ import harPengusahaan from '@/routes/har/pengusahaan';
 import rencanaRealisasi from '@/routes/har/pengusahaan/rencana-realisasi';
 import type { IdName } from '@/types';
 
-type Scope = 'har' | 'air' | 'pelumas';
+export type Scope = 'har' | 'air' | 'pelumas';
 type Plan = 'rencana' | 'realisasi';
 
 type Sheet = {
@@ -47,6 +47,9 @@ type Props = {
     document: { number: string; revision: string; date: string };
     options: { units: IdName[]; years: number[] };
     can_write: boolean;
+    /** Jadwal Pemeliharaan mode (Akses 1): only this scope's two sheets, own title and URLs. */
+    jadwal?: { scope: Scope; title: string; description: string };
+    urls?: { index: string; store: string; back: string; backLabel: string };
 };
 
 type Tab = { key: string; scope: Scope; plan: Plan; label: string };
@@ -122,10 +125,18 @@ const normalize = (scopes: Props['scopes']): Record<Scope, MachineRow[]> => {
  * forms; every sheet is edited in place and all are saved together. The
  * signatures come later with the Laporan.
  */
-export default function RencanaRealisasiPage({ filters, unit_label, days, scopes: initialScopes, document, options, can_write }: Props) {
+export default function RencanaRealisasiPage({ filters, unit_label, days, scopes: initialScopes, document, options, can_write, jadwal, urls }: Props) {
     const compact = useCompactLayout();
     const inShell = useInMobileShell();
-    const [tabKey, setTabKey] = useState<string>(TABS[0].key);
+    // Jadwal mode: the rencana then realisasi sheet of one scope.
+    const tabs = jadwal ? TABS.filter((t) => t.scope === jadwal.scope) : TABS;
+    const pageUrls = urls ?? {
+        index: rencanaRealisasi.index().url,
+        store: rencanaRealisasi.store().url,
+        back: harPengusahaan.index('input').url,
+        backLabel: 'Kembali ke Input Pemeliharaan',
+    };
+    const [tabKey, setTabKey] = useState<string>(tabs[0].key);
     const [scopes, setScopes] = useState(() => normalize(initialScopes));
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
@@ -141,7 +152,7 @@ export default function RencanaRealisasiPage({ filters, unit_label, days, scopes
         setDirty(false);
     }
 
-    const tab = TABS.find((t) => t.key === tabKey) ?? TABS[0];
+    const tab = tabs.find((t) => t.key === tabKey) ?? tabs[0];
     const other: Plan = tab.plan === 'rencana' ? 'realisasi' : 'rencana';
     const rows = scopes[tab.scope];
     const style = SCOPE_STYLE[tab.scope];
@@ -153,7 +164,7 @@ export default function RencanaRealisasiPage({ filters, unit_label, days, scopes
             return;
         }
 
-        router.get(rencanaRealisasi.index().url, { ...filters, ...patch }, { preserveScroll: true, replace: true });
+        router.get(pageUrls.index, { ...filters, ...patch }, { preserveScroll: true, replace: true });
     };
 
     const updateSheet = (engineId: number, change: (sheet: Sheet) => Sheet, plan: Plan = tab.plan) => {
@@ -190,12 +201,12 @@ export default function RencanaRealisasiPage({ filters, unit_label, days, scopes
     const save = (onSaved?: () => void) => {
         setSaving(true);
         router.post(
-            rencanaRealisasi.store().url,
+            pageUrls.store,
             {
                 unit_id: filters.unit_id,
                 month: filters.month,
                 year: filters.year,
-                sheets: TABS.map((t) => ({
+                sheets: tabs.map((t) => ({
                     scope: t.scope,
                     plan_type: t.plan,
                     rows: scopes[t.scope].map((row) => ({
@@ -465,21 +476,22 @@ export default function RencanaRealisasiPage({ filters, unit_label, days, scopes
 
     return (
         <>
-            <Head title={`Rencana & Realisasi Pemeliharaan — ${unit_label}`} />
+            <Head title={`${jadwal?.title ?? 'Rencana & Realisasi Pemeliharaan'} — ${unit_label}`} />
             <style>{PRINT_CSS}</style>
 
             <div className={cn('flex flex-1 flex-col gap-4 p-4 md:p-6', compact && 'pb-28')}>
                 <div className="no-print flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
                     <div className="flex min-w-0 items-start gap-3">
                         {!inShell && (
-                            <Button variant="outline" size="icon" onClick={() => router.get(harPengusahaan.index('input').url)} title="Kembali ke Input Pemeliharaan" className="shrink-0">
+                            <Button variant="outline" size="icon" onClick={() => router.get(pageUrls.back)} title={pageUrls.backLabel} className="shrink-0">
                                 <ArrowLeft className="size-4" />
                             </Button>
                         )}
                         <div className="min-w-0">
-                            <h1 className="text-lg font-bold text-foreground md:text-xl">Rencana &amp; Realisasi Pemeliharaan</h1>
+                            <h1 className="text-lg font-bold text-foreground md:text-xl">{jadwal?.title ?? 'Rencana & Realisasi Pemeliharaan'}</h1>
                             <p className="text-xs text-muted-foreground">
-                                Pemeliharaan rutin (P0–P5), pengukuran air dan monitoring pelumas per mesin. Semua tab disimpan sekaligus.
+                                {jadwal?.description ??
+                                    'Pemeliharaan rutin (P0–P5, sinkron dengan Jadwal & Laporan P0 - P5), pengukuran air dan monitoring pelumas per mesin. Semua tab disimpan sekaligus.'}
                             </p>
                         </div>
                     </div>
@@ -518,7 +530,7 @@ export default function RencanaRealisasiPage({ filters, unit_label, days, scopes
 
                 {/* Tabs */}
                 <div className="no-print -mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0">
-                    {TABS.map((t, index) => (
+                    {tabs.map((t, index) => (
                         <button
                             key={t.key}
                             type="button"

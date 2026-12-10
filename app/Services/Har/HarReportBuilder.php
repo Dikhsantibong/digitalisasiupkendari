@@ -234,8 +234,10 @@ class HarReportBuilder
             return [];
         }
 
+        $lubeTests = PelumasRealisasiSync::testDays($unitId, $year, $month);
+
         return collect(MaintenanceScope::cases())
-            ->map(function (MaintenanceScope $scope) use ($schedules): ?array {
+            ->map(function (MaintenanceScope $scope) use ($schedules, $lubeTests): ?array {
                 $forScope = $schedules->where('scope', $scope);
 
                 if ($forScope->isEmpty()) {
@@ -246,7 +248,9 @@ class HarReportBuilder
                     ->map(fn ($group, string $engine): array => [
                         'engine' => $engine,
                         'rencana' => $group->firstWhere('plan_type', SchedulePlanType::Rencana)?->schedule_data ?? [],
-                        'realisasi' => $group->firstWhere('plan_type', SchedulePlanType::Realisasi)?->schedule_data ?? [],
+                        'realisasi' => $scope === MaintenanceScope::Pelumas
+                            ? PelumasRealisasiSync::merge($group->firstWhere('plan_type', SchedulePlanType::Realisasi)?->schedule_data ?? [], $lubeTests[$group->first()->engine_id] ?? [])
+                            : ($group->firstWhere('plan_type', SchedulePlanType::Realisasi)?->schedule_data ?? []),
                     ])->values()->all();
 
                 return ['scope' => $scope->label(), 'rows' => $rows];

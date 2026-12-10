@@ -61,8 +61,10 @@ class DocumentController extends Controller
      * v15 = poin 15 lists the K3 own Kondisi K3 findings and those of Operasi,
      *       Pemeliharaan & Logistik (Sumber, Status); poin 17 adds the 5S5R
      *       pelaksanaan of every division (K3DivisionFeed).
+     * v17 = the Jadwal Pekerjaan Rutin 11 KIT point is the Jadwal Kegiatan Harian,
+     *       Mingguan, Bulanan & Non Rutin K3L KIT (user, 2026-12-10).
      */
-    private const BODY_VERSION = 16;
+    private const BODY_VERSION = 17;
 
     private const FOOTER = 'PT PLN NUSANTARA POWER UP KENDARI - LAPORAN K3 LINGKUNGAN PEMBANGKIT';
 

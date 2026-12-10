@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToUnit;
+use App\Services\Har\HarP0P5ScheduleSync;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -48,6 +49,12 @@ class HarJadwalP0P5 extends Model
     use BelongsToUnit, HasFactory;
 
     protected $table = 'har_jadwal_p0_p5s';
+
+    protected static function booted(): void
+    {
+        // The Rencana & Realisasi Pemeliharaan sheets (Akses 2) follow every save (user, 2026-12-10).
+        static::saved(fn (HarJadwalP0P5 $jadwal) => HarP0P5ScheduleSync::mirror($jadwal));
+    }
 
     /**
      * @return array<string, string>

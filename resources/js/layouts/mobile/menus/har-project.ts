@@ -1,4 +1,4 @@
-import { Activity, BatteryCharging, Boxes, CalendarClock, FileBarChart, FileText, PhoneCall, ShieldCheck, Wrench } from 'lucide-react';
+import { Activity, BatteryCharging, Boxes, CalendarClock, Droplet, FileBarChart, FileText, FlaskConical, PhoneCall, ShieldCheck, Wrench } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import {
     HAR_PENGUSAHAAN_INPUT_MENUS,
@@ -30,6 +30,8 @@ const JADWAL: Entry[] = [
     ['patrol-check', 'Jadwal Piket Patrol Check Harian', 'Patrol Check', ShieldCheck, harJadwal.patrolCheck.index().url, 'har/jadwal/patrol-check/index'],
     ['meeting', 'Jadwal Meeting Pemeliharaan', 'Meeting', CalendarClock, harJadwal.meetingPemeliharaan.index().url, 'har/jadwal/meeting-pemeliharaan/index'],
     ['pembuatan-ik', 'Jadwal Pembuatan IK Pemeliharaan', 'Pembuatan IK', FileText, harJadwal.pembuatanIk.index().url, 'har/jadwal/pembuatan-ik/index'],
+    ['pengukuran-air', 'Jadwal Pengukuran Kualitas Air', 'Pengukuran Air', Droplet, harJadwal.pengukuranAir.index().url, 'har/jadwal/pengukuran-air/index'],
+    ['monitoring-pelumas', 'Jadwal Monitoring Pelumas', 'Monitoring Pelumas', FlaskConical, harJadwal.monitoringPelumas.index().url, 'har/jadwal/monitoring-pelumas/index'],
     ['inventarisasi-tools', 'Jadwal Inventarisasi Tools & Material', 'Inventarisasi', Boxes, harJadwal.inventaris.index().url, 'har/jadwal/inventaris-petugas/index'],
     ['pemeriksaan-blackstart', 'Jadwal Pemeriksaan Instalasi Blackstart', 'Blackstart', BatteryCharging, harJadwalLembar.index('pemeriksaan-blackstart').url, 'har/jadwal/pemeriksaan-blackstart/index'],
 ];

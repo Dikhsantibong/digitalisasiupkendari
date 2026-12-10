@@ -3,6 +3,7 @@
 namespace App\Services\K3;
 
 use App\Enums\EmployeePosition;
+use App\Http\Controllers\K3\KegiatanRutinController;
 use App\Http\Controllers\K3\PatrolCheckController;
 use App\Http\Controllers\Operasi\Program5s5rController;
 use App\Models\AccidentReport;
@@ -11,7 +12,6 @@ use App\Models\Employee;
 use App\Models\EquipmentCertificate;
 use App\Models\FireExtinguisher;
 use App\Models\FireExtinguisherCheck;
-use App\Models\Holiday;
 use App\Models\Inspection;
 use App\Models\K3AirLimbah;
 use App\Models\K3Attachment;
@@ -22,12 +22,12 @@ use App\Models\K3FireAlarmInspection;
 use App\Models\K3FormulirRecord;
 use App\Models\K3HydrantInspection;
 use App\Models\K3JadwalPembuatanIk;
+use App\Models\K3KegiatanRutin;
 use App\Models\K3KesiapanApd;
 use App\Models\K3KondisiK3;
 use App\Models\K3MetodePengujianPeralatan;
 use App\Models\K3MetodePengujianPeralatanMeta;
 use App\Models\K3PatrolCheckJadwal;
-use App\Models\K3PekerjaanRutin;
 use App\Models\K3RambuInspection;
 use App\Models\Operasi5s5rJadwal;
 use App\Models\SecurityPatrol;
@@ -80,7 +80,8 @@ class K3ReportBuilder
             'resume_statistik' => $resumeStatistik,
             'accidents' => $this->accidents($unit->id, $month, $year),
             'inspections' => $this->inspections($unit->id, $month, $year),
-            'pekerjaan_rutin' => $this->pekerjaanRutin($unit->id, $month, $year),
+            // Jadwal Kegiatan Harian, Mingguan, Bulanan & Non Rutin K3L KIT (replaces the removed Pekerjaan Rutin 11 KIT — user, 2026-12-10).
+            'kegiatan_k3l' => $this->kegiatanK3l($unit, $month, $year),
             'patrol_check_jadwal' => $this->patrolCheckJadwal($unit->id, $month, $year),
             'cctv' => $this->cctvList($unit->id, $month, $year),
             'hydrant' => $this->hydrantInspections($unit->id, $month, $year),
@@ -233,7 +234,7 @@ class K3ReportBuilder
      */
     public function resumeStatistik(Unit $unit, int $month, int $year): array
     {
-        $rutinCount = K3PekerjaanRutin::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->count();
+        $rutinCount = K3KegiatanRutin::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->count();
         $rambuCount = K3RambuInspection::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->count();
         $ikCount = K3JadwalPembuatanIk::query()->where('unit_id', $unit->id)->where('year', $year)->get(['rencana_bulan'])
             ->filter(fn (K3JadwalPembuatanIk $ik): bool => in_array($month, array_map('intval', (array) ($ik->rencana_bulan ?? [])), true))
@@ -329,9 +330,11 @@ class K3ReportBuilder
 
     /**
      * Report points without saved input of their own, filled from the jadwal
-     * rows that record that work (Pekerjaan Rutin and Patrol Check — the rows
-     * those pages show, defaults included). Each row carries its source.
-     * Kegiatan Rutin, Jadwal IK K3L and Time Frame were removed (user, 2026-12-05).
+     * rows that record that work (Jadwal Kegiatan Harian, Mingguan, Bulanan &
+     * Non Rutin K3L and Patrol Check — the rows those pages show, defaults
+     * included). Each row carries its source. Jadwal IK K3L and Time Frame were
+     * removed (user, 2026-12-05); Pekerjaan Rutin 11 KIT gave way to the
+     * kegiatan jadwal (user, 2026-12-10).
      *
      * @return array<string, list<array{sumber: string, kegiatan: string, rencana: int, realisasi: int, kinerja: string, tanggal: string}>>
      */
@@ -348,7 +351,7 @@ class K3ReportBuilder
         ];
 
         $all = [
-            ...array_map(fn (array $p): array => $row('Jadwal Pekerjaan Rutin', (string) $p['uraian'], (int) $p['target'], array_map('intval', (array) $p['realisasi'])), $this->pekerjaanRutin($unitId, $month, $year)['rows']),
+            ...array_map(fn (array $p): array => $row('Jadwal Kegiatan K3L', (string) $p['kegiatan'], (int) $p['target'], array_map('intval', (array) $p['jadwal'])), $this->kegiatanK3l(Unit::query()->findOrFail($unitId), $month, $year)['rows']),
             ...array_map(fn (array $p): array => $row('Jadwal Patrol Check', (string) $p['uraian'], (int) $p['rencana_count'], $p['realisasi']), $this->patrolCheckJadwal($unitId, $month, $year)),
         ];
 
@@ -561,67 +564,17 @@ class K3ReportBuilder
     }
 
     /**
-     * @return array{days: list<array{day: int, is_red: bool}>, rows: list<array<string, mixed>>}
+     * The Jadwal Kegiatan Harian, Mingguan, Bulanan & Non Rutin K3L KIT of the
+     * month exactly as its page & PDF show it (defaults and the realisasi
+     * synced from the K3 inputs included), per group.
+     *
+     * @return array{days: list<array<string, mixed>>, groups: list<array{roman: string, label: string, rows: list<array<string, mixed>>}>, rows: list<array<string, mixed>>}
      */
-    private function pekerjaanRutin(int $unitId, int $month, int $year): array
+    private function kegiatanK3l(Unit $unit, int $month, int $year): array
     {
-        $daysInMonth = (int) Carbon::create($year, $month, 1)->daysInMonth;
-        $holidays = Holiday::query()
-            ->whereYear('date', $year)
-            ->whereMonth('date', $month)
-            ->get(['date', 'description']);
+        [, $data] = app(KegiatanRutinController::class)->pdfView($unit, $month, $year);
 
-        $days = collect(range(1, $daysInMonth))->map(function (int $day) use ($year, $month, $holidays): array {
-            $date = Carbon::create($year, $month, $day);
-            $holiday = $holidays->first(fn ($h): bool => Carbon::parse($h->date)->day === $day);
-            $isRed = $date->isSaturday() || $date->isSunday() || $holiday !== null;
-
-            return [
-                'day' => $day,
-                'is_red' => $isRed,
-            ];
-        })->all();
-
-        $defaultUraian = K3PekerjaanRutin::DEFAULT_URAIAN;
-
-        $records = K3PekerjaanRutin::query()
-            ->where('unit_id', $unitId)
-            ->where('year', $year)
-            ->where('month', $month)
-            ->orderBy('sort_order')
-            ->orderBy('id')
-            ->get();
-
-        $source = $records->isEmpty()
-            ? collect($defaultUraian)->map(fn (string $uraian, int $idx): array => [
-                'no_urut' => $idx + 1,
-                'uraian' => $uraian,
-                'rencana' => [],
-                'realisasi' => [],
-                'paraf' => 'Empty',
-            ])
-            : $records->map(fn (K3PekerjaanRutin $r, int $idx): array => [
-                'no_urut' => $r->no_urut ?: ($idx + 1),
-                'uraian' => $r->uraian,
-                'rencana' => $r->rencana ?? [],
-                'realisasi' => $r->realisasi ?? [],
-                'paraf' => $r->paraf ?? 'Empty',
-            ]);
-
-        $rows = $source->map(function (array $r): array {
-            $target = count($r['rencana']);
-            $realisasi = count($r['realisasi']);
-            $r['target'] = $target;
-            $r['realisasi_count'] = $realisasi;
-            $r['performance'] = $target > 0 ? (int) round(($realisasi / $target) * 100) : null;
-
-            return $r;
-        })->all();
-
-        return [
-            'days' => $days,
-            'rows' => $rows,
-        ];
+        return ['days' => $data['days'], 'groups' => $data['groups'], 'rows' => $data['rows']];
     }
 
     /**

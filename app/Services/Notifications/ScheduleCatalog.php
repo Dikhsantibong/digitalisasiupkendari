@@ -15,6 +15,7 @@ use App\Models\K3JadwalPembuatanIk;
 use App\Models\K3KegiatanRutin;
 use App\Models\K3PatrolCheckJadwal;
 use App\Models\LogistikJadwalRow;
+use App\Models\MaintenanceSchedule;
 use App\Models\Operasi5s5rJadwal;
 use App\Models\OperasiBlackstartJadwal;
 use App\Models\OperasiCommissioningTest;
@@ -289,6 +290,46 @@ class ScheduleCatalog
                     'label' => 'Cek Material & Peralatan',
                 ],
                 'title' => fn ($r): string => (string) ($r->employee?->name ?? 'Petugas'),
+            ],
+            [
+                // Jadwal Pengukuran Kualitas Air (user, 2026-12-10): a planned day per mesin is a task until its realisasi is marked.
+                'key' => 'har:pengukuran-air',
+                'module' => 'har',
+                'label' => 'Pengukuran Kualitas Air',
+                'model' => MaintenanceSchedule::class,
+                'route' => 'har.jadwal.pengukuran-air.index',
+                'period' => 'month',
+                'cells' => ['schedule_data'],
+                'with' => ['engine'],
+                'where' => fn (Builder $q) => $q->where('scope', 'air')->where('plan_type', 'rencana'),
+                'assign_permissions' => [PermissionName::HarInputWrite],
+                'requires_input' => true,
+                'action' => [
+                    'route' => 'har.jadwal.pengukuran-air.index',
+                    'permissions' => [PermissionName::HarInputWrite, PermissionName::HarInputView],
+                    'label' => 'Isi Realisasi Pengukuran Air',
+                ],
+                'title' => fn ($r): string => (string) ($r->engine?->name ?? 'Mesin'),
+            ],
+            [
+                // Jadwal Monitoring Pelumas (user, 2026-12-10): done when the realisasi is marked or the Formulir PdM Kualitas Pelumas of that mesin & day exists.
+                'key' => 'har:monitoring-pelumas',
+                'module' => 'har',
+                'label' => 'Monitoring Kualitas Pelumas',
+                'model' => MaintenanceSchedule::class,
+                'route' => 'har.jadwal.monitoring-pelumas.index',
+                'period' => 'month',
+                'cells' => ['schedule_data'],
+                'with' => ['engine'],
+                'where' => fn (Builder $q) => $q->where('scope', 'pelumas')->where('plan_type', 'rencana'),
+                'assign_permissions' => [PermissionName::HarInputWrite, PermissionName::PdmInputWrite],
+                'requires_input' => true,
+                'action' => [
+                    'route' => 'pdm.formulir.lube-quality.index',
+                    'permissions' => [PermissionName::PdmInputWrite, PermissionName::HarInputWrite, PermissionName::PdmInputView, PermissionName::HarInputView],
+                    'label' => 'Isi Formulir Kualitas Pelumas',
+                ],
+                'title' => fn ($r): string => (string) ($r->engine?->name ?? 'Mesin'),
             ],
             ['key' => 'har:blackstart', 'module' => 'har', 'label' => 'Pemeriksaan Blackstart', 'model' => HarLembarRow::class, 'route' => 'har.jadwal.lembar.index', 'route_params' => ['lembar' => 'pemeriksaan-blackstart'], 'period' => 'year', 'match' => 'mw_week', 'cells' => ['cells.rencana'], 'where' => fn (Builder $q) => $q->where('lembar', 'pemeriksaan-blackstart'), 'title' => fn ($r): string => (string) ($r->fields['uraian'] ?? 'Blackstart')],
 

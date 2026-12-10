@@ -4,7 +4,9 @@ import {
     BatteryCharging,
     Boxes,
     CalendarClock,
+    Droplet,
     FileText,
+    FlaskConical,
     PhoneCall,
     ShieldCheck,
     Sliders,
@@ -75,6 +77,18 @@ const JADWAL_LIST: JadwalCard[] = [
         target: '/har/jadwal/pembuatan-ik',
     },
     {
+        title: 'Jadwal Pengukuran Kualitas Air',
+        description: 'Rencana & realisasi pengukuran kualitas air per mesin; sinkron dengan Rencana & Realisasi di Input Pemeliharaan (Pengusahaan).',
+        icon: Droplet,
+        target: '/har/jadwal/pengukuran-air',
+    },
+    {
+        title: 'Jadwal Monitoring Pelumas',
+        description: 'Rencana & realisasi monitoring kualitas pelumas per mesin; sinkron dengan Rencana & Realisasi di Input Pemeliharaan (Pengusahaan).',
+        icon: FlaskConical,
+        target: '/har/jadwal/monitoring-pelumas',
+    },
+    {
         title: 'Jadwal Inventarisasi Tools & Material',
         description: 'Jadwal pengecekan inventaris tools & material oleh Harmes / Harlist; realisasi otomatis dari cek Input Material & Peralatan.',
         icon: Boxes,
@@ -137,6 +151,8 @@ export default function HarJadwalIndex({ filters, options }: Props) {
                             item.target === '/har/jadwal/p0-p5' ||
                             item.target === '/har/jadwal/patrol-check' ||
                             item.target === '/har/jadwal/inventaris-tools-material' ||
+                            item.target === '/har/jadwal/pengukuran-air' ||
+                            item.target === '/har/jadwal/monitoring-pelumas' ||
                             item.target === '/har/jadwal/meeting-pemeliharaan' ||
                             item.target === '/har/jadwal/piket-on-call' ||
                             item.target === '/har/jadwal/pembuatan-ik';
@@ -147,6 +163,10 @@ export default function HarJadwalIndex({ filters, options }: Props) {
                                   ? 'Buka Jadwal P0 - P5'
                                   : item.target === '/har/jadwal/inventaris-tools-material'
                                     ? 'Buka Jadwal Inventaris'
+                                    : item.target === '/har/jadwal/pengukuran-air'
+                                    ? 'Buka Jadwal Pengukuran Air'
+                                    : item.target === '/har/jadwal/monitoring-pelumas'
+                                    ? 'Buka Jadwal Monitoring Pelumas'
                                     : item.target === '/har/jadwal/patrol-check'
                                     ? 'Buka Jadwal Patrol Check'
                                     : item.target === '/har/jadwal/meeting-pemeliharaan'
