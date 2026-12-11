@@ -74,9 +74,10 @@ class ApprovalInboxTest extends TestCase
         $this->actingAs($operator)->get(route('dashboard'))->assertOk()
             ->assertInertia(fn ($page) => $page->where('auth.approvals', null)->where('approvals', null));
 
+        // Super Admin: no personal inbox on the dashboard; the Persetujuan menu is its read-only monitor (user, 2026-12-11).
         $admin = $this->userWithRole(RoleName::SuperAdmin);
         $this->actingAs($admin)->get(route('dashboard'))->assertOk()
-            ->assertInertia(fn ($page) => $page->where('auth.approvals', null)->where('approvals', null));
+            ->assertInertia(fn ($page) => $page->where('auth.approvals', 0)->where('approvals', null));
     }
 
     public function test_tl_operasi_sees_only_operator_requests_and_tl_pemeliharaan_sees_only_har_requests_in_the_inbox(): void

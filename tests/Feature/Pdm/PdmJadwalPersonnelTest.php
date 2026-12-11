@@ -41,4 +41,23 @@ class PdmJadwalPersonnelTest extends TestCase
             ->has('options.employees', 3)
             ->where('options.employees.2.id', $harmes->id));
     }
+
+    public function test_a_new_5s5r_month_starts_with_one_pelaksana_row_targeted_once_a_week(): void
+    {
+        $this->seedAccessControl();
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $user = $this->userWithRole(RoleName::KoordinatorPdm, $unit);
+
+        $this->actingAs($user)->get(route('pdm.jadwal.program-5s-5r.index', ['unit_id' => $unit->id, 'month' => 11, 'year' => 2026]))
+            ->assertOk()
+            ->assertInertia(fn ($p) => $p
+                ->has('rows', 1)
+                ->where('rows.0.uraian', 'OFFICER PdM & Matlev')
+                ->where('rows.0.target', 5));
+
+        // A month saved earlier keeps its own rows.
+        PdmJadwal5s5r::query()->create(['unit_id' => $unit->id, 'year' => 2026, 'month' => 10, 'no_urut' => 1, 'uraian' => 'RINGKAS (SEIRI)', 'rencana' => [], 'realisasi' => [], 'target' => 4, 'sort_order' => 0]);
+        $this->actingAs($user)->get(route('pdm.jadwal.program-5s-5r.index', ['unit_id' => $unit->id, 'month' => 10, 'year' => 2026]))
+            ->assertInertia(fn ($p) => $p->has('rows', 1)->where('rows.0.uraian', 'RINGKAS (SEIRI)'));
+    }
 }

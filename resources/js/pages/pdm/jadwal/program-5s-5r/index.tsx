@@ -331,7 +331,7 @@ export default function PdmJadwalProgram5s5rIndex({
 
         setRows((prev) => prev.filter((_, idx) => idx !== rowIndex));
         setDirty(true);
-        toast.success(`Kegiatan ${targetRow.uraian} berhasil dihapus.`);
+        toast.success(`Pelaksana ${targetRow.uraian} berhasil dihapus.`);
     };
 
     // Update employee PIC inline
@@ -420,7 +420,7 @@ export default function PdmJadwalProgram5s5rIndex({
         setNewTarget(4);
         setNewEmployeeId(null);
         setDirty(true);
-        toast.success(`Kegiatan 5S5R "${newUraian}" berhasil ditambahkan.`);
+        toast.success(`Pelaksana 5S5R "${newUraian}" berhasil ditambahkan.`);
     };
 
     // Reset rows to initial state
@@ -499,7 +499,7 @@ export default function PdmJadwalProgram5s5rIndex({
 
         // Header Row 1 (row 4): Day abbreviations
         const rowH1: (string | number)[] = [
-            'URAIAN',
+            'PELAKSANA',
             'RENCANA / REALISASI',
             ...days.map((d) => d.dow),
             'RENCANA',
@@ -578,11 +578,16 @@ export default function PdmJadwalProgram5s5rIndex({
                 return null;
             }
 
-            // Orange headers
+            // Orange headers; Minggu / Sabtu / libur in red (user, 2026-12-11).
             if (r === headerTop || r === headerBottom) {
+                const headerDay =
+                    c >= dayStart && c <= dayEnd ? days[c - dayStart] : null;
+
                 return {
                     fill: XLSX_COLORS.orange,
-                    color: XLSX_COLORS.white,
+                    color: headerDay?.is_red
+                        ? XLSX_COLORS.red
+                        : XLSX_COLORS.white,
                     bold: true,
                     align: 'center',
                     valign: 'center',
@@ -591,12 +596,9 @@ export default function PdmJadwalProgram5s5rIndex({
             }
 
             if (r >= dataStart) {
-                const subRowIdx = r - dataStart;
-                const isRencanaRow = subRowIdx % 2 === 0;
-
-                // Uraian column
+                // Pelaksana column
                 if (c === 0) {
-                    return { ...SPECS.cellLeft, bold: true };
+                    return { ...SPECS.cell, bold: true };
                 }
 
                 // Sub-label column (RENCANA / REALISASI)
@@ -604,33 +606,15 @@ export default function PdmJadwalProgram5s5rIndex({
                     return { ...SPECS.cell, bold: true, size: 8 };
                 }
 
-                // Days
+                // Days: Minggu / Sabtu / libur filled red, a planned / done day shows "1".
                 if (c >= dayStart && c <= dayEnd) {
                     const day = days[c - dayStart];
-                    const val = headerRows[r]?.[c];
-                    const bg = day?.is_red
-                        ? XLSX_COLORS.redLight
-                        : XLSX_COLORS.white;
 
-                    if (val === 1) {
-                        return isRencanaRow
-                            ? {
-                                  fill: XLSX_COLORS.amber,
-                                  bold: true,
-                                  align: 'center',
-                                  valign: 'center',
-                                  border: true,
-                              }
-                            : {
-                                  fill: XLSX_COLORS.emerald,
-                                  bold: true,
-                                  align: 'center',
-                                  valign: 'center',
-                                  border: true,
-                              };
-                    }
-
-                    return { ...SPECS.cell, fill: bg };
+                    return {
+                        ...SPECS.cell,
+                        bold: true,
+                        fill: day?.is_red ? XLSX_COLORS.red : XLSX_COLORS.white,
+                    };
                 }
 
                 // TARGET (red text)
@@ -653,7 +637,7 @@ export default function PdmJadwalProgram5s5rIndex({
         });
 
         // Merges for header
-        mergeCells(ws, headerTop, 0, headerBottom, 0); // URAIAN
+        mergeCells(ws, headerTop, 0, headerBottom, 0); // PELAKSANA
         mergeCells(ws, headerTop, 1, headerBottom, 1); // RENCANA / REALISASI
         mergeCells(ws, headerTop, colRencana, headerBottom, colRencana); // RENCANA
         mergeCells(ws, headerTop, colTarget, headerBottom, colTarget); // TARGET
@@ -664,7 +648,7 @@ export default function PdmJadwalProgram5s5rIndex({
         rows.forEach((_, idx) => {
             const rowTop = dataStart + idx * 2;
             const rowBottom = rowTop + 1;
-            mergeCells(ws, rowTop, 0, rowBottom, 0); // URAIAN
+            mergeCells(ws, rowTop, 0, rowBottom, 0); // PELAKSANA
             mergeCells(ws, rowTop, colRencana, rowBottom, colRencana); // RENCANA
             mergeCells(ws, rowTop, colTarget, rowBottom, colTarget); // TARGET
             mergeCells(ws, rowTop, colRealisasi, rowBottom, colRealisasi); // REALISASI
@@ -873,11 +857,11 @@ export default function PdmJadwalProgram5s5rIndex({
                         <div className="flex items-center gap-2">
                             <Sparkles className="size-4 text-primary" />
                             <span className="text-xs text-muted-foreground">
-                                Total Kegiatan 5S5R
+                                Total Pelaksana 5S5R
                             </span>
                         </div>
                         <div className="mt-1 text-lg font-bold">
-                            {stats.totalItems} Uraian
+                            {stats.totalItems} Pelaksana
                         </div>
                     </Card>
                     <Card className="px-3 py-2.5">
@@ -962,7 +946,7 @@ export default function PdmJadwalProgram5s5rIndex({
                                     details={(row, index) => (
                                         <>
                                             <TimelineField
-                                                label="Uraian"
+                                                label="Pelaksana"
                                                 value={row.uraian}
                                                 onChange={(v) =>
                                                     handleUpdateUraian(index, v)
@@ -1024,57 +1008,51 @@ export default function PdmJadwalProgram5s5rIndex({
                                     <tr className="border-b border-border bg-[#ed7d31] text-white">
                                         <th
                                             rowSpan={2}
-                                            className="w-10 min-w-10 border-r border-[#d96a20] px-2 py-2 text-center font-bold"
+                                            className="w-[240px] min-w-[240px] border-r border-[#d96a20] bg-[#ed7d31] px-3 py-2 text-center font-bold whitespace-normal text-white"
                                         >
-                                            No.
+                                            PELAKSANA
                                         </th>
                                         <th
                                             rowSpan={2}
-                                            className="w-[280px] min-w-[280px] border-r border-[#d96a20] px-3 py-2 text-left font-bold whitespace-normal"
-                                        >
-                                            URAIAN
-                                        </th>
-                                        <th
-                                            rowSpan={2}
-                                            className="w-24 min-w-24 border-r border-[#d96a20] px-2 py-2 text-center font-bold"
+                                            className="w-24 min-w-24 border-r border-[#d96a20] bg-[#ed7d31] px-2 py-2 text-center font-bold text-white"
                                         >
                                             RENCANA / REALISASI
                                         </th>
                                         {days.map((d) => (
                                             <th
                                                 key={`dow-${d.day}`}
-                                                className="w-8 min-w-8 border-r border-[#d96a20] py-1 text-center text-[10px] font-bold"
+                                                className={`w-8 min-w-8 border-r border-[#d96a20] bg-[#ed7d31] py-1 text-center text-[10px] font-bold ${d.is_red ? 'text-red-700' : 'text-white'}`}
                                             >
                                                 {d.dow}
                                             </th>
                                         ))}
                                         <th
                                             rowSpan={2}
-                                            className="w-16 min-w-16 border-r border-[#d96a20] px-1 py-2 text-center font-bold"
+                                            className="w-16 min-w-16 border-r border-[#d96a20] bg-[#ed7d31] px-1 py-2 text-center font-bold text-white"
                                         >
                                             RENCANA
                                         </th>
                                         <th
                                             rowSpan={2}
-                                            className="w-14 min-w-14 border-r border-[#d96a20] px-1 py-2 text-center font-bold"
+                                            className="w-14 min-w-14 border-r border-[#d96a20] bg-[#ed7d31] px-1 py-2 text-center font-bold text-white"
                                         >
                                             TARGET
                                         </th>
                                         <th
                                             rowSpan={2}
-                                            className="w-16 min-w-16 border-r border-[#d96a20] px-1 py-2 text-center font-bold"
+                                            className="w-16 min-w-16 border-r border-[#d96a20] bg-[#ed7d31] px-1 py-2 text-center font-bold text-white"
                                         >
                                             REALISASI
                                         </th>
                                         <th
                                             rowSpan={2}
-                                            className="w-16 min-w-16 border-r border-[#d96a20] px-1 py-2 text-center font-bold"
+                                            className="w-16 min-w-16 border-r border-[#d96a20] bg-[#ed7d31] px-1 py-2 text-center font-bold text-white"
                                         >
                                             A. KINERJA
                                         </th>
                                         <th
                                             rowSpan={2}
-                                            className="no-print w-20 min-w-20 px-2 py-2 text-center font-bold"
+                                            className="no-print w-20 min-w-20 bg-[#ed7d31] px-2 py-2 text-center font-bold text-white"
                                         >
                                             Aksi
                                         </th>
@@ -1089,7 +1067,7 @@ export default function PdmJadwalProgram5s5rIndex({
                                                         ? 'Akhir Pekan'
                                                         : `Hari ke-${d.day}`)
                                                 }
-                                                className="w-8 min-w-8 border-r border-[#d96a20] py-0.5 text-center font-bold"
+                                                className={`w-8 min-w-8 border-r border-[#d96a20] bg-[#ed7d31] py-0.5 text-center font-bold ${d.is_red ? 'text-red-700' : 'text-white'}`}
                                             >
                                                 {d.day}
                                             </th>
@@ -1116,18 +1094,10 @@ export default function PdmJadwalProgram5s5rIndex({
                                             <Fragment key={`item-${rIdx}`}>
                                                 {/* Sub-row 1: RENCANA */}
                                                 <tr className="border-b border-border/40 transition-colors hover:bg-muted/10">
-                                                    {/* No Urut (rowSpan 2) */}
+                                                    {/* Pelaksana (rowSpan 2) */}
                                                     <td
                                                         rowSpan={2}
-                                                        className="w-10 min-w-10 border-r border-border px-1 py-1.5 text-center font-medium text-muted-foreground"
-                                                    >
-                                                        {row.no_urut}
-                                                    </td>
-
-                                                    {/* Uraian (rowSpan 2) */}
-                                                    <td
-                                                        rowSpan={2}
-                                                        className="w-[280px] min-w-[280px] border-r border-border px-2 py-1 align-middle font-semibold whitespace-normal text-foreground"
+                                                        className="w-[240px] min-w-[240px] border-r border-border px-2 py-1 text-center align-middle font-semibold whitespace-normal text-foreground"
                                                     >
                                                         <AutoWrapCellInput
                                                             value={row.uraian}
@@ -1137,7 +1107,7 @@ export default function PdmJadwalProgram5s5rIndex({
                                                                     val,
                                                                 )
                                                             }
-                                                            placeholder="Uraian kegiatan 5S5R..."
+                                                            placeholder="Nama pelaksana..."
                                                             className="font-semibold"
                                                             readOnly={
                                                                 !can_write
@@ -1193,8 +1163,8 @@ export default function PdmJadwalProgram5s5rIndex({
                                                                 className={`w-8 min-w-8 border-r border-border p-0 text-center font-bold transition-colors ${
                                                                     isRed
                                                                         ? isMarked
-                                                                            ? 'bg-amber-400 font-black text-black'
-                                                                            : 'bg-red-50 text-muted-foreground/40 dark:bg-red-950/30'
+                                                                            ? 'bg-[#ff0000] font-black text-white'
+                                                                            : 'bg-[#ff0000]'
                                                                         : isMarked
                                                                           ? 'bg-amber-200 font-black text-amber-950 dark:bg-amber-800 dark:text-amber-100'
                                                                           : 'text-muted-foreground/30 hover:bg-muted/40'
@@ -1316,7 +1286,7 @@ export default function PdmJadwalProgram5s5rIndex({
                                                                             )
                                                                         }
                                                                         className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-                                                                        title="Ubah uraian"
+                                                                        title="Ubah pelaksana"
                                                                     >
                                                                         <Pencil className="size-3.5" />
                                                                     </button>
@@ -1372,8 +1342,8 @@ export default function PdmJadwalProgram5s5rIndex({
                                                                         ? 'bg-emerald-500/30 font-black text-emerald-900 dark:text-emerald-100'
                                                                         : isRed
                                                                           ? isMarked
-                                                                              ? 'bg-emerald-500 font-black text-white'
-                                                                              : 'bg-red-50 text-muted-foreground/40 dark:bg-red-950/30'
+                                                                              ? 'bg-[#ff0000] font-black text-white'
+                                                                              : 'bg-[#ff0000]'
                                                                           : isMarked
                                                                             ? 'bg-emerald-200 font-black text-emerald-950 dark:bg-emerald-800 dark:text-emerald-100'
                                                                             : 'text-muted-foreground/30 hover:bg-muted/40'
@@ -1414,7 +1384,7 @@ export default function PdmJadwalProgram5s5rIndex({
                             className="gap-1.5 border-dashed text-xs"
                         >
                             <Plus className="size-3.5" />
-                            Tambah Kegiatan 5S5R
+                            Tambah Pelaksana 5S5R
                         </Button>
                     </div>
                 )}
@@ -1425,20 +1395,20 @@ export default function PdmJadwalProgram5s5rIndex({
                 <DialogContent className="max-w-md">
                     <DialogHeader>
                         <DialogTitle className="text-base font-bold">
-                            Tambah Kegiatan 5S5R
+                            Tambah Pelaksana 5S5R
                         </DialogTitle>
                         <DialogDescription className="text-xs">
-                            Masukkan uraian kegiatan 5S5R dan target pelaksanaan
-                            dalam satu bulan.
+                            Masukkan pelaksana 5S5R dan target pelaksanaan dalam
+                            satu bulan.
                         </DialogDescription>
                     </DialogHeader>
                     <div className="space-y-3 py-2 text-xs">
                         <div>
-                            <Label className="text-xs">Uraian Kegiatan</Label>
+                            <Label className="text-xs">Pelaksana</Label>
                             <Input
                                 value={newUraian}
                                 onChange={(e) => setNewUraian(e.target.value)}
-                                placeholder="Contoh: RINGKAS (SEIRI)..."
+                                placeholder="Contoh: OFFICER PdM & Matlev"
                                 className="mt-1 h-8 text-xs"
                             />
                         </div>
@@ -1495,10 +1465,10 @@ export default function PdmJadwalProgram5s5rIndex({
                 <DialogContent className="max-w-md">
                     <DialogHeader>
                         <DialogTitle className="text-base font-bold">
-                            Ubah Detail Kegiatan
+                            Ubah Pelaksana
                         </DialogTitle>
                         <DialogDescription className="text-xs">
-                            Perbarui nomor urut, uraian kegiatan, atau target
+                            Perbarui nomor urut, pelaksana, atau target
                             pelaksanaan.
                         </DialogDescription>
                     </DialogHeader>
@@ -1541,7 +1511,7 @@ export default function PdmJadwalProgram5s5rIndex({
                             </div>
                         </div>
                         <div>
-                            <Label className="text-xs">Uraian Kegiatan</Label>
+                            <Label className="text-xs">Pelaksana</Label>
                             <Input
                                 value={editForm.uraian}
                                 onChange={(e) =>
@@ -1550,7 +1520,7 @@ export default function PdmJadwalProgram5s5rIndex({
                                         uraian: e.target.value,
                                     }))
                                 }
-                                placeholder="Uraian kegiatan..."
+                                placeholder="Nama pelaksana..."
                                 className="mt-1 h-8 text-xs"
                             />
                         </div>

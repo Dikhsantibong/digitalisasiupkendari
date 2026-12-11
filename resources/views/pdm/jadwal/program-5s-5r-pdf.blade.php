@@ -91,8 +91,12 @@
             font-size: 6.5px;
             font-weight: bold;
         }
+        /* Minggu / Sabtu / libur: solid red cells, red day names (user, 2026-12-11). */
         .td-day-red {
-            background-color: #fee2e2 !important;
+            background-color: #ff0000 !important;
+        }
+        .th-day-red {
+            color: #ff0000 !important;
         }
         .text-left {
             text-align: left !important;
@@ -171,10 +175,10 @@
     <table class="data-table">
         <thead>
             <tr>
-                <th rowspan="2" class="th-orange" style="width: 160px;">URAIAN</th>
+                <th rowspan="2" class="th-orange" style="width: 160px;">PELAKSANA</th>
                 <th rowspan="2" class="th-orange" style="width: 70px;">RENCANA / REALISASI</th>
                 @foreach ($days as $d)
-                    <th class="th-orange th-day" style="width: 15px;">
+                    <th class="th-orange th-day {{ $d['is_red'] ? 'th-day-red' : '' }}" style="width: 15px;">
                         {{ $d['dow'] }}
                     </th>
                 @endforeach
@@ -185,7 +189,7 @@
             </tr>
             <tr>
                 @foreach ($days as $d)
-                    <th class="th-orange th-day" style="width: 15px;">
+                    <th class="th-orange th-day {{ $d['is_red'] ? 'th-day-red' : '' }}" style="width: 15px;">
                         {{ $d['day'] }}
                     </th>
                 @endforeach
@@ -204,8 +208,8 @@
 
                 {{-- SUB-ROW 1: RENCANA --}}
                 <tr>
-                    {{-- URAIAN (Rowspan 2) --}}
-                    <td rowspan="2" class="text-left fw-bold" style="padding-left: 6px;">
+                    {{-- PELAKSANA (Rowspan 2) --}}
+                    <td rowspan="2" class="text-center fw-bold">
                         {{ $r->uraian }}
                     </td>
 
@@ -219,7 +223,7 @@
                         @php
                             $isMarked = in_array($d['day'], $rencanaArr, true);
                         @endphp
-                        <td class="{{ $d['is_red'] ? 'td-day-red' : '' }}" style="{{ $isMarked ? 'font-weight: bold; background-color: #fef3c7;' : '' }}">
+                        <td class="{{ $d['is_red'] ? 'td-day-red' : '' }}" style="{{ $isMarked ? 'font-weight: bold;' : '' }}">
                             {{ $isMarked ? '1' : '' }}
                         </td>
                     @endforeach
@@ -251,7 +255,7 @@
                         @php
                             $isMarked = in_array($d['day'], $realisasiArr, true);
                         @endphp
-                        <td class="{{ $d['is_red'] ? 'td-day-red' : '' }}" style="{{ $isMarked ? 'font-weight: bold; background-color: #d1fae5;' : '' }}">
+                        <td class="{{ $d['is_red'] ? 'td-day-red' : '' }}" style="{{ $isMarked ? 'font-weight: bold;' : '' }}">
                             {{ $isMarked ? '1' : '' }}
                         </td>
                     @endforeach

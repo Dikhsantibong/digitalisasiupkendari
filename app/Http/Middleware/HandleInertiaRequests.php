@@ -15,6 +15,7 @@ use App\Services\Notifications\LogsheetReminders;
 use App\Services\Notifications\MutasiHandoverReminders;
 use App\Services\Notifications\ScheduleTaskTracker;
 use App\Services\Reports\ApprovalInbox;
+use App\Services\Reports\SuperAdminApprovals;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -65,7 +66,8 @@ class HandleInertiaRequests extends Middleware
                 // Manager UL: a portal account that mengesahkan reports — gets the simple review & approve home.
                 'reviewer' => $user !== null && $user->usesPortal() && ! $user->isReadOnly() && $user->hasPermissionTo(PermissionName::ReportUnitApprove),
                 // Persetujuan menu: what waits for the user's decision (null = the account approves nothing).
-                'approvals' => fn (): ?int => $user === null ? null : ApprovalInbox::pendingCount($user),
+                // Super Admin: everything waiting in its units (read-only monitor, user 2026-12-11).
+                'approvals' => fn (): ?int => $user === null ? null : ($user->isSuperAdmin() ? app(SuperAdminApprovals::class)->pendingCount($user) : ApprovalInbox::pendingCount($user)),
                 // Pindah Akun: the Super Admin behind a "masuk sebagai" session, and whether one may start.
                 'impersonator' => $this->impersonator($request),
                 'canImpersonate' => ($user?->isSuperAdmin() ?? false) && ! app(Impersonation::class)->isActive($request),

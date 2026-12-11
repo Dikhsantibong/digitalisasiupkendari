@@ -31,12 +31,12 @@ use Inertia\Response;
 
 class Program5s5rController extends Controller
 {
-    private const DEFAULT_URAIAN = [
-        'RINGKAS (SEIRI)',
-        'RAPI (SEITON)',
-        'RESIK (SEISO)',
-        'RAWAT (SEIKETSU)',
-        'RAJIN (SHITSUKE)',
+    /**
+     * The pelaksana rows of a new month (user, 2026-12-11: the PdM 5S5R table
+     * lists who carries it out, like the Operasi one — one row for the PdM officers).
+     */
+    public const DEFAULT_PELAKSANA = [
+        'OFFICER PdM & Matlev',
     ];
 
     public function __construct(
@@ -140,14 +140,15 @@ class Program5s5rController extends Controller
         $syncedDays = $this->realisasiSync->pdm5s5rDays($unit->id, $year, $month);
 
         if ($savedRecords->isEmpty()) {
-            $baseRows = collect(self::DEFAULT_URAIAN)->map(fn (string $uraian, int $idx): array => [
+            $baseRows = collect(self::DEFAULT_PELAKSANA)->map(fn (string $uraian, int $idx): array => [
                 'id' => null,
                 'no_urut' => $idx + 1,
                 'employee_id' => null,
                 'uraian' => $uraian,
                 'rencana' => [],
                 'realisasi' => [],
-                'target' => 4,
+                // Once a week: as many as the weeks of the month.
+                'target' => (int) ceil($daysInMonth / 7),
                 'keterangan' => '',
                 'sort_order' => $idx,
             ])->all();
@@ -400,7 +401,7 @@ class Program5s5rController extends Controller
                 ->get();
 
             $sourceRows = $saved->isEmpty()
-                ? collect(self::DEFAULT_URAIAN)->map(fn (string $uraian, int $idx): array => [
+                ? collect(self::DEFAULT_PELAKSANA)->map(fn (string $uraian, int $idx): array => [
                     'no_urut' => $idx + 1,
                     'employee_id' => null,
                     'uraian' => $uraian,

@@ -243,9 +243,13 @@ function MobileHome({ resolved }: { resolved: ResolvedMobileModule }) {
                             Persetujuan
                         </span>
                         <span className="block text-[12.5px] text-muted-foreground">
-                            {auth.approvals > 0
-                                ? `${auth.approvals} menunggu keputusan Anda`
-                                : 'Tidak ada yang menunggu keputusan Anda'}
+                            {auth.isSuperAdmin
+                                ? auth.approvals > 0
+                                    ? `${auth.approvals} menunggu di seluruh unit · riwayat`
+                                    : 'Pantau persetujuan & riwayatnya'
+                                : auth.approvals > 0
+                                  ? `${auth.approvals} menunggu keputusan Anda`
+                                  : 'Tidak ada yang menunggu keputusan Anda'}
                         </span>
                     </span>
                     {auth.approvals > 0 && (

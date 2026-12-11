@@ -1,4 +1,4 @@
-import { Building2, ClipboardList, History } from 'lucide-react';
+import { BadgeCheck, Building2, ClipboardList, History } from 'lucide-react';
 import { FUEL_FACILITY_MENUS } from '@/layouts/mobile/menus/fuel-facility';
 import { HAR_PENGUSAHAAN_MENUS } from '@/layouts/mobile/menus/har-pengusahaan';
 import { HAR_PROJECT_MENUS } from '@/layouts/mobile/menus/har-project';
@@ -18,6 +18,7 @@ import {
 import { OPERATOR_LOGSHEET_MENUS } from '@/layouts/mobile/menus/umum';
 import type { MobileMenu } from '@/layouts/mobile/types';
 import activityLogs from '@/routes/admin/activity-logs';
+import approvals from '@/routes/approvals';
 import laporanUl from '@/routes/laporan-ul';
 
 /**
@@ -59,6 +60,18 @@ const REVIEW_MENUS: MobileMenu[] = [
         description: 'Hasil logsheet per mesin & jam — salin ke Excel, koreksi',
         icon: ClipboardList,
     })),
+    {
+        key: 'sa-persetujuan',
+        group: 'sa-review',
+        title: 'Persetujuan',
+        short: 'Persetujuan',
+        description: 'Yang menunggu persetujuan di semua unit & riwayatnya',
+        icon: BadgeCheck,
+        tone: 'bg-primary/10 text-primary',
+        href: approvals.index().url,
+        component: 'admin/persetujuan/index',
+        permission: [],
+    },
     {
         key: 'sa-activity-logs',
         group: 'sa-review',
