@@ -5,10 +5,13 @@ namespace App\Services\K3;
 use App\Enums\AccidentCategory;
 use App\Http\Controllers\K3\EmergencyFacilityCheckController;
 use App\Models\AccidentReport;
+use App\Models\EmergencyEquipment;
+use App\Models\EmergencyFacilityCheck;
 use App\Models\FireExtinguisher;
 use App\Models\FireExtinguisherCheck;
 use App\Models\Inspection;
 use App\Models\InspectionChecklist;
+use App\Models\InspectionResult;
 use App\Models\K3CctvList;
 use App\Models\K3EmergencyFacilityCheck;
 use App\Models\K3FireAlarmInspection;
@@ -20,6 +23,7 @@ use App\Models\P3kBox;
 use App\Models\PatrolLocation;
 use App\Models\SecurityPatrol;
 use App\Models\Unit;
+use App\Services\Reports\UlReportScope;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
@@ -61,10 +65,13 @@ class PengusahaanProjectPull
 
     /**
      * The pulled sheet for a page, or null when the page has no project input.
+     * The rows are those of the Laporan Project K3 (`K3InputTables`): same
+     * order, same active master rows, the values as stored.
      *
+     * @param  string|null  $periode  Emergency Facility only: M1–M4 = Kesiapan Fasilitas Darurat of that week, else BULANAN.
      * @return Pull|null
      */
-    public function for(string $page, Unit $unit, int $year, int $month): ?array
+    public function for(string $page, Unit $unit, int $year, int $month, ?string $periode = null): ?array
     {
         if (! isset(self::SOURCES[$page])) {
             return null;
@@ -76,7 +83,7 @@ class PengusahaanProjectPull
             'fire-alarm' => $this->fireAlarm($unit, $year, $month),
             'inspeksi-rambu' => $this->rambu($unit, $year, $month),
             'laporan-cctv' => $this->cctv($unit, $year, $month),
-            'emergency-facility' => $this->emergencyFacility($unit, $year, $month),
+            'emergency-facility' => $this->emergencyFacility($unit, $year, $month, $periode),
             'kecelakaan-instalasi' => $this->accidents($unit, $year, $month, AccidentCategory::Instalasi),
             'kecelakaan-masyarakat' => $this->accidents($unit, $year, $month, AccidentCategory::Masyarakat),
             'metode-pengujian' => $this->metodePengujian($unit, $year, $month),
@@ -106,20 +113,13 @@ class PengusahaanProjectPull
         }
 
         $extinguishers = FireExtinguisher::query()
-            ->where('unit_id', $unit->id)
-            ->where(fn ($q) => $q->where('is_active', true)->orWhereIn('id', $checks->keys()))
+            ->where('unit_id', $unit->id)->where('is_active', true)
             ->orderBy('sort_order')->orderBy('location')
             ->get();
 
         $items = [];
         foreach ($extinguishers->values() as $idx => $ext) {
             $check = $checks->get($ext->id);
-            $keterangan = trim((string) ($check?->keterangan ?? ''));
-
-            if ($check?->exp_date !== null) {
-                $exp = 'Exp '.$check->exp_date->format('d/m/Y');
-                $keterangan = $keterangan === '' ? $exp : $keterangan.' · '.$exp;
-            }
 
             $items[] = [
                 'id' => null,
@@ -130,11 +130,12 @@ class PengusahaanProjectPull
                 'merk_apar' => $ext->merk ?? '',
                 'jenis_apar' => $ext->jenis ?? '',
                 'berat_kg' => $ext->berat_kg !== null ? (float) $ext->berat_kg : null,
-                'kondisi_tabung' => $this->lower($check?->kondisi_tabung, 'baik'),
-                'kondisi_nozzle_selang' => $this->lower($check?->kondisi_nozzle, 'baik'),
-                'indikator_tekanan' => $this->pressure($check?->indikator_tekanan),
-                'kondisi_pin_segel' => $this->lower($check?->kondisi_pin_segel, 'baik'),
-                'keterangan' => $check === null ? 'Belum diperiksa di Input K3' : $keterangan,
+                // A tube without a check this month stays blank, as in the Laporan Project K3.
+                'kondisi_tabung' => $check === null ? '' : $this->lower($check->kondisi_tabung, 'baik'),
+                'kondisi_nozzle_selang' => $check === null ? '' : $this->lower($check->kondisi_nozzle, 'baik'),
+                'indikator_tekanan' => $check === null ? '' : $this->pressure($check->indikator_tekanan),
+                'kondisi_pin_segel' => $check === null ? '' : $this->lower($check->kondisi_pin_segel, 'baik'),
+                'keterangan' => (string) ($check?->keterangan ?? ''),
                 'sort_order' => $idx,
             ];
         }
@@ -147,7 +148,7 @@ class PengusahaanProjectPull
     {
         $rows = K3HydrantInspection::query()
             ->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)
-            ->orderBy('sort_order')->orderBy('no_urut')->get();
+            ->orderBy('sort_order')->orderBy('id')->get();
 
         $items = $rows->values()->map(function (K3HydrantInspection $row, int $idx): array {
             $tekanan = trim((string) $row->tekanan);
@@ -178,7 +179,7 @@ class PengusahaanProjectPull
     {
         $rows = K3FireAlarmInspection::query()
             ->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)
-            ->orderBy('sort_order')->orderBy('no_urut')->get();
+            ->orderBy('sort_order')->orderBy('id')->get();
 
         $items = $rows->values()->map(fn (K3FireAlarmInspection $row, int $idx): array => [
             'id' => null,
@@ -199,7 +200,7 @@ class PengusahaanProjectPull
     {
         $rows = K3RambuInspection::query()
             ->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)
-            ->orderBy('sort_order')->orderBy('no_urut')->get();
+            ->orderBy('sort_order')->orderBy('id')->get();
 
         $items = $rows->values()->map(function (K3RambuInspection $row, int $idx): array {
             $kondisi = trim((string) $row->kondisi);
@@ -210,7 +211,7 @@ class PengusahaanProjectPull
                 'rambu_k3' => $row->rambu ?: '-',
                 'lokasi' => $row->lokasi ?: '-',
                 'tingkat_pelanggaran' => $this->isBad($kondisi) ? 'Ringan' : 'Nihil',
-                'keterangan' => trim((string) $row->keterangan) !== '' ? (string) $row->keterangan : 'Perhatian',
+                'keterangan' => (string) ($row->keterangan ?? ''),
                 'sort_order' => $idx,
             ];
         })->all();
@@ -223,7 +224,7 @@ class PengusahaanProjectPull
     {
         $rows = K3CctvList::query()
             ->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)
-            ->orderBy('sort_order')->orderBy('no_urut')->get();
+            ->orderBy('sort_order')->orderBy('id')->get();
 
         $items = $rows->values()->map(function (K3CctvList $row, int $idx): array {
             $status = Str::lower(trim((string) $row->status));
@@ -245,11 +246,15 @@ class PengusahaanProjectPull
     }
 
     /** @return array{0: list<array<string, mixed>>, 1: array<string, mixed>} */
-    private function emergencyFacility(Unit $unit, int $year, int $month): array
+    private function emergencyFacility(Unit $unit, int $year, int $month, ?string $periode): array
     {
+        if (preg_match('/^M([1-4])$/', (string) $periode, $week) === 1) {
+            return $this->emergencyWeek($unit, $year, $month, (int) $week[1]);
+        }
+
         $saved = K3EmergencyFacilityCheck::query()
             ->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)
-            ->orderBy('sort_order')->get();
+            ->orderBy('sort_order')->orderBy('id')->get();
 
         $rows = $saved->isNotEmpty()
             ? $saved->map(fn (K3EmergencyFacilityCheck $r): array => [
@@ -274,7 +279,7 @@ class PengusahaanProjectPull
                 'nama_peralatan' => (string) $r['nama_peralatan'],
                 'jml_total' => (string) $total,
                 'jml_ready' => (string) $ready,
-                'jml_not_ready' => (string) max(0, $total - $ready),
+                'jml_not_ready' => (string) (int) $r['jml_not_ready'],
                 'persen_kesiapan' => $total > 0 ? round($ready / $total * 100).'%' : '-',
                 'lokasi' => (string) ($r['lokasi'] ?? ''),
                 'kendala' => (string) ($r['kendala'] ?? ''),
@@ -282,6 +287,48 @@ class PengusahaanProjectPull
                 'sort_order' => $idx,
             ];
         })->all();
+
+        return [$items, []];
+    }
+
+    /**
+     * Periode M1–M4 = Kesiapan Fasilitas Darurat of that week (Laporan Project K3 "emergency" table).
+     *
+     * @return array{0: list<array<string, mixed>>, 1: array<string, mixed>}
+     */
+    private function emergencyWeek(Unit $unit, int $year, int $month, int $week): array
+    {
+        $checks = EmergencyFacilityCheck::query()
+            ->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->where('week', $week)
+            ->get()->keyBy('emergency_equipment_id');
+
+        if ($checks->isEmpty()) {
+            return [[], []];
+        }
+
+        $items = EmergencyEquipment::query()
+            ->where('unit_id', $unit->id)->where('is_active', true)
+            ->orderBy('sort_order')->orderBy('name')->get()
+            ->values()->map(function (EmergencyEquipment $equipment, int $idx) use ($checks): array {
+                $check = $checks->get($equipment->id);
+                $total = (int) ($check?->jml_total ?? 0);
+                $ready = (int) ($check?->jml_ready ?? 0);
+
+                return [
+                    'id' => null,
+                    'grup' => (string) ($equipment->group_name ?: 'Fasilitas Darurat'),
+                    'no_urut' => $idx + 1,
+                    'nama_peralatan' => (string) $equipment->name,
+                    'jml_total' => (string) $total,
+                    'jml_ready' => (string) $ready,
+                    'jml_not_ready' => (string) (int) ($check?->jml_not_ready ?? 0),
+                    'persen_kesiapan' => $total > 0 ? round($ready / $total * 100).'%' : '-',
+                    'lokasi' => (string) ($equipment->location ?? ''),
+                    'kendala' => (string) ($check?->kendala ?? ''),
+                    'tindak_lanjut' => (string) ($check?->tindak_lanjut ?? ''),
+                    'sort_order' => $idx,
+                ];
+            })->all();
 
         return [$items, []];
     }
@@ -362,7 +409,7 @@ class PengusahaanProjectPull
 
         $locations = PatrolLocation::query()
             ->where('unit_id', $unit->id)
-            ->where(fn ($q) => $q->where('is_active', true)->orWhereIn('id', $patrols->pluck('patrol_location_id')->unique()))
+            ->where('is_active', true)
             ->orderBy('sort_order')->orderBy('code')->get();
 
         $items = $locations->values()->map(function (PatrolLocation $loc, int $idx) use ($patrols, $daysInMonth): array {
@@ -399,12 +446,10 @@ class PengusahaanProjectPull
             return [[], []];
         }
 
-        $texts = $this->checklistTexts($unit, 'tempat-kerja');
         $counters = [];
         $items = [];
 
-        foreach ($inspection->results->sortBy('sort_order')->values() as $idx => $result) {
-            $full = $texts[(string) $result->item_ref] ?? (string) $result->item_ref;
+        foreach ($this->checklistRows($unit, 'tempat-kerja', $inspection) as $idx => [$full, $result]) {
             $parts = explode(' — ', $full, 2);
             $category = count($parts) === 2 ? trim($parts[0]) : 'UMUM';
             $counters[$category] = ($counters[$category] ?? 0) + 1;
@@ -414,8 +459,8 @@ class PengusahaanProjectPull
                 'category' => $category,
                 'no_urut' => $counters[$category],
                 'item' => count($parts) === 2 ? trim($parts[1]) : trim($full),
-                'status' => $this->ynStatus($result->kondisi),
-                'comment' => trim(implode(' · ', array_filter([$result->catatan, $result->tindak_lanjut]))),
+                'status' => $this->ynStatus($result?->kondisi),
+                'comment' => trim(implode(' · ', array_filter([$result?->catatan, $result?->tindak_lanjut]))),
                 'sort_order' => $idx,
             ];
         }
@@ -446,16 +491,15 @@ class PengusahaanProjectPull
         $locations = $boxes->where('is_active', true)->map(fn (P3kBox $b): string => $b->location ?: $b->code)->values()->all()
             ?: K3PengusahaanPemeriksaanP3k::DEFAULT_LOCATIONS;
 
-        $texts = $this->checklistTexts($unit, 'isi-p3k');
         $items = [];
 
-        foreach ($inspection->results->sortBy('sort_order')->values() as $idx => $result) {
+        foreach ($this->checklistRows($unit, 'isi-p3k', $inspection) as $idx => [$text, $result]) {
             $counts = [];
             foreach ($locations as $location) {
                 $counts[$location] = null;
             }
 
-            foreach ((array) json_decode((string) $result->nilai, true) as $code => $value) {
+            foreach ((array) json_decode((string) $result?->nilai, true) as $code => $value) {
                 $location = $locationOf[$code] ?? (string) $code;
                 $counts[$location] = is_numeric($value) ? (int) $value : null;
             }
@@ -463,11 +507,11 @@ class PengusahaanProjectPull
             $items[] = [
                 'id' => null,
                 'no_urut' => $idx + 1,
-                'nama_isi' => $texts[(string) $result->item_ref] ?? (string) $result->item_ref,
+                'nama_isi' => $text,
                 'standar_jumlah' => $idx === 0 ? 20 : ($idx <= 4 ? 2 : 1),
                 'satuan' => 'buah',
                 'kondisi_lokasi' => $counts,
-                'keterangan' => trim(implode(' · ', array_filter([$result->catatan, $result->tindak_lanjut]))),
+                'keterangan' => trim(implode(' · ', array_filter([$result?->catatan, $result?->tindak_lanjut]))),
                 'sort_order' => $idx,
             ];
         }
@@ -479,22 +523,29 @@ class PengusahaanProjectPull
 
     private function inspection(Unit $unit, int $year, int $month, string $formCode): ?Inspection
     {
-        return Inspection::query()->with('results')
+        return UlReportScope::first(Inspection::query()->with('results')
             ->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)
-            ->where('form_code', $formCode)->first();
+            ->where('form_code', $formCode));
     }
 
     /**
-     * Checklist text by id and by text: results store either (seeded rows keep the id).
+     * The active checklist items in order with their result of the month, as
+     * K3InputTables::inspections lists them (results store the item id or text).
      *
-     * @return array<string, string>
+     * @return list<array{0: string, 1: InspectionResult|null}>
      */
-    private function checklistTexts(Unit $unit, string $formCode): array
+    private function checklistRows(Unit $unit, string $formCode, Inspection $inspection): array
     {
-        return InspectionChecklist::query()->where('unit_id', $unit->id)->where('form_code', $formCode)
-            ->get(['id', 'item_text'])
-            ->mapWithKeys(fn (InspectionChecklist $c): array => [(string) $c->id => (string) $c->item_text])
-            ->all();
+        $stored = $inspection->results->keyBy('item_ref');
+
+        return InspectionChecklist::query()
+            ->where('unit_id', $unit->id)->where('form_code', $formCode)->where('is_active', true)
+            ->orderBy('sort_order')->orderBy('id')->get(['id', 'item_text'])
+            ->values()
+            ->map(fn (InspectionChecklist $item): array => [
+                (string) $item->item_text,
+                $stored->get((string) $item->id) ?? $stored->get((string) $item->item_text),
+            ])->all();
     }
 
     /** @return list<string> */

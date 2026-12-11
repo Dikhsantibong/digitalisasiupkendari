@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AccidentReport;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\K3\PengusahaanProjectSync;
 use App\Services\Notifications\EventNotifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -126,6 +127,9 @@ class AccidentController extends Controller
         });
 
         $events->accidents($unit, $saved, $previous, $user);
+
+        // Pengusahaan K3 follows the Laporan Project K3 (user, 2026-12-11).
+        app(PengusahaanProjectSync::class)->afterInputSaved('accident', $unit, $year, $month);
 
         $this->activityLogger->log(
             ActivityEvent::Updated,

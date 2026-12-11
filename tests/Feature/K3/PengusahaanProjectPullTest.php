@@ -87,8 +87,11 @@ class PengusahaanProjectPullTest extends TestCase
         $this->assertSame('05/08/2026', $pull['items'][0]['tgl_periksa']);
         $this->assertSame('berkarat', $pull['items'][0]['kondisi_tabung']);
         $this->assertSame('ok', $pull['items'][0]['indikator_tekanan']);
-        $this->assertSame('Exp 31/12/2027', $pull['items'][0]['keterangan']);
-        $this->assertSame('Belum diperiksa di Input K3', $pull['items'][1]['keterangan']);
+        // As in the Laporan Project K3: an unchecked tube stays blank.
+        $this->assertSame('', $pull['items'][0]['keterangan']);
+        $this->assertSame('Gudang', $pull['items'][1]['lokasi']);
+        $this->assertSame('', $pull['items'][1]['kondisi_tabung']);
+        $this->assertSame('', $pull['items'][1]['keterangan']);
     }
 
     public function test_nothing_is_pulled_for_an_empty_month_or_a_page_without_project_input(): void

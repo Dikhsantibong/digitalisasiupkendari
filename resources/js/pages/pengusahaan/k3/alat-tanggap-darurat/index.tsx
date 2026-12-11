@@ -537,18 +537,18 @@ export default function PengusahaanAlatTanggapDaruratPage(props: Props) {
 
                         {/* Quick summary badges */}
                         <div className="flex flex-wrap items-center gap-3">
-                            <div className="flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-                                <LifeBuoy className="size-3.5 text-emerald-600" />
+                            <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
+                                <LifeBuoy className="size-3.5 text-muted-foreground" />
                                 <span>
                                     Siap Pakai: {summary.totalSiap} Unit
                                 </span>
                             </div>
-                            <div className="flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                            <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
                                 <span>
                                     Kadaluarsa: {summary.totalKadal} Unit
                                 </span>
                             </div>
-                            <div className="flex items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-800 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-300">
+                            <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-red-700 dark:text-red-400">
                                 <span>Kosong: {summary.totalKosong} Unit</span>
                             </div>
                         </div>

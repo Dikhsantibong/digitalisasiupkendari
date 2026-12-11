@@ -269,6 +269,21 @@ table.excel-sheet:not([data-mc])
     ) {
     padding: 0;
 }
+/*
+ * A bare <input>/<textarea>/<select> filling a padding-less cell keeps the
+ * text off the grid line. Base layer: a field's own px-* utility still wins.
+ */
+@layer base {
+    table.excel-sheet:not([data-mc])
+        td
+        > :is(
+            input:not([type='checkbox']):not([type='radio']):not([type='file']),
+            textarea,
+            select
+        ) {
+        padding-inline: 0.5rem;
+    }
+}
 table.excel-sheet:not([data-mc])
     td
     :is(

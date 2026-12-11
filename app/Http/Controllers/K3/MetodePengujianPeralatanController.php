@@ -11,6 +11,7 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\K3\K3FormulirDocumentBuilder;
+use App\Services\K3\PengusahaanProjectSync;
 use App\Support\K3MetodePengujianPeralatanForm;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
@@ -165,6 +166,9 @@ class MetodePengujianPeralatanController extends Controller
                 );
             }
         });
+
+        // Pengusahaan K3 follows the Laporan Project K3 (user, 2026-12-11).
+        app(PengusahaanProjectSync::class)->afterInputSaved('metode-pengujian', $unit, $year, $month);
 
         $this->activityLogger->log(
             ActivityEvent::Updated,

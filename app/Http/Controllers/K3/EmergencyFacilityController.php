@@ -9,6 +9,7 @@ use App\Models\EmergencyEquipment;
 use App\Models\EmergencyFacilityCheck;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\K3\PengusahaanProjectSync;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -196,6 +197,9 @@ class EmergencyFacilityController extends Controller
                 );
             }
         });
+
+        // Pengusahaan K3 follows the Laporan Project K3 (user, 2026-12-11).
+        app(PengusahaanProjectSync::class)->afterInputSaved('emergency', $unit, $year, $month);
 
         $this->activityLogger->log(
             ActivityEvent::Updated,

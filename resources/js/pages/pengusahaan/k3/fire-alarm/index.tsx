@@ -629,16 +629,16 @@ export default function PengusahaanFireAlarmPage(props: Props) {
 
                     {/* Quick summary badges */}
                     <div className="flex flex-wrap items-center gap-2.5">
-                        <div className="flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-800 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-300">
-                            <BellRing className="size-3.5 text-sky-600" />
+                        <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
+                            <BellRing className="size-3.5 text-muted-foreground" />
                             <span>{stats.total} Titik Fire Alarm</span>
                         </div>
-                        <div className="flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-                            <CheckCircle2 className="size-3.5 text-emerald-600" />
+                        <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
+                            <CheckCircle2 className="size-3.5 text-muted-foreground" />
                             <span>Kondisi Baik: {stats.countBaik}</span>
                         </div>
                         {stats.countRusak > 0 && (
-                            <div className="flex items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-800 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-300">
+                            <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-red-700 dark:text-red-400">
                                 <span>Perlu Perbaikan: {stats.countRusak}</span>
                             </div>
                         )}

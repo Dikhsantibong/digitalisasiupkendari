@@ -6,7 +6,6 @@ use App\Enums\RoleName;
 use App\Models\AttendanceCode;
 use App\Models\Employee;
 use App\Models\HarJadwalPatrolCheck;
-use App\Models\K3JadwalOnCall;
 use App\Models\Operasi5s5rJadwal;
 use App\Models\OperasiFlmJadwal;
 use App\Models\OperasiFlmMonitoring;
@@ -20,6 +19,7 @@ use App\Services\Notifications\ScheduleTaskTracker;
 use App\Services\Operator\PresenceRecorder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Testing\AssertableInertia;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
@@ -347,43 +347,27 @@ class ScheduleTaskNotificationsTest extends TestCase
     }
 
     /**
-     * Jadwal On Call K3L was removed from the K3 menu (user, 2026-12-05): saved
-     * rows are kept but no longer send personal schedule notifications.
+     * Jadwal On Call K3L was removed from the K3 menu (user, 2026-12-05) and its
+     * table dropped (2026-12-11): K3 staff on the roster get no on-call task.
      */
     public function test_removed_k3_on_call_no_longer_notifies(): void
     {
         $koordinatorK3 = $this->userWithRole(RoleName::KoordinatorK3, $this->unit);
         $staff = $this->userWithRole(RoleName::StafK3, $this->unit);
-        $empOn = Employee::factory()->create([
+        Employee::factory()->create([
             'unit_id' => $this->unit->id,
             'user_id' => $koordinatorK3->id,
             'position' => 'Koordinator K3',
             'is_active' => true,
         ]);
-        $empOff = Employee::factory()->create([
+        Employee::factory()->create([
             'unit_id' => $this->unit->id,
             'user_id' => $staff->id,
             'position' => 'Staf K3',
             'is_active' => true,
         ]);
 
-        // Date 2026-10-20 falls inside cut-off period year=2026, month=11 (16 Oct - 15 Nov).
-        K3JadwalOnCall::query()->create([
-            'unit_id' => $this->unit->id,
-            'year' => 2026,
-            'month' => 11,
-            'employee_id' => $empOn->id,
-            'nama' => $empOn->name,
-            'schedule' => ['2026-10-20' => 'ON'],
-        ]);
-        K3JadwalOnCall::query()->create([
-            'unit_id' => $this->unit->id,
-            'year' => 2026,
-            'month' => 11,
-            'employee_id' => $empOff->id,
-            'nama' => $empOff->name,
-            'schedule' => ['2026-10-20' => 'OFF'],
-        ]);
+        $this->assertFalse(Schema::hasTable('k3_jadwal_on_calls'));
 
         $this->sendAt('2026-10-20 06:35');
 

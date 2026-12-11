@@ -506,28 +506,6 @@ class DummyK3Seeder extends Seeder
         $allDays = range(1, $daysDue);
         $checkDate = sprintf('%04d-%02d-%02d', $year, $month, min($daysDue, 6));
 
-        // 1. k3_instruksi_kerjas
-        DB::table('k3_instruksi_kerjas')->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->delete();
-        DB::table('k3_instruksi_kerjas')->insert([
-            [
-                'unit_id' => $unit->id,
-                'year' => $year,
-                'month' => $month,
-                'no_urut' => 1,
-                'kegiatan' => 'Sosialisasi IK Penggunaan APAR & Hydrant Darurat',
-                'waktu' => '08:30 WITA',
-                'pic' => $signers['koord_name'],
-                'peserta' => 'Operator Shift, Harmes, Harlist & Security',
-                'rencana' => json_encode($weeklyDays),
-                'realisasi' => json_encode($weeklyDays),
-                'keterangan' => 'Terlaksana pada saat Safety Briefing mingguan',
-                'sort_order' => 1,
-                'input_by' => $userId,
-                'created_at' => $nowTs,
-                'updated_at' => $nowTs,
-            ],
-        ]);
-
         // 2. k3_kegiatan_rutins
         DB::table('k3_kegiatan_rutins')->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->delete();
         DB::table('k3_kegiatan_rutins')->insert([
@@ -578,30 +556,6 @@ class DummyK3Seeder extends Seeder
             ],
         ]);
 
-        // 3. k3_jadwal_on_calls
-        DB::table('k3_jadwal_on_calls')->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->delete();
-        $onCallMap = [];
-        for ($d = 1; $d <= $daysDue; $d++) {
-            $onCallMap[sprintf('%04d-%02d-%02d', $year, $month, $d)] = 'P';
-        }
-        DB::table('k3_jadwal_on_calls')->insert([
-            'unit_id' => $unit->id,
-            'year' => $year,
-            'month' => $month,
-            'employee_id' => $signers['petugas_id'],
-            'nama' => $signers['petugas_name'],
-            'kode_prk' => "PRK-K3-{$unit->code}",
-            'jabatan' => 'Petugas K3',
-            'schedule' => json_encode($onCallMap),
-            'total' => $daysDue,
-            'nilai' => 50000,
-            'rupiah' => $daysDue * 50000,
-            'sort_order' => 1,
-            'input_by' => $userId,
-            'created_at' => $nowTs,
-            'updated_at' => $nowTs,
-        ]);
-
         // 4. k3_patrol_check_jadwals
         DB::table('k3_patrol_check_jadwals')->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->delete();
         DB::table('k3_patrol_check_jadwals')->insert([
@@ -614,23 +568,6 @@ class DummyK3Seeder extends Seeder
             'realisasi' => json_encode($allDays),
             'bobot_sla' => 100,
             'keterangan' => 'Terlaksana rutin setiap hari',
-            'sort_order' => 1,
-            'input_by' => $userId,
-            'created_at' => $nowTs,
-            'updated_at' => $nowTs,
-        ]);
-
-        // 5. k3_pekerjaan_rutins
-        DB::table('k3_pekerjaan_rutins')->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->delete();
-        DB::table('k3_pekerjaan_rutins')->insert([
-            'unit_id' => $unit->id,
-            'year' => $year,
-            'month' => $month,
-            'no_urut' => 1,
-            'uraian' => 'Pemeriksaan Harian Kesiapan Sarana Tanggap Darurat & Kebersihan Lingkungan',
-            'rencana' => json_encode($allDays),
-            'realisasi' => json_encode($allDays),
-            'paraf' => 'OK',
             'sort_order' => 1,
             'input_by' => $userId,
             'created_at' => $nowTs,
@@ -676,52 +613,6 @@ class DummyK3Seeder extends Seeder
                 'kondisi_pin_segel' => 'Baik',
                 'exp_date' => sprintf('%04d-12-31', $year + 1),
                 'keterangan' => 'Siap Pakai',
-                'input_by' => $userId,
-                'created_at' => $nowTs,
-                'updated_at' => $nowTs,
-            ]);
-        }
-
-        // 8. k3_apd_inventories (pulled from unit's ApdItem & ApdCategory master data)
-        DB::table('k3_apd_inventories')->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->delete();
-        $pelengkapCategories = [
-            'Tangga',
-            'Lampu Penerangan',
-            'Sirkulator Udara/Kipas',
-            'TOA',
-            'Tongkat Rambu-Rambu',
-            'Rompi Nyala',
-            'Lampu Sorot',
-        ];
-        $unitApdItems = ApdItem::query()
-            ->where('unit_id', $unit->id)
-            ->where('is_active', true)
-            ->with('category')
-            ->orderBy('sort_order')
-            ->orderBy('id')
-            ->get();
-        foreach ($unitApdItems as $idx => $item) {
-            $catName = $item->category?->name ?? 'Perlengkapan K3';
-            $grup = in_array($catName, $pelengkapCategories, true)
-                ? 'Peralatan Keselamatan Kerja Pelengkap'
-                : 'Peralatan Keselamatan Kerja Utama';
-            $satuan = str_contains(strtolower($item->name), 'sarung tangan') || str_contains(strtolower($item->name), 'sepatu') || str_contains(strtolower($item->name), 'ear')
-                ? 'psg'
-                : 'buah';
-
-            DB::table('k3_apd_inventories')->insert([
-                'unit_id' => $unit->id,
-                'year' => $year,
-                'month' => $month,
-                'grup' => $grup,
-                'subkategori' => $catName,
-                'no_urut' => (string) ($idx + 1),
-                'nama' => $item->name,
-                'jumlah' => 10,
-                'satuan' => $satuan,
-                'lokasi' => $item->location ?: $unit->name,
-                'keterangan' => 'Kondisi baik & layak pakai',
-                'sort_order' => $idx + 1,
                 'input_by' => $userId,
                 'created_at' => $nowTs,
                 'updated_at' => $nowTs,

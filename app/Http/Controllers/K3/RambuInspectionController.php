@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\K3RambuInspection;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\K3\PengusahaanProjectSync;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -103,6 +104,9 @@ class RambuInspectionController extends Controller
                 ->when($existingIds !== [], fn ($q) => $q->whereNotIn('id', $existingIds))
                 ->delete();
         });
+
+        // Pengusahaan K3 follows the Laporan Project K3 (user, 2026-12-11).
+        app(PengusahaanProjectSync::class)->afterInputSaved('rambu', $unit, $year, $month);
 
         $this->activityLogger->log(ActivityEvent::Updated, "Menyimpan Inspeksi Rambu-Rambu K3 & B3 {$unit->name} {$month}/{$year}", $unit, unit: $unit->id);
 

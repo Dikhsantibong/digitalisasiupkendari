@@ -886,16 +886,16 @@ export default function PengusahaanPemeriksaanP3kPage(props: Props) {
 
                     {/* Quick summary badges */}
                     <div className="flex flex-wrap items-center gap-2.5">
-                        <div className="flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-800 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-300">
-                            <BriefcaseMedical className="size-3.5 text-sky-600" />
+                        <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
+                            <BriefcaseMedical className="size-3.5 text-muted-foreground" />
                             <span>{stats.totalBoxes} Titik Kotak P3K</span>
                         </div>
-                        <div className="flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-                            <CheckCircle2 className="size-3.5 text-emerald-600" />
+                        <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
+                            <CheckCircle2 className="size-3.5 text-muted-foreground" />
                             <span>Kelengkapan: {stats.percentage}%</span>
                         </div>
                         {stats.shortCells > 0 && (
-                            <div className="flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                            <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
                                 <span>
                                     {stats.shortCells} Item Kurang / Habis
                                 </span>

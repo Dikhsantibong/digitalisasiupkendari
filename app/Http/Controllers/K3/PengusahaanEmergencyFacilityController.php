@@ -136,7 +136,7 @@ class PengusahaanEmergencyFacilityController extends Controller
 
         return Inertia::render('pengusahaan/k3/emergency-facility/index', [
             // Tarik dari Input K3 (user, 2026-12-11): loaded only on request.
-            'project_pull' => Inertia::optional(fn (): ?array => app(PengusahaanProjectPull::class)->for('emergency-facility', $unit, $year, $month)),
+            'project_pull' => Inertia::optional(fn (): ?array => app(PengusahaanProjectPull::class)->for('emergency-facility', $unit, $year, $month, $periode)),
             'unit' => [
                 'id' => $unit->id,
                 'name' => $unit->name,

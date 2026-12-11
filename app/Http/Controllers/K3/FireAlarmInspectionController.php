@@ -9,6 +9,7 @@ use App\Http\Controllers\PublicMediaController;
 use App\Models\K3FireAlarmInspection;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\K3\PengusahaanProjectSync;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -109,6 +110,9 @@ class FireAlarmInspectionController extends Controller
                 ->when($existingIds !== [], fn ($q) => $q->whereNotIn('id', $existingIds))
                 ->delete();
         });
+
+        // Pengusahaan K3 follows the Laporan Project K3 (user, 2026-12-11).
+        app(PengusahaanProjectSync::class)->afterInputSaved('fire-alarm', $unit, $year, $month);
 
         $this->activityLogger->log(ActivityEvent::Updated, "Menyimpan Inspeksi Fire Alarm {$unit->name} {$month}/{$year}", $unit, unit: $unit->id);
 

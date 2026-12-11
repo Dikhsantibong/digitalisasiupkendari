@@ -10,6 +10,7 @@ use App\Models\K3EmergencyFacilityCheck;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\K3\K3EmergencyFacilityAuto;
+use App\Services\K3\PengusahaanProjectSync;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -231,6 +232,9 @@ class EmergencyFacilityCheckController extends Controller
                 ->when($existingIds !== [], fn ($q) => $q->whereNotIn('id', $existingIds))
                 ->delete();
         });
+
+        // Pengusahaan K3 follows the Laporan Project K3 (user, 2026-12-11).
+        app(PengusahaanProjectSync::class)->afterInputSaved('emergency-facility', $unit, $year, $month);
 
         $this->activityLogger->log(ActivityEvent::Updated, "Menyimpan Pemeriksaan Emergency Facility {$unit->name} {$month}/{$year}", $unit, unit: $unit->id);
 

@@ -9,6 +9,7 @@ use App\Models\FireExtinguisher;
 use App\Models\FireExtinguisherCheck;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\K3\PengusahaanProjectSync;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -175,6 +176,9 @@ class FireExtinguisherCheckController extends Controller
                 FireExtinguisherCheck::query()->updateOrCreate($key, [...$attrs, 'input_by' => $user->id]);
             }
         });
+
+        // Pengusahaan K3 follows the Laporan Project K3 (user, 2026-12-11).
+        app(PengusahaanProjectSync::class)->afterInputSaved('apar-check', $unit, $year, $month);
 
         $this->activityLogger->log(
             ActivityEvent::Updated,

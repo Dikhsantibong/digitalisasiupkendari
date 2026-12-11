@@ -11,6 +11,7 @@ use App\Models\PatrolLocation;
 use App\Models\SecurityPatrol;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\K3\PengusahaanProjectSync;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -250,6 +251,9 @@ class PatrolController extends Controller
         if ($removedPaths !== []) {
             Storage::disk('public')->delete($removedPaths);
         }
+
+        // Pengusahaan K3 follows the Laporan Project K3 (user, 2026-12-11).
+        app(PengusahaanProjectSync::class)->afterInputSaved('patrol', $unit, $year, $month);
 
         $this->activityLogger->log(
             ActivityEvent::Updated,

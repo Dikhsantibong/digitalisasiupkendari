@@ -730,20 +730,20 @@ export default function PengusahaanInspeksiTempatKerjaPage(props: Props) {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2.5">
-                        <div className="flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-800 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-300">
-                            <Building2 className="size-3.5 text-sky-600" />
+                        <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
+                            <Building2 className="size-3.5 text-muted-foreground" />
                             <span>Total Item: {stats.total}</span>
                         </div>
-                        <div className="flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-                            <CheckCircle2 className="size-3.5 text-emerald-600" />
+                        <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
+                            <CheckCircle2 className="size-3.5 text-muted-foreground" />
                             <span>Y (Sesuai): {stats.yCount}</span>
                         </div>
-                        <div className="flex items-center gap-1.5 rounded-lg border border-red-300 bg-red-50 px-3 py-1.5 text-xs font-bold text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-300">
-                            <XCircle className="size-3.5 text-red-600" />
+                        <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-red-700 dark:text-red-400">
+                            <XCircle className="size-3.5 text-muted-foreground" />
                             <span>N (Tidak Sesuai): {stats.nCount}</span>
                         </div>
-                        <div className="flex items-center gap-1.5 rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-800 dark:border-indigo-800 dark:bg-indigo-950 dark:text-indigo-300">
-                            <RotateCcw className="size-3.5 text-indigo-600" />
+                        <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
+                            <RotateCcw className="size-3.5 text-muted-foreground" />
                             <span>
                                 NA: {stats.naCount} / Belum Diisi:{' '}
                                 {stats.unsetCount}

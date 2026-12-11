@@ -620,18 +620,18 @@ export default function PengusahaanLaporanCctvPage(props: Props) {
 
                     {/* Quick summary badges */}
                     <div className="flex flex-wrap items-center gap-2.5">
-                        <div className="flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-800 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-300">
-                            <Cctv className="size-3.5 text-sky-600" />
+                        <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
+                            <Cctv className="size-3.5 text-muted-foreground" />
                             <span>8 Titik CCTV Terpantau</span>
                         </div>
-                        <div className="flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-                            <CheckCircle2 className="size-3.5 text-emerald-600" />
+                        <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
+                            <CheckCircle2 className="size-3.5 text-muted-foreground" />
                             <span>
                                 Kondisi: {stats.amanPercent}% Aman / Normal
                             </span>
                         </div>
-                        <div className="flex items-center gap-1.5 rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-800 dark:border-indigo-800 dark:bg-indigo-950 dark:text-indigo-300">
-                            <Eye className="size-3.5 text-indigo-600" />
+                        <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
+                            <Eye className="size-3.5 text-muted-foreground" />
                             <span>Pemantauan: Setiap Saat</span>
                         </div>
                     </div>
