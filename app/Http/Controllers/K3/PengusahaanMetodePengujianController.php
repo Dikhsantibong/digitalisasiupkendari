@@ -11,6 +11,7 @@ use App\Models\K3PengusahaanMetodePengujian;
 use App\Models\K3PengusahaanMetodePengujianMeta;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\K3\PengusahaanProjectPull;
 use App\Services\Reports\UlReportScope;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -46,6 +47,8 @@ class PengusahaanMetodePengujianController extends Controller
         $meta = $this->findMeta($unit, $month, $year);
 
         return Inertia::render('pengusahaan/k3/metode-pengujian/index', [
+            // Tarik dari Input K3 (user, 2026-12-11): loaded only on request.
+            'project_pull' => Inertia::optional(fn (): ?array => app(PengusahaanProjectPull::class)->for('metode-pengujian', $unit, $year, $month)),
             'unit' => [
                 'id' => $unit->id,
                 'name' => $unit->name,

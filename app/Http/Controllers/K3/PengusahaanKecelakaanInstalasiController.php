@@ -9,6 +9,7 @@ use App\Models\K3PengusahaanKecelakaanInstalasi;
 use App\Models\K3PengusahaanKecelakaanInstalasiItem;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\K3\PengusahaanProjectPull;
 use App\Services\Reports\UlReportScope;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -71,6 +72,8 @@ class PengusahaanKecelakaanInstalasiController extends Controller
         ];
 
         return Inertia::render('pengusahaan/k3/kecelakaan-instalasi/index', [
+            // Tarik dari Input K3 (user, 2026-12-11): loaded only on request.
+            'project_pull' => Inertia::optional(fn (): ?array => app(PengusahaanProjectPull::class)->for('kecelakaan-instalasi', $unit, $year, $month)),
             'unit' => [
                 'id' => $unit->id,
                 'name' => $unit->name,

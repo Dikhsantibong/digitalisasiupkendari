@@ -15,6 +15,8 @@ import {
 } from '@/components/pengusahaan/k3-cells';
 import { K3Sheet, sheetPrintCss } from '@/components/pengusahaan/k3-sheet';
 import type { SheetMeta } from '@/components/pengusahaan/k3-sheet';
+import { ProjectPullButton } from '@/components/pengusahaan/project-pull-button';
+import type { ProjectPull } from '@/components/pengusahaan/project-pull-button';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import k3PengusahaanHydrant from '@/routes/k3/pengusahaan/hydrant';
@@ -449,8 +451,25 @@ export default function PengusahaanHydrantPage({
         />
     );
 
+    /** Tarik dari Input K3: rows of Inspeksi Hydrant of the month, in this sheet's format. */
+    const applyPull = (pull: ProjectPull<Props['record']['items'][number]>) => {
+        const date =
+            String(pull.header.tanggal_periksa || '') || tanggalPeriksa;
+        setTanggalPeriksa(date);
+        setItems(
+            pull.items.map((it, idx) => ({
+                ...it,
+                _key: idx + 1,
+                tanggal_periksa: it.tanggal_periksa || date,
+            })),
+        );
+        setNextKey(pull.items.length + 10);
+        setDirty(true);
+    };
+
     const tools = (
         <>
+            <ProjectPullButton onPull={applyPull} dirty={dirty || has_saved} />
             <div className="flex items-center gap-2">
                 <Input
                     type="date"

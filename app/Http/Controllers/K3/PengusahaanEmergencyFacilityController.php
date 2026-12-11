@@ -9,6 +9,7 @@ use App\Models\EmergencyEquipment;
 use App\Models\K3PengusahaanEmergencyFacility;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\K3\PengusahaanProjectPull;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -134,6 +135,8 @@ class PengusahaanEmergencyFacilityController extends Controller
         }
 
         return Inertia::render('pengusahaan/k3/emergency-facility/index', [
+            // Tarik dari Input K3 (user, 2026-12-11): loaded only on request.
+            'project_pull' => Inertia::optional(fn (): ?array => app(PengusahaanProjectPull::class)->for('emergency-facility', $unit, $year, $month)),
             'unit' => [
                 'id' => $unit->id,
                 'name' => $unit->name,

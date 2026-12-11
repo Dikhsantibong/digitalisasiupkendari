@@ -24,6 +24,8 @@ import {
     OPERASI_MONTHS,
     OperasiSelect,
 } from '@/components/operasi/filter-select';
+import { ProjectPullButton } from '@/components/pengusahaan/project-pull-button';
+import type { ProjectPull } from '@/components/pengusahaan/project-pull-button';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -147,6 +149,13 @@ export default function PengusahaanMetodePengujianPage(props: Props) {
     const testOptions = options.answers?.length
         ? options.answers
         : ['-', 'Memenuhi', 'Belum Memenuhi', 'Tidak Memenuhi', 'N/A'];
+
+    /** Tarik dari Input K3 (user, 2026-12-11): replace the sheet with the matching Input Project K3 rows (not saved yet). */
+    const applyPull = (pull: ProjectPull<RowData>) => {
+        setRows(pull.items.map((r, i) => ({ ...r, _key: i + 1 })));
+        setKeyCounter(pull.items.length + 10);
+        setDirty(true);
+    };
 
     const navigatePeriod = (patch: Partial<Props['filters']>) => {
         if (
@@ -334,6 +343,13 @@ export default function PengusahaanMetodePengujianPage(props: Props) {
                         years={options.years}
                         onYearChange={(v) => navigatePeriod({ year: v })}
                     />
+                    {can_write && (
+                        <ProjectPullButton
+                            onPull={applyPull}
+                            dirty={dirty || props.has_saved}
+                            className="w-full justify-center"
+                        />
+                    )}
 
                     <MobileRowEditor<Row>
                         rows={rows}
@@ -508,6 +524,12 @@ export default function PengusahaanMetodePengujianPage(props: Props) {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                        {can_write && (
+                            <ProjectPullButton
+                                onPull={applyPull}
+                                dirty={dirty || props.has_saved}
+                            />
+                        )}
                         {dirty && (
                             <Button
                                 variant="outline"

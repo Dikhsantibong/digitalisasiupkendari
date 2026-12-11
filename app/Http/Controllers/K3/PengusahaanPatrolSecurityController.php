@@ -10,6 +10,7 @@ use App\Models\K3PengusahaanPatrolSecurity;
 use App\Models\K3PengusahaanPatrolSecurityItem;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\K3\PengusahaanProjectPull;
 use App\Services\Reports\UlReportScope;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -130,6 +131,8 @@ class PengusahaanPatrolSecurityController extends Controller
             ->all();
 
         return Inertia::render('pengusahaan/k3/patrol-security/index', [
+            // Tarik dari Input K3 (user, 2026-12-11): loaded only on request.
+            'project_pull' => Inertia::optional(fn (): ?array => app(PengusahaanProjectPull::class)->for('patrol-security', $unit, $year, $month)),
             'unit' => [
                 'id' => $unit->id,
                 'name' => $unit->name,

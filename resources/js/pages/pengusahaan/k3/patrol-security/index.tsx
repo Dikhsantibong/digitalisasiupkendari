@@ -24,6 +24,8 @@ import {
     OPERASI_MONTHS,
     OperasiSelect,
 } from '@/components/operasi/filter-select';
+import { ProjectPullButton } from '@/components/pengusahaan/project-pull-button';
+import type { ProjectPull } from '@/components/pengusahaan/project-pull-button';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -221,6 +223,28 @@ export default function PengusahaanPatrolSecurityPage(props: Props) {
 
     const monthName =
         OPERASI_MONTHS[filters.month - 1] ?? `Bulan ${filters.month}`;
+
+    /** Tarik dari Input K3 (user, 2026-12-11): replace the sheet with the matching Input Project K3 rows (not saved yet). */
+    const applyPull = (pull: ProjectPull<Props['record']['items'][number]>) => {
+        setItems(
+            pull.items.map((it, idx) => {
+                const scans: Record<string, number> = {};
+
+                for (let d = 1; d <= days_in_month; d++) {
+                    scans[String(d)] = Number(it.scans?.[String(d)]) || 0;
+                }
+
+                return {
+                    ...it,
+                    _key: idx + 1,
+                    scans,
+                    total: Object.values(scans).reduce((sum, v) => sum + v, 0),
+                };
+            }),
+        );
+        setNextKey(pull.items.length + 10);
+        setDirty(true);
+    };
 
     const handleFilterChange = (
         key: 'unit_id' | 'month' | 'year',
@@ -626,6 +650,13 @@ export default function PengusahaanPatrolSecurityPage(props: Props) {
                             handleFilterChange('year', String(v))
                         }
                     />
+                    {can_write && (
+                        <ProjectPullButton
+                            onPull={applyPull}
+                            dirty={dirty || has_saved}
+                            className="w-full justify-center"
+                        />
+                    )}
 
                     <MobileMatrixForm<PatrolSecurityItem>
                         columns={daysArray.map((d) => ({
@@ -805,6 +836,12 @@ export default function PengusahaanPatrolSecurityPage(props: Props) {
                         <span>Cetak Dokumen</span>
                     </Button>
 
+                    {can_write && (
+                        <ProjectPullButton
+                            onPull={applyPull}
+                            dirty={dirty || has_saved}
+                        />
+                    )}
                     {dirty && can_write && (
                         <Button
                             variant="ghost"

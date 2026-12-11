@@ -22,6 +22,8 @@ import {
     OPERASI_MONTHS,
     OperasiSelect,
 } from '@/components/operasi/filter-select';
+import { ProjectPullButton } from '@/components/pengusahaan/project-pull-button';
+import type { ProjectPull } from '@/components/pengusahaan/project-pull-button';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -123,6 +125,15 @@ export default function PengusahaanEmergencyFacilityPage(props: Props) {
 
     const monthName =
         OPERASI_MONTHS[filters.month - 1] ?? `Bulan ${filters.month}`;
+
+    /** Tarik dari Input K3 (user, 2026-12-11): replace the sheet with the matching Input Project K3 rows (not saved yet). */
+    const applyPull = (
+        pull: ProjectPull<Omit<EmergencyFacilityRow, '_key'>>,
+    ) => {
+        setRows(pull.items.map((r, i) => ({ ...r, _key: i + 1 })));
+        setNextKey(pull.items.length + 10);
+        setDirty(true);
+    };
 
     const handleFilterChange = (
         key: 'unit_id' | 'month' | 'year' | 'periode',
@@ -384,6 +395,13 @@ export default function PengusahaanEmergencyFacilityPage(props: Props) {
                             />
                         }
                     />
+                    {can_write && (
+                        <ProjectPullButton
+                            onPull={applyPull}
+                            dirty={dirty || has_saved}
+                            className="w-full justify-center"
+                        />
+                    )}
 
                     {can_write &&
                         (props.sample_rows?.length ||
@@ -671,6 +689,12 @@ export default function PengusahaanEmergencyFacilityPage(props: Props) {
                                     Muat Contoh Dokumen
                                 </Button>
                             )}
+                        {can_write && (
+                            <ProjectPullButton
+                                onPull={applyPull}
+                                dirty={dirty || has_saved}
+                            />
+                        )}
                         {dirty && (
                             <Button
                                 variant="outline"

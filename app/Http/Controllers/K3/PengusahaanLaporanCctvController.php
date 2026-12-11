@@ -9,6 +9,7 @@ use App\Models\K3PengusahaanLaporanCctv;
 use App\Models\K3PengusahaanLaporanCctvItem;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\K3\PengusahaanProjectPull;
 use App\Services\Reports\UlReportScope;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -108,6 +109,8 @@ class PengusahaanLaporanCctvController extends Controller
         }
 
         return Inertia::render('pengusahaan/k3/laporan-cctv/index', [
+            // Tarik dari Input K3 (user, 2026-12-11): loaded only on request.
+            'project_pull' => Inertia::optional(fn (): ?array => app(PengusahaanProjectPull::class)->for('laporan-cctv', $unit, $year, $month)),
             'unit' => [
                 'id' => $unit->id,
                 'name' => $unit->name,

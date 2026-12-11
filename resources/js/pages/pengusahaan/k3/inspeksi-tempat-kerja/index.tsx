@@ -22,6 +22,8 @@ import {
     OPERASI_MONTHS,
     OperasiSelect,
 } from '@/components/operasi/filter-select';
+import { ProjectPullButton } from '@/components/pengusahaan/project-pull-button';
+import type { ProjectPull } from '@/components/pengusahaan/project-pull-button';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -190,6 +192,22 @@ export default function PengusahaanInspeksiTempatKerjaPage(props: Props) {
         return groups;
     }, [items]);
 
+    /** Tarik dari Input K3 (user, 2026-12-11): replace the sheet with the matching Input Project K3 rows (not saved yet). */
+    const applyPull = (pull: ProjectPull<Props['record']['items'][number]>) => {
+        const header = pull.header as Record<string, string | undefined>;
+        setItems(pull.items.map((it, idx) => ({ ...it, _key: idx + 1 })));
+        setTanggalInspeksi(header.tanggal_inspeksi || tanggalInspeksi);
+        setTimInspektur(header.tim_inspektur || timInspektur);
+        setKetuaTim(header.ketua_tim || ketuaTim);
+        setInspektur(header.inspektur || inspektur);
+
+        if (header.catatan) {
+            setCatatan(header.catatan);
+        }
+
+        setDirty(true);
+    };
+
     const handleFilterChange = (
         key: 'unit_id' | 'month' | 'year',
         val: number,
@@ -338,6 +356,13 @@ export default function PengusahaanInspeksiTempatKerjaPage(props: Props) {
                         years={options.years}
                         onYearChange={(v) => handleFilterChange('year', v)}
                     />
+                    {can_write && (
+                        <ProjectPullButton
+                            onPull={applyPull}
+                            dirty={dirty || has_saved}
+                            className="w-full justify-center"
+                        />
+                    )}
 
                     {can_write && (
                         <K3MobileActionRow>
@@ -637,6 +662,12 @@ export default function PengusahaanInspeksiTempatKerjaPage(props: Props) {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                    {can_write && (
+                        <ProjectPullButton
+                            onPull={applyPull}
+                            dirty={dirty || has_saved}
+                        />
+                    )}
                     <Button
                         variant="outline"
                         size="sm"

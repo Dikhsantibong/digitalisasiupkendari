@@ -20,6 +20,8 @@ import {
     OPERASI_MONTHS,
     OperasiSelect,
 } from '@/components/operasi/filter-select';
+import { ProjectPullButton } from '@/components/pengusahaan/project-pull-button';
+import type { ProjectPull } from '@/components/pengusahaan/project-pull-button';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -106,6 +108,14 @@ export default function PengusahaanKecelakaanInstalasiPage(props: Props) {
 
     const monthName =
         OPERASI_MONTHS[filters.month - 1] ?? `Bulan ${filters.month}`;
+
+    /** Tarik dari Input K3 (user, 2026-12-11): replace the sheet with the matching Input Project K3 rows (not saved yet). */
+    const applyPull = (pull: ProjectPull<Omit<KecelakaanItem, '_key'>>) => {
+        setIsNihil(Boolean(pull.header.is_nihil));
+        setItems(pull.items.map((it, idx) => ({ ...it, _key: idx + 1 })));
+        setNextKey(pull.items.length + 5);
+        setDirty(true);
+    };
 
     const handleFilterChange = (
         key: 'unit_id' | 'month' | 'year',
@@ -238,6 +248,13 @@ export default function PengusahaanKecelakaanInstalasiPage(props: Props) {
                         years={options.years}
                         onYearChange={(v) => handleFilterChange('year', v)}
                     />
+                    {can_write && (
+                        <ProjectPullButton
+                            onPull={applyPull}
+                            dirty={dirty || has_saved}
+                            className="w-full justify-center"
+                        />
+                    )}
 
                     <div className="grid grid-cols-2 gap-2 rounded-xl border border-border bg-card p-2">
                         <button
@@ -480,6 +497,12 @@ export default function PengusahaanKecelakaanInstalasiPage(props: Props) {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                        {can_write && (
+                            <ProjectPullButton
+                                onPull={applyPull}
+                                dirty={dirty || has_saved}
+                            />
+                        )}
                         {dirty && (
                             <Button
                                 variant="outline"

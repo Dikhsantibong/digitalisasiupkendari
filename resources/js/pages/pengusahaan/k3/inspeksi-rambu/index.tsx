@@ -26,6 +26,8 @@ import {
     OperasiSelect,
 } from '@/components/operasi/filter-select';
 import { dmyToIso, isoToDmy } from '@/components/pengusahaan/k3-cells';
+import { ProjectPullButton } from '@/components/pengusahaan/project-pull-button';
+import type { ProjectPull } from '@/components/pengusahaan/project-pull-button';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -153,6 +155,13 @@ export default function PengusahaanInspeksiRambuPage(props: Props) {
 
     const monthName =
         OPERASI_MONTHS[filters.month - 1] ?? `Bulan ${filters.month}`;
+
+    /** Tarik dari Input K3 (user, 2026-12-11): replace the sheet with the matching Input Project K3 rows (not saved yet). */
+    const applyPull = (pull: ProjectPull<Props['record']['items'][number]>) => {
+        setItems(pull.items.map((it, idx) => ({ ...it, _key: idx + 1 })));
+        setNextKey(pull.items.length + 10);
+        setDirty(true);
+    };
 
     const handleFilterChange = (
         key: 'unit_id' | 'month' | 'year',
@@ -420,6 +429,13 @@ export default function PengusahaanInspeksiRambuPage(props: Props) {
                             </div>
                         }
                     />
+                    {can_write && (
+                        <ProjectPullButton
+                            onPull={applyPull}
+                            dirty={dirty || has_saved}
+                            className="w-full justify-center"
+                        />
+                    )}
 
                     {can_write && (
                         <K3MobileActionRow>
@@ -623,6 +639,12 @@ export default function PengusahaanInspeksiRambuPage(props: Props) {
                         <span>Cetak Dokumen</span>
                     </Button>
 
+                    {can_write && (
+                        <ProjectPullButton
+                            onPull={applyPull}
+                            dirty={dirty || has_saved}
+                        />
+                    )}
                     {dirty && can_write && (
                         <Button
                             variant="ghost"

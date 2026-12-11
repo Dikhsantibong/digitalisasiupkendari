@@ -16,6 +16,8 @@ import {
 } from '@/components/pengusahaan/k3-cells';
 import { K3Sheet, sheetPrintCss } from '@/components/pengusahaan/k3-sheet';
 import type { SheetMeta } from '@/components/pengusahaan/k3-sheet';
+import { ProjectPullButton } from '@/components/pengusahaan/project-pull-button';
+import type { ProjectPull } from '@/components/pengusahaan/project-pull-button';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import k3PengusahaanAparApab from '@/routes/k3/pengusahaan/apar-apab';
@@ -173,6 +175,13 @@ export default function PengusahaanAparApabPage({
 
     const setAll = (patch: Partial<AparApabItem>) => {
         setItems((prev) => prev.map((item) => ({ ...item, ...patch })));
+        setDirty(true);
+    };
+
+    /** Tarik dari Input K3: rows of Inspeksi APAR of the month, in this sheet's format. */
+    const applyPull = (pull: ProjectPull<Props['record']['items'][number]>) => {
+        setItems(hydrate(pull.items));
+        setNextKey(pull.items.length + 10);
         setDirty(true);
     };
 
@@ -591,6 +600,7 @@ export default function PengusahaanAparApabPage({
 
     const tools = (
         <>
+            <ProjectPullButton onPull={applyPull} dirty={dirty || has_saved} />
             <div className="flex items-center gap-2">
                 <Input
                     type="date"
