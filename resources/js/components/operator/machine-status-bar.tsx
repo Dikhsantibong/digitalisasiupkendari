@@ -262,6 +262,8 @@ export type MachineDayStatus = {
     updated_at?: string | null;
     filled_slots?: number;
     total_slots?: number;
+    /** Lembar still filled in this non-OPS status (e.g. CCR 2 while RSH — user, 2026-12-11). */
+    fill_sheets?: string[];
     peak_load?: string | null;
     slot_status_counts?: Record<string, number>;
 };

@@ -8,11 +8,13 @@ use App\Models\LogsheetParameter;
 use App\Models\LogsheetTemplate;
 use App\Models\Machine;
 use App\Models\OperatorLogsheet;
+use App\Models\OperatorLogsheetReview;
 use App\Models\Unit;
 use App\Services\Reports\MergedReportPdf;
 use App\Support\Indonesian;
 use App\Support\JadwalPdf;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Carbon\CarbonInterface;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -172,6 +174,11 @@ class LogsheetExportBuilder
             ];
         }
 
+        // Daily review marks (Koordinator Operasi → TL Operasi, user 2026-12-11) printed on each sheet.
+        $reviewsByDate = OperatorLogsheetReview::query()->where('unit_id', $unit->id)
+            ->whereDate('log_date', '>=', $dateFrom->toDateString())->whereDate('log_date', '<=', $dateTo->toDateString())
+            ->get()->keyBy(fn (OperatorLogsheetReview $r): string => $r->log_date->toDateString());
+
         $entries = [];
         $summaryRows = [];
         $totalFilledSlots = 0;
@@ -229,6 +236,7 @@ class LogsheetExportBuilder
                         'unit' => $unit,
                         'engine' => $machine,
                         'logDate' => $dateStr,
+                        'reviewMarks' => $this->reviewMarks($reviewsByDate->get($dateStr), $dateStr),
                         'shortDate' => $shortDate,
                         'hariTanggal' => $hariTanggal,
                         'shift' => $shift,
@@ -591,6 +599,26 @@ class LogsheetExportBuilder
      * @param  Collection<int, LogsheetParameter>  $allActive
      * @return Collection<int, LogsheetParameter>
      */
+    /**
+     * The "direview" line of a sheet: who reviewed the day, or null before the review existed.
+     *
+     * @return array{koordinator: string|null, tl: string|null}|null
+     */
+    private function reviewMarks(?OperatorLogsheetReview $review, string $date): ?array
+    {
+        if ($review === null && $date < LogsheetDailyReview::START_DATE) {
+            return null;
+        }
+
+        $mark = fn (?string $name, ?CarbonInterface $at): ?string => $at === null ? null
+            : trim((string) $name).' ('.$at->copy()->timezone(PresenceRecorder::TIMEZONE)->format('d/m/Y H:i').')';
+
+        return [
+            'koordinator' => $mark($review?->koordinator_name, $review?->koordinator_reviewed_at),
+            'tl' => $mark($review?->tl_name, $review?->tl_reviewed_at),
+        ];
+    }
+
     private function parametersForTemplate(Collection $allActive, ?LogsheetTemplate $template): Collection
     {
         return $allActive->filter(function (LogsheetParameter $p) use ($template): bool {

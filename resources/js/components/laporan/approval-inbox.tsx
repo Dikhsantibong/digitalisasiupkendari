@@ -758,3 +758,109 @@ export function SignedList({
         </ul>
     );
 }
+
+export type LogsheetReviewItem = {
+    unit_id: number;
+    unit: string;
+    log_date: string;
+    machines: number;
+    stage: 'koordinator' | 'tl';
+    koordinator_name: string | null;
+    koordinator_reviewed_at: string | null;
+    url: string;
+    review_url: string;
+};
+
+/**
+ * Daily Logsheet Operator review (user, 2026-12-11): each finished unit-day,
+ * asked of the Koordinator Operasi first and then the TL Operasi. "Buka
+ * Logsheet" opens the day to review / correct; "Tandai Sudah Direview" marks it.
+ */
+export function LogsheetReviewQueue({
+    items,
+    emptyText = 'Tidak ada logsheet harian yang menunggu review Anda.',
+}: {
+    items: LogsheetReviewItem[];
+    emptyText?: string;
+}) {
+    const [busyKey, setBusyKey] = useState<string | null>(null);
+
+    if (items.length === 0) {
+        return (
+            <p className="px-4 py-6 text-center text-[13px] text-muted-foreground">
+                {emptyText}
+            </p>
+        );
+    }
+
+    const review = (item: LogsheetReviewItem) => {
+        const key = `${item.unit_id}-${item.log_date}`;
+        setBusyKey(key);
+        router.post(
+            item.review_url,
+            { unit_id: item.unit_id, log_date: item.log_date },
+            { preserveScroll: true, onFinish: () => setBusyKey(null) },
+        );
+    };
+
+    return (
+        <ul className="divide-y divide-border">
+            {items.map((item) => {
+                const key = `${item.unit_id}-${item.log_date}`;
+                const day = new Date(
+                    `${item.log_date}T00:00:00`,
+                ).toLocaleDateString('id-ID', {
+                    weekday: 'long',
+                    day: 'numeric',
+                    month: 'long',
+                    year: 'numeric',
+                });
+
+                return (
+                    <li
+                        key={key}
+                        className="flex flex-col gap-3 px-4 py-3.5 lg:flex-row lg:items-center"
+                    >
+                        <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                                    <FileText className="size-4 text-primary" />
+                                    Logsheet Operator · {day}
+                                </p>
+                                <StatusBadge tone="info">
+                                    {item.stage === 'koordinator'
+                                        ? 'Review Koordinator Operasi'
+                                        : 'Review TL Operasi'}
+                                </StatusBadge>
+                            </div>
+                            <p className="text-[13px] text-muted-foreground">
+                                {item.unit} · {item.machines} mesin
+                                {item.koordinator_name
+                                    ? ` · direview Koordinator: ${item.koordinator_name}`
+                                    : ''}
+                            </p>
+                        </div>
+                        <div className="flex shrink-0 flex-wrap gap-2">
+                            <Button asChild variant="outline" size="sm">
+                                <Link href={item.url}>
+                                    <Eye className="size-4" />
+                                    Buka Logsheet
+                                </Link>
+                            </Button>
+                            <Button
+                                size="sm"
+                                onClick={() => review(item)}
+                                disabled={busyKey === key}
+                            >
+                                <CheckCircle2 className="size-4" />
+                                {busyKey === key
+                                    ? 'Menyimpan…'
+                                    : 'Tandai Sudah Direview'}
+                            </Button>
+                        </div>
+                    </li>
+                );
+            })}
+        </ul>
+    );
+}

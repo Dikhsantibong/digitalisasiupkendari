@@ -1,7 +1,15 @@
 import { Head, Link, usePage } from '@inertiajs/react';
-import { ArrowLeft, BadgeCheck, ChevronRight, Menu, Search, X } from 'lucide-react';
+import {
+    ArrowLeft,
+    BadgeCheck,
+    ChevronRight,
+    Menu,
+    Search,
+    X,
+} from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
+import { ReviewPeriodBar } from '@/components/mobile/review-period-bar';
 import { NotificationBell } from '@/components/notifications/notification-bell';
 import { TodayScheduleCard } from '@/components/notifications/schedule-tasks';
 import { AttendanceAlertBanner } from '@/components/operator/attendance-alert-banner';
@@ -9,13 +17,18 @@ import {
     FingerprintPending,
     useAttendancePending,
 } from '@/components/operator/attendance-pending';
+import { LogsheetAlertBanner } from '@/components/operator/logsheet-alert-banner';
+import { MutasiAlertBanner } from '@/components/operator/mutasi-alert-banner';
 import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { UserMenuContent } from '@/components/user-menu-content';
-import { MobileShellContext } from '@/hooks/use-mobile-module';
+import {
+    isReviewPeriodPage,
+    MobileShellContext,
+} from '@/hooks/use-mobile-module';
 import type { ResolvedMobileModule } from '@/hooks/use-mobile-module';
 import {
     MOBILE_MENU_GROUPS,
@@ -163,6 +176,9 @@ function MobileHome({ resolved }: { resolved: ResolvedMobileModule }) {
         [resolved.menus, resolved.module.fullGroupLabels],
     );
     const withFilters = resolved.menus.length >= FILTER_FROM;
+    const featured = (resolved.module.featured ?? [])
+        .map((key) => resolved.menus.find((menu) => menu.key === key))
+        .filter((menu): menu is MobileMenu => menu !== undefined);
     const search = query.trim().toLowerCase();
     const results =
         search === ''
@@ -199,6 +215,12 @@ function MobileHome({ resolved }: { resolved: ResolvedMobileModule }) {
             {/* The absen still owed by the user's Jadwal Shift: visible right on the mobile home screen. */}
             <AttendanceAlertBanner className="mx-0 mt-0 rounded-2xl p-3.5 shadow-sm" />
 
+            {/* The logsheet reading hours still to fill while on duty (user, 2026-12-11). */}
+            <LogsheetAlertBanner className="mx-0 mt-0 rounded-2xl p-3.5 shadow-sm" />
+
+            {/* Leader Shift: hand over the Lembar Mutasi, from 1 hour before the shift ends (user, 2026-12-11). */}
+            <MutasiAlertBanner className="mx-0 mt-0 rounded-2xl p-3.5 shadow-sm" />
+
             {/* Today's personal / regu schedule tasks for the signed-in user. */}
             <TodayScheduleCard variant="mobile" />
 
@@ -233,6 +255,42 @@ function MobileHome({ resolved }: { resolved: ResolvedMobileModule }) {
                     )}
                     <ChevronRight className="size-4 text-muted-foreground" />
                 </Link>
+            )}
+
+            {/* Super Admin: the review pages as large cards on top (user, 2026-12-11). */}
+            {featured.length > 0 && search === '' && (
+                <section className="flex flex-col gap-2">
+                    <h2 className="px-1 text-[13px] font-semibold text-foreground">
+                        Mulai Review
+                    </h2>
+                    <div className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-2">
+                        {featured.map((menu) => (
+                            <Link
+                                key={menu.key}
+                                href={menu.href}
+                                className="flex items-center gap-3 rounded-2xl border border-border bg-card px-3.5 py-3 shadow-sm active:bg-muted"
+                            >
+                                <span
+                                    className={cn(
+                                        'flex size-10 shrink-0 items-center justify-center rounded-xl',
+                                        menu.tone,
+                                    )}
+                                >
+                                    <menu.icon className="size-5" />
+                                </span>
+                                <span className="min-w-0 flex-1">
+                                    <span className="block text-[14px] leading-tight font-semibold text-foreground">
+                                        {menu.title}
+                                    </span>
+                                    <span className="mt-0.5 line-clamp-2 block text-[12px] leading-snug text-muted-foreground">
+                                        {menu.description}
+                                    </span>
+                                </span>
+                                <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                            </Link>
+                        ))}
+                    </div>
+                </section>
             )}
 
             {resolved.menus.length === 0 ? (
@@ -358,6 +416,7 @@ export default function MobileModuleLayout({
     resolved: ResolvedMobileModule;
     children: ReactNode;
 }) {
+    const { component } = usePage();
     // A short splash on the first load of a session, while the phone layout settles.
     const [booting, setBooting] = useState(() => {
         try {
@@ -421,6 +480,11 @@ export default function MobileModuleLayout({
                                 <UserButton />
                             </div>
                         </header>
+                        {/* Super Admin: pick any unit & period for the input pages under review (user, 2026-12-11). */}
+                        {resolved.module.key === 'super-admin' &&
+                            isReviewPeriodPage(component) && (
+                                <ReviewPeriodBar />
+                            )}
                         <main className="flex flex-col pb-24">{children}</main>
                     </>
                 )}

@@ -15,6 +15,7 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Services\Operator\AttendanceRequestService;
 use App\Services\Operator\AttendanceRoster;
+use App\Services\Operator\LogsheetDailyReview;
 use App\Support\Indonesian;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -70,10 +71,16 @@ class ApprovalInbox
             || (bool) $user->employee?->is_shift_leader;
     }
 
+    /** Whether the user reviews the daily Logsheet Operator (Koordinator Operasi, TL Operasi — user, 2026-12-11). */
+    public static function reviewsLogsheet(User $user): bool
+    {
+        return LogsheetDailyReview::stageOf($user) !== null;
+    }
+
     /** Whether the account has an approval inbox at all. */
     public static function applies(User $user): bool
     {
-        return ! $user->isSuperAdmin() && (self::isSigner($user) || self::decidesRequests($user) || self::receivesMutasi($user));
+        return ! $user->isSuperAdmin() && (self::isSigner($user) || self::decidesRequests($user) || self::receivesMutasi($user) || self::reviewsLogsheet($user));
     }
 
     /** How many things wait for the user's decision (null when the account has no inbox). */
@@ -85,7 +92,18 @@ class ApprovalInbox
 
         $inbox = app(self::class);
 
-        return count($inbox->queue($user)) + count($inbox->requests($user)) + count($inbox->mutasiHandovers($user));
+        return count($inbox->queue($user)) + count($inbox->requests($user)) + count($inbox->mutasiHandovers($user)) + count($inbox->logsheetReviews($user));
+    }
+
+    /**
+     * Unit-days of Logsheet Operator waiting for the user's review (Koordinator
+     * Operasi first, then TL Operasi), asked automatically once the day ends.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function logsheetReviews(User $user): array
+    {
+        return self::reviewsLogsheet($user) ? app(LogsheetDailyReview::class)->pending($user) : [];
     }
 
     /**

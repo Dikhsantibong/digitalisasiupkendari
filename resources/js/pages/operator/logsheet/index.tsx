@@ -17,6 +17,8 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { OperasiSelect } from '@/components/operasi/filter-select';
+import type { LogsheetDailyReviewStatus } from '@/components/operator/logsheet-daily-review';
+import { LogsheetDailyReview } from '@/components/operator/logsheet-daily-review';
 import { LogsheetExportDialog } from '@/components/operator/logsheet-export-dialog';
 import type { ExportFormat } from '@/components/operator/logsheet-export-dialog';
 import { LogsheetReviewPanel } from '@/components/operator/logsheet-review-panel';
@@ -118,6 +120,8 @@ type Props = {
     lock_after_minutes?: number;
     /** TL / Project Leader: locked hours stay open for corrections. */
     can_correct?: boolean;
+    /** Daily review marks (Koordinator Operasi → TL Operasi), user 2026-12-11. */
+    daily_review?: LogsheetDailyReviewStatus | null;
 };
 
 /**
@@ -155,6 +159,8 @@ type Sheet = {
     summary: boolean;
     filled?: number;
     total?: number;
+    /** Status mesin besides OPS in which this lembar is still filled (user, 2026-12-11: CCR 2 while RSH). */
+    fill_statuses?: string[];
 };
 
 type Group = {
@@ -274,12 +280,16 @@ export default function LogsheetInput({
     locked_slots = [],
     lock_after_minutes = 90,
     can_correct = false,
+    daily_review = null,
 }: Props) {
     // Status mesin (user, 2026-12-02): readings only while OPS — every edit control below follows can_write.
     // In review mode (Super Admin, TL Operasi, Koordinator Operasi), the table opens read-only
     // unless the leader explicitly toggles "Buka Mode Koreksi".
     const isReview = review_mode;
-    const operating = machine_status.code === 'OPS';
+    // A lembar may stay fillable outside OPS (fill_statuses, e.g. CCR 2 while RSH — user, 2026-12-11).
+    const operating =
+        machine_status.code === 'OPS' ||
+        (active_sheet?.fill_statuses ?? []).includes(machine_status.code);
     const [correcting, setCorrecting] = useState(false);
     const [showEmptyReviewTable, setShowEmptyReviewTable] = useState(false);
     const can_write = isReview
@@ -506,6 +516,13 @@ export default function LogsheetInput({
 
     const noEngine = filters.engine_id === null;
     const runningMachines = machine_statuses.filter((m) => m.code === 'OPS');
+    // OPS machines, plus stopped ones with a lembar still filled in that status.
+    const canFill = (m: MachineDayStatus) =>
+        m.code === 'OPS' || (m.fill_sheets?.length ?? 0) > 0;
+    const fillableMachines = machine_statuses.filter(canFill);
+    const fillableSheets = sheets.filter((s) =>
+        (s.fill_statuses ?? []).includes(machine_status.code),
+    );
     const selectedMachine =
         machine_statuses.find((m) => m.id === filters.engine_id) ?? null;
     // Each opening starts empty: a status counts once picked in this visit (the saved one is a hint).
@@ -524,7 +541,7 @@ export default function LogsheetInput({
         machine_statuses.length > 0 &&
         (statusListOpen ||
             (status_required &&
-                (unpicked > 0 || runningMachines.length === 0)));
+                (unpicked > 0 || fillableMachines.length === 0)));
     const stoppedHidden =
         !isReview && canWritePermission && !noEngine && !operating;
     const formHidden = statusStep || stoppedHidden;
@@ -537,14 +554,20 @@ export default function LogsheetInput({
         !hasAnyFilledRow;
     /** Langkah 2: open the readings of a running machine (the current one when it runs). */
     const openRunning = (list: MachineDayStatus[]) => {
-        const running = list.filter((m) => m.code === 'OPS');
+        const running = list.filter(canFill);
         const target =
             running.find((m) => m.id === filters.engine_id) ?? running[0];
 
         setStatusListOpen(false);
 
         if (target && target.id !== filters.engine_id) {
-            visit({ engine_id: target.id, lembar: null });
+            visit({
+                engine_id: target.id,
+                lembar:
+                    target.code === 'OPS'
+                        ? null
+                        : (target.fill_sheets?.[0] ?? null),
+            });
         }
     };
     // Operators get only the running machines (plus the open one); reviewers get every machine with its status.
@@ -562,7 +585,7 @@ export default function LogsheetInput({
               }))
         : canWritePermission && machine_statuses.length > 0
           ? machine_statuses
-                .filter((m) => m.code === 'OPS' || m.id === filters.engine_id)
+                .filter((m) => canFill(m) || m.id === filters.engine_id)
                 .map((m) => ({
                     value: String(m.id),
                     label:
@@ -1205,6 +1228,12 @@ export default function LogsheetInput({
                     </div>
                 )}
 
+                <LogsheetDailyReview
+                    review={daily_review}
+                    unitId={filters.unit_id}
+                    logDate={filters.log_date}
+                />
+
                 {statusStep && (
                     <MachineStatusStep
                         machines={stepMachines}
@@ -1282,6 +1311,20 @@ export default function LogsheetInput({
                             Pilih <b>OPS</b> pada Status Mesin di atas bila
                             mesin beroperasi kembali.
                         </p>
+                        {fillableSheets.length > 0 && (
+                            <div className="mt-1 flex flex-wrap justify-center gap-2">
+                                {fillableSheets.map((s) => (
+                                    <Button
+                                        key={s.key}
+                                        size="sm"
+                                        onClick={() => visit({ lembar: s.key })}
+                                    >
+                                        Isi {s.name} (tetap diisi saat{' '}
+                                        {machine_status.code})
+                                    </Button>
+                                ))}
+                            </div>
+                        )}
                         {runningMachines.length > 0 && (
                             <div className="mt-1 flex flex-wrap justify-center gap-2">
                                 {runningMachines.map((m) => (

@@ -5,11 +5,14 @@ namespace App\Http\Middleware;
 use App\Enums\PermissionName;
 use App\Models\AnnouncementBanner;
 use App\Models\Role;
+use App\Models\Unit;
 use App\Models\User;
 use App\Services\AccessControl;
 use App\Services\Impersonation;
 use App\Services\MaintenanceMode;
 use App\Services\Notifications\AttendanceReminders;
+use App\Services\Notifications\LogsheetReminders;
+use App\Services\Notifications\MutasiHandoverReminders;
 use App\Services\Notifications\ScheduleTaskTracker;
 use App\Services\Reports\ApprovalInbox;
 use Illuminate\Http\Request;
@@ -67,9 +70,18 @@ class HandleInertiaRequests extends Middleware
                 'impersonator' => $this->impersonator($request),
                 'canImpersonate' => ($user?->isSuperAdmin() ?? false) && ! app(Impersonation::class)->isActive($request),
             ],
+            // Super Admin phone shell (user, 2026-12-11): the units its review bar switches between (null for everyone else).
+            'reviewUnits' => fn (): ?array => $user?->isSuperAdmin()
+                ? Unit::query()->where('is_active', true)->orderBy('name')->get(['id', 'name'])
+                    ->map(fn (Unit $unit): array => ['id' => $unit->id, 'name' => $unit->name])->all()
+                : null,
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
             // The absen the user still owes by their Jadwal Shift (banner on every page; null when none).
             'attendanceAlert' => fn (): ?array => $user === null ? null : app(AttendanceReminders::class)->pendingFor($user, now()),
+            // The logsheet hours the on-duty operator still has to fill (panel on every page; null when none) — user, 2026-12-11.
+            'logsheetAlert' => fn (): ?array => $user === null ? null : app(LogsheetReminders::class)->pendingFor($user, now()),
+            // Leader Shift: the Lembar Mutasi to hand over, from 1 hour before the shift ends (user, 2026-12-11; null when none).
+            'mutasiAlert' => fn (): ?array => $user === null ? null : app(MutasiHandoverReminders::class)->pendingFor($user, now()),
             // Today's personal / regu schedule duties for the logged-in user (real-time, independent of cron).
             'scheduleTasks' => fn (): array => $user === null ? [] : app(ScheduleTaskTracker::class)->forUser($user, now()),
             // The bell's first count; it then refreshes itself from notifications.feed.

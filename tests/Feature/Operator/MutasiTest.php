@@ -77,10 +77,71 @@ class MutasiTest extends TestCase
                 // A logsheet never marked is OPS; a machine without a logsheet has no status.
                 ->where('logsheet_status.'.$ops->id.'.code', 'OPS')
                 ->missing('logsheet_status.'.($ops->id + 1))
-                // A new sheet starts from it: FO → gangguan, OPS → operasi.
-                ->where('mutasi.mesin.0.status', 'gangguan')
-                ->where('mutasi.mesin.1.status', 'operasi')
-                ->where('mutasi.mesin.2.status', null));
+                // The sheet takes the logsheet's codes (user, 2026-12-11).
+                ->where('mutasi.mesin.0.status', 'FO')
+                ->where('mutasi.mesin.1.status', 'OPS')
+                ->where('mutasi.mesin.2.status', null)
+                ->where('options.status_mesin', ['OPS', 'RSH', 'FO', 'MO', 'PO', 'MB']));
+    }
+
+    public function test_the_status_mesin_follows_the_logsheet_status_at_the_end_of_the_shift(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $machine = Machine::factory()->create(['unit_id' => $unit->id, 'is_active' => true, 'name' => 'Mesin A']);
+        // OPS from 07:00, FO at 13:10, RSH at 19:00; the next day MO from 03:00.
+        OperatorLogsheet::query()->create(['unit_id' => $unit->id, 'engine_id' => $machine->id, 'log_date' => '2026-09-09', 'status' => LogsheetStatus::Draft,
+            'machine_status' => MachineStatus::Rsh, 'slot_statuses' => ['07:00' => 'OPS', '13:10' => 'FO', '19:00' => 'RSH']]);
+        OperatorLogsheet::query()->create(['unit_id' => $unit->id, 'engine_id' => $machine->id, 'log_date' => '2026-09-10', 'status' => LogsheetStatus::Draft,
+            'machine_status' => MachineStatus::Mo, 'slot_statuses' => ['03:00' => 'MO']]);
+
+        $status = fn (string $shift): ?string => $this->actingAs($this->leader($unit))
+            ->get(route('operator.mutasi.index', ['unit_id' => $unit->id, 'tanggal' => '2026-09-09', 'shift' => $shift]))
+            ->assertOk()->viewData('page')['props']['mutasi']['mesin'][0]['status'];
+
+        $this->assertSame('FO', $status('pagi'));
+        $this->assertSame('RSH', $status('sore'));
+        $this->assertSame('MO', $status('malam'));
+    }
+
+    public function test_saving_takes_the_logsheet_status_and_maps_the_old_statuses(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $marked = Machine::factory()->create(['unit_id' => $unit->id, 'is_active' => true, 'name' => 'Mesin A']);
+        $free = Machine::factory()->create(['unit_id' => $unit->id, 'is_active' => true, 'name' => 'Mesin B']);
+        OperatorLogsheet::query()->create(['unit_id' => $unit->id, 'engine_id' => $marked->id, 'log_date' => '2026-09-09', 'status' => LogsheetStatus::Draft, 'machine_status' => MachineStatus::Po]);
+
+        $this->actingAs($this->leader($unit))->post(route('operator.mutasi.store'), $this->payload($unit, ['mesin' => [
+            // The logsheet wins over what is posted; a machine without a logsheet keeps its choice, old values mapped.
+            ['machine_id' => $marked->id, 'nama' => 'MESIN A', 'status' => 'OPS'],
+            ['machine_id' => $free->id, 'nama' => 'MESIN B', 'status' => 'standby'],
+            ['machine_id' => null, 'nama' => 'MESIN C', 'status' => 'MB'],
+        ]]))->assertSessionHasNoErrors();
+
+        $this->assertSame(['PO', 'RSH', 'MB'], array_column(OperatorMutasi::query()->sole()->mesin, 'status'));
+
+        $this->actingAs($this->leader($unit))->post(route('operator.mutasi.store'), $this->payload($unit, ['mesin' => [
+            ['machine_id' => null, 'nama' => 'MESIN C', 'status' => 'rusak'],
+        ]]))->assertSessionHasErrors('mesin.0.status');
+    }
+
+    public function test_an_old_sheet_shows_its_statuses_as_logsheet_codes(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        OperatorMutasi::factory()->create([
+            'unit_id' => $unit->id, 'tanggal' => '2026-09-09', 'shift' => 'sore',
+            'mesin' => [
+                ['machine_id' => null, 'nama' => 'A', 'pelumas' => null, 'status' => 'operasi'],
+                ['machine_id' => null, 'nama' => 'B', 'pelumas' => null, 'status' => 'standby'],
+                ['machine_id' => null, 'nama' => 'C', 'pelumas' => null, 'status' => 'gangguan'],
+            ],
+        ]);
+
+        $this->actingAs($this->leader($unit))
+            ->get(route('operator.mutasi.index', ['unit_id' => $unit->id, 'tanggal' => '2026-09-09', 'shift' => 'sore']))
+            ->assertInertia(fn ($page) => $page
+                ->where('mutasi.mesin.0.status', 'OPS')
+                ->where('mutasi.mesin.1.status', 'RSH')
+                ->where('mutasi.mesin.2.status', 'FO'));
     }
 
     public function test_only_the_leader_shift_fills_the_sheet_other_operators_read_it(): void
@@ -146,7 +207,7 @@ class MutasiTest extends TestCase
                 ->where('mutasi.status', 'baru')
                 ->has('mutasi.mesin', 1)
                 ->where('mutasi.mesin.0.nama', 'CUMMINS #6')
-                ->where('mutasi.mesin.0.status', 'standby')
+                ->where('mutasi.mesin.0.status', 'RSH')
                 ->where('mutasi.peralatan.0', ['nama' => 'Senter', 'ada' => false, 'jumlah' => null])
                 ->where('mutasi.carried_from', '09/09/2026 shift pagi')
                 ->has('riwayat', 1)

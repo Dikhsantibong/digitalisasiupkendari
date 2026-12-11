@@ -247,3 +247,12 @@ export function useSimplifiedMobileInput(): boolean {
 
     return inMobileShell && INPUT_PAGE.test(component);
 }
+
+/**
+ * Super Admin shell: the input / jadwal / formulir pages get one Unit, Bulan
+ * & Tahun bar (ReviewPeriodBar) in place of the filters they drop on a phone.
+ * The operator pages keep their own (date-based) pickers.
+ */
+export function isReviewPeriodPage(component: string): boolean {
+    return INPUT_PAGE.test(component) && !component.startsWith('operator/');
+}

@@ -28,6 +28,9 @@ class ApprovalController extends Controller
             'queue' => $this->inbox->queue($user),
             'requests' => $this->inbox->requests($user),
             'mutasi_handovers' => $this->inbox->mutasiHandovers($user),
+            // Daily Logsheet Operator review (user, 2026-12-11).
+            'logsheet_reviews' => $this->inbox->logsheetReviews($user),
+            'reviews_logsheet' => ApprovalInbox::reviewsLogsheet($user),
             'history' => $this->inbox->history($user),
             'acknowledgements' => $this->inbox->acknowledgements($user),
             'is_signer' => ApprovalInbox::isSigner($user),

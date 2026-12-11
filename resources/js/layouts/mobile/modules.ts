@@ -26,6 +26,10 @@ import {
     uniqueMenus,
 } from '@/layouts/mobile/menus/project-leader';
 import {
+    SUPER_ADMIN_FEATURED,
+    SUPER_ADMIN_MENUS,
+} from '@/layouts/mobile/menus/super-admin';
+import {
     NON_SHIFT_ATTENDANCE_MENUS,
     OPERATOR_LOGSHEET_MENUS,
     UMUM_MENUS,
@@ -98,6 +102,21 @@ const OPERATOR_OPERASI_MENUS: MobileMenu[] = (() => {
 })();
 
 export const MOBILE_MODULES: MobileModule[] = [
+    {
+        // Super Admin (user, 2026-12-11): a phone layout to review the inputs of every user
+        // and every part, and the reports. Desktop is unchanged (left out of FIELD_MENUS).
+        key: 'super-admin',
+        enabled: true,
+        title: 'Super Admin',
+        subtitle: 'Review input & laporan seluruh unit',
+        roles: ['super_admin'],
+        homeComponents: ['dashboard'],
+        homeHref: dashboard().url,
+        fullGroupLabels: true,
+        allPages: true,
+        featured: SUPER_ADMIN_FEATURED,
+        menus: SUPER_ADMIN_MENUS,
+    },
     {
         // Project Leader (user, 2026-11-19): the full Akses 1 of every module of its unit
         // — Jadwal, Input & Formulir of Operasi, Pemeliharaan, K3, Logistik and PdM —
@@ -330,7 +349,7 @@ export const MOBILE_MODULES: MobileModule[] = [
 /** Module pages opened to field staff, reused by the desktop sidebar (see MobileMenu.coveredBy). */
 // The Project Leader shell only repeats menus of the other shells: left out so the sidebar stays as it was.
 export const FIELD_MENUS: MobileMenu[] = MOBILE_MODULES.filter(
-    (module) => module.key !== 'project-leader',
+    (module) => module.key !== 'project-leader' && module.key !== 'super-admin',
 )
     .flatMap((module) => module.menus)
     .filter((menu) => menu.coveredBy !== undefined);

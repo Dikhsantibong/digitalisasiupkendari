@@ -2,12 +2,14 @@ import { Head } from '@inertiajs/react';
 import {
     BookOpenCheck,
     CheckCircle2,
+    ClipboardCheck,
     Handshake,
     Inbox,
     UserCheck,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import {
+    LogsheetReviewQueue,
     MutasiQueue,
     ReportQueue,
     RequestQueue,
@@ -15,6 +17,7 @@ import {
 } from '@/components/laporan/approval-inbox';
 import type {
     HistoryItem,
+    LogsheetReviewItem,
     MutasiHandoverItem,
     QueueItem,
     RequestItem,
@@ -33,6 +36,9 @@ type Props = {
     is_signer?: boolean;
     decides_requests: boolean;
     receives_mutasi?: boolean;
+    /** Daily Logsheet Operator review (Koordinator Operasi → TL Operasi), user 2026-12-11. */
+    logsheet_reviews?: LogsheetReviewItem[];
+    reviews_logsheet?: boolean;
 };
 
 function Section({
@@ -80,8 +86,14 @@ export default function Persetujuan({
     is_signer = true,
     decides_requests,
     receives_mutasi = false,
+    logsheet_reviews = [],
+    reviews_logsheet = false,
 }: Props) {
-    const waiting = queue.length + requests.length + mutasi_handovers.length;
+    const waiting =
+        queue.length +
+        requests.length +
+        mutasi_handovers.length +
+        logsheet_reviews.length;
 
     return (
         <>
@@ -99,6 +111,16 @@ export default function Persetujuan({
                         count={mutasi_handovers.length}
                     >
                         <MutasiQueue items={mutasi_handovers} />
+                    </Section>
+                )}
+
+                {(reviews_logsheet || logsheet_reviews.length > 0) && (
+                    <Section
+                        title="Review Logsheet Harian"
+                        icon={<ClipboardCheck className="size-5" />}
+                        count={logsheet_reviews.length}
+                    >
+                        <LogsheetReviewQueue items={logsheet_reviews} />
                     </Section>
                 )}
 
@@ -125,7 +147,9 @@ export default function Persetujuan({
                     </Section>
                 )}
 
-                {(is_signer || history.length > 0 || acknowledgements.length > 0) && (
+                {(is_signer ||
+                    history.length > 0 ||
+                    acknowledgements.length > 0) && (
                     <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
                         {(is_signer || history.length > 0) && (
                             <Section

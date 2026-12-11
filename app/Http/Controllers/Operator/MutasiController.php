@@ -95,6 +95,8 @@ class MutasiController extends Controller
                 ->all()
             : [];
 
+        $logsheetStatus = $this->machineStatus->forShift($unit->id, $tanggal, $shift);
+
         return Inertia::render('operator/mutasi/index', [
             'unit' => ['id' => $unit->id, 'name' => $unit->name],
             'filters' => ['unit_id' => $unit->id, 'tanggal' => $tanggal, 'shift' => $shift],
@@ -105,11 +107,12 @@ class MutasiController extends Controller
                 'pelumas' => OperatorMutasi::PELUMAS,
                 'status_mesin' => OperatorMutasi::STATUS_MESIN,
             ],
-            'mutasi' => $mutasi ? $this->present($mutasi) : $this->draft($unit, $tanggal, $shift),
+            'mutasi' => $mutasi ? $this->present($mutasi, $logsheetStatus) : $this->draft($unit, $tanggal, $shift, $logsheetStatus),
             // Start / stop of the machines in this shift, read from Start Stop Engine (user, 2026-11-24).
             'start_stop' => $this->startStop->events($unit->id, $tanggal, $shift),
-            // Status mesin marked on the Logsheet Operator that day, machine id => OPS / RSH / FO / MO / PO / MB (user, 2026-12-02).
-            'logsheet_status' => (object) $this->machineStatus->forDate($unit->id, $tanggal),
+            // Status mesin of the Logsheet Operator at the end of this shift, machine id => OPS / RSH / FO / MO / PO / MB
+            // (user, 2026-12-02); the sheet's status mesin follows it and is locked for those machines (2026-12-11).
+            'logsheet_status' => (object) $logsheetStatus,
             // Abnormal (TN / T) Patrol Check Mesin findings of this shift, handed over.
             'patrol_findings' => $this->patrolFindings->findings($unit->id, $tanggal, $shift),
             // Monitoring FLM findings synchronized to this shift window.
@@ -162,7 +165,8 @@ class MutasiController extends Controller
             // Kept as sent: the former "tambah bahan bakar" of older sheets.
             'mesin.*.tambah_bbm' => ['nullable', 'string', 'max:30'],
             'mesin.*.pelumas' => ['nullable', Rule::in(OperatorMutasi::PELUMAS)],
-            'mesin.*.status' => ['nullable', Rule::in(OperatorMutasi::STATUS_MESIN)],
+            // Logsheet codes; the former operasi / standby / gangguan are still accepted and mapped (user, 2026-12-11).
+            'mesin.*.status' => ['nullable', Rule::in([...OperatorMutasi::STATUS_MESIN, ...array_keys(OperatorMutasi::LEGACY_STATUS_MESIN)])],
             'tangki' => ['present', 'array', 'max:10'],
             'tangki.*.nama' => ['nullable', 'string', 'max:50'],
             'tangki.*.level_cm' => ['nullable', 'string', 'max:20'],
@@ -200,8 +204,11 @@ class MutasiController extends Controller
             throw ValidationException::withMessages(['regu_penyerah' => 'Pilih regu penyerah.']);
         }
 
+        // Status mesin synchronized with the Logsheet Operator of this shift (user, 2026-12-11).
+        $logsheetStatus = $this->machineStatus->forShift($unit->id, $validated['tanggal'], $validated['shift']);
+
         $mutasi->fill([
-            'mesin' => collect($validated['mesin'])->map(fn (array $m): array => [
+            'mesin' => MutasiMachineStatus::sync(collect($validated['mesin'])->map(fn (array $m): array => [
                 'machine_id' => isset($m['machine_id']) ? (int) $m['machine_id'] : null,
                 'nama' => trim($m['nama']),
                 'level_bbm' => $this->text($m['level_bbm'] ?? null),
@@ -209,7 +216,7 @@ class MutasiController extends Controller
                 'tambah_pelumas' => $this->text($m['tambah_pelumas'] ?? null),
                 'pelumas' => $m['pelumas'] ?? null,
                 'status' => $m['status'] ?? null,
-            ])->values()->all(),
+            ])->values()->all(), $logsheetStatus),
             'tangki' => collect($validated['tangki'])
                 ->map(fn (array $t): array => ['nama' => $this->text($t['nama'] ?? null), 'level_cm' => $this->text($t['level_cm'] ?? null)])
                 ->filter(fn (array $t): bool => $t['nama'] !== null || $t['level_cm'] !== null)->values()->all(),
@@ -352,6 +359,7 @@ class MutasiController extends Controller
         $tanggal = Carbon::parse($mutasi->tanggal->toDateString());
         $signerPenyerah = $this->signatureMark($mutasi, 'penyerah');
         $signerPenerima = $this->signatureMark($mutasi, 'penerima');
+        $logsheetStatus = $this->machineStatus->forShift($unit->id, $mutasi->tanggal->toDateString(), $mutasi->shift);
 
         return [
             'unit' => $unit,
@@ -363,7 +371,9 @@ class MutasiController extends Controller
             'parafPenyerah' => $signerPenyerah['qr'],
             'parafPenerima' => $signerPenerima['qr'],
             'startStop' => $this->startStop->events($unit->id, $mutasi->tanggal->toDateString(), $mutasi->shift),
-            'logsheetStatus' => $this->machineStatus->forDate($unit->id, $mutasi->tanggal->toDateString()),
+            'logsheetStatus' => $logsheetStatus,
+            // A received (locked) sheet prints what was handed over; an open one follows the logsheet.
+            'mesinRows' => MutasiMachineStatus::sync($mutasi->mesin ?? [], $mutasi->isReceived() ? [] : $logsheetStatus),
             'patrolFindings' => $this->patrolFindings->findings($unit->id, $mutasi->tanggal->toDateString(), $mutasi->shift),
             'flmFindings' => $this->flmFindings->findings($unit->id, $mutasi->tanggal->toDateString(), $mutasi->shift),
             'abnormalFindings' => $this->abnormalFindings->findings($unit->id, $mutasi->tanggal->toDateString(), $mutasi->shift),
@@ -375,18 +385,17 @@ class MutasiController extends Controller
      * A new sheet: the unit's active machines, with tank, equipment and machine
      * status carried over from the previous sheet.
      *
+     * @param  array<int, array{code: string, label: string, note: string|null}>  $logsheetStatus
      * @return array<string, mixed>
      */
-    private function draft(Unit $unit, string $tanggal, string $shift): array
+    private function draft(Unit $unit, string $tanggal, string $shift, array $logsheetStatus): array
     {
         $previous = OperatorMutasi::query()->where('unit_id', $unit->id)
             ->where(fn ($q) => $q->whereDate('tanggal', '<', $tanggal)->orWhere(fn ($q) => $q->whereDate('tanggal', $tanggal)->where('shift', '!=', $shift)))
             ->orderByDesc('tanggal')->orderByDesc('id')->first();
         $previousMesin = collect($previous?->mesin ?? [])->keyBy(fn (array $m): string => (string) ($m['machine_id'] ?? $m['nama']));
 
-        // A new sheet starts from the status marked on the logsheet that day, else the previous sheet's.
-        $logsheetStatus = $this->machineStatus->forDate($unit->id, $tanggal);
-
+        // A new sheet takes the logsheet's status mesin of this shift, else the previous sheet's.
         $mesin = Machine::query()->where('unit_id', $unit->id)->where('is_active', true)->orderBy('name')->get(['id', 'name'])
             ->map(fn (Machine $machine): array => [
                 'machine_id' => $machine->id,
@@ -395,9 +404,9 @@ class MutasiController extends Controller
                 'tambah_bbm' => null,
                 'tambah_pelumas' => null,
                 'pelumas' => null,
-                'status' => MutasiMachineStatus::mutasiStatusFor($logsheetStatus[$machine->id]['code'] ?? null)
-                    ?? $previousMesin->get((string) $machine->id)['status'] ?? null,
+                'status' => $previousMesin->get((string) $machine->id)['status'] ?? null,
             ])->values()->all();
+        $mesin = MutasiMachineStatus::sync($mesin, $logsheetStatus);
 
         return [
             'id' => null,
@@ -425,9 +434,10 @@ class MutasiController extends Controller
     }
 
     /**
+     * @param  array<int, array{code: string, label: string, note: string|null}>  $logsheetStatus
      * @return array<string, mixed>
      */
-    private function present(OperatorMutasi $mutasi): array
+    private function present(OperatorMutasi $mutasi, array $logsheetStatus = []): array
     {
         $penyerahSig = $this->signatureMark($mutasi, 'penyerah');
         $penerimaSig = $this->signatureMark($mutasi, 'penerima');
@@ -436,7 +446,8 @@ class MutasiController extends Controller
             'id' => $mutasi->id,
             'tanggal' => $mutasi->tanggal->toDateString(),
             'shift' => $mutasi->shift,
-            'mesin' => $mutasi->mesin,
+            // Open sheets follow the logsheet's status mesin; a received one keeps what was handed over.
+            'mesin' => MutasiMachineStatus::sync($mutasi->mesin ?? [], $mutasi->isReceived() ? [] : $logsheetStatus),
             'tangki' => $mutasi->tangki,
             'peralatan' => $mutasi->peralatan,
             'kejadian' => $mutasi->kejadian,

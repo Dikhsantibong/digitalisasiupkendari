@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Models\WorkScheduleEntry;
 use App\Services\ActivityLogger;
 use App\Services\Operasi\LogsheetAggregator;
+use App\Services\Operator\LogsheetDailyReview;
 use App\Services\Operator\LogsheetExportBuilder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -60,6 +61,7 @@ class LogsheetController extends Controller
     public function __construct(
         private readonly ActivityLogger $activityLogger,
         private readonly LogsheetExportBuilder $exportBuilder,
+        private readonly LogsheetDailyReview $dailyReview,
     ) {}
 
     public function index(Request $request): Response
@@ -89,6 +91,8 @@ class LogsheetController extends Controller
 
         return Inertia::render('operator/logsheet/index', [
             'filters' => ['unit_id' => $unit->id, 'engine_id' => $engine?->id, 'log_date' => $logDate, 'lembar' => $lembar],
+            // Daily review marks — Koordinator Operasi, then TL Operasi — and whether this account can mark it now (user, 2026-12-11).
+            'daily_review' => $this->dailyReview->status($unit->id, $logDate, $user),
             'stats' => $engine === null ? [] : $this->dayStats($parameters, $logsheet, count($slots)),
             'header' => [
                 // A new sheet takes the operator's regu that day, so the phone needs no Shift picker.
@@ -114,13 +118,15 @@ class LogsheetController extends Controller
             // The template's lembar (only shown when there is more than one) and the active one.
             'sheets' => $template === null ? [] : array_map(fn (array $sheet): array => [
                 'key' => $sheet['key'], 'name' => $sheet['name'], 'interval' => $sheet['interval'], 'summary' => $sheet['summary'],
+                // Status mesin besides OPS in which this lembar is still filled (user, 2026-12-11: CCR 2 while RSH).
+                'fill_statuses' => $sheet['fill_statuses'],
                 // Hours filled / due today — the phone shows them on the lembar cards.
                 'filled' => $this->filledSlots($template, $sheet, $logsheet),
                 'total' => count($sheet['slots']),
             ], $template->sheetList()),
             // The phone first asks which lembar (interval) to fill when the form has several.
             'lembar_dipilih' => $request->filled('lembar'),
-            'active_sheet' => $activeSheet === null ? null : ['key' => $activeSheet['key'], 'name' => $activeSheet['name'], 'interval' => $activeSheet['interval'], 'summary' => $activeSheet['summary']],
+            'active_sheet' => $activeSheet === null ? null : ['key' => $activeSheet['key'], 'name' => $activeSheet['name'], 'interval' => $activeSheet['interval'], 'summary' => $activeSheet['summary'], 'fill_statuses' => $activeSheet['fill_statuses']],
             'rows' => $rows,
             'slots' => $slots,
             // Hours already past (+ LOCK_AFTER_MINUTES): shown read-only and refused on save.
@@ -182,8 +188,10 @@ class LogsheetController extends Controller
         $this->checkValues($validated['values'] ?? [], $parameters, 'values');
         // The status picked for the hour; a client that sends none saves as before (only while OPS).
         $slotStatus = isset($validated['machine_status']) ? MachineStatus::from($validated['machine_status']) : null;
+        $sheetDef = $this->sheetDefOf($engine, $lembar);
         if ($slotStatus === null) {
-            $this->ensureOperating($engine->id, $validated['log_date']);
+            // A lembar filled outside OPS (CCR 2 while RSH) keeps the day's status instead of marking OPS.
+            $slotStatus = $this->ensureOperating($engine->id, $validated['log_date'], $sheetDef);
         }
         if (in_array($validated['time_slot'], $this->lockedSlots($validated['log_date'], [$validated['time_slot']], $user), true)) {
             throw ValidationException::withMessages(['time_slot' => "Jam {$validated['time_slot']} sudah lewat, tidak bisa diisi lagi."]);
@@ -192,7 +200,7 @@ class LogsheetController extends Controller
         $logDate = Carbon::parse($validated['log_date'])->toDateString();
         $logsheet = $this->findOrNewSheet($engine->id, $logDate);
 
-        DB::transaction(function () use ($logsheet, $validated, $unit, $engine, $user, $parameters, $slotStatus): void {
+        DB::transaction(function () use ($logsheet, $validated, $unit, $engine, $user, $parameters, $slotStatus, $sheetDef): void {
             $logsheet->fill(['unit_id' => $unit->id, 'engine_id' => $engine->id, 'input_by' => $user->id]);
             if (array_key_exists('shift', $validated)) {
                 $logsheet->shift = $validated['shift'];
@@ -200,8 +208,8 @@ class LogsheetController extends Controller
             $this->recordStatuses($logsheet, [$validated['time_slot'] => $slotStatus ?? MachineStatus::Ops], $validated['machine_status_note'] ?? null);
             $logsheet->save();
 
-            // A stopped machine has no readings that hour: what was typed before stays untouched.
-            if (($slotStatus ?? MachineStatus::Ops)->allowsReadings()) {
+            // A stopped machine has no readings that hour (unless this lembar is filled in that status): what was typed before stays untouched.
+            if (LogsheetTemplate::sheetAllows($sheetDef, $slotStatus ?? MachineStatus::Ops)) {
                 // Only this lembar's parameters: another lembar may share the same hour.
                 $logsheet->readings()->where('time_slot', $validated['time_slot'])->whereIn('parameter_id', $parameters->pluck('id'))->delete();
                 $this->createReadings($logsheet, $validated['time_slot'], $validated['values'] ?? [], $parameters);
@@ -257,10 +265,12 @@ class LogsheetController extends Controller
             $code = $validated['statuses'][$slot] ?? null;
             $statuses[$slot] = $code === null ? null : MachineStatus::from($code);
         }
+        $sheetDef = $this->sheetDefOf($engine, $lembar);
+        $defaultStatus = MachineStatus::Ops;
         if (in_array(null, $statuses, true)) {
-            $this->ensureOperating($engine->id, $validated['log_date']);
+            $defaultStatus = $this->ensureOperating($engine->id, $validated['log_date'], $sheetDef);
         }
-        $statuses = array_map(fn (?MachineStatus $status): MachineStatus => $status ?? MachineStatus::Ops, $statuses);
+        $statuses = array_map(fn (?MachineStatus $status): MachineStatus => $status ?? $defaultStatus, $statuses);
         $locked = $this->lockedSlots($validated['log_date'], $slots, $user);
         if ($locked !== []) {
             throw ValidationException::withMessages(['sheet' => 'Jam '.implode(', ', $locked).' sudah lewat, tidak bisa diisi lagi.']);
@@ -269,7 +279,7 @@ class LogsheetController extends Controller
         $logDate = Carbon::parse($validated['log_date'])->toDateString();
         $logsheet = $this->findOrNewSheet($engine->id, $logDate);
 
-        DB::transaction(function () use ($logsheet, $validated, $unit, $engine, $user, $parameters, $statuses): void {
+        DB::transaction(function () use ($logsheet, $validated, $unit, $engine, $user, $parameters, $statuses, $sheetDef): void {
             $logsheet->fill(['unit_id' => $unit->id, 'engine_id' => $engine->id, 'input_by' => $user->id]);
             if (array_key_exists('shift', $validated)) {
                 $logsheet->shift = $validated['shift'];
@@ -278,7 +288,7 @@ class LogsheetController extends Controller
             $logsheet->save();
 
             // Only the hours the machine ran get readings; a stopped hour keeps what was typed before.
-            $running = array_map('strval', array_keys(array_filter($statuses, fn (MachineStatus $status): bool => $status->allowsReadings())));
+            $running = array_map('strval', array_keys(array_filter($statuses, fn (MachineStatus $status): bool => LogsheetTemplate::sheetAllows($sheetDef, $status))));
             $logsheet->readings()->whereIn('time_slot', $running)->whereIn('parameter_id', $parameters->pluck('id'))->delete();
             foreach ($validated['sheet'] as $slot => $values) {
                 if (in_array((string) $slot, $running, true)) {
@@ -666,17 +676,41 @@ class LogsheetController extends Controller
      *
      * @throws ValidationException
      */
-    private function ensureOperating(int $engineId, string $logDate): void
+    /**
+     * Refuse a save without a status while the machine is stopped — unless
+     * the lembar is filled in that status (fill_statuses). Returns the status
+     * the saved hours are recorded with (OPS, or the day's allowed status).
+     *
+     * @param  array<string, mixed>|null  $sheet
+     */
+    private function ensureOperating(int $engineId, string $logDate, ?array $sheet = null): MachineStatus
     {
         $status = OperatorLogsheet::query()
             ->where('engine_id', $engineId)->whereDate('log_date', Carbon::parse($logDate)->toDateString())
             ->first(['id', 'machine_status'])?->currentMachineStatus() ?? MachineStatus::Ops;
 
-        if (! $status->allowsReadings()) {
-            throw ValidationException::withMessages([
-                'machine_status' => "Mesin berstatus {$status->value} ({$status->label()}). Logsheet hanya dapat diisi saat status OPS.",
-            ]);
+        if ($status->allowsReadings()) {
+            return MachineStatus::Ops;
         }
+
+        if ($sheet !== null && LogsheetTemplate::sheetAllows($sheet, $status)) {
+            return $status;
+        }
+
+        throw ValidationException::withMessages([
+            'machine_status' => "Mesin berstatus {$status->value} ({$status->label()}). Logsheet hanya dapat diisi saat status OPS.",
+        ]);
+    }
+
+    /**
+     * The lembar definition being saved (default slots when the machine has no template).
+     *
+     * @return array<string, mixed>
+     */
+    private function sheetDefOf(Machine $engine, ?string $lembar): array
+    {
+        return LogsheetTemplate::forMachine($engine)?->sheet($lembar)
+            ?? ['key' => LogsheetTemplate::SINGLE_SHEET, 'name' => 'Utama', 'interval' => null, 'slots' => LogsheetTemplate::DEFAULT_SLOTS, 'summary' => false, 'fill_statuses' => []];
     }
 
     /**
@@ -773,6 +807,11 @@ class LogsheetController extends Controller
                 'total_slots' => $totalSlots,
                 'peak_load' => $sheet !== null && isset($peakBySheet[$sheet->id]) ? $this->trimNumber($peakBySheet[$sheet->id]) : null,
                 'slot_status_counts' => (object) $slotStatusCounts,
+                // Lembar still filled in this (non-OPS) status, e.g. CCR 2 while RSH (user, 2026-12-11).
+                'fill_sheets' => $status === null || $status->allowsReadings() || $template === null ? [] : array_values(array_map(
+                    fn (array $s): string => $s['key'],
+                    array_filter($template->sheetList(), fn (array $s): bool => LogsheetTemplate::sheetAllows($s, $status)),
+                )),
             ];
         })->values()->all();
     }

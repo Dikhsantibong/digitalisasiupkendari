@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Operator\AbsensiController;
 use App\Http\Controllers\Operator\LogsheetController;
+use App\Http\Controllers\Operator\LogsheetReviewController;
 use App\Http\Controllers\Operator\LogsheetTemplateController;
 use App\Http\Controllers\Operator\MutasiController;
 use App\Http\Controllers\Operator\OpnameController;
@@ -29,6 +30,8 @@ Route::middleware(['auth', 'verified'])
         Route::post('logsheet/lembar', [LogsheetController::class, 'storeSheet'])->name('logsheet.sheet');
         // Status mesin (OPS / RSH / FO / MO / PO / MB) per machine per day, every lembar (user, 2026-12-02).
         Route::post('logsheet/status-mesin', [LogsheetController::class, 'status'])->name('logsheet.status');
+        // Daily review: Koordinator Operasi, then TL Operasi (user, 2026-12-11).
+        Route::post('logsheet/review', [LogsheetReviewController::class, 'store'])->name('logsheet.review');
         Route::get('logsheet/pdf', [LogsheetController::class, 'pdf'])->name('logsheet.pdf');
         Route::get('logsheet/export-data', [LogsheetController::class, 'exportData'])->name('logsheet.export-data');
         // Template Form Mesin: logsheet (& patrol check) per jenis mesin — Super Admin edits, Master Operasi reads.

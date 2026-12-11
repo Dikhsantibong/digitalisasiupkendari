@@ -164,7 +164,7 @@ type Props = {
     flm_findings?: FlmFinding[];
     /** Laporan Kondisi Abnormal & Gangguan synchronized to this shift window (read-only). */
     abnormal_findings?: AbnormalFinding[];
-    /** Status mesin marked on the Logsheet Operator that day, by machine id (user, 2026-12-02). */
+    /** Status mesin of the Logsheet Operator at the end of this shift, by machine id; the sheet follows it (user, 2026-12-11). */
     logsheet_status?: Record<string, LogsheetMachineStatus>;
     riwayat: {
         id: number;
@@ -220,15 +220,30 @@ const PELUMAS_TONE: Record<string, string> = {
     rendah: 'border-amber-500 bg-amber-500 text-white',
     tinggi: 'border-rose-600 bg-rose-600 text-white',
 };
+/** Status mesin = the Logsheet Operator's codes (user, 2026-12-11); the chip shows the code. */
 const STATUS_MESIN_LABEL: Record<string, string> = {
-    operasi: 'Operasi',
-    standby: 'Standby',
-    gangguan: 'Gangguan',
+    OPS: 'OPS',
+    RSH: 'RSH',
+    FO: 'FO',
+    MO: 'MO',
+    PO: 'PO',
+    MB: 'MB',
+};
+const STATUS_MESIN_NAME: Record<string, string> = {
+    OPS: 'Operasi',
+    RSH: 'Reserve Shutdown',
+    FO: 'Forced Outage',
+    MO: 'Maintenance Outage',
+    PO: 'Planned Outage',
+    MB: 'Mothballed',
 };
 const STATUS_MESIN_TONE: Record<string, string> = {
-    operasi: 'border-emerald-600 bg-emerald-600 text-white',
-    standby: 'border-sky-600 bg-sky-600 text-white',
-    gangguan: 'border-rose-600 bg-rose-600 text-white',
+    OPS: 'border-emerald-600 bg-emerald-600 text-white',
+    RSH: 'border-sky-600 bg-sky-600 text-white',
+    FO: 'border-rose-600 bg-rose-600 text-white',
+    MO: 'border-amber-500 bg-amber-500 text-white',
+    PO: 'border-violet-600 bg-violet-600 text-white',
+    MB: 'border-slate-500 bg-slate-500 text-white',
 };
 
 /** Shift tabs: Pagi kuning, Sore oranye, Malam biru gelap — the chosen one filled. */
@@ -334,6 +349,11 @@ function MutasiForm({
             </span>
         ) : null;
     };
+    // A machine the logsheet marks takes that status mesin; the chips are locked to it (user, 2026-12-11).
+    const fromLogsheet = (machineId: number | null | undefined) =>
+        machineId !== null &&
+        machineId !== undefined &&
+        logsheet_status[String(machineId)] !== undefined;
     // Phone: a sheet opens on its own screen (?form=1); without it the page is the list of sheets.
     const formOpen =
         typeof window !== 'undefined' &&
@@ -966,6 +986,10 @@ function MutasiForm({
                                             <div className="flex flex-col gap-1.5">
                                                 <span className="text-xs font-medium text-muted-foreground">
                                                     Status mesin
+                                                    {fromLogsheet(
+                                                        m.machine_id,
+                                                    ) &&
+                                                        ' · mengikuti logsheet'}
                                                 </span>
                                                 <ChoiceChips
                                                     options={
@@ -977,7 +1001,12 @@ function MutasiForm({
                                                             status: v || null,
                                                         })
                                                     }
-                                                    disabled={locked}
+                                                    disabled={
+                                                        locked ||
+                                                        fromLogsheet(
+                                                            m.machine_id,
+                                                        )
+                                                    }
                                                     labels={STATUS_MESIN_LABEL}
                                                     tone={(o) =>
                                                         STATUS_MESIN_TONE[o]
@@ -1114,7 +1143,10 @@ function MutasiForm({
                                                                     )
                                                                 }
                                                                 disabled={
-                                                                    locked
+                                                                    locked ||
+                                                                    fromLogsheet(
+                                                                        m.machine_id,
+                                                                    )
                                                                 }
                                                                 labels={
                                                                     STATUS_MESIN_LABEL
@@ -1481,19 +1513,22 @@ function MutasiForm({
                                     <MachineList
                                         title="Mesin Operasi"
                                         names={mesin
-                                            .filter(
-                                                (m) => m.status === 'operasi',
-                                            )
+                                            .filter((m) => m.status === 'OPS')
                                             .map((m) => m.nama)}
                                         tone="text-emerald-700 dark:text-emerald-400"
                                     />
                                     <MachineList
-                                        title="Mesin Standby"
+                                        title="Mesin Standby / Tidak Operasi"
                                         names={mesin
                                             .filter(
-                                                (m) => m.status === 'standby',
+                                                (m) =>
+                                                    m.status !== null &&
+                                                    m.status !== 'OPS',
                                             )
-                                            .map((m) => m.nama)}
+                                            .map(
+                                                (m) =>
+                                                    `${m.nama} (${m.status})`,
+                                            )}
                                         tone="text-sky-700 dark:text-sky-400"
                                     />
                                 </div>
@@ -2501,15 +2536,17 @@ function MutasiForm({
                                                     (st) => (
                                                         <th
                                                             key={st}
+                                                            title={
+                                                                STATUS_MESIN_NAME[
+                                                                    st
+                                                                ]
+                                                            }
                                                             className={cn(
                                                                 paperTh,
-                                                                'w-24',
+                                                                'w-12',
                                                             )}
                                                         >
-                                                            Mesin{' '}
-                                                            {STATUS_MESIN_LABEL[
-                                                                st
-                                                            ] ?? st}
+                                                            {st}
                                                         </th>
                                                     ),
                                                 )}
@@ -2560,9 +2597,12 @@ function MutasiForm({
                                                                         )
                                                                     }
                                                                     disabled={
-                                                                        locked
+                                                                        locked ||
+                                                                        fromLogsheet(
+                                                                            m.machine_id,
+                                                                        )
                                                                     }
-                                                                    label={`${STATUS_MESIN_LABEL[st] ?? st} ${m.nama}`}
+                                                                    label={`${STATUS_MESIN_NAME[st] ?? st} ${m.nama}`}
                                                                 />
                                                             </td>
                                                         ),

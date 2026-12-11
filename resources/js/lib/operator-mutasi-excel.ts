@@ -278,12 +278,15 @@ export async function downloadMutasiWorkbook(
     r += kejadianRows + 1;
 
     // Gangguan mesin + mesin operasi / standby.
-    const operasi = data.mesin.filter((m) => m.status === 'operasi');
-    const standby = data.mesin.filter((m) => m.status === 'standby');
+    // Status mesin = logsheet codes (user, 2026-12-11): OPS → Operasi, the rest under Standby / Tidak Operasi with the code.
+    const operasi = data.mesin.filter((m) => m.status === 'OPS');
+    const standby = data.mesin
+        .filter((m) => m.status !== null && m.status !== 'OPS')
+        .map((m) => ({ ...m, nama: `${m.nama} (${m.status})` }));
     const statusRows = Math.max(3, operasi.length, standby.length);
     block(sheet, r, 1, r, 5, 'Gangguan Mesin', { ...HEAD, align: 'left' });
     put(sheet, r, 6, 'Mesin Operasi', HEAD);
-    put(sheet, r, 7, 'Mesin Standby', HEAD);
+    put(sheet, r, 7, 'Mesin Standby / Tidak Operasi', HEAD);
     r++;
     block(
         sheet,

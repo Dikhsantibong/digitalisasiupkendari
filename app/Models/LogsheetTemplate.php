@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\MachineStatus;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -99,12 +100,15 @@ class LogsheetTemplate extends Model
      * (user, 2026-11-22: PLTD Poasia Lokal 02 hourly, Lokal 03 & Cylinder Head
      * every 2 hours). A template without sheets has one sheet: its time slots.
      *
-     * @return list<array{key: string, name: string, interval: string|null, slots: list<string>, summary: bool}>
+     * `fill_statuses` (user, 2026-12-11): status mesin besides OPS in which the
+     * lembar is still filled (PLTD Poasia CCR 2 while RSH); empty = only OPS.
+     *
+     * @return list<array{key: string, name: string, interval: string|null, slots: list<string>, summary: bool, fill_statuses: list<string>}>
      */
     public function sheetList(): array
     {
         if (empty($this->sheets)) {
-            return [['key' => self::SINGLE_SHEET, 'name' => $this->name, 'interval' => null, 'slots' => $this->slots(), 'summary' => false]];
+            return [['key' => self::SINGLE_SHEET, 'name' => $this->name, 'interval' => null, 'slots' => $this->slots(), 'summary' => false, 'fill_statuses' => []]];
         }
 
         return array_values(array_map(fn (array $sheet): array => [
@@ -113,13 +117,38 @@ class LogsheetTemplate extends Model
             'interval' => $sheet['interval'] ?? null,
             'slots' => array_values($sheet['slots'] ?? []) ?: self::DEFAULT_SLOTS,
             'summary' => (bool) ($sheet['summary'] ?? false),
+            'fill_statuses' => self::fillStatuses($sheet['fill_statuses'] ?? []),
         ], $this->sheets));
+    }
+
+    /**
+     * Whether a lembar is filled while the machine has this status: always on
+     * OPS, else only the statuses the lembar lists (fill_statuses).
+     *
+     * @param  array<string, mixed>  $sheet
+     */
+    public static function sheetAllows(array $sheet, MachineStatus $status): bool
+    {
+        return $status->allowsReadings() || in_array($status->value, $sheet['fill_statuses'] ?? [], true);
+    }
+
+    /**
+     * The valid non-OPS status codes of a fill_statuses list.
+     *
+     * @return list<string>
+     */
+    public static function fillStatuses(mixed $codes): array
+    {
+        return array_values(array_unique(array_filter(
+            array_map('strval', is_array($codes) ? $codes : []),
+            fn (string $code): bool => ($status = MachineStatus::tryFrom($code)) !== null && ! $status->allowsReadings(),
+        )));
     }
 
     /**
      * One sheet by key, else the first one.
      *
-     * @return array{key: string, name: string, interval: string|null, slots: list<string>, summary: bool}
+     * @return array{key: string, name: string, interval: string|null, slots: list<string>, summary: bool, fill_statuses: list<string>}
      */
     public function sheet(?string $key): array
     {

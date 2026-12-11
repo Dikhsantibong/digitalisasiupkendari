@@ -47,6 +47,8 @@ type SheetDef = {
     interval: string | null;
     summary: boolean;
     slots: string[];
+    /** Status mesin besides OPS in which the lembar is still filled (user, 2026-12-11: CCR 2 while RSH). */
+    fill_statuses?: string[];
 };
 
 type Template = {
@@ -508,6 +510,7 @@ function TemplateEditor({
                     interval: sheet.interval,
                     summary: sheet.summary,
                     slots: sheet.slots,
+                    fill_statuses: sheet.fill_statuses ?? [],
                 })),
                 patrol_items: patrol.map(({ system, peralatan }) => ({
                     system,
@@ -1027,6 +1030,40 @@ function TemplateEditor({
                                     }
                                 />
                                 Baris MIN / MAX / RATA2
+                            </label>
+                            <label
+                                className="flex h-9 items-center gap-2 text-[13px]"
+                                title="Lembar ini tetap dapat diisi operator saat status mesin RSH (Reserve Shutdown / standby)."
+                            >
+                                <Checkbox
+                                    checked={(
+                                        currentSheet.fill_statuses ?? []
+                                    ).includes('RSH')}
+                                    disabled={readOnly}
+                                    onCheckedChange={(v) =>
+                                        updateSheet(currentSheet.key, {
+                                            fill_statuses:
+                                                v === true
+                                                    ? [
+                                                          ...(
+                                                              currentSheet.fill_statuses ??
+                                                              []
+                                                          ).filter(
+                                                              (c) =>
+                                                                  c !== 'RSH',
+                                                          ),
+                                                          'RSH',
+                                                      ]
+                                                    : (
+                                                          currentSheet.fill_statuses ??
+                                                          []
+                                                      ).filter(
+                                                          (c) => c !== 'RSH',
+                                                      ),
+                                        })
+                                    }
+                                />
+                                Tetap diisi saat RSH (standby)
                             </label>
                             {canManage && (
                                 <div className="ml-auto flex gap-2">

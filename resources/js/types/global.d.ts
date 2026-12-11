@@ -36,6 +36,8 @@ declare module '@inertiajs/core' {
                 starts_at: string | null;
                 ends_at: string | null;
             }>;
+            /** Super Admin only: active units for the phone review bar (null otherwise). */
+            reviewUnits?: Array<{ id: number; name: string }> | null;
             [key: string]: unknown;
         };
     }

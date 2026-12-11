@@ -7,6 +7,8 @@ import { MaintenanceBanner } from '@/components/maintenance-banner';
 import { MobileTableCards } from '@/components/mobile/table-cards';
 import { ScheduleTaskBanner } from '@/components/notifications/schedule-tasks';
 import { AttendanceAlertBanner } from '@/components/operator/attendance-alert-banner';
+import { LogsheetAlertBanner } from '@/components/operator/logsheet-alert-banner';
+import { MutasiAlertBanner } from '@/components/operator/mutasi-alert-banner';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useMobileModuleCandidate } from '@/hooks/use-mobile-module';
 import AppLayoutTemplate from '@/layouts/app/app-sidebar-layout';
@@ -59,6 +61,8 @@ function AppLayoutContent({
             <MaintenanceBanner />
             {/* The absen still owed by the user's Jadwal Shift (operators & project leader). */}
             <AttendanceAlertBanner />
+            <LogsheetAlertBanner />
+            <MutasiAlertBanner />
             {/* Today's scheduled input duties still waiting for the user / their regu. */}
             <ScheduleTaskBanner />
             <MobileTableCards

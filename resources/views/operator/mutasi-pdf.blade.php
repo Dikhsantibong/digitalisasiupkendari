@@ -1,9 +1,14 @@
 {{-- PDF (A4 portrait) Lembar Mutasi Operator — satu lembar per tanggal + shift, tata letak mengikuti formulir kertas. Data: Operator\MutasiController::pdf(). --}}
 @php
     $check = '&#10003;';
-    $mesin = $mutasi->mesin ?? [];
-    $operasi = collect($mesin)->where('status', 'operasi')->values();
-    $standby = collect($mesin)->where('status', 'standby')->values();
+    // Status mesin = the Logsheet Operator's codes (user, 2026-12-11): OPS under Mesin Operasi, every other code under Standby / Tidak Operasi with its code.
+    $mesin = $mesinRows ?? $mutasi->mesin ?? [];
+    $operasi = collect($mesin)->filter(fn (array $m): bool => \App\Models\OperatorMutasi::normalizeStatusMesin($m['status'] ?? null) === 'OPS')->values();
+    $standby = collect($mesin)
+        ->map(fn (array $m): array => [...$m, 'code' => \App\Models\OperatorMutasi::normalizeStatusMesin($m['status'] ?? null)])
+        ->filter(fn (array $m): bool => $m['code'] !== null && $m['code'] !== 'OPS')
+        ->map(fn (array $m): array => [...$m, 'nama' => $m['nama'].' ('.$m['code'].')'])
+        ->values();
     $statusRows = max(3, $operasi->count(), $standby->count());
     // Start / stop from Start Stop Engine first, then what the regu wrote (user, 2026-11-24).
     $kejadian = [...array_map(fn (array $e): array => ['jam' => $e['jam'], 'uraian' => $e['uraian']], $startStop ?? []), ...($mutasi->kejadian ?? [])];
@@ -133,7 +138,7 @@
             <tr>
                 <th style="text-align: left;">Gangguan Mesin</th>
                 <th style="width: 19%;">Mesin Operasi</th>
-                <th style="width: 19%;">Mesin Standby</th>
+                <th style="width: 19%;">Mesin Standby / Tidak Operasi</th>
             </tr>
         </thead>
         <tbody>

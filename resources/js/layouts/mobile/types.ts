@@ -6,6 +6,9 @@ import type { LucideIcon } from 'lucide-react';
  * `label` stays the full name for the page top bar and the desktop sidebar.
  */
 export const MOBILE_MENU_GROUPS = [
+    // Super Admin phone shell (user, 2026-12-11): review first, then the laporan.
+    { key: 'sa-review', label: 'Review Input & Laporan' },
+    { key: 'sa-laporan', label: 'Laporan Semua Modul' },
     { key: 'umum', label: 'Umum' },
     { key: 'monitoring', label: 'Monitoring' },
     // Project Leader: one Laporan page & the SLA gabungan (like its desktop sidebar).
@@ -57,6 +60,9 @@ export const MOBILE_MENU_GROUPS = [
     { key: 'k3-input', label: 'Input K3 & Keamanan' },
     { key: 'k3-formulir', label: 'Formulir K3 & Keamanan' },
     { key: 'k3-laporan', label: 'Laporan K3 & Keamanan' },
+    // Super Admin: the K3 Pengusahaan (Akses 2) pages apart from the K3 Project ones of the same name.
+    { key: 'sa-k3u-input', label: 'Input K3 Pengusahaan (Akses 2)' },
+    { key: 'sa-k3u-formulir', label: 'Formulir K3 Pengusahaan (Akses 2)' },
     { key: 'log-jadwal', label: 'Jadwal Logistik & Gudang', home: 'Jadwal' },
     { key: 'log-input', label: 'Input Logistik & Gudang' },
     { key: 'log-laporan', label: 'Laporan Logistik & Gudang' },
@@ -133,4 +139,6 @@ export type MobileModule = {
      * report documents from its one Laporan page, not the per-module ones).
      */
     backTo?: { paths: RegExp; component: string };
+    /** Menu keys shown as large cards on top of the home (Super Admin review). */
+    featured?: string[];
 };

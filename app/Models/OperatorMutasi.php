@@ -59,8 +59,30 @@ class OperatorMutasi extends Model
     /** @var list<string> */
     public const PELUMAS = ['normal', 'rendah', 'tinggi'];
 
-    /** @var list<string> */
-    public const STATUS_MESIN = ['operasi', 'standby', 'gangguan'];
+    /**
+     * Status mesin = the Logsheet Operator's codes (user, 2026-12-11): OPS /
+     * RSH / FO / MO / PO / MB (App\Enums\MachineStatus).
+     *
+     * @var list<string>
+     */
+    public const STATUS_MESIN = ['OPS', 'RSH', 'FO', 'MO', 'PO', 'MB'];
+
+    /**
+     * The former Lembar Mutasi statuses (before 2026-12-11) and the logsheet code each stands for.
+     *
+     * @var array<string, string>
+     */
+    public const LEGACY_STATUS_MESIN = ['operasi' => 'OPS', 'standby' => 'RSH', 'gangguan' => 'FO'];
+
+    /** A saved or posted status mesin as a logsheet code (old sheets keep operasi / standby / gangguan). */
+    public static function normalizeStatusMesin(?string $status): ?string
+    {
+        if ($status === null || $status === '') {
+            return null;
+        }
+
+        return in_array($status, self::STATUS_MESIN, true) ? $status : (self::LEGACY_STATUS_MESIN[$status] ?? null);
+    }
 
     public function isReceived(): bool
     {

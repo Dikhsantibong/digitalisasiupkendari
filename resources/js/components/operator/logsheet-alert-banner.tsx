@@ -1,0 +1,170 @@
+import { Link, router, usePage } from '@inertiajs/react';
+import { ChevronRight, AlarmClock, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { cn } from '@/lib/utils';
+
+type LogsheetAlertItem = {
+    engine_id: number;
+    machine: string;
+    sheet_key: string;
+    sheet: string;
+    interval: string | null;
+    slot: string;
+    log_date: string;
+    due_at: string;
+    deadline: string;
+    late: boolean;
+    url: string;
+};
+
+type LogsheetAlert = {
+    title: string;
+    message: string;
+    url: string;
+    late: boolean;
+    key: string;
+    items: LogsheetAlertItem[];
+};
+
+/** Re-check every minute so a new reading hour shows on a page left open. */
+const REFRESH_MS = 60 * 1000;
+
+/** How many lembar the panel lists before "+N lainnya". */
+const MAX_ITEMS = 6;
+
+/**
+ * Hourly Logsheet Operator reminder (user, 2026-12-11): the reading hours the
+ * on-duty operator still has to fill — each lembar at its own interval (every
+ * hour, every 2 hours, …) from its time until it locks. Computed by the server
+ * (LogsheetReminders::pendingFor → prop `logsheetAlert`), so it shows without
+ * the reminder cron. "Tutup" hides that hour for this browser session only.
+ */
+export function LogsheetAlertBanner({
+    className,
+}: { className?: string } = {}) {
+    const { props } = usePage();
+    const alert = (props.logsheetAlert ?? null) as LogsheetAlert | null;
+    const [dismissed, setDismissed] = useState<string | null>(null);
+
+    useEffect(() => {
+        const timer = window.setInterval(() => {
+            if (document.visibilityState === 'visible') {
+                router.reload({ only: ['logsheetAlert'] });
+            }
+        }, REFRESH_MS);
+
+        return () => window.clearInterval(timer);
+    }, []);
+
+    if (!alert || alert.items.length === 0) {
+        return null;
+    }
+
+    const key = `logsheet-alert:${alert.key}:${alert.items.length}`;
+    let hidden = dismissed === key;
+
+    try {
+        hidden ||= window.sessionStorage.getItem(key) === '1';
+    } catch {
+        // Storage blocked: the panel just stays.
+    }
+
+    if (hidden) {
+        return null;
+    }
+
+    const dismiss = () => {
+        try {
+            window.sessionStorage.setItem(key, '1');
+        } catch {
+            // Storage blocked: hidden until the next visit only.
+        }
+
+        setDismissed(key);
+    };
+
+    const shown = alert.items.slice(0, MAX_ITEMS);
+    const more = alert.items.length - shown.length;
+
+    return (
+        <div
+            role="alert"
+            className={cn(
+                'mx-4 mt-3 rounded-xl border px-3.5 py-3 text-[13px] shadow-xs sm:rounded-md sm:px-3 sm:py-2.5 md:mx-6',
+                alert.late
+                    ? 'border-red-300 bg-red-50 text-red-950 dark:border-red-800 dark:bg-red-950/40 dark:text-red-100'
+                    : 'border-sky-300 bg-sky-50 text-sky-950 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-100',
+                className,
+            )}
+        >
+            <div className="flex items-start gap-3">
+                <span
+                    className={cn(
+                        'flex size-8 shrink-0 items-center justify-center rounded-lg',
+                        alert.late
+                            ? 'bg-red-500/15 text-red-700 dark:text-red-200'
+                            : 'bg-sky-500/15 text-sky-700 dark:text-sky-200',
+                    )}
+                >
+                    <AlarmClock className="size-4" />
+                </span>
+                <div className="min-w-0 flex-1">
+                    <p className="leading-snug font-semibold">{alert.title}</p>
+                    <p className="mt-0.5 leading-snug opacity-90">
+                        {alert.message}
+                    </p>
+                </div>
+                <button
+                    type="button"
+                    onClick={dismiss}
+                    className="-mt-0.5 -mr-1 shrink-0 rounded-md p-1 opacity-70 hover:opacity-100"
+                    aria-label="Tutup pengingat logsheet"
+                >
+                    <X className="size-4" />
+                </button>
+            </div>
+            <ul className="mt-2.5 grid gap-1.5 sm:grid-cols-2 xl:grid-cols-3">
+                {shown.map((item) => (
+                    <li
+                        key={`${item.engine_id}-${item.sheet_key}-${item.due_at}`}
+                    >
+                        <Link
+                            href={item.url}
+                            className="flex items-center gap-2 rounded-lg border border-current/15 bg-background/70 px-2.5 py-2 text-foreground hover:bg-background active:scale-[0.99]"
+                        >
+                            <span
+                                className={cn(
+                                    'shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-bold tabular-nums',
+                                    item.late
+                                        ? 'bg-red-600 text-white'
+                                        : 'bg-sky-600 text-white',
+                                )}
+                            >
+                                {item.slot}
+                            </span>
+                            <span className="min-w-0 flex-1">
+                                <span className="block truncate text-[12.5px] font-semibold">
+                                    {item.machine}
+                                </span>
+                                <span className="block truncate text-[11.5px] text-muted-foreground">
+                                    {item.sheet}
+                                    {item.interval ? ` · ${item.interval}` : ''}
+                                    {` · batas ${item.deadline}`}
+                                </span>
+                            </span>
+                            <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                        </Link>
+                    </li>
+                ))}
+            </ul>
+            {more > 0 && (
+                <p className="mt-1.5 text-[12px] opacity-80">
+                    +{more} lembar lainnya —{' '}
+                    <Link href={alert.url} className="font-semibold underline">
+                        buka logsheet
+                    </Link>
+                </p>
+            )}
+        </div>
+    );
+}

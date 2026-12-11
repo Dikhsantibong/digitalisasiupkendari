@@ -18,6 +18,12 @@
         <td style="width: 30%;"><b>Status Mesin:</b> {{ $machineStatus ?? 'OPS' }}{{ !empty($machineStatusLabel) ? ' - '.$machineStatusLabel : '' }}{{ !empty($machineStatusNote) ? ' ('.$machineStatusNote.')' : '' }}</td>
         <td style="text-align: right;">@if(!empty($operatorName))<b>Operator:</b> {{ $operatorName }} · @endif<b>Status:</b> {{ $status }}</td>
     </tr>
+    @if(!empty($reviewMarks))
+        {{-- Daily review (user, 2026-12-11): Koordinator Operasi, then TL Operasi. --}}
+        <tr>
+            <td colspan="4"><b>Direview Koordinator Operasi:</b> {{ $reviewMarks['koordinator'] ?? 'belum' }} · <b>Direview TL Operasi:</b> {{ $reviewMarks['tl'] ?? 'belum' }}</td>
+        </tr>
+    @endif
 </table>
 
 <table class="grid">
