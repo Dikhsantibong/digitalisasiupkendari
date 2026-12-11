@@ -2247,6 +2247,7 @@ Aturan data:
 | 2026-12-11 | **Logsheet CCR 1 PLTD Poasia — Power MW → kW**: sub kolom & satuan Power "MW" diganti "kW" (migrasi; kode `CCR1_POWER_MW` dan nilai yang sudah terisi tidak dikonversi). |
 | 2026-12-11 | **Logsheet CCR 2 PLTD Poasia tetap diisi saat RSH**: lembar template kini punya pengaturan *Tetap diisi saat RSH (standby)* (Template Form Mesin → Lembar & Jam; `sheets[].fill_statuses`), diaktifkan untuk CCR 2 lewat migrasi. Saat mesin RSH, operator tetap bisa membuka & mengisi CCR 2 (mesin ikut muncul di pilihan mesin, tombol "Isi Logsheet CCR 2"), status mesin tetap RSH; lembar lain tetap hanya diisi saat OPS. Pengingat per jam mengikuti aturan yang sama. |
 | 2026-12-11 | **Panel pengingat serah terima Lembar Mutasi untuk Leader Shift**: mulai 1 jam sebelum shift (Jadwal Shift) selesai sampai lembar mutasi shift itu *Diserahkan* (paling lama 2 jam setelah shift selesai), Leader Shift melihat panel "Siapkan serah terima Lembar Mutasi" (merah setelah jam pulang) dengan tombol ke lembarnya; push sekali per shift lewat `notifications:send-reminders`. |
+| 2026-12-11 | **Akun Officer CBM, PDM & MATLEV PLTD Wua-Wua**: 5 akun + Master Pegawai (Agung Saputra, Triono, Ikbal Patappoi, Lathifah Zahrani Madjid, Rahma Yulia Umar; email `{nama}.wuawua@upkendari.co.id`, role Koordinator PdM, jabatan bebas "Officer CBM, PDM & MATLEV" divisi PdM sehingga tidak mengambil alih penandatangan *Office PDM*) lewat migrasi aditif; kata sandi awal "password". |
 
 ## 17. Standar Teknis
 
