@@ -427,8 +427,8 @@ enum RoleName: string
                 PermissionName::PdmLaporanView,
                 PermissionName::PdmMasterViewAny,
                 PermissionName::PdmMasterManage,
-                // PdM also inputs Laporan Kegiatan Pemeliharaan (shared with Pemeliharaan).
-                PermissionName::HarLapanganLaporanKegiatan,
+                // Laporan Kegiatan Pemeliharaan stays with Pemeliharaan (user, 2026-12-11);
+                // PdM fills its own Laporan Kegiatan PdM (pdm.input.*).
                 PermissionName::OperatorPresensi,
                 PermissionName::MonitoringView,
             ],

@@ -10,6 +10,7 @@ import { PageHeader } from '@/components/page-header';
 import { PdmDocumentHeader } from '@/components/pdm/document-header';
 import { PdmInputToolbar } from '@/components/pdm/input-toolbar';
 import type { PdmInputFilters } from '@/components/pdm/input-toolbar';
+import { PdmDesktopOnly } from '@/components/pdm/mobile-input';
 import { AutoWrapCellInput } from '@/components/ui/auto-wrap-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -116,6 +117,7 @@ export default function PdmPermitToWorkInput({ unit, kop_lines, filters, options
                     title="Laporan Permit to Work (PTW) Pembangkit"
                     description={`Pencatatan izin kerja tim PdM dan status Open/Close — ${unit.name} · ${periodLabel}.`}
                     actions={
+                        compact ? undefined : (
                         <div className="flex flex-wrap gap-2">
                             <Button variant="outline" onClick={() => router.get(pdmInput.index().url)}>Kembali</Button>
                             <Button variant="outline" onClick={exportExcel} disabled={exporting} className="gap-1.5">
@@ -133,6 +135,7 @@ export default function PdmPermitToWorkInput({ unit, kop_lines, filters, options
                                 </Button>
                             )}
                         </div>
+                        )
                     }
                 />
 
@@ -140,7 +143,7 @@ export default function PdmPermitToWorkInput({ unit, kop_lines, filters, options
 
                 <PdmDocumentHeader lines={kop_lines} period={periodLabel} />
 
-                {!has_saved && <p className="text-[13px] text-muted-foreground">Belum ada PTW tersimpan untuk periode ini. Baris tanpa uraian &amp; tanggal tidak ikut disimpan.</p>}
+                {!has_saved && <PdmDesktopOnly><p className="text-[13px] text-muted-foreground">Belum ada PTW tersimpan untuk periode ini. Baris tanpa uraian &amp; tanggal tidak ikut disimpan.</p></PdmDesktopOnly>}
 
                 {compact ? (
                     <>
@@ -258,9 +261,10 @@ export default function PdmPermitToWorkInput({ unit, kop_lines, filters, options
                     </table>
                 </div>
                 )}
+                {compact && can_write && <div className="h-20" />}
 
-                {can_write && (
-                    <div className={compact ? 'pb-24' : undefined}>
+                {can_write && !compact && (
+                    <div>
                         <Button variant="outline" size="sm" onClick={addRow} className="gap-1.5">
                             <Plus className="size-4" />
                             Tambah Baris

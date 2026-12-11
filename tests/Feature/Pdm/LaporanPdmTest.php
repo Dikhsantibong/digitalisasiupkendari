@@ -52,7 +52,7 @@ class LaporanPdmTest extends TestCase
                 ->where('format', 'html')
                 ->loadDeferredProps('document', fn ($page) => $page
                     ->where('content', function (string $content): bool {
-                        foreach (['jadwal-harian', 'jadwal-patrol-check', 'jadwal-5s5r', 'jadwal-meeting', 'kesiapan-apd', 'sample-monitoring', 'permit-to-work', 'checklist-5s5r', 'air-pendingin', 'kontrol-material', 'realisasi-prediktif'] as $key) {
+                        foreach (['jadwal-harian', 'jadwal-patrol-check', 'jadwal-5s5r', 'jadwal-meeting', 'jadwal-piket-on-call', 'jadwal-pembuatan-ik', 'kesiapan-apd', 'sample-monitoring', 'permit-to-work', 'checklist-5s5r', 'air-pendingin', 'kontrol-material', 'realisasi-prediktif'] as $key) {
                             if (! str_contains($content, 'id="part-'.$key.'"')) {
                                 return false;
                             }

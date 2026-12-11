@@ -1,10 +1,13 @@
 import { OPERASI_MONTHS, OperasiSelect } from '@/components/operasi/filter-select';
+import { useSimplifiedMobileInput } from '@/hooks/use-mobile-module';
 import type { IdName } from '@/types';
 
 export type PdmInputFilters = { unit_id: number; month: number; year: number };
 
 /**
- * Unit / bulan / tahun filter bar shared by the PdM input pages.
+ * Unit / bulan / tahun filter bar shared by the PdM input pages. Inside the
+ * phone shell the page uses the account's unit & the current period, so the
+ * bar is left out (the bottom bar shows Simpan / Tersimpan).
  */
 export function PdmInputToolbar({
     filters,
@@ -17,6 +20,12 @@ export function PdmInputToolbar({
     onChange: (patch: Partial<PdmInputFilters>) => void;
     dirty?: boolean;
 }) {
+    const simplified = useSimplifiedMobileInput();
+
+    if (simplified) {
+        return <span data-mobile-hidden hidden />;
+    }
+
     return (
         <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3">
             <OperasiSelect

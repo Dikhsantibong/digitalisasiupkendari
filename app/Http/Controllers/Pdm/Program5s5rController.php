@@ -15,6 +15,7 @@ use App\Services\Jadwal\JadwalRealisasiSync;
 use App\Services\Notifications\EventNotifier;
 use App\Services\Operasi\ShiftScheduleLookup;
 use App\Services\Pdm\PdmJadwalSigners;
+use App\Services\Pdm\PdmPersonnel;
 use App\Services\Reports\UlReportScope;
 use App\Support\JadwalPdf;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -101,12 +102,14 @@ class Program5s5rController extends Controller
             ];
         })->all();
 
-        // Fetch employees for this unit (with signature path indicator)
-        $employees = Employee::query()
-            ->where('unit_id', $unit->id)
-            ->where('is_active', true)
-            ->orderBy('name')
-            ->get(['id', 'name', 'nip', 'position', 'signature_path']);
+        // PIC choices: only the unit's PdM personnel (user, 2026-12-11), plus a PIC
+        // already saved on a row so its name keeps showing.
+        $employees = PdmPersonnel::forUnit($unit);
+        $savedPics = PdmJadwal5s5r::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)
+            ->whereNotNull('employee_id')->pluck('employee_id')->diff($employees->pluck('id'));
+        if ($savedPics->isNotEmpty()) {
+            $employees = $employees->concat(Employee::query()->whereKey($savedPics)->get(['id', 'name', 'nip', 'position', 'signature_path']));
+        }
 
         $meta = PdmJadwalMeta::query()->firstOrNew([
             'unit_id' => $unit->id,

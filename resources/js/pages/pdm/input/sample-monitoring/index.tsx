@@ -10,6 +10,7 @@ import { PdmCellSelect } from '@/components/pdm/cell-select';
 import { PdmDocumentHeader } from '@/components/pdm/document-header';
 import { PdmInputToolbar } from '@/components/pdm/input-toolbar';
 import type { PdmInputFilters } from '@/components/pdm/input-toolbar';
+import { PdmDesktopOnly, PdmMobileFold } from '@/components/pdm/mobile-input';
 import { AutoWrapCellInput } from '@/components/ui/auto-wrap-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -238,6 +239,7 @@ export default function PdmSampleMonitoringInput({ unit, kop_lines, filters, opt
                     title="Form Monitoring Pemeriksaan & Pengiriman Sample PdM"
                     description={`Pengiriman sampel oli/trafo, hasil analisis laboratorium, rekap, dan tindak lanjut temuan — ${unit.name} · ${periodLabel}.`}
                     actions={
+                        compact ? undefined : (
                         <div className="flex flex-wrap gap-2">
                             <Button variant="outline" onClick={() => router.get(pdmInput.index().url)}>Kembali</Button>
                             <Button variant="outline" onClick={exportExcel} disabled={exporting} className="gap-1.5">
@@ -255,6 +257,7 @@ export default function PdmSampleMonitoringInput({ unit, kop_lines, filters, opt
                                 </Button>
                             )}
                         </div>
+                        )
                     }
                 />
 
@@ -262,7 +265,8 @@ export default function PdmSampleMonitoringInput({ unit, kop_lines, filters, opt
 
                 <PdmDocumentHeader lines={kop_lines} period={periodLabel} />
 
-                <div className="grid gap-3 rounded-md border border-border bg-card p-3 md:grid-cols-2">
+                <PdmMobileFold title="Lokasi & PIC monitoring" hint="Data kepala formulir" filled={!header.pic_monitoring}>
+                <div className="pdm-fold-plain grid gap-3 rounded-md border border-border bg-card p-3 md:grid-cols-2">
                     <div className="flex flex-col gap-1.5">
                         <Label htmlFor="lokasi">Unit / Lokasi</Label>
                         <Input id="lokasi" value={header.lokasi} onChange={(e) => {
@@ -276,9 +280,12 @@ export default function PdmSampleMonitoringInput({ unit, kop_lines, filters, opt
 }} disabled={!can_write} />
                     </div>
                 </div>
+                </PdmMobileFold>
 
                 {!has_saved && (
+                    <PdmDesktopOnly>
                     <p className="text-[13px] text-muted-foreground">Belum ada data tersimpan untuk periode ini. Baris kosong tidak ikut disimpan.</p>
+                    </PdmDesktopOnly>
                 )}
 
                 {sectionTable('pengiriman')}
@@ -340,8 +347,9 @@ export default function PdmSampleMonitoringInput({ unit, kop_lines, filters, opt
 
                 {sectionTable('temuan')}
 
+                <PdmMobileFold title="Catatan monitoring" filled={header.catatan.trim() !== ''}>
                 <div className="flex flex-col gap-2">
-                    <div className="rounded-sm bg-[#1f4e79] px-3 py-1.5 text-xs font-semibold text-white">E. CATATAN MONITORING</div>
+                    {!compact && <div className="rounded-sm bg-[#1f4e79] px-3 py-1.5 text-xs font-semibold text-white">E. CATATAN MONITORING</div>}
                     <textarea
                         rows={4}
                         value={header.catatan}
@@ -352,6 +360,7 @@ export default function PdmSampleMonitoringInput({ unit, kop_lines, filters, opt
                         className="rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
                     />
                 </div>
+                </PdmMobileFold>
                 {compact && can_write && <div className="h-20" />}
             </div>
 

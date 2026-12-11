@@ -2,14 +2,10 @@ import { Head, router } from '@inertiajs/react';
 import {
     Activity,
     CalendarClock,
-    CheckCircle2,
-    ClipboardList,
-    Cpu,
     FileText,
     PhoneCall,
     ShieldCheck,
     Sparkles,
-    ZapOff,
 } from 'lucide-react';
 import {
     OPERASI_MONTHS,
@@ -45,7 +41,7 @@ const JADWAL_LIST: JadwalCard[] = [
     {
         title: 'Jadwal Piket Patrol Check PdM KIT',
         description:
-            'Jadwal piket patroli pemeriksaan pemantauan parameter predictive (HARMES & HARLIS) pembangkit.',
+            'Jadwal piket patroli pemeriksaan pemantauan parameter predictive pembangkit oleh personil PdM.',
         icon: ShieldCheck,
         target: '/pdm/jadwal/patrol-check',
     },
@@ -63,7 +59,20 @@ const JADWAL_LIST: JadwalCard[] = [
         icon: CalendarClock,
         target: '/pdm/jadwal/meeting',
     },
-
+    {
+        title: 'Jadwal Pembuatan IK PdM',
+        description:
+            'Rencana & realisasi pembuatan Instruksi Kerja (IK) PdM & MATLEV per bulan dalam satu tahun.',
+        icon: FileText,
+        target: '/pdm/jadwal/pembuatan-ik',
+    },
+    {
+        title: 'Jadwal Piket On Call PdM',
+        description:
+            'Jadwal piket on call personil PdM & MATLEV per tanggal, dengan target dan realisasi piket.',
+        icon: PhoneCall,
+        target: '/pdm/jadwal/piket-on-call',
+    },
 ];
 
 export default function PdmJadwalIndex({ filters, options }: Props) {
@@ -121,7 +130,9 @@ export default function PdmJadwalIndex({ filters, options }: Props) {
                             item.target === '/pdm/jadwal/harian' ||
                             item.target === '/pdm/jadwal/patrol-check' ||
                             item.target === '/pdm/jadwal/program-5s-5r' ||
-                            item.target === '/pdm/jadwal/meeting';
+                            item.target === '/pdm/jadwal/meeting' ||
+                            item.target === '/pdm/jadwal/pembuatan-ik' ||
+                            item.target === '/pdm/jadwal/piket-on-call';
 
                         return (
                             <div

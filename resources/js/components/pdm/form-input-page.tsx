@@ -26,6 +26,7 @@ import { PdmCellSelect } from '@/components/pdm/cell-select';
 import { PdmDocumentHeader } from '@/components/pdm/document-header';
 import { PdmInputToolbar } from '@/components/pdm/input-toolbar';
 import type { PdmInputFilters } from '@/components/pdm/input-toolbar';
+import { PdmMobileFold } from '@/components/pdm/mobile-input';
 import { PdmPatrolCheckMobile } from '@/components/pdm/patrol-check-pdm-mobile';
 import { Button } from '@/components/ui/button';
 import { FilePreviewThumb } from '@/components/ui/file-preview-thumb';
@@ -488,7 +489,7 @@ export function PdmFormInputPage({
         return Object.entries(groups).map(([group, items]) => (
             <div
                 key={`${position}-${group}`}
-                className="flex flex-col gap-2 rounded-md border border-border bg-card p-3"
+                className="pdm-fold-plain flex flex-col gap-2 rounded-md border border-border bg-card p-3"
             >
                 {group && (
                     <span className="text-[13px] font-semibold">{group}</span>
@@ -878,6 +879,18 @@ export function PdmFormInputPage({
             </div>
         );
 
+        // The form's header data (identitas) folds into one panel, open while a field is still empty.
+        const headerFields = form.fields.filter((f) => (f.position ?? 'header') === 'header');
+        const headerFold = headerFields.length > 0 && (
+            <PdmMobileFold
+                title="Identitas formulir"
+                hint={headerFields.map((f) => f.label).join(' · ')}
+                filled={can_write && headerFields.some((f) => String(header[f.key] ?? '').trim() === '')}
+            >
+                {fieldBlock('header')}
+            </PdmMobileFold>
+        );
+
         return (
             <>
                 <Head title={form.title} />
@@ -888,30 +901,7 @@ export function PdmFormInputPage({
                         title={form.title}
                         description={`${unit.name} · ${periodLabel}${machineName ? ` · ${machineName}` : ''}`}
                     />
-                    <div className="grid grid-cols-2 gap-2">
-                        <Button
-                            variant="outline"
-                            onClick={exportExcel}
-                            disabled={exporting}
-                            className="gap-1.5"
-                        >
-                            <FileSpreadsheet className="size-4 text-emerald-600" />
-                            {exporting ? 'Menyiapkan…' : 'Excel'}
-                        </Button>
-                        <Button
-                            variant="outline"
-                            onClick={() =>
-                                window.open(
-                                    forms.pdf(form.key, { query }).url,
-                                    '_blank',
-                                )
-                            }
-                            className="gap-1.5"
-                        >
-                            <Download className="size-4 text-rose-600" />
-                            PDF
-                        </Button>
-                    </div>
+                    {/* Phone (user, 2026-12-11): straight to the input — no Excel / PDF row, kop or info note. */}
                     <PdmInputToolbar
                         filters={filters}
                         options={options}
@@ -934,13 +924,6 @@ export function PdmFormInputPage({
                             />
                         </div>
                     )}
-                    {!document.saved && (
-                        <p className="text-[12px] text-muted-foreground">
-                            Belum ada data tersimpan untuk periode ini. Baris
-                            kosong tidak ikut disimpan.
-                        </p>
-                    )}
-
                     {form.key === 'patrol-check-pdm' && rows.checklist ? (
                         // Patrol Check PdM on the phone: the operator Patrol Check layout (user, 2026-12-03).
                         <PdmPatrolCheckMobile
@@ -958,12 +941,12 @@ export function PdmFormInputPage({
                                 }));
                                 touch();
                             }}
-                            header={fieldBlock('header')}
+                            header={headerFold}
                             footer={fieldBlock('footer')}
                         />
                     ) : (
                         <>
-                            {fieldBlock('header')}
+                            {headerFold}
 
                             <MobileCompactRows
                                 canWrite={can_write}

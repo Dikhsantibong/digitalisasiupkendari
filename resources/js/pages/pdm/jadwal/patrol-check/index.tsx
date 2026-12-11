@@ -68,10 +68,17 @@ type PersonnelOption = {
     group: string | null;
 };
 
-const CATEGORIES = [
-    { key: 'I. HARMES', short: 'HARMES' },
-    { key: 'II. HARLIS', short: 'HARLIS' },
-] as const;
+/** A month not saved yet has one category: the unit's PdM personnel (user, 2026-12-11). */
+const PDM_CATEGORY = 'I. PERSONIL PDM';
+
+/** Labels of the categories; months saved before 2026-12-11 keep HARMES / HARLIS. */
+const CATEGORY_LABELS: Record<string, string> = {
+    [PDM_CATEGORY]: 'PERSONIL PDM',
+    'I. HARMES': 'HARMES (Pemeliharaan Mesin)',
+    'II. HARLIS': 'HARLIS (Pemeliharaan Listrik)',
+};
+
+const categoryShort = (key: string): string => key.replace(/^[IVX]+\.\s*/, '');
 
 /**
  * Moves a personil row to the end of another category and renumbers every
@@ -167,7 +174,7 @@ type Props = {
         units: IdName[];
         years: number[];
         employees: EmployeeOption[];
-        /** Pemeliharaan personnel (Harmes / Harlist first) for the piket names. */
+        /** The unit's PdM personnel (akun / pegawai PdM) for the piket names. */
         personnel?: PersonnelOption[];
     };
     days: DayInfo[];
@@ -220,7 +227,7 @@ export default function PdmJadwalPatrolCheckIndex({
     const [editingRowIndex, setEditingRowIndex] = useState<number | null>(null);
 
     // Add Form State
-    const [newCategory, setNewCategory] = useState('I. HARMES');
+    const [newCategory, setNewCategory] = useState(PDM_CATEGORY);
     const [newEmployeeId, setNewEmployeeId] = useState<string>('');
     const [newNama, setNewNama] = useState('');
     const [newNoHp, setNewNoHp] = useState('');
@@ -228,7 +235,7 @@ export default function PdmJadwalPatrolCheckIndex({
 
     // Edit Form State
     const [editForm, setEditForm] = useState({
-        kategori: 'I. HARMES',
+        kategori: PDM_CATEGORY,
         no_urut: '',
         employee_id: null as number | null,
         nama: '',
@@ -477,7 +484,7 @@ return;
         toast.success(`Personil ${newNama} berhasil ditambahkan ke ${newCategory}.`);
     };
 
-    /** Roll a personil to the other category (HARMES ⇄ HARLIS). */
+    /** Roll a personil to the other category (only when the sheet has two, e.g. HARMES ⇄ HARLIS). */
     const handleMoveCategory = (rowIndex: number, kategori: string) => {
         if (!can_write) {
             return;
@@ -491,7 +498,7 @@ return;
         );
     };
 
-    /** Pick the personil of a row from Data Pegawai pemeliharaan (or keep the typed name). */
+    /** Pick the personil of a row from the unit's PdM personnel (or keep the typed name). */
     const handlePickEmployee = (
         rowIndex: number,
         employeeId: number | null,
@@ -515,13 +522,24 @@ return;
         setDirty(true);
     };
 
-    const personnelOptions = (options.personnel ?? []).length
-        ? (options.personnel ?? []).map((p) => ({
-              id: p.id,
-              name: p.name,
-              position: p.position,
-          }))
-        : options.employees;
+    // Only the unit's PdM personnel (user, 2026-12-11) — never every employee.
+    const personnelOptions = (options.personnel ?? []).map((p) => ({
+        id: p.id,
+        name: p.name,
+        position: p.position,
+    }));
+
+    // The sheet's categories (header rows); a new month has only PERSONIL PDM.
+    const categoryKeys = Array.from(
+        new Set(rows.filter((r) => r.is_category_header).map((r) => r.kategori)),
+    );
+    const categories = (categoryKeys.length ? categoryKeys : [PDM_CATEGORY]).map((key) => ({
+        key,
+        short: categoryShort(key),
+        label: `${key.match(/^[IVX]+\./)?.[0] ?? ''} ${CATEGORY_LABELS[key] ?? categoryShort(key)}`.trim(),
+    }));
+    const otherCategory = (kategori: string): string | undefined =>
+        categories.find((c) => c.key !== kategori)?.key;
 
     // Select employee in Add modal
     const handleSelectEmployeeAdd = (empIdStr: string) => {
@@ -815,7 +833,7 @@ return { ...SPECS.cell, fill: baseBg };
                             <strong className="text-foreground">
                                 {month_name} {filters.year}
                             </strong>{' '}
-                            • Matriks Piket Patroli Predictive (HARMES &amp; HARLIS)
+                            • Matriks Piket Patroli Predictive (Personil PdM)
                         </p>
                     </div>
 
@@ -977,14 +995,15 @@ return { ...SPECS.cell, fill: baseBg };
                                                 labelText={row.nama}
                                                 onSelect={(id, name) => handlePickEmployee(rows.indexOf(row), id, name)}
                                                 variant="badge"
-                                                placeholder="Pilih personil pemeliharaan"
+                                                placeholder="Pilih personil PdM"
                                             />
                                         )}
+                                        {categories.length > 1 && (
                                         <div className="flex flex-col gap-1 text-[12px] text-muted-foreground">
                                             Kelompok
                                             <ChoiceChips
-                                                options={CATEGORIES.map((c) => c.key)}
-                                                labels={Object.fromEntries(CATEGORIES.map((c) => [c.key, c.short]))}
+                                                options={categories.map((c) => c.key)}
+                                                labels={Object.fromEntries(categories.map((c) => [c.key, c.short]))}
                                                 value={row.kategori}
                                                 onChange={(next) => {
                                                     if (next && next !== row.kategori) {
@@ -994,6 +1013,7 @@ return { ...SPECS.cell, fill: baseBg };
                                                 disabled={!can_write}
                                             />
                                         </div>
+                                        )}
                                         <div className="grid grid-cols-2 gap-2">
                                             <TimelineField label="No. HP" value={row.no_hp || ''} onChange={(v) => handleUpdateNoHp(rows.indexOf(row), v)} readOnly={!can_write} />
                                             <TimelineField label="Target" type="number" value={row.target} onChange={(v) => handleUpdateTarget(rows.indexOf(row), Number(v))} readOnly={!can_write} />
@@ -1130,7 +1150,7 @@ return { ...SPECS.cell, fill: baseBg };
                                                         labelText={row.nama}
                                                         onSelect={(id, name) => handlePickEmployee(rIdx, id, name)}
                                                         variant="icon"
-                                                        placeholder="Pilih personil pemeliharaan"
+                                                        placeholder="Pilih personil PdM"
                                                     />
                                                 )}
                                             </div>
@@ -1235,19 +1255,18 @@ return { ...SPECS.cell, fill: baseBg };
                                                         >
                                                             <RotateCcw className="size-3.5" />
                                                         </button>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() =>
-                                                                handleMoveCategory(
-                                                                    rIdx,
-                                                                    row.kategori === 'I. HARMES' ? 'II. HARLIS' : 'I. HARMES',
-                                                                )
-                                                            }
-                                                            className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-                                                            title={`Pindahkan ke ${row.kategori === 'I. HARMES' ? 'HARLIS' : 'HARMES'}`}
-                                                        >
-                                                            <ArrowRightLeft className="size-3.5" />
-                                                        </button>
+                                                        {otherCategory(row.kategori) && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    handleMoveCategory(rIdx, otherCategory(row.kategori) as string)
+                                                                }
+                                                                className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                                                                title={`Pindahkan ke ${categoryShort(otherCategory(row.kategori) as string)}`}
+                                                            >
+                                                                <ArrowRightLeft className="size-3.5" />
+                                                            </button>
+                                                        )}
                                                         <button
                                                             type="button"
                                                             onClick={() => openEditRowModal(rIdx)}
@@ -1283,7 +1302,13 @@ return { ...SPECS.cell, fill: baseBg };
                         <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => setAddDialogOpen(true)}
+                            onClick={() => {
+                                if (!categories.some((c) => c.key === newCategory)) {
+                                    setNewCategory(categories[0].key);
+                                }
+
+                                setAddDialogOpen(true);
+                            }}
                             className="gap-1.5 text-xs border-dashed"
                         >
                             <Plus className="size-3.5" />
@@ -1310,8 +1335,11 @@ return { ...SPECS.cell, fill: baseBg };
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="I. HARMES" className="text-xs">I. HARMES (Pemeliharaan Mesin)</SelectItem>
-                                    <SelectItem value="II. HARLIS" className="text-xs">II. HARLIS (Pemeliharaan Listrik)</SelectItem>
+                                    {categories.map((c) => (
+                                        <SelectItem key={c.key} value={c.key} className="text-xs">
+                                            {c.label}
+                                        </SelectItem>
+                                    ))}
                                 </SelectContent>
                             </Select>
                         </div>
@@ -1389,8 +1417,11 @@ return { ...SPECS.cell, fill: baseBg };
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="I. HARMES" className="text-xs">I. HARMES (Pemeliharaan Mesin)</SelectItem>
-                                    <SelectItem value="II. HARLIS" className="text-xs">II. HARLIS (Pemeliharaan Listrik)</SelectItem>
+                                    {categories.map((c) => (
+                                        <SelectItem key={c.key} value={c.key} className="text-xs">
+                                            {c.label}
+                                        </SelectItem>
+                                    ))}
                                 </SelectContent>
                             </Select>
                         </div>

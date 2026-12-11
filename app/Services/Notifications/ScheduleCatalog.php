@@ -32,6 +32,8 @@ use App\Models\PdmJadwal5s5r;
 use App\Models\PdmJadwalHarian;
 use App\Models\PdmJadwalMeeting;
 use App\Models\PdmJadwalPatrolCheck;
+use App\Models\PdmJadwalPembuatanIk;
+use App\Models\PdmJadwalPiketOnCall;
 use App\Services\Har\HarFieldStaff;
 use App\Support\LogistikJadwal;
 use Illuminate\Database\Eloquent\Builder;
@@ -393,6 +395,19 @@ class ScheduleCatalog
                 ],
                 'title' => fn ($r): string => (string) $r->uraian,
             ],
+            [
+                'key' => 'pdm:piket-on-call',
+                'module' => 'pdm',
+                'label' => 'Piket On Call',
+                'model' => PdmJadwalPiketOnCall::class,
+                'route' => 'pdm.jadwal.piket-on-call.index',
+                'period' => 'month',
+                'cells' => ['piket'],
+                'person' => 'employee_id',
+                'requires_input' => false,
+                'title' => fn ($r): string => (string) $r->nama,
+            ],
+            ['key' => 'pdm:pembuatan-ik', 'module' => 'pdm', 'label' => 'Pembuatan IK', 'model' => PdmJadwalPembuatanIk::class, 'route' => 'pdm.jadwal.pembuatan-ik.index', 'period' => 'year', 'match' => 'month', 'cells' => ['rencana_bulan'], 'title' => fn ($r): string => (string) $r->instruksi_kerja],
             [
                 'key' => 'pdm:meeting',
                 'module' => 'pdm',

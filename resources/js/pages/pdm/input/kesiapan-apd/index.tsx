@@ -11,6 +11,7 @@ import { PdmCellSelect } from '@/components/pdm/cell-select';
 import { PdmDocumentHeader } from '@/components/pdm/document-header';
 import { PdmInputToolbar } from '@/components/pdm/input-toolbar';
 import type { PdmInputFilters } from '@/components/pdm/input-toolbar';
+import { PdmDesktopOnly, PdmMobileFold } from '@/components/pdm/mobile-input';
 import { AutoWrapCellInput } from '@/components/ui/auto-wrap-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -210,6 +211,7 @@ export default function PdmKesiapanApdInput({ unit, kop_lines, filters, options,
                     title="Kesiapan APD Bagian PdM Pembangkit"
                     description={`Inspeksi kelayakan APD, peralatan kerja, SOP/IK, P3K, dan cara kerja tim PdM — ${unit.name} · ${periodLabel}.`}
                     actions={
+                        compact ? undefined : (
                         <div className="flex flex-wrap gap-2">
                             <Button variant="outline" onClick={() => router.get(pdmInput.index().url)}>Kembali</Button>
                             <Button variant="outline" onClick={exportExcel} disabled={exporting} className="gap-1.5">
@@ -227,6 +229,7 @@ export default function PdmKesiapanApdInput({ unit, kop_lines, filters, options,
                                 </Button>
                             )}
                         </div>
+                        )
                     }
                 />
 
@@ -235,9 +238,11 @@ export default function PdmKesiapanApdInput({ unit, kop_lines, filters, options,
                 <PdmDocumentHeader lines={kop_lines} period={periodLabel} />
 
                 {!has_saved && (
+                    <PdmDesktopOnly>
                     <p className="text-[13px] text-muted-foreground">
                         Belum ada data tersimpan untuk periode ini — daftar APD standar sudah disiapkan, lengkapi lalu simpan. PDF &amp; Excel mencetak data yang tampil (PDF memakai data tersimpan).
                     </p>
+                    </PdmDesktopOnly>
                 )}
 
                 {compact ? (
@@ -405,7 +410,7 @@ export default function PdmKesiapanApdInput({ unit, kop_lines, filters, options,
                 )}
 
                 {can_write && (
-                    <div className={compact ? 'pb-24' : undefined}>
+                    <div>
                         <Button variant="outline" size="sm" onClick={addGroup} className="gap-1.5">
                             <FolderPlus className="size-4" />
                             Tambah Kelompok Inspeksi
@@ -413,7 +418,8 @@ export default function PdmKesiapanApdInput({ unit, kop_lines, filters, options,
                     </div>
                 )}
 
-                <div className="flex max-w-2xl flex-col gap-2 rounded-md border border-border p-3">
+                <PdmMobileFold title="Catatan" filled={meta.catatan.trim() !== ''}>
+                <div className="pdm-fold-plain flex max-w-2xl flex-col gap-2 rounded-md border border-border p-3">
                     <Label htmlFor="catatan">Catatan</Label>
                     <textarea
                         id="catatan"
@@ -424,6 +430,8 @@ export default function PdmKesiapanApdInput({ unit, kop_lines, filters, options,
                         className="rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
                     />
                 </div>
+                </PdmMobileFold>
+                {compact && can_write && <div className="h-20" />}
             </div>
 
             {compact && can_write && (

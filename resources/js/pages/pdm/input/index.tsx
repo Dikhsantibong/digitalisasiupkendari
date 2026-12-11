@@ -19,11 +19,11 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { usePermissions } from '@/hooks/use-permissions';
 import { dashboard } from '@/routes';
-import harLaporanKegiatan from '@/routes/har/pengusahaan/laporan-kegiatan';
 import pdmInput from '@/routes/pdm/input';
 import pdmForms from '@/routes/pdm/input/forms';
 import instruksiKerja from '@/routes/pdm/input/instruksi-kerja';
 import kesiapanApd from '@/routes/pdm/input/kesiapan-apd';
+import pdmLaporanKegiatan from '@/routes/pdm/input/laporan-kegiatan';
 import permitToWork from '@/routes/pdm/input/permit-to-work';
 import realisasiPrediktif from '@/routes/pdm/input/realisasi-prediktif';
 import sampleMonitoring from '@/routes/pdm/input/sample-monitoring';
@@ -137,13 +137,12 @@ const INPUT_MENUS: InputCard[] = [
         href: pdmForms.index('checklist-patrol-check').url,
     },
     {
-        title: 'Laporan Kegiatan Pemeliharaan',
+        title: 'Laporan Kegiatan PdM',
         description:
-            'Kegiatan pemeliharaan mesin serta listrik & kontrol pembangkit per bulan — data bersama Pemeliharaan & PdM yang digabung ke Laporan Pemeliharaan.',
-        category: 'Kegiatan Pemeliharaan',
+            'Kegiatan PdM mesin serta listrik & kontrol pembangkit per bulan, dengan eviden foto (form sementara sama dengan Laporan Kegiatan Pemeliharaan).',
+        category: 'Kegiatan PdM',
         icon: NotebookPen,
-        href: harLaporanKegiatan.index().url,
-        permission: ['har.lapangan.laporan_kegiatan', 'har.pengusahaan.view'],
+        href: pdmLaporanKegiatan.index().url,
     },
 ];
 

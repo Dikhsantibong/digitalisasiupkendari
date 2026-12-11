@@ -45,8 +45,9 @@ class DocumentController extends Controller
      *      table embedded from its own PDF view.
      * v3 = adds the Patrol Check Predictive Maintenance (PdM) and Checklist
      *      Patrol Check PdM input forms.
+     * v5 = adds Jadwal Piket On Call PdM & Jadwal Pembuatan IK PdM (2026-12-11).
      */
-    private const BODY_VERSION = 4;
+    private const BODY_VERSION = 5;
 
     private const FOOTER = 'PT PLN NUSANTARA POWER UP KENDARI - LAPORAN PdM & MATURITY LEVEL PEMBANGKIT';
 

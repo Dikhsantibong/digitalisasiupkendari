@@ -68,7 +68,10 @@ class AksesPengusahaanTest extends TestCase
         $this->actingAs($koordinator)->get(route('har.pengusahaan.index', 'formulir'))->assertForbidden();
         $this->actingAs($koordinator)->get(route('har.laporan.pengusahaan.edit', ['unit_id' => $unit->id]))->assertForbidden();
 
-        foreach ([RoleName::Harmes, RoleName::Harlist, RoleName::KoordinatorPdm] as $role) {
+        // Koordinator PdM lost Laporan Kegiatan Pemeliharaan (user, 2026-12-11): it fills its own Laporan Kegiatan PdM.
+        $this->actingAs($this->userWithRole(RoleName::KoordinatorPdm, $unit))->get(route('har.pengusahaan.index', 'input'))->assertForbidden();
+
+        foreach ([RoleName::Harmes, RoleName::Harlist] as $role) {
             $field = $this->userWithRole($role, $unit);
             $this->actingAs($field)->get(route('har.pengusahaan.index', 'input'))->assertOk();
             $this->actingAs($field)->get(route('har.pengusahaan.index', 'formulir'))->assertForbidden();

@@ -21,35 +21,38 @@ class JadwalPiketPatrolCheckTest extends TestCase
         $this->seedAccessControl();
     }
 
-    public function test_a_new_month_lists_the_unit_pemeliharaan_personnel_by_harmes_and_harlis(): void
+    /**
+     * User 2026-12-11: the piket rows are the unit's PdM personnel only (pegawai
+     * divisi PdM and Koordinator PdM accounts), in one category PERSONIL PDM.
+     */
+    public function test_a_new_month_lists_only_the_unit_pdm_personnel(): void
     {
         $unit = Unit::factory()->create(['is_active' => true]);
         $user = $this->userWithRole(RoleName::KoordinatorPdm, $unit);
-        $harmes = Employee::factory()->forUnit($unit)->create(['name' => 'Andi Harmes', 'position' => 'Harmes', 'is_active' => true]);
-        $harlis = Employee::factory()->forUnit($unit)->create(['name' => 'Budi Harlist', 'position' => 'Harlist', 'is_active' => true]);
-        $koordinator = Employee::factory()->forUnit($unit)->create(['name' => 'Citra Koordinator', 'position' => 'Koordinator Pemeliharaan', 'is_active' => true]);
+        $koordinatorPdm = Employee::factory()->forUnit($unit)->create(['name' => 'Zaki Koordinator', 'position' => 'Koordinator PDM', 'division' => 'pdm', 'is_active' => true]);
+        $officer = Employee::factory()->forUnit($unit)->create(['name' => 'Agung Officer', 'position' => 'Officer CBM, PDM & MATLEV', 'division' => 'pdm', 'is_active' => true]);
+        // An employee whose account is a Koordinator PdM of the unit (jabatan text without "PDM").
+        $akunPdm = Employee::factory()->forUnit($unit)->create(['name' => 'Budi Akun', 'position' => 'Staf', 'user_id' => $this->userWithRole(RoleName::KoordinatorPdm, $unit)->id, 'is_active' => true]);
+        Employee::factory()->forUnit($unit)->create(['name' => 'Andi Harmes', 'position' => 'Harmes', 'is_active' => true]);
+        Employee::factory()->forUnit($unit)->create(['name' => 'Citra Koordinator', 'position' => 'Koordinator Pemeliharaan', 'is_active' => true]);
         Employee::factory()->forUnit($unit)->create(['name' => 'Dodi Operator', 'position' => 'Operator', 'is_active' => true]);
-        Employee::factory()->forUnit($unit)->create(['name' => 'Eko TL', 'position' => 'Team Leader Pemeliharaan', 'is_active' => true]);
+        Employee::factory()->forUnit($unit)->create(['name' => 'Eka PdM Nonaktif', 'position' => 'Office PDM', 'division' => 'pdm', 'is_active' => false]);
 
         $this->actingAs($user)
             ->get(route('pdm.jadwal.patrol-check.index', ['unit_id' => $unit->id, 'month' => 12, 'year' => 2026]))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('rows.0.nama', 'HARMES')
-                ->where('rows.1.nama', 'Andi Harmes')
-                ->where('rows.1.employee_id', $harmes->id)
-                ->where('rows.1.kategori', 'I. HARMES')
+                ->where('rows.0.nama', 'PERSONIL PDM')
+                ->where('rows.0.is_category_header', true)
+                ->where('rows.1.employee_id', $koordinatorPdm->id)
+                ->where('rows.1.kategori', 'I. PERSONIL PDM')
                 ->where('rows.1.no_urut', '1')
-                ->where('rows.2.nama', 'HARLIS')
-                ->where('rows.3.nama', 'Budi Harlist')
-                ->where('rows.3.kategori', 'II. HARLIS')
-                ->where('rows.3.no_urut', '2')
+                ->where('rows.2.employee_id', $officer->id)
+                ->where('rows.3.employee_id', $akunPdm->id)
                 ->has('rows', 4)
                 ->has('options.personnel', 3)
-                ->where('options.personnel.0.id', $harmes->id)
-                ->where('options.personnel.1.id', $harlis->id)
-                ->where('options.personnel.2.id', $koordinator->id)
-                ->where('options.personnel.2.group', null));
+                ->where('options.personnel.0.id', $koordinatorPdm->id)
+                ->where('options.personnel.0.group', 'I. PERSONIL PDM'));
     }
 
     public function test_a_personil_rolled_to_the_other_category_is_saved_there(): void

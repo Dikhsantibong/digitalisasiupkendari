@@ -11,6 +11,7 @@ import {
     Gauge,
     HardHat,
     NotebookPen,
+    PhoneCall,
     ShieldCheck,
     Sparkles,
     Wrench,
@@ -18,10 +19,10 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import type { MobileMenu } from '@/layouts/mobile/types';
 import { PDM_FORMULIR_MENUS } from '@/lib/pdm-formulir-menus';
-import harLaporanKegiatan from '@/routes/har/pengusahaan/laporan-kegiatan';
 import pdmForms from '@/routes/pdm/input/forms';
 import instruksiKerja from '@/routes/pdm/input/instruksi-kerja';
 import kesiapanApd from '@/routes/pdm/input/kesiapan-apd';
+import pdmLaporanKegiatan from '@/routes/pdm/input/laporan-kegiatan';
 import permitToWork from '@/routes/pdm/input/permit-to-work';
 import realisasiPrediktif from '@/routes/pdm/input/realisasi-prediktif';
 import sampleMonitoring from '@/routes/pdm/input/sample-monitoring';
@@ -80,6 +81,22 @@ const JADWAL: Entry[] = [
         CalendarClock,
         pdmJadwal.meeting.index().url,
         'pdm/jadwal/meeting/index',
+    ],
+    [
+        'pembuatan-ik',
+        'Jadwal Pembuatan IK PdM',
+        'Pembuatan IK',
+        FileText,
+        pdmJadwal.pembuatanIk.index().url,
+        'pdm/jadwal/pembuatan-ik/index',
+    ],
+    [
+        'piket-on-call',
+        'Jadwal Piket On Call PdM',
+        'Piket On Call',
+        PhoneCall,
+        pdmJadwal.piketOnCall.index().url,
+        'pdm/jadwal/piket-on-call/index',
     ],
 ];
 
@@ -180,6 +197,15 @@ const INPUT: Entry[] = [
         pdmForms.index('checklist-patrol-check').url,
         'pdm/input/checklist-patrol-check/index',
     ],
+    // PdM's own Laporan Kegiatan (user, 2026-12-11) — Laporan Kegiatan Pemeliharaan stays with Pemeliharaan.
+    [
+        'laporan-kegiatan',
+        'Laporan Kegiatan PdM',
+        'Laporan Kegiatan',
+        NotebookPen,
+        pdmLaporanKegiatan.index().url,
+        'pdm/input/laporan-kegiatan/index',
+    ],
 ];
 
 /**
@@ -229,20 +255,6 @@ export const PDM_MENUS: MobileMenu[] = [
         component: `pdm/formulir/${menu.slug}/index`,
         permission: 'pdm.input.view',
     })),
-    // Same place as on the desktop sidebar (Pemeliharaan › Input Pemeliharaan), user 2026-12-09.
-    {
-        key: 'pdm-har-laporan-kegiatan',
-        group: 'har-input',
-        title: 'Laporan Kegiatan Pemeliharaan',
-        short: 'Laporan Kegiatan',
-        description:
-            'Input kegiatan pemeliharaan & PdM (digabung ke Laporan Pemeliharaan)',
-        icon: NotebookPen,
-        tone: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
-        href: harLaporanKegiatan.index().url,
-        component: 'pengusahaan/har/laporan-kegiatan/index',
-        permission: 'har.lapangan.laporan_kegiatan',
-    },
     {
         key: 'pdm-laporan',
         group: 'pdm-laporan',

@@ -41,7 +41,6 @@ class LaporanKegiatanTest extends TestCase
             RoleName::KoordinatorPemeliharaan,
             RoleName::Harmes,
             RoleName::Harlist,
-            RoleName::KoordinatorPdm,
         ] as $role) {
             $user = $this->userWithRole($role, $unit);
             $this->actingAs($user)
@@ -147,68 +146,34 @@ class LaporanKegiatanTest extends TestCase
         ])->assertForbidden();
     }
 
-    public function test_pdm_and_pemeliharaan_share_the_same_laporan_kegiatan_data(): void
-    {
-        $unit = Unit::factory()->create();
-        $foreign = Unit::factory()->create();
-        $pdm = $this->userWithRole(RoleName::KoordinatorPdm, $unit);
-        $tlHar = $this->userWithRole(RoleName::TeamLeaderPemeliharaan, $unit);
-
-        $this->actingAs($pdm)->post(route('har.pengusahaan.laporan-kegiatan.store'), [
-            'unit_id' => $unit->id,
-            'month' => 8,
-            'year' => 2026,
-            'category' => 'mesin',
-            'entries' => [[
-                'activity_date' => '2026-08-12',
-                'groups' => [[
-                    'mesin' => 'MAK#2',
-                    'judul' => 'PEMELIHARAAN P3',
-                    'jenis_har' => 'P3',
-                    'uraian' => ['Pengambilan sampel pelumas & vibrasi oleh tim PdM'],
-                ]],
-            ]],
-        ])->assertSessionHasNoErrors()->assertRedirect();
-
-        $this->actingAs($tlHar)
-            ->get(route('har.pengusahaan.laporan-kegiatan.index', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
-            ->assertOk()
-            ->assertInertia(fn ($page) => $page
-                ->has('reports.mesin', 1)
-                ->where('reports.mesin.0.groups.0.mesin', 'MAK#2')
-                ->where('reports.mesin.0.groups.0.uraian.0', 'Pengambilan sampel pelumas & vibrasi oleh tim PdM'));
-
-        $this->actingAs($pdm)->post(route('har.pengusahaan.laporan-kegiatan.store'), [
-            'unit_id' => $foreign->id, 'month' => 8, 'year' => 2026, 'category' => 'mesin', 'entries' => [],
-        ])->assertForbidden();
-    }
-
-    public function test_super_admin_and_koordinator_pdm_reach_laporan_kegiatan_from_pdm_input_hub(): void
+    /**
+     * Laporan Kegiatan Pemeliharaan belongs to Pemeliharaan only (user,
+     * 2026-12-11): Koordinator PdM is refused and no longer holds the permission.
+     */
+    public function test_koordinator_pdm_no_longer_opens_laporan_kegiatan_pemeliharaan(): void
     {
         $unit = Unit::factory()->create(['is_active' => true]);
-        $superAdmin = $this->userWithRole(RoleName::SuperAdmin);
         $pdm = $this->userWithRole(RoleName::KoordinatorPdm, $unit);
+        $superAdmin = $this->userWithRole(RoleName::SuperAdmin);
 
-        $this->actingAs($superAdmin)
-            ->get(route('pdm.input.index'))
-            ->assertOk()
-            ->assertInertia(fn ($page) => $page
-                ->component('pdm/input/index')
-                ->where('auth.isSuperAdmin', true));
-
-        $this->actingAs($superAdmin)
+        $this->actingAs($pdm)
             ->get(route('har.pengusahaan.laporan-kegiatan.index', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
-            ->assertOk()
-            ->assertInertia(fn ($page) => $page
-                ->component('pengusahaan/har/laporan-kegiatan/index')
-                ->where('can_write', true));
+            ->assertForbidden();
+        $this->actingAs($pdm)->post(route('har.pengusahaan.laporan-kegiatan.store'), [
+            'unit_id' => $unit->id, 'month' => 8, 'year' => 2026, 'category' => 'mesin', 'entries' => [],
+        ])->assertForbidden();
 
         $this->actingAs($pdm)
             ->get(route('pdm.input.index'))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('pdm/input/index')
-                ->where('auth.permissions', fn ($permissions): bool => collect($permissions)->contains('har.lapangan.laporan_kegiatan')));
+                ->where('auth.permissions', fn ($permissions): bool => ! collect($permissions)->contains('har.lapangan.laporan_kegiatan')));
+
+        $this->actingAs($superAdmin)
+            ->get(route('har.pengusahaan.laporan-kegiatan.index', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('can_write', true));
     }
 
     /** Eviden foto per kegiatan (user, 2026-12-11): kept across saves, removed ones deleted. */

@@ -13,6 +13,7 @@ use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\Notifications\EventNotifier;
 use App\Services\Pdm\PdmJadwalSigners;
+use App\Services\Pdm\PdmPersonnel;
 use App\Services\Reports\UlReportScope;
 use App\Support\JadwalPdf;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -27,24 +28,18 @@ use Inertia\Response;
 
 class JadwalPatrolCheckController extends Controller
 {
+    /** The piket category of a month not saved yet: the unit's PdM personnel (user, 2026-12-11). */
+    public const PDM_CATEGORY = 'I. PERSONIL PDM';
+
     private const DEFAULT_STRUCTURE = [
         [
-            'kategori' => 'I. HARMES',
+            'kategori' => self::PDM_CATEGORY,
             'header' => [
                 'no_urut' => 'I',
-                'nama' => 'HARMES',
+                'nama' => 'PERSONIL PDM',
             ],
-            'count' => 4,
+            'count' => 3,
             'start_num' => 1,
-        ],
-        [
-            'kategori' => 'II. HARLIS',
-            'header' => [
-                'no_urut' => 'II',
-                'nama' => 'HARLIS',
-            ],
-            'count' => 2,
-            'start_num' => 5,
         ],
     ];
 
@@ -144,7 +139,7 @@ class JadwalPatrolCheckController extends Controller
             $number = 1;
 
             foreach (self::DEFAULT_STRUCTURE as $group) {
-                // Add category header row (e.g. I. HARMES)
+                // Add category header row (I. PERSONIL PDM)
                 $rows[] = [
                     'id' => null,
                     'kategori' => $group['kategori'],
@@ -160,7 +155,7 @@ class JadwalPatrolCheckController extends Controller
                     'sort_order' => $sortOrder++,
                 ];
 
-                // The unit's Harmes / Harlist personnel (Data Pegawai) fill their category (user, 2026-12-03).
+                // The unit's PdM personnel (Data Pegawai / akun PdM) fill the category (user, 2026-12-11).
                 $members = array_values(array_filter($personnel, fn (array $p): bool => $p['group'] === $group['kategori']));
                 foreach ($members as $member) {
                     $rows[] = [
@@ -244,7 +239,7 @@ class JadwalPatrolCheckController extends Controller
                     'position' => $e->position,
                     'has_signature' => ! empty($e->signature_path),
                 ])->all(),
-                // Names of the piket rows: the unit's pemeliharaan personnel (Harmes / Harlist first).
+                // Names of the piket rows: only the unit's PdM personnel (user, 2026-12-11).
                 'personnel' => $personnel,
             ],
             'days' => $days,
@@ -274,41 +269,19 @@ class JadwalPatrolCheckController extends Controller
     }
 
     /**
-     * The unit's active pemeliharaan personnel for the piket rows (user,
-     * 2026-12-03): Harmes, Harlist, then the other Pemeliharaan staff, each
-     * with the category it starts in (`group`) — the page can move anyone
-     * between HARMES and HARLIS freely.
+     * The unit's active PdM personnel for the piket rows (user, 2026-12-11):
+     * see PdmPersonnel — never the Pemeliharaan staff.
      *
      * @return list<array{id: int, name: string, position: string|null, group: string|null}>
      */
     private function personnel(Unit $unit): array
     {
-        $rank = fn (string $position): int => match (true) {
-            str_contains($position, 'harmes') => 0,
-            str_contains($position, 'harlis') => 1,
-            default => 2,
-        };
-
-        return Employee::query()
-            ->where('unit_id', $unit->id)
-            ->where('is_active', true)
-            ->where(fn ($q) => $q->where('position', 'like', '%harmes%')
-                ->orWhere('position', 'like', '%harlis%')
-                ->orWhere('position', 'like', '%pemeliharaan%'))
-            ->where('position', 'not like', '%team leader%')
-            ->orderBy('name')
-            ->get(['id', 'name', 'position'])
-            ->sortBy(fn (Employee $e): int => $rank(strtolower((string) $e->position)), SORT_REGULAR)
-            ->values()
+        return PdmPersonnel::forUnit($unit)
             ->map(fn (Employee $e): array => [
                 'id' => $e->id,
                 'name' => $e->name,
                 'position' => $e->position,
-                'group' => match ($rank(strtolower((string) $e->position))) {
-                    0 => 'I. HARMES',
-                    1 => 'II. HARLIS',
-                    default => null,
-                },
+                'group' => self::PDM_CATEGORY,
             ])->all();
     }
 

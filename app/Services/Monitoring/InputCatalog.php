@@ -183,11 +183,14 @@ class InputCatalog
                 ['pdm_jadwal_patrol_checks', 'Jadwal Patrol Check PdM', 'pdm.jadwal.patrol-check.index'],
                 ['pdm_jadwal_5s5rs', 'Jadwal Program 5S 5R', 'pdm.jadwal.program-5s-5r.index'],
                 ['pdm_jadwal_meetings', 'Jadwal Meeting PdM', 'pdm.jadwal.meeting.index'],
+                ['pdm_jadwal_piket_on_calls', 'Jadwal Piket On Call PdM', 'pdm.jadwal.piket-on-call.index'],
                 ['pdm_kesiapan_apds', 'Kesiapan APD', 'pdm.input.kesiapan-apd.index'],
                 ['pdm_sample_monitorings', 'Monitoring Sample', 'pdm.input.sample-monitoring.index'],
                 ['pdm_permit_to_works', 'Permit to Work', 'pdm.input.permit-to-work.index'],
                 ['pdm_realisasi_prediktifs', 'Realisasi Prediktif', 'pdm.input.realisasi-prediktif.index'],
+                ['pdm_laporan_kegiatans', 'Laporan Kegiatan PdM', 'pdm.input.laporan-kegiatan.index'],
             ]),
+            ...$this->yearly('pdm', [['pdm_jadwal_pembuatan_iks', 'Jadwal Pembuatan IK PdM', 'pdm.jadwal.pembuatan-ik.index']]),
             ...array_map(fn ($form): array => $this->entry('pdm', 'pdm_form_documents', $form->title(), 'pdm.input.forms.index', 'month', ['where' => ['form' => $form->key()], 'params' => ['form' => $form->key()]]), PdmForms::all()),
             // Formulir PdM (pindahan dari Pemeliharaan, 2026-12-03): pengukuran per mesin & tanggal uji.
             ...array_map(fn (array $m): array => $this->entry('pdm', $m[0], $m[1], FormulirHubController::routePrefix($m[2]).".{$m[2]}.index", 'date', ['date' => 'test_date']), [

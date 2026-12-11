@@ -8,6 +8,8 @@ use App\Http\Controllers\Pdm\InstruksiKerjaController;
 use App\Http\Controllers\Pdm\JadwalHarianController;
 use App\Http\Controllers\Pdm\JadwalMeetingController;
 use App\Http\Controllers\Pdm\JadwalPatrolCheckController;
+use App\Http\Controllers\Pdm\JadwalPembuatanIkController;
+use App\Http\Controllers\Pdm\JadwalPiketOnCallController;
 use App\Http\Controllers\Pdm\KesiapanApdController;
 use App\Http\Controllers\Pdm\PermitToWorkController;
 use App\Http\Controllers\Pdm\Program5s5rController;
@@ -19,6 +21,8 @@ use App\Models\PdmJadwal5s5r;
 use App\Models\PdmJadwalHarian;
 use App\Models\PdmJadwalMeeting;
 use App\Models\PdmJadwalPatrolCheck;
+use App\Models\PdmJadwalPembuatanIk;
+use App\Models\PdmJadwalPiketOnCall;
 use App\Models\PdmKesiapanApd;
 use App\Models\PdmPermitToWork;
 use App\Models\PdmRealisasiPrediktif;
@@ -224,6 +228,9 @@ class PdmDocumentBuilder
             ['group' => 'jadwal', 'key' => 'jadwal-patrol-check', 'title' => 'Jadwal Piket Patrol Check PdM', 'orientation' => 'landscape', 'saved' => $saved(PdmJadwalPatrolCheck::class), 'view' => $view(JadwalPatrolCheckController::class)],
             ['group' => 'jadwal', 'key' => 'jadwal-5s5r', 'title' => 'Jadwal Program 5S 5R PdM', 'orientation' => 'landscape', 'saved' => $saved(PdmJadwal5s5r::class), 'view' => $view(Program5s5rController::class)],
             ['group' => 'jadwal', 'key' => 'jadwal-meeting', 'title' => 'Jadwal Meeting PdM KIT', 'orientation' => 'landscape', 'saved' => $saved(PdmJadwalMeeting::class), 'view' => $view(JadwalMeetingController::class)],
+            // Added 2026-12-11 (user): the same jadwal as the other bagian.
+            ['group' => 'jadwal', 'key' => 'jadwal-piket-on-call', 'title' => 'Jadwal Piket On Call PdM', 'orientation' => 'landscape', 'saved' => $saved(PdmJadwalPiketOnCall::class), 'view' => $view(JadwalPiketOnCallController::class)],
+            ['group' => 'jadwal', 'key' => 'jadwal-pembuatan-ik', 'title' => 'Jadwal Pembuatan IK PdM', 'orientation' => 'landscape', 'saved' => PdmJadwalPembuatanIk::query()->where('unit_id', $unit->id)->where('year', $year)->exists(), 'view' => $view(JadwalPembuatanIkController::class)],
             ['group' => 'input', 'key' => 'kesiapan-apd', 'title' => 'Kesiapan APD Bagian PdM Pembangkit', 'orientation' => 'landscape', 'saved' => $saved(PdmKesiapanApd::class), 'view' => $view(KesiapanApdController::class)],
             ['group' => 'input', 'key' => 'sample-monitoring', 'title' => 'Form Monitoring Pemeriksaan & Pengiriman Sample PdM', 'orientation' => 'landscape', 'saved' => $saved(PdmSampleMonitoring::class), 'view' => $view(SampleMonitoringController::class)],
             ['group' => 'input', 'key' => 'permit-to-work', 'title' => 'Laporan Permit to Work (PTW) Pembangkit', 'orientation' => 'portrait', 'saved' => $saved(PdmPermitToWork::class), 'view' => $view(PermitToWorkController::class)],

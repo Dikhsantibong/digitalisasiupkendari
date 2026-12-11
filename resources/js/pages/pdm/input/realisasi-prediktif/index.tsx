@@ -2,12 +2,14 @@ import { Head, router } from '@inertiajs/react';
 import { Download, FileSpreadsheet, Plus, Save, Trash2 } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import { toast } from 'sonner';
+import { StickyActionBar } from '@/components/mobile/sticky-action-bar';
 import { MobileTimelineForm, TimelineField } from '@/components/mobile/timeline-form';
 import { OPERASI_MONTHS } from '@/components/operasi/filter-select';
 import { PageHeader } from '@/components/page-header';
 import { PdmDocumentHeader } from '@/components/pdm/document-header';
 import { PdmInputToolbar } from '@/components/pdm/input-toolbar';
 import type { PdmInputFilters } from '@/components/pdm/input-toolbar';
+import { PdmDesktopOnly, PdmMobileFold } from '@/components/pdm/mobile-input';
 import { AutoWrapCellInput } from '@/components/ui/auto-wrap-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -148,6 +150,11 @@ export default function PdmRealisasiPrediktifInput({ unit, kop_lines, filters, o
         );
     };
 
+    const addKegiatan = () => {
+        setRows((current) => [...current, { id: null, uraian: '', mesin: '', rencana: [], realisasi: [], durasi: null, keterangan: '' }]);
+        setDirty(true);
+    };
+
     return (
         <>
             <Head title="Realisasi Pemeliharaan Prediktif Bulanan" />
@@ -156,6 +163,7 @@ export default function PdmRealisasiPrediktifInput({ unit, kop_lines, filters, o
                     title="Realisasi Pemeliharaan Prediktif Bulanan"
                     description={`Rencana & realisasi harian kegiatan predictive per mesin — ${unit.name} · ${periodLabel}. Klik sel tanggal untuk menandai.`}
                     actions={
+                        compact ? undefined : (
                         <div className="flex flex-wrap gap-2">
                             <Button variant="outline" onClick={() => router.get(pdmInput.index().url)}>Kembali</Button>
                             <Button variant="outline" onClick={exportExcel} disabled={exporting} className="gap-1.5">
@@ -173,6 +181,7 @@ export default function PdmRealisasiPrediktifInput({ unit, kop_lines, filters, o
                                 </Button>
                             )}
                         </div>
+                        )
                     }
                 />
 
@@ -180,7 +189,7 @@ export default function PdmRealisasiPrediktifInput({ unit, kop_lines, filters, o
 
                 <PdmDocumentHeader lines={kop_lines} period={periodLabel} />
 
-                {!has_saved && <p className="text-[13px] text-muted-foreground">Belum ada data tersimpan untuk periode ini — kegiatan standar sudah disiapkan.</p>}
+                {!has_saved && <PdmDesktopOnly><p className="text-[13px] text-muted-foreground">Belum ada data tersimpan untuk periode ini — kegiatan standar sudah disiapkan.</p></PdmDesktopOnly>}
 
                 {compact ? (
                     <MobileTimelineForm<Row>
@@ -292,16 +301,13 @@ export default function PdmRealisasiPrediktifInput({ unit, kop_lines, filters, o
                 </div>
                 )}
 
-                {can_write && (
+                {can_write && !compact && (
                     <div>
                         <Button
                             variant="outline"
                             size="sm"
                             className="gap-1.5"
-                            onClick={() => {
-                                setRows((current) => [...current, { id: null, uraian: '', mesin: '', rencana: [], realisasi: [], durasi: null, keterangan: '' }]);
-                                setDirty(true);
-                            }}
+                            onClick={addKegiatan}
                         >
                             <Plus className="size-4" />
                             Tambah Kegiatan
@@ -309,9 +315,10 @@ export default function PdmRealisasiPrediktifInput({ unit, kop_lines, filters, o
                     </div>
                 )}
 
-                <div className="flex max-w-xl flex-col gap-2 rounded-md border border-border p-3">
-                    <span className="text-[13px] font-medium">Dokumen</span>
-                    <div className="grid grid-cols-3 gap-2">
+                <PdmMobileFold title="Data dokumen" hint="No. dokumen, revisi & tanggal di PDF" filled={false}>
+                <div className="pdm-fold-plain flex max-w-xl flex-col gap-2 rounded-md border border-border p-3">
+                    {!compact && <span className="text-[13px] font-medium">Dokumen</span>}
+                    <div className={compact ? 'grid grid-cols-1 gap-2' : 'grid grid-cols-3 gap-2'}>
                         <div className="flex flex-col gap-1">
                             <Label>No. Dokumen</Label>
                             <Input value={meta.doc_number} onChange={(e) => updateMeta({ doc_number: e.target.value })} disabled={!can_write} />
@@ -326,7 +333,22 @@ export default function PdmRealisasiPrediktifInput({ unit, kop_lines, filters, o
                         </div>
                     </div>
                 </div>
+                </PdmMobileFold>
+                {compact && can_write && <div className="h-20" />}
             </div>
+
+            {compact && can_write && (
+                <StickyActionBar>
+                    <Button variant="outline" onClick={addKegiatan} className="h-11 w-full gap-1.5">
+                        <Plus className="size-4" />
+                        Tambah
+                    </Button>
+                    <Button onClick={save} disabled={saving || !dirty} className="h-11 w-full gap-1.5">
+                        <Save className="size-4" />
+                        {saving ? 'Menyimpan…' : dirty ? 'Simpan' : 'Tersimpan'}
+                    </Button>
+                </StickyActionBar>
+            )}
         </>
     );
 }
