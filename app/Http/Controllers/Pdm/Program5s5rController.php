@@ -13,9 +13,9 @@ use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\Jadwal\JadwalRealisasiSync;
 use App\Services\Notifications\EventNotifier;
-use App\Services\Operasi\ShiftScheduleLookup;
 use App\Services\Pdm\PdmJadwalSigners;
 use App\Services\Pdm\PdmPersonnel;
+use App\Services\Pdm\WeeklyScheduleDays;
 use App\Services\Reports\UlReportScope;
 use App\Support\JadwalPdf;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -42,7 +42,6 @@ class Program5s5rController extends Controller
     public function __construct(
         private readonly ActivityLogger $activityLogger,
         private readonly EventNotifier $notifier,
-        private readonly ShiftScheduleLookup $shiftLookup,
         private readonly JadwalRealisasiSync $realisasiSync,
     ) {}
 
@@ -346,9 +345,9 @@ class Program5s5rController extends Controller
     }
 
     /**
-     * Auto-fill `rencana` (and `target` = planned days) on Shift Pagi (1×/hari)
-     * from the unit's saved Jadwal Shift / Non-Shift WorkSchedule, keeping
-     * existing `realisasi` and `meta` untouched.
+     * Auto-fill `rencana` (and `target` = planned days) once a week — Jumat or
+     * the closest workday of the week ({@see WeeklyScheduleDays}, user 2026-12-11),
+     * keeping existing `realisasi` and `meta` untouched.
      */
     public function autoFill(Request $request): RedirectResponse
     {
@@ -375,12 +374,13 @@ class Program5s5rController extends Controller
 
         $month = (int) $validated['month'];
         $year = (int) $validated['year'];
-        $shiftData = $this->shiftLookup->morningShiftDays($unit->id, $year, $month);
+        // Once a week, on Jumat or the closest workday of the week (user, 2026-12-11).
+        $weeklyDays = app(WeeklyScheduleDays::class)->days($year, $month, WeeklyScheduleDays::FRIDAY);
 
-        if (! $shiftData['has_schedule'] || ! $shiftData['has_morning_entries']) {
+        if ($weeklyDays === []) {
             return back()->with('toast', [
                 'type' => 'warning',
-                'message' => "Jadwal Shift Pagi unit {$unit->name} untuk periode {$month}/{$year} belum diisi.",
+                'message' => "Tidak ada hari kerja pada periode {$month}/{$year}.",
             ]);
         }
 
@@ -432,13 +432,9 @@ class Program5s5rController extends Controller
             ->values()
             ->all();
 
-        $defaultMorningDays = $shiftData['non_shift_days'] !== []
-            ? $shiftData['non_shift_days']
-            : $shiftData['days'];
-
         $before = $this->notifier->todayScheduleRecipientKeys('pdm:5s-5r', $unit->id, $month, $year);
 
-        DB::transaction(function () use ($sourceRows, $shiftData, $defaultMorningDays, $user, $unit, $month, $year, $cleanDays): void {
+        DB::transaction(function () use ($sourceRows, $weeklyDays, $user, $unit, $month, $year, $cleanDays): void {
             PdmJadwal5s5r::query()
                 ->where('unit_id', $unit->id)
                 ->where('year', $year)
@@ -447,9 +443,7 @@ class Program5s5rController extends Controller
 
             foreach ($sourceRows as $idx => $r) {
                 $empId = ! empty($r['employee_id']) ? (int) $r['employee_id'] : null;
-                $rencana = ($empId !== null && isset($shiftData['employees_in_schedule'][$empId]))
-                    ? $cleanDays($shiftData['by_employee'][$empId] ?? [])
-                    : $cleanDays($defaultMorningDays);
+                $rencana = $cleanDays($weeklyDays);
 
                 PdmJadwal5s5r::query()->create([
                     'unit_id' => $unit->id,
@@ -471,14 +465,14 @@ class Program5s5rController extends Controller
         $this->notifier->scheduleUpdated($unit, 'pdm:5s-5r', $month, $year, $user, $before);
         $this->activityLogger->log(
             ActivityEvent::Updated,
-            "Isi otomatis Jadwal 5S5R PdM Shift Pagi {$unit->name} {$month}/{$year}",
+            "Isi otomatis Jadwal 5S5R PdM (1x seminggu) {$unit->name} {$month}/{$year}",
             $unit,
             unit: $unit->id,
         );
 
         return back()->with('toast', [
             'type' => 'success',
-            'message' => 'Rencana jadwal 5S5R PdM (Shift Pagi, 1 kali/hari) berhasil diisi otomatis sesuai Jadwal Shift.',
+            'message' => 'Rencana jadwal 5S5R PdM berhasil diisi otomatis: 1 kali seminggu (Jumat, atau hari kerja terdekat). Realisasi tidak berubah.',
         ]);
     }
 

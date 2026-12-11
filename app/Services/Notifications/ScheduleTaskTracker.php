@@ -194,7 +194,7 @@ class ScheduleTaskTracker
             }
             $reguCodes = array_values(array_unique($reguCodes));
 
-            $unitAssign = $employeeId === null && $reguCodes === [] && isset($table['assign_permissions']);
+            $unitAssign = $employeeId === null && $reguCodes === [] && (isset($table['assign_permissions']) || isset($table['assign_employees']));
             if ($employeeId === null && $reguCodes === [] && ! $unitAssign) {
                 continue;
             }
@@ -243,19 +243,27 @@ class ScheduleTaskTracker
                 ->get()
                 ->groupBy(fn (Employee $e): string => $e->unit_id.'|'.strtoupper(trim((string) $e->regu)));
 
+        // `assign_employees`: the unit's own list (e.g. the PdM personnel); otherwise
         // `assign_permissions`: every active employee of the row's unit whose account holds one of them.
         $unitAssignIds = collect($matchedRows)->where('unit_assign', true)->pluck('row.unit_id')->map(fn ($id): int => (int) $id)->unique()->values()->all();
         $permissionEmployeesByUnit = $unitAssignIds === []
             ? collect()
-            : Employee::query()
-                ->whereIn('unit_id', $unitAssignIds)
-                ->where('is_active', true)
-                ->whereNotNull('user_id')
-                ->with('user')
-                ->get()
-                ->filter(fn (Employee $e): bool => $e->user instanceof User
-                    && collect($table['assign_permissions'])->contains(fn ($permission): bool => $e->user->hasPermissionTo($permission)))
-                ->groupBy('unit_id');
+            : (isset($table['assign_employees'])
+                ? Unit::query()->whereIn('id', $unitAssignIds)->get()
+                    ->mapWithKeys(fn (Unit $unit): array => [$unit->id => collect(($table['assign_employees'])($unit))
+                        ->filter(fn (Employee $e): bool => $e->user_id !== null && $e->is_active !== false)
+                        ->each(fn (Employee $e) => $e->loadMissing('user'))
+                        ->filter(fn (Employee $e): bool => $e->user instanceof User)
+                        ->values()])
+                : Employee::query()
+                    ->whereIn('unit_id', $unitAssignIds)
+                    ->where('is_active', true)
+                    ->whereNotNull('user_id')
+                    ->with('user')
+                    ->get()
+                    ->filter(fn (Employee $e): bool => $e->user instanceof User
+                        && collect($table['assign_permissions'])->contains(fn ($permission): bool => $e->user->hasPermissionTo($permission)))
+                    ->groupBy('unit_id'));
 
         [$moduleLabel] = ScheduleCatalog::MODULES[$table['module']];
         $requiresInput = (bool) ($table['requires_input'] ?? false);
@@ -512,7 +520,7 @@ class ScheduleTaskTracker
      */
     private function supportsAssignee(array $table): bool
     {
-        return isset($table['person']) || ! empty($table['regu_cell']) || isset($table['regu_column']) || isset($table['assign_permissions']);
+        return isset($table['person']) || ! empty($table['regu_cell']) || isset($table['regu_column']) || isset($table['assign_permissions']) || isset($table['assign_employees']);
     }
 
     /**

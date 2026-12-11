@@ -3,6 +3,7 @@
 namespace Tests\Feature\Pdm;
 
 use App\Enums\RoleName;
+use App\Models\HarLubeQuality;
 use App\Models\Machine;
 use App\Models\PdmDocumentRecord;
 use App\Models\PdmSampleMonitoring;
@@ -41,7 +42,9 @@ class LaporanPdmTest extends TestCase
     public function test_the_document_embeds_every_jadwal_and_input_table_without_red_lines(): void
     {
         $unit = Unit::factory()->create(['is_active' => true]);
-        Machine::factory()->forUnit($unit)->create(['name' => 'ZHEJIANG #1']);
+        $machine = Machine::factory()->forUnit($unit)->create(['name' => 'ZHEJIANG #1']);
+        // The Laporan Pelumas recaps the Formulir PdM of the month (user, 2026-12-11).
+        HarLubeQuality::query()->create(['unit_id' => $unit->id, 'machine_id' => $machine->id, 'test_date' => '2026-08-10', 'sample_point' => 'Sump Tank', 'parameters' => [['tanggal' => '10-Aug-26', 'tbn' => '23,80']]]);
 
         $this->actingAs($this->userWithRole(RoleName::KoordinatorPdm, $unit))
             ->get(route('pdm.laporan.document.edit', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
@@ -52,7 +55,7 @@ class LaporanPdmTest extends TestCase
                 ->where('format', 'html')
                 ->loadDeferredProps('document', fn ($page) => $page
                     ->where('content', function (string $content): bool {
-                        foreach (['jadwal-harian', 'jadwal-patrol-check', 'jadwal-5s5r', 'jadwal-meeting', 'jadwal-piket-on-call', 'jadwal-pembuatan-ik', 'kesiapan-apd', 'sample-monitoring', 'permit-to-work', 'checklist-5s5r', 'air-pendingin', 'kontrol-material', 'realisasi-prediktif'] as $key) {
+                        foreach (['jadwal-harian', 'jadwal-patrol-check', 'jadwal-5s5r', 'jadwal-meeting', 'jadwal-piket-on-call', 'jadwal-pembuatan-ik', 'kesiapan-apd', 'sample-monitoring', 'permit-to-work', 'checklist-5s5r', 'air-pendingin', 'pelumas', 'vibrasi', 'kontrol-material', 'realisasi-prediktif'] as $key) {
                             if (! str_contains($content, 'id="part-'.$key.'"')) {
                                 return false;
                             }

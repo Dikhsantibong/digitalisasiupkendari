@@ -4,6 +4,7 @@ namespace App\Support\PdmForms;
 
 use App\Models\Machine;
 use App\Models\Unit;
+use App\Services\Pdm\PdmFormulirRecap;
 
 /**
  * "Laporan Pengukuran Vibrasi Mesin & Generator" per machine: the machine
@@ -26,7 +27,12 @@ class VibrasiForm extends PdmForm
 
     public function description(): string
     {
-        return 'Pengukuran getaran bearing mesin & generator arah vertikal dan horizontal (titik A1-C2, D1-F2, G1-G3) per mesin.';
+        return 'Rekap hasil seluruh Formulir Pengukuran Vibrasi pada periode ini: getaran vertikal & horizontal (mm/s) per titik, mesin, dan tanggal ukur.';
+    }
+
+    public function recapOf(): ?string
+    {
+        return PdmFormulirRecap::VIBRATION;
     }
 
     public function kopLines(string $unitName): array

@@ -4,6 +4,7 @@ namespace App\Support\PdmForms;
 
 use App\Models\Machine;
 use App\Models\Unit;
+use App\Services\Pdm\PdmFormulirRecap;
 
 /**
  * Definition of a generic PdM input form: its letterhead, header/footer
@@ -68,6 +69,15 @@ abstract class PdmForm
     public function perMachine(): bool
     {
         return false;
+    }
+
+    /**
+     * The Formulir PdM slug this laporan recaps (user, 2026-12-11), or null when
+     * the form is typed in. A recap is read-only: {@see PdmFormulirRecap}.
+     */
+    public function recapOf(): ?string
+    {
+        return null;
     }
 
     /**

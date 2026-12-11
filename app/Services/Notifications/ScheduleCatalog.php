@@ -3,6 +3,7 @@
 namespace App\Services\Notifications;
 
 use App\Enums\PermissionName;
+use App\Models\Employee;
 use App\Models\HarJadwalHarian;
 use App\Models\HarJadwalInventaris;
 use App\Models\HarJadwalMeetingPemeliharaan;
@@ -34,10 +35,13 @@ use App\Models\PdmJadwalMeeting;
 use App\Models\PdmJadwalPatrolCheck;
 use App\Models\PdmJadwalPembuatanIk;
 use App\Models\PdmJadwalPiketOnCall;
+use App\Models\Unit;
 use App\Services\Har\HarFieldStaff;
+use App\Services\Pdm\PdmPersonnel;
 use App\Support\LogistikJadwal;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 
 /**
  * Where each module keeps its jadwal, read by {@see ScheduleReminders}.
@@ -55,7 +59,9 @@ use Illuminate\Database\Eloquent\Model;
  * regu in the unit; `regu_column` reads regu codes from a row attribute.
  * `cutoff` shifts a monthly table to the 16th-prev-month..15th cut-off window.
  * `assign_permissions` gives a row without person/regu to every active
- * employee of its unit whose account holds one of those permissions.
+ * employee of its unit whose account holds one of those permissions;
+ * `assign_employees` (callable(Unit): iterable<Employee>) names them instead
+ * (the PdM 5S5R row without PIC → the unit's PdM personnel, user 2026-12-11).
  * `requires_input` marks duties whose reminder repeats periodically until the
  * user records their input/realisation, and `action` maps to the direct input
  * form for field operators/technicians.
@@ -91,6 +97,7 @@ class ScheduleCatalog
      *     regu_cell?: bool,
      *     regu_column?: string,
      *     assign_permissions?: list<PermissionName>,
+     *     assign_employees?: callable(Unit): iterable<Employee>,
      *     requires_input?: bool,
      *     action?: array{route: string, params?: array<string, mixed>, permissions: list<PermissionName>, label: string, pass_day?: bool, pass_date?: bool},
      *     with?: list<string>,
@@ -386,6 +393,8 @@ class ScheduleCatalog
                 'period' => 'month',
                 'cells' => ['rencana'],
                 'person' => 'employee_id',
+                // A row without PIC (OFFICER PdM & Matlev) is every PdM personnel's task.
+                'assign_employees' => fn (Unit $unit): Collection => PdmPersonnel::forUnit($unit),
                 'requires_input' => true,
                 'action' => [
                     'route' => 'pdm.input.forms.index',

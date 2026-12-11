@@ -4,6 +4,7 @@ namespace App\Support\PdmForms;
 
 use App\Models\Machine;
 use App\Models\Unit;
+use App\Services\Pdm\PdmFormulirRecap;
 
 /**
  * "Pengukuran Kualitas Pelumas" per machine: the lab parameters per sampling
@@ -25,7 +26,12 @@ class PelumasForm extends PdmForm
 
     public function description(): string
     {
-        return 'Uji laboratorium pelumas per mesin (TBN, water content, viskositas, aditif, nitrasi, soot, dan lain-lain), analisa, CBA, dan rekomendasi.';
+        return 'Rekap hasil seluruh Formulir Pengukuran Kualitas Pelumas pada periode ini (TBN, water content, viskositas, aditif, nitrasi, soot, dan lain-lain) per mesin & tanggal sampel.';
+    }
+
+    public function recapOf(): ?string
+    {
+        return PdmFormulirRecap::LUBE_QUALITY;
     }
 
     public function kopLines(string $unitName): array
@@ -38,9 +44,10 @@ class PelumasForm extends PdmForm
         return 'navy';
     }
 
+    /** The recap has 12 measurement columns (user, 2026-12-11). */
     public function orientation(): string
     {
-        return 'portrait';
+        return 'landscape';
     }
 
     public function perMachine(): bool

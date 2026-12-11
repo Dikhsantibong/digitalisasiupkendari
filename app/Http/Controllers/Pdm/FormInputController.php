@@ -11,6 +11,7 @@ use App\Models\Machine;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\Pdm\PdmFormDocuments;
+use App\Services\Pdm\PdmFormulirRecap;
 use App\Support\Indonesian;
 use App\Support\JadwalPdf;
 use App\Support\PdmForms\PdmForm;
@@ -45,6 +46,11 @@ class FormInputController extends Controller
     {
         $definition = $this->definition($form);
         [$units, $unit, $month, $year] = $this->pdmReadTarget($request);
+
+        if ($definition->recapOf() !== null) {
+            return $this->recapPage($request, $definition, $units, $unit, $month, $year);
+        }
+
         [$machines, $machine] = $this->machine($definition, $unit, $request);
 
         return Inertia::render("pdm/input/{$definition->key()}/index", [
@@ -63,6 +69,8 @@ class FormInputController extends Controller
     public function store(Request $request, string $form): RedirectResponse
     {
         $definition = $this->definition($form);
+        // A recap is read-only: its numbers are saved in the Formulir PdM.
+        abort_if($definition->recapOf() !== null, 404);
         [$unit, $month, $year] = $this->pdmWriteTarget($request);
         [, $machine] = $this->machine($definition, $unit, $request);
 
@@ -121,7 +129,9 @@ class FormInputController extends Controller
     {
         $definition = $this->definition($form);
         [, $unit, $month, $year] = $this->pdmReadTarget($request);
-        [, $machine] = $this->machine($definition, $unit, $request);
+        [, $machine] = $definition->recapOf() !== null
+            ? [null, $this->recapMachine($unit, $request)]
+            : $this->machine($definition, $unit, $request);
 
         $filename = sprintf('%s_%s_%02d_%d.pdf', str_replace(' ', '_', $definition->title()), str_replace(' ', '_', $unit->name), $month, $year);
 
@@ -149,6 +159,17 @@ class FormInputController extends Controller
      */
     public function pdfView(PdmForm $definition, Unit $unit, int $month, int $year, ?Machine $machine): array
     {
+        if (($source = $definition->recapOf()) !== null) {
+            return ['pdm.input.rekap-pdf', [
+                'form' => $definition,
+                'unit' => $unit,
+                'machine' => $machine,
+                'periodLabel' => Indonesian::monthName($month).' '.$year,
+                'recap' => app(PdmFormulirRecap::class)->build($source, $unit, $month, $year, $machine?->id),
+                ...JadwalPdf::logos(),
+            ]];
+        }
+
         return ["pdm.input.{$definition->key()}-pdf", [
             'form' => $definition,
             'unit' => $unit,
@@ -221,5 +242,39 @@ class FormInputController extends Controller
     private function subject(?Machine $machine): string
     {
         return $machine ? (string) $machine->id : '';
+    }
+
+    /**
+     * Laporan Pengukuran Kualitas Pelumas / Vibrasi (user, 2026-12-11): the recap
+     * of every Formulir PdM of the month, all machines unless one is picked.
+     *
+     * @param  Collection<int, Unit>  $units
+     */
+    private function recapPage(Request $request, PdmForm $definition, Collection $units, Unit $unit, int $month, int $year): Response
+    {
+        $machine = $this->recapMachine($unit, $request);
+        $source = (string) $definition->recapOf();
+
+        return Inertia::render("pdm/input/{$definition->key()}/index", [
+            'form' => $definition->toArray(),
+            'kop_lines' => $definition->kopLines($unit->name),
+            'unit' => ['id' => $unit->id, 'name' => $unit->name],
+            'filters' => ['unit_id' => $unit->id, 'month' => $month, 'year' => $year, 'machine_id' => $machine?->id],
+            'options' => $this->pdmFilterOptions($units) + [
+                'machines' => Machine::query()->where('unit_id', $unit->id)->orderBy('name')->get(['id', 'name'])
+                    ->map(fn (Machine $m): array => ['id' => $m->id, 'name' => $m->name])->values()->all(),
+            ],
+            'recap' => app(PdmFormulirRecap::class)->build($source, $unit, $month, $year, $machine?->id),
+            'formulir_url' => route("pdm.formulir.{$source}.index", ['unit_id' => $unit->id], false),
+            'can_write_formulir' => $request->user()->hasPermissionTo(PermissionName::PdmInputWrite),
+        ]);
+    }
+
+    /** The machine a recap is narrowed to (null = semua mesin). */
+    private function recapMachine(Unit $unit, Request $request): ?Machine
+    {
+        $id = $request->integer('machine_id');
+
+        return $id > 0 ? Machine::query()->where('unit_id', $unit->id)->find($id) : null;
     }
 }

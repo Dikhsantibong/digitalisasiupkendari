@@ -191,7 +191,7 @@ class InputCatalog
                 ['pdm_laporan_kegiatans', 'Laporan Kegiatan PdM', 'pdm.input.laporan-kegiatan.index'],
             ]),
             ...$this->yearly('pdm', [['pdm_jadwal_pembuatan_iks', 'Jadwal Pembuatan IK PdM', 'pdm.jadwal.pembuatan-ik.index']]),
-            ...array_map(fn ($form): array => $this->entry('pdm', 'pdm_form_documents', $form->title(), 'pdm.input.forms.index', 'month', ['where' => ['form' => $form->key()], 'params' => ['form' => $form->key()]]), PdmForms::all()),
+            ...array_map(fn ($form): array => $this->entry('pdm', 'pdm_form_documents', $form->title(), 'pdm.input.forms.index', 'month', ['where' => ['form' => $form->key()], 'params' => ['form' => $form->key()]]), array_values(array_filter(PdmForms::all(), fn ($form): bool => $form->recapOf() === null))),
             // Formulir PdM (pindahan dari Pemeliharaan, 2026-12-03): pengukuran per mesin & tanggal uji.
             ...array_map(fn (array $m): array => $this->entry('pdm', $m[0], $m[1], FormulirHubController::routePrefix($m[2]).".{$m[2]}.index", 'date', ['date' => 'test_date']), [
                 ['har_prelube_tests', 'Checklist Prelube Test', 'prelube-test'],

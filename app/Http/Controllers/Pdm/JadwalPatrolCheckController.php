@@ -14,6 +14,7 @@ use App\Services\ActivityLogger;
 use App\Services\Notifications\EventNotifier;
 use App\Services\Pdm\PdmJadwalSigners;
 use App\Services\Pdm\PdmPersonnel;
+use App\Services\Pdm\WeeklyScheduleDays;
 use App\Services\Reports\UlReportScope;
 use App\Support\JadwalPdf;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -357,38 +358,7 @@ class JadwalPatrolCheckController extends Controller
                 );
             }
 
-            // Sync rows: delete old rows and insert updated rows
-            PdmJadwalPatrolCheck::query()
-                ->where('unit_id', $unitId)
-                ->where('year', $year)
-                ->where('month', $month)
-                ->delete();
-
-            foreach ($validated['rows'] as $idx => $r) {
-                $jadwal = collect($r['jadwal'] ?? [])
-                    ->map(fn ($d): int => (int) $d)
-                    ->unique()
-                    ->sort()
-                    ->values()
-                    ->all();
-
-                PdmJadwalPatrolCheck::query()->create([
-                    'unit_id' => $unitId,
-                    'year' => $year,
-                    'month' => $month,
-                    'kategori' => $r['kategori'],
-                    'is_category_header' => (bool) ($r['is_category_header'] ?? false),
-                    'no_urut' => $r['no_urut'] ?? null,
-                    'employee_id' => $r['employee_id'] ?? null,
-                    'nama' => $r['nama'],
-                    'no_hp' => $r['no_hp'] ?? null,
-                    'target' => (int) ($r['target'] ?? 23),
-                    'jadwal' => $jadwal,
-                    'keterangan' => $r['keterangan'] ?? null,
-                    'sort_order' => (int) ($r['sort_order'] ?? $idx),
-                    'input_by' => $user->id,
-                ]);
-            }
+            $this->saveRows($unitId, $year, $month, $validated['rows'], $user->id);
         });
 
         $this->notifier->scheduleUpdated($unit, 'pdm:patrol-check', $month, $year, $user, $before);
@@ -403,6 +373,115 @@ class JadwalPatrolCheckController extends Controller
             'type' => 'success',
             'message' => 'Jadwal Piket Patrol Check PdM KIT berhasil disimpan.',
         ]);
+    }
+
+    /**
+     * Isi Jadwal Otomatis (user, 2026-12-11): every named person gets one patrol
+     * day a week — staggered Senin → Jumat between people, the closest workday
+     * when that day is a Sabtu / Minggu / libur ({@see WeeklyScheduleDays}).
+     * Works on the rows on screen and saves them; the meta stays untouched.
+     */
+    public function autoFill(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->hasPermissionTo(PermissionName::PdmInputWrite), 403);
+
+        $unit = Unit::query()->findOrFail($request->integer('unit_id'));
+        abort_unless($user->canAccessUnit($unit), 403);
+
+        $validated = $request->validate([
+            'unit_id' => ['required', 'integer', 'exists:units,id'],
+            'month' => ['required', 'integer', 'between:1,12'],
+            'year' => ['required', 'integer', 'between:2000,2100'],
+            'rows' => ['required', 'array', 'min:1'],
+            'rows.*.kategori' => ['required', 'string', 'max:100'],
+            'rows.*.is_category_header' => ['boolean'],
+            'rows.*.no_urut' => ['nullable', 'string', 'max:20'],
+            'rows.*.employee_id' => ['nullable', 'integer', 'exists:employees,id'],
+            'rows.*.nama' => ['required', 'string', 'max:255'],
+            'rows.*.no_hp' => ['nullable', 'string', 'max:50'],
+            'rows.*.target' => ['nullable', 'integer', 'min:0', 'max:31'],
+            'rows.*.jadwal' => ['nullable', 'array'],
+            'rows.*.keterangan' => ['nullable', 'string', 'max:255'],
+            'rows.*.sort_order' => ['nullable', 'integer'],
+        ]);
+
+        $month = (int) $validated['month'];
+        $year = (int) $validated['year'];
+        $weekly = app(WeeklyScheduleDays::class);
+        $person = 0;
+
+        $rows = collect($validated['rows'])->map(function (array $row) use ($weekly, $year, $month, &$person): array {
+            if (($row['is_category_header'] ?? false) || trim((string) $row['nama']) === '') {
+                return $row;
+            }
+            $jadwal = $weekly->days($year, $month, WeeklyScheduleDays::staggeredWeekday($person++));
+
+            return [...$row, 'jadwal' => $jadwal, 'target' => count($jadwal)];
+        })->all();
+
+        if ($person === 0) {
+            return back()->with('toast', [
+                'type' => 'warning',
+                'message' => 'Isi nama personil terlebih dahulu sebelum mengisi jadwal otomatis.',
+            ]);
+        }
+
+        $before = $this->notifier->todayScheduleRecipientKeys('pdm:patrol-check', $unit->id, $month, $year);
+        DB::transaction(fn () => $this->saveRows($unit->id, $year, $month, $rows, $user->id));
+
+        $this->notifier->scheduleUpdated($unit, 'pdm:patrol-check', $month, $year, $user, $before);
+        $this->activityLogger->log(
+            ActivityEvent::Updated,
+            "Isi otomatis Jadwal Piket Patrol Check PdM (1x seminggu) {$unit->name} {$month}/{$year}",
+            $unit,
+            unit: $unit->id,
+        );
+
+        return back()->with('toast', [
+            'type' => 'success',
+            'message' => 'Jadwal Piket Patrol Check PdM berhasil diisi otomatis: 1 kali seminggu per personil, bergiliran Senin–Jumat.',
+        ]);
+    }
+
+    /**
+     * Replace the month's rows.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     */
+    private function saveRows(int $unitId, int $year, int $month, array $rows, int $userId): void
+    {
+        PdmJadwalPatrolCheck::query()
+            ->where('unit_id', $unitId)
+            ->where('year', $year)
+            ->where('month', $month)
+            ->delete();
+
+        foreach ($rows as $idx => $r) {
+            $jadwal = collect($r['jadwal'] ?? [])
+                ->map(fn ($d): int => (int) $d)
+                ->unique()
+                ->sort()
+                ->values()
+                ->all();
+
+            PdmJadwalPatrolCheck::query()->create([
+                'unit_id' => $unitId,
+                'year' => $year,
+                'month' => $month,
+                'kategori' => $r['kategori'],
+                'is_category_header' => (bool) ($r['is_category_header'] ?? false),
+                'no_urut' => $r['no_urut'] ?? null,
+                'employee_id' => $r['employee_id'] ?? null,
+                'nama' => $r['nama'],
+                'no_hp' => $r['no_hp'] ?? null,
+                'target' => (int) ($r['target'] ?? 23),
+                'jadwal' => $jadwal,
+                'keterangan' => $r['keterangan'] ?? null,
+                'sort_order' => (int) ($r['sort_order'] ?? $idx),
+                'input_by' => $userId,
+            ]);
+        }
     }
 
     public function pdf(Request $request): HttpResponse

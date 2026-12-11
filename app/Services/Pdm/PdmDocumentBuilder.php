@@ -238,7 +238,22 @@ class PdmDocumentBuilder
 
         $forms = app(FormInputController::class);
         $formSources = [];
+        $recaps = app(PdmFormulirRecap::class);
         foreach (PdmForms::all() as $form) {
+            // Pelumas & Vibrasi: one recap of every Formulir PdM of the month (user, 2026-12-11).
+            if (($source = $form->recapOf()) !== null) {
+                $formSources[$form->key()][] = [
+                    'group' => 'input',
+                    'key' => $form->key(),
+                    'title' => $form->title(),
+                    'orientation' => $form->orientation(),
+                    'saved' => $recaps->exists($source, $unit, $month, $year),
+                    'view' => fn (): array => $forms->pdfView($form, $unit, $month, $year, null),
+                ];
+
+                continue;
+            }
+
             $documents = PdmFormDocument::query()->where('unit_id', $unit->id)->where('form', $form->key())
                 ->where('year', $year)->where('month', $month)->orderBy('subject')->get(['subject']);
 

@@ -797,12 +797,12 @@ export default function PdmJadwalProgram5s5rIndex({
                                     onClick={handleAutoFill}
                                     disabled={isSaving || autoFilling}
                                     className="h-8 gap-1.5 text-xs"
-                                    title="Isi otomatis RENCANA sesuai Jadwal Shift Pagi (1 kali 1 hari)"
+                                    title="Isi RENCANA otomatis 1 kali seminggu (Jumat, atau hari kerja terdekat)"
                                 >
                                     <CalendarCheck className="size-3.5 text-primary" />
                                     {autoFilling
                                         ? 'Mengisi...'
-                                        : 'Isi Otomatis (Shift Pagi)'}
+                                        : 'Isi Jadwal Otomatis'}
                                 </Button>
                                 <Button
                                     size="sm"

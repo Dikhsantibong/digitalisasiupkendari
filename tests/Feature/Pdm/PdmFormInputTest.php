@@ -13,7 +13,6 @@ use App\Models\Unit;
 use App\Support\PdmForms\ChecklistPatrolCheckPdmForm;
 use App\Support\PdmForms\PatrolCheckPdmForm;
 use App\Support\PdmForms\PdmForms;
-use App\Support\PdmForms\VibrasiForm;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use setasign\Fpdi\Fpdi;
 use setasign\Fpdi\PdfParser\StreamReader;
@@ -47,7 +46,8 @@ class PdmFormInputTest extends TestCase
                     ->where('form.key', $form->key())
                     ->missing('form.signatures')
                     ->where('kop_lines', $form->kopLines($unit->name))
-                    ->where('can_write', true),
+                    // Pelumas & Vibrasi are read-only recaps of the Formulir PdM (user, 2026-12-11).
+                    ->where($form->recapOf() === null ? 'can_write' : 'can_write_formulir', true),
                 );
         }
     }
@@ -94,29 +94,27 @@ class PdmFormInputTest extends TestCase
             );
     }
 
-    public function test_vibrasi_keeps_one_document_per_machine_with_fixed_points(): void
+    /**
+     * The Laporan Vibrasi / Pelumas is a recap of the Formulir PdM (user,
+     * 2026-12-11): nothing is typed in there any more.
+     */
+    public function test_vibrasi_and_pelumas_cannot_be_typed_in_any_more(): void
     {
         $unit = Unit::factory()->create(['is_active' => true]);
-        [$first, $second] = Machine::factory()->forUnit($unit)->count(2)->create();
+        $machine = Machine::factory()->forUnit($unit)->create();
         $user = $this->userWithRole(RoleName::KoordinatorPdm, $unit);
 
-        foreach ([$first, $second] as $machine) {
+        foreach (['vibrasi', 'pelumas'] as $form) {
             $this->actingAs($user)
-                ->post(route('pdm.input.forms.store', ['form' => 'vibrasi']), [
+                ->post(route('pdm.input.forms.store', ['form' => $form]), [
                     'unit_id' => $unit->id, 'month' => 8, 'year' => 2026, 'machine_id' => $machine->id,
                     'header' => ['rpm' => '1000'],
                     'rows' => ['titik' => [['titik' => 'X9', 'v_max' => '2.1']]],
                 ])
-                ->assertRedirect();
+                ->assertNotFound();
         }
 
-        $documents = PdmFormDocument::query()->where('form', 'vibrasi')->orderBy('subject')->get();
-        $this->assertSame([(string) $first->id, (string) $second->id], $documents->pluck('subject')->sort()->values()->all());
-
-        $items = PdmFormItem::query()->where('pdm_form_document_id', $documents->first()->id)->orderBy('sort_order')->get();
-        $this->assertCount(1, $items);
-        $this->assertSame(VibrasiForm::POINTS[0], $items[0]->data['titik']);
-        $this->assertSame('2.1', $items[0]->data['v_max']);
+        $this->assertSame(0, PdmFormDocument::query()->whereIn('form', ['vibrasi', 'pelumas'])->count());
     }
 
     public function test_the_pdf_follows_the_form_orientation(): void
@@ -355,18 +353,10 @@ class PdmFormInputTest extends TestCase
             ->assertOk()
             ->assertHeader('content-type', 'application/pdf');
 
-        // Also check pelumas (perMachine) & kontrol-material don't resurrect blank_rows when deleted.
-        $this->actingAs($user)
-            ->post(route('pdm.input.forms.store', ['form' => 'pelumas']), [
-                'unit_id' => $unit->id, 'month' => 8, 'year' => 2026, 'machine_id' => $machine->id,
-                'header' => [],
-                'rows' => ['parameter' => []],
-            ])
-            ->assertRedirect();
-
+        // Pelumas is now a recap of the Formulir PdM (user, 2026-12-11): no rows of its own.
         $this->actingAs($user)
             ->get(route('pdm.input.forms.index', ['form' => 'pelumas', 'unit_id' => $unit->id, 'month' => 8, 'year' => 2026, 'machine_id' => $machine->id]))
-            ->assertInertia(fn ($page) => $page->has('document.rows.parameter', 0));
+            ->assertInertia(fn ($page) => $page->missing('document')->has('recap.groups', 0));
     }
 
     public function test_a_role_without_pdm_input_cannot_save(): void
