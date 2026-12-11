@@ -7,6 +7,7 @@ use App\Http\Controllers\Operasi\BlackstartController;
 use App\Http\Controllers\Operasi\DataTeknisController;
 use App\Http\Controllers\Operasi\FlmController;
 use App\Http\Controllers\Operasi\FlmMonitoringController;
+use App\Http\Controllers\Operasi\InstruksiKerjaController;
 use App\Http\Controllers\Operasi\InventarisController;
 use App\Http\Controllers\Operasi\JadwalCommissioningTestController;
 use App\Http\Controllers\Operasi\JadwalCommissioningTestPeralatanController;
@@ -123,6 +124,8 @@ class OperasiReportTables
         $parts = [
             'sec-lampiran-patrol' => ['DOKUMEN PATROL CHECK MESIN', 'Dokumen Patrol Check Mesin', $this->patrolChecks($unit, $month, $year)],
             'sec-lampiran-5s5r' => ['LEMBAR HARIAN PROGRAM 5S 5R', 'Lembar Harian Program 5S 5R Pengoperasian KIT', $this->program5s5rInput($unit, $month, $year)],
+            // The IK made in the month, one portrait sheet per IK (user, 2026-12-11).
+            'sec-lampiran-ik' => ['DOKUMEN INSTRUKSI KERJA (IK)', 'Dokumen Instruksi Kerja (IK) Operasi', $this->instruksiKerja($unit, $month, $year)],
         ];
 
         foreach ($parts as $id => [$kopTitle, $title, $part]) {
@@ -136,6 +139,7 @@ class OperasiReportTables
                     'kop' => $index === 0 ? $kop + ['title' => 'LAMPIRAN — '.$kopTitle] : null,
                     'title' => $index === 0 ? 'Lampiran — '.$title.' — '.$periodLabel : null,
                     'part' => ['title' => $title, 'scope' => $part['scope'], 'body' => $sheet],
+                    'portrait' => $part['portrait'] ?? false,
                 ])->render();
             }
         }
@@ -144,6 +148,31 @@ class OperasiReportTables
             'html' => implode(PHP_EOL.'<div class="page-break"></div>'.PHP_EOL, $sections),
             'css' => implode(PHP_EOL, $styles),
         ];
+    }
+
+    /**
+     * The IK made in the month (BaseInstruksiKerjaController::monthDocs), one sheet per IK.
+     *
+     * @return array{scope: string, css: string, sheets: list<string>, portrait: bool}
+     */
+    private function instruksiKerja(Unit $unit, int $month, int $year): array
+    {
+        $scope = 'op-v-har-instruksi-kerja-pdf';
+        $pdfView = app(InstruksiKerjaController::class)->monthPdfView($unit, $month, $year);
+        if ($pdfView === null) {
+            return ['scope' => $scope, 'css' => '', 'sheets' => [], 'portrait' => true];
+        }
+
+        [$view, $data] = $pdfView;
+        $css = '';
+        $sheets = [];
+        foreach ($data['docs'] as $doc) {
+            $fragment = $this->fragments->extract(View::make($view, [...$data, 'docs' => [$doc]])->render(), $scope);
+            $css = $fragment['css'];
+            $sheets[] = $fragment['body'];
+        }
+
+        return ['scope' => $scope, 'css' => $css, 'sheets' => $sheets, 'portrait' => true];
     }
 
     /**

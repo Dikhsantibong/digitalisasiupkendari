@@ -46,7 +46,7 @@ class DocumentController extends Controller
      * v3 = adds the Laporan Permit To Work Pembangkit input form and the Jadwal
      *      Pemeliharaan & Jadwal Piket Patrol Check sheets.
      */
-    private const BODY_VERSION = 3;
+    private const BODY_VERSION = 4;
 
     private const FOOTER = 'PT PLN NUSANTARA POWER UP KENDARI - LAPORAN LOGISTIK & GUDANG PEMBANGKIT';
 

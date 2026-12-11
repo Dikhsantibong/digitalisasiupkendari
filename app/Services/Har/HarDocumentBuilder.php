@@ -6,6 +6,7 @@ use App\Enums\ReportModule;
 use App\Http\Controllers\Har\AbnormalGangguanController;
 use App\Http\Controllers\Har\DailyMeetingController;
 use App\Http\Controllers\Har\InspeksiP0P5Controller;
+use App\Http\Controllers\Har\InstruksiKerjaController;
 use App\Http\Controllers\Har\LaporanGangguanController;
 use App\Http\Controllers\Har\LembarController;
 use App\Http\Controllers\Har\LogbookMutasiController;
@@ -275,7 +276,29 @@ class HarDocumentBuilder
             'view' => fn (): array => app(MaterialPeralatanController::class)->pdfView($unit, $month, $year),
         ];
 
+        array_push($sources, ...$this->instruksiKerjaSources($unit, $month, $year));
+
         return $sources;
+    }
+
+    /**
+     * The Instruksi Kerja (IK) made in the month, as the last table of the
+     * report (user, 2026-12-11); none when no IK was made that month.
+     *
+     * @return list<array{group: string, key: string, title: string, orientation: string, saved: bool, view: \Closure(): array{0: string, 1: array<string, mixed>}}>
+     */
+    private function instruksiKerjaSources(Unit $unit, int $month, int $year): array
+    {
+        $view = app(InstruksiKerjaController::class)->monthPdfView($unit, $month, $year);
+
+        return $view === null ? [] : [[
+            'group' => 'input',
+            'key' => 'instruksi-kerja',
+            'title' => 'Instruksi Kerja (IK) Pemeliharaan',
+            'orientation' => 'portrait',
+            'saved' => true,
+            'view' => fn (): array => $view,
+        ]];
     }
 
     /**

@@ -9,6 +9,7 @@ import {
     Plus,
     Printer,
     Save,
+    Search,
     Trash2,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -33,6 +34,12 @@ import {
     K3MobileFilterCard,
     K3MobileHeader,
 } from '@/components/k3/mobile-page-shell';
+import {
+    EntryBadge,
+    MobileEntryCard,
+    MobileFormScreen,
+    entryDate,
+} from '@/components/mobile/entry-flow';
 import { StickyActionBar } from '@/components/mobile/sticky-action-bar';
 import {
     OPERASI_MONTHS,
@@ -74,6 +81,10 @@ type ServerDoc = {
     halaman: string;
     sections: ServerSection[];
     updated_at: string | null;
+    /** Riwayat IK (user, 2026-12-11): who last saved it and when it was first saved. */
+    input_by?: number | null;
+    input_by_name?: string | null;
+    created_at?: string | null;
 };
 
 type Template = {
@@ -114,6 +125,8 @@ type Props = {
     selected_id: number | null;
     templates: Template[];
     can_write: boolean;
+    /** The signed-in user, for the "IK Saya" filter of the Riwayat IK. */
+    current_user_id?: number;
 };
 
 const STYLES: { value: Style; label: string; hint: string }[] = [
@@ -194,6 +207,7 @@ export default function DokumenIkPage({
     selected_id,
     templates,
     can_write,
+    current_user_id,
 }: Props) {
     const compact = useCompactLayout();
     const initialDoc =
@@ -205,6 +219,11 @@ export default function DokumenIkPage({
     const [saving, setSaving] = useState(false);
     const [pickerOpen, setPickerOpen] = useState(false);
     const [view, setView] = useState<EditorView>('edit');
+    // Riwayat IK: every IK of the period or only those this user saved; search.
+    const [mineOnly, setMineOnly] = useState(false);
+    const [search, setSearch] = useState('');
+    // Phone: the Riwayat IK list first; an IK opens on its own full screen.
+    const [screenOpen, setScreenOpen] = useState(false);
 
     // New server data (saved / switched period) replaces the working copy.
     const signature = `${filters.unit_id}-${filters.month}-${filters.year}-${selected_id}-${docs.map((d) => `${d.id}:${d.updated_at}`).join(',')}`;
@@ -233,12 +252,16 @@ export default function DokumenIkPage({
     };
 
     const open = (doc: ServerDoc) => {
-        if (draft?.id === doc.id || !confirmLeave()) {
-            return;
+        if (draft?.id !== doc.id) {
+            if (!confirmLeave()) {
+                return;
+            }
+
+            setDraft(toDraft(doc));
+            setDirty(false);
         }
 
-        setDraft(toDraft(doc));
-        setDirty(false);
+        setScreenOpen(true);
     };
 
     const startFromTemplate = (template: Template) => {
@@ -258,6 +281,7 @@ export default function DokumenIkPage({
         });
         setDirty(true);
         setPickerOpen(false);
+        setScreenOpen(true);
     };
 
     const change = (patch: Partial<Draft>) => {
@@ -293,7 +317,11 @@ export default function DokumenIkPage({
         setSaving(true);
         router.post(dokumenIk.store().url, payload(draft), {
             preserveScroll: true,
-            onSuccess: () => setDirty(false),
+            onSuccess: () => {
+                setDirty(false);
+                // Phone: back to the Riwayat IK, where the saved IK now is.
+                setScreenOpen(false);
+            },
             onFinish: () => setSaving(false),
         });
     };
@@ -331,6 +359,7 @@ export default function DokumenIkPage({
             if (window.confirm('Buang draf IK yang belum disimpan ini?')) {
                 setDraft(docs[0] ? toDraft(docs[0]) : null);
                 setDirty(false);
+                setScreenOpen(false);
             }
 
             return;
@@ -374,6 +403,274 @@ export default function DokumenIkPage({
                   : 'Simpan'}
         </Button>
     );
+
+    const isMine = (doc: ServerDoc) =>
+        current_user_id !== undefined && doc.input_by === current_user_id;
+    const mineCount = docs.filter(isMine).length;
+    const term = search.trim().toLowerCase();
+    const shown = docs
+        .filter((d) => !mineOnly || isMine(d))
+        .filter(
+            (d) =>
+                !term ||
+                `${d.judul} ${d.no_dokumen}`.toLowerCase().includes(term),
+        );
+    const filterChips = current_user_id !== undefined && docs.length > 0 && (
+        <div className="flex gap-1.5">
+            {[
+                { value: false, label: `Semua (${docs.length})` },
+                { value: true, label: `IK Saya (${mineCount})` },
+            ].map((chip) => (
+                <button
+                    key={chip.label}
+                    type="button"
+                    onClick={() => setMineOnly(chip.value)}
+                    className={cn(
+                        'rounded-full border px-3 py-1 text-[12px] font-medium transition',
+                        mineOnly === chip.value
+                            ? 'border-primary bg-primary text-primary-foreground'
+                            : 'border-border bg-card text-muted-foreground hover:bg-muted',
+                    )}
+                >
+                    {chip.label}
+                </button>
+            ))}
+        </div>
+    );
+    const templatePicker = (
+        <Dialog open={pickerOpen} onOpenChange={setPickerOpen}>
+            <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-3xl">
+                <DialogHeader>
+                    <DialogTitle>Pilih Template IK</DialogTitle>
+                    <DialogDescription>
+                        Semua isi template bisa diubah langsung pada dokumen
+                        setelah dipilih. Pilih “Kosong” untuk format standar
+                        tanpa isi.
+                    </DialogDescription>
+                </DialogHeader>
+                <TemplateGrid
+                    templates={templates}
+                    onPick={startFromTemplate}
+                />
+            </DialogContent>
+        </Dialog>
+    );
+
+    // Phone (user, 2026-12-11): Riwayat IK of the period first — cards with who
+    // saved each IK and when, Semua / IK Saya, search — then one IK on its own
+    // full screen (Kembali / Simpan, Hapus at the top). Desktop below unchanged.
+    if (compact) {
+        const closeScreen = () => {
+            if (!confirmLeave()) {
+                return;
+            }
+
+            if (draft?.id === null || dirty) {
+                setDraft(initialDoc ? toDraft(initialDoc) : null);
+                setDirty(false);
+            }
+
+            setView('edit');
+            setScreenOpen(false);
+        };
+
+        return (
+            <>
+                <Head title={`Dokumen IK K3 — ${unit.name}`} />
+                <div
+                    className={cn(
+                        'flex flex-1 flex-col gap-3 p-4',
+                        can_write ? 'pb-28' : 'pb-8',
+                    )}
+                >
+                    <K3MobileHeader
+                        title="Dokumen IK K3"
+                        backHref={k3Input.index().url}
+                        right={
+                            docs.length > 0 ? (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() =>
+                                        window.open(
+                                            pdfUrl(),
+                                            '_blank',
+                                            'noopener',
+                                        )
+                                    }
+                                    className="h-8 gap-1 text-xs"
+                                >
+                                    <Printer className="size-3.5" />
+                                    PDF Semua
+                                </Button>
+                            ) : undefined
+                        }
+                    />
+                    <K3MobileFilterCard
+                        unitId={filters.unit_id}
+                        units={options.units}
+                        onUnitChange={(v) => visit({ unit_id: v })}
+                        month={filters.month}
+                        onMonthChange={(v) => visit({ month: v })}
+                        year={filters.year}
+                        years={options.years}
+                        onYearChange={(v) => visit({ year: v })}
+                    />
+
+                    <p className="px-0.5 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">
+                        Riwayat IK · {periodLabel}
+                    </p>
+
+                    {docs.length > 3 && (
+                        <div className="relative">
+                            <Search className="absolute top-3 left-2.5 size-4 text-muted-foreground" />
+                            <input
+                                value={search}
+                                onChange={(e) => setSearch(e.target.value)}
+                                placeholder="Cari judul / nomor…"
+                                className="h-11 w-full rounded-md border border-input bg-transparent pr-3 pl-8 text-sm"
+                            />
+                        </div>
+                    )}
+                    {filterChips}
+
+                    {docs.length === 0 ? (
+                        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border bg-card/60 p-8 text-center text-[13px] text-muted-foreground">
+                            <FileText className="size-8" />
+                            Belum ada IK pada periode ini.
+                            {can_write &&
+                                ' Tekan Buat IK Baru untuk mulai dari template.'}
+                        </div>
+                    ) : shown.length === 0 ? (
+                        <div className="rounded-xl border border-dashed border-border bg-card/60 p-6 text-center text-[13px] text-muted-foreground">
+                            {mineOnly
+                                ? 'Anda belum menyimpan IK pada periode ini.'
+                                : 'Tidak ada IK yang cocok.'}
+                        </div>
+                    ) : (
+                        <div className="flex flex-col gap-2">
+                            {shown.map((doc) => (
+                                <MobileEntryCard
+                                    key={doc.id}
+                                    title={doc.judul}
+                                    subtitle={doc.no_dokumen || 'Tanpa nomor'}
+                                    badge={
+                                        isMine(doc) ? (
+                                            <EntryBadge tone="info">
+                                                IK Saya
+                                            </EntryBadge>
+                                        ) : undefined
+                                    }
+                                    meta={[
+                                        ['Tanggal IK', entryDate(doc.tanggal)],
+                                        ['Revisi', doc.revisi],
+                                        ['Disimpan', entryDate(doc.updated_at)],
+                                        ['Oleh', doc.input_by_name ?? ''],
+                                    ]}
+                                    onClick={() => open(doc)}
+                                />
+                            ))}
+                        </div>
+                    )}
+                </div>
+
+                {can_write && (
+                    <StickyActionBar>
+                        <Button
+                            size="lg"
+                            onClick={() => setPickerOpen(true)}
+                            className="gap-1.5"
+                        >
+                            <FilePlus2 className="size-4" />
+                            Buat IK Baru
+                        </Button>
+                    </StickyActionBar>
+                )}
+
+                {screenOpen && draft && (
+                    <MobileFormScreen
+                        title={draft.judul || 'IK baru'}
+                        subtitle={
+                            draft.id === null
+                                ? 'Belum disimpan'
+                                : dirty
+                                  ? 'Ada perubahan belum disimpan'
+                                  : 'Tersimpan · ikut Laporan K3'
+                        }
+                        onBack={closeScreen}
+                        onSave={save}
+                        saving={saving}
+                        saveDisabled={!dirty || !draft.judul.trim()}
+                        saveLabel={draft.id === null ? 'Simpan IK' : 'Simpan'}
+                        onDelete={remove}
+                        deleteLabel={
+                            draft.id === null ? 'Buang draf' : 'Hapus IK'
+                        }
+                        canWrite={can_write}
+                    >
+                        <div className="flex flex-wrap gap-2">
+                            {draft.id !== null && (
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() =>
+                                        window.open(
+                                            pdfUrl(draft.id ?? undefined),
+                                            '_blank',
+                                            'noopener',
+                                        )
+                                    }
+                                    className="h-9 gap-1.5"
+                                >
+                                    <FileDown className="size-4" />
+                                    PDF tersimpan
+                                </Button>
+                            )}
+                            {can_write && (
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={duplicate}
+                                    className="h-9 gap-1.5"
+                                >
+                                    <Copy className="size-4" />
+                                    Duplikat
+                                </Button>
+                            )}
+                        </div>
+
+                        <EditorViewTabs view={view} onChange={setView} />
+
+                        {view === 'pdf' ? (
+                            <PdfPreview
+                                previewUrl={dokumenIk.preview().url}
+                                payload={payload(draft)}
+                                savedUrl={
+                                    draft.id !== null ? pdfUrl(draft.id) : null
+                                }
+                                useSaved={
+                                    !can_write || (!dirty && draft.id !== null)
+                                }
+                            />
+                        ) : (
+                            <div className="-mx-3.5">
+                                <IkDocumentEditor
+                                    key={draft.id ?? 'baru'}
+                                    draft={draft}
+                                    unitName={unit.name}
+                                    editable={can_write}
+                                    onChange={change}
+                                />
+                            </div>
+                        )}
+                    </MobileFormScreen>
+                )}
+
+                {templatePicker}
+            </>
+        );
+    }
 
     return (
         <>
@@ -498,6 +795,7 @@ export default function DokumenIkPage({
                                 Buat IK Baru
                             </Button>
                         )}
+                        {filterChips}
                         <div
                             className={cn(
                                 'flex gap-2',
@@ -516,12 +814,20 @@ export default function DokumenIkPage({
                                     onClick={() => undefined}
                                 />
                             )}
-                            {docs.map((doc) => (
+                            {shown.map((doc) => (
                                 <ListItem
                                     key={doc.id}
                                     active={draft?.id === doc.id}
                                     title={doc.judul}
                                     subtitle={doc.no_dokumen || 'Tanpa nomor'}
+                                    meta={[
+                                        doc.updated_at
+                                            ? `Disimpan ${entryDate(doc.updated_at)}`
+                                            : '',
+                                        doc.input_by_name ?? '',
+                                    ]
+                                        .filter(Boolean)
+                                        .join(' · ')}
                                     unsaved={draft?.id === doc.id && dirty}
                                     compact={compact}
                                     onClick={() => open(doc)}
@@ -680,22 +986,7 @@ export default function DokumenIkPage({
                 </div>
             </div>
 
-            <Dialog open={pickerOpen} onOpenChange={setPickerOpen}>
-                <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-3xl">
-                    <DialogHeader>
-                        <DialogTitle>Pilih Template IK</DialogTitle>
-                        <DialogDescription>
-                            Semua isi template bisa diubah langsung pada dokumen
-                            setelah dipilih. Pilih “Kosong” untuk format standar
-                            tanpa isi.
-                        </DialogDescription>
-                    </DialogHeader>
-                    <TemplateGrid
-                        templates={templates}
-                        onPick={startFromTemplate}
-                    />
-                </DialogContent>
-            </Dialog>
+            {templatePicker}
 
             {compact && can_write && (
                 <StickyActionBar>
@@ -1314,6 +1605,7 @@ function TemplateGrid({
 function ListItem({
     title,
     subtitle,
+    meta,
     active,
     unsaved = false,
     draft = false,
@@ -1322,6 +1614,8 @@ function ListItem({
 }: {
     title: string;
     subtitle: string;
+    /** Riwayat line: "Disimpan 4 Des 2026 · Nama". */
+    meta?: string;
     active: boolean;
     unsaved?: boolean;
     draft?: boolean;
@@ -1350,6 +1644,11 @@ function ListItem({
             <span className="truncate text-[11px] text-muted-foreground">
                 {subtitle}
             </span>
+            {meta && (
+                <span className="truncate text-[10.5px] text-muted-foreground/80">
+                    {meta}
+                </span>
+            )}
         </button>
     );
 }

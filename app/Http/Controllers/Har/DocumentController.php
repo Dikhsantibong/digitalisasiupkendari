@@ -62,7 +62,7 @@ class DocumentController extends Controller
      * v25 = Logbook Mutasi drops section E (Kondisi K3); recorded only in K3.
      * v26 = Jadwal Kegiatan Pemeliharaan grouped Harian, Mingguan, Bulanan & Non Rutin.
      */
-    private const BODY_VERSION = 26;
+    private const BODY_VERSION = 27;
 
     private const FOOTER = 'PT PLN NUSANTARA POWER UP KENDARI - LAPORAN PEMELIHARAAN PEMBANGKIT';
 

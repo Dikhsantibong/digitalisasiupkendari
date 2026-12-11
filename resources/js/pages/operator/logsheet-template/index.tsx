@@ -1063,7 +1063,7 @@ function TemplateEditor({
                                         })
                                     }
                                 />
-                                Tetap diisi saat RSH (standby)
+                                Tetap diisi & diingatkan saat RSH (standby)
                             </label>
                             {canManage && (
                                 <div className="ml-auto flex gap-2">

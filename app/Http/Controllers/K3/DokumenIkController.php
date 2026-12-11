@@ -49,10 +49,11 @@ class DokumenIkController extends Controller
                 'units' => $units->map(fn (Unit $u): array => ['id' => $u->id, 'name' => $u->name])->values(),
                 'years' => range(Carbon::now()->year - 3, Carbon::now()->year + 1),
             ],
-            'docs' => $docs->map(fn (K3DokumenIk $doc): array => $this->present($doc))->values(),
+            'docs' => $this->withHistory($docs)->values(),
             'selected_id' => $request->integer('doc') ?: null,
             'templates' => K3IkTemplates::all(),
             'can_write' => $user->hasPermissionTo(PermissionName::K3InputWrite),
+            'current_user_id' => $user->id,
         ]);
     }
 
@@ -232,6 +233,25 @@ class DokumenIkController extends Controller
             'sections' => $doc->sections,
             'updated_at' => $doc->updated_at?->toIso8601String(),
         ];
+    }
+
+    /**
+     * The list with its history: who last saved each IK and when it was first
+     * saved (Riwayat IK, "IK Saya" filter — user, 2026-12-11).
+     *
+     * @param  Collection<int, K3DokumenIk>  $docs
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function withHistory(Collection $docs): Collection
+    {
+        $names = User::query()->whereIn('id', $docs->pluck('input_by')->filter()->unique())->pluck('name', 'id');
+
+        return $docs->map(fn (K3DokumenIk $doc): array => [
+            ...$this->present($doc),
+            'input_by' => $doc->input_by === null ? null : (int) $doc->input_by,
+            'input_by_name' => $doc->input_by === null ? null : $names->get($doc->input_by),
+            'created_at' => $doc->created_at?->toIso8601String(),
+        ]);
     }
 
     /**

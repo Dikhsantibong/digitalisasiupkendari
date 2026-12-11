@@ -73,10 +73,10 @@ class LaporanDocumentController extends Controller
      *       Teknis print the page's default rows when nothing is saved, coloured
      *       table headers, Jadwal Shift styled like Operator > Jadwal Shift.
      */
-    private const BODY_VERSION = 15;
+    private const BODY_VERSION = 16;
 
     /** VI. Lampiran sheets that exist only in the downloaded PDF. */
-    private const PDF_LAMPIRAN_IDS = ['sec-lampiran-patrol', 'sec-lampiran-5s5r'];
+    private const PDF_LAMPIRAN_IDS = ['sec-lampiran-patrol', 'sec-lampiran-5s5r', 'sec-lampiran-ik'];
 
     private const FOOTER = 'PT PLN NUSANTARA POWER UP KENDARI - LAPORAN OPERASI PEMBANGKIT';
 

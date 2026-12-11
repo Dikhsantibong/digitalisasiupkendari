@@ -11,9 +11,10 @@
      * @var array<string, string>|null $kop
      * @var string|null $title
      * @var array{title: string, scope: string, body: string} $part
+ * @var bool|null $portrait  an IK sheet prints portrait (user, 2026-12-11)
      */
 @endphp
-<div class="op-section op-landscape"@if($id) id="{{ $id }}"@endif>
+<div class="op-section{{ ($portrait ?? false) ? '' : ' op-landscape' }}"@if($id) id="{{ $id }}"@endif>
     @if($kop)
         @include('operasi.laporan.partials.kop', $kop)
     @endif

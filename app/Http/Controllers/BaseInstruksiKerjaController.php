@@ -75,7 +75,8 @@ abstract class BaseInstruksiKerjaController extends Controller
             'unit' => ['id' => $unit->id, 'name' => $unit->name],
             'filters' => ['unit_id' => $unit->id],
             'options' => ['units' => $units->map(fn (Unit $u): array => ['id' => $u->id, 'name' => $u->name])->values()],
-            'docs' => $this->docs($unit)->map(fn (Model $doc): array => $this->present($doc))->values(),
+            'docs' => $this->withHistory($this->docs($unit))->values(),
+            'current_user_id' => $user->id,
             'selected_id' => $request->integer('doc') ?: null,
             'templates' => $this->templates(),
             'signatories' => $this->signatories($unit),
@@ -247,6 +248,42 @@ abstract class BaseInstruksiKerjaController extends Controller
     }
 
     /**
+     * The IK of the unit made in the month — the IK's Tanggal in the month,
+     * or (no Tanggal) saved first in the month; the same rule as the SLA
+     * realisasi "Dok. IK" — for the module's Laporan Project (user, 2026-12-11).
+     *
+     * @return Collection<int, Model>
+     */
+    public function monthDocs(Unit $unit, int $month, int $year): Collection
+    {
+        return $this->query()
+            ->where('unit_id', $unit->id)
+            ->where(fn (Builder $q) => $q
+                ->where(fn (Builder $sub) => $sub->whereNotNull('tanggal')->whereYear('tanggal', $year)->whereMonth('tanggal', $month))
+                ->orWhere(fn (Builder $sub) => $sub->whereNull('tanggal')->whereYear('created_at', $year)->whereMonth('created_at', $month)))
+            ->orderBy('sort_order')->orderBy('id')
+            ->get();
+    }
+
+    /**
+     * The PDF view of the month's IK ({@see monthDocs()}) for a Laporan Project, or null when none.
+     *
+     * @return array{0: string, 1: array<string, mixed>}|null
+     */
+    public function monthPdfView(Unit $unit, int $month, int $year): ?array
+    {
+        $docs = $this->monthDocs($unit, $month, $year);
+        if ($docs->isEmpty()) {
+            return null;
+        }
+
+        return ['har.instruksi-kerja.pdf', [
+            'docs' => $docs->map(fn (Model $doc): array => $this->present($doc))->all(),
+            'unitName' => $unit->name,
+        ]];
+    }
+
+    /**
      * One IK (?doc=id) or all IK of the unit, A4 portrait.
      */
     public function pdf(Request $request): HttpResponse
@@ -300,6 +337,25 @@ abstract class BaseInstruksiKerjaController extends Controller
             'disetujui_nama' => (string) $doc->disetujui_nama,
             'updated_at' => $doc->updated_at?->toIso8601String(),
         ];
+    }
+
+    /**
+     * The editor's list with its history: who last saved each IK and when it
+     * was first saved (Riwayat IK, "IK Saya" filter — user, 2026-12-11).
+     *
+     * @param  Collection<int, Model>  $docs
+     * @return Collection<int, array<string, mixed>>
+     */
+    protected function withHistory(Collection $docs): Collection
+    {
+        $names = User::query()->whereIn('id', $docs->pluck('input_by')->filter()->unique())->pluck('name', 'id');
+
+        return $docs->map(fn (Model $doc): array => [
+            ...$this->present($doc),
+            'input_by' => $doc->input_by === null ? null : (int) $doc->input_by,
+            'input_by_name' => $doc->input_by === null ? null : $names->get($doc->input_by),
+            'created_at' => $doc->created_at?->toIso8601String(),
+        ]);
     }
 
     /**

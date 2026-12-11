@@ -95,6 +95,8 @@
         ['num' => '', 'title' => 'Dokumen IK', 'anchor' => 'sec-4-6', 'suffix' => '.a', 'indent' => true],
         ['num' => '', 'title' => 'Dokumen patrol check mesin (form harian per mesin)', 'anchor' => 'sec-lampiran-patrol', 'suffix' => '', 'indent' => true],
         ['num' => '', 'title' => 'Lembar harian Program 5S 5R (per shift, dengan foto eviden)', 'anchor' => 'sec-lampiran-5s5r', 'suffix' => '', 'indent' => true],
+        // The IK made in the month (user, 2026-12-11).
+        ['num' => '', 'title' => 'Dokumen Instruksi Kerja (IK) Operasi bulan ini', 'anchor' => 'sec-lampiran-ik', 'suffix' => '', 'indent' => true],
     ];
     $lampiran = array_values(array_filter($tocItems, fn (array $item): bool => isset($item['suffix'])));
 @endphp

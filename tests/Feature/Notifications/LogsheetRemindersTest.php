@@ -103,6 +103,24 @@ class LogsheetRemindersTest extends TestCase
         $this->assertNull($this->pending('2026-10-05 10:10'));
     }
 
+    public function test_a_standby_machine_stays_quiet_on_a_day_not_started_yet_unless_its_lembar_is_filled_while_rsh(): void
+    {
+        // Standby since an earlier day, no logsheet yet on 5 Oct: still RSH, not reminded (user, 2026-12-11).
+        OperatorLogsheet::query()->create(['unit_id' => $this->unit->id, 'engine_id' => $this->engine->id, 'log_date' => '2026-10-02', 'status' => LogsheetStatus::Draft, 'machine_status' => MachineStatus::Rsh]);
+        $this->assertNull($this->pending('2026-10-05 09:10'));
+
+        // The Super Admin keeps Lokal 03 filled while RSH (Template Form Mesin): only that lembar is reminded.
+        $template = $this->engine->logsheetTemplate;
+        $sheets = $template->sheets;
+        $sheets[1]['fill_statuses'] = ['RSH'];
+        $template->update(['sheets' => $sheets]);
+        $this->assertSame(['09:00 Lokal 03'], $this->dueAt('2026-10-05 09:10'));
+
+        // Back in operation the last day it was logged: every lembar again.
+        OperatorLogsheet::query()->create(['unit_id' => $this->unit->id, 'engine_id' => $this->engine->id, 'log_date' => '2026-10-03', 'status' => LogsheetStatus::Draft, 'machine_status' => MachineStatus::Ops]);
+        $this->assertContains('09:00 Lokal 01', $this->dueAt('2026-10-05 09:10'));
+    }
+
     public function test_only_an_operator_on_duty_is_reminded(): void
     {
         $this->assertNull($this->pending('2026-10-05 07:10'), 'before the shift');

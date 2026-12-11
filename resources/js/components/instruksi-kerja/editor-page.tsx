@@ -32,6 +32,12 @@ import {
     PdfPreview,
 } from '@/components/instruksi-kerja/visual-editor';
 import type { EditorView } from '@/components/instruksi-kerja/visual-editor';
+import {
+    EntryBadge,
+    MobileEntryCard,
+    MobileFormScreen,
+    entryDate,
+} from '@/components/mobile/entry-flow';
 import { StickyActionBar } from '@/components/mobile/sticky-action-bar';
 import { OperasiSelect } from '@/components/operasi/filter-select';
 import { PageHeader } from '@/components/page-header';
@@ -79,6 +85,10 @@ type ServerDoc = Signatories & {
     revisi: string;
     sections: ServerSection[];
     updated_at: string | null;
+    /** Riwayat IK (user, 2026-12-11): who last saved it and when it was first saved. */
+    input_by?: number | null;
+    input_by_name?: string | null;
+    created_at?: string | null;
 };
 
 type Template = {
@@ -95,7 +105,15 @@ type Line = { key: number; text: string; sub: boolean };
 
 type Section = Omit<ServerSection, 'butir'> & { key: number; lines: Line[] };
 
-type Draft = Omit<ServerDoc, 'id' | 'sections' | 'updated_at'> & {
+type Draft = Omit<
+    ServerDoc,
+    | 'id'
+    | 'sections'
+    | 'updated_at'
+    | 'input_by'
+    | 'input_by_name'
+    | 'created_at'
+> & {
     id: number | null;
     sections: Section[];
 };
@@ -129,6 +147,8 @@ export type InstruksiKerjaPageProps = {
     templates: Template[];
     signatories: Signatories;
     can_write: boolean;
+    /** The signed-in user, for the "IK Saya" filter of the Riwayat IK. */
+    current_user_id?: number;
 };
 
 const DEFAULT_KOP = 'JASA PENDUKUNG TEKNIS 6 SITE -KIT UP KENDARI';
@@ -264,6 +284,7 @@ export function InstruksiKerjaEditorPage({
     templates,
     signatories,
     can_write,
+    current_user_id,
     routes,
     copy,
 }: InstruksiKerjaPageProps & {
@@ -281,6 +302,10 @@ export function InstruksiKerjaEditorPage({
     const [pickerOpen, setPickerOpen] = useState(false);
     const [search, setSearch] = useState('');
     const [view, setView] = useState<EditorView>('edit');
+    // Riwayat IK: every IK of the unit or only those this user saved.
+    const [mineOnly, setMineOnly] = useState(false);
+    // Phone: the Riwayat IK list first; an IK opens on its own full screen.
+    const [screenOpen, setScreenOpen] = useState(false);
 
     const signature = `${filters.unit_id}-${selected_id}-${docs.map((d) => `${d.id}:${d.updated_at}`).join(',')}`;
     const [lastSignature, setLastSignature] = useState(signature);
@@ -298,10 +323,16 @@ export function InstruksiKerjaEditorPage({
         window.confirm('Perubahan pada IK ini belum disimpan. Tetap lanjut?');
 
     const open = (doc: ServerDoc) => {
-        if (draft?.id !== doc.id && confirmLeave()) {
+        if (draft?.id !== doc.id) {
+            if (!confirmLeave()) {
+                return;
+            }
+
             setDraft(toDraft(doc));
             setDirty(false);
         }
+
+        setScreenOpen(true);
     };
 
     const startFromTemplate = (template: Template) => {
@@ -322,6 +353,7 @@ export function InstruksiKerjaEditorPage({
         });
         setDirty(true);
         setPickerOpen(false);
+        setScreenOpen(true);
     };
 
     const change = (patch: Partial<Draft>) => {
@@ -361,7 +393,11 @@ export function InstruksiKerjaEditorPage({
         setSaving(true);
         router.post(routes.store, payload(draft), {
             preserveScroll: true,
-            onSuccess: () => setDirty(false),
+            onSuccess: () => {
+                setDirty(false);
+                // Phone: back to the Riwayat IK, where the saved IK now is.
+                setScreenOpen(false);
+            },
             onFinish: () => setSaving(false),
         });
     };
@@ -397,6 +433,7 @@ export function InstruksiKerjaEditorPage({
             if (window.confirm('Buang draf IK yang belum disimpan ini?')) {
                 setDraft(docs[0] ? toDraft(docs[0]) : null);
                 setDirty(false);
+                setScreenOpen(false);
             }
 
             return;
@@ -417,12 +454,74 @@ export function InstruksiKerjaEditorPage({
     const title = (judul: string) =>
         judul.split('\n').filter(Boolean).join(' — ');
 
+    const isMine = (doc: ServerDoc) =>
+        current_user_id !== undefined && doc.input_by === current_user_id;
+    const mineCount = docs.filter(isMine).length;
     const term = search.trim().toLowerCase();
-    const shown = term
-        ? docs.filter((d) =>
-              `${d.judul} ${d.mesin}`.toLowerCase().includes(term),
-          )
-        : docs;
+    const shown = docs
+        .filter((d) => !mineOnly || isMine(d))
+        .filter(
+            (d) =>
+                !term || `${d.judul} ${d.mesin}`.toLowerCase().includes(term),
+        );
+    /** "Disimpan 4 Des 2026 · Nama" — the IK's history line. */
+    const history = (doc: ServerDoc) =>
+        [
+            doc.updated_at ? `Disimpan ${entryDate(doc.updated_at)}` : '',
+            doc.input_by_name ?? '',
+        ]
+            .filter(Boolean)
+            .join(' · ');
+    const filterChips = current_user_id !== undefined && docs.length > 0 && (
+        <div className="flex gap-1.5">
+            {[
+                { value: false, label: `Semua (${docs.length})` },
+                { value: true, label: `IK Saya (${mineCount})` },
+            ].map((chip) => (
+                <button
+                    key={chip.label}
+                    type="button"
+                    onClick={() => setMineOnly(chip.value)}
+                    className={cn(
+                        'rounded-full border px-3 py-1 text-[12px] font-medium transition',
+                        mineOnly === chip.value
+                            ? 'border-primary bg-primary text-primary-foreground'
+                            : 'border-border bg-card text-muted-foreground hover:bg-muted',
+                    )}
+                >
+                    {chip.label}
+                </button>
+            ))}
+        </div>
+    );
+    const searchBox = (
+        <div className="relative">
+            <Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
+            <Input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Cari judul / mesin…"
+                className={cn('pl-8', compact ? 'h-11' : 'h-9')}
+            />
+        </div>
+    );
+    const templatePicker = (
+        <Dialog open={pickerOpen} onOpenChange={setPickerOpen}>
+            <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-3xl">
+                <DialogHeader>
+                    <DialogTitle>Pilih Template Instruksi Kerja</DialogTitle>
+                    <DialogDescription>
+                        Semua isi template bisa diubah langsung pada dokumen
+                        setelah dipilih.
+                    </DialogDescription>
+                </DialogHeader>
+                <TemplateGrid
+                    templates={templates}
+                    onPick={startFromTemplate}
+                />
+            </DialogContent>
+        </Dialog>
+    );
 
     const saveButton = can_write && draft && (
         <Button
@@ -439,6 +538,225 @@ export function InstruksiKerjaEditorPage({
                   : 'Simpan'}
         </Button>
     );
+
+    // Phone (user, 2026-12-11): Riwayat IK first — cards with who saved each IK
+    // and when, Semua / IK Saya, search — then one IK on its own full screen
+    // (Kembali / Simpan, Hapus at the top). Desktop below stays as it was.
+    if (compact) {
+        const closeScreen = () => {
+            if (!confirmLeave()) {
+                return;
+            }
+
+            if (draft?.id === null || dirty) {
+                setDraft(initialDoc ? toDraft(initialDoc) : null);
+                setDirty(false);
+            }
+
+            setView('edit');
+            setScreenOpen(false);
+        };
+
+        return (
+            <>
+                <Head title={`${copy.headTitle} — ${unit.name}`} />
+                <div
+                    className={cn(
+                        'flex flex-1 flex-col gap-3 p-4',
+                        can_write ? 'pb-28' : 'pb-8',
+                    )}
+                >
+                    {options.units.length > 1 && (
+                        <OperasiSelect
+                            label="Unit"
+                            value={String(filters.unit_id)}
+                            onChange={(v) =>
+                                router.get(
+                                    routes.index,
+                                    { unit_id: Number(v) },
+                                    { replace: true },
+                                )
+                            }
+                            options={options.units.map((u) => ({
+                                value: String(u.id),
+                                label: u.name,
+                            }))}
+                            className="w-full"
+                        />
+                    )}
+
+                    <div className="flex items-center justify-between gap-2 px-0.5">
+                        <p className="text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">
+                            Riwayat IK · {unit.name}
+                        </p>
+                        {docs.length > 0 && (
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    window.open(pdfUrl(), '_blank', 'noopener')
+                                }
+                                className="inline-flex items-center gap-1 text-[12px] font-medium text-primary"
+                            >
+                                <Printer className="size-3.5" />
+                                Cetak semua
+                            </button>
+                        )}
+                    </div>
+
+                    {docs.length > 0 && searchBox}
+                    {filterChips}
+
+                    {docs.length === 0 ? (
+                        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border bg-card/60 p-8 text-center text-[13px] text-muted-foreground">
+                            <FileText className="size-8" />
+                            Belum ada Instruksi Kerja.
+                            {can_write &&
+                                ' Tekan Buat IK Baru untuk mulai dari template.'}
+                        </div>
+                    ) : shown.length === 0 ? (
+                        <div className="rounded-xl border border-dashed border-border bg-card/60 p-6 text-center text-[13px] text-muted-foreground">
+                            {mineOnly
+                                ? 'Anda belum menyimpan IK di unit ini.'
+                                : 'Tidak ada IK yang cocok.'}
+                        </div>
+                    ) : (
+                        <div className="flex flex-col gap-2">
+                            {shown.map((doc) => (
+                                <MobileEntryCard
+                                    key={doc.id}
+                                    title={title(doc.judul)}
+                                    subtitle={
+                                        doc.mesin || 'Tanpa keterangan mesin'
+                                    }
+                                    badge={
+                                        isMine(doc) ? (
+                                            <EntryBadge tone="info">
+                                                IK Saya
+                                            </EntryBadge>
+                                        ) : undefined
+                                    }
+                                    meta={[
+                                        ['Tanggal IK', entryDate(doc.tanggal)],
+                                        ['No. Dokumen', doc.no_dokumen],
+                                        ['Disimpan', entryDate(doc.updated_at)],
+                                        ['Oleh', doc.input_by_name ?? ''],
+                                    ]}
+                                    onClick={() => open(doc)}
+                                />
+                            ))}
+                        </div>
+                    )}
+                </div>
+
+                {can_write && (
+                    <StickyActionBar>
+                        <Button
+                            size="lg"
+                            onClick={() => setPickerOpen(true)}
+                            className="gap-1.5"
+                        >
+                            <FilePlus2 className="size-4" />
+                            Buat IK Baru
+                        </Button>
+                    </StickyActionBar>
+                )}
+
+                {screenOpen && draft && (
+                    <MobileFormScreen
+                        title={title(draft.judul) || 'IK baru'}
+                        subtitle={
+                            draft.id === null
+                                ? 'Belum disimpan'
+                                : dirty
+                                  ? 'Ada perubahan belum disimpan'
+                                  : 'Tersimpan'
+                        }
+                        onBack={closeScreen}
+                        onSave={save}
+                        saving={saving}
+                        saveDisabled={!dirty || !draft.judul.trim()}
+                        saveLabel={draft.id === null ? 'Simpan IK' : 'Simpan'}
+                        onDelete={remove}
+                        deleteLabel={
+                            draft.id === null ? 'Buang draf' : 'Hapus IK'
+                        }
+                        canWrite={can_write}
+                    >
+                        <div className="flex flex-wrap gap-2">
+                            {draft.id !== null && (
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() =>
+                                        window.open(
+                                            pdfUrl(draft.id ?? undefined),
+                                            '_blank',
+                                            'noopener',
+                                        )
+                                    }
+                                    className="h-9 gap-1.5"
+                                >
+                                    <FileDown className="size-4" />
+                                    PDF tersimpan
+                                </Button>
+                            )}
+                            {can_write && (
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={duplicate}
+                                    className="h-9 gap-1.5"
+                                >
+                                    <Copy className="size-4" />
+                                    Duplikat
+                                </Button>
+                            )}
+                        </div>
+
+                        <label className="flex flex-col gap-1 text-[12px] font-medium text-muted-foreground">
+                            Mesin / Peralatan (untuk pencarian, tidak dicetak)
+                            <Input
+                                value={draft.mesin}
+                                onChange={(e) =>
+                                    change({ mesin: e.target.value })
+                                }
+                                disabled={!can_write}
+                                placeholder={copy.mesinPlaceholder}
+                                className="h-11"
+                            />
+                        </label>
+
+                        <EditorViewTabs view={view} onChange={setView} />
+
+                        {view === 'pdf' ? (
+                            <PdfPreview
+                                previewUrl={routes.preview}
+                                payload={payload(draft)}
+                                savedUrl={
+                                    draft.id !== null ? pdfUrl(draft.id) : null
+                                }
+                                useSaved={
+                                    !can_write || (!dirty && draft.id !== null)
+                                }
+                            />
+                        ) : (
+                            <div className="-mx-3.5">
+                                <IkSheetEditor
+                                    key={draft.id ?? 'baru'}
+                                    draft={draft}
+                                    editable={can_write}
+                                    judulPlaceholder={copy.judulPlaceholder}
+                                    onChange={change}
+                                />
+                            </div>
+                        )}
+                    </MobileFormScreen>
+                )}
+
+                {templatePicker}
+            </>
+        );
+    }
 
     return (
         <>
@@ -507,17 +825,8 @@ export function InstruksiKerjaEditorPage({
                                 Buat IK Baru
                             </Button>
                         )}
-                        {docs.length > 3 && (
-                            <div className="relative">
-                                <Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
-                                <Input
-                                    value={search}
-                                    onChange={(e) => setSearch(e.target.value)}
-                                    placeholder="Cari judul / mesin…"
-                                    className="h-9 pl-8"
-                                />
-                            </div>
-                        )}
+                        {docs.length > 3 && searchBox}
+                        {filterChips}
                         <div
                             className={cn(
                                 'flex gap-2',
@@ -544,6 +853,7 @@ export function InstruksiKerjaEditorPage({
                                     subtitle={
                                         doc.mesin || 'Tanpa keterangan mesin'
                                     }
+                                    meta={history(doc)}
                                     unsaved={draft?.id === doc.id && dirty}
                                     compact={compact}
                                     onClick={() => open(doc)}
@@ -552,6 +862,11 @@ export function InstruksiKerjaEditorPage({
                             {docs.length === 0 && draft === null && (
                                 <p className="rounded-md border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
                                     Belum ada Instruksi Kerja.
+                                </p>
+                            )}
+                            {docs.length > 0 && shown.length === 0 && (
+                                <p className="rounded-md border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
+                                    Tidak ada IK yang cocok.
                                 </p>
                             )}
                         </div>
@@ -723,23 +1038,7 @@ export function InstruksiKerjaEditorPage({
                 </div>
             </div>
 
-            <Dialog open={pickerOpen} onOpenChange={setPickerOpen}>
-                <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-3xl">
-                    <DialogHeader>
-                        <DialogTitle>
-                            Pilih Template Instruksi Kerja
-                        </DialogTitle>
-                        <DialogDescription>
-                            Semua isi template bisa diubah langsung pada dokumen
-                            setelah dipilih.
-                        </DialogDescription>
-                    </DialogHeader>
-                    <TemplateGrid
-                        templates={templates}
-                        onPick={startFromTemplate}
-                    />
-                </DialogContent>
-            </Dialog>
+            {templatePicker}
 
             {compact && can_write && draft && (
                 <StickyActionBar>{saveButton}</StickyActionBar>
@@ -1646,6 +1945,7 @@ function TemplateGrid({
 function ListItem({
     title,
     subtitle,
+    meta,
     active,
     unsaved = false,
     draft = false,
@@ -1654,6 +1954,8 @@ function ListItem({
 }: {
     title: string;
     subtitle: string;
+    /** Riwayat line: "Disimpan 4 Des 2026 · Nama". */
+    meta?: string;
     active: boolean;
     unsaved?: boolean;
     draft?: boolean;
@@ -1682,6 +1984,11 @@ function ListItem({
             <span className="truncate text-[11px] text-muted-foreground">
                 {subtitle}
             </span>
+            {meta && (
+                <span className="truncate text-[10.5px] text-muted-foreground/80">
+                    {meta}
+                </span>
+            )}
         </button>
     );
 }

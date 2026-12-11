@@ -46,7 +46,7 @@ class DocumentController extends Controller
      * v3 = adds the Patrol Check Predictive Maintenance (PdM) and Checklist
      *      Patrol Check PdM input forms.
      */
-    private const BODY_VERSION = 3;
+    private const BODY_VERSION = 4;
 
     private const FOOTER = 'PT PLN NUSANTARA POWER UP KENDARI - LAPORAN PdM & MATURITY LEVEL PEMBANGKIT';
 

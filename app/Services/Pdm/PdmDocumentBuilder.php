@@ -61,7 +61,7 @@ class PdmDocumentBuilder
      */
     public function build(Unit $unit, int $month, int $year): array
     {
-        $rendered = $this->renderSources($this->sources($unit, $month, $year));
+        $rendered = $this->renderSources([...$this->sources($unit, $month, $year), ...$this->instruksiKerjaSources($unit, $month, $year)]);
 
         return [
             'document' => [
@@ -144,6 +144,26 @@ class PdmDocumentBuilder
             fn (array $source): array => array_diff_key($source, ['view' => true]),
             $this->sources($unit, $month, $year),
         );
+    }
+
+    /**
+     * The Instruksi Kerja (IK) made in the month, as the last table of the
+     * report (user, 2026-12-11); none when no IK was made that month.
+     *
+     * @return list<array{group: string, key: string, title: string, orientation: string, saved: bool, view: \Closure(): array{0: string, 1: array<string, mixed>}}>
+     */
+    private function instruksiKerjaSources(Unit $unit, int $month, int $year): array
+    {
+        $view = app(InstruksiKerjaController::class)->monthPdfView($unit, $month, $year);
+
+        return $view === null ? [] : [[
+            'group' => 'input',
+            'key' => 'instruksi-kerja',
+            'title' => 'Instruksi Kerja (IK) PdM',
+            'orientation' => 'portrait',
+            'saved' => true,
+            'view' => fn (): array => $view,
+        ]];
     }
 
     /**

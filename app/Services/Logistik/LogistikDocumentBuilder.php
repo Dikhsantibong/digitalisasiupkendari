@@ -4,6 +4,7 @@ namespace App\Services\Logistik;
 
 use App\Enums\ReportModule;
 use App\Http\Controllers\Logistik\FormController;
+use App\Http\Controllers\Logistik\InstruksiKerjaController;
 use App\Http\Controllers\Logistik\JadwalSheetController;
 use App\Http\Controllers\Logistik\RekomendasiController;
 use App\Models\LogistikFormRow;
@@ -160,6 +161,27 @@ class LogistikDocumentBuilder
                 'saved' => LogistikFormRow::query()->where('unit_id', $unit->id)->where('form', $form->key())->where('year', $year)->where('month', $month)->exists(),
                 'view' => fn (): array => $forms->pdfView($form, $unit, $month, $year),
             ], LogistikForms::all()),
+            ...$this->instruksiKerjaSources($unit, $month, $year),
         ];
+    }
+
+    /**
+     * The Instruksi Kerja (IK) made in the month, as the last table of the
+     * report (user, 2026-12-11); none when no IK was made that month.
+     *
+     * @return list<array{group: string, key: string, title: string, orientation: string, saved: bool, view: \Closure(): array{0: string, 1: array<string, mixed>}}>
+     */
+    private function instruksiKerjaSources(Unit $unit, int $month, int $year): array
+    {
+        $view = app(InstruksiKerjaController::class)->monthPdfView($unit, $month, $year);
+
+        return $view === null ? [] : [[
+            'group' => 'input',
+            'key' => 'instruksi-kerja',
+            'title' => 'Instruksi Kerja (IK) Logistik',
+            'orientation' => 'portrait',
+            'saved' => true,
+            'view' => fn (): array => $view,
+        ]];
     }
 }

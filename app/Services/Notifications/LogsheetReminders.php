@@ -128,6 +128,18 @@ class LogsheetReminders
             ->get(['id', 'engine_id', 'log_date', 'machine_status'])
             ->keyBy(fn (OperatorLogsheet $l): string => $l->engine_id.'|'.$l->log_date->toDateString());
 
+        // A day without a logsheet yet keeps the machine's last known status (a standby machine
+        // stays RSH overnight), so it is not reminded as if it were operating (user, 2026-12-11).
+        $lastDates = OperatorLogsheet::query()
+            ->selectRaw('engine_id, max(log_date) as last_date')
+            ->whereIn('engine_id', $machines->pluck('id'))
+            ->whereDate('log_date', '<', $dates[0])
+            ->groupBy('engine_id');
+        $carried = OperatorLogsheet::query()
+            ->joinSub($lastDates, 'last', fn ($join) => $join->on('operator_logsheets.engine_id', '=', 'last.engine_id')->on('operator_logsheets.log_date', '=', 'last.last_date'))
+            ->get(['operator_logsheets.engine_id', 'operator_logsheets.machine_status'])
+            ->mapWithKeys(fn (OperatorLogsheet $l): array => [(int) $l->engine_id => $l->currentMachineStatus()]);
+
         $templates = LogsheetTemplate::query()->get()->keyBy('id');
         $default = $templates->first(fn (LogsheetTemplate $t): bool => $t->is_default);
         $due = [];
@@ -137,12 +149,16 @@ class LogsheetReminders
             $sheets = $template?->sheetList()
                 ?? [['key' => LogsheetTemplate::SINGLE_SHEET, 'name' => 'Logsheet', 'interval' => null, 'slots' => LogsheetTemplate::DEFAULT_SLOTS, 'summary' => false]];
 
+            $lastStatus = $carried->get($machine->id, MachineStatus::Ops);
+
             foreach ($dates as $date) {
                 $logsheet = $logsheets->get($machine->id.'|'.$date);
 
-                // Only an operating machine is filled (a logsheet not marked is OPS) — or a lembar
-                // filled in that status too (fill_statuses, e.g. CCR 2 while RSH).
-                $status = $logsheet?->currentMachineStatus() ?? MachineStatus::Ops;
+                // Only an operating machine is reminded (a logsheet not marked is OPS; a day not
+                // started yet keeps the last status) — or a lembar the template keeps filling in
+                // that status (fill_statuses, Super Admin: "Tetap diisi saat RSH", e.g. CCR 2 Poasia).
+                $status = $logsheet?->currentMachineStatus() ?? $lastStatus;
+                $lastStatus = $status;
 
                 foreach ($sheets as $sheet) {
                     if ($sheet['summary'] || ! LogsheetTemplate::sheetAllows($sheet, $status)) {
