@@ -10,6 +10,7 @@ import {
     Save,
     Trash2,
     UserPlus,
+    Users,
 } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
 import { MobileTimelineForm, TimelineField } from '@/components/mobile/timeline-form';
@@ -57,14 +58,26 @@ type DayInfo = {
     holiday?: string | null;
 };
 
+type PersonnelOption = {
+    id: number | null;
+    employee_id: number | null;
+    user_id: number | null;
+    name: string;
+    position: string | null;
+    phone?: string;
+};
+
 type PiketRow = {
     id: number | null;
     employee_id: number | null;
+    user_id?: number | null;
     nama: string;
     no_hp: string;
     kategori: string;
     target: number;
-    piket: number[];
+    rencana: number[];
+    realisasi: number[];
+    piket?: number[];
 };
 
 type Props = {
@@ -82,8 +95,8 @@ type Props = {
     options: {
         units: IdName[];
         years: number[];
-        /** The unit's PdM personnel (akun / pegawai PdM) — the only names allowed. */
-        personnel: { id: number; name: string; position: string | null }[];
+        /** The unit's PdM personnel (akun / pegawai PdM) — pulled from unit PdM users. */
+        personnel: PersonnelOption[];
     };
     days: DayInfo[];
     rows: PiketRow[];
@@ -149,18 +162,51 @@ const PRINT_CSS = `
     }
     .print-red-cell {
         background-color: #dc2626 !important;
+        color: #ffffff !important;
+        font-weight: bold !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+    .print-rencana-cell {
+        background-color: #fef3c7 !important;
         color: #000000 !important;
         font-weight: bold !important;
         -webkit-print-color-adjust: exact !important;
         print-color-adjust: exact !important;
     }
-    .print-piket-cell {
-        background-color: #ffffff !important;
+    .print-realisasi-cell {
+        background-color: #d1fae5 !important;
         color: #000000 !important;
         font-weight: bold !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
     }
 }
 `;
+
+const normalizeRows = (list: PiketRow[]): PiketRow[] =>
+    list.map((r) => ({
+        ...r,
+        rencana: r.rencana ?? r.piket ?? [],
+        realisasi: r.realisasi ?? [],
+    }));
+
+const personnelKey = (p: PersonnelOption): string =>
+    p.employee_id !== null
+        ? `e:${p.employee_id}`
+        : `u:${p.user_id ?? p.name}`;
+
+const isMemberInRows = (person: PersonnelOption, rows: PiketRow[]): boolean =>
+    rows.some(
+        (r) =>
+            (person.employee_id !== null &&
+                r.employee_id === person.employee_id) ||
+            (person.user_id !== null &&
+                r.user_id !== undefined &&
+                r.user_id !== null &&
+                r.user_id === person.user_id) ||
+            r.nama.trim().toUpperCase() === person.name.trim().toUpperCase(),
+    );
 
 export default function PdmJadwalPiketOnCallPage({
     unit,
@@ -170,7 +216,10 @@ export default function PdmJadwalPiketOnCallPage({
     rows: initialRows,
     can_write,
 }: Props) {
-    const [rows, setRows] = useState<PiketRow[]>(initialRows);
+    const [rows, setRows] = useState<PiketRow[]>(() =>
+        normalizeRows(initialRows),
+    );
+    const [syncedRows, setSyncedRows] = useState<PiketRow[]>(initialRows);
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
     const compact = useCompactLayout();
@@ -179,24 +228,28 @@ export default function PdmJadwalPiketOnCallPage({
 
     // Dialog state for adding new personnel
     const [isAddOpen, setIsAddOpen] = useState(false);
+    const [selectedMemberKey, setSelectedMemberKey] = useState('');
     const [newNama, setNewNama] = useState('');
     const [newEmployeeId, setNewEmployeeId] = useState<number | null>(null);
+    const [newUserId, setNewUserId] = useState<number | null>(null);
     const [newNoHp, setNewNoHp] = useState('');
     const [newKategori, setNewKategori] = useState(PDM_KATEGORI);
     const [newTarget, setNewTarget] = useState(15);
 
-    const signature = `${filters.unit_id}-${filters.month}-${filters.year}`;
-    const [lastSignature, setLastSignature] = useState(signature);
-
-    if (signature !== lastSignature) {
-        setLastSignature(signature);
-        setRows(initialRows);
+    if (syncedRows !== initialRows) {
+        setSyncedRows(initialRows);
+        setRows(normalizeRows(initialRows));
         setDirty(false);
     }
 
     const monthName = useMemo(() => {
         return OPERASI_MONTHS[filters.month - 1] ?? '';
     }, [filters.month]);
+
+    const missingPersonnel = useMemo(
+        () => options.personnel.filter((p) => !isMemberInRows(p, rows)),
+        [options.personnel, rows],
+    );
 
     const visit = (patch: Partial<Props['filters']>) => {
         router.get(
@@ -206,19 +259,22 @@ export default function PdmJadwalPiketOnCallPage({
         );
     };
 
-    // Toggle piket day on/off
-    const togglePiket = (rowIndex: number, day: number) => {
+    const toggleDay = (
+        rowIndex: number,
+        field: 'rencana' | 'realisasi',
+        day: number,
+    ) => {
         if (!can_write) {
-return;
-}
+            return;
+        }
 
         setRows((prev) =>
             prev.map((r, idx) => {
                 if (idx !== rowIndex) {
-return r;
-}
+                    return r;
+                }
 
-                const set = new Set(r.piket || []);
+                const set = new Set(r[field] || []);
 
                 if (set.has(day)) {
                     set.delete(day);
@@ -226,24 +282,26 @@ return r;
                     set.add(day);
                 }
 
+                const next = Array.from(set).sort((a, b) => a - b);
+
                 return {
                     ...r,
-                    piket: Array.from(set).sort((a, b) => a - b),
+                    [field]: next,
+                    ...(field === 'rencana' ? { piket: next } : {}),
                 };
             }),
         );
         setDirty(true);
     };
 
-    // Update basic row fields (nama, no_hp, target, kategori)
     const updateField = (
         rowIndex: number,
         field: keyof PiketRow,
         value: string | number,
     ) => {
         if (!can_write) {
-return;
-}
+            return;
+        }
 
         setRows((prev) =>
             prev.map((r, idx) =>
@@ -253,52 +311,76 @@ return;
         setDirty(true);
     };
 
-    // Add personnel
+    const handlePullUnitPersonnel = () => {
+        if (!can_write || missingPersonnel.length === 0) {
+            return;
+        }
+
+        setRows((prev) => [
+            ...prev,
+            ...missingPersonnel.map((p) => ({
+                id: null,
+                employee_id: p.employee_id,
+                user_id: p.user_id,
+                nama: p.name.trim().toUpperCase(),
+                no_hp: p.phone ?? '',
+                kategori: PDM_KATEGORI,
+                target: 15,
+                rencana: [],
+                realisasi: [],
+                piket: [],
+            })),
+        ]);
+        setDirty(true);
+    };
+
     const handleAddPersonnel = () => {
         if (!newNama.trim()) {
-return;
-}
+            return;
+        }
 
         setRows((prev) => [
             ...prev,
             {
                 id: null,
                 employee_id: newEmployeeId,
+                user_id: newUserId,
                 nama: newNama.trim().toUpperCase(),
                 no_hp: newNoHp.trim(),
                 kategori: newKategori.trim().toUpperCase() || PDM_KATEGORI,
                 target: Number(newTarget) || 15,
+                rencana: [],
+                realisasi: [],
                 piket: [],
             },
         ]);
         setDirty(true);
         setIsAddOpen(false);
+        setSelectedMemberKey('');
         setNewNama('');
         setNewEmployeeId(null);
+        setNewUserId(null);
         setNewNoHp('');
     };
 
-    // Remove row
     const handleRemoveRow = (rowIndex: number) => {
         if (!can_write) {
-return;
-}
+            return;
+        }
 
         setRows((prev) => prev.filter((_, idx) => idx !== rowIndex));
         setDirty(true);
     };
 
-    // Reset to server data
     const handleReset = () => {
-        setRows(initialRows);
+        setRows(normalizeRows(initialRows));
         setDirty(false);
     };
 
-    // Save changes
     const handleSave = () => {
         if (!can_write) {
-return;
-}
+            return;
+        }
 
         setSaving(true);
 
@@ -315,7 +397,9 @@ return;
                     no_hp: r.no_hp,
                     kategori: r.kategori,
                     target: r.target,
-                    piket: r.piket,
+                    rencana: r.rencana,
+                    realisasi: r.realisasi,
+                    piket: r.rencana,
                 })),
             },
             {
@@ -326,12 +410,10 @@ return;
         );
     };
 
-    // Print
     const handlePrint = () => {
         window.print();
     };
 
-    // Grouping by category
     const groupedRows = useMemo(() => {
         const groups: {
             roman: string;
@@ -387,18 +469,18 @@ return;
         return groups;
     }, [rows]);
 
-    // Export to Excel
     const handleExportExcel = async () => {
         const headerRows: (string | number)[][] = [[], [], [], []];
 
-        // Column Titles
         const rowH1: (string | number)[] = [
             'No.',
             'Nama',
             'No. Hp',
+            'RENCANA / REALISASI',
             ...Array(days.length).fill(
                 `${monthName.toUpperCase()} ${filters.year}`,
             ),
+            'RENCANA',
             'TARGET',
             'REALISASI',
             'A. KINERJA',
@@ -409,47 +491,69 @@ return;
             '',
             '',
             '',
+            '',
             ...days.map((d) => d.day),
+            '',
             '',
             '',
             '',
         ];
         headerRows.push(rowH2);
 
-        // Data Rows with Categories
         const categoryRowIdx = new Set<number>();
+        const mergePairs: { top: number; bottom: number }[] = [];
+
         groupedRows.forEach((group) => {
-            // Category Row
             categoryRowIdx.add(headerRows.length);
             headerRows.push([
                 group.roman,
                 group.kategori,
                 '',
+                '',
                 ...days.map(() => ''),
+                '',
                 '',
                 '',
                 '',
             ]);
 
-            // Personnel Rows
             group.items.forEach(({ row, runningNo }) => {
-                const realisasi = (row.piket || []).length;
+                const rencanaList = row.rencana || [];
+                const realisasiList = row.realisasi || [];
+                const totalRencana = rencanaList.length;
+                const totalRealisasi = realisasiList.length;
                 const target = row.target || 15;
                 const kinerja =
                     target > 0
-                        ? `${Math.round((realisasi / target) * 100)}%`
+                        ? `${Math.round((totalRealisasi / target) * 100)}%`
                         : '0%';
 
-                const pRow: (string | number)[] = [
+                const top = headerRows.length;
+                mergePairs.push({ top, bottom: top + 1 });
+
+                headerRows.push([
                     runningNo,
                     row.nama,
                     row.no_hp || '',
-                    ...days.map((d) => (row.piket.includes(d.day) ? 1 : '')),
+                    'RENCANA',
+                    ...days.map((d) => (rencanaList.includes(d.day) ? 1 : '')),
+                    totalRencana,
                     target,
-                    realisasi,
+                    totalRealisasi,
                     kinerja,
-                ];
-                headerRows.push(pRow);
+                ]);
+
+                headerRows.push([
+                    '',
+                    '',
+                    '',
+                    'REALISASI',
+                    ...days.map((d) => (realisasiList.includes(d.day) ? 1 : '')),
+                    '',
+                    '',
+                    '',
+                    '',
+                ]);
             });
         });
 
@@ -458,10 +562,10 @@ return;
             headerRows,
         );
 
-        const dayStart = 3;
+        const dayStart = 4;
         const dayEnd = dayStart + days.length - 1;
-        const colTarget = dayStart + days.length;
-        const totalCols = colTarget + 3;
+        const colRencana = dayStart + days.length;
+        const totalCols = colRencana + 4;
         const headerTop = 4;
         const headerBottom = 5;
         const dataStart = 6;
@@ -474,8 +578,15 @@ return;
             valign: 'center',
             border: true,
         };
-        const piketCell: StyleSpec = {
-            fill: XLSX_COLORS.zinc,
+        const rencanaCell: StyleSpec = {
+            fill: XLSX_COLORS.amberLight,
+            bold: true,
+            align: 'center',
+            valign: 'center',
+            border: true,
+        };
+        const realisasiCell: StyleSpec = {
+            fill: XLSX_COLORS.emeraldLight,
             bold: true,
             align: 'center',
             valign: 'center',
@@ -490,7 +601,7 @@ return;
 
         paintSheet(ws, headerRows.length, totalCols, (r, c) => {
             if (r < 4) {
-                return null; // document header is drawn separately
+                return null;
             }
 
             if (r === headerTop || r === headerBottom) {
@@ -522,12 +633,29 @@ return;
                     return SPECS.cell;
                 }
 
+                if (c === 3) {
+                    const isRealisasiRow =
+                        String(headerRows[r]?.[3] ?? '') === 'REALISASI';
+
+                    return {
+                        ...(isRealisasiRow ? SPECS.subReal : SPECS.subPlan),
+                        bold: true,
+                        size: 8,
+                    };
+                }
+
                 if (c >= dayStart && c <= dayEnd) {
                     const day = days[c - dayStart];
-                    const isPiket = String(headerRows[r]?.[c] ?? '') === '1';
+                    const isMarked = String(headerRows[r]?.[c] ?? '') === '1';
+                    const isRealisasiRow =
+                        String(headerRows[r]?.[3] ?? '') === 'REALISASI';
 
-                    if (isPiket) {
-                        return day?.is_red ? piketRed : piketCell;
+                    if (isMarked) {
+                        if (isRealisasiRow) {
+                            return realisasiCell;
+                        }
+
+                        return day?.is_red ? piketRed : rencanaCell;
                     }
 
                     return day?.is_red ? redSoftCell : SPECS.cell;
@@ -542,15 +670,36 @@ return;
         mergeCells(ws, headerTop, 0, headerBottom, 0); // No.
         mergeCells(ws, headerTop, 1, headerBottom, 1); // Nama
         mergeCells(ws, headerTop, 2, headerBottom, 2); // No. Hp
+        mergeCells(ws, headerTop, 3, headerBottom, 3); // RENCANA / REALISASI
         mergeCells(ws, headerTop, dayStart, headerTop, dayEnd); // Month label
 
-        for (let c = colTarget; c < totalCols; c++) {
+        for (let c = colRencana; c < totalCols; c++) {
             mergeCells(ws, headerTop, c, headerBottom, c);
         }
 
         categoryRowIdx.forEach((r) => mergeCells(ws, r, 1, r, totalCols - 1));
 
-        const colWidths = [5, 22, 14, ...Array(days.length).fill(3.2), 8, 9, 9];
+        mergePairs.forEach(({ top, bottom }) => {
+            mergeCells(ws, top, 0, bottom, 0); // No.
+            mergeCells(ws, top, 1, bottom, 1); // Nama
+            mergeCells(ws, top, 2, bottom, 2); // No. Hp
+
+            for (let c = colRencana; c < totalCols; c++) {
+                mergeCells(ws, top, c, bottom, c);
+            }
+        });
+
+        const colWidths = [
+            5,
+            22,
+            14,
+            14,
+            ...Array(days.length).fill(3.2),
+            9,
+            8,
+            9,
+            10,
+        ];
         setColWidths(ws, colWidths);
 
         await buildDocumentHeader(
@@ -604,8 +753,8 @@ return;
                                 </Badge>
                             </div>
                             <p className="text-xs text-muted-foreground">
-                                Penetapan personil PdM siaga (On
-                                Call) untuk pemantauan & penanganan predictive pembangkit.
+                                Penetapan rencana & realisasi piket siaga (On
+                                Call) personil PdM unit {unit.name}.
                             </p>
                         </div>
                     </div>
@@ -625,6 +774,18 @@ return;
                         )}
                         {can_write && (!compact || mobileEditing || dirty) && (
                             <>
+                                {missingPersonnel.length > 0 && (
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={handlePullUnitPersonnel}
+                                        className="gap-1.5"
+                                        title="Tambahkan semua user PdM unit ini yang belum ada di tabel"
+                                    >
+                                        <Users className="size-3.5 text-primary" />
+                                        Tarik User PdM ({missingPersonnel.length})
+                                    </Button>
+                                )}
                                 <Button
                                     variant="outline"
                                     size="sm"
@@ -723,10 +884,8 @@ return;
 
                 {/* Main Printable Card */}
                 <div className="print-container overflow-hidden rounded-md border border-border bg-card shadow-xs">
-                    {/* Official Document Header (Exact match to reference image) */}
                     <div className="border-b border-border p-4">
                         <div className="flex flex-col items-center justify-between gap-3 sm:flex-row">
-                            {/* Left Logo: PLN Nusantara Power */}
                             <div className="flex w-36 items-center justify-center sm:justify-start">
                                 <img
                                     src="/logo/sidebar-logo.png"
@@ -740,7 +899,6 @@ return;
                                 />
                             </div>
 
-                            {/* Center Title Hierarchy */}
                             <div className="text-center">
                                 <div className="text-xs font-bold tracking-wide text-foreground uppercase md:text-sm">
                                     JASA PENDUKUNG TEKNIS 6 SITE UP KENDARI
@@ -755,7 +913,6 @@ return;
                                 </div>
                             </div>
 
-                            {/* Right Logo: MKP */}
                             <div className="flex w-36 items-center justify-center sm:justify-end">
                                 <img
                                     src="/logo/mkp.jpg"
@@ -779,9 +936,34 @@ return;
                                 rows={rows}
                                 rowKey={(row, index) => row.id ?? `new-${index}`}
                                 title={(row) => `${row.nama || 'Personil'} · ${row.kategori}`}
-                                categories={[{ key: 'piket', label: 'Piket On Call', onClass: 'border-sky-600 bg-sky-500 text-white' }]}
-                                isOn={(row, _category, day) => (row.piket || []).includes(day)}
-                                onToggle={(row, _category, day) => togglePiket(rows.indexOf(row), day)}
+                                categories={[
+                                    {
+                                        key: 'rencana',
+                                        label: 'Rencana',
+                                        onClass: 'border-amber-600 bg-amber-500 text-white',
+                                    },
+                                    {
+                                        key: 'realisasi',
+                                        label: 'Realisasi',
+                                        onClass: 'border-emerald-600 bg-emerald-600 text-white',
+                                    },
+                                ]}
+                                isOn={(row, category, day) =>
+                                    (
+                                        category === 'realisasi'
+                                            ? row.realisasi
+                                            : row.rencana
+                                    ).includes(day)
+                                }
+                                onToggle={(row, category, day) =>
+                                    toggleDay(
+                                        rows.indexOf(row),
+                                        category === 'realisasi'
+                                            ? 'realisasi'
+                                            : 'rencana',
+                                        day,
+                                    )
+                                }
                                 details={(row, index) => (
                                     <>
                                         <TimelineField label="Nama" value={row.nama} onChange={(v) => updateField(index, 'nama', v)} readOnly={!can_write} />
@@ -791,7 +973,9 @@ return;
                                         </div>
                                     </>
                                 )}
-                                summary={(row) => `${row.no_hp ? `HP ${row.no_hp} · ` : ''}Piket ${(row.piket || []).length} dari target ${row.target} hari`}
+                                summary={(row) =>
+                                    `${row.no_hp ? `HP ${row.no_hp} · ` : ''}Rencana ${(row.rencana || []).length} · Realisasi ${(row.realisasi || []).length} / Target ${row.target}`
+                                }
                                 onRemove={(_row, index) => handleRemoveRow(index)}
                                 readOnly={!can_write}
                                 editing={mobileEditing}
@@ -812,15 +996,21 @@ return;
                                         </th>
                                         <th
                                             rowSpan={2}
-                                            className="w-48 min-w-44 border border-border p-2 text-left font-bold text-foreground"
+                                            className="w-44 min-w-40 border border-border p-2 text-left font-bold text-foreground"
                                         >
                                             Nama
                                         </th>
                                         <th
                                             rowSpan={2}
-                                            className="w-32 min-w-28 border border-border p-2 text-left font-bold text-foreground"
+                                            className="w-28 min-w-24 border border-border p-2 text-left font-bold text-foreground"
                                         >
                                             No. Hp
+                                        </th>
+                                        <th
+                                            rowSpan={2}
+                                            className="w-24 min-w-24 border border-border p-1.5 text-center text-[11px] font-bold text-foreground"
+                                        >
+                                            RENCANA / REALISASI
                                         </th>
                                         <th
                                             colSpan={days.length}
@@ -830,19 +1020,25 @@ return;
                                         </th>
                                         <th
                                             rowSpan={2}
-                                            className="w-16 border border-border p-2 text-center font-bold text-foreground"
+                                            className="w-16 border border-border p-1.5 text-center font-bold text-foreground"
+                                        >
+                                            RENCANA
+                                        </th>
+                                        <th
+                                            rowSpan={2}
+                                            className="w-14 border border-border p-1.5 text-center font-bold text-foreground"
                                         >
                                             TARGET
                                         </th>
                                         <th
                                             rowSpan={2}
-                                            className="w-20 border border-border p-2 text-center font-bold text-foreground"
+                                            className="w-16 border border-border p-1.5 text-center font-bold text-foreground"
                                         >
                                             REALISASI
                                         </th>
                                         <th
                                             rowSpan={2}
-                                            className="w-24 border border-border p-2 text-center font-bold text-foreground"
+                                            className="w-20 border border-border p-1.5 text-center font-bold text-foreground"
                                         >
                                             A. KINERJA
                                         </th>
@@ -881,26 +1077,24 @@ return;
                                             <td
                                                 colSpan={
                                                     days.length +
-                                                    (can_write ? 7 : 6)
+                                                    (can_write ? 9 : 8)
                                                 }
                                                 className="p-8 text-center text-muted-foreground"
                                             >
-                                                Belum ada personil yang terdaftar
-                                                untuk unit ini. Klik &quot;Tambah
-                                                Personil&quot; untuk menambahkan
-                                                data.
+                                                Belum ada personil PdM yang terdaftar
+                                                untuk unit ini. Klik &quot;Tarik User PdM&quot;
+                                                atau &quot;Tambah Personil&quot; untuk menambahkan data.
                                             </td>
                                         </tr>
                                     ) : (
                                         groupedRows.map((group) => (
                                             <Fragment key={group.kategori}>
-                                                {/* Category Header Row */}
                                                 <tr className="print-category-row bg-muted/40 font-bold dark:bg-muted/20">
                                                     <td className="border border-border p-1.5 text-center font-extrabold text-foreground">
                                                         {group.roman}
                                                     </td>
                                                     <td
-                                                        colSpan={2}
+                                                        colSpan={3}
                                                         className="border border-border p-1.5 text-left font-extrabold tracking-wider text-foreground uppercase"
                                                     >
                                                         {group.kategori}
@@ -909,6 +1103,7 @@ return;
                                                         colSpan={days.length}
                                                         className="border border-border p-1.5"
                                                     />
+                                                    <td className="border border-border p-1.5" />
                                                     <td className="border border-border p-1.5" />
                                                     <td className="border border-border p-1.5" />
                                                     <td className="border border-border p-1.5" />
@@ -934,208 +1129,292 @@ return;
                                                     )}
                                                 </tr>
 
-                                                {/* Personnel Rows */}
                                                 {group.items.map(
                                                     ({
                                                         row,
                                                         originalIndex,
                                                         runningNo,
                                                     }) => {
-                                                        const realisasi = (
-                                                            row.piket || []
-                                                        ).length;
+                                                        const rencanaList =
+                                                            row.rencana || [];
+                                                        const realisasiList =
+                                                            row.realisasi || [];
+                                                        const totalRencana =
+                                                            rencanaList.length;
+                                                        const totalRealisasi =
+                                                            realisasiList.length;
                                                         const target =
                                                             row.target || 15;
                                                         const kinerja =
                                                             target > 0
                                                                 ? Math.round(
-                                                                      (realisasi /
+                                                                      (totalRealisasi /
                                                                           target) *
                                                                           100,
                                                                   )
                                                                 : 0;
 
                                                         return (
-                                                            <tr
-                                                                key={originalIndex}
-                                                                className="transition-colors hover:bg-muted/10"
+                                                            <Fragment
+                                                                key={
+                                                                    originalIndex
+                                                                }
                                                             >
-                                                                {/* No. */}
-                                                                <td className="border border-border p-1.5 text-center font-medium text-foreground">
-                                                                    {runningNo}
-                                                                </td>
+                                                                {/* Sub-row 1: RENCANA */}
+                                                                <tr className="transition-colors hover:bg-muted/10">
+                                                                    <td
+                                                                        rowSpan={2}
+                                                                        className="border border-border p-1.5 text-center font-medium text-foreground"
+                                                                    >
+                                                                        {runningNo}
+                                                                    </td>
 
-                                                                {/* Nama */}
-                                                                <td className="min-w-44 border border-border p-1 align-middle font-bold whitespace-normal text-foreground">
-                                                                    <AutoWrapCellInput
-                                                                        value={row.nama}
-                                                                        onChange={(val) => updateField(originalIndex, 'nama', val)}
-                                                                        placeholder="Nama Personil"
-                                                                        className="font-bold uppercase"
-                                                                        readOnly={!can_write}
-                                                                    />
-                                                                </td>
-
-                                                                {/* No. Hp */}
-                                                                <td className="border border-border p-1 text-foreground">
-                                                                    {can_write ? (
-                                                                        <input
-                                                                            type="text"
-                                                                            value={
-                                                                                row.no_hp
-                                                                            }
-                                                                            onChange={(
-                                                                                e,
-                                                                            ) =>
+                                                                    <td
+                                                                        rowSpan={2}
+                                                                        className="min-w-40 border border-border p-1 align-middle font-bold whitespace-normal text-foreground"
+                                                                    >
+                                                                        <AutoWrapCellInput
+                                                                            value={row.nama}
+                                                                            onChange={(val) =>
                                                                                 updateField(
                                                                                     originalIndex,
-                                                                                    'no_hp',
-                                                                                    e
-                                                                                        .target
-                                                                                        .value,
+                                                                                    'nama',
+                                                                                    val,
                                                                                 )
                                                                             }
-                                                                            className="w-full bg-transparent px-1.5 py-0.5 text-xs focus:rounded focus:bg-background focus:ring-1 focus:ring-primary focus:outline-none"
-                                                                            placeholder="08..."
+                                                                            placeholder="Nama Personil"
+                                                                            className="font-bold uppercase"
+                                                                            readOnly={!can_write}
                                                                         />
-                                                                    ) : (
-                                                                        <span className="px-1.5 text-xs">
-                                                                            {row.no_hp ||
-                                                                                '-'}
-                                                                        </span>
-                                                                    )}
-                                                                </td>
+                                                                    </td>
 
-                                                                {/* Day Cells (Interactive toggle) */}
-                                                                {days.map((d) => {
-                                                                    const isPiket =
-                                                                        row.piket.includes(
-                                                                            d.day,
-                                                                        );
-
-                                                                    let cellClass =
-                                                                        'border border-border text-center select-none ';
-
-                                                                    if (isPiket) {
-                                                                        if (
-                                                                            d.is_red
-                                                                        ) {
-                                                                            cellClass +=
-                                                                                'bg-[#dc2626] text-white font-extrabold print-red-cell ';
-                                                                        } else {
-                                                                            cellClass +=
-                                                                                'bg-zinc-200 dark:bg-zinc-700 text-foreground font-extrabold print-piket-cell ';
-                                                                        }
-                                                                    } else {
-                                                                        if (
-                                                                            d.is_red
-                                                                        ) {
-                                                                            cellClass +=
-                                                                                'bg-red-50/40 dark:bg-red-950/10 ';
-                                                                        }
-                                                                    }
-
-                                                                    if (can_write) {
-                                                                        cellClass +=
-                                                                            'cursor-pointer hover:opacity-80 transition-opacity';
-                                                                    }
-
-                                                                    return (
-                                                                        <td
-                                                                            key={
-                                                                                d.day
-                                                                            }
-                                                                            className={
-                                                                                cellClass
-                                                                            }
-                                                                            onClick={() =>
-                                                                                togglePiket(
-                                                                                    originalIndex,
-                                                                                    d.day,
-                                                                                )
-                                                                            }
-                                                                            title={`Tanggal ${d.day} (${d.dow})${
-                                                                                d.holiday
-                                                                                    ? ` - ${d.holiday}`
-                                                                                    : ''
-                                                                            }: ${
-                                                                                isPiket
-                                                                                    ? 'Piket On Call (Klik untuk batalkan)'
-                                                                                    : 'Tidak Piket (Klik untuk jadwalkan)'
-                                                                            }`}
-                                                                        >
-                                                                            {isPiket
-                                                                                ? '1'
-                                                                                : ''}
-                                                                        </td>
-                                                                    );
-                                                                })}
-
-                                                                {/* TARGET */}
-                                                                <td className="border border-border p-1 text-center font-bold text-foreground">
-                                                                    {can_write ? (
-                                                                        <input
-                                                                            type="number"
-                                                                            min="0"
-                                                                            value={
-                                                                                row.target
-                                                                            }
-                                                                            onChange={(
-                                                                                e,
-                                                                            ) =>
-                                                                                updateField(
-                                                                                    originalIndex,
-                                                                                    'target',
-                                                                                    Number(
+                                                                    <td
+                                                                        rowSpan={2}
+                                                                        className="border border-border p-1 align-middle text-foreground"
+                                                                    >
+                                                                        {can_write ? (
+                                                                            <input
+                                                                                type="text"
+                                                                                value={
+                                                                                    row.no_hp
+                                                                                }
+                                                                                onChange={(
+                                                                                    e,
+                                                                                ) =>
+                                                                                    updateField(
+                                                                                        originalIndex,
+                                                                                        'no_hp',
                                                                                         e
                                                                                             .target
                                                                                             .value,
-                                                                                    ),
-                                                                                )
-                                                                            }
-                                                                            className="w-12 bg-transparent text-center font-bold focus:rounded focus:bg-background focus:ring-1 focus:ring-primary focus:outline-none"
-                                                                        />
-                                                                    ) : (
-                                                                        row.target
-                                                                    )}
-                                                                </td>
-
-                                                                {/* REALISASI */}
-                                                                <td className="border border-border p-1.5 text-center font-bold text-foreground">
-                                                                    {realisasi}
-                                                                </td>
-
-                                                                {/* A. KINERJA */}
-                                                                <td
-                                                                    className={`border border-border p-1.5 text-center font-bold ${
-                                                                        kinerja >=
-                                                                        100
-                                                                            ? 'text-emerald-600 dark:text-emerald-400'
-                                                                            : 'text-amber-600 dark:text-amber-400'
-                                                                    }`}
-                                                                >
-                                                                    {kinerja}%
-                                                                </td>
-
-                                                                {/* Aksi (No-Print) */}
-                                                                {can_write && (
-                                                                    <td className="no-print border border-border p-1 text-center">
-                                                                        <Button
-                                                                            variant="ghost"
-                                                                            size="icon"
-                                                                            className="size-7 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                                                                            onClick={() =>
-                                                                                handleRemoveRow(
-                                                                                    originalIndex,
-                                                                                )
-                                                                            }
-                                                                            title="Hapus Personil"
-                                                                        >
-                                                                            <Trash2 className="size-3.5" />
-                                                                        </Button>
+                                                                                    )
+                                                                                }
+                                                                                className="w-full bg-transparent px-1.5 py-0.5 text-xs focus:rounded focus:bg-background focus:ring-1 focus:ring-primary focus:outline-none"
+                                                                                placeholder="08..."
+                                                                            />
+                                                                        ) : (
+                                                                            <span className="px-1.5 text-xs">
+                                                                                {row.no_hp ||
+                                                                                    '-'}
+                                                                            </span>
+                                                                        )}
                                                                     </td>
-                                                                )}
-                                                            </tr>
+
+                                                                    <td className="border border-border bg-amber-50/60 px-2 py-1 text-center text-[10.5px] font-bold text-amber-800 dark:bg-amber-950/25 dark:text-amber-300">
+                                                                        RENCANA
+                                                                    </td>
+
+                                                                    {days.map((d) => {
+                                                                        const isMarked =
+                                                                            rencanaList.includes(
+                                                                                d.day,
+                                                                            );
+
+                                                                        let cellClass =
+                                                                            'border border-border text-center select-none h-7 ';
+
+                                                                        if (isMarked) {
+                                                                            cellClass += d.is_red
+                                                                                ? 'bg-[#dc2626] text-white font-extrabold print-red-cell '
+                                                                                : 'bg-amber-100 text-amber-900 font-extrabold print-rencana-cell dark:bg-amber-900/50 dark:text-amber-200 ';
+                                                                        } else if (d.is_red) {
+                                                                            cellClass +=
+                                                                                'bg-red-50/40 dark:bg-red-950/10 ';
+                                                                        }
+
+                                                                        if (can_write) {
+                                                                            cellClass +=
+                                                                                'cursor-pointer hover:opacity-80 transition-opacity';
+                                                                        }
+
+                                                                        return (
+                                                                            <td
+                                                                                key={
+                                                                                    d.day
+                                                                                }
+                                                                                className={
+                                                                                    cellClass
+                                                                                }
+                                                                                onClick={() =>
+                                                                                    toggleDay(
+                                                                                        originalIndex,
+                                                                                        'rencana',
+                                                                                        d.day,
+                                                                                    )
+                                                                                }
+                                                                                title={`Rencana Tanggal ${d.day} (${d.dow})${
+                                                                                    d.holiday
+                                                                                        ? ` - ${d.holiday}`
+                                                                                        : ''
+                                                                                }: ${
+                                                                                    isMarked
+                                                                                        ? 'Terjadwal (Klik untuk batalkan)'
+                                                                                        : 'Kosong (Klik untuk jadwalkan)'
+                                                                                }`}
+                                                                            >
+                                                                                {isMarked
+                                                                                    ? '1'
+                                                                                    : ''}
+                                                                            </td>
+                                                                        );
+                                                                    })}
+
+                                                                    <td
+                                                                        rowSpan={2}
+                                                                        className="border border-border p-1.5 text-center font-bold text-amber-700 dark:text-amber-400"
+                                                                    >
+                                                                        {totalRencana}
+                                                                    </td>
+
+                                                                    <td
+                                                                        rowSpan={2}
+                                                                        className="border border-border p-1 text-center font-bold text-foreground"
+                                                                    >
+                                                                        {can_write ? (
+                                                                            <input
+                                                                                type="number"
+                                                                                min="0"
+                                                                                value={
+                                                                                    row.target
+                                                                                }
+                                                                                onChange={(
+                                                                                    e,
+                                                                                ) =>
+                                                                                    updateField(
+                                                                                        originalIndex,
+                                                                                        'target',
+                                                                                        Number(
+                                                                                            e
+                                                                                                .target
+                                                                                                .value,
+                                                                                        ),
+                                                                                    )
+                                                                                }
+                                                                                className="w-12 bg-transparent text-center font-bold focus:rounded focus:bg-background focus:ring-1 focus:ring-primary focus:outline-none"
+                                                                            />
+                                                                        ) : (
+                                                                            row.target
+                                                                        )}
+                                                                    </td>
+
+                                                                    <td
+                                                                        rowSpan={2}
+                                                                        className="border border-border p-1.5 text-center font-bold text-emerald-700 dark:text-emerald-400"
+                                                                    >
+                                                                        {totalRealisasi}
+                                                                    </td>
+
+                                                                    <td
+                                                                        rowSpan={2}
+                                                                        className={`border border-border p-1.5 text-center font-bold ${
+                                                                            kinerja >=
+                                                                            100
+                                                                                ? 'text-emerald-600 dark:text-emerald-400'
+                                                                                : 'text-amber-600 dark:text-amber-400'
+                                                                        }`}
+                                                                    >
+                                                                        {kinerja}%
+                                                                    </td>
+
+                                                                    {can_write && (
+                                                                        <td
+                                                                            rowSpan={2}
+                                                                            className="no-print border border-border p-1 text-center"
+                                                                        >
+                                                                            <Button
+                                                                                variant="ghost"
+                                                                                size="icon"
+                                                                                className="size-7 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                                                                                onClick={() =>
+                                                                                    handleRemoveRow(
+                                                                                        originalIndex,
+                                                                                    )
+                                                                                }
+                                                                                title="Hapus Personil"
+                                                                            >
+                                                                                <Trash2 className="size-3.5" />
+                                                                            </Button>
+                                                                        </td>
+                                                                    )}
+                                                                </tr>
+
+                                                                {/* Sub-row 2: REALISASI */}
+                                                                <tr className="transition-colors hover:bg-muted/10">
+                                                                    <td className="border border-border bg-emerald-50/60 px-2 py-1 text-center text-[10.5px] font-bold text-emerald-800 dark:bg-emerald-950/25 dark:text-emerald-300">
+                                                                        REALISASI
+                                                                    </td>
+
+                                                                    {days.map((d) => {
+                                                                        const isReal =
+                                                                            realisasiList.includes(
+                                                                                d.day,
+                                                                            );
+
+                                                                        let cellClass =
+                                                                            'border border-border text-center select-none h-7 ';
+
+                                                                        if (isReal) {
+                                                                            cellClass +=
+                                                                                'bg-emerald-100 text-emerald-900 font-extrabold print-realisasi-cell dark:bg-emerald-900/50 dark:text-emerald-200 ';
+                                                                        } else if (d.is_red) {
+                                                                            cellClass +=
+                                                                                'bg-red-50/40 dark:bg-red-950/10 ';
+                                                                        }
+
+                                                                        if (can_write) {
+                                                                            cellClass +=
+                                                                                'cursor-pointer hover:opacity-80 transition-opacity';
+                                                                        }
+
+                                                                        return (
+                                                                            <td
+                                                                                key={
+                                                                                    d.day
+                                                                                }
+                                                                                className={
+                                                                                    cellClass
+                                                                                }
+                                                                                onClick={() =>
+                                                                                    toggleDay(
+                                                                                        originalIndex,
+                                                                                        'realisasi',
+                                                                                        d.day,
+                                                                                    )
+                                                                                }
+                                                                                title={`Realisasi Tanggal ${d.day} (${d.dow}): ${
+                                                                                    isReal
+                                                                                        ? 'Terealisasi (Klik untuk batalkan)'
+                                                                                        : 'Kosong (Klik untuk tandai)'
+                                                                                }`}
+                                                                            >
+                                                                                {isReal
+                                                                                    ? '1'
+                                                                                    : ''}
+                                                                            </td>
+                                                                        );
+                                                                    })}
+                                                                </tr>
+                                                            </Fragment>
                                                         );
                                                     },
                                                 )}
@@ -1153,11 +1432,15 @@ return;
                             <div className="flex flex-wrap items-center gap-4">
                                 <div className="flex items-center gap-1.5">
                                     <span className="size-3.5 rounded-xs border border-red-700 bg-[#dc2626]" />
-                                    <span>Piket Hari Libur / Weekend</span>
+                                    <span>Rencana Hari Libur / Weekend</span>
                                 </div>
                                 <div className="flex items-center gap-1.5">
-                                    <span className="size-3.5 rounded-xs border border-border bg-zinc-200 dark:bg-zinc-700" />
-                                    <span>Piket Hari Kerja (1)</span>
+                                    <span className="size-3.5 rounded-xs border border-amber-400 bg-amber-100 dark:bg-amber-900/50" />
+                                    <span>Rencana (1)</span>
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                    <span className="size-3.5 rounded-xs border border-emerald-400 bg-emerald-100 dark:bg-emerald-900/50" />
+                                    <span>Realisasi (1)</span>
                                 </div>
                                 <div className="flex items-center gap-1.5">
                                     <span className="font-semibold text-foreground">
@@ -1169,8 +1452,8 @@ return;
                             <div className="flex items-center gap-1.5">
                                 <Info className="size-3.5 text-primary" />
                                 <span>
-                                    Realisasi & Analisa Kinerja dihitung
-                                    otomatis dari jadwal on call.
+                                    Jumlah Rencana, Realisasi &amp; A. Kinerja dihitung
+                                    otomatis dari baris masing-masing.
                                 </span>
                             </div>
                         </div>
@@ -1187,7 +1470,7 @@ return;
                             Tambah Personil Piket On Call
                         </DialogTitle>
                         <DialogDescription>
-                            Pilih personil PdM untuk daftar jadwal
+                            Pilih personil / user PdM untuk daftar jadwal
                             siaga on call unit {unit.name}.
                         </DialogDescription>
                     </DialogHeader>
@@ -1196,32 +1479,48 @@ return;
                         <div className="grid gap-1.5">
                             <Label htmlFor="nama">Personil PdM</Label>
                             <Select
-                                value={newEmployeeId ? String(newEmployeeId) : ''}
+                                value={selectedMemberKey}
                                 onValueChange={(value) => {
-                                    const person = options.personnel.find((p) => String(p.id) === value);
-                                    setNewEmployeeId(person?.id ?? null);
+                                    setSelectedMemberKey(value);
+                                    const person = options.personnel.find(
+                                        (p) => personnelKey(p) === value,
+                                    );
+                                    setNewEmployeeId(
+                                        person?.employee_id ?? null,
+                                    );
+                                    setNewUserId(person?.user_id ?? null);
                                     setNewNama(person?.name ?? '');
+
+                                    if (person?.phone && !newNoHp) {
+                                        setNewNoHp(person.phone);
+                                    }
                                 }}
                             >
                                 <SelectTrigger id="nama" className="h-9 w-full text-sm">
-                                    <SelectValue placeholder="Pilih personil PdM" />
+                                    <SelectValue placeholder="Pilih personil / user PdM" />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    {options.personnel
-                                        .filter((p) => !rows.some((r) => r.employee_id === p.id))
-                                        .map((p) => (
-                                            <SelectItem key={p.id} value={String(p.id)}>
+                                    {missingPersonnel.map((p) => {
+                                        const key = personnelKey(p);
+
+                                        return (
+                                            <SelectItem key={key} value={key}>
                                                 {p.name}
                                                 {p.position ? ` — ${p.position}` : ''}
                                             </SelectItem>
-                                        ))}
+                                        );
+                                    })}
                                 </SelectContent>
                             </Select>
-                            {options.personnel.length === 0 && (
+                            {options.personnel.length === 0 ? (
                                 <p className="text-xs text-muted-foreground">
-                                    Belum ada pegawai PdM aktif di unit ini (Data Pegawai).
+                                    Belum ada user atau pegawai PdM aktif di unit ini.
                                 </p>
-                            )}
+                            ) : missingPersonnel.length === 0 ? (
+                                <p className="text-xs text-muted-foreground">
+                                    Semua user PdM unit ini sudah masuk ke tabel jadwal.
+                                </p>
+                            ) : null}
                         </div>
 
                         <div className="grid gap-1.5">

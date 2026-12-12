@@ -62,7 +62,8 @@ class MutasiController extends Controller
         abort_unless($user->hasPermissionTo(PermissionName::OperatorMutasiView), 403);
 
         [$units, $unit] = $this->resolveUnit($request);
-        [$tanggal, $shift] = $this->resolveSlot($request);
+        $reviewMode = $this->reviews($user);
+        [$tanggal, $shift] = $this->resolveSlotForMode($request, $unit, $reviewMode);
 
         $mutasi = OperatorMutasi::query()->where('unit_id', $unit->id)->whereDate('tanggal', $tanggal)->where('shift', $shift)->first();
         $employee = $this->employeeOf($user, $unit) ?? $user->employee;
@@ -97,6 +98,61 @@ class MutasiController extends Controller
 
         $logsheetStatus = $this->machineStatus->forShift($unit->id, $tanggal, $shift);
 
+        $riwayatRecords = OperatorMutasi::query()
+            ->where('unit_id', $unit->id)
+            ->orderByDesc('tanggal')
+            ->orderByRaw("CASE shift WHEN 'malam' THEN 3 WHEN 'sore' THEN 2 WHEN 'pagi' THEN 1 ELSE 0 END DESC")
+            ->orderByDesc('id')
+            ->limit($reviewMode ? 60 : 12)
+            ->get();
+
+        $riwayat = $riwayatRecords
+            ->map(function (OperatorMutasi $m): array {
+                $mesinRows = is_array($m->mesin) ? $m->mesin : [];
+                $mesinOps = collect($mesinRows)
+                    ->filter(fn (array $row): bool => OperatorMutasi::normalizeStatusMesin($row['status'] ?? null) === 'OPS')
+                    ->count();
+
+                return [
+                    'id' => $m->id,
+                    'tanggal' => $m->tanggal->toDateString(),
+                    'shift' => $m->shift,
+                    'regu_penyerah' => $m->regu_penyerah,
+                    'regu_penerima' => $m->regu_penerima,
+                    'penyerah_nama' => $m->penyerah_nama,
+                    'penerima_nama' => $m->penerima_nama,
+                    'diserahkan_at' => $m->diserahkan_at?->toIso8601String(),
+                    'diterima_at' => $m->diterima_at?->toIso8601String(),
+                    'mesin_ops' => $mesinOps,
+                    'mesin_total' => count($mesinRows),
+                    'kejadian_count' => is_array($m->kejadian) ? count($m->kejadian) : 0,
+                    'has_gangguan' => trim((string) ($m->gangguan_mesin ?? '')) !== '',
+                    'has_catatan' => trim((string) ($m->catatan ?? '')) !== '',
+                    'status' => $this->status($m),
+                ];
+            })
+            ->values();
+
+        $dayRecords = OperatorMutasi::query()
+            ->where('unit_id', $unit->id)
+            ->whereDate('tanggal', $tanggal)
+            ->get()
+            ->keyBy('shift');
+
+        $dayShifts = [];
+        foreach (array_keys(OperatorMutasi::SHIFTS) as $shiftKey) {
+            /** @var OperatorMutasi|null $shiftRecord */
+            $shiftRecord = $dayRecords->get($shiftKey);
+            $dayShifts[$shiftKey] = $shiftRecord !== null ? $this->status($shiftRecord) : 'baru';
+        }
+
+        $reviewStats = [
+            'total' => $riwayat->count(),
+            'diterima' => $riwayat->where('status', 'diterima')->count(),
+            'diserahkan' => $riwayat->where('status', 'diserahkan')->count(),
+            'draft' => $riwayat->where('status', 'draft')->count(),
+        ];
+
         return Inertia::render('operator/mutasi/index', [
             'unit' => ['id' => $unit->id, 'name' => $unit->name],
             'filters' => ['unit_id' => $unit->id, 'tanggal' => $tanggal, 'shift' => $shift],
@@ -119,16 +175,10 @@ class MutasiController extends Controller
             'flm_findings' => $this->flmFindings->findings($unit->id, $tanggal, $shift),
             // Laporan Kondisi Abnormal & Gangguan synchronized to this shift window.
             'abnormal_findings' => $this->abnormalFindings->findings($unit->id, $tanggal, $shift),
-            'riwayat' => OperatorMutasi::query()->where('unit_id', $unit->id)
-                ->orderByDesc('tanggal')->orderByDesc('id')->limit(12)->get()
-                ->map(fn (OperatorMutasi $m): array => [
-                    'id' => $m->id,
-                    'tanggal' => $m->tanggal->toDateString(),
-                    'shift' => $m->shift,
-                    'regu_penyerah' => $m->regu_penyerah,
-                    'regu_penerima' => $m->regu_penerima,
-                    'status' => $this->status($m),
-                ])->values()->all(),
+            'riwayat' => $riwayat->all(),
+            'day_shifts' => $dayShifts,
+            'review_stats' => $reviewStats,
+            'review_mode' => $reviewMode,
             'pending_receive' => $pendingReceive,
             'me' => [
                 'nama' => $employee?->name ?? $user->name,
@@ -511,6 +561,30 @@ class MutasiController extends Controller
     }
 
     /**
+     * Date + shift for the request; reviewers opening without explicit date/shift
+     * land on the latest saved sheet of the unit so review starts from real data.
+     *
+     * @return array{0: string, 1: string}
+     */
+    private function resolveSlotForMode(Request $request, Unit $unit, bool $reviewMode): array
+    {
+        if ($reviewMode && ! $request->filled('tanggal') && ! $request->filled('shift')) {
+            $latest = OperatorMutasi::query()
+                ->where('unit_id', $unit->id)
+                ->orderByDesc('tanggal')
+                ->orderByRaw("CASE shift WHEN 'malam' THEN 3 WHEN 'sore' THEN 2 WHEN 'pagi' THEN 1 ELSE 0 END DESC")
+                ->orderByDesc('id')
+                ->first();
+
+            if ($latest !== null) {
+                return [$latest->tanggal->toDateString(), $latest->shift];
+            }
+        }
+
+        return $this->resolveSlot($request);
+    }
+
+    /**
      * Date + shift of the request, defaulting to the shift running now (WITA);
      * before 08:00 the night shift still belongs to yesterday.
      *
@@ -561,6 +635,17 @@ class MutasiController extends Controller
 
         return $user->hasPermissionTo(PermissionName::OperatorAbsensiWrite)
             || (bool) $this->employeeOf($user, $unit)?->is_shift_leader;
+    }
+
+    /**
+     * Review layout (user, 2026-12-11): Super Admin, Koordinator Operasi, TL
+     * Operasi, TL Ophar and view-only roles open Lembar Mutasi in a compact
+     * master-detail review layout focused on reading & browsing history.
+     */
+    private function reviews(User $user): bool
+    {
+        return $user->isSuperAdmin()
+            || ! $user->hasPermissionTo(PermissionName::OperatorMutasiWrite);
     }
 
     private function employeeOf(User $user, Unit $unit): ?Employee

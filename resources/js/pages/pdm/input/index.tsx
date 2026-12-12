@@ -168,12 +168,12 @@ export default function PdmInputIndex() {
                         return (
                             <div
                                 key={item.title}
-                                className="flex flex-col justify-between gap-4 rounded-md border border-border bg-card p-4.5 shadow-xs transition-all hover:border-primary/40"
+                                className="flex flex-col justify-between gap-4 rounded-md border border-border bg-card p-5 transition-all hover:border-primary/50"
                             >
                                 <div>
-                                    <div className="mb-2.5 flex items-center justify-between gap-2">
-                                        <div className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                                            <Icon className="size-4.5" />
+                                    <div className="mb-3 flex items-center justify-between gap-2">
+                                        <div className="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                                            <Icon className="size-5" />
                                         </div>
                                         <div className="flex items-center gap-1.5">
                                             <span className="text-[11px] font-medium text-muted-foreground">
@@ -182,41 +182,41 @@ export default function PdmInputIndex() {
                                             {item.href ? (
                                                 <Badge
                                                     variant="outline"
-                                                    className="border-emerald-600/30 bg-emerald-50 text-[10px] font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400"
+                                                    className="border-emerald-600/30 bg-emerald-50 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400"
                                                 >
                                                     Tersedia
                                                 </Badge>
                                             ) : (
                                                 <Badge
                                                     variant="outline"
-                                                    className="text-[10px] font-normal text-muted-foreground"
+                                                    className="text-[11px] font-normal text-muted-foreground"
                                                 >
                                                     Segera Hadir
                                                 </Badge>
                                             )}
                                         </div>
                                     </div>
-                                    <h2 className="text-sm leading-snug font-semibold text-foreground">
+                                    <h2 className="text-base font-semibold text-foreground">
                                         {item.title}
                                     </h2>
-                                    <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+                                    <p className="mt-1 text-[13px] text-muted-foreground">
                                         {item.description}
                                     </p>
                                 </div>
 
-                                <div className="space-y-1.5 border-t border-border/60 pt-2">
+                                <div className="space-y-1.5 pt-2">
                                     {item.href ? (
                                         <>
                                             <Button
                                                 asChild
-                                                className="w-full justify-center gap-2 text-xs"
+                                                className="w-full justify-center gap-2"
                                             >
                                                 <Link href={item.href}>
-                                                    <Icon className="size-3.5" />
+                                                    <Icon className="size-4" />
                                                     Input Formulir
                                                 </Link>
                                             </Button>
-                                            <p className="text-center text-[10.5px] text-muted-foreground">
+                                            <p className="text-center text-[11px] text-muted-foreground">
                                                 Input data, simpan, cetak PDF
                                                 &amp; unduh Excel
                                             </p>
@@ -226,13 +226,13 @@ export default function PdmInputIndex() {
                                             <Button
                                                 disabled
                                                 variant="outline"
-                                                className="w-full cursor-not-allowed justify-center gap-2 text-xs opacity-75"
+                                                className="w-full cursor-not-allowed justify-center gap-2 opacity-75"
                                                 title="Tombol sementara dinonaktifkan (halaman formulir sedang disusun)"
                                             >
-                                                <Icon className="size-3.5" />
+                                                <Icon className="size-4" />
                                                 Input Formulir
                                             </Button>
-                                            <p className="text-center text-[10.5px] text-muted-foreground italic">
+                                            <p className="text-center text-[11px] text-muted-foreground italic">
                                                 * Tombol belum difungsikan
                                                 (formulir sedang disusun)
                                             </p>

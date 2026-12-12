@@ -123,8 +123,8 @@ class K3DivisionFeedTest extends TestCase
         $this->actingAs($pdm)->post(route('pdm.input.forms.store', ['form' => 'checklist-5s5r']), $this->period + [
             'header' => ['nama_pembangkit' => $this->unit->name],
             'rows' => ['ringkas' => [
-                ['item' => 'Alat rusak dipisahkan', 'rencana' => '1', 'realisasi' => '1'],
-                ['item' => 'Material bekas dibuang', 'rencana' => '1', 'realisasi' => null, 'temuan' => 'Drum bekas menumpuk', 'tindak_lanjut' => 'Diangkut ke TPS'],
+                ['item' => 'Alat rusak dipisahkan', 'standar' => '1'],
+                ['item' => 'Material bekas dibuang', 'standar' => '0', 'temuan' => 'Drum bekas menumpuk', 'tindak_lanjut' => 'Diangkut ke TPS'],
             ]],
         ])->assertSessionHasNoErrors();
 

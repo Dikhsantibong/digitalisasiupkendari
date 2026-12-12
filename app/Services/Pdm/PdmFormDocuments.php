@@ -134,7 +134,7 @@ class PdmFormDocuments
             $key = $section['key'];
             $defaults = array_values($section['rows'] ?? []);
             $saved = ($document?->items ?? collect())->where('section', $key)->values()
-                ->map(fn (PdmFormItem $item): array => $this->row($section, $item->data))->all();
+                ->map(fn (PdmFormItem $item): array => $this->row($section, $form->upgradeRow((array) $item->data)))->all();
 
             if (! empty($section['fixed'])) {
                 $list = array_map(fn (array $default, int $i): array => array_merge(

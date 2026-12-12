@@ -48,8 +48,9 @@ class DocumentController extends Controller
      * v5 = adds Jadwal Piket On Call PdM & Jadwal Pembuatan IK PdM (2026-12-11).
      * v6 = Jadwal 5S5R PdM in the PELAKSANA layout with red Minggu / Sabtu / libur (2026-12-11).
      * v7 = Laporan Pengukuran Kualitas Pelumas & Vibrasi = recap of the Formulir PdM (2026-12-11).
+     * v8 = Checklist 5S5R PdM with Standar tick & identitas; Jadwal 5S5R one pelaksana row (2026-12-11).
      */
-    private const BODY_VERSION = 7;
+    private const BODY_VERSION = 8;
 
     private const FOOTER = 'PT PLN NUSANTARA POWER UP KENDARI - LAPORAN PdM & MATURITY LEVEL PEMBANGKIT';
 

@@ -69,12 +69,12 @@ class PdmFormInputTest extends TestCase
         $this->actingAs($user)
             ->post(route('pdm.input.forms.store', ['form' => 'checklist-5s5r']), [
                 'unit_id' => $unit->id, 'month' => 8, 'year' => 2026,
-                'header' => ['nama_pembangkit' => $unit->name, 'mengetahui_nama' => 'Diabaikan'],
+                'header' => ['nama_pembangkit' => $unit->name, 'tanggal' => '2026-08-14', 'waktu' => '08:00', 'pic_pdm' => 'Laode', 'mengetahui_nama' => 'Diabaikan'],
                 'rows' => [
                     'ringkas' => [
-                        ['item' => 'Alat rusak dipisahkan', 'rencana' => '1', 'realisasi' => '1'],
-                        ['item' => 'Material bekas dibuang', 'rencana' => '1', 'realisasi' => null],
-                        ['item' => '', 'rencana' => null, 'realisasi' => null],
+                        ['item' => 'Alat rusak dipisahkan', 'standar' => '1', 'temuan' => 'Ada alat rusak', 'tindak_lanjut' => 'Dipisahkan'],
+                        ['item' => 'Material bekas dibuang', 'standar' => '0'],
+                        ['item' => '', 'standar' => null],
                     ],
                 ],
             ])
@@ -82,16 +82,72 @@ class PdmFormInputTest extends TestCase
 
         $document = PdmFormDocument::query()->where('unit_id', $unit->id)->where('form', 'checklist-5s5r')->firstOrFail();
         $this->assertArrayNotHasKey('mengetahui_nama', $document->header);
+        $this->assertSame('2026-08-14', $document->header['tanggal']);
+        $this->assertSame('Laode', $document->header['pic_pdm']);
         $this->assertSame(2, PdmFormItem::query()->where('pdm_form_document_id', $document->id)->count());
 
         $this->actingAs($user)
             ->get(route('pdm.input.forms.index', ['form' => 'checklist-5s5r', 'unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
             ->assertInertia(fn ($page) => $page
                 ->where('document.saved', true)
+                ->where('document.rows.ringkas.0.standar', '1')
+                ->where('document.summary.columns', ['Akumulatif', 'Item', 'Sesuai Standar', 'A. Kinerja'])
                 ->where('document.summary.rows.0.1', '2')
                 ->where('document.summary.rows.0.2', '1')
                 ->where('document.summary.rows.0.3', '50%'),
             );
+    }
+
+    /**
+     * User (2026-12-11): the Checklist 5S5R PdM follows the PdM format — identitas
+     * (tanggal pelaksanaan, waktu, PIC PDM) and a Standar tick per item — and its
+     * tanggal is the realisasi day of the Jadwal 5S5R PdM.
+     */
+    public function test_the_5s5r_checklist_uses_the_pdm_format_and_fills_the_jadwal_realisasi(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true, 'name' => 'PLTD Wua-Wua']);
+        $user = $this->userWithRole(RoleName::KoordinatorPdm, $unit);
+        Employee::factory()->forUnit($unit)->create(['name' => 'Laode Muh. Jamain', 'position' => 'PIC PDM', 'division' => 'pdm', 'is_active' => true]);
+
+        $this->actingAs($user)
+            ->get(route('pdm.input.forms.index', ['form' => 'checklist-5s5r', 'unit_id' => $unit->id, 'month' => 11, 'year' => 2026]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('kop_lines.1', 'LAPORAN PROJECT SENTRAL PLTD WUA-WUA')
+                ->where('kop_lines.2', 'LAPORAN INSPEKSI CHECKLIST 5S5R PREDICTIVE MAINTENANCE (PDM)')
+                ->where('form.fields.1.key', 'tanggal')
+                ->where('form.fields.3.key', 'pic_pdm')
+                ->where('form.sections.0.columns.1.key', 'standar')
+                ->where('form.sections.0.columns.1.type', 'check')
+                ->where('form.sections.1.rows.0.item', 'Thermal Camera pada tempatnya')
+                ->where('document.header.pic_pdm', 'Laode Muh. Jamain'));
+
+        $this->actingAs($user)->post(route('pdm.input.forms.store', ['form' => 'checklist-5s5r']), [
+            'unit_id' => $unit->id, 'month' => 11, 'year' => 2026,
+            'header' => ['nama_pembangkit' => $unit->name, 'tanggal' => '2026-11-11', 'waktu' => '08:00', 'pic_pdm' => 'Laode Muh. Jamain'],
+            'rows' => ['ringkas' => [['item' => 'Alat rusak dipisahkan', 'standar' => '1']]],
+        ])->assertRedirect();
+
+        $this->actingAs($user)
+            ->get(route('pdm.jadwal.program-5s-5r.index', ['unit_id' => $unit->id, 'month' => 11, 'year' => 2026]))
+            ->assertInertia(fn ($page) => $page->where('rows.0.realisasi_input', [11])->where('rows.0.realisasi', [11]));
+    }
+
+    public function test_a_5s5r_checklist_saved_with_rencana_realisasi_reads_as_standar(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $user = $this->userWithRole(RoleName::KoordinatorPdm, $unit);
+        $document = PdmFormDocument::query()->create(['unit_id' => $unit->id, 'form' => 'checklist-5s5r', 'year' => 2026, 'month' => 9, 'subject' => '', 'header' => ['bulan' => 'September 2026'], 'input_by' => $user->id]);
+        foreach ([['Alat rusak dipisahkan', '1'], ['Material bekas dibuang', null]] as $i => [$item, $realisasi]) {
+            PdmFormItem::query()->create(['pdm_form_document_id' => $document->id, 'unit_id' => $unit->id, 'section' => 'ringkas', 'data' => ['item' => $item, 'rencana' => '1', 'realisasi' => $realisasi], 'sort_order' => $i]);
+        }
+
+        $this->actingAs($user)
+            ->get(route('pdm.input.forms.index', ['form' => 'checklist-5s5r', 'unit_id' => $unit->id, 'month' => 9, 'year' => 2026]))
+            ->assertInertia(fn ($page) => $page
+                ->where('document.rows.ringkas.0.standar', '1')
+                ->where('document.rows.ringkas.1.standar', null)
+                ->where('document.summary.rows.0.3', '50%'));
     }
 
     /**

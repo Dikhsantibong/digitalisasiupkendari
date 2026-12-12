@@ -21,7 +21,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $no_hp
  * @property string $kategori
  * @property int $target
- * @property array<string, string|int|null>|null $piket
+ * @property array<string|int, string|int|null>|null $piket
+ * @property list<int>|null $realisasi
  * @property int $sort_order
  * @property int|null $input_by
  * @property Carbon|null $created_at
@@ -40,6 +41,7 @@ use Illuminate\Support\Carbon;
     'kategori',
     'target',
     'piket',
+    'realisasi',
     'sort_order',
     'input_by',
 ])]
@@ -48,6 +50,46 @@ class PdmJadwalPiketOnCall extends Model
     use BelongsToUnit, HasFactory;
 
     protected $table = 'pdm_jadwal_piket_on_calls';
+
+    /**
+     * Normalize stored day entries (either `[1, 5, 10]` or legacy `['5' => 'P']`)
+     * into a sorted list of unique day numbers (1–31).
+     *
+     * @return list<int>
+     */
+    public static function normalizeDays(mixed $raw): array
+    {
+        if (! is_array($raw) || $raw === []) {
+            return [];
+        }
+
+        $days = [];
+
+        if (array_is_list($raw)) {
+            foreach ($raw as $value) {
+                $day = (int) $value;
+                if ($day >= 1 && $day <= 31) {
+                    $days[] = $day;
+                }
+            }
+        } else {
+            foreach ($raw as $key => $value) {
+                if ($value === null || trim((string) $value) === '' || (string) $value === '0') {
+                    continue;
+                }
+
+                $day = is_numeric($key) ? (int) $key : (int) $value;
+                if ($day >= 1 && $day <= 31) {
+                    $days[] = $day;
+                }
+            }
+        }
+
+        $days = array_values(array_unique($days));
+        sort($days);
+
+        return $days;
+    }
 
     /**
      * @return array<string, string>
@@ -60,6 +102,7 @@ class PdmJadwalPiketOnCall extends Model
             'target' => 'integer',
             'sort_order' => 'integer',
             'piket' => 'array',
+            'realisasi' => 'array',
         ];
     }
 

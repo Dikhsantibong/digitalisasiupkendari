@@ -111,6 +111,18 @@ abstract class PdmForm
     }
 
     /**
+     * Maps a row saved under an older column layout onto the current one
+     * before it is shown; the default keeps it as it is.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function upgradeRow(array $data): array
+    {
+        return $data;
+    }
+
+    /**
      * @return Section
      */
     public function section(string $key): array

@@ -135,6 +135,8 @@ class Program5s5rController extends Controller
             ->orderBy('sort_order')
             ->orderBy('id')
             ->get();
+        // Old months saved one row per S: show them as the single pelaksana row.
+        $savedRecords = PdmJadwal5s5r::collapseLegacyRows($savedRecords);
 
         $syncedDays = $this->realisasiSync->pdm5s5rDays($unit->id, $year, $month);
 
@@ -399,6 +401,7 @@ class Program5s5rController extends Controller
                 ->orderBy('sort_order')
                 ->orderBy('id')
                 ->get();
+            $saved = PdmJadwal5s5r::collapseLegacyRows($saved);
 
             $sourceRows = $saved->isEmpty()
                 ? collect(self::DEFAULT_PELAKSANA)->map(fn (string $uraian, int $idx): array => [
@@ -566,6 +569,7 @@ class Program5s5rController extends Controller
             ->orderBy('sort_order')
             ->orderBy('id')
             ->get();
+        $rows = PdmJadwal5s5r::collapseLegacyRows($rows);
 
         if ($syncedDays !== []) {
             $rows->each(function (PdmJadwal5s5r $row) use ($syncedDays): void {

@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 
 /**
  * Jadwal Pelaksanaan 5S5R PdM Pembangkit per unit, bulan, dan tahun.
@@ -66,6 +67,53 @@ class PdmJadwal5s5r extends Model
             'target' => 'integer',
             'sort_order' => 'integer',
         ];
+    }
+
+    /**
+     * Folds the old per-S rows (Ringkas/Rapi/Resik/Rawat/Rajin) of a saved month
+     * into one pelaksana row (user, 2026-12-11: the 5S5R schedule is one row with
+     * its RENCANA/REALISASI). Rencana/realisasi are unioned, the first PIC kept and
+     * target = the largest saved target. Other rows are left as they are; nothing
+     * is written until the month is saved again.
+     *
+     * @param  Collection<int, PdmJadwal5s5r>  $rows
+     * @return Collection<int, PdmJadwal5s5r>
+     */
+    public static function collapseLegacyRows(Collection $rows): Collection
+    {
+        $isLegacy = fn (self $row): bool => preg_match('/seiri|seiton|seiso|seiketsu|shitsuke/i', (string) $row->uraian) === 1;
+        $legacy = $rows->filter($isLegacy)->values();
+
+        if ($legacy->isEmpty()) {
+            return $rows->values();
+        }
+
+        $union = fn (string $field): array => $legacy
+            ->flatMap(fn (self $row): array => array_map('intval', (array) ($row->{$field} ?? [])))
+            ->unique()->sort()->values()->all();
+
+        /** @var self $first */
+        $first = $legacy->first();
+        $merged = new self([
+            'unit_id' => $first->unit_id,
+            'year' => $first->year,
+            'month' => $first->month,
+            'no_urut' => 1,
+            'employee_id' => $legacy->first(fn (self $row): bool => $row->employee_id !== null)?->employee_id,
+            'uraian' => 'OFFICER PdM & Matlev',
+            'rencana' => $union('rencana'),
+            'realisasi' => $union('realisasi'),
+            'target' => (int) $legacy->max('target'),
+            'keterangan' => $legacy->pluck('keterangan')->filter()->first(),
+            'sort_order' => (int) $first->sort_order,
+        ]);
+
+        $position = $rows->search(fn (self $row): bool => $row === $first);
+
+        return $rows->take($position)->reject($isLegacy)
+            ->push($merged)
+            ->concat($rows->slice($position)->reject($isLegacy))
+            ->values();
     }
 
     /**

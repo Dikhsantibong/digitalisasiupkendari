@@ -53,29 +53,31 @@ export default function PdmFormulirIndex({
                         return (
                             <div
                                 key={item.slug}
-                                className="flex flex-col justify-between gap-4 rounded-md border border-border bg-card p-4.5 shadow-xs transition-all hover:border-primary/40"
+                                className="flex flex-col justify-between gap-4 rounded-md border border-border bg-card p-5 transition-all hover:border-primary/50"
                             >
                                 <div>
-                                    <div className="mb-2.5 flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                                        <Icon className="size-4.5" />
+                                    <div className="mb-3 flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                                        <Icon className="size-5" />
                                     </div>
-                                    <h2 className="text-sm leading-snug font-semibold text-foreground">
+                                    <h2 className="text-base font-semibold text-foreground">
                                         {item.title}
                                     </h2>
-                                    <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+                                    <p className="mt-1 text-[13px] text-muted-foreground">
                                         {item.description}
                                     </p>
                                 </div>
 
-                                <Button
-                                    asChild
-                                    className="w-full justify-center gap-2 text-xs"
-                                >
-                                    <Link href={item.href}>
-                                        <Icon className="size-3.5" />
-                                        Buka {item.title}
-                                    </Link>
-                                </Button>
+                                <div className="pt-2">
+                                    <Button
+                                        asChild
+                                        className="w-full justify-center gap-2"
+                                    >
+                                        <Link href={item.href}>
+                                            <Icon className="size-4" />
+                                            Buka {item.title}
+                                        </Link>
+                                    </Button>
+                                </div>
                             </div>
                         );
                     })}

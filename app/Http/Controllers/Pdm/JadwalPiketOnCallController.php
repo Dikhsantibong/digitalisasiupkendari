@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Pdm;
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Controller;
-use App\Models\Employee;
 use App\Models\Holiday;
 use App\Models\PdmJadwalPiketOnCall;
 use App\Models\Unit;
@@ -74,7 +73,8 @@ class JadwalPiketOnCallController extends Controller
             ];
         })->all();
 
-        $personnel = PdmPersonnel::forUnit($unit);
+        $members = PdmPersonnel::unitMembers($unit);
+        $memberByEmpId = $members->filter(fn (array $m): bool => $m['employee_id'] !== null)->keyBy('employee_id');
 
         $savedRecords = PdmJadwalPiketOnCall::query()
             ->where('unit_id', $unit->id)
@@ -85,28 +85,40 @@ class JadwalPiketOnCallController extends Controller
             ->get();
 
         if ($savedRecords->isEmpty()) {
-            // Default rows: only the unit's PdM personnel (user, 2026-12-11).
-            $rows = $personnel->map(function (Employee $emp): array {
+            // Default rows: pulled from all PdM users / employees of this unit.
+            $rows = $members->map(function (array $member): array {
                 return [
                     'id' => null,
-                    'employee_id' => $emp->id,
-                    'nama' => $emp->name,
-                    'no_hp' => '',
+                    'employee_id' => $member['employee_id'],
+                    'user_id' => $member['user_id'],
+                    'nama' => $member['name'],
+                    'no_hp' => $member['phone'],
                     'kategori' => self::KATEGORI,
                     'target' => 15,
+                    'rencana' => [],
+                    'realisasi' => [],
                     'piket' => [],
                 ];
             })->all();
         } else {
-            $rows = $savedRecords->map(fn (PdmJadwalPiketOnCall $r): array => [
-                'id' => $r->id,
-                'employee_id' => $r->employee_id,
-                'nama' => $r->nama,
-                'no_hp' => $r->no_hp ?? '',
-                'kategori' => $r->kategori ?: self::KATEGORI,
-                'target' => $r->target ?: 15,
-                'piket' => $r->piket ?? [],
-            ])->all();
+            $rows = $savedRecords->map(function (PdmJadwalPiketOnCall $r) use ($memberByEmpId): array {
+                $rencana = PdmJadwalPiketOnCall::normalizeDays($r->piket);
+                $realisasi = PdmJadwalPiketOnCall::normalizeDays($r->realisasi);
+                $matched = $r->employee_id !== null ? $memberByEmpId->get($r->employee_id) : null;
+
+                return [
+                    'id' => $r->id,
+                    'employee_id' => $r->employee_id,
+                    'user_id' => $matched['user_id'] ?? null,
+                    'nama' => $r->nama,
+                    'no_hp' => $r->no_hp ?? '',
+                    'kategori' => $r->kategori ?: self::KATEGORI,
+                    'target' => $r->target ?: 15,
+                    'rencana' => $rencana,
+                    'realisasi' => $realisasi,
+                    'piket' => $rencana,
+                ];
+            })->all();
         }
 
         return Inertia::render('pdm/jadwal/piket-on-call/index', [
@@ -124,7 +136,7 @@ class JadwalPiketOnCallController extends Controller
             'options' => [
                 'units' => $units->map(fn (Unit $u): array => ['id' => $u->id, 'name' => $u->name])->all(),
                 'years' => range($now->year - 3, $now->year + 1),
-                'personnel' => $personnel->map(fn (Employee $e): array => ['id' => $e->id, 'name' => $e->name, 'position' => $e->position])->values()->all(),
+                'personnel' => $members->values()->all(),
             ],
             'days' => $days,
             'rows' => $rows,
@@ -152,6 +164,8 @@ class JadwalPiketOnCallController extends Controller
             'rows.*.no_hp' => ['nullable', 'string', 'max:50'],
             'rows.*.kategori' => ['required', 'string', 'max:50'],
             'rows.*.target' => ['required', 'integer', 'min:0'],
+            'rows.*.rencana' => ['nullable', 'array'],
+            'rows.*.realisasi' => ['nullable', 'array'],
             'rows.*.piket' => ['nullable', 'array'],
         ]);
 
@@ -163,9 +177,10 @@ class JadwalPiketOnCallController extends Controller
             $existingIds = [];
 
             foreach ($validated['rows'] ?? [] as $index => $row) {
-                $piket = collect($row['piket'] ?? [])
-                    ->filter(fn ($v): bool => $v !== null && trim((string) $v) !== '' && (string) $v !== '0')
-                    ->all();
+                $rencana = PdmJadwalPiketOnCall::normalizeDays(
+                    array_key_exists('rencana', $row) ? $row['rencana'] : ($row['piket'] ?? []),
+                );
+                $realisasi = PdmJadwalPiketOnCall::normalizeDays($row['realisasi'] ?? []);
 
                 if (! empty($row['id'])) {
                     $record = PdmJadwalPiketOnCall::query()
@@ -180,7 +195,8 @@ class JadwalPiketOnCallController extends Controller
                             'no_hp' => $row['no_hp'] ?? null,
                             'kategori' => $row['kategori'] ?? self::KATEGORI,
                             'target' => (int) ($row['target'] ?? 15),
-                            'piket' => $piket,
+                            'piket' => $rencana,
+                            'realisasi' => $realisasi,
                             'sort_order' => $index,
                             'input_by' => $user->id,
                         ]);
@@ -199,21 +215,24 @@ class JadwalPiketOnCallController extends Controller
                     'no_hp' => $row['no_hp'] ?? null,
                     'kategori' => $row['kategori'] ?? self::KATEGORI,
                     'target' => (int) ($row['target'] ?? 15),
-                    'piket' => $piket,
+                    'piket' => $rencana,
+                    'realisasi' => $realisasi,
                     'sort_order' => $index,
                     'input_by' => $user->id,
                 ]);
                 $existingIds[] = $newRecord->id;
             }
 
+            $deleteQuery = PdmJadwalPiketOnCall::query()
+                ->where('unit_id', $unitId)
+                ->where('year', $year)
+                ->where('month', $month);
+
             if (! empty($existingIds)) {
-                PdmJadwalPiketOnCall::query()
-                    ->where('unit_id', $unitId)
-                    ->where('year', $year)
-                    ->where('month', $month)
-                    ->whereNotIn('id', $existingIds)
-                    ->delete();
+                $deleteQuery->whereNotIn('id', $existingIds);
             }
+
+            $deleteQuery->delete();
         });
 
         $this->notifier->scheduleUpdated($unit, 'pdm:piket-on-call', $month, $year, $user, $before);
@@ -302,19 +321,24 @@ class JadwalPiketOnCallController extends Controller
             $personnel = [];
 
             foreach ($items as $item) {
-                $piket = $item->piket ?? [];
-                $realisasi = count($piket);
+                $rencana = PdmJadwalPiketOnCall::normalizeDays($item->piket);
+                $realisasiDays = PdmJadwalPiketOnCall::normalizeDays($item->realisasi);
+                $totalRencana = count($rencana);
+                $totalRealisasi = count($realisasiDays);
                 $target = (int) ($item->target ?: 15);
-                $performance = $target > 0 ? round(($realisasi / $target) * 100) : 0;
+                $performance = $target > 0 ? round(($totalRealisasi / $target) * 100) : 0;
 
                 $personnel[] = [
                     'no' => $runningIndex++,
                     'nama' => $item->nama,
                     'no_hp' => $item->no_hp ?? '',
                     'target' => $target,
-                    'realisasi' => $realisasi,
+                    'total_rencana' => $totalRencana,
+                    'realisasi' => $totalRealisasi,
                     'performance' => $performance,
-                    'piket' => $piket,
+                    'rencana' => $rencana,
+                    'realisasi_days' => $realisasiDays,
+                    'piket' => $rencana,
                 ];
             }
 

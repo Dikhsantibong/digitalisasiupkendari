@@ -67,11 +67,11 @@
             width: 100%;
             border-collapse: collapse;
             border: 1.5px solid #000;
-            font-size: 8px;
+            font-size: 7.5px;
         }
         .data-table th, .data-table td {
             border: 1px solid #000;
-            padding: 3px 2px;
+            padding: 2.5px 2px;
             text-align: center;
             vertical-align: middle;
         }
@@ -102,14 +102,29 @@
             text-transform: uppercase;
             white-space: nowrap;
         }
+        .subrow-label {
+            font-size: 6.5px;
+            font-weight: bold;
+            background-color: #fafafa;
+            white-space: nowrap;
+        }
         .cell-piket-red {
             background-color: #dc2626 !important;
-            color: #000000 !important;
+            color: #ffffff !important;
             font-weight: bold;
         }
-        .cell-piket-normal {
+        .cell-rencana {
+            background-color: #fef3c7 !important;
             font-weight: bold;
             color: #000000;
+        }
+        .cell-realisasi {
+            background-color: #d1fae5 !important;
+            font-weight: bold;
+            color: #000000;
+        }
+        .cell-red-idle {
+            background-color: #fef2f2;
         }
         .phone-cell {
             font-size: 7.5px;
@@ -151,17 +166,19 @@
     <table class="data-table">
         <thead>
             <tr>
-                <th rowspan="2" style="width: 26px;">No.</th>
-                <th rowspan="2" style="width: 140px;">Nama</th>
-                <th rowspan="2" style="width: 95px;">No. Hp</th>
+                <th rowspan="2" style="width: 24px;">No.</th>
+                <th rowspan="2" style="width: 120px;">Nama</th>
+                <th rowspan="2" style="width: 82px;">No. Hp</th>
+                <th rowspan="2" style="width: 58px;">RENCANA / REALISASI</th>
                 <th colspan="{{ count($days) }}">{{ $monthName }} {{ $year }}</th>
-                <th rowspan="2" style="width: 45px;">TARGET</th>
-                <th rowspan="2" style="width: 55px;">REALISASI</th>
-                <th rowspan="2" style="width: 65px;">A. KINERJA</th>
+                <th rowspan="2" style="width: 44px;">RENCANA</th>
+                <th rowspan="2" style="width: 38px;">TARGET</th>
+                <th rowspan="2" style="width: 46px;">REALISASI</th>
+                <th rowspan="2" style="width: 50px;">A. KINERJA</th>
             </tr>
             <tr>
                 @foreach($days as $day)
-                    <th class="{{ $day['is_red'] ? 'th-day-red' : '' }}" style="width: 17px; padding: 2px 0;">
+                    <th class="{{ $day['is_red'] ? 'th-day-red' : '' }}" style="width: 15px; padding: 2px 0;">
                         {{ $day['day'] }}
                     </th>
                 @endforeach
@@ -169,45 +186,70 @@
         </thead>
         <tbody>
             @forelse($groups as $group)
-                <!-- Category Divider Row -->
                 <tr class="category-row">
                     <td>{{ $group['roman'] }}</td>
-                    <td class="category-name">{{ $group['kategori'] }}</td>
-                    <td></td>
+                    <td colspan="3" class="category-name">{{ $group['kategori'] }}</td>
                     @foreach($days as $day)
                         <td></td>
                     @endforeach
                     <td></td>
                     <td></td>
                     <td></td>
+                    <td></td>
                 </tr>
 
-                <!-- Personnel Rows -->
                 @foreach($group['personnel'] as $person)
+                    @php
+                        $rencanaList = $person['rencana'] ?? $person['piket'] ?? [];
+                        $realisasiList = $person['realisasi_days'] ?? [];
+                        $totalRencana = $person['total_rencana'] ?? count($rencanaList);
+                    @endphp
+                    {{-- SUB-ROW 1: RENCANA --}}
                     <tr>
-                        <td>{{ $person['no'] }}</td>
-                        <td class="person-name">{{ $person['nama'] }}</td>
-                        <td class="phone-cell">{{ $person['no_hp'] }}</td>
+                        <td rowspan="2">{{ $person['no'] }}</td>
+                        <td rowspan="2" class="person-name">{{ $person['nama'] }}</td>
+                        <td rowspan="2" class="phone-cell">{{ $person['no_hp'] }}</td>
+                        <td class="subrow-label">RENCANA</td>
                         @foreach($days as $day)
                             @php
-                                $isPiket = in_array($day['day'], $person['piket']);
+                                $isMarked = in_array($day['day'], $rencanaList, true);
                             @endphp
-                            @if($isPiket && $day['is_red'])
+                            @if($isMarked && $day['is_red'])
                                 <td class="cell-piket-red">1</td>
-                            @elseif($isPiket)
-                                <td class="cell-piket-normal">1</td>
+                            @elseif($isMarked)
+                                <td class="cell-rencana">1</td>
+                            @elseif($day['is_red'])
+                                <td class="cell-red-idle"></td>
                             @else
                                 <td></td>
                             @endif
                         @endforeach
-                        <td class="stat-cell">{{ $person['target'] }}</td>
-                        <td class="stat-cell">{{ $person['realisasi'] }}</td>
-                        <td class="stat-cell">{{ $person['performance'] }}%</td>
+                        <td rowspan="2" class="stat-cell">{{ $totalRencana }}</td>
+                        <td rowspan="2" class="stat-cell">{{ $person['target'] }}</td>
+                        <td rowspan="2" class="stat-cell">{{ $person['realisasi'] }}</td>
+                        <td rowspan="2" class="stat-cell">{{ $person['performance'] }}%</td>
+                    </tr>
+
+                    {{-- SUB-ROW 2: REALISASI --}}
+                    <tr>
+                        <td class="subrow-label">REALISASI</td>
+                        @foreach($days as $day)
+                            @php
+                                $isReal = in_array($day['day'], $realisasiList, true);
+                            @endphp
+                            @if($isReal)
+                                <td class="cell-realisasi">1</td>
+                            @elseif($day['is_red'])
+                                <td class="cell-red-idle"></td>
+                            @else
+                                <td></td>
+                            @endif
+                        @endforeach
                     </tr>
                 @endforeach
             @empty
                 <tr>
-                    <td colspan="{{ count($days) + 6 }}" style="padding: 16px; text-align: center; color: #666;">
+                    <td colspan="{{ count($days) + 8 }}" style="padding: 16px; text-align: center; color: #666;">
                         Belum ada personil yang dijadwalkan untuk periode ini.
                     </td>
                 </tr>

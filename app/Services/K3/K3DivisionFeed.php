@@ -23,6 +23,7 @@ use App\Services\Pdm\PdmFormDocuments;
 use App\Services\Reports\ScopedHtmlFragment;
 use App\Support\LogistikJadwal;
 use App\Support\OperasiProgram5s5r;
+use App\Support\PdmForms\Checklist5s5rForm;
 use App\Support\PdmForms\PdmForms;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
@@ -251,8 +252,8 @@ class K3DivisionFeed
         $temuan = [];
         foreach (array_keys(self::PROGRAMS) as $program) {
             $list = $saved ? ($document['rows'][$program] ?? []) : [];
-            $rencana = (int) array_sum(array_map(fn (array $row): float => is_numeric($row['rencana'] ?? null) ? (float) $row['rencana'] : 0.0, $list));
-            $realisasi = (int) array_sum(array_map(fn (array $row): float => is_numeric($row['realisasi'] ?? null) ? (float) $row['realisasi'] : 0.0, $list));
+            // Checklist items vs items meeting the Standar (user, 2026-12-11).
+            ['items' => $rencana, 'met' => $realisasi] = Checklist5s5rForm::tally($list);
             $rows[] = $this->programRow($program, $rencana, $realisasi, null);
 
             foreach ($list as $row) {

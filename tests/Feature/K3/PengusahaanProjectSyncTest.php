@@ -11,6 +11,7 @@ use App\Models\K3PengusahaanInspeksiRambuItem;
 use App\Models\K3RambuInspection;
 use App\Models\Unit;
 use App\Services\K3\K3InputTables;
+use App\Services\K3\K3PengusahaanReport;
 use App\Services\K3\PengusahaanProjectSync;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
@@ -68,6 +69,32 @@ class PengusahaanProjectSyncTest extends TestCase
         // Same rows, same order as the Laporan Project K3 table.
         $project = app(K3InputTables::class)->tables('rambu', $this->unit, 11, 2026)[0]['rows'];
         $this->assertSame($items->pluck('rambu_k3')->all(), array_map(fn (array $row): string => $row['cells'][1], $project));
+    }
+
+    public function test_the_laporan_pengusahaan_shows_the_synced_rows(): void
+    {
+        foreach (['APAR Rambu' => 'CCR', 'Dilarang Merokok' => 'Tangki BBM'] as $rambu => $lokasi) {
+            K3RambuInspection::query()->create([
+                'unit_id' => $this->unit->id, 'year' => 2026, 'month' => 11, 'no_urut' => 1,
+                'rambu' => $rambu, 'lokasi' => $lokasi, 'kondisi' => 'Baik', 'sort_order' => 0,
+            ]);
+        }
+        K3HydrantInspection::query()->create([
+            'unit_id' => $this->unit->id, 'year' => 2026, 'month' => 11, 'no_urut' => 1,
+            'lokasi' => 'Depan Power House', 'jenis' => 'Pillar', 'tanggal' => '2026-11-06',
+            'hose' => 'Baik', 'nozzle' => 'Baik', 'box' => 'Baik', 'tekanan' => '7', 'sort_order' => 0,
+        ]);
+        $sync = app(PengusahaanProjectSync::class);
+        $sync->afterInputSaved('rambu', $this->unit, 2026, 11);
+        $sync->afterInputSaved('hydrant', $this->unit, 2026, 11);
+
+        $sections = collect(app(K3PengusahaanReport::class)->sections($this->unit, 11, 2026))->keyBy('key');
+        $text = fn (string $key): string => json_encode($sections[$key]['rows'], JSON_UNESCAPED_UNICODE);
+
+        $this->assertTrue($sections['inspeksi-rambu']['filled']);
+        $this->assertStringContainsString('APAR Rambu', $text('inspeksi-rambu'));
+        $this->assertStringContainsString('Dilarang Merokok', $text('inspeksi-rambu'));
+        $this->assertStringContainsString('Depan Power House', $text('hydrant'));
     }
 
     public function test_a_month_without_project_data_is_left_alone(): void
