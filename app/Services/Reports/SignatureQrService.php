@@ -3,6 +3,7 @@
 namespace App\Services\Reports;
 
 use App\Models\FuelFacilityBbmReceipt;
+use App\Models\OperatorLogsheetReview;
 use App\Models\OperatorMutasi;
 use App\Models\ReportWorkflow;
 use App\Models\ReportWorkflowStep;
@@ -38,6 +39,18 @@ class SignatureQrService
     public function fuelFacilityReceiptRef(FuelFacilityBbmReceipt $receipt): string
     {
         return 'ff'.$receipt->id;
+    }
+
+    public function logsheetReviewRef(OperatorLogsheetReview $review, string $role): string
+    {
+        return ($role === 'tl' ? 'lst' : 'lsk').$review->id;
+    }
+
+    public function logsheetManagerRef(int $unitId, string $logDate): string
+    {
+        $compactDate = preg_replace('/[^0-9]/', '', $logDate) ?? '';
+
+        return 'lsm'.$unitId.'d'.$compactDate;
     }
 
     public function tokenForRef(string $ref, int $workflowId): string
@@ -87,6 +100,26 @@ class SignatureQrService
         return route('signature.verify', [
             'ref' => $ref,
             'token' => $this->tokenForRef($ref, $receipt->id),
+        ]);
+    }
+
+    public function verifyUrlForLogsheetReview(OperatorLogsheetReview $review, string $role): string
+    {
+        $ref = $this->logsheetReviewRef($review, $role);
+
+        return route('signature.verify', [
+            'ref' => $ref,
+            'token' => $this->tokenForRef($ref, $review->id),
+        ]);
+    }
+
+    public function verifyUrlForLogsheetManager(int $unitId, string $logDate): string
+    {
+        $ref = $this->logsheetManagerRef($unitId, $logDate);
+
+        return route('signature.verify', [
+            'ref' => $ref,
+            'token' => $this->tokenForRef($ref, $unitId),
         ]);
     }
 

@@ -32,6 +32,10 @@ class LogsheetExportBuilder
 
     private const PDF_BATCH_SIZE = 6;
 
+    public function __construct(
+        private readonly LogsheetDailyReview $dailyReview,
+    ) {}
+
     /**
      * Resolve and validate export parameters from the HTTP request.
      *
@@ -190,6 +194,8 @@ class LogsheetExportBuilder
             $dateStr = $cursor->toDateString();
             $hariTanggal = Indonesian::dayName($cursor).', '.Indonesian::longDate($cursor);
             $shortDate = $cursor->format('d/m/Y');
+            $dayReview = $reviewsByDate->get($dateStr);
+            $daySigners = $this->dailyReview->signers($unit, $dateStr, $dayReview, reviewLoaded: true);
 
             foreach ($machines as $machine) {
                 $cfg = $machineConfigs[$machine->id];
@@ -236,7 +242,8 @@ class LogsheetExportBuilder
                         'unit' => $unit,
                         'engine' => $machine,
                         'logDate' => $dateStr,
-                        'reviewMarks' => $this->reviewMarks($reviewsByDate->get($dateStr), $dateStr),
+                        'reviewMarks' => $this->reviewMarks($dayReview, $dateStr),
+                        'signers' => $daySigners,
                         'shortDate' => $shortDate,
                         'hariTanggal' => $hariTanggal,
                         'shift' => $shift,

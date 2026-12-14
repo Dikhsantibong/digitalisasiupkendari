@@ -18,7 +18,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { OperasiSelect } from '@/components/operasi/filter-select';
 import type { LogsheetDailyReviewStatus } from '@/components/operator/logsheet-daily-review';
-import { LogsheetDailyReview } from '@/components/operator/logsheet-daily-review';
+import {
+    LogsheetDailyReview,
+    LogsheetSignatureBlock,
+} from '@/components/operator/logsheet-daily-review';
 import { LogsheetExportDialog } from '@/components/operator/logsheet-export-dialog';
 import type { ExportFormat } from '@/components/operator/logsheet-export-dialog';
 import { LogsheetReviewPanel } from '@/components/operator/logsheet-review-panel';
@@ -2217,6 +2220,10 @@ export default function LogsheetInput({
                             </table>
                         </div>
                     )}
+
+                {!noEngine && !formHidden && !choosingSheet && (
+                    <LogsheetSignatureBlock signers={daily_review?.signers} />
+                )}
             </div>
 
             {compact &&

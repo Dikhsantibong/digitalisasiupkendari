@@ -2,15 +2,20 @@
 
 namespace Tests\Feature\Operator;
 
+use App\Enums\EmployeePosition;
 use App\Enums\LogsheetStatus;
 use App\Enums\RoleName;
+use App\Models\Employee;
 use App\Models\LogsheetParameter;
 use App\Models\LogsheetTemplate;
 use App\Models\Machine;
 use App\Models\OperatorLogsheet;
 use App\Models\OperatorLogsheetReview;
+use App\Models\ServiceUnit;
 use App\Models\Unit;
+use App\Models\User;
 use App\Services\Operator\LogsheetDailyReview;
+use App\Services\Operator\LogsheetExportBuilder;
 use App\Services\Operator\PresenceRecorder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -99,6 +104,161 @@ class LogsheetDailyReviewTest extends TestCase
 
         $power->refresh();
         $this->assertSame(['kW', 'kW', 'CCR1_POWER_MW'], [$power->sub_channel, $power->unit_of_measure, $power->code]);
+    }
+
+    public function test_logsheet_renders_three_column_qr_signature_block_with_always_visible_manager_ul_and_verifies_publicly(): void
+    {
+        $serviceUnit = ServiceUnit::factory()->create(['name' => 'UL PLTD Uji']);
+        $unit = Unit::factory()->forServiceUnit($serviceUnit)->create(['name' => 'PLTD Poasia Uji', 'is_active' => true]);
+        $engine = Machine::factory()->create(['unit_id' => $unit->id, 'is_active' => true]);
+        OperatorLogsheet::query()->create(['unit_id' => $unit->id, 'engine_id' => $engine->id, 'log_date' => '2026-12-12', 'status' => LogsheetStatus::Submitted]);
+
+        $managerUser = $this->userWithRole(RoleName::ManagerUl, $serviceUnit);
+        Employee::factory()->create([
+            'service_unit_id' => $serviceUnit->id,
+            'unit_id' => null,
+            'name' => 'Hendra Manager UL',
+            'position' => EmployeePosition::ManagerUl->value,
+            'user_id' => $managerUser->id,
+            'is_active' => true,
+        ]);
+
+        $koordinator = $this->userWithRole(RoleName::KoordinatorOperasi, $unit);
+        Employee::factory()->create([
+            'unit_id' => $unit->id,
+            'name' => 'Erwin Koordinator',
+            'position' => EmployeePosition::KoordinatorOperasi->value,
+            'user_id' => $koordinator->id,
+            'is_active' => true,
+        ]);
+
+        $tl = $this->userWithRole(RoleName::TeamLeaderOperasi, $unit);
+        Employee::factory()->create([
+            'unit_id' => $unit->id,
+            'name' => 'Zainal TL Operasi',
+            'position' => EmployeePosition::TeamLeaderOperasi->value,
+            'user_id' => $tl->id,
+            'is_active' => true,
+        ]);
+
+        // Refresh user relations so Employee name is resolved cleanly.
+        $koordinator = $koordinator->fresh();
+        $tl = $tl->fresh();
+
+        // 1. Before Koordinator or TL approve: Manager UL (Left) MUST already appear with QR; TL (Center) & Koordinator (Right) wait.
+        $initialResponse = $this->actingAs($tl)
+            ->get(route('operator.logsheet.index', ['unit_id' => $unit->id, 'engine_id' => $engine->id, 'log_date' => '2026-12-12']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('daily_review.signers', 3)
+                ->where('daily_review.signers.0.key', 'manager_ul')
+                ->where('daily_review.signers.0.name', 'Hendra Manager UL')
+                ->where('daily_review.signers.0.approved', true)
+                ->whereNot('daily_review.signers.0.qr', null)
+                ->where('daily_review.signers.1.key', 'tl')
+                ->where('daily_review.signers.1.approved', false)
+                ->where('daily_review.signers.1.qr', null)
+                ->where('daily_review.signers.2.key', 'koordinator')
+                ->where('daily_review.signers.2.approved', false)
+                ->where('daily_review.signers.2.qr', null)
+            );
+
+        $initialProps = $initialResponse->viewData('page')['props']['daily_review']['signers'];
+        $managerVerifyUrl = (string) $initialProps[0]['verify_url'];
+
+        // Verify Manager UL QR in Blade HTML too (and column order Left=Manager UL, Center=TL, Right=Koordinator).
+        $htmlBefore = view('operator.logsheet-pdf', [
+            ...app(LogsheetExportBuilder::class)->buildDataset($unit, [
+                'date_from' => Carbon::parse('2026-12-12', PresenceRecorder::TIMEZONE),
+                'date_to' => Carbon::parse('2026-12-12', PresenceRecorder::TIMEZONE),
+                'machines' => collect([$engine]),
+                'engine_scope' => 'single',
+                'sheet_scope' => 'single',
+                'lembar' => null,
+                'only_filled' => false,
+                'include_summary' => false,
+                'is_legacy_single' => true,
+            ])['entries'][0],
+            'logoLeft' => null,
+            'logoRight' => null,
+        ])->render();
+        $this->assertSame(1, preg_match_all('/alt="QR Verifikasi /', $htmlBefore));
+        $posMgr = strpos($htmlBefore, 'HENDRA MANAGER UL');
+        $posTl = strpos($htmlBefore, 'ZAINAL TL OPERASI');
+        $posKoor = strpos($htmlBefore, 'ERWIN KOORDINATOR');
+        $this->assertIsInt($posMgr);
+        $this->assertIsInt($posTl);
+        $this->assertIsInt($posKoor);
+        $this->assertLessThan($posTl, $posMgr);
+        $this->assertLessThan($posKoor, $posTl);
+
+        // 2. Koordinator approves -> 2 QRs (Manager UL + Koordinator).
+        $this->actingAs($koordinator)
+            ->post(route('operator.logsheet.review'), ['unit_id' => $unit->id, 'log_date' => '2026-12-12'])
+            ->assertSessionHasNoErrors();
+
+        $afterKoorProps = $this->actingAs($tl)
+            ->get(route('operator.logsheet.index', ['unit_id' => $unit->id, 'engine_id' => $engine->id, 'log_date' => '2026-12-12']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('daily_review.signers.0.approved', true)
+                ->whereNot('daily_review.signers.0.qr', null)
+                ->where('daily_review.signers.1.approved', false)
+                ->where('daily_review.signers.1.qr', null)
+                ->where('daily_review.signers.2.approved', true)
+                ->whereNot('daily_review.signers.2.qr', null)
+            )
+            ->viewData('page')['props']['daily_review']['signers'];
+        $koorVerifyUrl = (string) $afterKoorProps[2]['verify_url'];
+
+        // 3. TL Operasi approves -> all 3 slots have QRs and verify links.
+        $this->actingAs($tl)
+            ->post(route('operator.logsheet.review'), ['unit_id' => $unit->id, 'log_date' => '2026-12-12'])
+            ->assertSessionHasNoErrors();
+
+        $afterTlProps = $this->actingAs($tl)
+            ->get(route('operator.logsheet.index', ['unit_id' => $unit->id, 'engine_id' => $engine->id, 'log_date' => '2026-12-12']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('daily_review.signers.0.approved', true)
+                ->whereNot('daily_review.signers.0.qr', null)
+                ->where('daily_review.signers.1.approved', true)
+                ->whereNot('daily_review.signers.1.qr', null)
+                ->where('daily_review.signers.2.approved', true)
+                ->whereNot('daily_review.signers.2.qr', null)
+            )
+            ->viewData('page')['props']['daily_review']['signers'];
+        $tlVerifyUrl = (string) $afterTlProps[1]['verify_url'];
+
+        // PDF download succeeds with 3 embedded QRs.
+        $this->actingAs($tl)
+            ->get(route('operator.logsheet.pdf', ['unit_id' => $unit->id, 'engine_id' => $engine->id, 'log_date' => '2026-12-12']))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+
+        // 4. Public QR verification works for all 3 slots without login, and rejects tampered tokens.
+        auth()->logout();
+        $this->get($managerVerifyUrl)
+            ->assertOk()
+            ->assertSee('SAH &amp; TERVERIFIKASI', false)
+            ->assertSee('Hendra Manager UL')
+            ->assertSee('Logsheet Operator')
+            ->assertSee('PLTD Poasia Uji');
+
+        $this->get($koorVerifyUrl)
+            ->assertOk()
+            ->assertSee('SAH &amp; TERVERIFIKASI', false)
+            ->assertSee('Erwin Koordinator');
+
+        $this->get($tlVerifyUrl)
+            ->assertOk()
+            ->assertSee('SAH &amp; TERVERIFIKASI', false)
+            ->assertSee('Zainal TL Operasi');
+
+        $tampered = preg_replace('/\/[a-f0-9]+$/', '/0000000000000000', $tlVerifyUrl);
+        $this->get((string) $tampered)
+            ->assertOk()
+            ->assertSee('TIDAK VALID');
     }
 
     private function logsheet(string $date): void

@@ -18,12 +18,6 @@
         <td style="width: 30%;"><b>Status Mesin:</b> {{ $machineStatus ?? 'OPS' }}{{ !empty($machineStatusLabel) ? ' - '.$machineStatusLabel : '' }}{{ !empty($machineStatusNote) ? ' ('.$machineStatusNote.')' : '' }}</td>
         <td style="text-align: right;">@if(!empty($operatorName))<b>Operator:</b> {{ $operatorName }} · @endif<b>Status:</b> {{ $status }}</td>
     </tr>
-    @if(!empty($reviewMarks))
-        {{-- Daily review (user, 2026-12-11): Koordinator Operasi, then TL Operasi. --}}
-        <tr>
-            <td colspan="4"><b>Direview Koordinator Operasi:</b> {{ $reviewMarks['koordinator'] ?? 'belum' }} · <b>Direview TL Operasi:</b> {{ $reviewMarks['tl'] ?? 'belum' }}</td>
-        </tr>
-    @endif
 </table>
 
 <table class="grid">
@@ -87,3 +81,19 @@
         @endforeach
     </tr>
 </table>
+
+@if(!empty($signers))
+    {{-- Signature block (Left → Center → Right): Manager UL (always visible) · TL Operasi · Koordinator Operasi. --}}
+    <table class="sig-block">
+        <tr>
+            @foreach($signers as $signer)
+                <td>
+                    <div class="sig-caption">{{ $signer['caption'] }}</div>
+                    <div class="sig-position">{{ $signer['position'] }}</div>
+                    @include('reports.partials.signature-mark', ['signer' => $signer, 'height' => 48, 'qrSize' => 44])
+                    <div class="sig-name">{{ !empty($signer['name']) ? strtoupper($signer['name']) : '(...................................)' }}</div>
+                </td>
+            @endforeach
+        </tr>
+    </table>
+@endif

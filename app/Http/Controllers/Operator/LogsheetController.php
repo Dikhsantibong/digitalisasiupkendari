@@ -69,7 +69,7 @@ class LogsheetController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::OperatorLogsheetView), 403);
 
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
+        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name', 'service_unit_id', 'tl_structure']);
         abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
 
         $unit = $units->firstWhere('id', (int) $request->integer('unit_id')) ?? $units->first();
@@ -92,7 +92,7 @@ class LogsheetController extends Controller
         return Inertia::render('operator/logsheet/index', [
             'filters' => ['unit_id' => $unit->id, 'engine_id' => $engine?->id, 'log_date' => $logDate, 'lembar' => $lembar],
             // Daily review marks — Koordinator Operasi, then TL Operasi — and whether this account can mark it now (user, 2026-12-11).
-            'daily_review' => $this->dailyReview->status($unit->id, $logDate, $user),
+            'daily_review' => $this->dailyReview->status($unit, $logDate, $user),
             'stats' => $engine === null ? [] : $this->dayStats($parameters, $logsheet, count($slots)),
             'header' => [
                 // A new sheet takes the operator's regu that day, so the phone needs no Shift picker.

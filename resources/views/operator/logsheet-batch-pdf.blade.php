@@ -20,6 +20,11 @@
         .grid tr.ref td { background: #f7f7f7; font-size: 6.5px; }
         .grid tr.peak td { background: #fff7e0; }
         .stats td { border: 1px solid #000; padding: 2px 4px; font-size: 7.5px; }
+        .sig-block { width: 100%; border-collapse: collapse; margin-top: 6px; page-break-inside: avoid; }
+        .sig-block td { width: 33.33%; text-align: center; vertical-align: top; padding: 0 6px; border: none; }
+        .sig-caption { font-weight: bold; font-size: 7px; text-transform: uppercase; }
+        .sig-position { font-weight: bold; font-size: 7px; margin-top: 1px; }
+        .sig-name { font-weight: bold; font-size: 7px; text-decoration: underline; }
         .page-break { page-break-after: always; }
     </style>
 </head>

@@ -2,13 +2,17 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\EmployeePosition;
 use App\Enums\ReportStatus;
 use App\Http\Controllers\Har\InspeksiP0P5Controller;
 use App\Models\FuelFacilityBbmReceipt;
 use App\Models\HarInspeksiP0P5;
+use App\Models\OperatorLogsheetReview;
 use App\Models\OperatorMutasi;
 use App\Models\ReportWorkflow;
 use App\Models\ReportWorkflowStep;
+use App\Models\Unit;
+use App\Services\Operator\PresenceRecorder;
 use App\Services\Reports\ReportSignatories;
 use App\Services\Reports\SignatureQrService;
 use App\Support\Indonesian;
@@ -40,6 +44,19 @@ class SignatureVerificationController extends Controller
         // Job Card Pemeliharaan P0 - P5 (user 2026-12-02): jc{k|p|t}{inspection id}.
         if (str_starts_with($ref, 'jc')) {
             return $this->verifyJobCard(substr($ref, 2, 1), (int) substr($ref, 3), $ref, $token, $qr);
+        }
+
+        // Daily Logsheet Operator review: lsk{review id} (Koordinator), lst{review id} (TL Operasi), lsm{unit id}d{Ymd} (Manager UL).
+        if (str_starts_with($ref, 'lsk')) {
+            return $this->verifyLogsheetReview((int) substr($ref, 3), 'koordinator', $ref, $token, $qr);
+        }
+
+        if (str_starts_with($ref, 'lst')) {
+            return $this->verifyLogsheetReview((int) substr($ref, 3), 'tl', $ref, $token, $qr);
+        }
+
+        if (preg_match('/^lsm([0-9]+)d([0-9]{8})$/', $ref, $m) === 1) {
+            return $this->verifyLogsheetManager((int) $m[1], $m[2], $ref, $token, $qr);
         }
 
         if (str_starts_with($ref, 'w')) {
@@ -196,6 +213,147 @@ class SignatureVerificationController extends Controller
             'note' => null,
             'chain' => $chain,
         ]);
+    }
+
+    private function verifyLogsheetReview(int $reviewId, string $role, string $ref, string $token, SignatureQrService $qr): View
+    {
+        $review = OperatorLogsheetReview::query()->with('unit.serviceUnit')->find($reviewId);
+
+        if ($review === null || $review->unit === null || ! $qr->verifyToken($ref, $review->id, $token)) {
+            return view('reports.signature-verify', $this->invalidPayload());
+        }
+
+        $unit = $review->unit;
+        $tanggal = Carbon::parse($review->log_date->toDateString());
+        $signatories = app(ReportSignatories::class);
+        $isTl = $role === 'tl';
+        $position = $isTl ? EmployeePosition::TeamLeaderOperasi : EmployeePosition::KoordinatorOperasi;
+        $holder = $signatories->holder($unit, $position);
+        $signedAt = $isTl ? $review->tl_reviewed_at : $review->koordinator_reviewed_at;
+        $valid = $signedAt !== null;
+
+        $signerName = $isTl
+            ? ($review->tl_name ?: $holder?->name ?: '—')
+            : ($review->koordinator_name ?: $holder?->name ?: '—');
+
+        $workflowStatus = match (true) {
+            $review->tl_reviewed_at !== null => 'Direview Koordinator & Disetujui TL Operasi',
+            $review->koordinator_reviewed_at !== null => 'Direview Koordinator Operasi — Menunggu TL Operasi',
+            default => 'Menunggu Review',
+        };
+
+        return view('reports.signature-verify', [
+            'found' => true,
+            'valid' => $valid,
+            'statusBadge' => $valid ? 'SAH & TERVERIFIKASI' : 'BELUM DISAHKAN',
+            'reason' => $valid
+                ? 'Review & persetujuan elektronik Logsheet Operator tercatat sah di sistem KIT-SIPP.'
+                : 'Tahap review Logsheet Operator ini belum diselesaikan.',
+            'documentTitle' => 'Logsheet Operator',
+            'unitName' => $unit->name,
+            'period' => Indonesian::dayName($tanggal).', '.Indonesian::longDate($tanggal),
+            'workflowStatus' => $workflowStatus,
+            'signerName' => $signerName,
+            'signerPosition' => $signatories->positionLabel($unit, $position),
+            'signerRole' => $isTl ? 'Menyetujui' : 'Diperiksa Oleh',
+            'signedAt' => $signedAt?->copy()->timezone(PresenceRecorder::TIMEZONE)->format('d M Y, H:i \W\I\T\A'),
+            'note' => null,
+            'chain' => $this->logsheetChain($unit, $review, $tanggal),
+        ]);
+    }
+
+    private function verifyLogsheetManager(int $unitId, string $compactDate, string $ref, string $token, SignatureQrService $qr): View
+    {
+        $dateStr = substr($compactDate, 0, 4).'-'.substr($compactDate, 4, 2).'-'.substr($compactDate, 6, 2);
+        $tanggal = Carbon::createFromFormat('Y-m-d', $dateStr);
+
+        if ($tanggal === false || $tanggal->format('Ymd') !== $compactDate) {
+            return view('reports.signature-verify', $this->invalidPayload());
+        }
+
+        $unit = Unit::query()->with('serviceUnit')->find($unitId);
+
+        if ($unit === null || ! $qr->verifyToken($ref, $unit->id, $token)) {
+            return view('reports.signature-verify', $this->invalidPayload());
+        }
+
+        $signatories = app(ReportSignatories::class);
+        $managerHolder = $signatories->holder($unit, EmployeePosition::ManagerUl);
+        $review = OperatorLogsheetReview::query()
+            ->where('unit_id', $unit->id)
+            ->whereDate('log_date', $dateStr)
+            ->first();
+        $valid = $managerHolder !== null;
+
+        $workflowStatus = match (true) {
+            $review?->tl_reviewed_at !== null => 'Direview Koordinator & Disetujui TL Operasi',
+            $review?->koordinator_reviewed_at !== null => 'Direview Koordinator Operasi — Menunggu TL Operasi',
+            default => 'Menunggu Review Harian',
+        };
+
+        $signedAt = ($review?->tl_reviewed_at ?? $review?->koordinator_reviewed_at)
+            ?->copy()
+            ->timezone(PresenceRecorder::TIMEZONE)
+            ->format('d M Y, H:i \W\I\T\A');
+
+        return view('reports.signature-verify', [
+            'found' => true,
+            'valid' => $valid,
+            'statusBadge' => $valid ? 'SAH & TERVERIFIKASI' : 'BELUM DISAHKAN',
+            'reason' => $valid
+                ? 'Pengesahan Manager UL pada Logsheet Operator tercatat sah di sistem KIT-SIPP.'
+                : 'Pejabat Manager UL belum ditetapkan pada Master Pegawai unit layanan ini.',
+            'documentTitle' => 'Logsheet Operator',
+            'unitName' => $unit->name,
+            'period' => Indonesian::dayName($tanggal).', '.Indonesian::longDate($tanggal),
+            'workflowStatus' => $workflowStatus,
+            'signerName' => $managerHolder?->name ?? '—',
+            'signerPosition' => $signatories->positionLabel($unit, EmployeePosition::ManagerUl),
+            'signerRole' => 'Mengetahui',
+            'signedAt' => $signedAt,
+            'note' => null,
+            'chain' => $this->logsheetChain($unit, $review, $tanggal),
+        ]);
+    }
+
+    /**
+     * @return list<array{caption: string, position: string, name: string, signed: bool, signed_at: string|null}>
+     */
+    private function logsheetChain(Unit $unit, ?OperatorLogsheetReview $review, Carbon $tanggal): array
+    {
+        $signatories = app(ReportSignatories::class);
+        $koorHolder = $signatories->holder($unit, EmployeePosition::KoordinatorOperasi);
+        $tlHolder = $signatories->holder($unit, EmployeePosition::TeamLeaderOperasi);
+        $managerHolder = $signatories->holder($unit, EmployeePosition::ManagerUl);
+        $managerAt = ($review?->tl_reviewed_at ?? $review?->koordinator_reviewed_at)
+            ?->copy()
+            ->timezone(PresenceRecorder::TIMEZONE)
+            ->format('d M Y, H:i')
+            ?? $tanggal->format('d M Y');
+
+        return [
+            [
+                'caption' => 'Diperiksa Oleh',
+                'position' => $signatories->positionLabel($unit, EmployeePosition::KoordinatorOperasi),
+                'name' => ($review?->koordinator_reviewed_at !== null ? $review->koordinator_name : null) ?: ($koorHolder?->name ?? '—'),
+                'signed' => $review?->koordinator_reviewed_at !== null,
+                'signed_at' => $review?->koordinator_reviewed_at?->copy()->timezone(PresenceRecorder::TIMEZONE)->format('d M Y, H:i'),
+            ],
+            [
+                'caption' => 'Menyetujui',
+                'position' => $signatories->positionLabel($unit, EmployeePosition::TeamLeaderOperasi),
+                'name' => ($review?->tl_reviewed_at !== null ? $review->tl_name : null) ?: ($tlHolder?->name ?? '—'),
+                'signed' => $review?->tl_reviewed_at !== null,
+                'signed_at' => $review?->tl_reviewed_at?->copy()->timezone(PresenceRecorder::TIMEZONE)->format('d M Y, H:i'),
+            ],
+            [
+                'caption' => 'Mengetahui',
+                'position' => $signatories->positionLabel($unit, EmployeePosition::ManagerUl),
+                'name' => $managerHolder?->name ?? '—',
+                'signed' => $managerHolder !== null,
+                'signed_at' => $managerAt,
+            ],
+        ];
     }
 
     private function verifyStep(int $stepId, string $ref, string $token, SignatureQrService $qr): View
