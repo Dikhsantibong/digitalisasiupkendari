@@ -1,7 +1,8 @@
-import { CheckCircle2, Clock, PowerOff } from 'lucide-react';
+import { CheckCircle2, Clock, Eye, PowerOff } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { MachineStatusBadge } from '@/components/operator/machine-status-bar';
 import type { MachineDayStatus } from '@/components/operator/machine-status-bar';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 type FilterKey = 'all' | 'ops' | 'stopped' | 'unpicked';
@@ -34,7 +35,7 @@ function statusSortRank(code: string | null): number {
     return 2;
 }
 
-function MachineCard({
+function MachineRow({
     machine,
     selected,
     onSelect,
@@ -52,104 +53,137 @@ function MachineCard({
         ([code, count]) => count > 0 && code !== machine.code,
     );
 
-    const cardTint =
-        machine.code === 'OPS'
-            ? 'border-emerald-500/35 bg-emerald-500/[0.03] hover:border-emerald-500/60'
-            : machine.code
-              ? 'border-amber-500/35 bg-amber-500/[0.03] hover:border-amber-500/60'
-              : 'border-dashed border-border bg-muted/20 hover:border-primary/50';
-
     return (
-        <button
-            type="button"
+        <tr
             onClick={onSelect}
-            aria-pressed={selected}
+            aria-selected={selected}
             className={cn(
-                'group flex w-full flex-col justify-between gap-1.5 rounded-md border p-2.5 text-left transition-all',
-                selected
-                    ? 'border-primary bg-primary/5 ring-2 ring-primary/30'
-                    : cn(cardTint, 'hover:bg-accent/40'),
+                'cursor-pointer transition-colors',
+                selected ? 'bg-primary/5' : 'hover:bg-muted/40',
             )}
         >
-            <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0 flex-1">
-                    <div className="truncate text-xs leading-tight font-semibold text-foreground">
-                        {machine.name}
-                    </div>
-                    <div className="truncate text-[11px] leading-tight text-muted-foreground">
-                        {machine.label ?? 'Belum ada status'}
-                    </div>
-                </div>
-                {machine.code ? (
-                    <MachineStatusBadge code={machine.code} />
-                ) : (
-                    <span className="inline-flex shrink-0 items-center rounded border border-border bg-muted px-1.5 py-px text-[10px] font-semibold text-muted-foreground">
-                        Belum
-                    </span>
-                )}
-            </div>
-
-            {machine.note && (
+            <td className="px-3 py-2 whitespace-nowrap">
                 <div
-                    title={machine.note}
-                    className="truncate rounded bg-amber-500/10 px-1.5 py-0.5 text-[11px] text-amber-800 dark:text-amber-300"
+                    className={cn(
+                        'font-semibold text-foreground',
+                        selected && 'text-primary',
+                    )}
                 >
-                    {machine.note}
+                    {machine.name}
                 </div>
-            )}
-
-            <div className="flex items-center gap-2 text-[11px] tabular-nums">
-                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
-                    <div
-                        className={cn(
-                            'h-full rounded-full transition-all',
-                            machine.code === 'OPS'
-                                ? 'bg-emerald-500'
-                                : machine.code
-                                  ? 'bg-amber-500'
-                                  : 'bg-slate-400',
-                        )}
-                        style={{ width: `${pct}%` }}
-                    />
+                <div className="text-[11px] text-muted-foreground">
+                    {machine.label ?? 'Belum ada status'}
                 </div>
-                <span className="shrink-0 font-medium text-foreground">
-                    {filled}/{totalSlots}j
-                </span>
-                {machine.peak_load != null && (
-                    <span className="shrink-0 font-semibold text-emerald-700 dark:text-emerald-300">
-                        · {machine.peak_load} kW
-                    </span>
-                )}
-            </div>
-
-            <div className="flex items-center justify-between gap-2 border-t border-border/50 pt-1 text-[10px] text-muted-foreground">
-                <span className="flex min-w-0 items-center gap-1.5 truncate">
-                    {machine.shift ? (
-                        <span className="font-medium text-foreground">
-                            Shift {machine.shift}
-                        </span>
+            </td>
+            <td className="px-3 py-2 whitespace-nowrap">
+                <div className="flex flex-wrap items-center gap-1">
+                    {machine.code ? (
+                        <MachineStatusBadge code={machine.code} />
                     ) : (
-                        <span>Shift -</span>
+                        <span className="inline-flex shrink-0 items-center rounded border border-border bg-muted px-1.5 py-px text-[10px] font-semibold text-muted-foreground">
+                            Belum
+                        </span>
                     )}
                     {slotCounts.slice(0, 3).map(([code, count]) => (
                         <span
                             key={code}
-                            className="rounded border border-border/70 bg-background/70 px-1 py-0 text-[9px] font-medium text-foreground"
+                            className="rounded border border-border/70 bg-background px-1 py-0 text-[10px] font-medium text-foreground"
                         >
                             {code}:{count}j
                         </span>
                     ))}
-                </span>
-                {machine.input_by_name ? (
-                    <span className="shrink-0 truncate">
-                        {machine.input_by_name}
-                        {machine.updated_at ? ` · ${machine.updated_at}` : ''}
+                </div>
+            </td>
+            <td className="max-w-60 px-3 py-2">
+                {machine.note ? (
+                    <span
+                        title={machine.note}
+                        className="line-clamp-2 rounded bg-amber-500/10 px-1.5 py-0.5 text-[11px] text-amber-800 dark:text-amber-300"
+                    >
+                        {machine.note}
                     </span>
                 ) : (
-                    <span className="shrink-0 italic">Belum ada input</span>
+                    <span className="text-muted-foreground">—</span>
                 )}
-            </div>
-        </button>
+            </td>
+            <td className="px-3 py-2 whitespace-nowrap">
+                <div className="flex items-center gap-2 tabular-nums">
+                    <div className="h-1.5 w-20 overflow-hidden rounded-full bg-muted">
+                        <div
+                            className={cn(
+                                'h-full rounded-full transition-all',
+                                machine.code === 'OPS'
+                                    ? 'bg-emerald-500'
+                                    : machine.code
+                                      ? 'bg-amber-500'
+                                      : 'bg-slate-400',
+                            )}
+                            style={{ width: `${pct}%` }}
+                        />
+                    </div>
+                    <span className="font-medium text-foreground">
+                        {filled}/{totalSlots} jam
+                    </span>
+                </div>
+            </td>
+            <td className="px-3 py-2 text-right font-semibold whitespace-nowrap tabular-nums">
+                {machine.peak_load != null ? (
+                    <span className="text-emerald-700 dark:text-emerald-300">
+                        {machine.peak_load} kW
+                    </span>
+                ) : (
+                    <span className="font-normal text-muted-foreground">—</span>
+                )}
+            </td>
+            <td className="px-3 py-2 whitespace-nowrap">
+                {machine.shift ? (
+                    <span className="font-medium text-foreground">
+                        Shift {machine.shift}
+                    </span>
+                ) : (
+                    <span className="text-muted-foreground">—</span>
+                )}
+            </td>
+            <td className="px-3 py-2 whitespace-nowrap">
+                {machine.input_by_name ? (
+                    <div>
+                        <div className="font-medium text-foreground">
+                            {machine.input_by_name}
+                        </div>
+                        {machine.updated_at && (
+                            <div className="text-[10.5px] text-muted-foreground">
+                                {machine.updated_at}
+                            </div>
+                        )}
+                    </div>
+                ) : (
+                    <span className="text-muted-foreground italic">
+                        Belum ada input
+                    </span>
+                )}
+            </td>
+            <td
+                className="px-3 py-2 text-right whitespace-nowrap"
+                onClick={(e) => e.stopPropagation()}
+            >
+                {selected ? (
+                    <span className="inline-flex items-center rounded border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                        Ditinjau
+                    </span>
+                ) : (
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={onSelect}
+                        className="h-7 gap-1 px-2 text-[11px]"
+                    >
+                        <Eye className="size-3" />
+                        Lihat
+                    </Button>
+                )}
+            </td>
+        </tr>
     );
 }
 
@@ -158,7 +192,6 @@ export function LogsheetReviewPanel({
     selectedEngineId,
     dateLabel,
     unitName,
-    compact = false,
     onSelectMachine,
 }: Props) {
     const [filter, setFilter] = useState<FilterKey>('all');
@@ -299,22 +332,47 @@ export function LogsheetReviewPanel({
                     Tidak ada mesin pada kategori ini.
                 </div>
             ) : (
-                <div
-                    className={cn(
-                        'grid gap-2',
-                        compact
-                            ? 'grid-cols-1'
-                            : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4',
-                    )}
-                >
-                    {visibleMachines.map((machine) => (
-                        <MachineCard
-                            key={machine.id}
-                            machine={machine}
-                            selected={machine.id === selectedEngineId}
-                            onSelect={() => onSelectMachine(machine.id)}
-                        />
-                    ))}
+                <div className="overflow-x-auto rounded-md border border-border">
+                    <table className="w-full border-collapse text-left text-xs">
+                        <thead className="border-b border-border bg-muted/60 text-[11px] font-semibold text-muted-foreground">
+                            <tr>
+                                <th className="px-3 py-2 whitespace-nowrap">
+                                    Mesin
+                                </th>
+                                <th className="px-3 py-2 whitespace-nowrap">
+                                    Status
+                                </th>
+                                <th className="px-3 py-2 whitespace-nowrap">
+                                    Keterangan
+                                </th>
+                                <th className="px-3 py-2 whitespace-nowrap">
+                                    Progres Input
+                                </th>
+                                <th className="px-3 py-2 text-right whitespace-nowrap">
+                                    Beban Puncak
+                                </th>
+                                <th className="px-3 py-2 whitespace-nowrap">
+                                    Shift
+                                </th>
+                                <th className="px-3 py-2 whitespace-nowrap">
+                                    Penginput &amp; Update
+                                </th>
+                                <th className="px-3 py-2 text-right whitespace-nowrap">
+                                    Aksi
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border/70">
+                            {visibleMachines.map((machine) => (
+                                <MachineRow
+                                    key={machine.id}
+                                    machine={machine}
+                                    selected={machine.id === selectedEngineId}
+                                    onSelect={() => onSelectMachine(machine.id)}
+                                />
+                            ))}
+                        </tbody>
+                    </table>
                 </div>
             )}
         </section>

@@ -17,6 +17,8 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { OperasiSelect } from '@/components/operasi/filter-select';
+import type { LogsheetReviewTableData } from '@/components/operator/logsheet-approval-table';
+import { LogsheetApprovalTable } from '@/components/operator/logsheet-approval-table';
 import type { LogsheetDailyReviewStatus } from '@/components/operator/logsheet-daily-review';
 import {
     LogsheetDailyReview,
@@ -125,6 +127,8 @@ type Props = {
     can_correct?: boolean;
     /** Daily review marks (Koordinator Operasi → TL Operasi), user 2026-12-11. */
     daily_review?: LogsheetDailyReviewStatus | null;
+    /** Monthly review & approval table for reviewers, user 2026-12-14. */
+    review_table?: LogsheetReviewTableData | null;
 };
 
 /**
@@ -284,6 +288,7 @@ export default function LogsheetInput({
     lock_after_minutes = 90,
     can_correct = false,
     daily_review = null,
+    review_table = null,
 }: Props) {
     // Status mesin (user, 2026-12-02): readings only while OPS — every edit control below follows can_write.
     // In review mode (Super Admin, TL Operasi, Koordinator Operasi), the table opens read-only
@@ -1093,6 +1098,18 @@ export default function LogsheetInput({
                         )}
                     </div>
                 ) : null}
+
+                {isReview && review_table && (
+                    <LogsheetApprovalTable
+                        table={review_table}
+                        unitId={filters.unit_id}
+                        unitName={unitName}
+                        selectedDate={filters.log_date}
+                        onSelectDate={(date) =>
+                            visit({ log_date: date, lembar: null })
+                        }
+                    />
+                )}
 
                 {isReview && machine_statuses.length > 0 && (
                     <LogsheetReviewPanel

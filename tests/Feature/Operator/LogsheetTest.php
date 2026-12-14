@@ -442,6 +442,7 @@ class LogsheetTest extends TestCase
             $this->userWithRole(RoleName::TeamLeaderOperasi, $unit),
             $this->userWithRole(RoleName::TeamLeaderOphar, $unit),
             $this->userWithRole(RoleName::KoordinatorOperasi, $unit),
+            $this->userWithRole(RoleName::ProjectLeaderOperasi, $unit),
         ] as $reviewer) {
             $this->actingAs($reviewer)->get(route('operator.logsheet.index', $query))
                 ->assertOk()
@@ -450,6 +451,7 @@ class LogsheetTest extends TestCase
                     ->where('status_required', false)
                     ->where('can_write', true)
                     ->where('can_correct', true)
+                    ->whereNot('review_table', null)
                     ->has('machine_statuses', 3)
                     ->where('machine_statuses.0.name', 'Mesin 01 OPS')
                     ->where('machine_statuses.0.code', 'OPS')
@@ -470,6 +472,7 @@ class LogsheetTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('review_mode', false)
+                ->where('review_table', null)
                 ->where('status_required', true));
     }
 }

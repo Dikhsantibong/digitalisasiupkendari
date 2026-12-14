@@ -3,17 +3,22 @@
 namespace App\Services\Operator;
 
 use App\Enums\EmployeePosition;
+use App\Enums\MachineStatus;
 use App\Enums\RoleName;
 use App\Enums\SignatureMode;
 use App\Models\Employee;
+use App\Models\Machine;
 use App\Models\OperatorLogsheet;
 use App\Models\OperatorLogsheetReview;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\Reports\ReportSignatories;
 use App\Services\Reports\SignatureQrService;
+use App\Support\Indonesian;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -287,6 +292,155 @@ class LogsheetDailyReview
                 'signed_at_label' => $review?->koordinator_reviewed_at?->copy()->timezone(PresenceRecorder::TIMEZONE)->format('d/m/Y H:i'),
                 ...$koorMark,
             ],
+        ];
+    }
+
+    /**
+     * Monthly logsheet review & approval table for reviewers (Koordinator Operasi,
+     * TL Operasi, Super Admin, Project Leader), listing every logged day in the
+     * selected month and whether Koordinator / TL Operasi have approved it.
+     *
+     * @param  Collection<int, Machine>  $machines
+     * @return array{
+     *     summary: array{month: int, year: int, month_label: string, prev_month_date: string, next_month_date: string, total_days: int, pending_koordinator: int, pending_tl: int, approved: int, unapproved_total: int},
+     *     rows: list<array<string, mixed>>,
+     *     review_url: string,
+     *     stage: string|null,
+     * }
+     */
+    public function monthlyOverview(Unit $unit, string $referenceDate, Collection $machines, ?User $user = null, ?Carbon $now = null): array
+    {
+        $ref = Carbon::parse($referenceDate, PresenceRecorder::TIMEZONE);
+        $month = (int) $ref->month;
+        $year = (int) $ref->year;
+        $today = ($now ?? Carbon::now())->copy()->timezone(PresenceRecorder::TIMEZONE)->toDateString();
+        $stage = $user !== null ? self::stageOf($user) : null;
+        $canAccessUnit = $user !== null && $user->canAccessUnit($unit);
+
+        $sheets = OperatorLogsheet::query()
+            ->where('unit_id', $unit->id)
+            ->whereYear('log_date', $year)
+            ->whereMonth('log_date', $month)
+            ->get(['id', 'engine_id', 'log_date', 'machine_status']);
+
+        $slotCounts = $sheets->isEmpty()
+            ? collect()
+            : DB::table('operator_logsheet_readings')
+                ->whereIn('logsheet_id', $sheets->pluck('id')->all())
+                ->selectRaw('logsheet_id, COUNT(DISTINCT SUBSTR(time_slot, 1, 5)) as slots_count')
+                ->groupBy('logsheet_id')
+                ->pluck('slots_count', 'logsheet_id');
+
+        $reviews = OperatorLogsheetReview::query()
+            ->where('unit_id', $unit->id)
+            ->whereYear('log_date', $year)
+            ->whereMonth('log_date', $month)
+            ->get()
+            ->keyBy(fn (OperatorLogsheetReview $r): string => $r->log_date->toDateString());
+
+        $activeMachineIds = $machines->pluck('id')->all();
+        $totalMachines = count($activeMachineIds);
+        $grouped = $sheets->groupBy(fn (OperatorLogsheet $s): string => $s->log_date->toDateString())->sortKeysDesc();
+
+        $pendingKoordinator = 0;
+        $pendingTl = 0;
+        $approvedCount = 0;
+        $rows = [];
+
+        foreach ($grouped as $date => $daySheets) {
+            $relevant = $activeMachineIds === []
+                ? $daySheets
+                : $daySheets->filter(fn (OperatorLogsheet $s): bool => in_array($s->engine_id, $activeMachineIds, true));
+
+            $opsCount = 0;
+            $stoppedCount = 0;
+            $stoppedBreakdown = [];
+            $filledSlots = 0;
+            $reportedMachines = $relevant->pluck('engine_id')->unique()->count();
+
+            foreach ($relevant as $sheet) {
+                $status = $sheet->currentMachineStatus();
+                if ($status === MachineStatus::Ops) {
+                    $opsCount++;
+                } else {
+                    $stoppedCount++;
+                    $stoppedBreakdown[$status->value] = ($stoppedBreakdown[$status->value] ?? 0) + 1;
+                }
+                $filledSlots += (int) ($slotCounts->get($sheet->id) ?? 0);
+            }
+
+            /** @var OperatorLogsheetReview|null $review */
+            $review = $reviews->get($date);
+            $koorApproved = $review?->koordinator_reviewed_at !== null;
+            $tlApproved = $review?->tl_reviewed_at !== null;
+
+            $approvalState = match (true) {
+                $koorApproved && $tlApproved => 'approved',
+                $koorApproved && ! $tlApproved => 'waiting_tl',
+                ! $koorApproved && $date >= self::START_DATE && $date < $today => 'waiting_koordinator',
+                $date >= $today => 'today',
+                default => 'before_review',
+            };
+
+            if ($approvalState === 'approved') {
+                $approvedCount++;
+            } elseif ($approvalState === 'waiting_tl') {
+                $pendingTl++;
+            } elseif ($approvalState === 'waiting_koordinator') {
+                $pendingKoordinator++;
+            }
+
+            $canReview = $stage !== null
+                && $canAccessUnit
+                && $date >= self::START_DATE
+                && $date < $today
+                && match ($stage) {
+                    self::STAGE_KOORDINATOR => ! $koorApproved,
+                    default => $koorApproved && ! $tlApproved,
+                };
+
+            $carbonDate = Carbon::parse($date, PresenceRecorder::TIMEZONE);
+
+            $rows[] = [
+                'log_date' => $date,
+                'date_label' => Indonesian::dayName($carbonDate).', '.$carbonDate->format('d/m/Y'),
+                'total_machines' => $totalMachines,
+                'reported_machines' => $reportedMachines,
+                'ops_count' => $opsCount,
+                'stopped_count' => $stoppedCount,
+                'stopped_breakdown' => $stoppedBreakdown,
+                'filled_slots' => $filledSlots,
+                'approval_state' => $approvalState,
+                'can_review' => $canReview,
+                'koordinator' => [
+                    'approved' => $koorApproved,
+                    'name' => $review?->koordinator_name,
+                    'at' => $review?->koordinator_reviewed_at?->copy()->timezone(PresenceRecorder::TIMEZONE)->format('d/m H:i'),
+                ],
+                'tl' => [
+                    'approved' => $tlApproved,
+                    'name' => $review?->tl_name,
+                    'at' => $review?->tl_reviewed_at?->copy()->timezone(PresenceRecorder::TIMEZONE)->format('d/m H:i'),
+                ],
+            ];
+        }
+
+        return [
+            'summary' => [
+                'month' => $month,
+                'year' => $year,
+                'month_label' => Indonesian::monthName($month).' '.$year,
+                'prev_month_date' => $ref->copy()->startOfMonth()->subMonth()->endOfMonth()->toDateString(),
+                'next_month_date' => $ref->copy()->startOfMonth()->addMonth()->startOfMonth()->toDateString(),
+                'total_days' => count($rows),
+                'pending_koordinator' => $pendingKoordinator,
+                'pending_tl' => $pendingTl,
+                'approved' => $approvedCount,
+                'unapproved_total' => $pendingKoordinator + $pendingTl,
+            ],
+            'rows' => $rows,
+            'review_url' => route('operator.logsheet.review', absolute: false),
+            'stage' => $stage,
         ];
     }
 

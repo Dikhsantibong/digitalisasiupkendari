@@ -261,6 +261,88 @@ class LogsheetDailyReviewTest extends TestCase
             ->assertSee('TIDAK VALID');
     }
 
+    public function test_review_table_lists_monthly_logsheet_days_and_highlights_unapproved_koordinator_and_tl_status(): void
+    {
+        $koordinator = $this->userWithRole(RoleName::KoordinatorOperasi, $this->unit);
+        $tl = $this->userWithRole(RoleName::TeamLeaderOperasi, $this->unit);
+        $superAdmin = $this->userWithRole(RoleName::SuperAdmin);
+        $projectLeader = $this->userWithRole(RoleName::ProjectLeaderOperasi, $this->unit);
+
+        // Day 11: fully approved (Koordinator + TL); Day 12: Koordinator approved only; Day 13: unapproved; Day 14: today.
+        $this->logsheet('2026-12-11');
+        $this->logsheet('2026-12-12');
+        $this->logsheet('2026-12-13');
+        $this->logsheet('2026-12-14');
+
+        OperatorLogsheetReview::query()->create([
+            'unit_id' => $this->unit->id,
+            'log_date' => '2026-12-11',
+            'koordinator_user_id' => $koordinator->id,
+            'koordinator_name' => $koordinator->name,
+            'koordinator_reviewed_at' => Carbon::parse('2026-12-12 08:00', PresenceRecorder::TIMEZONE),
+            'tl_user_id' => $tl->id,
+            'tl_name' => $tl->name,
+            'tl_reviewed_at' => Carbon::parse('2026-12-12 09:00', PresenceRecorder::TIMEZONE),
+        ]);
+        OperatorLogsheetReview::query()->create([
+            'unit_id' => $this->unit->id,
+            'log_date' => '2026-12-12',
+            'koordinator_user_id' => $koordinator->id,
+            'koordinator_name' => $koordinator->name,
+            'koordinator_reviewed_at' => Carbon::parse('2026-12-13 08:00', PresenceRecorder::TIMEZONE),
+        ]);
+
+        // Koordinator Operasi sees all 4 days newest-first, with Day 13 awaiting Koordinator (`can_review = true`).
+        $this->actingAs($koordinator)
+            ->get(route('operator.logsheet.index', ['unit_id' => $this->unit->id, 'engine_id' => $this->engine->id, 'log_date' => '2026-12-13']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('review_mode', true)
+                ->where('review_table.summary.total_days', 4)
+                ->where('review_table.summary.pending_koordinator', 1)
+                ->where('review_table.summary.pending_tl', 1)
+                ->where('review_table.summary.approved', 1)
+                ->where('review_table.summary.unapproved_total', 2)
+                ->has('review_table.rows', 4)
+                ->where('review_table.rows.0.log_date', '2026-12-14')
+                ->where('review_table.rows.0.approval_state', 'today')
+                ->where('review_table.rows.0.can_review', false)
+                ->where('review_table.rows.1.log_date', '2026-12-13')
+                ->where('review_table.rows.1.approval_state', 'waiting_koordinator')
+                ->where('review_table.rows.1.can_review', true)
+                ->where('review_table.rows.2.log_date', '2026-12-12')
+                ->where('review_table.rows.2.approval_state', 'waiting_tl')
+                ->where('review_table.rows.2.can_review', false)
+                ->where('review_table.rows.3.log_date', '2026-12-11')
+                ->where('review_table.rows.3.approval_state', 'approved')
+                ->where('review_table.rows.3.can_review', false)
+            );
+
+        // TL Operasi sees `can_review = true` only on Day 12 (`waiting_tl`).
+        $this->actingAs($tl)
+            ->get(route('operator.logsheet.index', ['unit_id' => $this->unit->id, 'engine_id' => $this->engine->id, 'log_date' => '2026-12-12']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('review_mode', true)
+                ->where('review_table.rows.1.can_review', false)
+                ->where('review_table.rows.2.can_review', true)
+                ->where('review_table.rows.3.can_review', false)
+            );
+
+        // Super Admin and Project Leader both open in table review mode (`review_mode = true`, `can_review = false`).
+        foreach ([$superAdmin, $projectLeader] as $observer) {
+            $this->actingAs($observer)
+                ->get(route('operator.logsheet.index', ['unit_id' => $this->unit->id, 'engine_id' => $this->engine->id, 'log_date' => '2026-12-13']))
+                ->assertOk()
+                ->assertInertia(fn ($page) => $page
+                    ->where('review_mode', true)
+                    ->where('review_table.summary.unapproved_total', 2)
+                    ->where('review_table.rows.1.can_review', false)
+                    ->where('review_table.rows.2.can_review', false)
+                );
+        }
+    }
+
     private function logsheet(string $date): void
     {
         OperatorLogsheet::query()->create(['unit_id' => $this->unit->id, 'engine_id' => $this->engine->id, 'log_date' => $date, 'status' => LogsheetStatus::Draft]);

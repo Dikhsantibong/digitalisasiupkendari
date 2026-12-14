@@ -6,6 +6,7 @@ use App\Enums\ActivityEvent;
 use App\Enums\LogsheetStatus;
 use App\Enums\MachineStatus;
 use App\Enums\PermissionName;
+use App\Enums\RoleName;
 use App\Http\Controllers\Controller;
 use App\Models\Employee;
 use App\Models\LogsheetParameter;
@@ -154,6 +155,7 @@ class LogsheetController extends Controller
             // the OPS machines are offered for the readings. Reviewers skip Langkah 1.
             'machine_statuses' => $this->machineStatuses($machines, $logDate),
             'review_mode' => $reviewMode,
+            'review_table' => $reviewMode ? $this->dailyReview->monthlyOverview($unit, $logDate, $machines, $user) : null,
             'status_required' => ! $reviewMode && $this->writes($user) && $logDate >= Carbon::now('Asia/Makassar')->toDateString(),
             // The operator can always edit the sheet; TL/Manager never write.
             'can_write' => $this->writes($user),
@@ -520,14 +522,14 @@ class LogsheetController extends Controller
     }
 
     /**
-     * Review layout (user, 2026-12-09): Super Admin, TL Operasi, TL Ophar,
-     * Koordinator Operasi, and view-only roles open the logsheet directly in a
-     * review layout showing both operating (OPS) and non-operating machines,
-     * without the operator's Langkah 1 status-picking gate.
+     * Review layout (user, 2026-12-09 / 2026-12-14): Super Admin, TL Operasi, TL Ophar,
+     * Koordinator Operasi, Project Leader, and view-only roles open the logsheet
+     * directly in the table review layout without the operator's Langkah 1 gate.
      */
     private function reviews(User $user): bool
     {
         return $user->isSuperAdmin()
+            || $user->hasRole(RoleName::ProjectLeaderOperasi)
             || ! $user->hasPermissionTo(PermissionName::OperatorLogsheetWrite);
     }
 
