@@ -251,6 +251,8 @@ export function MachineStatusBar({
 /** One machine on the Status Mesin list; `code` is null while not picked that day. */
 export type MachineDayStatus = {
     id: number;
+    unit_id?: number;
+    unit_name?: string | null;
     name: string;
     code: string | null;
     label: string | null;

@@ -70,15 +70,77 @@ class LogsheetController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::OperatorLogsheetView), 403);
 
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name', 'service_unit_id', 'tl_structure']);
+        $units = Unit::query()
+            ->visibleTo($user)
+            ->with('serviceUnit:id,name')
+            ->orderBy('name')
+            ->get(['id', 'name', 'service_unit_id', 'tl_structure']);
         abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
 
-        $unit = $units->firstWhere('id', (int) $request->integer('unit_id')) ?? $units->first();
-
-        $machines = Machine::query()->where('unit_id', $unit->id)->where('is_active', true)->orderBy('name')->get(['id', 'name', 'logsheet_template_id']);
-        $engine = $machines->firstWhere('id', (int) $request->integer('engine_id')) ?? $machines->first();
-
         $logDate = ($request->date('log_date') ?? Carbon::now('Asia/Makassar'))->toDateString();
+        $reviewMode = $this->reviews($user);
+        $tlUlMode = $this->isTlUlMode($user);
+
+        if ($tlUlMode) {
+            $serviceUnits = $units
+                ->pluck('serviceUnit')
+                ->filter()
+                ->unique('id')
+                ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)
+                ->values();
+
+            $requestedSuId = (int) $request->integer('service_unit_id');
+            $activeServiceUnit = $requestedSuId > 0
+                ? ($serviceUnits->firstWhere('id', $requestedSuId) ?? $serviceUnits->first())
+                : ($units->firstWhere('id', (int) $request->integer('unit_id'))?->serviceUnit ?? $serviceUnits->first());
+
+            $scopeUnits = $activeServiceUnit !== null
+                ? $units->where('service_unit_id', $activeServiceUnit->id)->values()
+                : $units->values();
+
+            if ($scopeUnits->isEmpty()) {
+                $scopeUnits = $units->values();
+            }
+
+            $unitNamesById = $scopeUnits->pluck('name', 'id')->all();
+
+            $machines = Machine::query()
+                ->whereIn('unit_id', $scopeUnits->pluck('id')->all())
+                ->where('is_active', true)
+                ->get(['id', 'unit_id', 'name', 'logsheet_template_id'])
+                ->sort(function (Machine $a, Machine $b) use ($unitNamesById): int {
+                    $unitCmp = strcasecmp((string) ($unitNamesById[$a->unit_id] ?? ''), (string) ($unitNamesById[$b->unit_id] ?? ''));
+
+                    return $unitCmp !== 0 ? $unitCmp : strcasecmp($a->name, $b->name);
+                })
+                ->values();
+
+            $engine = $machines->firstWhere('id', (int) $request->integer('engine_id')) ?? $machines->first();
+            $unit = $engine !== null
+                ? ($scopeUnits->firstWhere('id', $engine->unit_id) ?? $scopeUnits->first())
+                : $scopeUnits->first();
+
+            $ulScope = [
+                'enabled' => true,
+                'service_unit_id' => $activeServiceUnit?->id,
+                'name' => $activeServiceUnit?->name ?? $unit->name,
+                'service_units' => $serviceUnits->isNotEmpty()
+                    ? $serviceUnits->map(fn ($su): array => ['id' => $su->id, 'name' => $su->name])->values()->all()
+                    : [['id' => 0, 'name' => $unit->name]],
+            ];
+            $overviewUnits = $scopeUnits;
+        } else {
+            $unit = $units->firstWhere('id', (int) $request->integer('unit_id')) ?? $units->first();
+            $machines = Machine::query()
+                ->where('unit_id', $unit->id)
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get(['id', 'unit_id', 'name', 'logsheet_template_id']);
+            $engine = $machines->firstWhere('id', (int) $request->integer('engine_id')) ?? $machines->first();
+            $unitNamesById = [$unit->id => $unit->name];
+            $ulScope = null;
+            $overviewUnits = $unit;
+        }
 
         $template = LogsheetTemplate::forMachine($engine);
         // The active lembar (sheet) of the form: PLTD Poasia has several, each with its own interval.
@@ -88,7 +150,6 @@ class LogsheetController extends Controller
         [$parameters, $logsheet, $rows] = $this->sheet($engine, $logDate, $lembar);
 
         $isSubmitted = $logsheet?->status === LogsheetStatus::Submitted;
-        $reviewMode = $this->reviews($user);
 
         return Inertia::render('operator/logsheet/index', [
             'filters' => ['unit_id' => $unit->id, 'engine_id' => $engine?->id, 'log_date' => $logDate, 'lembar' => $lembar],
@@ -138,7 +199,12 @@ class LogsheetController extends Controller
             'shifts' => self::SHIFTS,
             'options' => [
                 'units' => $units->all(),
-                'machines' => $machines->map(fn (Machine $m): array => ['id' => $m->id, 'name' => $m->name])->all(),
+                'machines' => $machines->map(fn (Machine $m): array => [
+                    'id' => $m->id,
+                    'name' => $m->name,
+                    'unit_id' => $m->unit_id,
+                    'unit_name' => $unitNamesById[$m->unit_id] ?? null,
+                ])->all(),
             ],
             // Status mesin (user, 2026-12-02): one status per machine per day for every lembar;
             // readings are only filled while OPS. can_write stays the permission, the page locks the rest.
@@ -153,9 +219,10 @@ class LogsheetController extends Controller
             // Langkah 1 (user, 2026-12-09): the status of every machine that day — null = not picked
             // yet. An operator opening today's (or a later) logsheet first picks them all; then only
             // the OPS machines are offered for the readings. Reviewers skip Langkah 1.
-            'machine_statuses' => $this->machineStatuses($machines, $logDate),
+            'machine_statuses' => $this->machineStatuses($machines, $logDate, $unitNamesById),
             'review_mode' => $reviewMode,
-            'review_table' => $reviewMode ? $this->dailyReview->monthlyOverview($unit, $logDate, $machines, $user) : null,
+            'ul_scope' => $ulScope,
+            'review_table' => $reviewMode ? $this->dailyReview->monthlyOverview($overviewUnits, $logDate, $machines, $user) : null,
             'status_required' => ! $reviewMode && $this->writes($user) && $logDate >= Carbon::now('Asia/Makassar')->toDateString(),
             // The operator can always edit the sheet; TL/Manager never write.
             'can_write' => $this->writes($user),
@@ -534,6 +601,19 @@ class LogsheetController extends Controller
     }
 
     /**
+     * Unified UL scope on Logsheet Operator exclusively for TL Operasi and
+     * TL Pemeliharaan (not Super Admin, Koordinator, Operator, Project Leader,
+     * TL Ophar, or other roles): shows one UL dropdown (no unit dropdown)
+     * with machines across all units of the UL ordered seamlessly by unit.
+     */
+    private function isTlUlMode(User $user): bool
+    {
+        return ! $user->isSuperAdmin()
+            && ($user->hasRole(RoleName::TeamLeaderOperasi) || $user->hasRole(RoleName::TeamLeaderPemeliharaan))
+            && ! $user->hasRole(RoleName::TeamLeaderOphar);
+    }
+
+    /**
      * Open locked hours (user, 2026-11-24): TL Operasi, TL Ophar, Project Leader,
      * Koordinator Operasi (2026-12-05) — and Super Admin, who holds every permission.
      */
@@ -740,9 +820,10 @@ class LogsheetController extends Controller
      * `code` is null while nothing was picked for it that day.
      *
      * @param  Collection<int, Machine>  $machines
-     * @return list<array{id: int, name: string, code: string|null, label: string|null, note: string|null, shift: string|null, input_by_name: string|null, updated_at: string|null, filled_slots: int, total_slots: int, peak_load: string|null, slot_status_counts: object}>
+     * @param  array<int, string>  $unitNamesById
+     * @return list<array{id: int, unit_id: int, unit_name: string|null, name: string, code: string|null, label: string|null, note: string|null, shift: string|null, input_by_name: string|null, updated_at: string|null, filled_slots: int, total_slots: int, peak_load: string|null, slot_status_counts: object}>
      */
-    private function machineStatuses(Collection $machines, string $logDate): array
+    private function machineStatuses(Collection $machines, string $logDate, array $unitNamesById = []): array
     {
         $sheets = OperatorLogsheet::query()
             ->with('inputBy:id,name')
@@ -780,7 +861,7 @@ class LogsheetController extends Controller
             }
         }
 
-        return $machines->map(function (Machine $machine) use ($sheets, $filledBySheet, $peakBySheet): array {
+        return $machines->map(function (Machine $machine) use ($sheets, $filledBySheet, $peakBySheet, $unitNamesById): array {
             $sheet = $sheets->get($machine->id);
             $filledSlots = $sheet !== null ? ($filledBySheet[$sheet->id] ?? 0) : 0;
             $picked = $sheet !== null && ($sheet->machine_status !== null || ! empty($sheet->slot_statuses) || $filledSlots > 0);
@@ -798,6 +879,8 @@ class LogsheetController extends Controller
 
             return [
                 'id' => $machine->id,
+                'unit_id' => $machine->unit_id,
+                'unit_name' => $unitNamesById[$machine->unit_id] ?? null,
                 'name' => $machine->name,
                 'code' => $status?->value,
                 'label' => $status?->label(),

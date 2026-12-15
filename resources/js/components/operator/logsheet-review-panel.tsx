@@ -13,6 +13,7 @@ type Props = {
     dateLabel: string;
     unitName: string;
     compact?: boolean;
+    ulMode?: boolean;
     onSelectMachine: (engineId: number) => void;
 };
 
@@ -38,10 +39,12 @@ function statusSortRank(code: string | null): number {
 function MachineRow({
     machine,
     selected,
+    ulMode = false,
     onSelect,
 }: {
     machine: MachineDayStatus;
     selected: boolean;
+    ulMode?: boolean;
     onSelect: () => void;
 }) {
     const totalSlots = machine.total_slots ?? 0;
@@ -72,6 +75,14 @@ function MachineRow({
                     {machine.name}
                 </div>
                 <div className="text-[11px] text-muted-foreground">
+                    {ulMode && machine.unit_name ? (
+                        <>
+                            <span className="font-medium text-foreground/80">
+                                {machine.unit_name}
+                            </span>
+                            {' · '}
+                        </>
+                    ) : null}
                     {machine.label ?? 'Belum ada status'}
                 </div>
             </td>
@@ -192,6 +203,7 @@ export function LogsheetReviewPanel({
     selectedEngineId,
     dateLabel,
     unitName,
+    ulMode = false,
     onSelectMachine,
 }: Props) {
     const [filter, setFilter] = useState<FilterKey>('all');
@@ -242,6 +254,19 @@ export function LogsheetReviewPanel({
         });
 
         return [...filtered].sort((a, b) => {
+            if (ulMode) {
+                const unitDiff = (a.unit_name ?? '').localeCompare(
+                    b.unit_name ?? '',
+                    'id',
+                );
+
+                if (unitDiff !== 0) {
+                    return unitDiff;
+                }
+
+                return a.name.localeCompare(b.name, 'id');
+            }
+
             const rankDiff = statusSortRank(a.code) - statusSortRank(b.code);
 
             if (rankDiff !== 0) {
@@ -250,7 +275,7 @@ export function LogsheetReviewPanel({
 
             return a.name.localeCompare(b.name, 'id');
         });
-    }, [machines, filter]);
+    }, [machines, filter, ulMode]);
 
     const filterCounts: Record<FilterKey, number> = {
         all: machines.length,
@@ -368,6 +393,7 @@ export function LogsheetReviewPanel({
                                     key={machine.id}
                                     machine={machine}
                                     selected={machine.id === selectedEngineId}
+                                    ulMode={ulMode}
                                     onSelect={() => onSelectMachine(machine.id)}
                                 />
                             ))}

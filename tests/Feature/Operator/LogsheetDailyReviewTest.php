@@ -4,16 +4,20 @@ namespace Tests\Feature\Operator;
 
 use App\Enums\EmployeePosition;
 use App\Enums\LogsheetStatus;
+use App\Enums\PermissionName;
 use App\Enums\RoleName;
+use App\Enums\UnitTlStructure;
 use App\Models\Employee;
 use App\Models\LogsheetParameter;
 use App\Models\LogsheetTemplate;
 use App\Models\Machine;
 use App\Models\OperatorLogsheet;
 use App\Models\OperatorLogsheetReview;
+use App\Models\Permission;
 use App\Models\ServiceUnit;
 use App\Models\Unit;
 use App\Models\User;
+use App\Services\AccessControl;
 use App\Services\Operator\LogsheetDailyReview;
 use App\Services\Operator\LogsheetExportBuilder;
 use App\Services\Operator\PresenceRecorder;
@@ -339,6 +343,134 @@ class LogsheetDailyReviewTest extends TestCase
                     ->where('review_table.summary.unapproved_total', 2)
                     ->where('review_table.rows.1.can_review', false)
                     ->where('review_table.rows.2.can_review', false)
+                );
+        }
+    }
+
+    public function test_tl_operasi_and_tl_pemeliharaan_see_unified_ul_logsheet_without_unit_dropdown_while_other_roles_are_unaffected(): void
+    {
+        $serviceUnit = ServiceUnit::factory()->create(['name' => 'UL PLTD Poasia Uji']);
+        $unitA = Unit::factory()->forServiceUnit($serviceUnit)->create([
+            'name' => 'PLTD Poasia A',
+            'tl_structure' => UnitTlStructure::Terpisah->value,
+            'is_active' => true,
+        ]);
+        $unitB = Unit::factory()->forServiceUnit($serviceUnit)->create([
+            'name' => 'PLTD Poasia Containerized B',
+            'tl_structure' => UnitTlStructure::Containerized->value,
+            'is_active' => true,
+        ]);
+
+        $mA1 = Machine::factory()->create(['unit_id' => $unitA->id, 'name' => 'MESIN A1', 'is_active' => true]);
+        $mA2 = Machine::factory()->create(['unit_id' => $unitA->id, 'name' => 'MESIN A2', 'is_active' => true]);
+        $mB1 = Machine::factory()->create(['unit_id' => $unitB->id, 'name' => 'MESIN B1', 'is_active' => true]);
+        $mB2 = Machine::factory()->create(['unit_id' => $unitB->id, 'name' => 'MESIN B2', 'is_active' => true]);
+
+        foreach ([$mA1, $mB1] as $m) {
+            OperatorLogsheet::query()->create([
+                'unit_id' => $m->unit_id,
+                'engine_id' => $m->id,
+                'log_date' => '2026-12-12',
+                'status' => LogsheetStatus::Submitted,
+            ]);
+        }
+
+        $koorA = $this->userWithRole(RoleName::KoordinatorOperasi, $unitA);
+        $koorB = $this->userWithRole(RoleName::KoordinatorOperasi, $unitB);
+        foreach ([[$unitA->id, $koorA], [$unitB->id, $koorB]] as [$uid, $actor]) {
+            OperatorLogsheetReview::query()->create([
+                'unit_id' => $uid,
+                'log_date' => '2026-12-12',
+                'koordinator_user_id' => $actor->id,
+                'koordinator_name' => $actor->name,
+                'koordinator_reviewed_at' => Carbon::parse('2026-12-13 08:00', PresenceRecorder::TIMEZONE),
+            ]);
+        }
+
+        $tlOperasi = $this->userWithRole(RoleName::TeamLeaderOperasi, $unitA);
+
+        // 1. TL Operasi sees ONLY UL dropdown (`ul_scope.enabled = true`) + all 4 machines ordered seamlessly by unit -> machine name.
+        $this->actingAs($tlOperasi)
+            ->get(route('operator.logsheet.index', ['log_date' => '2026-12-12']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('ul_scope.enabled', true)
+                ->where('ul_scope.name', 'UL PLTD Poasia Uji')
+                ->has('ul_scope.service_units', 1)
+                ->where('ul_scope.service_units.0.name', 'UL PLTD Poasia Uji')
+                ->has('machine_statuses', 4)
+                ->where('machine_statuses.0.id', $mA1->id)
+                ->where('machine_statuses.0.unit_name', 'PLTD Poasia A')
+                ->where('machine_statuses.1.id', $mA2->id)
+                ->where('machine_statuses.2.id', $mB1->id)
+                ->where('machine_statuses.2.unit_name', 'PLTD Poasia Containerized B')
+                ->where('machine_statuses.3.id', $mB2->id)
+                ->has('review_table.rows', 1)
+                ->where('review_table.rows.0.log_date', '2026-12-12')
+                ->where('review_table.rows.0.reported_machines', 2)
+                ->where('review_table.rows.0.total_machines', 4)
+                ->where('review_table.rows.0.approval_state', 'waiting_tl')
+                ->where('review_table.rows.0.can_review', true)
+                ->has('review_table.rows.0.approve_unit_ids', 2)
+            );
+
+        // Selecting a machine on Unit B keeps UL unified view active while adjusting `filters.unit_id` to Unit B.
+        $this->actingAs($tlOperasi)
+            ->get(route('operator.logsheet.index', ['unit_id' => $unitB->id, 'engine_id' => $mB1->id, 'log_date' => '2026-12-12']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('ul_scope.enabled', true)
+                ->where('filters.unit_id', $unitB->id)
+                ->where('filters.engine_id', $mB1->id)
+                ->has('machine_statuses', 4)
+            );
+
+        // Batch-approving both units from the merged UL row completes both Unit A & Unit B TL reviews cleanly.
+        $this->actingAs($tlOperasi)
+            ->post(route('operator.logsheet.review'), [
+                'unit_ids' => [$unitA->id, $unitB->id],
+                'log_date' => '2026-12-12',
+            ])
+            ->assertSessionHasNoErrors();
+
+        $this->actingAs($tlOperasi)
+            ->get(route('operator.logsheet.index', ['log_date' => '2026-12-12']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('review_table.rows.0.approval_state', 'approved')
+                ->where('review_table.rows.0.can_review', false)
+            );
+
+        // 2. TL Pemeliharaan (when granted OperatorLogsheetView via Role & Akses) also receives UL unified view.
+        $tlHar = $this->userWithRole(RoleName::TeamLeaderPemeliharaan, $unitA);
+        $viewPermId = Permission::query()->where('name', PermissionName::OperatorLogsheetView->value)->value('id');
+        $tlHar->roleAssignments()->first()?->role?->permissions()->syncWithoutDetaching([$viewPermId]);
+        app(AccessControl::class)->forget($tlHar);
+        $this->actingAs($tlHar->fresh())
+            ->get(route('operator.logsheet.index', ['log_date' => '2026-12-12']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('ul_scope.enabled', true)
+                ->has('machine_statuses', 4)
+            );
+
+        // 3. Super Admin, Koordinator Operasi, Project Leader, TL Ophar, and Operator stay completely unaffected (`ul_scope = null`).
+        $otherRoles = [
+            $this->userWithRole(RoleName::SuperAdmin),
+            $koorA,
+            $this->userWithRole(RoleName::ProjectLeaderOperasi, $unitA),
+            $this->userWithRole(RoleName::TeamLeaderOphar, $unitA),
+            $this->userWithRole(RoleName::Operator, $unitA),
+        ];
+
+        foreach ($otherRoles as $other) {
+            $this->actingAs($other)
+                ->get(route('operator.logsheet.index', ['unit_id' => $unitA->id, 'engine_id' => $mA1->id, 'log_date' => '2026-12-12']))
+                ->assertOk()
+                ->assertInertia(fn ($page) => $page
+                    ->where('ul_scope', null)
+                    ->where('filters.unit_id', $unitA->id)
+                    ->has('machine_statuses', 2)
                 );
         }
     }

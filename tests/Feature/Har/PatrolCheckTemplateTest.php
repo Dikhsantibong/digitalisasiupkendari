@@ -237,4 +237,96 @@ class PatrolCheckTemplateTest extends TestCase
             ->get(route('har.patrol-check-template.index'))
             ->assertForbidden();
     }
+
+    public function test_wua_wua_alignment_migration_converts_legacy_saved_months_and_default_assigned_machines_without_affecting_other_units(): void
+    {
+        $wuaWuaTemplate = HarPatrolCheckTemplate::query()->where('code', 'pltd-wua-wua')->firstOrFail();
+        $defaultTemplate = HarPatrolCheckTemplate::default();
+
+        $wuaWuaUnit = Unit::factory()->create([
+            'code' => 'PLTD-WUAWUA',
+            'name' => 'PLTD Wua - Wua',
+            'is_active' => true,
+        ]);
+        $mak1 = Machine::factory()->forUnit($wuaWuaUnit)->create([
+            'name' => 'MAK #1',
+            'har_patrol_check_template_id' => $defaultTemplate->id,
+            'is_active' => true,
+        ]);
+        $mak2 = Machine::factory()->forUnit($wuaWuaUnit)->create([
+            'name' => 'MAK #2',
+            'har_patrol_check_template_id' => null,
+            'is_active' => true,
+        ]);
+
+        $otherUnit = Unit::factory()->create([
+            'code' => 'PLTD-POASIA-C',
+            'name' => 'PLTD Poasia Containerized',
+            'is_active' => true,
+        ]);
+        $otherMachine = Machine::factory()->forUnit($otherUnit)->create([
+            'name' => 'CONTAINER #1',
+            'har_patrol_check_template_id' => $defaultTemplate->id,
+            'is_active' => true,
+        ]);
+
+        $wuaWuaUser = $this->userWithRole(RoleName::KoordinatorPemeliharaan, $wuaWuaUnit);
+        $otherUser = $this->userWithRole(RoleName::KoordinatorPemeliharaan, $otherUnit);
+
+        // Save Dec 2026 in the old 29-item default format on both MAK #2 (before template assignment) and the Containerized unit.
+        $legacyRows = [
+            ['section' => 'lubricating', 'fields' => ['peralatan' => 'Lube Oil Line Pipe'], 'cells' => ['main' => ['d10' => 'N', 'd11' => 'N']]],
+            ['section' => 'electrical', 'fields' => ['peralatan' => 'Battery'], 'cells' => ['main' => ['d10' => 'N', 'd11' => 'T']]],
+        ];
+
+        $this->actingAs($wuaWuaUser)->post($this->lembarUrl('store'), [
+            'unit_id' => $wuaWuaUnit->id,
+            'month' => 12,
+            'year' => 2026,
+            'machine_id' => $mak2->id,
+            'rows' => $legacyRows,
+        ])->assertSessionHasNoErrors();
+
+        // Simulate the earlier migration having assigned pltd-wua-wua to MAK #2 after Dec 10 was already saved.
+        $mak2->update(['har_patrol_check_template_id' => $wuaWuaTemplate->id]);
+
+        $this->actingAs($otherUser)->post($this->lembarUrl('store'), [
+            'unit_id' => $otherUnit->id,
+            'month' => 12,
+            'year' => 2026,
+            'machine_id' => $otherMachine->id,
+            'rows' => $legacyRows,
+        ])->assertSessionHasNoErrors();
+
+        $migration = require database_path('migrations/2026_12_15_003000_align_pltd_wua_wua_patrol_check_to_wua_wua_template.php');
+        $migration->up();
+        // Verify idempotency on second run.
+        $migration->up();
+
+        $this->assertSame($wuaWuaTemplate->id, $mak1->fresh()->har_patrol_check_template_id);
+        $this->assertSame($wuaWuaTemplate->id, $mak2->fresh()->har_patrol_check_template_id);
+        $this->assertSame($defaultTemplate->id, $otherMachine->fresh()->har_patrol_check_template_id);
+
+        // MAK #2 Dec 2026 now renders the 18-item PLTD Wua-Wua format with saved N & T preserved.
+        $this->actingAs($wuaWuaUser)
+            ->get($this->lembarUrl('index', ['unit_id' => $wuaWuaUnit->id, 'month' => 12, 'year' => 2026, 'machine_id' => $mak2->id]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('rows', 18)
+                ->where('rows.0.section', 'tindakan-perawatan')
+                ->where('lembar.fields.0.label', 'TINDAKAN PERAWATAN')
+                ->where('rows.0.cells.main.d10', 'N')
+                ->where('rows.14.fields.peralatan', 'Memeriksa tegangan & kondisi battery')
+                ->where('rows.14.cells.main.d11', 'T')
+            );
+
+        // Other units (e.g. PLTD Poasia Containerized) stay completely untouched in their 29-item default format.
+        $this->actingAs($otherUser)
+            ->get($this->lembarUrl('index', ['unit_id' => $otherUnit->id, 'month' => 12, 'year' => 2026, 'machine_id' => $otherMachine->id]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('rows', 29)
+                ->where('lembar.fields.0.label', 'PERALATAN')
+            );
+    }
 }

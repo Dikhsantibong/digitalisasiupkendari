@@ -81,12 +81,20 @@ type Row = { time_slot: string; values: Values; filled: boolean };
 
 type Stat = { label: string; value: string; unit?: string; hint?: string };
 
+type UlScope = {
+    enabled: boolean;
+    service_unit_id: number | null;
+    name: string;
+    service_units: { id: number; name: string }[];
+};
+
 type Props = {
     filters: {
         unit_id: number;
         engine_id: number | null;
         log_date: string;
         lembar?: string | null;
+        service_unit_id?: number | null;
     };
     stats: Stat[];
     header: {
@@ -99,7 +107,10 @@ type Props = {
     rows: Row[];
     slots: string[];
     shifts: string[];
-    options: { units: IdName[]; machines: IdName[] };
+    options: {
+        units: IdName[];
+        machines: (IdName & { unit_id?: number; unit_name?: string | null })[];
+    };
     /** Operator / corrector permission; readings additionally need status OPS. */
     can_write: boolean;
     /** Status mesin of the day (OPS / RSH / FO / MO / PO / MB), for every lembar. */
@@ -129,6 +140,8 @@ type Props = {
     daily_review?: LogsheetDailyReviewStatus | null;
     /** Monthly review & approval table for reviewers, user 2026-12-14. */
     review_table?: LogsheetReviewTableData | null;
+    /** Unified UL scope exclusively for TL Operasi & TL Pemeliharaan, user 2026-12-15. */
+    ul_scope?: UlScope | null;
 };
 
 /**
@@ -289,11 +302,13 @@ export default function LogsheetInput({
     can_correct = false,
     daily_review = null,
     review_table = null,
+    ul_scope = null,
 }: Props) {
     // Status mesin (user, 2026-12-02): readings only while OPS — every edit control below follows can_write.
     // In review mode (Super Admin, TL Operasi, Koordinator Operasi), the table opens read-only
     // unless the leader explicitly toggles "Buka Mode Koreksi".
     const isReview = review_mode;
+    const isUlMode = Boolean(ul_scope?.enabled);
     // A lembar may stay fillable outside OPS (fill_statuses, e.g. CCR 2 while RSH — user, 2026-12-11).
     const operating =
         machine_status.code === 'OPS' ||
@@ -454,7 +469,11 @@ export default function LogsheetInput({
         [active_sheet, parameters, grid],
     );
 
-    const visit = (patch: Partial<Props['filters']>) => {
+    const visit = (
+        patch: Omit<Partial<Props['filters']>, 'unit_id'> & {
+            unit_id?: number | null;
+        },
+    ) => {
         if (
             dirtySlots.length > 0 &&
             !window.confirm('Isian yang belum disimpan akan hilang. Lanjutkan?')
@@ -462,11 +481,19 @@ export default function LogsheetInput({
             return;
         }
 
-        router.get(
-            logsheet.index().url,
-            { ...filters, ...patch },
-            { preserveScroll: true, replace: true },
-        );
+        const nextParams: Record<string, string | number | null | undefined> = {
+            ...filters,
+            ...patch,
+        };
+
+        if (patch.unit_id === null) {
+            delete nextParams.unit_id;
+        }
+
+        router.get(logsheet.index().url, nextParams, {
+            preserveScroll: true,
+            replace: true,
+        });
     };
 
     // Build the form values for a given time slot from whatever is already saved
@@ -581,15 +608,19 @@ export default function LogsheetInput({
     // Operators get only the running machines (plus the open one); reviewers get every machine with its status.
     const machineOptions = isReview
         ? machine_statuses.length > 0
-            ? machine_statuses.map((m) => ({
-                  value: String(m.id),
-                  label: m.code
-                      ? `${m.name} (${m.code})`
-                      : `${m.name} (Belum diisi)`,
-              }))
+            ? machine_statuses.map((m) => {
+                  const base = m.unit_name ? `${m.unit_name} — ${m.name}` : m.name;
+
+                  return {
+                      value: String(m.id),
+                      label: m.code
+                          ? `${base} (${m.code})`
+                          : `${base} (Belum diisi)`,
+                  };
+              })
             : options.machines.map((m) => ({
                   value: String(m.id),
-                  label: m.name,
+                  label: m.unit_name ? `${m.unit_name} — ${m.name}` : m.name,
               }))
         : canWritePermission && machine_statuses.length > 0
           ? machine_statuses
@@ -616,6 +647,15 @@ export default function LogsheetInput({
         options.machines.find((m) => m.id === filters.engine_id)?.name ?? '';
     const unitName =
         options.units.find((u) => u.id === filters.unit_id)?.name ?? '';
+    const scopeDisplayName = isUlMode ? (ul_scope?.name ?? unitName) : unitName;
+    const selectMachine = (engineId: number) => {
+        const target = machine_statuses.find((m) => m.id === engineId);
+        visit({
+            unit_id: target?.unit_id ?? filters.unit_id,
+            engine_id: engineId,
+            lembar: null,
+        });
+    };
     const dateLabel = new Date(
         `${filters.log_date}T00:00:00`,
     ).toLocaleDateString('id-ID', {
@@ -701,30 +741,62 @@ export default function LogsheetInput({
                             <h1 className="mr-1 text-base font-bold tracking-tight text-foreground">
                                 Review Logsheet Operator
                             </h1>
-                            <Select
-                                value={String(filters.unit_id)}
-                                onValueChange={(value) =>
-                                    visit({
-                                        unit_id: Number(value),
-                                        engine_id: null,
-                                        lembar: null,
-                                    })
-                                }
-                            >
-                                <SelectTrigger className="h-8 w-auto min-w-[140px] text-xs">
-                                    <SelectValue placeholder="Pilih Unit" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {options.units.map((u) => (
-                                        <SelectItem
-                                            key={u.id}
-                                            value={String(u.id)}
-                                        >
-                                            {u.name}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
+                            {isUlMode && ul_scope ? (
+                                <Select
+                                    value={String(
+                                        ul_scope.service_unit_id ??
+                                            ul_scope.service_units[0]?.id ??
+                                            0,
+                                    )}
+                                    onValueChange={(value) =>
+                                        visit({
+                                            service_unit_id: Number(value),
+                                            unit_id: null,
+                                            engine_id: null,
+                                            lembar: null,
+                                        })
+                                    }
+                                >
+                                    <SelectTrigger className="h-8 w-auto min-w-[160px] text-xs">
+                                        <SelectValue placeholder="Pilih UL" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {ul_scope.service_units.map((su) => (
+                                            <SelectItem
+                                                key={su.id}
+                                                value={String(su.id)}
+                                            >
+                                                {su.name}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            ) : (
+                                <Select
+                                    value={String(filters.unit_id)}
+                                    onValueChange={(value) =>
+                                        visit({
+                                            unit_id: Number(value),
+                                            engine_id: null,
+                                            lembar: null,
+                                        })
+                                    }
+                                >
+                                    <SelectTrigger className="h-8 w-auto min-w-[140px] text-xs">
+                                        <SelectValue placeholder="Pilih Unit" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {options.units.map((u) => (
+                                            <SelectItem
+                                                key={u.id}
+                                                value={String(u.id)}
+                                            >
+                                                {u.name}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            )}
                             <Input
                                 type="date"
                                 aria-label="Hari/Tanggal"
@@ -929,30 +1001,56 @@ export default function LogsheetInput({
                         <div
                             className={cn(
                                 'grid gap-2',
-                                options.units.length > 1
+                                isUlMode || options.units.length > 1
                                     ? 'grid-cols-1 sm:grid-cols-3'
                                     : statusStep
                                       ? 'grid-cols-1'
                                       : 'grid-cols-2',
                             )}
                         >
-                            {options.units.length > 1 && (
+                            {isUlMode && ul_scope ? (
                                 <OperasiSelect
-                                    label="Unit"
-                                    value={String(filters.unit_id)}
+                                    label="Unit Layanan (UL)"
+                                    value={String(
+                                        ul_scope.service_unit_id ??
+                                            ul_scope.service_units[0]?.id ??
+                                            0,
+                                    )}
                                     onChange={(value) =>
                                         visit({
-                                            unit_id: Number(value),
+                                            service_unit_id: Number(value),
+                                            unit_id: null,
                                             engine_id: null,
                                             lembar: null,
                                         })
                                     }
-                                    options={options.units.map((u) => ({
-                                        value: String(u.id),
-                                        label: u.name,
-                                    }))}
+                                    options={ul_scope.service_units.map(
+                                        (su) => ({
+                                            value: String(su.id),
+                                            label: su.name,
+                                        }),
+                                    )}
                                     className="w-full"
                                 />
+                            ) : (
+                                options.units.length > 1 && (
+                                    <OperasiSelect
+                                        label="Unit"
+                                        value={String(filters.unit_id)}
+                                        onChange={(value) =>
+                                            visit({
+                                                unit_id: Number(value),
+                                                engine_id: null,
+                                                lembar: null,
+                                            })
+                                        }
+                                        options={options.units.map((u) => ({
+                                            value: String(u.id),
+                                            label: u.name,
+                                        }))}
+                                        className="w-full"
+                                    />
+                                )
                             )}
                             {!statusStep && (
                                 <OperasiSelect
@@ -963,10 +1061,7 @@ export default function LogsheetInput({
                                             : ''
                                     }
                                     onChange={(value) =>
-                                        visit({
-                                            engine_id: Number(value),
-                                            lembar: null,
-                                        })
+                                        selectMachine(Number(value))
                                     }
                                     options={machineOptions}
                                     className="w-full"
@@ -1103,7 +1198,7 @@ export default function LogsheetInput({
                     <LogsheetApprovalTable
                         table={review_table}
                         unitId={filters.unit_id}
-                        unitName={unitName}
+                        unitName={scopeDisplayName}
                         selectedDate={filters.log_date}
                         onSelectDate={(date) =>
                             visit({ log_date: date, lembar: null })
@@ -1116,11 +1211,12 @@ export default function LogsheetInput({
                         machines={machine_statuses}
                         selectedEngineId={filters.engine_id}
                         dateLabel={dateLabel}
-                        unitName={unitName}
+                        unitName={scopeDisplayName}
                         compact={compact}
+                        ulMode={isUlMode}
                         onSelectMachine={(engineId) => {
                             if (engineId !== filters.engine_id) {
-                                visit({ engine_id: engineId, lembar: null });
+                                selectMachine(engineId);
                             }
                         }}
                     />
@@ -1133,6 +1229,11 @@ export default function LogsheetInput({
                                 <h3 className="text-sm font-bold text-foreground">
                                     {engineName}
                                 </h3>
+                                {isUlMode && selectedMachine?.unit_name && (
+                                    <span className="inline-flex items-center rounded border border-border bg-muted/60 px-1.5 py-px text-[10.5px] font-medium text-muted-foreground">
+                                        {selectedMachine.unit_name}
+                                    </span>
+                                )}
                                 {selectedMachine?.code ? (
                                     <MachineStatusBadge
                                         code={selectedMachine.code}
@@ -2498,7 +2599,13 @@ export default function LogsheetInput({
                 initialFormat={exportInitialFormat}
                 unitId={filters.unit_id}
                 unitName={unitName}
-                machines={options.machines}
+                machines={
+                    isUlMode
+                        ? options.machines.filter(
+                              (m) => m.unit_id === filters.unit_id,
+                          )
+                        : options.machines
+                }
                 activeEngineId={filters.engine_id}
                 activeDate={filters.log_date}
                 activeSheetKey={filters.lembar ?? active_sheet?.key ?? null}

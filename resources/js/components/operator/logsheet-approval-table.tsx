@@ -36,6 +36,7 @@ export type LogsheetReviewTableRow = {
         | 'today'
         | 'before_review';
     can_review: boolean;
+    approve_unit_ids?: number[];
     koordinator: LogsheetReviewApprovalMark;
     tl: LogsheetReviewApprovalMark;
 };
@@ -225,16 +226,21 @@ export function LogsheetApprovalTable({
         [table.rows, filter],
     );
 
-    const handleApprove = (date: string) => {
-        setApprovingDate(date);
-        router.post(
-            table.review_url,
-            { unit_id: unitId, log_date: date },
-            {
-                preserveScroll: true,
-                onFinish: () => setApprovingDate(null),
-            },
-        );
+    const handleApprove = (row: LogsheetReviewTableRow) => {
+        setApprovingDate(row.log_date);
+        const unitIds = row.approve_unit_ids;
+        const payload =
+            unitIds && unitIds.length > 1
+                ? { unit_ids: unitIds, log_date: row.log_date }
+                : {
+                      unit_id: unitIds?.[0] ?? unitId,
+                      log_date: row.log_date,
+                  };
+
+        router.post(table.review_url, payload, {
+            preserveScroll: true,
+            onFinish: () => setApprovingDate(null),
+        });
     };
 
     return (
@@ -514,7 +520,7 @@ export function LogsheetApprovalTable({
                                                             size="sm"
                                                             onClick={() =>
                                                                 handleApprove(
-                                                                    row.log_date,
+                                                                    row,
                                                                 )
                                                             }
                                                             disabled={

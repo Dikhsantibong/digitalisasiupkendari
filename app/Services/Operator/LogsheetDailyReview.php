@@ -299,7 +299,9 @@ class LogsheetDailyReview
      * Monthly logsheet review & approval table for reviewers (Koordinator Operasi,
      * TL Operasi, Super Admin, Project Leader), listing every logged day in the
      * selected month and whether Koordinator / TL Operasi have approved it.
+     * Supports either one unit or a collection of units under one UL.
      *
+     * @param  Unit|Collection<int, Unit>  $units
      * @param  Collection<int, Machine>  $machines
      * @return array{
      *     summary: array{month: int, year: int, month_label: string, prev_month_date: string, next_month_date: string, total_days: int, pending_koordinator: int, pending_tl: int, approved: int, unapproved_total: int},
@@ -308,20 +310,23 @@ class LogsheetDailyReview
      *     stage: string|null,
      * }
      */
-    public function monthlyOverview(Unit $unit, string $referenceDate, Collection $machines, ?User $user = null, ?Carbon $now = null): array
+    public function monthlyOverview(Unit|Collection $units, string $referenceDate, Collection $machines, ?User $user = null, ?Carbon $now = null): array
     {
+        $unitList = $units instanceof Collection ? $units : collect([$units]);
+        $unitIds = $unitList->pluck('id')->map(fn ($id): int => (int) $id)->values()->all();
         $ref = Carbon::parse($referenceDate, PresenceRecorder::TIMEZONE);
         $month = (int) $ref->month;
         $year = (int) $ref->year;
         $today = ($now ?? Carbon::now())->copy()->timezone(PresenceRecorder::TIMEZONE)->toDateString();
         $stage = $user !== null ? self::stageOf($user) : null;
-        $canAccessUnit = $user !== null && $user->canAccessUnit($unit);
 
-        $sheets = OperatorLogsheet::query()
-            ->where('unit_id', $unit->id)
-            ->whereYear('log_date', $year)
-            ->whereMonth('log_date', $month)
-            ->get(['id', 'engine_id', 'log_date', 'machine_status']);
+        $sheets = $unitIds === []
+            ? collect()
+            : OperatorLogsheet::query()
+                ->whereIn('unit_id', $unitIds)
+                ->whereYear('log_date', $year)
+                ->whereMonth('log_date', $month)
+                ->get(['id', 'unit_id', 'engine_id', 'log_date', 'machine_status']);
 
         $slotCounts = $sheets->isEmpty()
             ? collect()
@@ -331,12 +336,14 @@ class LogsheetDailyReview
                 ->groupBy('logsheet_id')
                 ->pluck('slots_count', 'logsheet_id');
 
-        $reviews = OperatorLogsheetReview::query()
-            ->where('unit_id', $unit->id)
-            ->whereYear('log_date', $year)
-            ->whereMonth('log_date', $month)
-            ->get()
-            ->keyBy(fn (OperatorLogsheetReview $r): string => $r->log_date->toDateString());
+        $reviewsByKey = $unitIds === []
+            ? collect()
+            : OperatorLogsheetReview::query()
+                ->whereIn('unit_id', $unitIds)
+                ->whereYear('log_date', $year)
+                ->whereMonth('log_date', $month)
+                ->get()
+                ->keyBy(fn (OperatorLogsheetReview $r): string => $r->unit_id.'|'.$r->log_date->toDateString());
 
         $activeMachineIds = $machines->pluck('id')->all();
         $totalMachines = count($activeMachineIds);
@@ -369,15 +376,53 @@ class LogsheetDailyReview
                 $filledSlots += (int) ($slotCounts->get($sheet->id) ?? 0);
             }
 
-            /** @var OperatorLogsheetReview|null $review */
-            $review = $reviews->get($date);
-            $koorApproved = $review?->koordinator_reviewed_at !== null;
-            $tlApproved = $review?->tl_reviewed_at !== null;
+            $loggedUnitIds = $relevant->pluck('unit_id')->map(fn ($id): int => (int) $id)->unique()->values()->all();
+            if ($loggedUnitIds === [] && $unitIds !== []) {
+                $loggedUnitIds = [$unitIds[0]];
+            }
+
+            $koorReviews = [];
+            $tlReviews = [];
+            $approvableUnitIds = [];
+
+            foreach ($loggedUnitIds as $uid) {
+                /** @var OperatorLogsheetReview|null $review */
+                $review = $reviewsByKey->get($uid.'|'.$date);
+                $hasKoor = $review?->koordinator_reviewed_at !== null;
+                $hasTl = $review?->tl_reviewed_at !== null;
+
+                if ($hasKoor) {
+                    $koorReviews[] = $review;
+                }
+                if ($hasTl) {
+                    $tlReviews[] = $review;
+                }
+
+                $unitCanReview = $stage !== null
+                    && $user !== null
+                    && $user->canAccessUnit($uid)
+                    && $date >= self::START_DATE
+                    && $date < $today
+                    && match ($stage) {
+                        self::STAGE_KOORDINATOR => ! $hasKoor,
+                        default => $hasKoor && ! $hasTl,
+                    };
+
+                if ($unitCanReview) {
+                    $approvableUnitIds[] = $uid;
+                }
+            }
+
+            $totalLoggedUnits = count($loggedUnitIds);
+            $koorApprovedCount = count($koorReviews);
+            $tlApprovedCount = count($tlReviews);
+            $allKoorApproved = $totalLoggedUnits > 0 && $koorApprovedCount === $totalLoggedUnits;
+            $allTlApproved = $totalLoggedUnits > 0 && $tlApprovedCount === $totalLoggedUnits;
 
             $approvalState = match (true) {
-                $koorApproved && $tlApproved => 'approved',
-                $koorApproved && ! $tlApproved => 'waiting_tl',
-                ! $koorApproved && $date >= self::START_DATE && $date < $today => 'waiting_koordinator',
+                $allKoorApproved && $allTlApproved => 'approved',
+                ! $allTlApproved && ($allKoorApproved || ($koorApprovedCount > 0 && $date >= self::START_DATE && $date < $today)) => 'waiting_tl',
+                ! $allKoorApproved && $date >= self::START_DATE && $date < $today => 'waiting_koordinator',
                 $date >= $today => 'today',
                 default => 'before_review',
             };
@@ -390,14 +435,8 @@ class LogsheetDailyReview
                 $pendingKoordinator++;
             }
 
-            $canReview = $stage !== null
-                && $canAccessUnit
-                && $date >= self::START_DATE
-                && $date < $today
-                && match ($stage) {
-                    self::STAGE_KOORDINATOR => ! $koorApproved,
-                    default => $koorApproved && ! $tlApproved,
-                };
+            $koorMark = $this->formatStageOverviewMark($koorReviews, $allKoorApproved, $totalLoggedUnits, 'koordinator');
+            $tlMark = $this->formatStageOverviewMark($tlReviews, $allTlApproved, $totalLoggedUnits, 'tl');
 
             $carbonDate = Carbon::parse($date, PresenceRecorder::TIMEZONE);
 
@@ -411,17 +450,10 @@ class LogsheetDailyReview
                 'stopped_breakdown' => $stoppedBreakdown,
                 'filled_slots' => $filledSlots,
                 'approval_state' => $approvalState,
-                'can_review' => $canReview,
-                'koordinator' => [
-                    'approved' => $koorApproved,
-                    'name' => $review?->koordinator_name,
-                    'at' => $review?->koordinator_reviewed_at?->copy()->timezone(PresenceRecorder::TIMEZONE)->format('d/m H:i'),
-                ],
-                'tl' => [
-                    'approved' => $tlApproved,
-                    'name' => $review?->tl_name,
-                    'at' => $review?->tl_reviewed_at?->copy()->timezone(PresenceRecorder::TIMEZONE)->format('d/m H:i'),
-                ],
+                'can_review' => $approvableUnitIds !== [],
+                'approve_unit_ids' => $approvableUnitIds,
+                'koordinator' => $koorMark,
+                'tl' => $tlMark,
             ];
         }
 
@@ -441,6 +473,37 @@ class LogsheetDailyReview
             'rows' => $rows,
             'review_url' => route('operator.logsheet.review', absolute: false),
             'stage' => $stage,
+        ];
+    }
+
+    /**
+     * @param  list<OperatorLogsheetReview>  $reviews
+     * @return array{approved: bool, name: string|null, at: string|null}
+     */
+    private function formatStageOverviewMark(array $reviews, bool $allApproved, int $totalUnits, string $role): array
+    {
+        if ($reviews === []) {
+            return ['approved' => false, 'name' => null, 'at' => null];
+        }
+
+        $nameField = $role === 'tl' ? 'tl_name' : 'koordinator_name';
+        $atField = $role === 'tl' ? 'tl_reviewed_at' : 'koordinator_reviewed_at';
+
+        $names = collect($reviews)->pluck($nameField)->filter()->unique()->values();
+        $latestAt = collect($reviews)
+            ->pluck($atField)
+            ->filter()
+            ->sortByDesc(fn (CarbonInterface $dt): int => $dt->getTimestamp())
+            ->first();
+
+        $displayName = $totalUnits <= 1 || ($allApproved && $names->count() <= 1)
+            ? ($names->first() ? (string) $names->first() : null)
+            : count($reviews)."/{$totalUnits} unit".($names->count() === 1 ? ' · '.$names->first() : '');
+
+        return [
+            'approved' => $allApproved,
+            'name' => $displayName,
+            'at' => $latestAt?->copy()->timezone(PresenceRecorder::TIMEZONE)->format('d/m H:i'),
         ];
     }
 
