@@ -62,8 +62,9 @@ enum RoleName: string
 
     /**
      * Pemeliharaan inputs Harmes & Harlist do not fill, so their menus stay
-     * hidden for them (user, 2026-12-11): Log Kegiatan, Lampiran Foto and
-     * Rekap Laporan Gangguan.
+     * hidden for them (user, 2026-12-11 & 2026-12-15): Log Kegiatan, Lampiran
+     * Foto, Rekap Laporan Gangguan, and Rencana & Realisasi (handled by
+     * Koordinator Pemeliharaan).
      *
      * @var list<PermissionName>
      */
@@ -71,6 +72,7 @@ enum RoleName: string
         PermissionName::HarLapanganActivity,
         PermissionName::HarLapanganAttachment,
         PermissionName::HarLapanganRekapGangguan,
+        PermissionName::HarLapanganSchedule,
     ];
 
     public function label(): string

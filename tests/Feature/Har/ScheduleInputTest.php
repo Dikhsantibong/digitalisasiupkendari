@@ -41,12 +41,22 @@ class ScheduleInputTest extends TestCase
             ->get(route('har.pengusahaan.rencana-realisasi.index', ['unit_id' => $unit->id]))
             ->assertForbidden();
 
+        foreach ([RoleName::Harmes, RoleName::Harlist] as $role) {
+            $fieldUser = $this->userWithRole($role, $unit);
+            $this->actingAs($fieldUser)
+                ->get(route('har.pengusahaan.rencana-realisasi.index', ['unit_id' => $unit->id]))
+                ->assertForbidden();
+            $this->actingAs($fieldUser)
+                ->post(route('har.pengusahaan.rencana-realisasi.store'), [
+                    'unit_id' => $unit->id, 'month' => 8, 'year' => 2026, 'sheets' => [],
+                ])
+                ->assertForbidden();
+        }
+
         foreach ([
             RoleName::TeamLeaderPemeliharaan,
             RoleName::StafPemeliharaan,
             RoleName::KoordinatorPemeliharaan,
-            RoleName::Harmes,
-            RoleName::Harlist,
         ] as $role) {
             $user = $this->userWithRole($role, $unit);
             $this->actingAs($user)
