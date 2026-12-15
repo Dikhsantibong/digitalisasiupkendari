@@ -3,6 +3,7 @@ import {
     Activity,
     ArrowDownRight,
     ArrowUpRight,
+    ClipboardCheck,
     Factory,
     Package,
     ShieldCheck,
@@ -30,8 +31,12 @@ import type {
     MultiSeries,
     ValueFormat,
 } from '@/components/dashboard/charts';
+import {
+    SuperAdminOversightSection,
+    SuperAdminOversightSkeleton,
+} from '@/components/dashboard/super-admin-oversight';
+import type { SuperAdminOversightData } from '@/components/dashboard/super-admin-oversight';
 import { EmptyState } from '@/components/empty-state';
-import { TodayScheduleCard } from '@/components/notifications/schedule-tasks';
 import {
     MutasiQueue,
     ReportQueue,
@@ -44,6 +49,7 @@ import type {
     QueueItem,
     RequestItem,
 } from '@/components/laporan/approval-inbox';
+import { TodayScheduleCard } from '@/components/notifications/schedule-tasks';
 import { PageHeader } from '@/components/page-header';
 import { StatusBadge } from '@/components/status-badge';
 import { SummaryCard } from '@/components/summary-card';
@@ -84,7 +90,7 @@ type Status = { status: string; status_tone: Tone };
 
 /** Module sections are deferred props: undefined until loaded, null when out of scope. */
 type Props = {
-    scope: Record<ModuleKey | 'units', boolean>;
+    scope: Record<ModuleKey | 'units' | 'oversight', boolean>;
     periodLabel: string;
     summary: {
         units: number;
@@ -221,6 +227,7 @@ type Props = {
     } | null;
     /** Input menus of the viewer's modules still incomplete this month. */
     inputTodo: { label: string; group: string; percent: number; url: string }[];
+    superAdminOversight?: SuperAdminOversightData | null;
     recentActivity: {
         id: number;
         event?: string;
@@ -872,6 +879,7 @@ export default function Dashboard(props: Props) {
         recentActivity,
         approvals,
         inputTodo,
+        superAdminOversight,
     } = props;
     const unitRows = props.units;
     const { can, hasGlobalAccess, roles } = usePermissions();
@@ -1049,8 +1057,34 @@ export default function Dashboard(props: Props) {
                     />
                 )}
 
+                {scope.oversight && (
+                    <section id="modul-oversight" className="scroll-mt-20">
+                        <Deferred
+                            data="superAdminOversight"
+                            fallback={<SuperAdminOversightSkeleton />}
+                        >
+                            {() =>
+                                superAdminOversight && (
+                                    <SuperAdminOversightSection
+                                        data={superAdminOversight}
+                                    />
+                                )
+                            }
+                        </Deferred>
+                    </section>
+                )}
+
                 {isExecutive && (
                     <nav className="sticky top-2 z-20 -my-1 flex gap-1.5 overflow-x-auto rounded-md border border-border bg-card p-1.5">
+                        {scope.oversight && (
+                            <a
+                                href="#modul-oversight"
+                                className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[12px] font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground"
+                            >
+                                <ClipboardCheck className="size-3.5 text-primary" />
+                                Pengawasan &amp; Kepatuhan
+                            </a>
+                        )}
                         {visibleModules.map((key) => {
                             const meta = MODULES[key];
                             const Icon = meta.icon;

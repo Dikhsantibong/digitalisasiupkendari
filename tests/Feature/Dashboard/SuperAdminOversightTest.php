@@ -1,0 +1,426 @@
+<?php
+
+namespace Tests\Feature\Dashboard;
+
+use App\Enums\EmployeePosition;
+use App\Enums\LogsheetStatus;
+use App\Enums\MachineStatus;
+use App\Enums\RoleName;
+use App\Enums\ScheduleGroupType;
+use App\Models\AttendanceCode;
+use App\Models\Employee;
+use App\Models\K3PatrolCheckJadwal;
+use App\Models\LogsheetParameter;
+use App\Models\Machine;
+use App\Models\OperasiPatrolCheckJadwal;
+use App\Models\OperatorLogsheet;
+use App\Models\OperatorLogsheetReading;
+use App\Models\OperatorMutasi;
+use App\Models\Unit;
+use App\Models\WorkSchedule;
+use App\Models\WorkScheduleEntry;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Tests\Concerns\InteractsWithAccessControl;
+use Tests\TestCase;
+
+class SuperAdminOversightTest extends TestCase
+{
+    use InteractsWithAccessControl, RefreshDatabase;
+
+    public function test_role_access_and_unit_scoping_for_oversight(): void
+    {
+        $this->seedAccessControl();
+
+        $unitA = Unit::factory()->create(['name' => 'PLTD Alpha']);
+        $unitB = Unit::factory()->create(['name' => 'PLTD Beta']);
+
+        // Super Admin: melihat seluruh modul & seluruh unit.
+        $this->actingAs($this->userWithRole(RoleName::SuperAdmin))
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('scope.oversight', true)
+                ->loadDeferredProps('super_admin_oversight', fn ($reload) => $reload
+                    ->where('superAdminOversight.include_operasi_field', true)
+                    ->where('superAdminOversight.allowed_modules', ['operasi', 'har', 'k3', 'pdm', 'logistik'])
+                    ->has('superAdminOversight.units', 2)
+                    ->has('superAdminOversight.logsheet_issues.summary')
+                    ->has('superAdminOversight.mutasi_issues.summary')));
+
+        // Project Leader: melihat seluruh modul pada unitnya saja.
+        $this->actingAs($this->userWithRole(RoleName::ProjectLeaderOperasi, $unitA))
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('scope.oversight', true)
+                ->loadDeferredProps('super_admin_oversight', fn ($reload) => $reload
+                    ->where('superAdminOversight.include_operasi_field', true)
+                    ->where('superAdminOversight.allowed_modules', ['operasi', 'har', 'k3', 'pdm', 'logistik'])
+                    ->has('superAdminOversight.units', 1)
+                    ->where('superAdminOversight.units.0.id', $unitA->id)));
+
+        // TL Pemeliharaan: melihat har, pdm, logistik tanpa logsheet/mutasi operasi.
+        $this->actingAs($this->userWithRole(RoleName::TeamLeaderPemeliharaan, $unitA))
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('scope.oversight', true)
+                ->loadDeferredProps('super_admin_oversight', fn ($reload) => $reload
+                    ->where('superAdminOversight.include_operasi_field', false)
+                    ->where('superAdminOversight.allowed_modules', ['har', 'pdm', 'logistik'])
+                    ->where('superAdminOversight.logsheet_issues', null)
+                    ->where('superAdminOversight.mutasi_issues', null)));
+
+        // TL Ophar: melihat operasi, har, pdm, logistik termasuk logsheet & mutasi.
+        $this->actingAs($this->userWithRole(RoleName::TeamLeaderOphar, $unitA))
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('scope.oversight', true)
+                ->loadDeferredProps('super_admin_oversight', fn ($reload) => $reload
+                    ->where('superAdminOversight.include_operasi_field', true)
+                    ->where('superAdminOversight.allowed_modules', ['operasi', 'har', 'pdm', 'logistik'])));
+
+        // Koordinator K3: hanya divisi k3.
+        $this->actingAs($this->userWithRole(RoleName::KoordinatorK3, $unitB))
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('scope.oversight', true)
+                ->loadDeferredProps('super_admin_oversight', fn ($reload) => $reload
+                    ->where('superAdminOversight.include_operasi_field', false)
+                    ->where('superAdminOversight.allowed_modules', ['k3'])
+                    ->where('superAdminOversight.units.0.id', $unitB->id)));
+
+        // Operator & Staf: tidak mendapat oversight.
+        foreach ([RoleName::Operator, RoleName::StafOperasi, RoleName::Harmes] as $nonLeaderRole) {
+            $this->actingAs($this->userWithRole($nonLeaderRole, $unitA))
+                ->get(route('dashboard'))
+                ->assertOk()
+                ->assertInertia(fn ($page) => $page
+                    ->where('scope.oversight', false)
+                    ->where('superAdminOversight', null));
+        }
+    }
+
+    public function test_shift_roster_lists_regus_members_leader_and_today_shift(): void
+    {
+        $this->seedAccessControl();
+        Carbon::setTestNow(Carbon::create(2026, 12, 15, 10, 0, 0, 'Asia/Makassar'));
+
+        $unit = Unit::factory()->create(['name' => 'PLTD Poasia']);
+        $codeP = AttendanceCode::factory()->create(['code' => 'P', 'label' => 'Pagi', 'hitung_hadir' => true]);
+        $codeS = AttendanceCode::factory()->create(['code' => 'S', 'label' => 'Sore', 'hitung_hadir' => true]);
+
+        $leaderA = Employee::factory()->create([
+            'unit_id' => $unit->id,
+            'name' => 'Edianto',
+            'regu' => 'A',
+            'is_shift_leader' => true,
+            'position' => 'Leader Shift',
+            'is_active' => true,
+        ]);
+        $memberA = Employee::factory()->create([
+            'unit_id' => $unit->id,
+            'name' => 'Budi Operator',
+            'regu' => 'A',
+            'is_shift_leader' => false,
+            'position' => 'Operator',
+            'is_active' => true,
+        ]);
+        $memberB = Employee::factory()->create([
+            'unit_id' => $unit->id,
+            'name' => 'Siti Operator',
+            'regu' => 'B',
+            'is_shift_leader' => true,
+            'position' => 'Leader Shift',
+            'is_active' => true,
+        ]);
+        // Team Leader harus dikecualikan meski punya regu.
+        Employee::factory()->create([
+            'unit_id' => $unit->id,
+            'name' => 'TL Operasi Excluded',
+            'regu' => 'A',
+            'position' => EmployeePosition::TeamLeaderOperasi->value,
+            'is_active' => true,
+        ]);
+
+        $schedule = WorkSchedule::factory()->create([
+            'unit_id' => $unit->id,
+            'year' => 2026,
+            'month' => 12,
+            'group_type' => ScheduleGroupType::Shift,
+        ]);
+        WorkScheduleEntry::factory()->create([
+            'work_schedule_id' => $schedule->id,
+            'employee_id' => $leaderA->id,
+            'work_date' => '2026-12-15',
+            'attendance_code_id' => $codeP->id,
+            'regu' => 'A',
+        ]);
+        WorkScheduleEntry::factory()->create([
+            'work_schedule_id' => $schedule->id,
+            'employee_id' => $memberA->id,
+            'work_date' => '2026-12-15',
+            'attendance_code_id' => $codeP->id,
+            'regu' => 'A',
+        ]);
+        WorkScheduleEntry::factory()->create([
+            'work_schedule_id' => $schedule->id,
+            'employee_id' => $memberB->id,
+            'work_date' => '2026-12-15',
+            'attendance_code_id' => $codeS->id,
+            'regu' => 'B',
+        ]);
+
+        $this->actingAs($this->userWithRole(RoleName::SuperAdmin))
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->loadDeferredProps('super_admin_oversight', fn ($reload) => $reload
+                    ->where('superAdminOversight.shift_roster.summary.total_regus', 2)
+                    ->where('superAdminOversight.shift_roster.summary.total_members', 3)
+                    ->where('superAdminOversight.shift_roster.units.0.has_shift_schedule', true)
+                    ->where('superAdminOversight.shift_roster.units.0.regus.0.regu', 'A')
+                    ->where('superAdminOversight.shift_roster.units.0.regus.0.leader_name', 'Edianto')
+                    ->where('superAdminOversight.shift_roster.units.0.regus.0.today_code', 'P')
+                    ->where('superAdminOversight.shift_roster.units.0.regus.0.member_count', 2)
+                    ->where('superAdminOversight.shift_roster.units.0.regus.1.regu', 'B')
+                    ->where('superAdminOversight.shift_roster.units.0.regus.1.today_code', 'S')));
+    }
+
+    public function test_logsheet_issues_detects_missing_and_unmarked_machine_status(): void
+    {
+        $this->seedAccessControl();
+        Carbon::setTestNow(Carbon::create(2026, 12, 15, 10, 0, 0, 'Asia/Makassar'));
+
+        $unit = Unit::factory()->create(['name' => 'PLTD Wua-Wua']);
+        $mMissing = Machine::factory()->create(['unit_id' => $unit->id, 'name' => 'MAK #1', 'is_active' => true]);
+        $mNoStatusWithReadings = Machine::factory()->create(['unit_id' => $unit->id, 'name' => 'MAK #2', 'is_active' => true]);
+        $mCompliantRsh = Machine::factory()->create(['unit_id' => $unit->id, 'name' => 'MAK #3', 'is_active' => true]);
+        $mCompliantOps = Machine::factory()->create(['unit_id' => $unit->id, 'name' => 'MAK #4', 'is_active' => true]);
+
+        $param = LogsheetParameter::factory()->create();
+
+        // MAK #2: punya readings pada 2026-12-14 tapi machine_status = null & slot_statuses = null.
+        $noStatusSheet = OperatorLogsheet::factory()->create([
+            'unit_id' => $unit->id,
+            'engine_id' => $mNoStatusWithReadings->id,
+            'log_date' => '2026-12-14',
+            'status' => LogsheetStatus::Submitted,
+            'machine_status' => null,
+            'slot_statuses' => null,
+            'operator_name' => 'Andi',
+        ]);
+        OperatorLogsheetReading::create([
+            'logsheet_id' => $noStatusSheet->id,
+            'time_slot' => '09:00',
+            'parameter_id' => $param->id,
+            'value' => 100,
+        ]);
+
+        // MAK #3 & #4 patuh sepanjang window 9..15 Des (7 hari) kecuali hanya uji pada 14 & 15 agar ringkas:
+        // untuk seluruh tanggal window, buat patuh pada MAK #3 (RSH) & MAK #4 (OPS + reading).
+        for ($day = 9; $day <= 15; $day++) {
+            $date = sprintf('2026-12-%02d', $day);
+
+            OperatorLogsheet::factory()->create([
+                'unit_id' => $unit->id,
+                'engine_id' => $mCompliantRsh->id,
+                'log_date' => $date,
+                'machine_status' => MachineStatus::Rsh,
+            ]);
+
+            $opsSheet = OperatorLogsheet::factory()->create([
+                'unit_id' => $unit->id,
+                'engine_id' => $mCompliantOps->id,
+                'log_date' => $date,
+                'machine_status' => MachineStatus::Ops,
+            ]);
+            OperatorLogsheetReading::create([
+                'logsheet_id' => $opsSheet->id,
+                'time_slot' => '09:00',
+                'parameter_id' => $param->id,
+                'value' => 250,
+            ]);
+
+            if ($day !== 14) {
+                OperatorLogsheet::factory()->create([
+                    'unit_id' => $unit->id,
+                    'engine_id' => $mNoStatusWithReadings->id,
+                    'log_date' => $date,
+                    'machine_status' => MachineStatus::Ops,
+                ]);
+            }
+            if ($day !== 15) {
+                OperatorLogsheet::factory()->create([
+                    'unit_id' => $unit->id,
+                    'engine_id' => $mMissing->id,
+                    'log_date' => $date,
+                    'machine_status' => MachineStatus::Ops,
+                ]);
+            }
+        }
+
+        $this->actingAs($this->userWithRole(RoleName::SuperAdmin))
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->loadDeferredProps('super_admin_oversight', fn ($reload) => $reload
+                    ->where('superAdminOversight.logsheet_issues.summary.total', 2)
+                    ->where('superAdminOversight.logsheet_issues.summary.tidak_input_tanpa_status', 1)
+                    ->where('superAdminOversight.logsheet_issues.summary.tanpa_status_mesin', 1)
+                    ->where('superAdminOversight.logsheet_issues.items', function ($items) use ($mMissing, $mNoStatusWithReadings): bool {
+                        $collection = collect($items);
+
+                        return $collection->contains(fn ($i): bool => $i['machine_id'] === $mMissing->id && $i['issue_type'] === 'tidak_input_tanpa_status')
+                            && $collection->contains(fn ($i): bool => $i['machine_id'] === $mNoStatusWithReadings->id && $i['issue_type'] === 'tanpa_status_mesin');
+                    })));
+    }
+
+    public function test_missed_schedules_and_unscheduled_coordinators_across_divisions(): void
+    {
+        $this->seedAccessControl();
+        Carbon::setTestNow(Carbon::create(2026, 12, 15, 10, 0, 0, 'Asia/Makassar'));
+
+        $unit = Unit::factory()->create(['name' => 'PLTD Kolaka']);
+        $coordK3 = Employee::factory()->create([
+            'unit_id' => $unit->id,
+            'name' => 'Rahmat K3',
+            'position' => EmployeePosition::KoordinatorK3->value,
+            'is_active' => true,
+        ]);
+
+        // Patrol Check Operasi Regu A direncanakan tgl 15 Des, belum ada input/realisasi.
+        OperasiPatrolCheckJadwal::factory()->create([
+            'unit_id' => $unit->id,
+            'year' => 2026,
+            'month' => 12,
+            'regu' => 'A',
+            'rencana' => ['15' => 'P'],
+            'realisasi' => [],
+        ]);
+
+        // K3 Patrol Check tgl 15: satu belum realisasi, satu sudah realisasi.
+        K3PatrolCheckJadwal::create([
+            'unit_id' => $unit->id,
+            'year' => 2026,
+            'month' => 12,
+            'no_urut' => 1,
+            'employee_id' => $coordK3->id,
+            'uraian' => 'Cek APAR Area Mesin',
+            'rencana' => [15],
+            'realisasi' => [],
+            'bobot_sla' => '1',
+            'sort_order' => 1,
+        ]);
+        K3PatrolCheckJadwal::create([
+            'unit_id' => $unit->id,
+            'year' => 2026,
+            'month' => 12,
+            'no_urut' => 2,
+            'employee_id' => $coordK3->id,
+            'uraian' => 'Cek Jalur Evakuasi',
+            'rencana' => [15],
+            'realisasi' => [15],
+            'bobot_sla' => '1',
+            'sort_order' => 2,
+        ]);
+
+        // Super Admin melihat 2 tugas terlewat (1 operasi, 1 k3) & koordinator K3 belum buat Kegiatan Rutin K3L.
+        $this->actingAs($this->userWithRole(RoleName::SuperAdmin))
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->loadDeferredProps('super_admin_oversight', fn ($reload) => $reload
+                    ->where('superAdminOversight.missed_schedules.summary.total', 2)
+                    ->where('superAdminOversight.missed_schedules.summary.by_module.operasi', 1)
+                    ->where('superAdminOversight.missed_schedules.summary.by_module.k3', 1)
+                    ->where('superAdminOversight.unscheduled_coordinators.items', function ($items): bool {
+                        $k3Row = collect($items)->firstWhere('module', 'k3');
+
+                        return $k3Row !== null
+                            && $k3Row['coordinator_name'] === 'Rahmat K3'
+                            && collect($k3Row['missing_schedules'])->contains('key', 'k3:kegiatan-rutin')
+                            && ! collect($k3Row['missing_schedules'])->contains('key', 'k3:patrol-check');
+                    })));
+
+        // TL K3 hanya melihat temuan divisi k3 (tidak melihat temuan operasi).
+        $this->actingAs($this->userWithRole(RoleName::TeamLeaderK3, $unit))
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->loadDeferredProps('super_admin_oversight', fn ($reload) => $reload
+                    ->where('superAdminOversight.missed_schedules.summary.total', 1)
+                    ->where('superAdminOversight.missed_schedules.items.0.module', 'k3')
+                    ->where('superAdminOversight.missed_schedules.items.0.title', 'Cek APAR Area Mesin')));
+    }
+
+    public function test_mutasi_issues_detects_missing_unhanded_and_unreceived_ended_shifts(): void
+    {
+        $this->seedAccessControl();
+        // 15 Des 2026 pukul 17:00 WITA:
+        // - Hari 15 shift pagi (selesai 16:00) SUDAH berakhir
+        // - Hari 15 shift sore (selesai 22:00) & malam BELUM berakhir
+        // - Hari 14 shift malam selesai 15 Des 08:00 (SUDAH berakhir)
+        Carbon::setTestNow(Carbon::create(2026, 12, 15, 17, 0, 0, 'Asia/Makassar'));
+
+        $unit = Unit::factory()->create(['name' => 'PLTD Bau-Bau']);
+
+        // Penuhi semua slot masa lalu 9..14 Des kecuali 14 sore (belum_diserahkan) dan 14 malam (belum_diterima);
+        // lalu 15 pagi dibiarkan belum dibuat sama sekali.
+        for ($day = 9; $day <= 14; $day++) {
+            $date = sprintf('2026-12-%02d', $day);
+            foreach (['pagi', 'sore', 'malam'] as $shift) {
+                if ($day === 14 && $shift === 'sore') {
+                    // Draft — belum diserahkan.
+                    OperatorMutasi::factory()->create([
+                        'unit_id' => $unit->id,
+                        'tanggal' => $date,
+                        'shift' => $shift,
+                        'regu_penyerah' => 'B',
+                        'penyerah_nama' => 'Operator Draft',
+                        'diserahkan_at' => null,
+                        'diterima_at' => null,
+                    ]);
+
+                    continue;
+                }
+                if ($day === 14 && $shift === 'malam') {
+                    // Sudah diserahkan tapi belum diterima.
+                    OperatorMutasi::factory()->create([
+                        'unit_id' => $unit->id,
+                        'tanggal' => $date,
+                        'shift' => $shift,
+                        'regu_penyerah' => 'C',
+                        'penyerah_nama' => 'Operator Penyerah',
+                        'diserahkan_at' => '2026-12-15 08:05:00',
+                        'diterima_at' => null,
+                    ]);
+
+                    continue;
+                }
+
+                OperatorMutasi::factory()->create([
+                    'unit_id' => $unit->id,
+                    'tanggal' => $date,
+                    'shift' => $shift,
+                    'regu_penyerah' => 'A',
+                    'diserahkan_at' => $date.' 16:00:00',
+                    'diterima_at' => $date.' 16:05:00',
+                ]);
+            }
+        }
+
+        $this->actingAs($this->userWithRole(RoleName::TeamLeaderOperasi, $unit))
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->loadDeferredProps('super_admin_oversight', fn ($reload) => $reload
+                    ->where('superAdminOversight.mutasi_issues.summary.total', 3)
+                    ->where('superAdminOversight.mutasi_issues.summary.belum_dibuat', 1)
+                    ->where('superAdminOversight.mutasi_issues.summary.belum_diserahkan', 1)
+                    ->where('superAdminOversight.mutasi_issues.summary.belum_diterima', 1)));
+    }
+}

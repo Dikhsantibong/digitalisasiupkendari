@@ -408,6 +408,319 @@ class ScheduleTaskTracker
     }
 
     /**
+     * Audit incomplete required tasks for one jadwal table across multiple dates & units.
+     *
+     * Grouped by table period so each jadwal table is queried at most once per
+     * (year, month) instead of once per day.
+     *
+     * @param  array<string, mixed>  $table
+     * @param  list<Carbon>  $dates
+     * @param  list<int>  $unitIds
+     * @param  array<int, string>  $unitNames
+     * @return list<array{
+     *     id: string,
+     *     table_key: string,
+     *     module: string,
+     *     module_label: string,
+     *     label: string,
+     *     title: string,
+     *     unit_id: int,
+     *     unit_name: string,
+     *     date: string,
+     *     assignment_type: 'personal'|'regu'|'unit',
+     *     assignee_label: string,
+     *     regu: string|null,
+     *     leader_name: string|null,
+     *     action_label: string|null,
+     *     url: string|null,
+     * }>
+     */
+    public function auditMissedTasksForTable(array $table, array $dates, array $unitIds, array $unitNames): array
+    {
+        if (empty($table['requires_input']) || $dates === [] || $unitIds === [] || ! $this->supportsAssignee($table)) {
+            return [];
+        }
+
+        $periods = [];
+        foreach ($dates as $date) {
+            $localDate = Carbon::instance($date)->timezone(PresenceRecorder::TIMEZONE)->startOfDay();
+            $key = self::cellKey($table['period'], $table['match'] ?? 'day', $localDate);
+            if ($key === null) {
+                continue;
+            }
+
+            $period = self::periodFor($table, $localDate);
+            $periodKey = $period['year'].'-'.$period['month'];
+            $periods[$periodKey]['year'] = $period['year'];
+            $periods[$periodKey]['month'] = $period['month'];
+            $periods[$periodKey]['dates'][] = ['date' => $localDate, 'key' => $key];
+        }
+
+        if ($periods === []) {
+            return [];
+        }
+
+        [$moduleLabel] = ScheduleCatalog::MODULES[$table['module']];
+        $completionCache = [];
+        $shiftLeaders = null;
+        $missed = [];
+        $seen = [];
+
+        foreach ($periods as $periodGroup) {
+            $query = $table['model']::query()
+                ->whereIn('unit_id', $unitIds)
+                ->where('year', $periodGroup['year']);
+
+            if ($table['period'] === 'month') {
+                $query->where('month', $periodGroup['month']);
+            }
+            if (isset($table['where'])) {
+                ($table['where'])($query);
+            }
+            if (isset($table['with'])) {
+                $query->with($table['with']);
+            }
+
+            $rows = $query->get();
+            if ($rows->isEmpty()) {
+                continue;
+            }
+
+            $personColumn = $table['person'] ?? null;
+            $employeesById = collect();
+            if ($personColumn !== null) {
+                $personIds = $rows->pluck($personColumn)->filter()->map(fn ($id): int => (int) $id)->unique()->values()->all();
+                if ($personIds !== []) {
+                    $employeesById = Employee::query()
+                        ->whereIn('id', $personIds)
+                        ->with('user')
+                        ->get()
+                        ->keyBy('id');
+                }
+            }
+
+            foreach ($periodGroup['dates'] as ['date' => $localDate, 'key' => $key]) {
+                $dateStr = $localDate->toDateString();
+
+                foreach ($rows as $row) {
+                    $details = [];
+                    foreach ($table['cells'] as $column) {
+                        $value = self::cellValue(
+                            data_get($row, $column),
+                            $key,
+                            $table['codes'] ?? [],
+                            $table['exclude_codes'] ?? [],
+                        );
+
+                        if ($value !== null) {
+                            $details[] = str_starts_with($column, 'beban_') ? 'beban '.substr($column, 6).'%' : $value;
+                        }
+                    }
+
+                    if ($details === []) {
+                        continue;
+                    }
+
+                    $rowUnitId = (int) $row->unit_id;
+                    $unitName = (string) ($unitNames[$rowUnitId] ?? 'Unit');
+                    $rawTitle = trim(($table['title'])($row)) ?: $table['label'];
+                    $shown = array_values(array_filter(
+                        $details,
+                        fn (string $d): bool => $d !== '' && ! in_array(strtoupper($d), ['1', 'R', 'D', 'TRUE', 'X', 'V'], true),
+                    ));
+                    $title = $shown === [] ? $rawTitle : $rawTitle.' ('.implode(', ', $shown).')';
+
+                    $employeeId = $personColumn !== null && $row->{$personColumn} !== null ? (int) $row->{$personColumn} : null;
+
+                    $reguCodes = [];
+                    if (! empty($table['regu_cell'])) {
+                        foreach ($details as $detail) {
+                            $reguCodes = [...$reguCodes, ...ScheduleCatalog::extractReguCodes($detail)];
+                        }
+                    }
+                    if ($reguCodes === [] && $employeeId === null && isset($table['regu_column'])) {
+                        $reguCodes = ScheduleCatalog::extractReguCodes((string) ($row->{$table['regu_column']} ?? ''));
+                    }
+                    $reguCodes = array_values(array_unique($reguCodes));
+
+                    $unitAssign = $employeeId === null && $reguCodes === [] && (isset($table['assign_permissions']) || isset($table['assign_employees']));
+
+                    if ($reguCodes !== []) {
+                        if ($shiftLeaders === null) {
+                            $shiftLeaders = Employee::query()
+                                ->whereIn('unit_id', $unitIds)
+                                ->where('is_active', true)
+                                ->where('is_shift_leader', true)
+                                ->whereNotNull('regu')
+                                ->where('regu', '!=', '')
+                                ->get(['unit_id', 'name', 'regu'])
+                                ->keyBy(fn (Employee $e): string => $e->unit_id.'|'.strtoupper(trim((string) $e->regu)));
+                        }
+
+                        foreach ($reguCodes as $reguCode) {
+                            $dedup = $table['key'].'|'.$rowUnitId.'|'.$dateStr.'|regu:'.$reguCode;
+                            if (isset($seen[$dedup])) {
+                                continue;
+                            }
+                            $seen[$dedup] = true;
+
+                            $completed = $this->checkCompleted($table['key'], $row, null, null, $reguCode, $rowUnitId, $localDate, true, $completionCache);
+                            if ($completed) {
+                                continue;
+                            }
+
+                            $leaderName = $shiftLeaders->get($rowUnitId.'|'.$reguCode)?->name;
+                            $reguTitle = str_contains($title, $reguCode) ? $title : "{$title} (Regu {$reguCode})";
+                            [$url, $actionLabel] = $this->resolveAuditActionUrl($table, $rowUnitId, $localDate);
+
+                            $missed[] = [
+                                'id' => $table['key'].':'.$rowUnitId.':'.$dateStr.':regu:'.$reguCode,
+                                'table_key' => $table['key'],
+                                'module' => $table['module'],
+                                'module_label' => $moduleLabel,
+                                'label' => $table['label'],
+                                'title' => $reguTitle,
+                                'unit_id' => $rowUnitId,
+                                'unit_name' => $unitName,
+                                'date' => $dateStr,
+                                'assignment_type' => 'regu',
+                                'assignee_label' => "Regu {$reguCode}",
+                                'regu' => $reguCode,
+                                'leader_name' => $leaderName,
+                                'action_label' => $actionLabel,
+                                'url' => $url,
+                            ];
+                        }
+
+                        continue;
+                    }
+
+                    if ($employeeId !== null) {
+                        /** @var Employee|null $employee */
+                        $employee = $employeesById->get($employeeId);
+                        $empUser = $employee?->user;
+                        $empRegu = $employee !== null && $employee->regu !== null && trim($employee->regu) !== ''
+                            ? strtoupper(trim($employee->regu))
+                            : null;
+
+                        $dedup = $table['key'].'|'.$rowUnitId.'|'.$dateStr.'|emp:'.$employeeId.'|'.$title;
+                        if (isset($seen[$dedup])) {
+                            continue;
+                        }
+                        $seen[$dedup] = true;
+
+                        $completed = $this->checkCompleted($table['key'], $row, $empUser, $employee, $empRegu, $rowUnitId, $localDate, true, $completionCache);
+                        if ($completed) {
+                            continue;
+                        }
+
+                        [$url, $actionLabel] = $this->resolveAuditActionUrl($table, $rowUnitId, $localDate);
+
+                        $missed[] = [
+                            'id' => $table['key'].':'.$rowUnitId.':'.$dateStr.':emp:'.$employeeId.':'.substr(md5($title), 0, 6),
+                            'table_key' => $table['key'],
+                            'module' => $table['module'],
+                            'module_label' => $moduleLabel,
+                            'label' => $table['label'],
+                            'title' => $title,
+                            'unit_id' => $rowUnitId,
+                            'unit_name' => $unitName,
+                            'date' => $dateStr,
+                            'assignment_type' => 'personal',
+                            'assignee_label' => (string) ($employee?->name ?? $rawTitle),
+                            'regu' => $empRegu,
+                            'leader_name' => null,
+                            'action_label' => $actionLabel,
+                            'url' => $url,
+                        ];
+
+                        continue;
+                    }
+
+                    if ($unitAssign) {
+                        $dedup = $table['key'].'|'.$rowUnitId.'|'.$dateStr.'|unit|'.$title;
+                        if (isset($seen[$dedup])) {
+                            continue;
+                        }
+                        $seen[$dedup] = true;
+
+                        $completed = $this->checkCompleted($table['key'], $row, null, null, null, $rowUnitId, $localDate, true, $completionCache);
+                        if ($completed) {
+                            continue;
+                        }
+
+                        [$url, $actionLabel] = $this->resolveAuditActionUrl($table, $rowUnitId, $localDate);
+
+                        $missed[] = [
+                            'id' => $table['key'].':'.$rowUnitId.':'.$dateStr.':unit:'.substr(md5($title), 0, 6),
+                            'table_key' => $table['key'],
+                            'module' => $table['module'],
+                            'module_label' => $moduleLabel,
+                            'label' => $table['label'],
+                            'title' => $title,
+                            'unit_id' => $rowUnitId,
+                            'unit_name' => $unitName,
+                            'date' => $dateStr,
+                            'assignment_type' => 'unit',
+                            'assignee_label' => "Tim {$moduleLabel}",
+                            'regu' => null,
+                            'leader_name' => null,
+                            'action_label' => $actionLabel,
+                            'url' => $url,
+                        ];
+                    }
+                }
+            }
+        }
+
+        return $missed;
+    }
+
+    /**
+     * @param  array<string, mixed>  $table
+     * @return array{0: string|null, 1: string|null}
+     */
+    private function resolveAuditActionUrl(array $table, int $unitId, Carbon $date): array
+    {
+        $action = $table['action'] ?? null;
+        if (is_array($action) && isset($action['route'])) {
+            $params = [
+                ...($action['params'] ?? []),
+                'unit_id' => $unitId,
+                'month' => $date->month,
+                'year' => $date->year,
+            ];
+            if (! empty($action['pass_day'])) {
+                $params['day'] = $date->day;
+            }
+            if (! empty($action['pass_date'])) {
+                $params['tanggal'] = $date->toDateString();
+            }
+
+            try {
+                return [route($action['route'], $params, false), $action['label'] ?? 'Buka Input'];
+            } catch (\Throwable) {
+                return [null, $action['label'] ?? 'Buka Input'];
+            }
+        }
+
+        ['year' => $periodYear, 'month' => $periodMonth] = self::periodFor($table, $date);
+
+        try {
+            $url = route($table['route'], [
+                ...($table['route_params'] ?? []),
+                'unit_id' => $unitId,
+                'month' => $periodMonth,
+                'year' => $periodYear,
+            ], false);
+
+            return [$url, 'Buka Jadwal'];
+        } catch (\Throwable) {
+            return [null, 'Buka Jadwal'];
+        }
+    }
+
+    /**
      * Resolve period (year, month) for calendar date, accounting for cut-off
      * tables (16th previous month through 15th selected month).
      *
@@ -529,8 +842,8 @@ class ScheduleTaskTracker
     private function checkCompleted(
         string $tableKey,
         Model $row,
-        User $user,
-        Employee $employee,
+        ?User $user,
+        ?Employee $employee,
         ?string $regu,
         int $unitId,
         Carbon $date,
@@ -546,7 +859,7 @@ class ScheduleTaskTracker
             $unitId,
             $date->toDateString(),
             $row->getKey() ?? '0',
-            $user->id,
+            $user?->id ?? 0,
             $regu ?? '-',
         ]);
 
@@ -560,8 +873,8 @@ class ScheduleTaskTracker
     private function computeCompleted(
         string $tableKey,
         Model $row,
-        User $user,
-        Employee $employee,
+        ?User $user,
+        ?Employee $employee,
         ?string $regu,
         int $unitId,
         Carbon $date,
@@ -690,8 +1003,8 @@ class ScheduleTaskTracker
 
     private function isOperasi5s5rCompleted(
         Model $row,
-        User $user,
-        Employee $employee,
+        ?User $user,
+        ?Employee $employee,
         ?string $regu,
         int $unitId,
         int $year,
@@ -717,7 +1030,7 @@ class ScheduleTaskTracker
             }
         }
 
-        $scheduledShift = $this->scheduledShiftName($employee->id, $dateString);
+        $scheduledShift = $employee !== null ? $this->scheduledShiftName($employee->id, $dateString) : null;
 
         $itemQuery = OperasiProgram5s5rItem::query()
             ->where('unit_id', $unitId)
@@ -732,17 +1045,28 @@ class ScheduleTaskTracker
             ->where('day', $day);
 
         $scopeCheck = function ($q) use ($user, $scheduledShift, $unitId, $regu): void {
-            $q->where('input_by', $user->id);
+            $hasCondition = false;
+
+            if ($user !== null) {
+                $q->where('input_by', $user->id);
+                $hasCondition = true;
+            }
 
             if ($scheduledShift !== null) {
-                $q->orWhere('shift', $scheduledShift);
+                $hasCondition ? $q->orWhere('shift', $scheduledShift) : $q->where('shift', $scheduledShift);
+                $hasCondition = true;
             }
 
             if ($regu !== null) {
                 $reguUserIds = $this->reguUserIds($unitId, $regu);
                 if ($reguUserIds !== []) {
-                    $q->orWhereIn('input_by', $reguUserIds);
+                    $hasCondition ? $q->orWhereIn('input_by', $reguUserIds) : $q->whereIn('input_by', $reguUserIds);
+                    $hasCondition = true;
                 }
+            }
+
+            if (! $hasCondition) {
+                $q->whereRaw('1 = 0');
             }
         };
 
@@ -772,7 +1096,7 @@ class ScheduleTaskTracker
 
     private function isOperasiFlmCompleted(
         ?string $regu,
-        User $user,
+        ?User $user,
         int $unitId,
         int $year,
         int $month,
@@ -792,20 +1116,32 @@ class ScheduleTaskTracker
             return true;
         }
 
-        $reguUserIds = $regu !== null ? $this->reguUserIds($unitId, $regu) : [$user->id];
-        if (! in_array($user->id, $reguUserIds, true)) {
+        $reguUserIds = $regu !== null
+            ? $this->reguUserIds($unitId, $regu)
+            : ($user !== null ? [$user->id] : []);
+        if ($user !== null && ! in_array($user->id, $reguUserIds, true)) {
             $reguUserIds[] = $user->id;
+        }
+
+        if ($reguUserIds === [] && $regu === null) {
+            return false;
         }
 
         return OperasiFlmMonitoring::query()
             ->where('unit_id', $unitId)
             ->whereDate('tanggal', $dateString)
             ->where(function ($q) use ($reguUserIds, $regu): void {
-                $q->whereIn('input_by', $reguUserIds)
-                    ->orWhereIn('reported_by', $reguUserIds);
+                $hasCondition = false;
+                if ($reguUserIds !== []) {
+                    $q->whereIn('input_by', $reguUserIds)
+                        ->orWhereIn('reported_by', $reguUserIds);
+                    $hasCondition = true;
+                }
 
                 if ($regu !== null) {
-                    $q->orWhere('reporter_shift', 'like', "%Regu {$regu}%");
+                    $hasCondition
+                        ? $q->orWhere('reporter_shift', 'like', "%Regu {$regu}%")
+                        : $q->where('reporter_shift', 'like', "%Regu {$regu}%");
                 }
             })
             ->exists();

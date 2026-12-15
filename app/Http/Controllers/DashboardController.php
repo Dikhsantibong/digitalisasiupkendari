@@ -16,6 +16,7 @@ use App\Services\Dashboard\K3Dashboard;
 use App\Services\Dashboard\LogistikDashboard;
 use App\Services\Dashboard\OperasiDashboard;
 use App\Services\Dashboard\PdmDashboard;
+use App\Services\Dashboard\SuperAdminOversight;
 use App\Services\Monitoring\InputCatalog;
 use App\Services\Monitoring\InputCompleteness;
 use App\Services\Operasi\UnitFuelTypes;
@@ -58,6 +59,7 @@ class DashboardController extends Controller
         private readonly K3Dashboard $k3Dashboard,
         private readonly LogistikDashboard $logistikDashboard,
         private readonly PdmDashboard $pdmDashboard,
+        private readonly SuperAdminOversight $superAdminOversight,
         private readonly ApprovalInbox $inbox,
     ) {}
 
@@ -78,6 +80,8 @@ class DashboardController extends Controller
         $hasAny = fn (PermissionName ...$permissions): bool => collect($permissions)
             ->contains(fn (PermissionName $permission): bool => $user->hasPermissionTo($permission));
 
+        $oversightModules = SuperAdminOversight::allowedModulesFor($user);
+
         $scope = [
             // TL & Staf Operasi hold only the Pengusahaan permissions (Akses 2).
             'operasi' => $hasAny(PermissionName::OperasiInputView, PermissionName::OperasiLaporanView, PermissionName::OperatorLogsheetView, PermissionName::OperasiPengusahaanView),
@@ -86,6 +90,7 @@ class DashboardController extends Controller
             'logistik' => $hasAny(PermissionName::LogistikInputView, PermissionName::LogistikLaporanView),
             'pdm' => $hasAny(PermissionName::PdmInputView, PermissionName::PdmLaporanView),
             'units' => $user->can('viewAny', Unit::class),
+            'oversight' => $oversightModules !== [],
         ];
 
         $modules = array_keys(array_filter(array_intersect_key($scope, self::MODULE_GROUPS)));
@@ -118,6 +123,9 @@ class DashboardController extends Controller
             'k3' => $scope['k3'] ? Inertia::defer(fn (): array => $this->k3Dashboard->build($units, $now), 'k3') : null,
             'logistik' => $scope['logistik'] ? Inertia::defer(fn (): array => $this->logistikDashboard->build($units, $now), 'logistik') : null,
             'pdm' => $scope['pdm'] ? Inertia::defer(fn (): array => $this->pdmDashboard->build($units, $now), 'pdm') : null,
+            'superAdminOversight' => $scope['oversight']
+                ? Inertia::defer(fn (): array => $this->superAdminOversight->build($units, $now, $oversightModules), 'super_admin_oversight')
+                : null,
             'statusBreakdown' => $scope['units']
                 ? collect(UnitStatus::cases())->map(fn (UnitStatus $s): array => [
                     'status' => $s->value, 'label' => $s->label(), 'tone' => $s->tone(), 'total' => $units->where('status', $s)->count(),
