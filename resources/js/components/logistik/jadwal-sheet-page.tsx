@@ -2,7 +2,6 @@ import { Head, router } from '@inertiajs/react';
 import {
     CalendarCheck,
     Download,
-    Eraser,
     FileSpreadsheet,
     ImagePlus,
     Plus,
@@ -10,7 +9,7 @@ import {
     Trash2,
     X,
 } from 'lucide-react';
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useState } from 'react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
 import { EmployeePicPicker } from '@/components/jadwal/employee-picker';
@@ -143,52 +142,9 @@ export function LogistikJadwalSheetPage({
     const [autoFilling, setAutoFilling] = useState(false);
     const [exporting, setExporting] = useState(false);
     const compact = useCompactLayout();
-    // Jadwal Shift: pick a code in the palette, then click / drag the cells (as the Jadwal FLM).
-    const [shiftBrush, setShiftBrush] = useState<string>('P');
-    const painting = useRef(false);
+    const isAutoShift = sheet.layout === 'shift';
+    const editable = can_write && !isAutoShift;
     const hasAutoFill = AUTO_FILL_SHEETS.includes(sheet.key);
-
-    useEffect(() => {
-        const stop = () => {
-            painting.current = false;
-        };
-        window.addEventListener('pointerup', stop);
-
-        return () => window.removeEventListener('pointerup', stop);
-    }, []);
-
-    useEffect(() => {
-        if (!can_write || sheet.layout !== 'shift') {
-            return;
-        }
-
-        const onKey = (e: KeyboardEvent) => {
-            const target = e.target as HTMLElement;
-
-            if (
-                e.ctrlKey ||
-                e.metaKey ||
-                e.altKey ||
-                ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) ||
-                target.isContentEditable
-            ) {
-                return;
-            }
-
-            const key = e.key.toUpperCase();
-
-            if (key === 'BACKSPACE' || key === 'DELETE') {
-                setShiftBrush('');
-            } else if (key === 'O') {
-                setShiftBrush('OF');
-            } else if (key in codes) {
-                setShiftBrush(key);
-            }
-        };
-        window.addEventListener('keydown', onKey);
-
-        return () => window.removeEventListener('keydown', onKey);
-    }, [can_write, sheet.layout, codes]);
 
     const routes = sheet.menu === 'input' ? inputSheet : jadwalSheet;
     const menuIndex =
@@ -250,36 +206,6 @@ export function LogistikJadwalSheetPage({
     };
 
     const code = (row: JadwalRow, col: number) => row.days[String(col)] ?? '';
-
-    const paintShift = (index: number, col: number) => {
-        if (!can_write || code(rows[index], col) === shiftBrush) {
-            return;
-        }
-
-        setCode(index, col, shiftBrush);
-    };
-
-    /** Isi Otomatis Jadwal Shift: every non-red day → P (Pagi), red days (Sabtu/Minggu/libur) → OF. */
-    const autoFillShiftPagi = () => {
-        setRows((current) =>
-            current.map((row) => {
-                if (row.nama.trim() === '') {
-                    return row;
-                }
-
-                const days: Record<string, string> = {};
-                columns.forEach((column) => {
-                    days[String(column.col)] = column.is_red ? 'OF' : 'P';
-                });
-
-                return { ...row, days_manual: { ...days }, days };
-            }),
-        );
-        setDirty(true);
-        toast.success(
-            'Jadwal diisi Pagi (P) untuk semua hari kerja, hari libur = OF. Klik Simpan untuk menyimpan.',
-        );
-    };
 
     const addRow = (section: string | null = null) => {
         setRows((current) => {
@@ -981,7 +907,6 @@ export function LogistikJadwalSheetPage({
                     <th rowSpan={3} className={`${th} w-20`}>
                         PERSENTASE KEHADIRAN
                     </th>
-                    {can_write && <th rowSpan={3} className={`${th} w-9`} />}
                 </tr>
                 <tr>
                     {columns.map((column) => (
@@ -1016,81 +941,70 @@ export function LogistikJadwalSheetPage({
                 </tr>
             </thead>
             <tbody>
-                {rows.map((row, index) => {
-                    const rekap = rekapAbsensi(row);
+                {rows.length === 0 ? (
+                    <tr>
+                        <td
+                            colSpan={9 + columns.length}
+                            className={`${td} p-4 text-center text-muted-foreground`}
+                        >
+                            Belum ada pegawai / user Logistik aktif pada unit ini.
+                        </td>
+                    </tr>
+                ) : (
+                    rows.map((row, index) => {
+                        const rekap = rekapAbsensi(row);
 
-                    return (
-                        <tr key={index}>
-                            <td
-                                className={`${td} p-1 text-center font-semibold`}
-                            >
-                                {index + 1}
-                            </td>
-                            <td
-                                className={`${td} p-0 align-middle whitespace-normal`}
-                            >
-                                <AutoWrapCellInput
-                                    value={row.pic}
-                                    onChange={(value) =>
-                                        updateRow(index, { pic: value })
-                                    }
-                                    className="px-1.5 py-1 text-xs focus:bg-yellow-50 dark:focus:bg-yellow-950/40"
-                                    disabled={!can_write}
-                                />
-                            </td>
-                            <td className={`${td} p-0`}>
-                                {namaInput(index, 'Nama personil', true)}
-                            </td>
-                            {columns.map((column) => {
-                                const value = code(row, column.col);
-
-                                return (
-                                    <td
-                                        key={column.col}
-                                        onPointerDown={(e) => {
-                                            if (!can_write) {
-                                                return;
-                                            }
-
-                                            e.preventDefault();
-                                            painting.current = true;
-                                            paintShift(index, column.col);
-                                        }}
-                                        onPointerEnter={() => {
-                                            if (can_write && painting.current) {
-                                                paintShift(index, column.col);
-                                            }
-                                        }}
-                                        title={
-                                            can_write
-                                                ? shiftBrush === ''
-                                                    ? `Klik / geser untuk menghapus kode tanggal ${column.col}`
-                                                    : `Klik / geser untuk mengisi ${shiftBrush} pada tanggal ${column.col}`
-                                                : undefined
-                                        }
-                                        className={`${td} h-7 min-w-7 p-0 text-center font-semibold select-none ${can_write ? 'cursor-pointer hover:ring-1 hover:ring-primary/50 hover:ring-inset' : ''} ${column.is_holiday ? 'bg-red-500/80' : value === 'OF' ? 'bg-[#ffc000]/70' : (SHIFT_TONE[value] ?? '')}`}
-                                    >
-                                        {value}
-                                    </td>
-                                );
-                            })}
-                            {(['P', 'S', 'I', 'C', 'M'] as const).map((key) => (
+                        return (
+                            <tr key={row.employee_id ?? index}>
                                 <td
-                                    key={key}
                                     className={`${td} p-1 text-center font-semibold`}
                                 >
-                                    {rekap[key]}
+                                    {index + 1}
                                 </td>
-                            ))}
-                            <td
-                                className={`${td} bg-lime-500/80 p-1 text-center font-bold`}
-                            >
-                                {rekap.kehadiran}
-                            </td>
-                            {removeButton(index)}
-                        </tr>
-                    );
-                })}
+                                <td
+                                    className={`${td} px-2 py-1 align-middle whitespace-normal font-medium`}
+                                >
+                                    {row.pic}
+                                </td>
+                                <td
+                                    className={`${td} px-2 py-1 align-middle whitespace-normal font-medium`}
+                                >
+                                    {row.nama}
+                                </td>
+                                {columns.map((column) => {
+                                    const value = code(row, column.col);
+                                    const note =
+                                        row.day_notes?.[String(column.col)];
+
+                                    return (
+                                        <td
+                                            key={column.col}
+                                            title={note || undefined}
+                                            className={`${td} h-7 min-w-7 p-0 text-center font-semibold select-none ${column.is_holiday ? 'bg-red-500/80 text-white' : value === 'OF' ? 'bg-[#ffc000]/70 text-slate-900' : (SHIFT_TONE[value] ?? '')}`}
+                                        >
+                                            {value}
+                                        </td>
+                                    );
+                                })}
+                                {(['P', 'S', 'I', 'C', 'M'] as const).map(
+                                    (key) => (
+                                        <td
+                                            key={key}
+                                            className={`${td} p-1 text-center font-semibold`}
+                                        >
+                                            {rekap[key]}
+                                        </td>
+                                    ),
+                                )}
+                                <td
+                                    className={`${td} bg-lime-500/80 p-1 text-center font-bold`}
+                                >
+                                    {rekap.kehadiran}
+                                </td>
+                            </tr>
+                        );
+                    })
+                )}
             </tbody>
         </table>
     );
@@ -1911,7 +1825,7 @@ export function LogistikJadwalSheetPage({
                     options={options}
                     periodLabel={periodLabel}
                     hasSaved={has_saved}
-                    canWrite={can_write}
+                    canWrite={editable}
                     dirty={dirty}
                     saving={saving}
                     exporting={exporting}
@@ -1937,7 +1851,7 @@ export function LogistikJadwalSheetPage({
             'Klik sel tanggal: kosong → 1 (rencana) → ✓ (realisasi). Target kosong = jumlah rencana.',
         pelaksana:
             'Klik sel baris RENCANA untuk menandai rencana, baris REALISASI untuk menandai terlaksana. Target kosong = jumlah rencana.',
-        shift: `Pilih kode di panel lalu klik / geser sel tanggal (seperti Jadwal FLM): ${Object.entries(
+        shift: `Data ditarik otomatis dari absensi & jadwal kerja personil Logistik pada unit ini (tidak diinput manual). ${Object.entries(
             codes,
         )
             .map(([key, label]) => `${key} = ${label}`)
@@ -1988,7 +1902,7 @@ export function LogistikJadwalSheetPage({
                                 <Download className="size-4 text-rose-600" />
                                 PDF
                             </Button>
-                            {can_write && hasAutoFill && (
+                            {editable && hasAutoFill && (
                                 <Button
                                     variant="outline"
                                     onClick={autoFill}
@@ -2002,19 +1916,7 @@ export function LogistikJadwalSheetPage({
                                         : 'Isi Otomatis (Senin & Jumat)'}
                                 </Button>
                             )}
-                            {can_write && sheet.layout === 'shift' && (
-                                <Button
-                                    variant="outline"
-                                    onClick={autoFillShiftPagi}
-                                    disabled={saving}
-                                    className="gap-1.5"
-                                    title="Isi semua tanggal selain hari libur (Sabtu/Minggu/libur nasional) dengan P (Pagi); hari libur = OF"
-                                >
-                                    <CalendarCheck className="size-4 text-primary" />
-                                    Isi Otomatis (Pagi)
-                                </Button>
-                            )}
-                            {can_write && (
+                            {editable && (
                                 <Button
                                     onClick={() => save()}
                                     disabled={saving || autoFilling || !dirty}
@@ -2070,47 +1972,12 @@ export function LogistikJadwalSheetPage({
                 </div>
 
                 <p className="text-[13px] text-muted-foreground">
-                    {!has_saved &&
+                    {!has_saved && !isAutoShift &&
                         'Belum ada data tersimpan untuk periode ini — isian bawaan sudah disiapkan. '}
                     {legend[sheet.layout]}
+                    {isAutoShift && !has_saved && rows.length > 0 &&
+                        ' Belum ada catatan absensi atau jadwal kerja pada periode ini.'}
                 </p>
-
-                {can_write && sheet.layout === 'shift' && (
-                    <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border bg-card p-2">
-                        <span className="px-1.5 text-[12px] font-medium text-muted-foreground">
-                            Kode Shift:
-                        </span>
-                        {Object.entries(codes).map(([key, label]) => (
-                            <button
-                                key={key}
-                                type="button"
-                                onClick={() => setShiftBrush(key)}
-                                className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[12px] transition ${shiftBrush === key ? 'border-primary bg-primary/10 ring-2 ring-primary/30' : 'border-border hover:bg-muted'}`}
-                                title={`${label} — shortcut: ${key === 'OF' ? 'O' : key}`}
-                            >
-                                <span
-                                    className={`inline-flex h-5 min-w-6 items-center justify-center rounded border px-1 text-[10px] font-bold ${SHIFT_TONE[key] ?? ''}`}
-                                >
-                                    {key}
-                                </span>
-                                {label.split(' (')[0]}
-                            </button>
-                        ))}
-                        <button
-                            type="button"
-                            onClick={() => setShiftBrush('')}
-                            className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[12px] transition ${shiftBrush === '' ? 'border-primary bg-primary/10 ring-2 ring-primary/30' : 'border-border hover:bg-muted'}`}
-                            title="Shortcut: Backspace / Delete"
-                        >
-                            <Eraser className="size-3.5" />
-                            Hapus
-                        </button>
-                        <span className="ml-auto hidden px-1.5 text-[11px] text-muted-foreground lg:inline">
-                            Tip: klik atau geser sel jadwal; tekan P/O/S/I/C/M
-                            atau Backspace untuk hapus
-                        </span>
-                    </div>
-                )}
 
                 <div className="overflow-x-auto rounded-md border border-border bg-card">
                     {sheet.layout === 'kegiatan' && renderKegiatan()}
@@ -2123,7 +1990,7 @@ export function LogistikJadwalSheetPage({
                     {sheet.layout === 'maturity' && renderMaturity()}
                 </div>
 
-                {can_write &&
+                {editable &&
                     !['kegiatan', 'checklist', 'maturity'].includes(
                         sheet.layout,
                     ) && (

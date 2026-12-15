@@ -4,6 +4,7 @@ namespace App\Services\Monitoring;
 
 use App\Enums\MachineStatus;
 use App\Models\Unit;
+use App\Services\Logistik\LogistikShiftAttendance;
 use App\Services\Operasi\LogsheetMachineHours;
 use App\Services\Operator\PresenceRecorder;
 use Illuminate\Database\Query\Builder;
@@ -29,7 +30,10 @@ class InputCompleteness
     /** @var array{hours: array<string, array<int, array{filled: int, last: string|null}>>, gangguan: array<int, array{filled: int, last: string|null}>}|null */
     private ?array $logsheetSummary = null;
 
-    public function __construct(private readonly InputCatalog $catalog) {}
+    public function __construct(
+        private readonly InputCatalog $catalog,
+        private readonly LogistikShiftAttendance $logistikShift,
+    ) {}
 
     /**
      * @param  Collection<int, Unit>  $units
@@ -246,6 +250,7 @@ class InputCompleteness
             'star_stop_hours' => $this->measureStarStopCategory($unitIds, (string) $source['category'], $start, $end, ! empty($source['require_duration'])),
             'logsheet_peak_load' => $this->measureLogsheetPeakLoad($unitIds, $start, $end),
             'k3_inspection' => $this->measureK3Inspection($unitIds, $month, $year, (string) $source['form_code']),
+            'logistik_shift_attendance' => $this->logistikShift->completenessSummary($unitIds, $month, $year, $start, $end),
             default => [],
         };
     }

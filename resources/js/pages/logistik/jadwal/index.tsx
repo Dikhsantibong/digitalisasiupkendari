@@ -46,7 +46,7 @@ const JADWAL_LIST: JadwalCard[] = [
     {
         title: 'Jadwal Shift Operator Logistik & Gudang',
         description:
-            'Jadwal shift harian personil logistik (Pagi / Off / Sakit / Izin / Cuti / Mankir) dengan rekap absensi dan persentase kehadiran.',
+            'Jadwal shift & absensi harian personil Logistik (Pagi / Off / Sakit / Izin / Cuti / Mankir) — ditarik otomatis dari data absensi & jadwal kerja.',
         icon: Users,
         sheetKey: 'shift',
     },
@@ -193,11 +193,15 @@ export default function LogistikJadwalIndex({ filters, options }: Props) {
                                             <Button asChild className="w-full justify-center gap-2">
                                                 <Link href={sheet.index(item.sheetKey, { query: filters }).url}>
                                                     <Icon className="size-4" />
-                                                    Input Jadwal
+                                                    {item.sheetKey === 'shift'
+                                                        ? 'Lihat Jadwal'
+                                                        : 'Input Jadwal'}
                                                 </Link>
                                             </Button>
                                             <p className="text-center text-[11px] text-muted-foreground">
-                                                Input jadwal, simpan, cetak PDF &amp; unduh Excel
+                                                {item.sheetKey === 'shift'
+                                                    ? 'Otomatis dari absensi, cetak PDF & unduh Excel'
+                                                    : 'Input jadwal, simpan, cetak PDF & unduh Excel'}
                                             </p>
                                         </>
                                     ) : (

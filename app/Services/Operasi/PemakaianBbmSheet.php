@@ -2,8 +2,9 @@
 
 namespace App\Services\Operasi;
 
-use App\Models\OperasiStandMeter;
+use App\Models\Machine;
 use App\Models\Unit;
+use App\Services\Reports\UlReportScope;
 
 /**
  * The monthly Pemakaian Bahan Bakar sheet of a unit, laid out like Pemakaian
@@ -14,7 +15,10 @@ use App\Models\Unit;
  */
 class PemakaianBbmSheet
 {
-    public function __construct(private readonly UnitFuelTypes $fuels) {}
+    public function __construct(
+        private readonly UnitFuelTypes $fuels,
+        private readonly StandMeterSheet $standMeter,
+    ) {}
 
     /**
      * @return list<array{code: string, name: string, material_code: string|null, machines: list<array{id: int, name: string, type: string|null, serial_number: string|null}>}>
@@ -102,19 +106,25 @@ class PemakaianBbmSheet
     public function fromStandMeter(Unit $unit, int $month, int $year, array $columns, int $daysInMonth): array
     {
         $readings = [];
-        $meters = OperasiStandMeter::query()
-            ->where('unit_id', $unit->id)
-            ->where('month', $month)
-            ->where('year', $year)
-            ->whereIn('fuel_name', array_column($columns, 'code'))
-            ->get(['fuel_name', 'readings']);
+        $ulUnitIds = UlReportScope::unitIdsFor($unit->id);
+        $machines = Machine::query()
+            ->whereIn('unit_id', $ulUnitIds)
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'unit_id', 'name']);
+        $availableFuels = array_map(
+            fn (array $fuel): array => ['code' => $fuel['code'], 'name' => $fuel['name']],
+            $columns,
+        );
 
-        foreach ($meters as $meter) {
-            foreach ($meter->readings ?? [] as $row) {
+        foreach ($columns as $fuel) {
+            $built = $this->standMeter->build($unit, $fuel['code'], $month, $year, $ulUnitIds, $availableFuels, $machines);
+
+            foreach ($built['readings'] as $row) {
                 $day = (int) ($row['tgl'] ?? 0);
 
                 foreach ($row['machines'] ?? [] as $machineId => $cell) {
-                    $readings[$this->key($meter->fuel_name, (int) ($cell['machine_id'] ?? $machineId))][$day] = (float) ($cell['pemakaian'] ?? 0);
+                    $readings[$this->key($fuel['code'], (int) ($cell['machine_id'] ?? $machineId))][$day] = (float) ($cell['pemakaian'] ?? 0);
                 }
             }
         }

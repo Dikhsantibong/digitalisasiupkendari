@@ -64,6 +64,7 @@ type Props = {
     totals: StandTotals;
     catatan: string;
     has_saved: boolean;
+    synced_from_source?: boolean;
     can_manage: boolean;
     can_manage_master: boolean;
 };
@@ -93,6 +94,7 @@ export default function StandMeterIndex({
     readings: initialReadings = [],
     catatan: initialCatatan = '',
     has_saved,
+    synced_from_source = false,
     can_manage,
     can_manage_master,
 }: Props) {
@@ -102,7 +104,31 @@ export default function StandMeterIndex({
     const [rows, setRows] = useState<DailyStandRow[]>(initialReadings);
     const [catatan, setCatatan] = useState<string>(initialCatatan);
     const [isSaving, setIsSaving] = useState(false);
+    const [prevProps, setPrevProps] = useState({
+        fuel_name,
+        initialMachines,
+        initialReadings,
+        initialCatatan,
+    });
     const compact = useCompactLayout();
+
+    if (
+        prevProps.fuel_name !== fuel_name ||
+        prevProps.initialMachines !== initialMachines ||
+        prevProps.initialReadings !== initialReadings ||
+        prevProps.initialCatatan !== initialCatatan
+    ) {
+        setPrevProps({
+            fuel_name,
+            initialMachines,
+            initialReadings,
+            initialCatatan,
+        });
+        setFuelName(fuel_name || 'HSD');
+        setMachines(initialMachines);
+        setRows(initialReadings);
+        setCatatan(initialCatatan);
+    }
 
     // Recalculation Engine implementing:
     // 1. =IF(F17=0; 0; F16) (Stand Awal = Akhir Kemarin jika mesin operasi)
@@ -462,9 +488,23 @@ export default function StandMeterIndex({
                         />
                     )}
                     <p className="ml-auto self-center text-[13px] text-muted-foreground">
-                        {has_saved ? 'Tersimpan' : 'Belum pernah disimpan'}
+                        {has_saved
+                            ? 'Tersimpan'
+                            : synced_from_source
+                              ? 'Tersinkron otomatis (belum disimpan)'
+                              : 'Belum pernah disimpan'}
                     </p>
                 </div>
+
+                {synced_from_source && (
+                    <div className="rounded-md border border-sky-200 bg-sky-50 px-3.5 py-2 text-[13px] text-sky-900 dark:border-sky-900/60 dark:bg-sky-950/40 dark:text-sky-100">
+                        Data stand flowmeter ditarik otomatis dari{' '}
+                        <b>Opname BBM (Flowmeter)</b> / laporan harian. Jika
+                        Anda mengubah angka di halaman pengusahaan ini, data
+                        sumber di modul input Operator/Project tidak ikut
+                        berubah.
+                    </div>
+                )}
 
                 {available_fuels.length === 0 ? (
                     <section className="rounded-md border border-border bg-card">

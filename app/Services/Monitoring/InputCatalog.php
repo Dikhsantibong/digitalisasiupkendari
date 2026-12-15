@@ -76,7 +76,9 @@ class InputCatalog
                 'date' => 'report_date',
                 'sources' => [['derived' => 'ikhtisar_sentral']],
             ]),
-            $this->entry('operasi_pengusahaan', 'operasi_stand_meters', 'Stand Flow Meter BBM', 'operasi.pengusahaan.stand-meter.index', 'month'),
+            $this->entry('operasi_pengusahaan', 'operasi_stand_meters', 'Stand Flow Meter BBM', 'operasi.pengusahaan.stand-meter.index', 'month', [
+                'sources' => [['table' => 'operator_opnames', 'kind' => 'date', 'date' => 'tanggal', 'where' => ['jenis' => 'bbm']]],
+            ]),
             $this->entry('operasi_pengusahaan', 'operasi_pemakaian_pelumas', 'Pemakaian Pelumas', 'operasi.pengusahaan.pemakaian-pelumas.index', 'month'),
             $this->entry('operasi_pengusahaan', 'operasi_pemakaian_bbm', 'Pemakaian Bahan Bakar', 'operasi.pengusahaan.pemakaian-bbm.index', 'month', [
                 'sources' => [['table' => 'operasi_stand_meters', 'kind' => 'month']],
@@ -247,7 +249,11 @@ class InputCatalog
                 'logistik', 'logistik_jadwal_rows', LogistikJadwal::SHEETS[$sheet]['title'],
                 LogistikJadwal::SHEETS[$sheet]['menu'] === 'jadwal' ? 'logistik.jadwal.sheet.index' : 'logistik.input.sheet.index',
                 LogistikJadwal::SHEETS[$sheet]['layout'] === 'ik' ? 'year' : 'month',
-                ['where' => ['jadwal' => $sheet], 'params' => ['jadwal' => $sheet]],
+                [
+                    'where' => ['jadwal' => $sheet],
+                    'params' => ['jadwal' => $sheet],
+                    ...($sheet === 'shift' ? ['sources' => [['derived' => 'logistik_shift_attendance']]] : []),
+                ],
             ), array_keys(LogistikJadwal::SHEETS)),
             ...array_map(fn ($form): array => $this->entry('logistik', 'logistik_form_rows', $form->title(), 'logistik.input.form.index', 'month', ['where' => ['form' => $form->key()], 'params' => ['form' => $form->key()]]), LogistikForms::all()),
             $this->entry('logistik', 'logistik_rekomendasis', 'Rekomendasi', 'logistik.input.rekomendasi.index', 'month'),

@@ -131,8 +131,11 @@ class LogistikDocumentBuilder
     {
         $sheets = app(JadwalSheetController::class);
         $forms = app(FormController::class);
-        $sheetSaved = fn (string $key): bool => LogistikJadwalRow::query()->where('unit_id', $unit->id)->where('jadwal', $key)
-            ->where('year', $year)->where('month', LogistikJadwal::yearly($key) ? 0 : $month)->exists();
+        $shiftAttendance = app(LogistikShiftAttendance::class);
+        $sheetSaved = fn (string $key): bool => $key === 'shift'
+            ? $shiftAttendance->hasData($unit, $month, $year)
+            : LogistikJadwalRow::query()->where('unit_id', $unit->id)->where('jadwal', $key)
+                ->where('year', $year)->where('month', LogistikJadwal::yearly($key) ? 0 : $month)->exists();
         $sheet = fn (string $key, string $group): array => [
             'group' => $group,
             'key' => $key,

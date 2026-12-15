@@ -56,7 +56,7 @@
             </tr>
         </thead>
         <tbody>
-            @foreach($rows as $index => $row)
+            @forelse($rows as $index => $row)
                 <tr>
                     <td class="c b" style="height: 20px;">{{ $index + 1 }}</td>
                     <td class="c b">{{ $row['pic'] }}</td>
@@ -70,7 +70,11 @@
                     @endforeach
                     <td class="c pct">{{ $row['summary']['kehadiran'] }}</td>
                 </tr>
-            @endforeach
+            @empty
+                <tr>
+                    <td colspan="{{ 9 + count($columns) }}" class="c" style="padding: 10px;">Belum ada personil Logistik aktif pada unit ini.</td>
+                </tr>
+            @endforelse
         </tbody>
     </table>
 

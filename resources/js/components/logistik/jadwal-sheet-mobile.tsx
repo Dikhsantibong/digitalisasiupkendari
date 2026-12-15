@@ -116,6 +116,8 @@ export function LogistikSheetMobile(props: LogistikSheetMobileProps) {
         uploads,
     } = props;
     const layout = sheet.layout;
+    const isAutoShift = layout === 'shift';
+    const effectiveCanWrite = canWrite && !isAutoShift;
     const [editing, setEditing] = useState(sheet.menu === 'input');
     const [openRow, setOpenRow] = useState<number | null>(null);
     // Rows render in batches per group so long sheets stay light on a phone.
@@ -150,7 +152,7 @@ export function LogistikSheetMobile(props: LogistikSheetMobileProps) {
         );
     });
 
-    const writable = canWrite && editing;
+    const writable = effectiveCanWrite && editing;
     const column =
         columns.find((c) => String(c.col) === selected) ?? columns[0];
     const code = (row: JadwalRow) =>
@@ -305,6 +307,13 @@ export function LogistikSheetMobile(props: LogistikSheetMobileProps) {
                         <p className="text-[11.5px] text-muted-foreground">
                             {summary(row)}
                         </p>
+                        {isAutoShift &&
+                            column &&
+                            row.day_notes?.[String(column.col)] && (
+                                <p className="text-[11px] text-muted-foreground/90">
+                                    {row.day_notes[String(column.col)]}
+                                </p>
+                            )}
                     </div>
                     {layout !== 'maturity' && !writable && (
                         <span
@@ -604,7 +613,7 @@ export function LogistikSheetMobile(props: LogistikSheetMobileProps) {
             <div
                 className={cn(
                     'flex flex-col gap-3 p-4',
-                    canWrite && (editing || dirty) && 'pb-28',
+                    effectiveCanWrite && (editing || dirty) && 'pb-28',
                 )}
             >
                 <PageHeader
@@ -669,14 +678,24 @@ export function LogistikSheetMobile(props: LogistikSheetMobileProps) {
                     />
                 </div>
 
-                {canWrite && sheet.menu === 'jadwal' && (
+                {effectiveCanWrite && sheet.menu === 'jadwal' && (
                     <MobileModeBar editing={editing} onChange={setEditing} />
                 )}
-                {!hasSaved && (
+                {isAutoShift ? (
                     <p className="text-[12px] text-muted-foreground">
-                        Belum ada data tersimpan untuk periode ini — isian
-                        bawaan sudah disiapkan.
+                        Data ditarik otomatis dari absensi &amp; jadwal kerja
+                        personil Logistik (tidak diinput manual).
+                        {!hasSaved &&
+                            rows.length > 0 &&
+                            ' Belum ada catatan absensi atau jadwal kerja pada periode ini.'}
                     </p>
+                ) : (
+                    !hasSaved && (
+                        <p className="text-[12px] text-muted-foreground">
+                            Belum ada data tersimpan untuk periode ini — isian
+                            bawaan sudah disiapkan.
+                        </p>
+                    )
                 )}
 
                 {layout !== 'maturity' && columns.length > 0 && (
@@ -709,7 +728,9 @@ export function LogistikSheetMobile(props: LogistikSheetMobileProps) {
 
                 {rows.length === 0 && (
                     <p className="rounded-xl border border-dashed border-border p-6 text-center text-[13px] text-muted-foreground">
-                        Belum ada baris.
+                        {isAutoShift
+                            ? 'Belum ada pegawai / user Logistik aktif pada unit ini.'
+                            : 'Belum ada baris.'}
                     </p>
                 )}
 
@@ -815,7 +836,7 @@ export function LogistikSheetMobile(props: LogistikSheetMobileProps) {
                 })}
             </div>
 
-            {canWrite && (editing || dirty) && (
+            {effectiveCanWrite && (editing || dirty) && (
                 <StickyActionBar>
                     {canAdd && layout !== 'kegiatan' && (
                         <Button

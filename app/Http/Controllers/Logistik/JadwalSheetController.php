@@ -13,6 +13,7 @@ use App\Models\LogistikJadwalRow;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\Jadwal\JadwalRealisasiSync;
+use App\Services\Logistik\LogistikShiftAttendance;
 use App\Services\Notifications\EventNotifier;
 use App\Services\Operasi\ShiftScheduleLookup;
 use App\Support\Indonesian;
@@ -50,6 +51,7 @@ class JadwalSheetController extends Controller
         private readonly EventNotifier $notifier,
         private readonly ShiftScheduleLookup $shiftLookup,
         private readonly JadwalRealisasiSync $realisasiSync,
+        private readonly LogistikShiftAttendance $shiftAttendance,
     ) {}
 
     public function index(Request $request, string $jadwal): Response
@@ -77,8 +79,10 @@ class JadwalSheetController extends Controller
             ],
             'columns' => LogistikJadwal::columns($jadwal, $month, $year),
             'rows' => $this->rows($jadwal, $unit, $month, $year),
-            'has_saved' => $this->saved($jadwal, $unit, $month, $year)->isNotEmpty(),
-            'can_write' => $request->user()->hasPermissionTo(PermissionName::LogistikInputWrite),
+            'has_saved' => $jadwal === 'shift'
+                ? $this->shiftAttendance->hasData($unit, $month, $year)
+                : $this->saved($jadwal, $unit, $month, $year)->isNotEmpty(),
+            'can_write' => $jadwal === 'shift' ? false : $request->user()->hasPermissionTo(PermissionName::LogistikInputWrite),
         ]);
     }
 
@@ -86,6 +90,7 @@ class JadwalSheetController extends Controller
     {
         $this->ensureSheet($jadwal);
         [$unit, $month, $year] = $this->logistikWriteTarget($request);
+        abort_if($jadwal === 'shift', 403, 'Jadwal Shift Logistik ditarik otomatis dari data absensi & jadwal kerja dan tidak diinput manual.');
 
         if ($request->filled('rows_json')) {
             $decoded = json_decode((string) $request->input('rows_json'), true);
@@ -390,6 +395,10 @@ class JadwalSheetController extends Controller
      */
     private function rows(string $jadwal, Unit $unit, int $month, int $year, bool $embedEvidence = false): array
     {
+        if ($jadwal === 'shift') {
+            return $this->shiftAttendance->rows($unit, $month, $year);
+        }
+
         $columns = LogistikJadwal::columns($jadwal, $month, $year);
         $saved = $this->saved($jadwal, $unit, $month, $year);
         $officer = $this->officerEmployee($unit);

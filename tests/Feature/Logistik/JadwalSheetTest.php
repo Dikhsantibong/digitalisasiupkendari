@@ -8,14 +8,18 @@ use App\Enums\ScheduleGroupType;
 use App\Http\Controllers\Logistik\JadwalSheetController;
 use App\Models\AttendanceCode;
 use App\Models\Employee;
+use App\Models\EmployeePresence;
 use App\Models\Holiday;
 use App\Models\LogistikJadwalRow;
 use App\Models\Unit;
 use App\Models\WorkSchedule;
 use App\Models\WorkScheduleEntry;
+use App\Services\Monitoring\InputCompleteness;
+use App\Services\Operator\PresenceRecorder;
 use App\Support\LogistikJadwal;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use setasign\Fpdi\Fpdi;
 use setasign\Fpdi\PdfParser\StreamReader;
@@ -55,7 +59,7 @@ class JadwalSheetTest extends TestCase
                     ->component('logistik/'.LogistikJadwal::sheet($sheet)['menu']."/{$sheet}/index")
                     ->where('sheet.key', $sheet)
                     ->where('has_saved', false)
-                    ->where('rows', fn ($rows): bool => count($rows) > 0),
+                    ->where('rows', fn ($rows): bool => $sheet === 'shift' ? count($rows) === 0 : count($rows) > 0),
                 );
 
             $response = $this->actingAs($user)->get($this->routeFor($sheet, 'pdf', $period));
@@ -201,23 +205,206 @@ class JadwalSheetTest extends TestCase
         $unit = Unit::factory()->create(['is_active' => true]);
 
         $this->actingAs($this->userWithRole(RoleName::KoordinatorLogistik, $unit))
-            ->post($this->routeFor('shift', 'store'), ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026, 'rows' => [['nama' => 'Hidayatmin', 'days' => ['1' => 'R']]]])
+            ->post($this->routeFor('kegiatan', 'store'), ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026, 'rows' => [['section' => 'mesin', 'nama' => 'Hidayatmin', 'days' => ['1' => 'Z']]]])
             ->assertSessionHasErrors('rows.0.days.1');
     }
 
-    public function test_the_shift_sheet_counts_the_rekap_absensi(): void
+    public function test_the_shift_sheet_rejects_manual_store(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+
+        $this->actingAs($this->userWithRole(RoleName::KoordinatorLogistik, $unit))
+            ->post($this->routeFor('shift', 'store'), ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026, 'rows' => []])
+            ->assertForbidden();
+    }
+
+    public function test_the_shift_sheet_pulls_logistik_employees_presences_and_schedules(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-08-11 09:00', PresenceRecorder::TIMEZONE)->utc());
+
+        try {
+            $unit = Unit::factory()->create(['is_active' => true]);
+            $user = $this->userWithRole(RoleName::KoordinatorLogistik, $unit);
+
+            $koord = Employee::factory()->forUnit($unit)->create([
+                'name' => 'Amirullah',
+                'position' => 'Koordinator Logistik',
+                'is_active' => true,
+            ]);
+            $office = Employee::factory()->forUnit($unit)->create([
+                'name' => 'Budi Santoso',
+                'position' => 'Office Logistik',
+                'is_active' => true,
+            ]);
+            $gudang = Employee::factory()->forUnit($unit)->create([
+                'name' => 'Candra Gudang',
+                'position' => 'Staf Gudang',
+                'division' => 'logistik',
+                'is_active' => true,
+            ]);
+            // Excluded: non-Logistik, Team Leader, inactive Logistik.
+            Employee::factory()->forUnit($unit)->create([
+                'name' => 'Operator Mesin',
+                'position' => 'Operator',
+                'division' => 'operasi',
+                'is_active' => true,
+            ]);
+            Employee::factory()->forUnit($unit)->create([
+                'name' => 'Inactive Logistik',
+                'position' => 'Office Logistik',
+                'is_active' => false,
+            ]);
+
+            Holiday::factory()->create([
+                'year' => 2026,
+                'date' => '2026-08-17',
+                'day_name' => 'Monday',
+                'description' => 'Hari Kemerdekaan RI',
+            ]);
+
+            $codes = collect([
+                ['code' => 'P', 'label' => 'Pagi', 'type' => AttendanceCodeType::Shift, 'jam_mulai' => '08:00', 'jam_selesai' => '16:00', 'hitung_hadir' => true],
+                ['code' => 'OFF', 'label' => 'Libur Shift', 'type' => AttendanceCodeType::Shift, 'jam_mulai' => null, 'jam_selesai' => null, 'hitung_hadir' => false],
+                ['code' => 'SKT', 'label' => 'Sakit', 'type' => AttendanceCodeType::Absence, 'jam_mulai' => null, 'jam_selesai' => null, 'hitung_hadir' => false],
+                ['code' => 'I', 'label' => 'Izin', 'type' => AttendanceCodeType::Absence, 'jam_mulai' => null, 'jam_selesai' => null, 'hitung_hadir' => false],
+                ['code' => 'C', 'label' => 'Cuti', 'type' => AttendanceCodeType::Absence, 'jam_mulai' => null, 'jam_selesai' => null, 'hitung_hadir' => false],
+                ['code' => 'A', 'label' => 'Alpha', 'type' => AttendanceCodeType::Absence, 'jam_mulai' => null, 'jam_selesai' => null, 'hitung_hadir' => false],
+            ])->mapWithKeys(function (array $item, int $index): array {
+                $model = AttendanceCode::query()->firstOrCreate(
+                    ['code' => $item['code']],
+                    [...$item, 'sort_order' => $index + 1, 'is_active' => true],
+                );
+
+                return [$item['code'] => $model->id];
+            });
+
+            $schedule = WorkSchedule::query()->create([
+                'unit_id' => $unit->id,
+                'year' => 2026,
+                'month' => 8,
+                'group_type' => ScheduleGroupType::NonShift,
+            ]);
+
+            // Amirullah schedule in Aug 2026 (today = 2026-08-11):
+            // 3 (Mon): P + Presence => P
+            // 4 (Tue): P + Presence => P
+            // 5 (Wed): P (past, no presence) => M
+            // 6 (Thu): SKT => S
+            // 7 (Fri): I => I
+            // 10 (Mon): C => C
+            // 11 (Tue, today): P (no presence yet) => unset
+            // 12 (Wed, future): P => unset
+            // 17 (Mon, holiday): OFF => OF
+            foreach ([
+                '03' => 'P',
+                '04' => 'P',
+                '05' => 'P',
+                '06' => 'SKT',
+                '07' => 'I',
+                '10' => 'C',
+                '11' => 'P',
+                '12' => 'P',
+                '17' => 'OFF',
+            ] as $day => $code) {
+                WorkScheduleEntry::query()->create([
+                    'work_schedule_id' => $schedule->id,
+                    'employee_id' => $koord->id,
+                    'work_date' => "2026-08-{$day}",
+                    'attendance_code_id' => $codes[$code],
+                ]);
+            }
+
+            foreach (['03', '04'] as $day) {
+                EmployeePresence::factory()->create([
+                    'unit_id' => $unit->id,
+                    'employee_id' => $koord->id,
+                    'work_date' => "2026-08-{$day}",
+                    'check_in_at' => Carbon::parse("2026-08-{$day} 08:00", PresenceRecorder::TIMEZONE)->utc(),
+                    'check_out_at' => Carbon::parse("2026-08-{$day} 16:05", PresenceRecorder::TIMEZONE)->utc(),
+                ]);
+            }
+
+            // Candra Gudang: alpha entry A on day 3 => M.
+            WorkScheduleEntry::query()->create([
+                'work_schedule_id' => $schedule->id,
+                'employee_id' => $gudang->id,
+                'work_date' => '2026-08-03',
+                'attendance_code_id' => $codes['A'],
+            ]);
+
+            $this->actingAs($user)
+                ->get($this->routeFor('shift', 'index', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+                ->assertOk()
+                ->assertInertia(fn ($page) => $page
+                    ->where('has_saved', true)
+                    ->where('can_write', false)
+                    ->has('rows', 3)
+                    ->where('rows.0.nama', $koord->name)
+                    ->where('rows.0.pic', 'KOORDINATOR LOGISTIK')
+                    ->where('rows.0.days.3', 'P')
+                    ->where('rows.0.days.4', 'P')
+                    ->where('rows.0.days.5', 'M')
+                    ->where('rows.0.days.6', 'S')
+                    ->where('rows.0.days.7', 'I')
+                    ->where('rows.0.days.10', 'C')
+                    ->missing('rows.0.days.11')
+                    ->missing('rows.0.days.12')
+                    ->where('rows.0.days.17', 'OF')
+                    ->where('rows.0.days.1', 'OF') // Saturday Aug 1
+                    ->where('rows.0.summary', ['P' => 2, 'S' => 1, 'I' => 1, 'C' => 1, 'M' => 1, 'kehadiran' => '33%'])
+                    ->where('rows.1.nama', $office->name)
+                    ->where('rows.2.nama', $gudang->name)
+                    ->where('rows.2.days.3', 'M'),
+                );
+
+            $pdf = $this->actingAs($user)->get($this->routeFor('shift', 'pdf', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]));
+            $pdf->assertOk()->assertHeader('content-type', 'application/pdf');
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_the_shift_sheet_supports_presence_only_without_schedule_and_monitoring_completeness(): void
     {
         $unit = Unit::factory()->create(['is_active' => true]);
         $user = $this->userWithRole(RoleName::KoordinatorLogistik, $unit);
-        $period = ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026];
+        $employee = Employee::factory()->forUnit($unit)->create([
+            'name' => 'Rahmat Gudang',
+            'division' => 'logistik',
+            'position' => 'Officer Logistik',
+            'is_active' => true,
+        ]);
 
-        $this->actingAs($user)
-            ->post($this->routeFor('shift', 'store'), $period + ['rows' => [['pic' => 'OFFICER LOGISTIK', 'nama' => 'Hidayatmin', 'days' => ['3' => 'P', '4' => 'P', '5' => 'P', '6' => 'S', '1' => 'OF']]]])
-            ->assertRedirect();
+        EmployeePresence::factory()->create([
+            'unit_id' => $unit->id,
+            'employee_id' => $employee->id,
+            'work_date' => '2026-08-03',
+            'check_in_at' => Carbon::parse('2026-08-03 07:58', PresenceRecorder::TIMEZONE)->utc(),
+        ]);
 
+        // No WorkScheduleEntry at all: attended day = P, unscheduled workdays stay empty (never bogus M), weekends = OF.
         $this->actingAs($user)
-            ->get($this->routeFor('shift', 'index', $period))
-            ->assertInertia(fn ($page) => $page->where('rows.0.summary', ['P' => 3, 'S' => 1, 'I' => 0, 'C' => 0, 'M' => 0, 'kehadiran' => '75%']));
+            ->get($this->routeFor('shift', 'index', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('has_saved', true)
+                ->has('rows', 1)
+                ->where('rows.0.days.3', 'P')
+                ->where('rows.0.days.1', 'OF')
+                ->missing('rows.0.days.4')
+                ->where('rows.0.summary', ['P' => 1, 'S' => 0, 'I' => 0, 'C' => 0, 'M' => 0, 'kehadiran' => '100%']),
+            );
+
+        // Monitoring Kelengkapan Input recognizes auto-pulled Logistik shift data without any manual logistik_jadwal_rows row.
+        $result = app(InputCompleteness::class)->build(
+            collect([$unit]),
+            8,
+            2026,
+            Carbon::parse('2026-08-31', PresenceRecorder::TIMEZONE),
+            ['logistik'],
+        );
+
+        $this->assertSame(100, $result['units'][0]['cells']['logistik:logistik_jadwal_rows:shift']['percent']);
     }
 
     public function test_the_ik_sheet_is_yearly(): void
