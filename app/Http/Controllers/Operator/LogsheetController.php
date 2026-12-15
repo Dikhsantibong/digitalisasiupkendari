@@ -150,6 +150,7 @@ class LogsheetController extends Controller
         [$parameters, $logsheet, $rows] = $this->sheet($engine, $logDate, $lembar);
 
         $isSubmitted = $logsheet?->status === LogsheetStatus::Submitted;
+        $operatorRegu = $this->reguOf($user, $logDate, $unit->id);
 
         return Inertia::render('operator/logsheet/index', [
             'filters' => ['unit_id' => $unit->id, 'engine_id' => $engine?->id, 'log_date' => $logDate, 'lembar' => $lembar],
@@ -157,8 +158,9 @@ class LogsheetController extends Controller
             'daily_review' => $this->dailyReview->status($unit, $logDate, $user),
             'stats' => $engine === null ? [] : $this->dayStats($parameters, $logsheet, count($slots)),
             'header' => [
-                // A new sheet takes the operator's regu that day, so the phone needs no Shift picker.
-                'shift' => $logsheet?->shift ?? $this->reguOf($user, $logDate),
+                // The saved shift on the sheet, plus the signed-in operator's own regu from Jadwal Shift.
+                'shift' => $logsheet?->shift ?? $operatorRegu,
+                'operator_shift' => $operatorRegu,
                 'status' => ($logsheet?->status ?? LogsheetStatus::Draft)->value,
                 'input_by_name' => $logsheet?->operator_name ?: $logsheet?->inputBy?->name,
                 'updated_at' => $logsheet?->updated_at?->timezone('Asia/Makassar')->format('d/m/Y H:i'),
@@ -268,11 +270,16 @@ class LogsheetController extends Controller
 
         $logDate = Carbon::parse($validated['log_date'])->toDateString();
         $logsheet = $this->findOrNewSheet($engine->id, $logDate);
+        $operatorRegu = $this->reguOf($user, $logDate, $unit->id);
 
-        DB::transaction(function () use ($logsheet, $validated, $unit, $engine, $user, $parameters, $slotStatus, $sheetDef): void {
+        DB::transaction(function () use ($logsheet, $validated, $unit, $engine, $user, $parameters, $slotStatus, $sheetDef, $operatorRegu): void {
             $logsheet->fill(['unit_id' => $unit->id, 'engine_id' => $engine->id, 'input_by' => $user->id]);
-            if (array_key_exists('shift', $validated)) {
+            if (array_key_exists('shift', $validated) && $validated['shift'] !== null) {
                 $logsheet->shift = $validated['shift'];
+            } elseif ($operatorRegu !== null) {
+                $logsheet->shift = $operatorRegu;
+            } elseif (array_key_exists('shift', $validated)) {
+                $logsheet->shift = null;
             }
             $this->recordStatuses($logsheet, [$validated['time_slot'] => $slotStatus ?? MachineStatus::Ops], $validated['machine_status_note'] ?? null);
             $logsheet->save();
@@ -347,11 +354,16 @@ class LogsheetController extends Controller
 
         $logDate = Carbon::parse($validated['log_date'])->toDateString();
         $logsheet = $this->findOrNewSheet($engine->id, $logDate);
+        $operatorRegu = $this->reguOf($user, $logDate, $unit->id);
 
-        DB::transaction(function () use ($logsheet, $validated, $unit, $engine, $user, $parameters, $statuses, $sheetDef): void {
+        DB::transaction(function () use ($logsheet, $validated, $unit, $engine, $user, $parameters, $statuses, $sheetDef, $operatorRegu): void {
             $logsheet->fill(['unit_id' => $unit->id, 'engine_id' => $engine->id, 'input_by' => $user->id]);
-            if (array_key_exists('shift', $validated)) {
+            if (array_key_exists('shift', $validated) && $validated['shift'] !== null) {
                 $logsheet->shift = $validated['shift'];
+            } elseif ($operatorRegu !== null) {
+                $logsheet->shift = $operatorRegu;
+            } elseif (array_key_exists('shift', $validated)) {
+                $logsheet->shift = null;
             }
             $this->recordStatuses($logsheet, $statuses);
             $logsheet->save();
@@ -413,9 +425,13 @@ class LogsheetController extends Controller
             // The reason belongs to a stop; back to OPS clears it.
             'machine_status_note' => $status->allowsReadings() || $note === '' ? null : $note,
         ]);
+        $operatorRegu = $this->reguOf($user, $logDate, $unit->id);
         if (! $logsheet->exists) {
             $logsheet->input_by = $user->id;
-            $logsheet->shift = $this->reguOf($user, $logDate);
+            $logsheet->shift = $operatorRegu;
+        } elseif ($operatorRegu !== null) {
+            $logsheet->input_by = $user->id;
+            $logsheet->shift = $operatorRegu;
         }
         $logsheet->save();
 
@@ -909,18 +925,42 @@ class LogsheetController extends Controller
     }
 
     /**
-     * The operator's regu (shift A–D) on a date: the Jadwal Shift entry's regu,
-     * else the employee's own regu; null when it is not one of the shifts.
+     * The operator's regu (shift A–D) on a date: Master Pegawai / Jadwal Shift
+     * roster (`employees.regu`) first, falling back to `work_schedule_entries.regu`
+     * when blank; null when it is not one of the shifts.
      */
-    private function reguOf(User $user, string $date): ?string
+    private function reguOf(User $user, string $date, ?int $unitId = null): ?string
     {
-        $employee = Employee::query()->where('user_id', $user->id)->where('is_active', true)->first();
+        $staffNumber = trim((string) ($user->employee_id ?? ''));
+        $query = Employee::query()
+            ->where('is_active', true)
+            ->where(function ($q) use ($user, $staffNumber): void {
+                $q->where('user_id', $user->id);
+                if ($staffNumber !== '') {
+                    $q->orWhere('nip', $staffNumber);
+                }
+            })
+            ->orderByRaw('CASE WHEN user_id = ? THEN 0 ELSE 1 END', [$user->id]);
+
+        if ($unitId !== null) {
+            $query->orderByRaw('CASE WHEN unit_id = ? THEN 0 ELSE 1 END', [$unitId]);
+        }
+
+        $employee = $query->first();
         if ($employee === null) {
             return null;
         }
 
-        $regu = WorkScheduleEntry::query()->where('employee_id', $employee->id)->whereDate('work_date', $date)->value('regu') ?? $employee->regu;
-        $regu = strtoupper(trim((string) $regu));
+        $regu = trim((string) ($employee->regu ?? ''));
+        if ($regu === '') {
+            $regu = trim((string) (WorkScheduleEntry::query()
+                ->where('employee_id', $employee->id)
+                ->when($unitId !== null, fn ($q) => $q->whereHas('schedule', fn ($sq) => $sq->where('unit_id', $unitId)))
+                ->whereDate('work_date', $date)
+                ->value('regu') ?? ''));
+        }
+
+        $regu = strtoupper($regu);
 
         return in_array($regu, self::SHIFTS, true) ? $regu : null;
     }

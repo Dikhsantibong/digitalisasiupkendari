@@ -99,6 +99,7 @@ type Props = {
     stats: Stat[];
     header: {
         shift: string | null;
+        operator_shift?: string | null;
         status: string;
         input_by_name?: string | null;
         updated_at?: string | null;
@@ -318,7 +319,11 @@ export default function LogsheetInput({
     const can_write = isReview
         ? canWritePermission && operating && can_correct && correcting
         : canWritePermission && operating;
-    const [shift, setShift] = useState(header.shift ?? '');
+    const defaultShift =
+        !isReview && header.operator_shift
+            ? header.operator_shift
+            : (header.shift ?? '');
+    const [shift, setShift] = useState(defaultShift);
     const [open, setOpen] = useState(false);
     const [slot, setSlot] = useState<string>(slots[0] ?? '');
     const [form, setForm] = useState<Record<string, string>>({});
@@ -362,7 +367,7 @@ export default function LogsheetInput({
 
     if (periodKey !== prevPeriodKey) {
         setPrevPeriodKey(periodKey);
-        setShift(header.shift ?? '');
+        setShift(defaultShift);
         setGrid(gridOf(rows, parameters));
         setDirtySlots([]);
         setErrors({});
@@ -389,7 +394,7 @@ export default function LogsheetInput({
                 engine_id: filters.engine_id,
                 log_date: filters.log_date,
                 lembar: filters.lembar ?? null,
-                shift: shift || null,
+                shift: shift || header.operator_shift || null,
                 sheet: Object.fromEntries(
                     dirtySlots.map((slotValue) => [slotValue, grid[slotValue]]),
                 ),
@@ -536,7 +541,11 @@ export default function LogsheetInput({
                 engine_id: filters.engine_id,
                 log_date: filters.log_date,
                 lembar: filters.lembar ?? null,
-                shift: shift || null,
+                shift:
+                    (compact ? header.operator_shift : null) ||
+                    shift ||
+                    header.operator_shift ||
+                    null,
                 time_slot: slot,
                 values: form,
             },
@@ -2370,8 +2379,10 @@ export default function LogsheetInput({
                                         : 'Isi Data Logsheet'}
                                     <span className="mt-0.5 block text-[12.5px] font-normal text-muted-foreground">
                                         {dateLabel}
-                                        {header.shift
-                                            ? ` · Shift ${header.shift}`
+                                        {(slotReadOnly
+                                            ? header.shift
+                                            : shift || header.shift)
+                                            ? ` · Shift ${slotReadOnly ? header.shift : shift || header.shift}`
                                             : ''}
                                         {multiSheet && active_sheet
                                             ? ` · ${active_sheet.name}${active_sheet.interval ? ` (${active_sheet.interval})` : ''}`

@@ -4,6 +4,7 @@ namespace Tests\Feature\Operator;
 
 use App\Enums\LogsheetStatus;
 use App\Enums\RoleName;
+use App\Enums\ScheduleGroupType;
 use App\Models\Employee;
 use App\Models\LogsheetParameter;
 use App\Models\LogsheetTemplate;
@@ -12,6 +13,8 @@ use App\Models\OperatorLogsheet;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Unit;
+use App\Models\WorkSchedule;
+use App\Models\WorkScheduleEntry;
 use Database\Seeders\LogsheetParameterSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -474,5 +477,105 @@ class LogsheetTest extends TestCase
                 ->where('review_mode', false)
                 ->where('review_table', null)
                 ->where('status_required', true));
+    }
+
+    public function test_next_shift_operator_uses_their_own_regu_instead_of_previous_shifts_saved_shift(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $engine = $this->engineForUnit($unit);
+        $loadId = LogsheetParameter::query()->ofTemplate(LogsheetTemplate::default())->where('code', 'LOAD')->value('id');
+        $today = '2026-08-10';
+        $period = ['unit_id' => $unit->id, 'engine_id' => $engine->id, 'log_date' => $today];
+
+        $operatorB = $this->userWithRole(RoleName::Operator, $unit);
+        Employee::factory()->create(['user_id' => $operatorB->id, 'unit_id' => $unit->id, 'regu' => 'B', 'is_active' => true]);
+
+        $operatorA = $this->userWithRole(RoleName::Operator, $unit);
+        Employee::factory()->create(['user_id' => $operatorA->id, 'unit_id' => $unit->id, 'regu' => 'A', 'is_active' => true]);
+
+        // Shift B starts the day's logsheet by marking OPS and saving 01:00.
+        $this->actingAs($operatorB)->post(route('operator.logsheet.status'), [
+            'unit_id' => $unit->id, 'engine_id' => $engine->id, 'log_date' => $today, 'machine_status' => 'OPS',
+        ])->assertRedirect();
+
+        $this->actingAs($operatorB)->post(route('operator.logsheet.store'), $period + [
+            'time_slot' => '01:00', 'values' => ['p_'.$loadId => '250'],
+        ])->assertRedirect();
+
+        // Operator A opens the same machine later: header.shift shows last saved ('B'),
+        // while header.operator_shift carries Operator A's assigned regu ('A').
+        $this->actingAs($operatorA)->get(route('operator.logsheet.index', $period))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('header.shift', 'B')
+                ->where('header.operator_shift', 'A')
+                ->where('header.input_by_name', $operatorB->name),
+            );
+
+        // Saving without shift or with null falls back to Operator A's regu ('A').
+        $this->actingAs($operatorA)->post(route('operator.logsheet.store'), $period + [
+            'shift' => null, 'time_slot' => '02:00', 'values' => ['p_'.$loadId => '300'],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $logsheet = OperatorLogsheet::query()->where('engine_id', $engine->id)->sole();
+        $this->assertSame('A', $logsheet->shift);
+        $this->assertSame($operatorA->id, $logsheet->input_by);
+
+        // Updating status on the existing sheet by Operator B updates shift & input_by to B.
+        $this->actingAs($operatorB)->post(route('operator.logsheet.status'), [
+            'unit_id' => $unit->id, 'engine_id' => $engine->id, 'log_date' => $today, 'machine_status' => 'OPS',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $logsheet->refresh();
+        $this->assertSame('B', $logsheet->shift);
+        $this->assertSame($operatorB->id, $logsheet->input_by);
+    }
+
+    public function test_operator_regu_prefers_master_pegawai_over_stale_schedule_entry_and_supports_nip_fallback(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $engine = $this->engineForUnit($unit);
+        $today = '2026-08-10';
+        $query = ['unit_id' => $unit->id, 'engine_id' => $engine->id, 'log_date' => $today];
+
+        // Employee moved to Regu A in Master Pegawai (Jadwal Shift), while historical entry still holds 'B'.
+        $operator = $this->userWithRole(RoleName::Operator, $unit);
+        $employee = Employee::factory()->create([
+            'user_id' => $operator->id, 'unit_id' => $unit->id, 'regu' => 'A', 'is_active' => true,
+        ]);
+        $schedule = WorkSchedule::query()->create([
+            'unit_id' => $unit->id,
+            'year' => 2026,
+            'month' => 8,
+            'group_type' => ScheduleGroupType::Shift,
+            'input_by' => $operator->id,
+        ]);
+        WorkScheduleEntry::query()->create([
+            'work_schedule_id' => $schedule->id,
+            'employee_id' => $employee->id,
+            'work_date' => $today,
+            'regu' => 'B',
+        ]);
+
+        $this->actingAs($operator)->get(route('operator.logsheet.index', $query))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('header.shift', 'A')
+                ->where('header.operator_shift', 'A'),
+            );
+
+        // Account matched via employee_id == employees.nip when user_id is null.
+        $nipOperator = $this->userWithRole(RoleName::Operator, $unit);
+        $nipOperator->forceFill(['employee_id' => '99887766'])->save();
+        Employee::factory()->create([
+            'user_id' => null, 'nip' => '99887766', 'unit_id' => $unit->id, 'regu' => 'c', 'is_active' => true,
+        ]);
+
+        $this->actingAs($nipOperator)->get(route('operator.logsheet.index', $query))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('header.shift', 'C')
+                ->where('header.operator_shift', 'C'),
+            );
     }
 }
