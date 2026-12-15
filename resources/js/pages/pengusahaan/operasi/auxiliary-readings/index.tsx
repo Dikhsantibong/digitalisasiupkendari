@@ -123,7 +123,7 @@ export default function AuxiliaryReadings({
 
                 <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3">
                     <OperasiSelect
-                        label="Unit"
+                        label="Unit Layanan (UL)"
                         value={String(filters.unit_id)}
                         onChange={(value) => visit({ unit_id: Number(value) })}
                         options={options.units.map((u) => ({ value: String(u.id), label: u.name }))}

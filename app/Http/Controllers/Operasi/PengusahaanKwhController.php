@@ -5,12 +5,15 @@ namespace App\Http\Controllers\Operasi;
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
+use App\Http\Controllers\Concerns\ResolvesOperasiUl;
 use App\Http\Controllers\Controller;
 use App\Models\DailyEngineReport;
+use App\Models\Machine;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\Operasi\KwhSheet;
+use App\Services\Reports\UlReportScope;
 use App\Support\Indonesian;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
@@ -32,6 +35,7 @@ use Inertia\Response;
 class PengusahaanKwhController extends Controller
 {
     use AuthorizesFieldInput;
+    use ResolvesOperasiUl;
 
     /** @var array<string, array{field: 'nett'|'ps', title: string, heading: string}> */
     private const ENERGI = [
@@ -52,11 +56,12 @@ class PengusahaanKwhController extends Controller
 
     public function harian(Request $request): Response
     {
-        [$user, $unit, $units, $month, $year] = $this->context($request);
+        [$user, $induk, $units, $ulLabel, $month, $year] = $this->context($request);
+        $sheets = UlReportScope::run($induk, fn (): array => $this->sheet->harian($induk, $month, $year));
 
         return Inertia::render('pengusahaan/operasi/stand-kwh/index', [
-            ...$this->shared($unit, $units, $month, $year),
-            'sheets' => $this->sheet->harian($unit, $month, $year),
+            ...$this->shared($induk, $ulLabel, $units, $month, $year),
+            'sheets' => $sheets,
             'can_write' => $this->canWrite($user),
         ]);
     }
@@ -82,45 +87,47 @@ class PengusahaanKwhController extends Controller
             'stands.*.*.*.min' => 'Stand kWh tidak boleh negatif.',
         ]);
 
-        $unit = Unit::query()->findOrFail((int) $validated['unit_id']);
-        abort_unless($user->canAccessUnit($unit), 403);
+        [$induk, , $ulLabel, $ulUnitIds] = $this->resolveOperasiUl($request, $user, requireParam: true);
 
         $month = (int) $validated['month'];
         $year = (int) $validated['year'];
         $start = Carbon::create($year, $month, 1);
-        $machines = $this->sheet->machines($unit)->keyBy('id');
+        $machines = Machine::query()->whereIn('unit_id', $ulUnitIds)->where('is_active', true)->pluck('unit_id', 'id');
 
-        DB::transaction(function () use ($validated, $machines, $start, $unit, $user): void {
+        DB::transaction(function () use ($validated, $machines, $start, $induk, $user): void {
             foreach ($validated['opening'] ?? [] as $machineId => $opening) {
+                $mId = (int) $machineId;
                 // The opening stand is only asked while the machine has no earlier reading.
-                $hasPrevious = DailyEngineReport::query()->where('engine_id', $machineId)->where('report_date', '<', $start->toDateString())->exists();
-                if (! $machines->has($machineId) || $hasPrevious) {
+                $hasPrevious = DailyEngineReport::query()->where('engine_id', $mId)->where('report_date', '<', $start->toDateString())->exists();
+                if (! $machines->has($mId) || $hasPrevious) {
                     continue;
                 }
 
-                $this->saveStand($unit, $user, (int) $machineId, $start->copy()->subDay(), $opening['produksi'] ?? null, $opening['ps'] ?? null);
+                $this->saveStand((int) $machines->get($mId, $induk->id), $user, $mId, $start->copy()->subDay(), $opening['produksi'] ?? null, $opening['ps'] ?? null);
             }
 
             foreach ($validated['stands'] ?? [] as $machineId => $days) {
-                if (! $machines->has($machineId)) {
+                $mId = (int) $machineId;
+                if (! $machines->has($mId)) {
                     continue;
                 }
 
+                $machineUnitId = (int) $machines->get($mId, $induk->id);
                 foreach ($days as $day => $stand) {
                     if ((int) $day < 1 || (int) $day > $start->daysInMonth) {
                         continue;
                     }
 
-                    $this->saveStand($unit, $user, (int) $machineId, $start->copy()->day((int) $day), $stand['produksi'] ?? null, $stand['ps'] ?? null);
+                    $this->saveStand($machineUnitId, $user, $mId, $start->copy()->day((int) $day), $stand['produksi'] ?? null, $stand['ps'] ?? null);
                 }
             }
         });
 
         $this->activityLogger->log(
             ActivityEvent::Updated,
-            "Stand kWh Harian {$month}/{$year} disimpan untuk {$unit->name}",
-            $unit,
-            unit: $unit->id,
+            "Stand kWh Harian {$month}/{$year} disimpan untuk {$ulLabel}",
+            $induk,
+            unit: $induk->id,
         );
 
         return back()->with('success', 'Stand kWh harian berhasil disimpan.');
@@ -128,97 +135,106 @@ class PengusahaanKwhController extends Controller
 
     public function harianPdf(Request $request): HttpResponse
     {
-        [, $unit, , $month, $year] = $this->context($request, pdf: true);
+        [, $induk, , $ulLabel, $month, $year] = $this->context($request, pdf: true);
+        $sheets = UlReportScope::run($induk, fn (): array => $this->sheet->harian($induk, $month, $year));
 
         return $this->pdf($request, 'operasi.kwh.harian-pdf', [
-            'sheets' => $this->sheet->harian($unit, $month, $year),
-        ], $unit, $month, $year, 'Stand_kWh_Harian', 'landscape');
+            'sheets' => $sheets,
+        ], $this->displayUnitForPdf($induk, $ulLabel), $month, $year, 'Stand_kWh_Harian', 'landscape');
     }
 
     public function transferPricing(Request $request): Response
     {
-        [, $unit, $units, $month, $year] = $this->context($request);
+        [, $induk, $units, $ulLabel, $month, $year] = $this->context($request);
+        $data = UlReportScope::run($induk, fn (): array => $this->sheet->transferPricing($induk, $month, $year));
 
         return Inertia::render('pengusahaan/operasi/kwh-tp/index', [
-            ...$this->shared($unit, $units, $month, $year),
-            ...$this->sheet->transferPricing($unit, $month, $year),
+            ...$this->shared($induk, $ulLabel, $units, $month, $year),
+            ...$data,
         ]);
     }
 
     public function transferPricingPdf(Request $request): HttpResponse
     {
-        [, $unit, , $month, $year] = $this->context($request, pdf: true);
+        [, $induk, , $ulLabel, $month, $year] = $this->context($request, pdf: true);
+        $data = UlReportScope::run($induk, fn (): array => $this->sheet->transferPricing($induk, $month, $year));
 
-        return $this->pdf($request, 'operasi.kwh.tp-pdf', $this->sheet->transferPricing($unit, $month, $year), $unit, $month, $year, 'Stand_kWh_TP', 'landscape');
+        return $this->pdf($request, 'operasi.kwh.tp-pdf', $data, $this->displayUnitForPdf($induk, $ulLabel), $month, $year, 'Stand_kWh_TP', 'landscape');
     }
 
     public function rekap(Request $request): Response
     {
-        [, $unit, $units, $month, $year] = $this->context($request);
+        [, $induk, $units, $ulLabel, $month, $year] = $this->context($request);
+        $data = UlReportScope::run($induk, fn (): array => $this->sheet->rekap($induk, $month, $year));
 
         return Inertia::render('pengusahaan/operasi/kwh-rekap/index', [
-            ...$this->shared($unit, $units, $month, $year),
-            ...$this->sheet->rekap($unit, $month, $year),
+            ...$this->shared($induk, $ulLabel, $units, $month, $year),
+            ...$data,
         ]);
     }
 
     public function rekapPdf(Request $request): HttpResponse
     {
-        [, $unit, , $month, $year] = $this->context($request, pdf: true);
+        [, $induk, , $ulLabel, $month, $year] = $this->context($request, pdf: true);
+        $data = UlReportScope::run($induk, fn (): array => $this->sheet->rekap($induk, $month, $year));
 
-        return $this->pdf($request, 'operasi.kwh.rekap-pdf', $this->sheet->rekap($unit, $month, $year), $unit, $month, $year, 'kWh_Rekap', 'landscape');
+        return $this->pdf($request, 'operasi.kwh.rekap-pdf', $data, $this->displayUnitForPdf($induk, $ulLabel), $month, $year, 'kWh_Rekap', 'landscape');
     }
 
     public function sfc(Request $request, string $jenis): Response
     {
         $config = self::SFC[$jenis] ?? abort(404);
-        [, $unit, $units, $month, $year] = $this->context($request);
+        [, $induk, $units, $ulLabel, $month, $year] = $this->context($request);
+        $data = UlReportScope::run($induk, fn (): array => $this->sheet->sfc($induk, $month, $year, $config['basis']));
 
         return Inertia::render("pengusahaan/operasi/{$jenis}/index", [
-            ...$this->shared($unit, $units, $month, $year),
-            ...$this->sheet->sfc($unit, $month, $year, $config['basis']),
+            ...$this->shared($induk, $ulLabel, $units, $month, $year),
+            ...$data,
         ]);
     }
 
     public function sfcPdf(Request $request, string $jenis): HttpResponse
     {
         $config = self::SFC[$jenis] ?? abort(404);
-        [, $unit, , $month, $year] = $this->context($request, pdf: true);
+        [, $induk, , $ulLabel, $month, $year] = $this->context($request, pdf: true);
+        $data = UlReportScope::run($induk, fn (): array => $this->sheet->sfc($induk, $month, $year, $config['basis']));
 
         return $this->pdf($request, 'operasi.kwh.sfc-pdf', [
             ...$config,
-            ...$this->sheet->sfc($unit, $month, $year, $config['basis']),
-        ], $unit, $month, $year, $config['file'], 'portrait');
+            ...$data,
+        ], $this->displayUnitForPdf($induk, $ulLabel), $month, $year, $config['file'], 'portrait');
     }
 
     public function energi(Request $request, string $jenis): Response
     {
         $config = self::ENERGI[$jenis] ?? abort(404);
-        [, $unit, $units, $month, $year] = $this->context($request);
+        [, $induk, $units, $ulLabel, $month, $year] = $this->context($request);
+        $data = UlReportScope::run($induk, fn (): array => $this->sheet->energi($induk, $month, $year, $config['field']));
 
         return Inertia::render("pengusahaan/operasi/energi-{$jenis}/index", [
-            ...$this->shared($unit, $units, $month, $year),
+            ...$this->shared($induk, $ulLabel, $units, $month, $year),
             'title' => $config['title'],
-            ...$this->sheet->energi($unit, $month, $year, $config['field']),
+            ...$data,
         ]);
     }
 
     public function energiPdf(Request $request, string $jenis): HttpResponse
     {
         $config = self::ENERGI[$jenis] ?? abort(404);
-        [, $unit, , $month, $year] = $this->context($request, pdf: true);
+        [, $induk, , $ulLabel, $month, $year] = $this->context($request, pdf: true);
+        $data = UlReportScope::run($induk, fn (): array => $this->sheet->energi($induk, $month, $year, $config['field']));
 
         return $this->pdf($request, 'operasi.kwh.energi-pdf', [
             'heading' => $config['heading'],
-            ...$this->sheet->energi($unit, $month, $year, $config['field']),
-        ], $unit, $month, $year, str_replace(' ', '_', $config['title']), 'portrait');
+            ...$data,
+        ], $this->displayUnitForPdf($induk, $ulLabel), $month, $year, str_replace(' ', '_', $config['title']), 'portrait');
     }
 
     /**
-     * The user, the selected unit (one the user may see), the units for the
-     * filter and the period.
+     * The user, the selected UL induk unit, UL display label, UL options for
+     * the filter and the period.
      *
-     * @return array{0: User, 1: Unit, 2: Collection<int, Unit>, 3: int, 4: int}
+     * @return array{0: User, 1: Unit, 2: Collection<int, array{id: int, name: string, service_unit_id: int|null}>, 3: string, 4: int, 5: int}
      */
     private function context(Request $request, bool $pdf = false): array
     {
@@ -229,30 +245,21 @@ class PengusahaanKwhController extends Controller
         $month = max(1, min(12, (int) ($request->integer('month') ?: $now->month)));
         $year = max(2020, min(2100, (int) ($request->integer('year') ?: $now->year)));
 
-        if ($pdf) {
-            $unit = Unit::query()->findOrFail((int) $request->integer('unit_id'));
-            abort_unless($user->canAccessUnit($unit), 403);
+        [$induk, $units, $ulLabel] = $this->resolveOperasiUl($request, $user, requireParam: $pdf);
 
-            return [$user, $unit, collect(), $month, $year];
-        }
-
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-        $unit = Unit::query()->findOrFail(($units->firstWhere('id', (int) $request->integer('unit_id')) ?? $units->first())->id);
-
-        return [$user, $unit, $units, $month, $year];
+        return [$user, $induk, $pdf ? collect() : $units, $ulLabel, $month, $year];
     }
 
     /**
-     * @param  Collection<int, Unit>  $units
+     * @param  Collection<int, array{id: int, name: string, service_unit_id: int|null}>  $units
      * @return array<string, mixed>
      */
-    private function shared(Unit $unit, $units, int $month, int $year): array
+    private function shared(Unit $induk, string $ulLabel, Collection $units, int $month, int $year): array
     {
         return [
-            'unit' => ['id' => $unit->id, 'name' => $unit->name],
+            'unit' => $this->ulUnitPayload($induk, $ulLabel),
             'units' => $units,
-            'filters' => ['unit_id' => $unit->id, 'month' => $month, 'year' => $year],
+            'filters' => ['unit_id' => $induk->id, 'month' => $month, 'year' => $year],
             'period_label' => Indonesian::monthName($month).' '.$year,
             'days_in_month' => Carbon::create($year, $month, 1)->daysInMonth,
         ];
@@ -280,7 +287,7 @@ class PengusahaanKwhController extends Controller
      * DailyEngineReport (BBM, air, …) are left as they are; an empty day with
      * no report is not created.
      */
-    private function saveStand(Unit $unit, User $user, int $machineId, Carbon $date, mixed $produksi, mixed $ps): void
+    private function saveStand(int $unitId, User $user, int $machineId, Carbon $date, mixed $produksi, mixed $ps): void
     {
         $values = [
             'kwh_produksi_stand_akhir' => blank($produksi) ? null : (float) $produksi,
@@ -302,7 +309,7 @@ class PengusahaanKwhController extends Controller
 
         DailyEngineReport::query()->create([
             ...$values,
-            'unit_id' => $unit->id,
+            'unit_id' => $unitId,
             'engine_id' => $machineId,
             'report_date' => $date->toDateString(),
             'input_by' => $user->id,

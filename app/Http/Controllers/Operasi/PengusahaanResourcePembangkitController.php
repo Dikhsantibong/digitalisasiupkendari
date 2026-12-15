@@ -5,21 +5,26 @@ namespace App\Http\Controllers\Operasi;
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
+use App\Http\Controllers\Concerns\ResolvesOperasiUl;
 use App\Http\Controllers\Controller;
 use App\Models\OperasiResourcePembangkit;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\Reports\UlReportScope;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class PengusahaanResourcePembangkitController extends Controller
 {
     use AuthorizesFieldInput;
+    use ResolvesOperasiUl;
 
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
@@ -32,12 +37,7 @@ class PengusahaanResourcePembangkitController extends Controller
             403
         );
 
-        $units = Unit::query()->visibleTo($user)->where('is_active', true)->orderBy('name')->get(['id', 'name', 'service_unit_id']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        $unitId = (int) ($request->integer('unit_id') ?: $units->first()->id);
-        $unit = Unit::query()->with('serviceUnit')->findOrFail($unitId);
-        abort_unless($user->canAccessUnit($unit), 403);
+        [$induk, $units, , $ulUnitIds] = $this->resolveOperasiUl($request, $user);
 
         $now = Carbon::now();
         $month = (int) ($request->integer('month') ?: $now->month);
@@ -45,13 +45,7 @@ class PengusahaanResourcePembangkitController extends Controller
         $year = (int) ($request->integer('year') ?: $now->year);
 
         $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
-
-        $records = OperasiResourcePembangkit::query()
-            ->where('unit_id', $unit->id)
-            ->where('year', $year)
-            ->where('month', $month)
-            ->get()
-            ->keyBy('tanggal');
+        $records = $this->recordsByDay($induk, $ulUnitIds, $month, $year);
 
         $rows = [];
         $totalPemakaian = 0;
@@ -83,7 +77,7 @@ class PengusahaanResourcePembangkitController extends Controller
 
         return Inertia::render('pengusahaan/operasi/resource-pembangkit/index', [
             'filters' => [
-                'unit_id' => $unit->id,
+                'unit_id' => $induk->id,
                 'month' => $month,
                 'year' => $year,
             ],
@@ -107,11 +101,8 @@ class PengusahaanResourcePembangkitController extends Controller
         $user = $request->user();
         abort_unless($this->allowsFieldInput($user, PermissionName::OperasiPengusahaanWrite, PermissionName::OperasiLapanganResourcePembangkit), 403);
 
-        $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-        abort_unless($user->canAccessUnit($unit), 403);
-
         $validated = $request->validate([
-            'unit_id' => ['required', 'integer'],
+            'unit_id' => ['required', 'integer', 'exists:units,id'],
             'month' => ['required', 'integer', 'between:1,12'],
             'year' => ['required', 'integer', 'between:2000,2100'],
             'rows' => ['required', 'array'],
@@ -123,30 +114,45 @@ class PengusahaanResourcePembangkitController extends Controller
             'rows.*.keterangan' => ['nullable', 'string', 'max:255'],
         ]);
 
-        foreach ($validated['rows'] as $row) {
-            OperasiResourcePembangkit::query()->updateOrCreate(
-                [
-                    'unit_id' => $unit->id,
-                    'year' => (int) $validated['year'],
-                    'month' => (int) $validated['month'],
-                    'tanggal' => (int) $row['tanggal'],
-                ],
-                [
-                    'stok_awal' => (float) ($row['stok_awal'] ?? 0),
-                    'pemakaian' => (float) ($row['pemakaian'] ?? 0),
-                    'pengiriman' => (float) ($row['pengiriman'] ?? 0),
-                    'stok_akhir' => (float) ($row['stok_akhir'] ?? 0),
-                    'keterangan' => $row['keterangan'] ?? null,
-                    'input_by' => $user->id,
-                ]
-            );
-        }
+        [$induk, , $ulLabel] = $this->resolveOperasiUl($request, $user, requireParam: true);
+        $month = (int) $validated['month'];
+        $year = (int) $validated['year'];
+        $otherIds = $this->otherUlUnitIds($induk);
+
+        DB::transaction(function () use ($validated, $induk, $otherIds, $month, $year, $user): void {
+            foreach ($validated['rows'] as $row) {
+                OperasiResourcePembangkit::query()->updateOrCreate(
+                    [
+                        'unit_id' => $induk->id,
+                        'year' => $year,
+                        'month' => $month,
+                        'tanggal' => (int) $row['tanggal'],
+                    ],
+                    [
+                        'stok_awal' => (float) ($row['stok_awal'] ?? 0),
+                        'pemakaian' => (float) ($row['pemakaian'] ?? 0),
+                        'pengiriman' => (float) ($row['pengiriman'] ?? 0),
+                        'stok_akhir' => (float) ($row['stok_akhir'] ?? 0),
+                        'keterangan' => $row['keterangan'] ?? null,
+                        'input_by' => $user->id,
+                    ]
+                );
+            }
+
+            if ($otherIds !== []) {
+                OperasiResourcePembangkit::query()
+                    ->whereIn('unit_id', $otherIds)
+                    ->where('year', $year)
+                    ->where('month', $month)
+                    ->delete();
+            }
+        });
 
         $this->activityLogger->log(
             ActivityEvent::Created,
-            "Menyimpan laporan resource pembangkit {$unit->name}",
-            $unit,
-            unit: $unit->id,
+            "Menyimpan laporan resource pembangkit {$ulLabel}",
+            $induk,
+            unit: $induk->id,
         );
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Laporan resource pembangkit berhasil disimpan.']);
@@ -163,22 +169,17 @@ class PengusahaanResourcePembangkitController extends Controller
             403
         );
 
-        $units = Unit::query()->visibleTo($user)->where('is_active', true)->orderBy('name')->get(['id', 'name', 'service_unit_id']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        $unitId = (int) ($request->integer('unit_id') ?: $units->first()->id);
-        $unit = Unit::query()->with('serviceUnit')->findOrFail($unitId);
-        abort_unless($user->canAccessUnit($unit), 403);
+        [$induk, , $ulLabel] = $this->resolveOperasiUl($request, $user, requireParam: true);
 
         $now = Carbon::now();
         $month = (int) ($request->integer('month') ?: $now->month);
         $month = max(1, min(12, $month));
         $year = (int) ($request->integer('year') ?: $now->year);
 
-        [$view, $data] = $this->pdfView($unit, $month, $year);
+        [$view, $data] = $this->pdfView($this->displayUnitForPdf($induk, $ulLabel), $month, $year);
         $pdf = Pdf::loadView($view, $data)->setPaper('a4', 'portrait');
 
-        $safeUnitName = str_replace(' ', '_', $unit->name);
+        $safeUnitName = str_replace(' ', '_', $ulLabel);
 
         return $pdf->download("Laporan_Resource_BBM_{$safeUnitName}_{$month}_{$year}.pdf");
     }
@@ -192,13 +193,8 @@ class PengusahaanResourcePembangkitController extends Controller
     public function pdfView(Unit $unit, int $month, int $year): array
     {
         $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
-
-        $records = OperasiResourcePembangkit::query()
-            ->where('unit_id', $unit->id)
-            ->where('year', $year)
-            ->where('month', $month)
-            ->get()
-            ->keyBy('tanggal');
+        $ulUnitIds = UlReportScope::unitIdsFor($unit->id);
+        $records = $this->recordsByDay($unit, $ulUnitIds, $month, $year);
 
         $rows = [];
         $totalPemakaian = 0;
@@ -251,5 +247,23 @@ class PengusahaanResourcePembangkitController extends Controller
             'logoLeft' => $logoLeft,
             'logoRight' => $logoRight,
         ]];
+    }
+
+    /**
+     * Collect daily rows across all units of the UL, preferring the induk unit's
+     * row when a day was saved on both induk and a sibling unit.
+     *
+     * @param  list<int>  $ulUnitIds
+     * @return Collection<int, OperasiResourcePembangkit>
+     */
+    private function recordsByDay(Unit $induk, array $ulUnitIds, int $month, int $year): Collection
+    {
+        return OperasiResourcePembangkit::query()
+            ->whereIn('unit_id', $ulUnitIds)
+            ->where('year', $year)
+            ->where('month', $month)
+            ->get()
+            ->sortBy(fn (OperasiResourcePembangkit $r): int => $r->unit_id === $induk->id ? 1 : 0)
+            ->keyBy('tanggal');
     }
 }

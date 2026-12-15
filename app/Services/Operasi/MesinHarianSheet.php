@@ -133,7 +133,9 @@ class MesinHarianSheet
     /**
      * Beban Tertinggi per mesin per tanggal: the highest LOAD (kW) of the
      * operators' logsheet that day. A day without a logsheet keeps the value
-     * saved on the sheet before (months typed in by hand stay as they were).
+     * saved on the sheet before. Cells manually edited in Pengusahaan (stored
+     * in params.overrides) always win over the logsheet value without modifying
+     * the Operator logsheet.
      *
      * @param  list<array{id: int}>  $machines
      * @return array<int, array<int, float>>
@@ -141,17 +143,20 @@ class MesinHarianSheet
     public function bebanTertinggi(Unit $unit, int $month, int $year, array $machines): array
     {
         $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
-        $saved = $this->sanitize(MesinHarianJenis::BebanTinggi, $this->record($unit, MesinHarianJenis::BebanTinggi, $month, $year)?->readings ?? [], $machines, $daysInMonth);
-        $fromLogsheet = $this->bebanFromLogsheet($unit, $month, $year, $machines);
+        $record = $this->record($unit, MesinHarianJenis::BebanTinggi, $month, $year);
+        $saved = $this->sanitize(MesinHarianJenis::BebanTinggi, $record?->readings ?? [], $machines, $daysInMonth);
+        $auto = $this->autoReadingsWithDays($unit, MesinHarianJenis::BebanTinggi, $month, $year, $machines);
 
-        foreach ($fromLogsheet as $machineId => $days) {
+        foreach ($auto['readings'] as $machineId => $days) {
             foreach ($days as $day => $value) {
                 $saved[$machineId][$day] = $value;
             }
             ksort($saved[$machineId]);
         }
 
-        return $saved;
+        $overrides = is_array($record?->params['overrides'] ?? null) ? $record->params['overrides'] : [];
+
+        return $this->applyOverrides($saved, $overrides, $machines, $daysInMonth);
     }
 
     /**
@@ -171,7 +176,7 @@ class MesinHarianSheet
 
         $rows = OperatorLogsheetReading::query()
             ->join('operator_logsheets', 'operator_logsheets.id', '=', 'operator_logsheet_readings.logsheet_id')
-            ->where('operator_logsheets.unit_id', $unit->id)
+            ->whereIn('operator_logsheets.unit_id', UlReportScope::unitIdsFor($unit->id))
             ->whereIn('operator_logsheets.engine_id', array_column($machines, 'id'))
             ->whereYear('operator_logsheets.log_date', $year)
             ->whereMonth('operator_logsheets.log_date', $month)
@@ -193,8 +198,9 @@ class MesinHarianSheet
 
     /**
      * Jumlah Kali Gangguan per mesin per tanggal: the stops recorded as
-     * gangguan in Start Stop Engine (modul Operator). A day with no Start Stop
-     * entry for the machine keeps the value saved on the sheet before.
+     * gangguan in Start Stop Engine (modul Operator) or FO in Logsheet Operator.
+     * Cells manually edited in Pengusahaan (params.overrides) always win over
+     * auto-pulled values without changing Operator data.
      *
      * @param  list<array{id: int}>  $machines
      * @return array<int, array<int, float>>
@@ -202,7 +208,53 @@ class MesinHarianSheet
     public function kaliGangguan(Unit $unit, int $month, int $year, array $machines): array
     {
         $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
-        $readings = $this->sanitize(MesinHarianJenis::KaliGangguan, $this->record($unit, MesinHarianJenis::KaliGangguan, $month, $year)?->readings ?? [], $machines, $daysInMonth);
+        $record = $this->record($unit, MesinHarianJenis::KaliGangguan, $month, $year);
+        $readings = $this->sanitize(MesinHarianJenis::KaliGangguan, $record?->readings ?? [], $machines, $daysInMonth);
+        $auto = $this->autoReadingsWithDays($unit, MesinHarianJenis::KaliGangguan, $month, $year, $machines);
+
+        foreach ($auto['auto_days'] as $machineId => $days) {
+            foreach (array_keys($days) as $day) {
+                $value = $auto['readings'][$machineId][$day] ?? null;
+                if ($value !== null && $value > 0) {
+                    $readings[$machineId][$day] = $value;
+                } else {
+                    unset($readings[$machineId][$day]);
+                }
+            }
+            if (isset($readings[$machineId])) {
+                ksort($readings[$machineId]);
+            }
+        }
+
+        $overrides = is_array($record?->params['overrides'] ?? null) ? $record->params['overrides'] : [];
+
+        return $this->applyOverrides($readings, $overrides, $machines, $daysInMonth);
+    }
+
+    /**
+     * Pure auto-pulled readings (without saved readings or overrides) and the
+     * map of (machineId => day => true) that currently have an Operator source.
+     *
+     * @param  list<array{id: int}>  $machines
+     * @return array{readings: array<int, array<int, float>>, auto_days: array<int, array<int, true>>}
+     */
+    public function autoReadingsWithDays(Unit $unit, MesinHarianJenis $jenis, int $month, int $year, array $machines): array
+    {
+        if ($jenis === MesinHarianJenis::BebanTinggi) {
+            $readings = $this->bebanFromLogsheet($unit, $month, $year, $machines);
+            $autoDays = [];
+            foreach ($readings as $machineId => $days) {
+                foreach (array_keys($days) as $day) {
+                    $autoDays[$machineId][$day] = true;
+                }
+            }
+
+            return ['readings' => $readings, 'auto_days' => $autoDays];
+        }
+
+        if ($jenis !== MesinHarianJenis::KaliGangguan) {
+            return ['readings' => [], 'auto_days' => []];
+        }
 
         $runs = OperatorStartStop::query()
             ->where('unit_id', $unit->id)
@@ -211,26 +263,25 @@ class MesinHarianSheet
             ->whereMonth('tanggal', $month)
             ->get(['engine_id', 'tanggal', 'penyebab_stop']);
 
+        $readings = [];
+        $autoDays = [];
+        $startStopDays = [];
+
         foreach ($runs->groupBy(fn (OperatorStartStop $run): string => $run->engine_id.'|'.$run->tanggal->day) as $group) {
             $first = $group->first();
+            $day = $first->tanggal->day;
+            $autoDays[$first->engine_id][$day] = true;
+            $startStopDays[$first->engine_id][$day] = true;
             $count = $group->where('penyebab_stop', 'gangguan')->count();
             if ($count > 0) {
-                $readings[$first->engine_id][$first->tanggal->day] = (float) $count;
-                ksort($readings[$first->engine_id]);
-            } else {
-                unset($readings[$first->engine_id][$first->tanggal->day]);
+                $readings[$first->engine_id][$day] = (float) $count;
             }
         }
 
-        // Status mesin of the Logsheet Operator: each change into FO is a gangguan. A day also in
-        // Start Stop keeps the larger count — both record the same trips, so they are not added up.
         $fromLogsheet = $this->logsheetHours->month($unit, $month, $year, array_column($machines, 'id'));
-        $startStopDays = [];
-        foreach ($runs as $run) {
-            $startStopDays[$run->engine_id][$run->tanggal->day] = true;
-        }
         foreach ($fromLogsheet['days'] as $machineId => $days) {
             foreach (array_keys($days) as $day) {
+                $autoDays[$machineId][$day] = true;
                 $count = (float) ($fromLogsheet['gangguan'][$machineId][$day] ?? 0);
                 $value = isset($startStopDays[$machineId][$day]) ? max($count, (float) ($readings[$machineId][$day] ?? 0)) : $count;
                 if ($value > 0) {
@@ -239,7 +290,82 @@ class MesinHarianSheet
                     unset($readings[$machineId][$day]);
                 }
             }
-            if (isset($readings[$machineId])) {
+        }
+
+        foreach ($readings as &$row) {
+            ksort($row);
+        }
+        unset($row);
+
+        return ['readings' => array_filter($readings), 'auto_days' => $autoDays];
+    }
+
+    /**
+     * Compute per-cell Pengusahaan overrides against current Operator auto-pulled
+     * readings. Only cells with an active Operator source that differ from the
+     * auto value are recorded (0.0 means explicitly cleared by the user).
+     *
+     * @param  array<int, array<int, float>>  $posted
+     * @param  array{readings: array<int, array<int, float>>, auto_days: array<int, array<int, true>>}  $auto
+     * @param  list<array{id: int}>  $machines
+     * @return array<string, float>
+     */
+    public function overridesFrom(array $posted, array $auto, array $machines, int $daysInMonth): array
+    {
+        $overrides = [];
+
+        foreach ($machines as $machine) {
+            $machineId = $machine['id'];
+            foreach (array_keys($auto['auto_days'][$machineId] ?? []) as $day) {
+                if ($day < 1 || $day > $daysInMonth) {
+                    continue;
+                }
+
+                $postedVal = round((float) ($posted[$machineId][$day] ?? 0.0), 2);
+                $autoVal = round((float) ($auto['readings'][$machineId][$day] ?? 0.0), 2);
+
+                if (abs($postedVal - $autoVal) > 0.001) {
+                    $overrides["{$machineId}.{$day}"] = $postedVal;
+                }
+            }
+        }
+
+        return $overrides;
+    }
+
+    /**
+     * Apply Pengusahaan manual cell overrides on top of readings.
+     *
+     * @param  array<int, array<int, float>>  $readings
+     * @param  array<string, mixed>  $overrides
+     * @param  list<array{id: int}>  $machines
+     * @return array<int, array<int, float>>
+     */
+    public function applyOverrides(array $readings, array $overrides, array $machines, int $daysInMonth): array
+    {
+        if ($overrides === []) {
+            return array_filter($readings);
+        }
+
+        $allowed = array_flip(array_column($machines, 'id'));
+
+        foreach ($overrides as $key => $value) {
+            $parts = explode('.', (string) $key);
+            if (count($parts) !== 2) {
+                continue;
+            }
+
+            $machineId = (int) $parts[0];
+            $day = (int) $parts[1];
+            if (! isset($allowed[$machineId]) || $day < 1 || $day > $daysInMonth) {
+                continue;
+            }
+
+            $val = round((float) $value, 2);
+            if ($val <= 0) {
+                unset($readings[$machineId][$day]);
+            } else {
+                $readings[$machineId][$day] = $val;
                 ksort($readings[$machineId]);
             }
         }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Operasi;
 
+use App\Services\Reports\UlReportScope;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -21,6 +22,8 @@ class AuxiliaryReadingStoreRequest extends FormRequest
      */
     public function rules(): array
     {
+        $unitIds = UlReportScope::unitIdsFor((int) $this->integer('unit_id'));
+
         return [
             'unit_id' => ['required', 'integer', 'exists:units,id'],
             'month' => ['required', 'integer', 'between:1,12'],
@@ -29,7 +32,7 @@ class AuxiliaryReadingStoreRequest extends FormRequest
             'readings.*.auxiliary_source_id' => [
                 'required',
                 'integer',
-                Rule::exists('auxiliary_sources', 'id')->where('unit_id', $this->input('unit_id')),
+                Rule::exists('auxiliary_sources', 'id')->whereIn('unit_id', $unitIds),
             ],
             'readings.*.day' => ['required', 'integer', 'between:1,31'],
             'readings.*.stand_kwh_akhir' => ['nullable', 'numeric', 'min:0'],

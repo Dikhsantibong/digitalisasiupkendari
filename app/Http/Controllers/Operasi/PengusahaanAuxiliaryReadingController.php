@@ -5,12 +5,13 @@ namespace App\Http\Controllers\Operasi;
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
+use App\Http\Controllers\Concerns\ResolvesOperasiUl;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Operasi\AuxiliaryReadingStoreRequest;
 use App\Models\AuxiliarySource;
 use App\Models\DailyAuxiliaryReading;
-use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\Reports\UlReportScope;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -28,6 +29,7 @@ use Inertia\Response;
 class PengusahaanAuxiliaryReadingController extends Controller
 {
     use AuthorizesFieldInput;
+    use ResolvesOperasiUl;
 
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
@@ -36,17 +38,14 @@ class PengusahaanAuxiliaryReadingController extends Controller
         $user = $request->user();
         abort_unless($this->allowsFieldInput($user, PermissionName::OperasiPengusahaanView, PermissionName::OperasiLapanganAuxiliary), 403);
 
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
+        [$induk, $units] = $this->resolveOperasiUl($request, $user);
 
-        $unit = $units->firstWhere('id', (int) $request->integer('unit_id')) ?? $units->first();
-
-        $sources = AuxiliarySource::query()
-            ->where('unit_id', $unit->id)
+        $sources = UlReportScope::run($induk, fn () => AuxiliarySource::query()
+            ->where('unit_id', $induk->id)
             ->where('is_active', true)
             ->orderBy('sort_order')
             ->orderBy('name')
-            ->get(['id', 'name']);
+            ->get(['id', 'name']));
 
         $now = Carbon::now();
         $month = (int) ($request->integer('month') ?: $now->month);
@@ -73,7 +72,7 @@ class PengusahaanAuxiliaryReadingController extends Controller
         }
 
         return Inertia::render('pengusahaan/operasi/auxiliary-readings/index', [
-            'filters' => ['unit_id' => $unit->id, 'month' => $month, 'year' => $year],
+            'filters' => ['unit_id' => $induk->id, 'month' => $month, 'year' => $year],
             'sources' => $sources->all(),
             'rows' => $rows,
             'options' => ['units' => $units->all(), 'years' => range($year - 2, $year + 1)],
@@ -86,22 +85,27 @@ class PengusahaanAuxiliaryReadingController extends Controller
         $user = $request->user();
         abort_unless($this->allowsFieldInput($user, PermissionName::OperasiPengusahaanWrite, PermissionName::OperasiLapanganAuxiliary), 403);
 
-        $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-        abort_unless($user->canAccessUnit($unit), 403);
+        [$induk, , $ulLabel, $ulUnitIds] = $this->resolveOperasiUl($request, $user, requireParam: true);
 
         $month = $request->integer('month');
         $year = $request->integer('year');
+        $sourceUnits = AuxiliarySource::query()->whereIn('unit_id', $ulUnitIds)->pluck('unit_id', 'id');
 
         $nullable = fn ($value) => ($value ?? '') === '' ? null : $value;
 
-        DB::transaction(function () use ($request, $unit, $year, $month, $user, $nullable): void {
+        DB::transaction(function () use ($request, $induk, $sourceUnits, $year, $month, $user, $nullable): void {
             foreach ($request->array('readings') as $reading) {
+                $sourceId = (int) $reading['auxiliary_source_id'];
+                if (! $sourceUnits->has($sourceId)) {
+                    continue;
+                }
+
                 $date = Carbon::create($year, $month, (int) $reading['day'])->toDateString();
 
                 DailyAuxiliaryReading::query()->updateOrCreate(
-                    ['auxiliary_source_id' => (int) $reading['auxiliary_source_id'], 'report_date' => $date],
+                    ['auxiliary_source_id' => $sourceId, 'report_date' => $date],
                     [
-                        'unit_id' => $unit->id,
+                        'unit_id' => (int) $sourceUnits->get($sourceId, $induk->id),
                         'stand_kwh_akhir' => $nullable($reading['stand_kwh_akhir'] ?? null),
                         'stand_bbm_akhir' => $nullable($reading['stand_bbm_akhir'] ?? null),
                         'input_by' => $user->id,
@@ -112,9 +116,9 @@ class PengusahaanAuxiliaryReadingController extends Controller
 
         $this->activityLogger->log(
             ActivityEvent::Updated,
-            "Menyimpan pembacaan pasokan cadangan {$unit->name} periode {$month}/{$year}",
-            $unit,
-            unit: $unit->id,
+            "Menyimpan pembacaan pasokan cadangan {$ulLabel} periode {$month}/{$year}",
+            $induk,
+            unit: $induk->id,
         );
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Pembacaan pasokan cadangan disimpan.']);

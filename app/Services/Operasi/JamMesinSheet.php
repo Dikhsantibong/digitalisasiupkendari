@@ -6,6 +6,7 @@ use App\Enums\JamMesinJenis;
 use App\Models\EngineStatusLog;
 use App\Models\Machine;
 use App\Models\OperasiJamMesin;
+use App\Models\OperasiRekap;
 use App\Models\Unit;
 use App\Services\Reports\UlReportScope;
 use Illuminate\Support\Carbon;
@@ -19,6 +20,8 @@ use Illuminate\Support\Carbon;
 class JamMesinSheet
 {
     public const HOURS_PER_DAY = 24;
+
+    public const OVERRIDE_JENIS = 'jam-pembangkit-overrides';
 
     public function __construct(private readonly LogsheetMachineHours $logsheetHours) {}
 
@@ -122,9 +125,42 @@ class JamMesinSheet
     }
 
     /**
+     * Raw status hours calculated from Logsheet Operator without applying
+     * Pengusahaan manual overrides.
+     *
+     * @param  list<array{id: int}>  $machines
+     * @return array{days: array<int, array<int, true>>, hours: array<string, array<int, array<int, float>>>, gangguan: array<int, array<int, int>>}
+     */
+    public function rawLogsheet(Unit $unit, int $month, int $year, array $machines): array
+    {
+        return $this->logsheetHours->month($unit, $month, $year, array_column($machines, 'id'));
+    }
+
+    /**
+     * Cells manually edited in Pengusahaan on days that have Logsheet Operator data.
+     * Keyed either as "{machineId}.{day}" (whole-day edit in Jam Pembangkit) or
+     * "{jenis}.{machineId}.{day}" (single-sheet edit in Jam Operasi / PO / GGN).
+     *
+     * @return array<string, bool>
+     */
+    public function manualOverrides(Unit $unit, int $month, int $year): array
+    {
+        $record = UlReportScope::first(
+            OperasiRekap::query()
+                ->where('unit_id', $unit->id)
+                ->where('jenis', self::OVERRIDE_JENIS)
+                ->where('month', $month)
+                ->where('year', $year)
+        );
+
+        return is_array($record?->overrides) ? $record->overrides : [];
+    }
+
+    /**
      * Readings of one jenis with the days that have a logsheet status
-     * replaced by the hours of those statuses (the five jenis of such a day
-     * add up to 24 jam).
+     * replaced by the hours of those statuses (except cells manually
+     * overridden in Pengusahaan, which stay as edited without altering
+     * the Operator logsheet).
      *
      * @param  array<int, array<int, float>>  $readings
      * @param  list<array{id: int}>  $machines
@@ -132,10 +168,15 @@ class JamMesinSheet
      */
     public function withLogsheet(array $readings, Unit $unit, JamMesinJenis $jenis, int $month, int $year, array $machines): array
     {
-        $fromLogsheet = $this->logsheetHours->month($unit, $month, $year, array_column($machines, 'id'));
+        $fromLogsheet = $this->rawLogsheet($unit, $month, $year, $machines);
+        $overrides = $this->manualOverrides($unit, $month, $year);
 
         foreach ($fromLogsheet['days'] as $machineId => $days) {
             foreach (array_keys($days) as $day) {
+                if (! empty($overrides["{$machineId}.{$day}"]) || ! empty($overrides["{$jenis->value}.{$machineId}.{$day}"])) {
+                    continue;
+                }
+
                 $hours = $fromLogsheet['hours'][$jenis->value][$machineId][$day] ?? null;
                 if ($hours === null) {
                     unset($readings[$machineId][$day]);

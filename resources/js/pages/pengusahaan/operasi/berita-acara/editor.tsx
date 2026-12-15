@@ -760,7 +760,7 @@ export default function BeritaAcaraEditor({
                         </Button>
                     )}
                     <OperasiSelect
-                        label="Unit"
+                        label="Unit Layanan (UL)"
                         className="w-52"
                         value={String(filters.unit_id)}
                         onChange={handleUnitFilterChange}

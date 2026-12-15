@@ -5,12 +5,13 @@ namespace App\Http\Controllers\Operasi;
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
+use App\Http\Controllers\Concerns\ResolvesOperasiUl;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Operasi\FeederReadingStoreRequest;
 use App\Models\DailyFeederReading;
 use App\Models\Feeder;
-use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\Reports\UlReportScope;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -28,6 +29,7 @@ use Inertia\Response;
 class PengusahaanFeederReadingController extends Controller
 {
     use AuthorizesFieldInput;
+    use ResolvesOperasiUl;
 
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
@@ -36,17 +38,14 @@ class PengusahaanFeederReadingController extends Controller
         $user = $request->user();
         abort_unless($this->allowsFieldInput($user, PermissionName::OperasiPengusahaanView, PermissionName::OperasiLapanganFeeder), 403);
 
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
+        [$induk, $units] = $this->resolveOperasiUl($request, $user);
 
-        $unit = $units->firstWhere('id', (int) $request->integer('unit_id')) ?? $units->first();
-
-        $feeders = Feeder::query()
-            ->where('unit_id', $unit->id)
+        $feeders = UlReportScope::run($induk, fn () => Feeder::query()
+            ->where('unit_id', $induk->id)
             ->where('is_active', true)
             ->orderBy('sort_order')
             ->orderBy('name')
-            ->get(['id', 'name']);
+            ->get(['id', 'name']));
 
         $now = Carbon::now();
         $month = (int) ($request->integer('month') ?: $now->month);
@@ -72,7 +71,7 @@ class PengusahaanFeederReadingController extends Controller
         }
 
         return Inertia::render('pengusahaan/operasi/feeder-readings/index', [
-            'filters' => ['unit_id' => $unit->id, 'month' => $month, 'year' => $year],
+            'filters' => ['unit_id' => $induk->id, 'month' => $month, 'year' => $year],
             'feeders' => $feeders->all(),
             'rows' => $rows,
             'options' => ['units' => $units->all(), 'years' => range($year - 2, $year + 1)],
@@ -85,20 +84,25 @@ class PengusahaanFeederReadingController extends Controller
         $user = $request->user();
         abort_unless($this->allowsFieldInput($user, PermissionName::OperasiPengusahaanWrite, PermissionName::OperasiLapanganFeeder), 403);
 
-        $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-        abort_unless($user->canAccessUnit($unit), 403);
+        [$induk, , $ulLabel, $ulUnitIds] = $this->resolveOperasiUl($request, $user, requireParam: true);
 
         $month = $request->integer('month');
         $year = $request->integer('year');
+        $feederUnits = Feeder::query()->whereIn('unit_id', $ulUnitIds)->pluck('unit_id', 'id');
 
-        DB::transaction(function () use ($request, $unit, $year, $month, $user): void {
+        DB::transaction(function () use ($request, $induk, $feederUnits, $year, $month, $user): void {
             foreach ($request->array('readings') as $reading) {
+                $feederId = (int) $reading['feeder_id'];
+                if (! $feederUnits->has($feederId)) {
+                    continue;
+                }
+
                 $date = Carbon::create($year, $month, (int) $reading['day'])->toDateString();
 
                 DailyFeederReading::query()->updateOrCreate(
-                    ['feeder_id' => (int) $reading['feeder_id'], 'report_date' => $date],
+                    ['feeder_id' => $feederId, 'report_date' => $date],
                     [
-                        'unit_id' => $unit->id,
+                        'unit_id' => (int) $feederUnits->get($feederId, $induk->id),
                         'stand_akhir' => ($reading['stand_akhir'] ?? '') === '' ? null : $reading['stand_akhir'],
                         'input_by' => $user->id,
                     ],
@@ -108,9 +112,9 @@ class PengusahaanFeederReadingController extends Controller
 
         $this->activityLogger->log(
             ActivityEvent::Updated,
-            "Menyimpan pembacaan feeder {$unit->name} periode {$month}/{$year}",
-            $unit,
-            unit: $unit->id,
+            "Menyimpan pembacaan feeder {$ulLabel} periode {$month}/{$year}",
+            $induk,
+            unit: $induk->id,
         );
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Pembacaan feeder disimpan.']);

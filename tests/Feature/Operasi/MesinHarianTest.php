@@ -6,6 +6,7 @@ use App\Enums\MesinHarianJenis;
 use App\Enums\RoleName;
 use App\Models\Machine;
 use App\Models\OperasiMesinHarian;
+use App\Models\OperatorLogsheetReading;
 use App\Models\OperatorStartStop;
 use App\Models\ServiceUnit;
 use App\Models\Unit;
@@ -59,9 +60,8 @@ class MesinHarianTest extends TestCase
         $this->logsheetLoad($this->mak3, '2026-09-01', [1800]);
         $this->logsheetLoad($this->mak3, '2026-09-02', [1600, 1700]);
 
-        // Typed readings are ignored; daya mampu & catatan are still saved.
+        // Saving only daya mampu preserves auto-pulled readings.
         $this->actingAs($tl)->post(route('operasi.pengusahaan.beban-tinggi.store'), $this->period([
-            'readings' => [$this->mak1->id => ['1' => 99]],
             'daya_mampu' => [$this->mak1->id => 1500, $this->mak3->id => 1800],
         ]))->assertRedirect()->assertSessionHasNoErrors();
 
@@ -74,14 +74,42 @@ class MesinHarianTest extends TestCase
         $record = OperasiMesinHarian::query()->where('jenis', MesinHarianJenis::BebanTinggi)->sole();
         $this->assertEquals([$this->mak1->id => 1500, $this->mak3->id => 1800], $record->params['daya_mampu']);
 
+        // Editing an auto-pulled cell persists in Pengusahaan WITHOUT modifying Operator logsheet readings.
+        $this->actingAs($tl)->post(route('operasi.pengusahaan.beban-tinggi.store'), $this->period([
+            'readings' => [
+                $this->mak1->id => ['1' => 1550, '2' => 1450],
+                $this->mak3->id => ['1' => 1800, '2' => 1700],
+            ],
+            'daya_mampu' => [$this->mak1->id => 1500, $this->mak3->id => 1800],
+        ]))->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->actingAs($tl)->get(route('operasi.pengusahaan.beban-tinggi.index', $this->period()))
+            ->assertInertia(fn ($page) => $page
+                ->where("readings.{$this->mak1->id}.1", 1550)
+                ->where("readings.{$this->mak3->id}.2", 1700));
+
+        // The Operator logsheet LOAD reading remains untouched at 1500.
+        $this->assertSame(
+            ['900.00', '1200.00', '1500.00'],
+            OperatorLogsheetReading::query()
+                ->whereHas('logsheet', fn ($q) => $q->where('engine_id', $this->mak1->id)->whereDate('log_date', '2026-09-01'))
+                ->whereNotNull('value')
+                ->pluck('value')
+                ->map(fn ($v) => number_format((float) $v, 2, '.', ''))
+                ->sort()
+                ->values()
+                ->all(),
+        );
+
         // The next month starts from this month's daya mampu.
         $this->actingAs($tl)->get(route('operasi.pengusahaan.beban-tinggi.index', ['unit_id' => $this->unit->id, 'month' => 10, 'year' => 2026]))
             ->assertInertia(fn ($page) => $page->where("daya_mampu.{$this->mak3->id}", 1800));
 
+        $record = OperasiMesinHarian::query()->where('jenis', MesinHarianJenis::BebanTinggi)->sole();
         $summary = app(MesinHarianSheet::class)->summarize(MesinHarianJenis::BebanTinggi, $record->readings, [['id' => $this->mak1->id], ['id' => $this->mak3->id]], 30);
-        $this->assertSame(1500.0, $summary['by_machine'][$this->mak1->id]);
-        $this->assertSame(3300.0, $summary['by_day'][1]);
-        $this->assertSame(3300.0, $summary['total']);
+        $this->assertSame(1550.0, $summary['by_machine'][$this->mak1->id]);
+        $this->assertSame(3350.0, $summary['by_day'][1]);
+        $this->assertSame(3350.0, $summary['total']);
     }
 
     public function test_jumlah_kali_gangguan_comes_from_the_start_stop_engine_gangguan_stops(): void
@@ -99,12 +127,16 @@ class MesinHarianTest extends TestCase
                 ->missing("readings.{$this->mak1->id}.12")
                 ->where('daya_mampu', null));
 
-        // Typed counts are ignored; the catatan is saved.
+        // Typed count overrides the auto-pulled value in Pengusahaan while keeping Operator Start Stop untouched.
         $this->actingAs($tl)->post(route('operasi.pengusahaan.kali-gangguan.store'), $this->period(['readings' => [$this->mak1->id => ['11' => 7]], 'catatan' => '1. Tgl 11 MAK #1 trip']))
             ->assertSessionHasNoErrors();
         $record = OperasiMesinHarian::query()->where('jenis', MesinHarianJenis::KaliGangguan)->sole();
-        $this->assertSame(2.0, (float) $record->readings[$this->mak1->id][11]);
+        $this->assertSame(7.0, (float) $record->readings[$this->mak1->id][11]);
         $this->assertSame('1. Tgl 11 MAK #1 trip', $record->catatan);
+        $this->assertSame(2, OperatorStartStop::query()->where('engine_id', $this->mak1->id)->where('penyebab_stop', 'gangguan')->count());
+
+        $this->actingAs($tl)->get(route('operasi.pengusahaan.kali-gangguan.index', $this->period()))
+            ->assertInertia(fn ($page) => $page->where("readings.{$this->mak1->id}.11", 7));
     }
 
     public function test_tara_kalor_is_typed_in_and_averaged_over_the_filled_cells(): void

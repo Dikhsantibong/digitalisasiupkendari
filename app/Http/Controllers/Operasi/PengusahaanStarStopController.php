@@ -5,14 +5,15 @@ namespace App\Http\Controllers\Operasi;
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
+use App\Http\Controllers\Concerns\ResolvesOperasiUl;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Operasi\StarStopStoreRequest;
 use App\Models\EngineStatusLog;
 use App\Models\Machine;
-use App\Models\Unit;
 use App\Models\UnitStatusCode;
 use App\Services\ActivityLogger;
 use App\Services\Operasi\OperasiCalculator;
+use App\Services\Reports\UlReportScope;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -30,6 +31,7 @@ use Inertia\Response;
 class PengusahaanStarStopController extends Controller
 {
     use AuthorizesFieldInput;
+    use ResolvesOperasiUl;
 
     public function __construct(
         private readonly ActivityLogger $activityLogger,
@@ -41,16 +43,13 @@ class PengusahaanStarStopController extends Controller
         $user = $request->user();
         abort_unless($this->allowsFieldInput($user, PermissionName::OperasiPengusahaanView, PermissionName::OperasiLapanganStarStop), 403);
 
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
+        [$induk, $units, , $ulUnitIds] = $this->resolveOperasiUl($request, $user);
 
-        $unit = $units->firstWhere('id', (int) $request->integer('unit_id')) ?? $units->first();
-
-        $machines = Machine::query()
-            ->where('unit_id', $unit->id)
+        $machines = UlReportScope::run($induk, fn () => Machine::query()
+            ->where('unit_id', $induk->id)
             ->where('is_active', true)
             ->orderBy('name')
-            ->get(['id', 'name']);
+            ->get(['id', 'name']));
 
         $engine = $machines->firstWhere('id', (int) $request->integer('engine_id')) ?? $machines->first();
 
@@ -68,7 +67,7 @@ class PengusahaanStarStopController extends Controller
 
         return Inertia::render('pengusahaan/operasi/star-stop/index', [
             'filters' => [
-                'unit_id' => $unit->id,
+                'unit_id' => $induk->id,
                 'engine_id' => $engine?->id,
                 'month' => $month,
                 'year' => $year,
@@ -92,7 +91,9 @@ class PengusahaanStarStopController extends Controller
                 'units' => $units->all(),
                 'machines' => $machines->all(),
                 'status_codes' => UnitStatusCode::query()
-                    ->forUnit($unit->id)
+                    ->where(function ($query) use ($ulUnitIds): void {
+                        $query->whereNull('unit_id')->orWhereIn('unit_id', $ulUnitIds);
+                    })
                     ->where('is_active', true)
                     ->orderBy('code')
                     ->get(['id', 'code', 'label', 'category'])
@@ -108,22 +109,23 @@ class PengusahaanStarStopController extends Controller
         $user = $request->user();
         abort_unless($this->allowsFieldInput($user, PermissionName::OperasiPengusahaanWrite, PermissionName::OperasiLapanganStarStop), 403);
 
-        $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-        abort_unless($user->canAccessUnit($unit), 403);
+        [$induk, , , $ulUnitIds] = $this->resolveOperasiUl($request, $user, requireParam: true);
 
         $engine = Machine::query()
-            ->where('unit_id', $unit->id)
+            ->whereIn('unit_id', $ulUnitIds)
             ->findOrFail($request->integer('engine_id'));
 
         $statusCode = UnitStatusCode::query()
-            ->forUnit($unit->id)
+            ->where(function ($query) use ($ulUnitIds): void {
+                $query->whereNull('unit_id')->orWhereIn('unit_id', $ulUnitIds);
+            })
             ->findOrFail($request->integer('status_code_id'));
 
         $start = $request->date('start_datetime');
         $stop = $request->date('stop_datetime');
 
         EngineStatusLog::query()->create([
-            'unit_id' => $unit->id,
+            'unit_id' => $engine->unit_id,
             'engine_id' => $engine->id,
             'report_date' => $request->date('report_date')->toDateString(),
             'status_code_id' => $statusCode->id,
@@ -140,7 +142,7 @@ class PengusahaanStarStopController extends Controller
             ActivityEvent::Created,
             "Menambah entri Star-Stop {$engine->name} ({$statusCode->code})",
             $engine,
-            unit: $unit->id,
+            unit: $engine->unit_id,
         );
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Entri Star-Stop ditambahkan.']);
@@ -152,7 +154,7 @@ class PengusahaanStarStopController extends Controller
     {
         $user = $request->user();
         abort_unless($this->allowsFieldInput($user, PermissionName::OperasiPengusahaanWrite, PermissionName::OperasiLapanganStarStop), 403);
-        abort_unless($user->canAccessUnit($engineStatusLog->unit_id), 403);
+        abort_unless($this->canAccessOperasiUlUnit($user, (int) $engineStatusLog->unit_id), 403);
 
         $engineStatusLog->delete();
 

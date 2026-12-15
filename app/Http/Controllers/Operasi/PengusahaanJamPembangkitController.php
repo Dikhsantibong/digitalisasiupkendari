@@ -6,12 +6,14 @@ use App\Enums\ActivityEvent;
 use App\Enums\JamMesinJenis;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
+use App\Http\Controllers\Concerns\ResolvesOperasiUl;
 use App\Http\Controllers\Controller;
 use App\Models\OperasiJamMesin;
-use App\Models\Unit;
+use App\Models\OperasiRekap;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\Operasi\JamMesinSheet;
+use App\Services\Reports\UlReportScope;
 use App\Support\Indonesian;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -32,6 +34,7 @@ use Inertia\Response;
 class PengusahaanJamPembangkitController extends Controller
 {
     use AuthorizesFieldInput;
+    use ResolvesOperasiUl;
 
     public function __construct(
         private readonly ActivityLogger $activityLogger,
@@ -43,41 +46,52 @@ class PengusahaanJamPembangkitController extends Controller
         $user = $request->user();
         abort_unless($this->canView($user), 403);
 
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        $unit = Unit::query()->findOrFail(($units->firstWhere('id', (int) $request->integer('unit_id')) ?? $units->first())->id);
+        [$induk, $units, $ulLabel] = $this->resolveOperasiUl($request, $user);
         [$month, $year] = $this->period($request);
-        $machines = $this->sheet->machines($unit);
 
-        $readings = [];
-        $starStop = [];
-        $savedAt = null;
-        $catatan = '';
-        foreach (JamMesinJenis::cases() as $jenis) {
-            $readings[$jenis->value] = (object) $this->sheet->readings($unit, $jenis, $month, $year, $machines);
-            $starStop[$jenis->value] = (object) $this->sheet->fromStarStop($unit, $jenis, $month, $year, $machines);
-            $record = $this->sheet->record($unit, $jenis, $month, $year);
-            $catatan = $catatan !== '' ? $catatan : (string) ($record?->catatan ?? '');
-            if ($record !== null && ($savedAt === null || $record->updated_at?->gt($savedAt))) {
-                $savedAt = $record->updated_at;
-            }
-        }
+        ['machines' => $machines, 'readings' => $readings, 'star_stop' => $starStop, 'from_logsheet' => $fromLogsheet, 'catatan' => $catatan, 'saved_at' => $savedAt] = UlReportScope::run(
+            $induk,
+            function () use ($induk, $month, $year): array {
+                $machines = $this->sheet->machines($induk);
+                $readings = [];
+                $starStop = [];
+                $savedAt = null;
+                $catatan = '';
+
+                foreach (JamMesinJenis::cases() as $jenis) {
+                    $readings[$jenis->value] = (object) $this->sheet->readings($induk, $jenis, $month, $year, $machines);
+                    $starStop[$jenis->value] = (object) $this->sheet->fromStarStop($induk, $jenis, $month, $year, $machines);
+                    $record = $this->sheet->record($induk, $jenis, $month, $year);
+                    $catatan = $catatan !== '' ? $catatan : (string) ($record?->catatan ?? '');
+                    if ($record !== null && ($savedAt === null || $record->updated_at?->gt($savedAt))) {
+                        $savedAt = $record->updated_at;
+                    }
+                }
+
+                return [
+                    'machines' => $machines,
+                    'readings' => $readings,
+                    'star_stop' => $starStop,
+                    'from_logsheet' => (object) array_map(fn (array $days): object => (object) $days, $this->sheet->logsheetDays($induk, $month, $year, $machines)),
+                    'catatan' => $catatan,
+                    'saved_at' => $savedAt?->toIso8601String(),
+                ];
+            },
+        );
 
         return Inertia::render('pengusahaan/operasi/jam-pembangkit/index', [
-            'unit' => ['id' => $unit->id, 'name' => $unit->name],
+            'unit' => $this->ulUnitPayload($induk, $ulLabel),
             'units' => $units,
-            'filters' => ['unit_id' => $unit->id, 'month' => $month, 'year' => $year],
+            'filters' => ['unit_id' => $induk->id, 'month' => $month, 'year' => $year],
             'period_label' => Indonesian::monthName($month).' '.$year,
             'machines' => $machines,
             'days_in_month' => Carbon::create($year, $month, 1)->daysInMonth,
             'jenis' => collect(JamMesinJenis::cases())->map(fn (JamMesinJenis $jenis): array => ['value' => $jenis->value, 'label' => $jenis->label()])->all(),
             'readings' => $readings,
             'star_stop' => $starStop,
-            // Days filled from the status mesin of the Logsheet Operator: shown read-only (machine id => day => true).
-            'from_logsheet' => (object) array_map(fn (array $days): object => (object) $days, $this->sheet->logsheetDays($unit, $month, $year, $machines)),
+            'from_logsheet' => $fromLogsheet,
             'catatan' => $catatan,
-            'saved_at' => $savedAt?->toIso8601String(),
+            'saved_at' => $savedAt,
             'can_write' => $this->canWrite($user),
         ]);
     }
@@ -102,21 +116,27 @@ class PengusahaanJamPembangkitController extends Controller
             'readings.*.*.*.numeric' => 'Isian harus berupa angka.',
         ]);
 
-        $unit = Unit::query()->findOrFail((int) $validated['unit_id']);
-        abort_unless($user->canAccessUnit($unit), 403);
-
+        [$induk, , $ulLabel] = $this->resolveOperasiUl($request, $user, requireParam: true);
         $month = (int) $validated['month'];
         $year = (int) $validated['year'];
-        $machines = $this->sheet->machines($unit);
         $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
+
+        ['machines' => $machines, 'from_logsheet' => $fromLogsheet, 'overrides' => $overrides] = UlReportScope::run(
+            $induk,
+            function () use ($induk, $month, $year): array {
+                $machines = $this->sheet->machines($induk);
+
+                return [
+                    'machines' => $machines,
+                    'from_logsheet' => $this->sheet->rawLogsheet($induk, $month, $year, $machines),
+                    'overrides' => $this->sheet->manualOverrides($induk, $month, $year),
+                ];
+            },
+        );
 
         $sheets = [];
         foreach (JamMesinJenis::cases() as $jenis) {
-            // A day with a logsheet status keeps the hours of the logsheet, whatever was sent.
-            $sheets[$jenis->value] = $this->sheet->withLogsheet(
-                $this->sheet->sanitize($validated['readings'][$jenis->value] ?? [], $machines, $daysInMonth),
-                $unit, $jenis, $month, $year, $machines,
-            );
+            $sheets[$jenis->value] = $this->sheet->sanitize($validated['readings'][$jenis->value] ?? [], $machines, $daysInMonth);
         }
 
         // A filled day of one mesin is Operasi + PO + MO + Gangguan + Standby = exactly 24 jam.
@@ -138,12 +158,35 @@ class PengusahaanJamPembangkitController extends Controller
             throw ValidationException::withMessages($errors);
         }
 
-        DB::transaction(function () use ($sheets, $machines, $unit, $month, $year, $validated, $user): void {
+        // Track cells where Pengusahaan differs from Logsheet Operator without mutating Operator logsheets.
+        foreach ($fromLogsheet['days'] as $machineId => $days) {
+            foreach (array_keys($days) as $day) {
+                $differs = false;
+                foreach (JamMesinJenis::cases() as $jenis) {
+                    unset($overrides["{$jenis->value}.{$machineId}.{$day}"]);
+                    $posted = round((float) ($sheets[$jenis->value][$machineId][$day] ?? 0.0), 2);
+                    $auto = round((float) ($fromLogsheet['hours'][$jenis->value][$machineId][$day] ?? 0.0), 2);
+                    if (abs($posted - $auto) > 0.001) {
+                        $differs = true;
+                    }
+                }
+
+                if ($differs) {
+                    $overrides["{$machineId}.{$day}"] = true;
+                } else {
+                    unset($overrides["{$machineId}.{$day}"]);
+                }
+            }
+        }
+
+        $otherIds = $this->otherUlUnitIds($induk);
+
+        DB::transaction(function () use ($sheets, $machines, $induk, $otherIds, $month, $year, $validated, $overrides, $user): void {
             foreach (JamMesinJenis::cases() as $jenis) {
                 $summary = $this->sheet->summarize($sheets[$jenis->value], $machines);
 
                 OperasiJamMesin::query()->updateOrCreate(
-                    ['unit_id' => $unit->id, 'jenis' => $jenis, 'month' => $month, 'year' => $year],
+                    ['unit_id' => $induk->id, 'jenis' => $jenis, 'month' => $month, 'year' => $year],
                     [
                         'readings' => $sheets[$jenis->value],
                         'totals_by_machine' => $summary['totals_by_machine'],
@@ -152,10 +195,42 @@ class PengusahaanJamPembangkitController extends Controller
                         'input_by' => $user->id,
                     ],
                 );
+
+                if ($otherIds !== []) {
+                    OperasiJamMesin::query()
+                        ->whereIn('unit_id', $otherIds)
+                        ->where('jenis', $jenis)
+                        ->where('month', $month)
+                        ->where('year', $year)
+                        ->delete();
+                }
+            }
+
+            if ($overrides !== []) {
+                OperasiRekap::query()->updateOrCreate(
+                    ['unit_id' => $induk->id, 'jenis' => JamMesinSheet::OVERRIDE_JENIS, 'month' => $month, 'year' => $year],
+                    ['overrides' => $overrides, 'input_by' => $user->id],
+                );
+            } else {
+                OperasiRekap::query()
+                    ->where('unit_id', $induk->id)
+                    ->where('jenis', JamMesinSheet::OVERRIDE_JENIS)
+                    ->where('month', $month)
+                    ->where('year', $year)
+                    ->delete();
+            }
+
+            if ($otherIds !== []) {
+                OperasiRekap::query()
+                    ->whereIn('unit_id', $otherIds)
+                    ->where('jenis', JamMesinSheet::OVERRIDE_JENIS)
+                    ->where('month', $month)
+                    ->where('year', $year)
+                    ->delete();
             }
         });
 
-        $this->activityLogger->log(ActivityEvent::Updated, "Jam Pembangkit {$month}/{$year} disimpan untuk {$unit->name}", $unit, unit: $unit->id);
+        $this->activityLogger->log(ActivityEvent::Updated, "Jam Pembangkit {$month}/{$year} disimpan untuk {$ulLabel}", $induk, unit: $induk->id);
 
         return back()->with('success', 'Jam pembangkit berhasil disimpan.');
     }

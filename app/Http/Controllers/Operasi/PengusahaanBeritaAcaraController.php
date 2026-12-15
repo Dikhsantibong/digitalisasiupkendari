@@ -6,6 +6,7 @@ use App\Enums\ActivityEvent;
 use App\Enums\BeritaAcaraType;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Concerns\EmbedsReportLogo;
+use App\Http\Controllers\Concerns\ResolvesOperasiUl;
 use App\Http\Controllers\Controller;
 use App\Models\DocumentRecord;
 use App\Models\Employee;
@@ -20,6 +21,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -34,6 +36,7 @@ use Inertia\Response;
 class PengusahaanBeritaAcaraController extends Controller
 {
     use EmbedsReportLogo;
+    use ResolvesOperasiUl;
 
     public function __construct(
         private readonly ActivityLogger $activityLogger,
@@ -46,15 +49,12 @@ class PengusahaanBeritaAcaraController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::OperasiPengusahaanView), 403);
 
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        $unit = $units->firstWhere('id', (int) $request->integer('unit_id')) ?? $units->first();
+        [$induk, $units] = $this->resolveOperasiUl($request, $user);
         $now = Carbon::now();
 
         return Inertia::render('pengusahaan/operasi/berita-acara/index', [
             'filters' => [
-                'unit_id' => $unit->id,
+                'unit_id' => $induk->id,
                 'month' => (int) ($request->integer('month') ?: $now->month),
                 'year' => (int) ($request->integer('year') ?: $now->year),
             ],
@@ -81,10 +81,7 @@ class PengusahaanBeritaAcaraController extends Controller
         $beritaAcaraType = BeritaAcaraType::tryFrom($type);
         abort_if($beritaAcaraType === null, 404);
 
-        $units = Unit::query()->visibleTo($user)->with('serviceUnit:id,name')->orderBy('name')->get(['id', 'name', 'service_unit_id']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        $unit = $units->firstWhere('id', (int) $request->integer('unit_id')) ?? $units->first();
+        [$induk, $units, $ulLabel] = $this->resolveOperasiUl($request, $user);
         [$month, $year] = [(int) $request->integer('month'), (int) $request->integer('year')];
         if ($month < 1 || $month > 12) {
             $month = (int) Carbon::now()->month;
@@ -93,8 +90,13 @@ class PengusahaanBeritaAcaraController extends Controller
             $year = (int) Carbon::now()->year;
         }
 
-        $data = $this->builder->build($unit, $beritaAcaraType, $month, $year);
-        $record = $this->existingRecord($unit->id, $beritaAcaraType, $month, $year);
+        ['data' => $data, 'record' => $record] = UlReportScope::run(
+            $induk,
+            fn (): array => [
+                'data' => $this->builder->build($induk, $beritaAcaraType, $month, $year),
+                'record' => $this->existingRecord($induk->id, $beritaAcaraType, $month, $year),
+            ],
+        );
 
         $mergedData = $data;
         if ($record !== null && ! empty($record->snapshot)) {
@@ -119,19 +121,19 @@ class PengusahaanBeritaAcaraController extends Controller
             }
         }
 
-        $managerOptions = $this->resolveManagerOptions($unit);
-        $tlOptions = $this->resolveTlOptions($unit);
+        $managerOptions = $this->resolveManagerOptions($induk);
+        $tlOptions = $this->resolveTlOptions($induk);
 
         return Inertia::render('pengusahaan/operasi/berita-acara/editor', [
             'type' => ['value' => $beritaAcaraType->value, 'label' => $beritaAcaraType->label()],
-            'filters' => ['unit_id' => $unit->id, 'month' => $month, 'year' => $year],
+            'filters' => ['unit_id' => $induk->id, 'month' => $month, 'year' => $year],
             'unit' => [
-                'id' => $unit->id,
-                'name' => $unit->name,
-                'service_unit_id' => $unit->service_unit_id,
-                'service_unit_name' => $unit->serviceUnit?->name,
+                'id' => $induk->id,
+                'name' => $ulLabel,
+                'service_unit_id' => $induk->service_unit_id,
+                'service_unit_name' => $induk->serviceUnit?->name,
             ],
-            'units' => $units->map(fn ($u) => ['id' => $u->id, 'name' => $u->name])->all(),
+            'units' => $units->all(),
             'document_number' => $mergedData['document']['number'],
             'data' => $mergedData,
             'form_data' => $mergedData,
@@ -147,7 +149,7 @@ class PengusahaanBeritaAcaraController extends Controller
             'tl_options' => $tlOptions,
             'pdf_url' => route('operasi.pengusahaan.berita-acara.pdf', [
                 'type' => $beritaAcaraType->value,
-                'unit_id' => $unit->id,
+                'unit_id' => $induk->id,
                 'month' => $month,
                 'year' => $year,
             ]),
@@ -163,22 +165,22 @@ class PengusahaanBeritaAcaraController extends Controller
         $beritaAcaraType = BeritaAcaraType::tryFrom($type);
         abort_if($beritaAcaraType === null, 404);
 
-        $unit = $this->resolveUnit($request);
+        [$induk, , $ulLabel] = $this->resolveOperasiUl($request, $user, requireParam: true);
         [$month, $year] = [(int) $request->integer('month'), (int) $request->integer('year')];
 
         $now = Carbon::now();
         $month = $month ?: $now->month;
         $year = $year ?: $now->year;
 
-        $record = $this->existingRecord($unit->id, $beritaAcaraType, $month, $year);
+        $record = UlReportScope::run($induk, fn (): ?DocumentRecord => $this->existingRecord($induk->id, $beritaAcaraType, $month, $year));
         $monthName = Carbon::create($year, $month, 1)->locale('id')->isoFormat('MMMM');
 
         return Inertia::render('pengusahaan/operasi/berita-acara/preview', [
             'unit' => [
-                'id' => $unit->id,
-                'name' => $unit->name,
-                'service_unit_id' => $unit->service_unit_id,
-                'service_unit_name' => $unit->serviceUnit?->name,
+                'id' => $induk->id,
+                'name' => $ulLabel,
+                'service_unit_id' => $induk->service_unit_id,
+                'service_unit_name' => $induk->serviceUnit?->name,
             ],
             'type' => [
                 'value' => $beritaAcaraType->value,
@@ -186,14 +188,14 @@ class PengusahaanBeritaAcaraController extends Controller
                 'title' => $beritaAcaraType->documentTitle(),
             ],
             'filters' => [
-                'unit_id' => $unit->id,
+                'unit_id' => $induk->id,
                 'month' => $month,
                 'year' => $year,
             ],
             'month_name' => $monthName,
             'pdf_url' => route('operasi.pengusahaan.berita-acara.pdf', [
                 'type' => $beritaAcaraType->value,
-                'unit_id' => $unit->id,
+                'unit_id' => $induk->id,
                 'month' => $month,
                 'year' => $year,
             ]),
@@ -210,24 +212,27 @@ class PengusahaanBeritaAcaraController extends Controller
         $beritaAcaraType = BeritaAcaraType::tryFrom($type);
         abort_if($beritaAcaraType === null, 404);
 
-        $unit = $this->resolveUnit($request);
+        [$induk] = $this->resolveOperasiUl($request, $user, requireParam: true);
         [$month, $year] = [(int) $request->integer('month'), (int) $request->integer('year')];
 
-        $record = $this->existingRecord($unit->id, $beritaAcaraType, $month, $year);
+        $content = UlReportScope::run($induk, function () use ($induk, $beritaAcaraType, $month, $year): string {
+            $record = $this->existingRecord($induk->id, $beritaAcaraType, $month, $year);
 
-        if ($record !== null && $record->format === 'grid' && ! empty($record->content_grid)) {
-            // Excel mode: the letterhead (logo + org + document box) is added
-            // here — a spreadsheet cannot hold it — above the edited grid body.
-            $data = $record->snapshot ?? $this->builder->build($unit, $beritaAcaraType, $month, $year);
-            $letterhead = view('operasi.berita-acara.partials.letterhead', [
-                'document' => $data['document'],
-            ])->render();
-            $content = $letterhead.$this->gridBuilder->gridToHtml($record->content_grid);
-        } else {
+            if ($record !== null && $record->format === 'grid' && ! empty($record->content_grid)) {
+                // Excel mode: the letterhead (logo + org + document box) is added
+                // here — a spreadsheet cannot hold it — above the edited grid body.
+                $data = $record->snapshot ?? $this->builder->build($induk, $beritaAcaraType, $month, $year);
+                $letterhead = view('operasi.berita-acara.partials.letterhead', [
+                    'document' => $data['document'],
+                ])->render();
+
+                return $letterhead.$this->gridBuilder->gridToHtml($record->content_grid);
+            }
+
             // Form or HTML mode
-            $content = $record?->content_html
-                ?? $this->renderBody($beritaAcaraType, $this->builder->build($unit, $beritaAcaraType, $month, $year));
-        }
+            return $record?->content_html
+                ?? $this->renderBody($beritaAcaraType, $this->builder->build($induk, $beritaAcaraType, $month, $year));
+        });
 
         $orientation = 'portrait';
         $pdf = Pdf::loadView('operasi.berita-acara.pdf-shell', [
@@ -238,7 +243,7 @@ class PengusahaanBeritaAcaraController extends Controller
             'margin_right' => $request->input('page_margin_right', 15),
             'line_spacing' => $request->input('line_spacing', '1.15'),
         ])->setPaper('a4', $orientation);
-        $filename = "BA-{$beritaAcaraType->value}-{$unit->id}-{$month}-{$year}.pdf";
+        $filename = "BA-{$beritaAcaraType->value}-{$induk->id}-{$month}-{$year}.pdf";
 
         return $request->boolean('download')
             ? $pdf->download($filename)
@@ -264,13 +269,11 @@ class PengusahaanBeritaAcaraController extends Controller
         $type = BeritaAcaraType::tryFrom($validated['type']);
         abort_if($type === null, 404);
 
-        $unit = Unit::query()->findOrFail($validated['unit_id']);
-        abort_unless($user->canAccessUnit($unit), 403);
-
+        [$induk, , $ulLabel] = $this->resolveOperasiUl($request, $user, requireParam: true);
         $month = (int) $validated['month'];
         $year = (int) $validated['year'];
 
-        $data = $this->builder->build($unit, $type, $month, $year);
+        $data = UlReportScope::run($induk, fn (): array => $this->builder->build($induk, $type, $month, $year));
         if (! empty($validated['form_data'])) {
             $data = array_replace_recursive($data, $validated['form_data']);
             if (isset($validated['form_data']['pemakaian'])) {
@@ -294,36 +297,50 @@ class PengusahaanBeritaAcaraController extends Controller
         }
 
         $period = ReportPeriod::query()
-            ->where('unit_id', $unit->id)->where('month', $month)->where('year', $year)->first();
+            ->where('unit_id', $induk->id)->where('month', $month)->where('year', $year)->first();
+        $otherIds = $this->otherUlUnitIds($induk);
 
-        $record = DocumentRecord::query()->firstOrNew([
-            'unit_id' => $unit->id, 'type' => $type->value, 'month' => $month, 'year' => $year,
-        ]);
-        if (! $record->exists) {
-            $record->created_by = $user->id;
-        }
-        $record->report_period_id = $period?->id;
-        $record->document_number = $data['document']['number'] ?? $record->document_number;
-        $record->format = $validated['format'];
+        $record = DB::transaction(function () use ($induk, $otherIds, $type, $month, $year, $user, $period, $data, $validated): DocumentRecord {
+            $record = DocumentRecord::query()->firstOrNew([
+                'unit_id' => $induk->id, 'type' => $type->value, 'month' => $month, 'year' => $year,
+            ]);
+            if (! $record->exists) {
+                $record->created_by = $user->id;
+            }
+            $record->report_period_id = $period?->id;
+            $record->document_number = $data['document']['number'] ?? $record->document_number;
+            $record->format = $validated['format'];
 
-        if ($validated['format'] === 'form') {
-            $record->content_html = $this->renderBody($type, $data);
-        } elseif (array_key_exists('content_html', $validated) && $validated['content_html'] !== null) {
-            $record->content_html = $validated['content_html'];
-        }
+            if ($validated['format'] === 'form') {
+                $record->content_html = $this->renderBody($type, $data);
+            } elseif (array_key_exists('content_html', $validated) && $validated['content_html'] !== null) {
+                $record->content_html = $validated['content_html'];
+            }
 
-        if (array_key_exists('content_grid', $validated) && $validated['content_grid'] !== null) {
-            $record->content_grid = $validated['content_grid'];
-        }
+            if (array_key_exists('content_grid', $validated) && $validated['content_grid'] !== null) {
+                $record->content_grid = $validated['content_grid'];
+            }
 
-        $record->snapshot = $data;
-        $record->save();
+            $record->snapshot = $data;
+            $record->save();
+
+            if ($otherIds !== []) {
+                DocumentRecord::query()
+                    ->whereIn('unit_id', $otherIds)
+                    ->where('type', $type->value)
+                    ->where('month', $month)
+                    ->where('year', $year)
+                    ->delete();
+            }
+
+            return $record;
+        });
 
         $this->activityLogger->log(
             ActivityEvent::Created,
-            "Menyimpan {$type->label()} {$unit->name} periode {$month}/{$year}",
+            "Menyimpan {$type->label()} {$ulLabel} periode {$month}/{$year}",
             $record,
-            unit: $unit->id,
+            unit: $induk->id,
         );
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Berita Acara berhasil disimpan.']);
@@ -432,8 +449,7 @@ class PengusahaanBeritaAcaraController extends Controller
             'caption' => ['nullable', 'string', 'max:255'],
         ]);
 
-        $unit = Unit::query()->findOrFail($validated['unit_id']);
-        abort_unless($user->canAccessUnit($unit), 403);
+        $this->resolveOperasiUl($request, $user, requireParam: true);
 
         $file = $request->file('file');
         $filename = pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME);

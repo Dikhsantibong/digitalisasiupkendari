@@ -111,7 +111,7 @@ export function MesinHarianPage({
 }: MesinHarianPageProps & { config: Config }) {
     const compact = useCompactLayout();
     const automatic = from_logsheet || from_start_stop;
-    const cellsEditable = can_write && !automatic;
+    const cellsEditable = can_write;
     const machines = useMemo(
         () =>
             [...unordered].sort(
@@ -399,7 +399,7 @@ export function MesinHarianPage({
                 {!compact && (
                 <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-secondary p-3">
                     <OperasiSelect
-                        label="Unit"
+                        label="Unit Layanan (UL)"
                         className="w-52"
                         value={String(filters.unit_id)}
                         onChange={(value) => visit({ unit_id: Number(value) })}
@@ -492,14 +492,14 @@ export function MesinHarianPage({
                                 {from_logsheet ? (
                                     <span className="flex-1">
                                         Beban tertinggi tiap mesin per hari diambil otomatis dari
-                                        <b> LOAD (kW) tertinggi di Logsheet Operator</b> — tidak perlu
-                                        diinput. Yang bisa diubah di sini hanya daya mampu dan catatan.
+                                        <b> LOAD (kW) tertinggi di Logsheet Operator</b>. Nilai dapat
+                                        dikoreksi langsung di sini tanpa mengubah data Logsheet Operator.
                                     </span>
                                 ) : (
                                     <span className="flex-1">
                                         Jumlah gangguan tiap mesin per hari dihitung otomatis dari
-                                        <b> stop karena gangguan di Start Stop Engine</b> (menu Operator) — tidak
-                                        perlu diinput. Yang bisa diubah di sini hanya catatan.
+                                        <b> stop karena gangguan di Start Stop Engine / Logsheet Operator</b>.
+                                        Nilai dapat dikoreksi langsung di sini tanpa mengubah data Operator.
                                     </span>
                                 )}
                             </div>
@@ -582,7 +582,7 @@ export function MesinHarianPage({
                                             {config.satuan}
                                         </span>
                                     </div>
-                                    {automatic ? (
+                                    {automatic && !cellsEditable ? (
                                         <div className="flex flex-col gap-2">
                                             <p className="text-[12px] text-sky-700 dark:text-sky-300">
                                                 {from_logsheet ? 'Beban otomatis dari LOAD tertinggi Logsheet Operator.' : 'Jumlah otomatis dari stop gangguan di Start Stop Engine.'}
@@ -616,20 +616,29 @@ export function MesinHarianPage({
                                             })}
                                         </div>
                                     ) : (
-                                    <div className="grid grid-cols-2 gap-2">
-                                        {machines.map((machine) => (
-                                            <label
-                                                key={machine.id}
-                                                className="flex flex-col gap-1 text-[12px] text-muted-foreground"
-                                            >
-                                                {machine.name}
-                                                {input(
-                                                    machine,
-                                                    selectedDay,
-                                                    'h-10 rounded-md border border-border bg-background text-sm',
-                                                )}
-                                            </label>
-                                        ))}
+                                    <div className="flex flex-col gap-2">
+                                        {automatic && (
+                                            <p className="text-[12px] text-sky-700 dark:text-sky-300">
+                                                {from_logsheet
+                                                    ? 'Otomatis dari Logsheet Operator (dapat dikoreksi tanpa mengubah data Operator).'
+                                                    : 'Otomatis dari Start Stop Engine / Logsheet Operator (dapat dikoreksi tanpa mengubah data Operator).'}
+                                            </p>
+                                        )}
+                                        <div className="grid grid-cols-2 gap-2">
+                                            {machines.map((machine) => (
+                                                <label
+                                                    key={machine.id}
+                                                    className="flex flex-col gap-1 text-[12px] text-muted-foreground"
+                                                >
+                                                    {machine.name}
+                                                    {input(
+                                                        machine,
+                                                        selectedDay,
+                                                        'h-10 rounded-md border border-border bg-background text-sm',
+                                                    )}
+                                                </label>
+                                            ))}
+                                        </div>
                                     </div>
                                     )}
                                 </div>

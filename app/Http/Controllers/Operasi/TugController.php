@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Operasi;
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
+use App\Http\Controllers\Concerns\ResolvesOperasiUl;
 use App\Http\Controllers\Controller;
 use App\Models\Machine;
 use App\Models\OperasiTug;
@@ -12,6 +13,7 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\Operasi\TugDocument;
+use App\Services\Reports\UlReportScope;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
@@ -31,6 +33,7 @@ use Inertia\Response;
 abstract class TugController extends Controller
 {
     use AuthorizesFieldInput;
+    use ResolvesOperasiUl;
 
     public function __construct(protected readonly ActivityLogger $activityLogger) {}
 
@@ -47,20 +50,24 @@ abstract class TugController extends Controller
         $user = $request->user();
         abort_unless($this->canView($user), 403);
 
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        $unit = Unit::query()->findOrFail(($units->firstWhere('id', (int) $request->integer('unit_id')) ?? $units->first())->id);
+        [$induk, $units, $ulLabel] = $this->resolveOperasiUl($request, $user);
         [$month, $year] = $this->period($request);
 
-        $machines = $this->machines($unit);
-        $machine = $machines->firstWhere('id', (int) $request->integer('machine_id')) ?? $machines->first();
-        $documents = $machines->mapWithKeys(fn (Machine $m): array => [$m->id => $this->document()->build($unit, $m, $month, $year)]);
+        ['machines' => $machines, 'machine' => $machine, 'documents' => $documents] = UlReportScope::run(
+            $induk,
+            function () use ($induk, $request, $month, $year): array {
+                $machines = $this->machines($induk);
+                $machine = $machines->firstWhere('id', (int) $request->integer('machine_id')) ?? $machines->first();
+                $documents = $machines->mapWithKeys(fn (Machine $m): array => [$m->id => $this->document()->build($induk, $m, $month, $year)]);
+
+                return ['machines' => $machines, 'machine' => $machine, 'documents' => $documents];
+            },
+        );
 
         return Inertia::render($this->page(), [
-            'unit' => ['id' => $unit->id, 'name' => $unit->name],
+            'unit' => $this->ulUnitPayload($induk, $ulLabel),
             'units' => $units,
-            'filters' => ['unit_id' => $unit->id, 'month' => $month, 'year' => $year, 'machine_id' => $machine?->id],
+            'filters' => ['unit_id' => $induk->id, 'month' => $month, 'year' => $year, 'machine_id' => $machine?->id],
             'machines' => $machines->map(fn (Machine $m): array => [
                 'id' => $m->id,
                 'name' => $m->name,
@@ -78,9 +85,11 @@ abstract class TugController extends Controller
         $user = $request->user();
         abort_unless($this->canWrite($user), 403);
 
+        [$induk, , $ulLabel, $ulUnitIds] = $this->resolveOperasiUl($request, $user, requireParam: true);
+
         $validated = $request->validate([
             'unit_id' => ['required', 'integer', 'exists:units,id'],
-            'machine_id' => ['required', 'integer', Rule::exists('machines', 'id')->where('unit_id', $request->integer('unit_id'))],
+            'machine_id' => ['required', 'integer', Rule::exists('machines', 'id')->whereIn('unit_id', $ulUnitIds)],
             'month' => ['required', 'integer', 'between:1,12'],
             'year' => ['required', 'integer', 'between:2020,2100'],
             'nomor' => ['nullable', 'string', 'max:100'],
@@ -91,13 +100,12 @@ abstract class TugController extends Controller
             'tanggal_dokumen' => ['nullable', 'date'],
         ]);
 
-        $unit = Unit::query()->findOrFail((int) $validated['unit_id']);
-        abort_unless($user->canAccessUnit($unit), 403);
+        $machine = Machine::query()->whereIn('unit_id', $ulUnitIds)->findOrFail((int) $validated['machine_id']);
 
         $tug = OperasiTug::query()->updateOrCreate(
             [
-                'unit_id' => $unit->id,
-                'machine_id' => (int) $validated['machine_id'],
+                'unit_id' => $machine->unit_id,
+                'machine_id' => $machine->id,
                 'jenis' => $this->document()->jenis(),
                 'month' => (int) $validated['month'],
                 'year' => (int) $validated['year'],
@@ -115,9 +123,9 @@ abstract class TugController extends Controller
 
         $this->activityLogger->log(
             $tug->wasRecentlyCreated ? ActivityEvent::Created : ActivityEvent::Updated,
-            "{$this->title()} {$tug->machine->name} {$tug->month}/{$tug->year} disimpan untuk {$unit->name}",
+            "{$this->title()} {$tug->machine->name} {$tug->month}/{$tug->year} disimpan untuk {$ulLabel}",
             $tug,
-            unit: $unit->id,
+            unit: $machine->unit_id,
         );
 
         return back()->with('success', "Kepala {$this->title()} berhasil disimpan.");
@@ -128,20 +136,31 @@ abstract class TugController extends Controller
         $user = $request->user();
         abort_unless($this->canView($user), 403);
 
-        $unit = Unit::query()->findOrFail((int) $request->integer('unit_id'));
-        abort_unless($user->canAccessUnit($unit), 403);
+        [$induk, , $ulLabel] = $this->resolveOperasiUl($request, $user, requireParam: true);
         [$month, $year] = $this->period($request);
 
-        $machines = $this->machines($unit);
-        if (! $request->boolean('all')) {
-            $machines = $machines->where('id', (int) $request->integer('machine_id'))->values();
-            abort_if($machines->isEmpty(), 404);
-        }
+        ['machines' => $machines, 'documents' => $documents] = UlReportScope::run(
+            $induk,
+            function () use ($induk, $request, $month, $year): array {
+                $machines = $this->machines($induk);
+                if (! $request->boolean('all')) {
+                    $machines = $machines->where('id', (int) $request->integer('machine_id'))->values();
+                    abort_if($machines->isEmpty(), 404);
+                }
+
+                return [
+                    'machines' => $machines,
+                    'documents' => $machines->map(fn (Machine $machine): array => $this->document()->build($induk, $machine, $month, $year))->all(),
+                ];
+            },
+        );
+
+        $pdfUnit = $this->displayUnitForPdf($induk, $ulLabel);
 
         $pdf = Pdf::loadView('operasi.tug.pdf', [
-            'unit' => $unit,
+            'unit' => $pdfUnit,
             'jenis' => $this->document()->jenis(),
-            'documents' => $machines->map(fn (Machine $machine): array => $this->document()->build($unit, $machine, $month, $year))->all(),
+            'documents' => $documents,
             'logo' => $this->logo(),
         ])->setPaper('a4', 'portrait');
 
@@ -149,7 +168,7 @@ abstract class TugController extends Controller
         $file = str_replace(' ', '_', $this->title());
         $disposition = $request->boolean('download') ? 'download' : 'stream';
 
-        return $pdf->{$disposition}("{$file}_{$unit->name}_{$name}_{$month}_{$year}.pdf");
+        return $pdf->{$disposition}("{$file}_{$pdfUnit->name}_{$name}_{$month}_{$year}.pdf");
     }
 
     protected function canView(User $user): bool

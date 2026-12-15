@@ -86,7 +86,7 @@ export default function BeritaAcaraIndex({ filters, types, options }: Props) {
                 {/* Filter Unit & Periode */}
                 <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3 shadow-xs">
                     <OperasiSelect
-                        label="Unit"
+                        label="Unit Layanan (UL)"
                         value={String(filters.unit_id)}
                         onChange={(value) => visit({ unit_id: Number(value) })}
                         options={options.units.map((u) => ({ value: String(u.id), label: u.name }))}

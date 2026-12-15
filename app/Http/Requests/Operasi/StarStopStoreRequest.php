@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Operasi;
 
+use App\Services\Reports\UlReportScope;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -21,12 +22,14 @@ class StarStopStoreRequest extends FormRequest
      */
     public function rules(): array
     {
+        $unitIds = UlReportScope::unitIdsFor((int) $this->integer('unit_id'));
+
         return [
             'unit_id' => ['required', 'integer', 'exists:units,id'],
             'engine_id' => [
                 'required',
                 'integer',
-                Rule::exists('machines', 'id')->where('unit_id', $this->input('unit_id')),
+                Rule::exists('machines', 'id')->whereIn('unit_id', $unitIds),
             ],
             'status_code_id' => ['required', 'integer', 'exists:unit_status_codes,id'],
             'report_date' => ['required', 'date'],

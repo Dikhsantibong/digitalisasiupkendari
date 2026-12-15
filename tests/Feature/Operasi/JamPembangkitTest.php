@@ -3,9 +3,12 @@
 namespace Tests\Feature\Operasi;
 
 use App\Enums\JamMesinJenis;
+use App\Enums\LogsheetStatus;
+use App\Enums\MachineStatus;
 use App\Enums\RoleName;
 use App\Models\Machine;
 use App\Models\OperasiJamMesin;
+use App\Models\OperatorLogsheet;
 use App\Models\ServiceUnit;
 use App\Models\Unit;
 use App\Services\Operasi\JamMesinSheet;
@@ -134,5 +137,63 @@ class JamPembangkitTest extends TestCase
                 ->post(route('operasi.pengusahaan.jam-pembangkit.store'), $this->period(['readings' => []]))
                 ->assertForbidden();
         }
+    }
+
+    public function test_auto_pulled_logsheet_hours_are_editable_without_mutating_operator_logsheet(): void
+    {
+        $tl = $this->userWithRole(RoleName::TeamLeaderOperasi, $this->unit);
+        $statuses = ['00:00' => MachineStatus::Ops->value, '08:00' => MachineStatus::Rsh->value];
+
+        $logsheet5 = OperatorLogsheet::query()->create([
+            'unit_id' => $this->unit->id,
+            'engine_id' => $this->mak1->id,
+            'log_date' => '2026-09-05',
+            'status' => LogsheetStatus::Draft,
+            'slot_statuses' => $statuses,
+        ]);
+
+        // Initially auto-pulled from logsheet: 8h OPS + 16h STBY.
+        $this->actingAs($tl)->get(route('operasi.pengusahaan.jam-pembangkit.index', $this->period()))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where("readings.operasi.{$this->mak1->id}.5", 8)
+                ->where("readings.standby.{$this->mak1->id}.5", 16));
+
+        // Edit in Jam Pembangkit (maintaining 24h) — must persist and leave OperatorLogsheet untouched.
+        $this->actingAs($tl)->post(route('operasi.pengusahaan.jam-pembangkit.store'), $this->period([
+            'readings' => [
+                'operasi' => [$this->mak1->id => ['5' => 12]],
+                'standby' => [$this->mak1->id => ['5' => 12]],
+            ],
+        ]))->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->actingAs($tl)->get(route('operasi.pengusahaan.jam-pembangkit.index', $this->period()))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where("readings.operasi.{$this->mak1->id}.5", 12)
+                ->where("readings.standby.{$this->mak1->id}.5", 12));
+
+        $this->assertSame($statuses, $logsheet5->fresh()->slot_statuses);
+
+        // Edit in individual sheet Jam Operasi — must also persist without mutating OperatorLogsheet.
+        $logsheet6 = OperatorLogsheet::query()->create([
+            'unit_id' => $this->unit->id,
+            'engine_id' => $this->mak1->id,
+            'log_date' => '2026-09-06',
+            'status' => LogsheetStatus::Draft,
+            'slot_statuses' => $statuses,
+        ]);
+
+        $this->actingAs($tl)->post(route('operasi.pengusahaan.jam-operasi.store'), $this->period([
+            'readings' => [$this->mak1->id => ['5' => 12, '6' => 14]],
+        ]))->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->actingAs($tl)->get(route('operasi.pengusahaan.jam-operasi.index', $this->period()))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where("readings.{$this->mak1->id}.5", 12)
+                ->where("readings.{$this->mak1->id}.6", 14));
+
+        $this->assertSame($statuses, $logsheet6->fresh()->slot_statuses);
     }
 }

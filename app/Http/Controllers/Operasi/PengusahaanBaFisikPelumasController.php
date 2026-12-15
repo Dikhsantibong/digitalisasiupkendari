@@ -5,18 +5,20 @@ namespace App\Http\Controllers\Operasi;
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
+use App\Http\Controllers\Concerns\ResolvesOperasiUl;
 use App\Http\Controllers\Controller;
 use App\Models\OperasiRekap;
-use App\Models\Unit;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\Operasi\BaFisikPelumasSheet;
+use App\Services\Reports\UlReportScope;
 use App\Support\Indonesian;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -29,6 +31,7 @@ use Inertia\Response;
 class PengusahaanBaFisikPelumasController extends Controller
 {
     use AuthorizesFieldInput;
+    use ResolvesOperasiUl;
 
     public function __construct(
         private readonly ActivityLogger $activityLogger,
@@ -40,17 +43,14 @@ class PengusahaanBaFisikPelumasController extends Controller
         $user = $request->user();
         abort_unless($this->canView($user), 403);
 
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        $unit = Unit::query()->findOrFail(($units->firstWhere('id', (int) $request->integer('unit_id')) ?? $units->first())->id);
+        [$induk, $units, $ulLabel] = $this->resolveOperasiUl($request, $user);
         [$month, $year] = $this->period($request);
-        $data = $this->sheet->build($unit, $month, $year);
+        $data = UlReportScope::run($induk, fn (): array => $this->sheet->build($induk, $month, $year));
 
         return Inertia::render('pengusahaan/operasi/ba-fisik-pelumas/index', [
-            'unit' => ['id' => $unit->id, 'name' => $unit->name],
+            'unit' => $this->ulUnitPayload($induk, $ulLabel),
             'units' => $units,
-            'filters' => ['unit_id' => $unit->id, 'month' => $month, 'year' => $year],
+            'filters' => ['unit_id' => $induk->id, 'month' => $month, 'year' => $year],
             'period_label' => Indonesian::monthName($month).' '.$year,
             'lubricants' => $data['lubricants'],
             'rows' => (object) $data['rows'],
@@ -88,30 +88,43 @@ class PengusahaanBaFisikPelumasController extends Controller
             'header.tanggal.required' => 'Tanggal pemeriksaan wajib diisi.',
         ]);
 
-        $unit = Unit::query()->findOrFail((int) $validated['unit_id']);
-        abort_unless($user->canAccessUnit($unit), 403);
-
+        [$induk, , $ulLabel] = $this->resolveOperasiUl($request, $user, requireParam: true);
         $month = (int) $validated['month'];
         $year = (int) $validated['year'];
-        $keys = array_keys($this->sheet->build($unit, $month, $year)['rows']);
 
-        $record = OperasiRekap::query()->updateOrCreate(
-            ['unit_id' => $unit->id, 'jenis' => BaFisikPelumasSheet::JENIS, 'month' => $month, 'year' => $year],
-            [
-                'overrides' => [
-                    'header' => array_map(fn (mixed $value): string => trim((string) $value), $validated['header']),
-                    'items' => $this->sheet->items($validated['items'] ?? [], $keys),
+        $keys = UlReportScope::run($induk, fn (): array => array_keys($this->sheet->build($induk, $month, $year)['rows']));
+        $otherIds = $this->otherUlUnitIds($induk);
+
+        $record = DB::transaction(function () use ($induk, $otherIds, $month, $year, $validated, $keys, $user): OperasiRekap {
+            $record = OperasiRekap::query()->updateOrCreate(
+                ['unit_id' => $induk->id, 'jenis' => BaFisikPelumasSheet::JENIS, 'month' => $month, 'year' => $year],
+                [
+                    'overrides' => [
+                        'header' => array_map(fn (mixed $value): string => trim((string) $value), $validated['header']),
+                        'items' => $this->sheet->items($validated['items'] ?? [], $keys),
+                    ],
+                    'catatan' => $validated['catatan'] ?? null,
+                    'input_by' => $user->id,
                 ],
-                'catatan' => $validated['catatan'] ?? null,
-                'input_by' => $user->id,
-            ],
-        );
+            );
+
+            if ($otherIds !== []) {
+                OperasiRekap::query()
+                    ->whereIn('unit_id', $otherIds)
+                    ->where('jenis', BaFisikPelumasSheet::JENIS)
+                    ->where('month', $month)
+                    ->where('year', $year)
+                    ->delete();
+            }
+
+            return $record;
+        });
 
         $this->activityLogger->log(
             $record->wasRecentlyCreated ? ActivityEvent::Created : ActivityEvent::Updated,
-            "BA Pemeriksaan Fisik Pelumas {$month}/{$year} disimpan untuk {$unit->name}",
+            "BA Pemeriksaan Fisik Pelumas {$month}/{$year} disimpan untuk {$ulLabel}",
             $record,
-            unit: $unit->id,
+            unit: $induk->id,
         );
 
         return back()->with('success', 'Berita acara pemeriksaan fisik pelumas berhasil disimpan.');
@@ -122,16 +135,27 @@ class PengusahaanBaFisikPelumasController extends Controller
         $user = $request->user();
         abort_unless($this->canView($user), 403);
 
-        $unit = Unit::query()->findOrFail((int) $request->integer('unit_id'));
-        abort_unless($user->canAccessUnit($unit), 403);
-
+        [$induk, , $ulLabel] = $this->resolveOperasiUl($request, $user, requireParam: true);
         [$month, $year] = $this->period($request);
-        $data = $this->sheet->build($unit, $month, $year);
+
+        ['data' => $data, 'opening' => $opening] = UlReportScope::run(
+            $induk,
+            function () use ($induk, $month, $year): array {
+                $data = $this->sheet->build($induk, $month, $year);
+
+                return [
+                    'data' => $data,
+                    'opening' => $this->sheet->opening($induk, $data['header']['tanggal'], $data['header']['pukul']),
+                ];
+            },
+        );
+
+        $pdfUnit = $this->displayUnitForPdf($induk, $ulLabel);
 
         $pdf = Pdf::loadView('operasi.ba-fisik-pelumas.pdf', [
             ...$data,
-            'unit' => $unit,
-            'opening' => $this->sheet->opening($unit, $data['header']['tanggal'], $data['header']['pukul']),
+            'unit' => $pdfUnit,
+            'opening' => $opening,
             'month_start' => Indonesian::longDate(Carbon::create($year, $month, 1)),
             'tanggal_label' => Indonesian::longDate(Carbon::parse($data['header']['tanggal'])),
             'catatan' => $data['record']?->catatan,
@@ -139,7 +163,7 @@ class PengusahaanBaFisikPelumasController extends Controller
 
         $disposition = $request->boolean('download') ? 'download' : 'stream';
 
-        return $pdf->{$disposition}("BA_Pemeriksaan_Fisik_Pelumas_{$unit->name}_{$month}_{$year}.pdf");
+        return $pdf->{$disposition}("BA_Pemeriksaan_Fisik_Pelumas_{$pdfUnit->name}_{$month}_{$year}.pdf");
     }
 
     private function canView(User $user): bool

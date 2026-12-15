@@ -6,6 +6,7 @@ use App\Enums\RoleName;
 use App\Models\Machine;
 use App\Models\Unit;
 use App\Models\User;
+use App\Services\Reports\UlReportScope;
 use Database\Seeders\MachineSeeder;
 use Database\Seeders\OrganizationSeeder;
 use Database\Seeders\RolePermissionSeeder;
@@ -57,23 +58,28 @@ class UnitScopingTest extends TestCase
 
     public function test_the_input_grid_only_lists_bau_bau_machines(): void
     {
-        $bauBauMachineIds = Machine::query()->where('unit_id', $this->bauBau->id)->pluck('id')->sort()->values()->all();
-        $poasiaMachineIds = Machine::query()->where('unit_id', $this->poasia->id)->pluck('id')->all();
+        $bauBauUlUnitIds = UlReportScope::unitIdsFor($this->bauBau->id);
+        $bauBauUlMachineIds = Machine::query()->whereIn('unit_id', $bauBauUlUnitIds)->where('is_active', true)->pluck('id')->sort()->values()->all();
+        $poasiaUlMachineIds = Machine::query()->whereIn('unit_id', UlReportScope::unitIdsFor($this->poasia->id))->pluck('id')->all();
 
-        // Sanity: the two units actually have distinct machines seeded.
-        $this->assertNotEmpty($bauBauMachineIds);
-        $this->assertNotEmpty($poasiaMachineIds);
+        // Sanity: the two ULs actually have distinct machines seeded.
+        $this->assertNotEmpty($bauBauUlMachineIds);
+        $this->assertNotEmpty($poasiaUlMachineIds);
+
+        $expectedInduk = UlReportScope::induk($this->bauBau);
 
         $this->actingAs($this->pengusahaanBauBau)
             ->get(route('operasi.pengusahaan.daily-report.index', ['unit_id' => $this->bauBau->id]))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('filters.unit_id', $this->bauBau->id)
-                ->where('options.machines', function ($machines) use ($bauBauMachineIds, $poasiaMachineIds): bool {
+                ->where('filters.unit_id', $expectedInduk->id)
+                ->has('options.units', 1)
+                ->where('options.units.0.name', $expectedInduk->serviceUnit->name)
+                ->where('options.machines', function ($machines) use ($bauBauUlMachineIds, $poasiaUlMachineIds): bool {
                     $ids = collect($machines)->pluck('id')->sort()->values()->all();
 
-                    return $ids === $bauBauMachineIds
-                        && collect($machines)->pluck('id')->intersect($poasiaMachineIds)->isEmpty();
+                    return $ids === $bauBauUlMachineIds
+                        && collect($machines)->pluck('id')->intersect($poasiaUlMachineIds)->isEmpty();
                 }),
             );
     }

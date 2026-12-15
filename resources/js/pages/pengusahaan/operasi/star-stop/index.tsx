@@ -133,7 +133,7 @@ export default function StarStopInput({
 
                 <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3">
                     <OperasiSelect
-                        label="Unit"
+                        label="Unit Layanan (UL)"
                         value={String(filters.unit_id)}
                         onChange={(value) =>
                             visit({ unit_id: Number(value), engine_id: null })

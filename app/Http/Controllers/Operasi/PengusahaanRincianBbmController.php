@@ -5,18 +5,20 @@ namespace App\Http\Controllers\Operasi;
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
+use App\Http\Controllers\Concerns\ResolvesOperasiUl;
 use App\Http\Controllers\Controller;
 use App\Models\OperasiRekap;
-use App\Models\Unit;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\Operasi\RincianBbmSheet;
+use App\Services\Reports\UlReportScope;
 use App\Support\Indonesian;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -29,6 +31,7 @@ use Inertia\Response;
 class PengusahaanRincianBbmController extends Controller
 {
     use AuthorizesFieldInput;
+    use ResolvesOperasiUl;
 
     /** @var array<string, array{title: string, fields: list<string>}> */
     private const SHEETS = [
@@ -47,18 +50,15 @@ class PengusahaanRincianBbmController extends Controller
         $user = $request->user();
         abort_unless($this->canView($user), 403);
 
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        $unit = Unit::query()->findOrFail(($units->firstWhere('id', (int) $request->integer('unit_id')) ?? $units->first())->id);
+        [$induk, $units, $ulLabel] = $this->resolveOperasiUl($request, $user);
         [$month, $year] = $this->period($request);
-        $data = $this->sheet->build($unit, $month, $year);
+        $data = UlReportScope::run($induk, fn (): array => $this->sheet->build($induk, $month, $year));
 
         return Inertia::render("pengusahaan/operasi/{$jenis}/index", [
             'title' => $config['title'],
-            'unit' => ['id' => $unit->id, 'name' => $unit->name],
+            'unit' => $this->ulUnitPayload($induk, $ulLabel),
             'units' => $units,
-            'filters' => ['unit_id' => $unit->id, 'month' => $month, 'year' => $year],
+            'filters' => ['unit_id' => $induk->id, 'month' => $month, 'year' => $year],
             'period_label' => Indonesian::monthName($month).' '.$year,
             'fuels' => $data['fuels'],
             'machines' => $data['machines'],
@@ -98,12 +98,11 @@ class PengusahaanRincianBbmController extends Controller
             'fuels.*.lain.*.*.min' => 'Jumlah tidak boleh negatif.',
         ]);
 
-        $unit = Unit::query()->findOrFail((int) $validated['unit_id']);
-        abort_unless($user->canAccessUnit($unit), 403);
-
+        [$induk, , $ulLabel] = $this->resolveOperasiUl($request, $user, requireParam: true);
         $month = (int) $validated['month'];
         $year = (int) $validated['year'];
-        $data = $this->sheet->build($unit, $month, $year);
+
+        $data = UlReportScope::run($induk, fn (): array => $this->sheet->build($induk, $month, $year));
         $codes = array_column($data['fuels'], 'key');
         $posted = $this->sheet->sanitize($validated['fuels'] ?? [], $codes, array_column($data['machines'], 'id'));
 
@@ -127,16 +126,31 @@ class PengusahaanRincianBbmController extends Controller
             }
         }
 
-        $record = OperasiRekap::query()->updateOrCreate(
-            ['unit_id' => $unit->id, 'jenis' => RincianBbmSheet::JENIS, 'month' => $month, 'year' => $year],
-            ['overrides' => $data['manual'], 'catatan' => $validated['catatan'] ?? $data['record']?->catatan, 'input_by' => $user->id],
-        );
+        $otherIds = $this->otherUlUnitIds($induk);
+
+        $record = DB::transaction(function () use ($induk, $otherIds, $month, $year, $data, $validated, $user): OperasiRekap {
+            $record = OperasiRekap::query()->updateOrCreate(
+                ['unit_id' => $induk->id, 'jenis' => RincianBbmSheet::JENIS, 'month' => $month, 'year' => $year],
+                ['overrides' => $data['manual'], 'catatan' => $validated['catatan'] ?? $data['record']?->catatan, 'input_by' => $user->id],
+            );
+
+            if ($otherIds !== []) {
+                OperasiRekap::query()
+                    ->whereIn('unit_id', $otherIds)
+                    ->where('jenis', RincianBbmSheet::JENIS)
+                    ->where('month', $month)
+                    ->where('year', $year)
+                    ->delete();
+            }
+
+            return $record;
+        });
 
         $this->activityLogger->log(
             $record->wasRecentlyCreated ? ActivityEvent::Created : ActivityEvent::Updated,
-            "{$config['title']} {$month}/{$year} disimpan untuk {$unit->name}",
+            "{$config['title']} {$month}/{$year} disimpan untuk {$ulLabel}",
             $record,
-            unit: $unit->id,
+            unit: $induk->id,
         );
 
         return back()->with('success', "{$config['title']} berhasil disimpan.");
@@ -148,18 +162,17 @@ class PengusahaanRincianBbmController extends Controller
         $user = $request->user();
         abort_unless($this->canView($user), 403);
 
-        $unit = Unit::query()->findOrFail((int) $request->integer('unit_id'));
-        abort_unless($user->canAccessUnit($unit), 403);
-
+        [$induk, , $ulLabel] = $this->resolveOperasiUl($request, $user, requireParam: true);
         [$month, $year] = $this->period($request);
-        $data = $this->sheet->build($unit, $month, $year);
+        $data = UlReportScope::run($induk, fn (): array => $this->sheet->build($induk, $month, $year));
         $codes = array_column($data['fuels'], 'key');
         // Perincian prints one jenis BBM (?fuel=HSD), or every jenis one after another.
         $shown = in_array($request->query('fuel'), $codes, true) ? [$request->query('fuel')] : $codes;
+        $pdfUnit = $this->displayUnitForPdf($induk, $ulLabel);
 
         $pdf = Pdf::loadView("operasi.rincian-bbm.{$jenis}-pdf", [
             ...$data,
-            'unit' => $unit,
+            'unit' => $pdfUnit,
             'period_label' => Indonesian::monthName($month).' '.$year,
             'signed_at' => Indonesian::longDate(Carbon::create($year, $month, 1)->addMonth()),
             'month' => $month,
@@ -173,7 +186,7 @@ class PengusahaanRincianBbmController extends Controller
         $file = str_replace(' ', '_', $config['title']);
         $disposition = $request->boolean('download') ? 'download' : 'stream';
 
-        return $pdf->{$disposition}("{$file}_{$unit->name}_{$month}_{$year}.pdf");
+        return $pdf->{$disposition}("{$file}_{$pdfUnit->name}_{$month}_{$year}.pdf");
     }
 
     private function canView(User $user): bool

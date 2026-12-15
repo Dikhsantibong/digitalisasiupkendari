@@ -420,7 +420,7 @@ export default function StandMeterIndex({
 
                 <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-secondary p-3">
                     <OperasiSelect
-                        label="Unit"
+                        label="Unit Layanan (UL)"
                         className="w-52"
                         value={String(filters.unit_id)}
                         onChange={handleUnitChange}

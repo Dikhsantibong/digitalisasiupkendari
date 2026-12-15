@@ -6,6 +6,7 @@ use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
 use App\Enums\TankFuelType;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
+use App\Http\Controllers\Concerns\ResolvesOperasiUl;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Operasi\DailyReportStoreRequest;
 use App\Models\DailyEngineReport;
@@ -42,6 +43,7 @@ use Inertia\Response;
 class PengusahaanDailyReportController extends Controller
 {
     use AuthorizesFieldInput;
+    use ResolvesOperasiUl;
 
     public function __construct(
         private readonly ActivityLogger $activityLogger,
@@ -54,49 +56,69 @@ class PengusahaanDailyReportController extends Controller
         $user = $request->user();
         abort_unless($this->allowsFieldInput($user, PermissionName::OperasiPengusahaanView, PermissionName::OperasiLapanganDailyReport), 403);
 
-        $units = Unit::query()
-            ->visibleTo($user)
-            ->orderBy('name')
-            ->get(['id', 'name']);
-
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        $unit = $units->firstWhere('id', (int) $request->integer('unit_id')) ?? $units->first();
+        [$induk, $units, $ulLabel] = $this->resolveOperasiUl($request, $user);
 
         $now = Carbon::now();
         $month = (int) ($request->integer('month') ?: $now->month);
         $year = (int) ($request->integer('year') ?: $now->year);
         $daysInMonth = (int) Carbon::create($year, $month, 1)->daysInMonth;
 
-        $machines = Machine::query()
-            ->where('unit_id', $unit->id)
-            ->where('is_active', true)
-            ->orderBy('name')
-            ->get(['id', 'name', 'fuel_type', 'capacity_kw']);
+        [
+            'machines' => $machines,
+            'lubricants' => $lubricants,
+            'period' => $period,
+            'engine' => $engine,
+            'grid' => $grid,
+            'merged' => $merged,
+            'ikhtisar' => $ikhtisar,
+            'auto' => $auto,
+            'overrides' => $overrides,
+            'fuels' => $fuels,
+        ] = UlReportScope::run($induk, function () use ($induk, $request, $month, $year): array {
+            $machines = Machine::query()
+                ->where('unit_id', $induk->id)
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get(['id', 'name', 'fuel_type', 'capacity_kw']);
 
-        // Data jenis pelumas dari master operasi
-        $lubricants = LubricantType::query()
-            ->where('unit_id', $unit->id)
-            ->where('is_active', true)
-            ->orderBy('sort_order')
-            ->orderBy('name')
-            ->get(['id', 'name', 'code', 'unit_of_measure']);
+            // Data jenis pelumas dari master operasi
+            $lubricants = LubricantType::query()
+                ->where('unit_id', $induk->id)
+                ->where('is_active', true)
+                ->orderBy('sort_order')
+                ->orderBy('name')
+                ->get(['id', 'name', 'code', 'unit_of_measure']);
 
-        $period = ReportPeriod::query()
-            ->where('unit_id', $unit->id)
-            ->where('month', $month)
-            ->where('year', $year)
-            ->first();
+            $period = ReportPeriod::query()
+                ->where('unit_id', $induk->id)
+                ->where('month', $month)
+                ->where('year', $year)
+                ->first();
 
-        // Selected engine untuk backward compatibility
-        $engine = $machines->firstWhere('id', (int) $request->integer('engine_id')) ?? $machines->first();
+            // Selected engine untuk backward compatibility
+            $engine = $machines->firstWhere('id', (int) $request->integer('engine_id')) ?? $machines->first();
 
-        // Grid data untuk backward compatibility
-        $grid = $engine === null
-            ? ['rows' => [], 'summary' => []]
-            : $this->calculator->buildDailyEngineGrid($engine, $month, $year);
+            // Grid data untuk backward compatibility
+            $grid = $engine === null
+                ? ['rows' => [], 'summary' => []]
+                : $this->calculator->buildDailyEngineGrid($engine, $month, $year);
 
-        [$merged, $ikhtisar, $auto, $overrides] = $this->figures($unit, $month, $year, $machines, $lubricants);
+            [$merged, $ikhtisar, $auto, $overrides] = $this->figures($induk, $month, $year, $machines, $lubricants);
+
+            return [
+                'machines' => $machines,
+                'lubricants' => $lubricants,
+                'period' => $period,
+                'engine' => $engine,
+                'grid' => $grid,
+                'merged' => $merged,
+                'ikhtisar' => $ikhtisar,
+                'auto' => $auto,
+                'overrides' => $overrides,
+                'fuels' => $this->ikhtisarSheet->fuels($induk),
+            ];
+        });
+
         foreach ($merged['mesins'] as $id => $row) {
             $merged['mesins'][$id]['bbm'] = (object) $row['bbm'];
             $merged['mesins'][$id]['pemakaian_pelumas'] = (object) $row['pemakaian_pelumas'];
@@ -109,15 +131,12 @@ class PengusahaanDailyReportController extends Controller
 
         return Inertia::render('pengusahaan/operasi/daily-report/index', [
             'filters' => [
-                'unit_id' => $unit->id,
+                'unit_id' => $induk->id,
                 'engine_id' => $engine?->id,
                 'month' => $month,
                 'year' => $year,
             ],
-            'unit' => [
-                'id' => $unit->id,
-                'name' => $unit->name,
-            ],
+            'unit' => $this->ulUnitPayload($induk, $ulLabel),
             'machines' => $machines->map(fn (Machine $m): array => [
                 'id' => $m->id,
                 'name' => $m->name,
@@ -134,7 +153,7 @@ class PengusahaanDailyReportController extends Controller
             'daysInMonth' => $daysInMonth,
             // Computed from the other sheets; a saved correction wins over the automatic value.
             'ikhtisar' => $merged,
-            'fuels' => $this->ikhtisarSheet->fuels($unit),
+            'fuels' => $fuels,
             'auto' => (object) $auto,
             'edited' => array_keys($overrides),
             'saved_at' => $ikhtisar?->updated_at?->toIso8601String(),
@@ -243,28 +262,42 @@ class PengusahaanDailyReportController extends Controller
         $user = $request->user();
         abort_unless($this->allowsFieldInput($user, PermissionName::OperasiPengusahaanView, PermissionName::OperasiLapanganDailyReport) || $user->hasPermissionTo(PermissionName::OperasiLaporanView), 403);
 
-        $unit = Unit::query()->findOrFail((int) $request->integer('unit_id'));
-        abort_unless($user->canAccessUnit($unit), 403);
+        [$induk, , $ulLabel] = $this->resolveOperasiUl($request, $user, requireParam: true);
 
         $now = Carbon::now();
         $month = max(1, min(12, (int) ($request->integer('month') ?: $now->month)));
         $year = max(2020, min(2100, (int) ($request->integer('year') ?: $now->year)));
-        $machines = Machine::query()->where('unit_id', $unit->id)->where('is_active', true)->orderBy('name')->get(['id', 'name', 'fuel_type', 'capacity_kw']);
-        $lubricants = LubricantType::query()->where('unit_id', $unit->id)->where('is_active', true)->orderBy('sort_order')->orderBy('name')->get(['id', 'name', 'code', 'unit_of_measure']);
-        [$merged] = $this->figures($unit, $month, $year, $machines, $lubricants);
+
+        ['machines' => $machines, 'lubricants' => $lubricants, 'ikhtisar' => $merged, 'fuels' => $fuels] = UlReportScope::run(
+            $induk,
+            function () use ($induk, $month, $year): array {
+                $machines = Machine::query()->where('unit_id', $induk->id)->where('is_active', true)->orderBy('name')->get(['id', 'name', 'fuel_type', 'capacity_kw']);
+                $lubricants = LubricantType::query()->where('unit_id', $induk->id)->where('is_active', true)->orderBy('sort_order')->orderBy('name')->get(['id', 'name', 'code', 'unit_of_measure']);
+                [$merged] = $this->figures($induk, $month, $year, $machines, $lubricants);
+
+                return [
+                    'machines' => $machines,
+                    'lubricants' => $lubricants,
+                    'ikhtisar' => $merged,
+                    'fuels' => $this->ikhtisarSheet->fuels($induk),
+                ];
+            },
+        );
+
+        $pdfUnit = $this->displayUnitForPdf($induk, $ulLabel);
 
         $pdf = Pdf::loadView('operasi.ikhtisar-sentral.pdf', [
-            'unit' => $unit,
+            'unit' => $pdfUnit,
             'period_label' => Indonesian::monthName($month).' '.$year,
             'machines' => $machines,
             'lubricants' => $lubricants,
-            'fuels' => $this->ikhtisarSheet->fuels($unit),
+            'fuels' => $fuels,
             'ikhtisar' => $merged,
         ])->setPaper('a4', 'landscape');
 
         $disposition = $request->boolean('download') ? 'download' : 'stream';
 
-        return $pdf->{$disposition}("Ikhtisar_Sentral_{$unit->name}_{$month}_{$year}.pdf");
+        return $pdf->{$disposition}("Ikhtisar_Sentral_{$pdfUnit->name}_{$month}_{$year}.pdf");
     }
 
     public function store(DailyReportStoreRequest $request): RedirectResponse
@@ -272,22 +305,24 @@ class PengusahaanDailyReportController extends Controller
         $user = $request->user();
         abort_unless($this->allowsFieldInput($user, PermissionName::OperasiPengusahaanWrite, PermissionName::OperasiLapanganDailyReport), 403);
 
-        $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-        abort_unless($user->canAccessUnit($unit), 403);
+        [$induk, , $ulLabel, $ulUnitIds] = $this->resolveOperasiUl($request, $user, requireParam: true);
 
         $month = $request->integer('month');
         $year = $request->integer('year');
 
-        $period = $this->resolvePeriod($unit->id, $month, $year);
+        $period = $this->resolvePeriod($induk->id, $month, $year);
         abort_if($period->isLocked(), 422, 'Periode ini sudah dikunci.');
 
-        DB::transaction(function () use ($request, $unit, $user, $month, $year): void {
+        $otherIds = $this->otherUlUnitIds($induk);
+        $machineUnits = Machine::query()->whereIn('unit_id', $ulUnitIds)->pluck('unit_id', 'id');
+
+        DB::transaction(function () use ($request, $induk, $otherIds, $ulUnitIds, $machineUnits, $user, $month, $year): void {
             $summary = $request->input('summary', []);
             $inventory = $request->input('inventory', []);
 
             // 1. Simpan atau perbarui data Ikhtisar Sentral
             $ikhtisar = OperasiIkhtisarSentral::query()->updateOrCreate(
-                ['unit_id' => $unit->id, 'month' => $month, 'year' => $year],
+                ['unit_id' => $induk->id, 'month' => $month, 'year' => $year],
                 [
                     'kwh_dibangkit' => (float) ($summary['kwh_dibangkit'] ?? 0),
                     'kwh_pemakaian_sendiri' => (float) ($summary['kwh_pemakaian_sendiri'] ?? 0),
@@ -309,14 +344,18 @@ class PengusahaanDailyReportController extends Controller
                 if (! isset($m['engine_id'])) {
                     continue;
                 }
+                $engineId = (int) $m['engine_id'];
+                if (! $machineUnits->has($engineId)) {
+                    continue;
+                }
 
                 OperasiIkhtisarSentralMesin::query()->updateOrCreate(
                     [
                         'ikhtisar_sentral_id' => $ikhtisar->id,
-                        'engine_id' => (int) $m['engine_id'],
+                        'engine_id' => $engineId,
                     ],
                     [
-                        'unit_id' => $unit->id,
+                        'unit_id' => (int) $machineUnits->get($engineId),
                         'kwh_dibangkit' => (float) ($m['kwh_dibangkit'] ?? 0),
                         'jam_jalan' => (float) ($m['jam_jalan'] ?? 0),
                         'pemakaian_bbm' => array_map('floatval', (array) ($m['bbm'] ?? [])),
@@ -331,9 +370,21 @@ class PengusahaanDailyReportController extends Controller
                 );
             }
 
+            if ($otherIds !== []) {
+                OperasiIkhtisarSentral::query()
+                    ->whereIn('unit_id', $otherIds)
+                    ->where('month', $month)
+                    ->where('year', $year)
+                    ->get()
+                    ->each(function (OperasiIkhtisarSentral $sibling): void {
+                        $sibling->mesins()->delete();
+                        $sibling->delete();
+                    });
+            }
+
             // 3. Dukungan kompatibilitas penyimpanan harian jika rows dikirim
             if ($request->has('rows') && $request->filled('engine_id')) {
-                $engine = Machine::query()->where('unit_id', $unit->id)->find($request->integer('engine_id'));
+                $engine = Machine::query()->whereIn('unit_id', $ulUnitIds)->find($request->integer('engine_id'));
                 if ($engine) {
                     $usesMfo = $engine->fuel_type?->usesMfo() ?? false;
                     foreach ($request->array('rows') as $row) {
@@ -350,20 +401,20 @@ class PengusahaanDailyReportController extends Controller
 
                         DailyEngineReport::query()->updateOrCreate(
                             ['engine_id' => $engine->id, 'report_date' => $date->toDateString()],
-                            [...$attributes, 'unit_id' => $unit->id, 'input_by' => $user->id],
+                            [...$attributes, 'unit_id' => $engine->unit_id, 'input_by' => $user->id],
                         );
                     }
                 }
             }
         });
 
-        $this->rememberCorrections($request, $unit, $month, $year, $user->id);
+        $this->rememberCorrections($request, $induk, $otherIds, $month, $year, $user->id);
 
         $this->activityLogger->log(
             ActivityEvent::Updated,
-            "Menyimpan Ikhtisar Sentral & Persediaan {$unit->name} periode {$month}/{$year}",
-            $unit,
-            unit: $unit->id,
+            "Menyimpan Ikhtisar Sentral & Persediaan {$ulLabel} periode {$month}/{$year}",
+            $induk,
+            unit: $induk->id,
         );
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Data Ikhtisar Sentral & Persediaan berhasil disimpan.']);
@@ -374,11 +425,17 @@ class PengusahaanDailyReportController extends Controller
     /**
      * Keep which computed figures the user corrected, so the others keep
      * following their source sheets.
+     *
+     * @param  list<int>  $otherIds
      */
-    private function rememberCorrections(DailyReportStoreRequest $request, Unit $unit, int $month, int $year, int $userId): void
+    private function rememberCorrections(DailyReportStoreRequest $request, Unit $induk, array $otherIds, int $month, int $year, int $userId): void
     {
-        $machines = Machine::query()->where('unit_id', $unit->id)->where('is_active', true)->get(['id'])->map(fn (Machine $m): array => ['id' => $m->id])->all();
-        $lubricants = LubricantType::query()->where('unit_id', $unit->id)->where('is_active', true)->get(['id'])->map(fn (LubricantType $l): array => ['id' => $l->id])->all();
+        $auto = UlReportScope::run($induk, function () use ($induk, $month, $year): array {
+            $machines = Machine::query()->where('unit_id', $induk->id)->where('is_active', true)->get(['id'])->map(fn (Machine $m): array => ['id' => $m->id])->all();
+            $lubricants = LubricantType::query()->where('unit_id', $induk->id)->where('is_active', true)->get(['id'])->map(fn (LubricantType $l): array => ['id' => $l->id])->all();
+
+            return $this->ikhtisarSheet->auto($induk, $month, $year, $machines, $lubricants);
+        });
 
         $payload = [
             'summary' => (array) $request->input('summary', []),
@@ -386,10 +443,23 @@ class PengusahaanDailyReportController extends Controller
             'inventory' => (array) $request->input('inventory', []),
         ];
 
-        OperasiRekap::query()->updateOrCreate(
-            ['unit_id' => $unit->id, 'jenis' => IkhtisarSentralSheet::JENIS, 'month' => $month, 'year' => $year],
-            ['overrides' => $this->ikhtisarSheet->overridesFrom($payload, $this->ikhtisarSheet->auto($unit, $month, $year, $machines, $lubricants)), 'input_by' => $userId],
-        );
+        $overrides = $this->ikhtisarSheet->overridesFrom($payload, $auto);
+
+        DB::transaction(function () use ($induk, $otherIds, $month, $year, $overrides, $userId): void {
+            OperasiRekap::query()->updateOrCreate(
+                ['unit_id' => $induk->id, 'jenis' => IkhtisarSentralSheet::JENIS, 'month' => $month, 'year' => $year],
+                ['overrides' => $overrides, 'input_by' => $userId],
+            );
+
+            if ($otherIds !== []) {
+                OperasiRekap::query()
+                    ->whereIn('unit_id', $otherIds)
+                    ->where('jenis', IkhtisarSentralSheet::JENIS)
+                    ->where('month', $month)
+                    ->where('year', $year)
+                    ->delete();
+            }
+        });
     }
 
     /**

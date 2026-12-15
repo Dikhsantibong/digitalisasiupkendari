@@ -116,7 +116,7 @@ class IkhtisarSentralSheet
      */
     public function overrides(Unit $unit, int $month, int $year): array
     {
-        return OperasiRekap::query()->where('unit_id', $unit->id)->where('jenis', self::JENIS)->where('month', $month)->where('year', $year)->value('overrides') ?? [];
+        return UlReportScope::first(OperasiRekap::query()->where('unit_id', $unit->id)->where('jenis', self::JENIS)->where('month', $month)->where('year', $year))?->overrides ?? [];
     }
 
     /**

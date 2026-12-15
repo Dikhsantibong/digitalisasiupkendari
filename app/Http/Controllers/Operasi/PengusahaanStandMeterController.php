@@ -6,6 +6,7 @@ use App\Enums\ActivityEvent;
 use App\Enums\EmployeePosition;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
+use App\Http\Controllers\Concerns\ResolvesOperasiUl;
 use App\Http\Controllers\Controller;
 use App\Models\CalibrationFactor;
 use App\Models\DailyEngineReport;
@@ -21,6 +22,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -28,6 +30,7 @@ use Inertia\Response;
 class PengusahaanStandMeterController extends Controller
 {
     use AuthorizesFieldInput;
+    use ResolvesOperasiUl;
 
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
@@ -40,44 +43,38 @@ class PengusahaanStandMeterController extends Controller
             403
         );
 
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        $unitId = (int) ($request->integer('unit_id') ?: $units->first()->id);
-        $unit = $units->firstWhere('id', $unitId) ?? $units->first();
+        [$induk, $units, $ulLabel, $ulUnitIds] = $this->resolveOperasiUl($request, $user);
 
         $now = Carbon::now();
         $month = (int) ($request->integer('month') ?: $now->month);
         $month = max(1, min(12, $month));
         $year = (int) ($request->integer('year') ?: $now->year);
+        $daysInMonth = (int) Carbon::create($year, $month, 1)->daysInMonth;
 
-        // Jenis BBM of this unit, from its master (Tangki BBM & BBM mesin).
-        $availableFuels = $this->unitFuels($unit);
+        // Jenis BBM of the UL, from its units' masters (Tangki BBM & BBM mesin).
+        ['available_fuels' => $availableFuels, 'machines' => $machines] = UlReportScope::run(
+            $induk,
+            fn (): array => [
+                'available_fuels' => $this->unitFuels($induk),
+                'machines' => Machine::query()
+                    ->where('unit_id', $induk->id)
+                    ->where('is_active', true)
+                    ->orderBy('name')
+                    ->get(['id', 'unit_id', 'name']),
+            ],
+        );
+
         $codes = array_column($availableFuels, 'code');
         $requested = strtoupper($request->string('fuel')->trim()->value());
         $fuelName = in_array($requested, $codes, true) ? $requested : ($codes[0] ?? 'HSD');
 
-        // Query existing record
-        $record = UlReportScope::first(OperasiStandMeter::query()
-            ->where('unit_id', $unit->id)
-            ->where('fuel_name', $fuelName)
-            ->where('month', $month)
-            ->where('year', $year)
-        );
+        $record = $this->mergedStandMeter($induk, $fuelName, $month, $year, $ulUnitIds, $daysInMonth);
 
-        $machines = Machine::query()
-            ->where('unit_id', $unit->id)
-            ->where('is_active', true)
-            ->orderBy('name')
-            ->get(['id', 'name']);
-
-        $daysInMonth = (int) Carbon::create($year, $month, 1)->daysInMonth;
-
-        if ($record) {
-            $machineParameters = $record->machine_parameters ?? [];
-            $readings = $record->readings ?? [];
-            $totals = $record->totals ?? [];
-            $catatan = $record->catatan ?? '';
+        if ($record !== null) {
+            $machineParameters = $record['machine_parameters'];
+            $readings = $record['readings'];
+            $totals = $record['totals'];
+            $catatan = $record['catatan'];
             $hasSaved = true;
         } else {
             // Compute initial defaults
@@ -97,7 +94,7 @@ class PengusahaanStandMeterController extends Controller
                 $prevClosing = (float) ($prevStand ?? 0.0);
 
                 $calFactor = CalibrationFactor::query()
-                    ->where('unit_id', $unit->id)
+                    ->where('unit_id', $mach->unit_id)
                     ->where(function ($q) use ($mach) {
                         $q->where('engine_id', $mach->id)->orWhereNull('engine_id');
                     })
@@ -151,10 +148,10 @@ class PengusahaanStandMeterController extends Controller
         }
 
         return Inertia::render('pengusahaan/operasi/stand-meter/index', [
-            'unit' => $unit,
+            'unit' => $this->ulUnitPayload($induk, $ulLabel),
             'units' => $units,
             'filters' => [
-                'unit_id' => $unit->id,
+                'unit_id' => $induk->id,
                 'month' => $month,
                 'year' => $year,
                 'fuel' => $fuelName,
@@ -187,36 +184,54 @@ class PengusahaanStandMeterController extends Controller
             'catatan' => ['nullable', 'string'],
         ]);
 
-        $unit = Unit::query()->findOrFail((int) $validated['unit_id']);
-        abort_unless($user->canAccessUnit($unit), 403);
+        [$induk, , $ulLabel] = $this->resolveOperasiUl($request, $user, requireParam: true);
+        $fuels = UlReportScope::run($induk, fn (): array => $this->unitFuels($induk));
 
         $request->validate([
-            'fuel_name' => [Rule::in(array_column($this->unitFuels($unit), 'code'))],
+            'fuel_name' => [Rule::in(array_column($fuels, 'code'))],
         ], [
             'fuel_name.in' => 'Jenis BBM tidak terdaftar di Data Master unit ini.',
         ]);
 
-        $record = OperasiStandMeter::updateOrCreate(
-            [
-                'unit_id' => $unit->id,
-                'fuel_name' => strtoupper($validated['fuel_name']),
-                'month' => (int) $validated['month'],
-                'year' => (int) $validated['year'],
-            ],
-            [
-                'machine_parameters' => $validated['machine_parameters'] ?? [],
-                'readings' => $validated['readings'] ?? [],
-                'totals' => $validated['totals'] ?? [],
-                'catatan' => $validated['catatan'] ?? null,
-                'input_by' => $user->id,
-            ]
-        );
+        $fuelName = strtoupper($validated['fuel_name']);
+        $month = (int) $validated['month'];
+        $year = (int) $validated['year'];
+        $otherIds = $this->otherUlUnitIds($induk);
+
+        $record = DB::transaction(function () use ($induk, $otherIds, $fuelName, $month, $year, $validated, $user): OperasiStandMeter {
+            $record = OperasiStandMeter::updateOrCreate(
+                [
+                    'unit_id' => $induk->id,
+                    'fuel_name' => $fuelName,
+                    'month' => $month,
+                    'year' => $year,
+                ],
+                [
+                    'machine_parameters' => $validated['machine_parameters'] ?? [],
+                    'readings' => $validated['readings'] ?? [],
+                    'totals' => $validated['totals'] ?? [],
+                    'catatan' => $validated['catatan'] ?? null,
+                    'input_by' => $user->id,
+                ]
+            );
+
+            if ($otherIds !== []) {
+                OperasiStandMeter::query()
+                    ->whereIn('unit_id', $otherIds)
+                    ->where('fuel_name', $fuelName)
+                    ->where('month', $month)
+                    ->where('year', $year)
+                    ->delete();
+            }
+
+            return $record;
+        });
 
         $this->activityLogger->log(
             $record->wasRecentlyCreated ? ActivityEvent::Created : ActivityEvent::Updated,
-            "Stand Flow Meter BBM {$record->fuel_name} periode {$record->month}/{$record->year} disimpan untuk {$unit->name}",
+            "Stand Flow Meter BBM {$record->fuel_name} periode {$record->month}/{$record->year} disimpan untuk {$ulLabel}",
             $record,
-            unit: $unit->id,
+            unit: $induk->id,
         );
 
         return back()->with('success', "Stand Flow Meter BBM {$record->fuel_name} berhasil disimpan.");
@@ -231,20 +246,14 @@ class PengusahaanStandMeterController extends Controller
             403
         );
 
-        $unitId = (int) $request->integer('unit_id');
-        $unit = Unit::query()->findOrFail($unitId);
-        abort_unless($user->canAccessUnit($unit), 403);
+        [$induk, , $ulLabel, $ulUnitIds] = $this->resolveOperasiUl($request, $user, requireParam: true);
 
         $month = max(1, min(12, (int) $request->integer('month', Carbon::now()->month)));
         $year = (int) $request->integer('year', Carbon::now()->year);
         $fuelName = strtoupper($request->string('fuel', 'HSD')->trim()->value());
+        $daysInMonth = (int) Carbon::create($year, $month, 1)->daysInMonth;
 
-        $record = UlReportScope::first(OperasiStandMeter::query()
-            ->where('unit_id', $unit->id)
-            ->where('fuel_name', $fuelName)
-            ->where('month', $month)
-            ->where('year', $year)
-        );
+        $record = $this->mergedStandMeter($induk, $fuelName, $month, $year, $ulUnitIds, $daysInMonth);
 
         $monthNames = [
             1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
@@ -253,13 +262,14 @@ class PengusahaanStandMeterController extends Controller
         ];
         $periodLabel = ($monthNames[$month] ?? $month).' '.$year;
 
-        $machineParameters = $record?->machine_parameters ?? [];
-        $readings = $record?->readings ?? [];
-        $totals = $record?->totals ?? [];
-        $catatan = $record?->catatan ?? '';
+        $machineParameters = $record['machine_parameters'] ?? [];
+        $readings = $record['readings'] ?? [];
+        $totals = $record['totals'] ?? [];
+        $catatan = $record['catatan'] ?? '';
+        $pdfUnit = $this->displayUnitForPdf($induk, $ulLabel);
 
         $pdf = Pdf::loadView('operasi.stand-meter.pdf', [
-            'unit' => $unit,
+            'unit' => $pdfUnit,
             'month' => $month,
             'year' => $year,
             'period_label' => $periodLabel,
@@ -268,12 +278,131 @@ class PengusahaanStandMeterController extends Controller
             'readings' => $readings,
             'totals' => $totals,
             'catatan' => $catatan,
-            'tl_jabatan' => app(ReportSignatories::class)->positionLabel($unit, EmployeePosition::TeamLeaderOperasi),
+            'tl_jabatan' => app(ReportSignatories::class)->positionLabel($induk, EmployeePosition::TeamLeaderOperasi),
         ])->setPaper('a4', 'landscape');
 
-        $filename = "Stand_Flow_Meter_{$fuelName}_{$unit->name}_{$month}_{$year}.pdf";
+        $filename = "Stand_Flow_Meter_{$fuelName}_{$pdfUnit->name}_{$month}_{$year}.pdf";
 
         return $pdf->download($filename);
+    }
+
+    /**
+     * Load saved Stand Flow Meter data for the UL. If multiple legacy per-unit
+     * records exist before the UL merge, combine them day-by-day (by `tgl`) and
+     * machine-by-machine rather than concatenating day lists.
+     *
+     * @param  list<int>  $ulUnitIds
+     * @return array{machine_parameters: array<int, mixed>, readings: array<int, mixed>, totals: array<string, mixed>, catatan: string}|null
+     */
+    private function mergedStandMeter(Unit $induk, string $fuelName, int $month, int $year, array $ulUnitIds, int $daysInMonth): ?array
+    {
+        $records = OperasiStandMeter::query()
+            ->whereIn('unit_id', $ulUnitIds)
+            ->where('fuel_name', $fuelName)
+            ->where('month', $month)
+            ->where('year', $year)
+            ->get();
+
+        if ($records->isEmpty()) {
+            return null;
+        }
+
+        if ($records->count() === 1) {
+            $only = $records->first();
+
+            return [
+                'machine_parameters' => $only->machine_parameters ?? [],
+                'readings' => $only->readings ?? [],
+                'totals' => $only->totals ?? [],
+                'catatan' => $only->catatan ?? '',
+            ];
+        }
+
+        // Put sibling units first and the induk last so any induk value overrides overlapping keys cleanly.
+        $ordered = $records->sortBy(fn (OperasiStandMeter $r): int => $r->unit_id === $induk->id ? 1 : 0)->values();
+
+        $paramsById = [];
+        $days = [];
+        $catatan = '';
+
+        foreach ($ordered as $record) {
+            foreach ($record->machine_parameters ?? [] as $param) {
+                if (isset($param['id'])) {
+                    $paramsById[(int) $param['id']] = $param;
+                }
+            }
+
+            foreach ($record->readings ?? [] as $row) {
+                $day = (int) ($row['tgl'] ?? 0);
+                if ($day < 1 || $day > $daysInMonth) {
+                    continue;
+                }
+
+                $days[$day] ??= ['machines' => [], 'real' => 0.0];
+                foreach ($row['machines'] ?? [] as $machineId => $cell) {
+                    $mId = (int) ($cell['machine_id'] ?? $machineId);
+                    $days[$day]['machines'][$mId] = $cell;
+                }
+                $days[$day]['real'] += (float) ($row['real'] ?? 0);
+            }
+
+            if ($catatan === '' && is_string($record->catatan) && trim($record->catatan) !== '') {
+                $catatan = $record->catatan;
+            }
+        }
+
+        $machineIds = array_keys($paramsById);
+        $readings = [];
+        $machTotals = [];
+        foreach ($machineIds as $mId) {
+            $machTotals[$mId] = ['awal' => 0.0, 'akhir' => 0.0, 'pemakaian' => 0.0];
+        }
+        $totalAdm = 0.0;
+        $totalReal = 0.0;
+
+        for ($d = 1; $d <= $daysInMonth; $d++) {
+            $dayMachines = $days[$d]['machines'] ?? [];
+            $adm = 0.0;
+            foreach ($dayMachines as $mId => $cell) {
+                $pemakaian = (float) ($cell['pemakaian'] ?? 0);
+                $adm += $pemakaian;
+                if (! isset($machTotals[$mId])) {
+                    $machTotals[$mId] = ['awal' => 0.0, 'akhir' => 0.0, 'pemakaian' => 0.0];
+                }
+                $machTotals[$mId]['pemakaian'] = round($machTotals[$mId]['pemakaian'] + $pemakaian, 2);
+                if ((float) ($cell['akhir'] ?? 0) > 0) {
+                    $machTotals[$mId]['akhir'] = (float) $cell['akhir'];
+                }
+                if ($d === 1 && (float) ($cell['awal'] ?? 0) > 0) {
+                    $machTotals[$mId]['awal'] = (float) $cell['awal'];
+                }
+            }
+
+            $adm = round($adm, 2);
+            $real = round((float) ($days[$d]['real'] ?? 0), 2);
+            $totalAdm = round($totalAdm + $adm, 2);
+            $totalReal = round($totalReal + $real, 2);
+
+            $readings[] = [
+                'tgl' => $d,
+                'machines' => $dayMachines,
+                'adm' => $adm,
+                'real' => $real,
+                'selisih' => round($real - $adm, 2),
+            ];
+        }
+
+        return [
+            'machine_parameters' => array_values($paramsById),
+            'readings' => $readings,
+            'totals' => [
+                'machines' => $machTotals,
+                'adm' => $totalAdm,
+                'real' => $totalReal,
+                'selisih' => round($totalReal - $totalAdm, 2),
+            ],
+            'catatan' => $catatan,
+        ];
     }
 
     /**

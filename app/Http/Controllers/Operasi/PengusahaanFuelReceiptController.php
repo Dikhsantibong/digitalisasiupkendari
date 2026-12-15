@@ -6,10 +6,10 @@ use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
 use App\Enums\TankFuelType;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
+use App\Http\Controllers\Concerns\ResolvesOperasiUl;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Operasi\FuelReceiptStoreRequest;
 use App\Models\FuelReceipt;
-use App\Models\Unit;
 use App\Services\ActivityLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -27,6 +27,7 @@ use Inertia\Response;
 class PengusahaanFuelReceiptController extends Controller
 {
     use AuthorizesFieldInput;
+    use ResolvesOperasiUl;
 
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
@@ -35,24 +36,21 @@ class PengusahaanFuelReceiptController extends Controller
         $user = $request->user();
         abort_unless($this->allowsFieldInput($user, PermissionName::OperasiPengusahaanView, PermissionName::OperasiLapanganFuelReceipt), 403);
 
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        $unit = $units->firstWhere('id', (int) $request->integer('unit_id')) ?? $units->first();
+        [$induk, $units, , $ulUnitIds] = $this->resolveOperasiUl($request, $user);
 
         $now = Carbon::now();
         $month = (int) ($request->integer('month') ?: $now->month);
         $year = (int) ($request->integer('year') ?: $now->year);
 
         $receipts = FuelReceipt::query()
-            ->where('unit_id', $unit->id)
+            ->whereIn('unit_id', $ulUnitIds)
             ->whereYear('report_date', $year)
             ->whereMonth('report_date', $month)
             ->orderBy('report_date')
             ->get();
 
         return Inertia::render('pengusahaan/operasi/fuel-receipts/index', [
-            'filters' => ['unit_id' => $unit->id, 'month' => $month, 'year' => $year],
+            'filters' => ['unit_id' => $induk->id, 'month' => $month, 'year' => $year],
             'receipts' => $receipts->map(fn (FuelReceipt $receipt): array => [
                 'id' => $receipt->id,
                 'report_date' => $receipt->report_date->toDateString(),
@@ -84,20 +82,19 @@ class PengusahaanFuelReceiptController extends Controller
         $user = $request->user();
         abort_unless($this->allowsFieldInput($user, PermissionName::OperasiPengusahaanWrite, PermissionName::OperasiLapanganFuelReceipt), 403);
 
-        $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-        abort_unless($user->canAccessUnit($unit), 403);
+        [$induk, , $ulLabel] = $this->resolveOperasiUl($request, $user, requireParam: true);
 
         FuelReceipt::query()->create([
             ...$request->safe()->except('unit_id'),
-            'unit_id' => $unit->id,
+            'unit_id' => $induk->id,
             'input_by' => $user->id,
         ]);
 
         $this->activityLogger->log(
             ActivityEvent::Created,
-            "Menambah penerimaan BBM {$unit->name}",
-            $unit,
-            unit: $unit->id,
+            "Menambah penerimaan BBM {$ulLabel}",
+            $induk,
+            unit: $induk->id,
         );
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Penerimaan BBM ditambahkan.']);
@@ -109,7 +106,7 @@ class PengusahaanFuelReceiptController extends Controller
     {
         $user = $request->user();
         abort_unless($this->allowsFieldInput($user, PermissionName::OperasiPengusahaanWrite, PermissionName::OperasiLapanganFuelReceipt), 403);
-        abort_unless($user->canAccessUnit($fuelReceipt->unit_id), 403);
+        abort_unless($this->canAccessOperasiUlUnit($user, (int) $fuelReceipt->unit_id), 403);
 
         $fuelReceipt->delete();
 

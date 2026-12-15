@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Operasi;
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
+use App\Http\Controllers\Concerns\ResolvesOperasiUl;
 use App\Http\Controllers\Controller;
 use App\Models\OperasiPemakaianPelumas;
 use App\Models\Unit;
@@ -31,6 +32,7 @@ use Inertia\Response;
 class PengusahaanPemakaianPelumasController extends Controller
 {
     use AuthorizesFieldInput;
+    use ResolvesOperasiUl;
 
     public function __construct(
         private readonly ActivityLogger $activityLogger,
@@ -42,23 +44,32 @@ class PengusahaanPemakaianPelumasController extends Controller
         $user = $request->user();
         abort_unless($this->canView($user), 403);
 
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        $unit = $units->firstWhere('id', (int) $request->integer('unit_id')) ?? $units->first();
+        [$induk, $units, $ulLabel] = $this->resolveOperasiUl($request, $user);
         [$month, $year] = $this->period($request);
         $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
 
-        $columns = $this->sheet->columns($unit);
-        $record = $this->record($unit, $month, $year);
-        $readings = $this->sheet->sanitize($record?->raw_readings ?? [], $columns, $daysInMonth);
-        $ganti = $this->sheet->sanitize($record?->readings_ganti ?? [], $columns, $daysInMonth);
-        $summary = $this->sheet->summarize($readings, $columns, $daysInMonth);
+        ['columns' => $columns, 'record' => $record, 'readings' => $readings, 'ganti' => $ganti, 'summary' => $summary] = UlReportScope::run(
+            $induk,
+            function () use ($induk, $month, $year, $daysInMonth): array {
+                $columns = $this->sheet->columns($induk);
+                $record = $this->record($induk, $month, $year);
+                $readings = $this->sheet->sanitize($record?->raw_readings ?? [], $columns, $daysInMonth);
+                $ganti = $this->sheet->sanitize($record?->readings_ganti ?? [], $columns, $daysInMonth);
+
+                return [
+                    'columns' => $columns,
+                    'record' => $record,
+                    'readings' => $readings,
+                    'ganti' => $ganti,
+                    'summary' => $this->sheet->summarize($readings, $columns, $daysInMonth),
+                ];
+            },
+        );
 
         return Inertia::render('pengusahaan/operasi/pemakaian-pelumas/index', [
-            'unit' => ['id' => $unit->id, 'name' => $unit->name],
+            'unit' => $this->ulUnitPayload($induk, $ulLabel),
             'units' => $units,
-            'filters' => ['unit_id' => $unit->id, 'month' => $month, 'year' => $year],
+            'filters' => ['unit_id' => $induk->id, 'month' => $month, 'year' => $year],
             'period_label' => Indonesian::monthName($month).' '.$year,
             'lubricants' => $columns,
             'days_in_month' => $daysInMonth,
@@ -92,21 +103,21 @@ class PengusahaanPemakaianPelumasController extends Controller
             'catatan' => ['nullable', 'string', 'max:2000'],
         ]);
 
-        $unit = Unit::query()->findOrFail((int) $validated['unit_id']);
-        abort_unless($user->canAccessUnit($unit), 403);
-
+        [$induk, , $ulLabel] = $this->resolveOperasiUl($request, $user, requireParam: true);
         $month = (int) $validated['month'];
         $year = (int) $validated['year'];
         $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
-        $columns = $this->sheet->columns($unit);
+
+        $columns = UlReportScope::run($induk, fn (): array => $this->sheet->columns($induk));
         // `readings` is the pelumas tambah, `readings_ganti` the pelumas ganti; the sheet total is both.
         $ganti = $this->sheet->sanitize($validated['readings_ganti'] ?? [], $columns, $daysInMonth);
         $readings = $this->sheet->combine($this->sheet->sanitize($validated['readings'] ?? [], $columns, $daysInMonth), $ganti);
         $summary = $this->sheet->summarize($readings, $columns, $daysInMonth);
+        $otherIds = $this->otherUlUnitIds($induk);
 
-        $record = DB::transaction(function () use ($unit, $month, $year, $readings, $ganti, $summary, $validated, $user): OperasiPemakaianPelumas {
+        $record = DB::transaction(function () use ($induk, $otherIds, $month, $year, $readings, $ganti, $summary, $validated, $user): OperasiPemakaianPelumas {
             $record = OperasiPemakaianPelumas::query()->updateOrCreate(
-                ['unit_id' => $unit->id, 'month' => $month, 'year' => $year],
+                ['unit_id' => $induk->id, 'month' => $month, 'year' => $year],
                 [
                     'raw_readings' => $readings,
                     'readings_ganti' => $ganti,
@@ -121,14 +132,26 @@ class PengusahaanPemakaianPelumasController extends Controller
             $record->items()->delete();
             $record->items()->createMany($summary['items']);
 
+            if ($otherIds !== []) {
+                OperasiPemakaianPelumas::query()
+                    ->whereIn('unit_id', $otherIds)
+                    ->where('month', $month)
+                    ->where('year', $year)
+                    ->get()
+                    ->each(function (OperasiPemakaianPelumas $sibling): void {
+                        $sibling->items()->delete();
+                        $sibling->delete();
+                    });
+            }
+
             return $record;
         });
 
         $this->activityLogger->log(
             $record->wasRecentlyCreated ? ActivityEvent::Created : ActivityEvent::Updated,
-            "Pemakaian Pelumas {$month}/{$year} disimpan untuk {$unit->name}",
+            "Pemakaian Pelumas {$month}/{$year} disimpan untuk {$ulLabel}",
             $record,
-            unit: $unit->id,
+            unit: $induk->id,
         );
 
         return back()->with('success', 'Pemakaian pelumas berhasil disimpan.');
@@ -139,18 +162,30 @@ class PengusahaanPemakaianPelumasController extends Controller
         $user = $request->user();
         abort_unless($this->canView($user), 403);
 
-        $unit = Unit::query()->findOrFail((int) $request->integer('unit_id'));
-        abort_unless($user->canAccessUnit($unit), 403);
-
+        [$induk, , $ulLabel] = $this->resolveOperasiUl($request, $user, requireParam: true);
         [$month, $year] = $this->period($request);
         $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
-        $columns = $this->sheet->columns($unit);
-        $record = $this->record($unit, $month, $year);
-        $readings = $this->sheet->sanitize($record?->raw_readings ?? [], $columns, $daysInMonth);
-        $summary = $this->sheet->summarize($readings, $columns, $daysInMonth);
+
+        ['columns' => $columns, 'record' => $record, 'readings' => $readings, 'summary' => $summary] = UlReportScope::run(
+            $induk,
+            function () use ($induk, $month, $year, $daysInMonth): array {
+                $columns = $this->sheet->columns($induk);
+                $record = $this->record($induk, $month, $year);
+                $readings = $this->sheet->sanitize($record?->raw_readings ?? [], $columns, $daysInMonth);
+
+                return [
+                    'columns' => $columns,
+                    'record' => $record,
+                    'readings' => $readings,
+                    'summary' => $this->sheet->summarize($readings, $columns, $daysInMonth),
+                ];
+            },
+        );
+
+        $pdfUnit = $this->displayUnitForPdf($induk, $ulLabel);
 
         $pdf = Pdf::loadView('operasi.pemakaian-pelumas.pdf', [
-            'unit' => $unit,
+            'unit' => $pdfUnit,
             'period_label' => Indonesian::monthName($month).' '.$year,
             'chunks' => $this->sheet->chunkForPrint($columns),
             'periods' => $this->sheet->periods($daysInMonth),
@@ -162,7 +197,7 @@ class PengusahaanPemakaianPelumasController extends Controller
 
         $disposition = $request->boolean('download') ? 'download' : 'stream';
 
-        return $pdf->{$disposition}("Pemakaian_Pelumas_{$unit->name}_{$month}_{$year}.pdf");
+        return $pdf->{$disposition}("Pemakaian_Pelumas_{$pdfUnit->name}_{$month}_{$year}.pdf");
     }
 
     /**
@@ -174,18 +209,16 @@ class PengusahaanPemakaianPelumasController extends Controller
         $user = $request->user();
         abort_unless($this->canView($user), 403);
 
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        $unit = $units->firstWhere('id', (int) $request->integer('unit_id')) ?? $units->first();
+        [$induk, $units, $ulLabel] = $this->resolveOperasiUl($request, $user);
         [$month, $year] = $this->period($request);
+        $data = UlReportScope::run($induk, fn (): array => $this->sheet->tambahGanti($induk, $month, $year));
 
         return Inertia::render('pengusahaan/operasi/pelumas-tambah-ganti/index', [
-            'unit' => ['id' => $unit->id, 'name' => $unit->name],
+            'unit' => $this->ulUnitPayload($induk, $ulLabel),
             'units' => $units,
-            'filters' => ['unit_id' => $unit->id, 'month' => $month, 'year' => $year],
+            'filters' => ['unit_id' => $induk->id, 'month' => $month, 'year' => $year],
             'period_label' => Indonesian::monthName($month).' '.$year,
-            ...$this->sheet->tambahGanti($unit, $month, $year),
+            ...$data,
         ]);
     }
 
@@ -194,11 +227,9 @@ class PengusahaanPemakaianPelumasController extends Controller
         $user = $request->user();
         abort_unless($this->canView($user), 403);
 
-        $unit = Unit::query()->findOrFail((int) $request->integer('unit_id'));
-        abort_unless($user->canAccessUnit($unit), 403);
-
+        [$induk, , $ulLabel] = $this->resolveOperasiUl($request, $user, requireParam: true);
         [$month, $year] = $this->period($request);
-        $data = $this->sheet->tambahGanti($unit, $month, $year);
+        $data = UlReportScope::run($induk, fn (): array => $this->sheet->tambahGanti($induk, $month, $year));
         $jenis = $request->query('jenis') === 'ganti' ? 'ganti' : 'tambah';
         $lubricantId = in_array($request->integer('lubricant'), array_column($data['lubricants'], 'id'), true) ? $request->integer('lubricant') : null;
         $shown = array_values(array_filter($data['lubricants'], fn (array $l): bool => $lubricantId === null || $l['id'] === $lubricantId));
@@ -215,8 +246,10 @@ class PengusahaanPemakaianPelumasController extends Controller
             }
         }
 
+        $pdfUnit = $this->displayUnitForPdf($induk, $ulLabel);
+
         $pdf = Pdf::loadView('operasi.pemakaian-pelumas.tambah-ganti-pdf', [
-            'unit' => $unit,
+            'unit' => $pdfUnit,
             'period_label' => Indonesian::monthName($month).' '.$year,
             'title' => 'PEMAKAIAN PELUMAS '.strtoupper($jenis).($lubricantId ? ' - '.strtoupper($shown[0]['name']) : '').' (LTR)',
             'groups' => $data['groups'],
@@ -226,7 +259,7 @@ class PengusahaanPemakaianPelumasController extends Controller
 
         $disposition = $request->boolean('download') ? 'download' : 'stream';
 
-        return $pdf->{$disposition}('Pelumas_'.ucfirst($jenis)."_{$unit->name}_{$month}_{$year}.pdf");
+        return $pdf->{$disposition}('Pelumas_'.ucfirst($jenis)."_{$pdfUnit->name}_{$month}_{$year}.pdf");
     }
 
     private function canView(User $user): bool

@@ -5,18 +5,20 @@ namespace App\Http\Controllers\Operasi;
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
+use App\Http\Controllers\Concerns\ResolvesOperasiUl;
 use App\Http\Controllers\Controller;
 use App\Models\OperasiRekap;
-use App\Models\Unit;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\Operasi\KinerjaMesinSheet;
+use App\Services\Reports\UlReportScope;
 use App\Support\Indonesian;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -29,6 +31,7 @@ use Inertia\Response;
 class PengusahaanKinerjaController extends Controller
 {
     use AuthorizesFieldInput;
+    use ResolvesOperasiUl;
 
     public function __construct(
         private readonly ActivityLogger $activityLogger,
@@ -40,19 +43,23 @@ class PengusahaanKinerjaController extends Controller
         $user = $request->user();
         abort_unless($this->canView($user), 403);
 
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        $unit = Unit::query()->findOrFail(($units->firstWhere('id', (int) $request->integer('unit_id')) ?? $units->first())->id);
+        [$induk, $units, $ulLabel] = $this->resolveOperasiUl($request, $user);
         [$month, $year] = $this->period($request);
-        $record = $this->sheet->record($unit, $month, $year);
+
+        ['record' => $record, 'data' => $data] = UlReportScope::run(
+            $induk,
+            fn (): array => [
+                'record' => $this->sheet->record($induk, $month, $year),
+                'data' => $this->sheet->build($induk, $month, $year),
+            ],
+        );
 
         return Inertia::render('pengusahaan/operasi/kinerja/index', [
-            'unit' => ['id' => $unit->id, 'name' => $unit->name],
+            'unit' => $this->ulUnitPayload($induk, $ulLabel),
             'units' => $units,
-            'filters' => ['unit_id' => $unit->id, 'month' => $month, 'year' => $year],
+            'filters' => ['unit_id' => $induk->id, 'month' => $month, 'year' => $year],
             'period_label' => Indonesian::monthName($month).' '.$year,
-            ...$this->sheet->build($unit, $month, $year),
+            ...$data,
             'kondisi_options' => KinerjaMesinSheet::KONDISI,
             'catatan' => $record?->catatan ?? '',
             'saved_at' => $record?->updated_at?->toIso8601String(),
@@ -80,23 +87,37 @@ class PengusahaanKinerjaController extends Controller
             'catatan' => ['nullable', 'string', 'max:2000'],
         ]);
 
-        $unit = Unit::query()->findOrFail((int) $validated['unit_id']);
-        abort_unless($user->canAccessUnit($unit), 403);
-
+        [$induk, , $ulLabel] = $this->resolveOperasiUl($request, $user, requireParam: true);
         $month = (int) $validated['month'];
         $year = (int) $validated['year'];
-        $rows = $this->sheet->build($unit, $month, $year)['rows'];
 
-        $record = OperasiRekap::query()->updateOrCreate(
-            ['unit_id' => $unit->id, 'jenis' => KinerjaMesinSheet::JENIS, 'month' => $month, 'year' => $year],
-            ['overrides' => $this->sheet->overridesFrom($validated['values'] ?? [], $rows), 'catatan' => $validated['catatan'] ?? null, 'input_by' => $user->id],
-        );
+        $rows = UlReportScope::run($induk, fn (): array => $this->sheet->build($induk, $month, $year)['rows']);
+        $overrides = $this->sheet->overridesFrom($validated['values'] ?? [], $rows);
+        $otherIds = $this->otherUlUnitIds($induk);
+
+        $record = DB::transaction(function () use ($induk, $otherIds, $month, $year, $overrides, $validated, $user): OperasiRekap {
+            $record = OperasiRekap::query()->updateOrCreate(
+                ['unit_id' => $induk->id, 'jenis' => KinerjaMesinSheet::JENIS, 'month' => $month, 'year' => $year],
+                ['overrides' => $overrides, 'catatan' => $validated['catatan'] ?? null, 'input_by' => $user->id],
+            );
+
+            if ($otherIds !== []) {
+                OperasiRekap::query()
+                    ->whereIn('unit_id', $otherIds)
+                    ->where('jenis', KinerjaMesinSheet::JENIS)
+                    ->where('month', $month)
+                    ->where('year', $year)
+                    ->delete();
+            }
+
+            return $record;
+        });
 
         $this->activityLogger->log(
             $record->wasRecentlyCreated ? ActivityEvent::Created : ActivityEvent::Updated,
-            "Kinerja Unit Mesin {$month}/{$year} disimpan untuk {$unit->name}",
+            "Kinerja Unit Mesin {$month}/{$year} disimpan untuk {$ulLabel}",
             $record,
-            unit: $unit->id,
+            unit: $induk->id,
         );
 
         return back()->with('success', 'Kinerja unit mesin berhasil disimpan.');
@@ -107,20 +128,29 @@ class PengusahaanKinerjaController extends Controller
         $user = $request->user();
         abort_unless($this->canView($user), 403);
 
-        $unit = Unit::query()->findOrFail((int) $request->integer('unit_id'));
-        abort_unless($user->canAccessUnit($unit), 403);
+        [$induk, , $ulLabel] = $this->resolveOperasiUl($request, $user, requireParam: true);
         [$month, $year] = $this->period($request);
 
+        ['data' => $data, 'catatan' => $catatan] = UlReportScope::run(
+            $induk,
+            fn (): array => [
+                'data' => $this->sheet->build($induk, $month, $year),
+                'catatan' => $this->sheet->record($induk, $month, $year)?->catatan,
+            ],
+        );
+
+        $pdfUnit = $this->displayUnitForPdf($induk, $ulLabel);
+
         $pdf = Pdf::loadView('operasi.kinerja.pdf', [
-            'unit' => $unit,
+            'unit' => $pdfUnit,
             'period_label' => Indonesian::monthName($month).' '.$year,
-            ...$this->sheet->build($unit, $month, $year),
-            'catatan' => $this->sheet->record($unit, $month, $year)?->catatan,
+            ...$data,
+            'catatan' => $catatan,
         ])->setPaper('a4', 'landscape');
 
         $disposition = $request->boolean('download') ? 'download' : 'stream';
 
-        return $pdf->{$disposition}("Kinerja_Unit_Mesin_{$unit->name}_{$month}_{$year}.pdf");
+        return $pdf->{$disposition}("Kinerja_Unit_Mesin_{$pdfUnit->name}_{$month}_{$year}.pdf");
     }
 
     private function canView(User $user): bool

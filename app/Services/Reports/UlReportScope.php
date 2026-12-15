@@ -89,6 +89,45 @@ class UlReportScope
         return self::units($ul)->first();
     }
 
+    /**
+     * Resolve any unit to its UL's induk unit (falling back to the unit itself
+     * when it has no service_unit_id or no active UL siblings).
+     */
+    public static function induk(Unit $unit): Unit
+    {
+        if ($unit->service_unit_id === null) {
+            return $unit;
+        }
+
+        $ul = $unit->serviceUnit()->first();
+
+        return $ul !== null ? (self::indukUnit($ul) ?? $unit) : $unit;
+    }
+
+    /**
+     * Active unit IDs belonging to the same UL as the given unit ID (or [$unitId]
+     * when the unit is outside any UL).
+     *
+     * @return list<int>
+     */
+    public static function unitIdsFor(int $unitId): array
+    {
+        $unit = Unit::query()->find($unitId);
+        if ($unit === null || $unit->service_unit_id === null) {
+            return [$unitId];
+        }
+
+        $ids = Unit::query()
+            ->where('service_unit_id', $unit->service_unit_id)
+            ->where('is_active', true)
+            ->orderBy('id')
+            ->pluck('id')
+            ->map(fn (mixed $id): int => (int) $id)
+            ->all();
+
+        return $ids !== [] ? $ids : [$unit->id];
+    }
+
     /** "UL PLTD Poasia" → "PLTD Poasia": the name the report prints. */
     public static function label(ServiceUnit $ul): string
     {

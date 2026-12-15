@@ -6,18 +6,20 @@ use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
 use App\Enums\PersediaanJenis;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
+use App\Http\Controllers\Concerns\ResolvesOperasiUl;
 use App\Http\Controllers\Controller;
 use App\Models\OperasiPersediaan;
-use App\Models\Unit;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\Operasi\PersediaanSheet;
+use App\Services\Reports\UlReportScope;
 use App\Support\Indonesian;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -31,6 +33,7 @@ use Inertia\Response;
 class PengusahaanPersediaanController extends Controller
 {
     use AuthorizesFieldInput;
+    use ResolvesOperasiUl;
 
     public function __construct(
         private readonly ActivityLogger $activityLogger,
@@ -42,19 +45,28 @@ class PengusahaanPersediaanController extends Controller
         $user = $request->user();
         abort_unless($this->canView($user), 403);
 
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        $unit = Unit::query()->findOrFail(($units->firstWhere('id', (int) $request->integer('unit_id')) ?? $units->first())->id);
+        [$induk, $units, $ulLabel] = $this->resolveOperasiUl($request, $user);
         [$month, $year] = $this->period($request);
-        $items = $this->sheet->items($unit, $jenis);
-        $record = $this->sheet->record($unit, $jenis, $month, $year);
         $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
 
+        ['items' => $items, 'record' => $record, 'carried_opening' => $carriedOpening, 'pemakaian' => $pemakaian] = UlReportScope::run(
+            $induk,
+            function () use ($induk, $jenis, $month, $year): array {
+                $items = $this->sheet->items($induk, $jenis);
+
+                return [
+                    'items' => $items,
+                    'record' => $this->sheet->record($induk, $jenis, $month, $year),
+                    'carried_opening' => $this->sheet->carriedOpening($induk, $jenis, $month, $year, $items),
+                    'pemakaian' => $this->sheet->pemakaian($induk, $jenis, $month, $year, $items),
+                ];
+            },
+        );
+
         return Inertia::render("pengusahaan/operasi/persediaan-{$jenis->value}/index", [
-            'unit' => ['id' => $unit->id, 'name' => $unit->name],
+            'unit' => $this->ulUnitPayload($induk, $ulLabel),
             'units' => $units,
-            'filters' => ['unit_id' => $unit->id, 'month' => $month, 'year' => $year],
+            'filters' => ['unit_id' => $induk->id, 'month' => $month, 'year' => $year],
             'period_label' => Indonesian::monthName($month).' '.$year,
             'items' => $items,
             'kirim_columns' => $this->sheet->kirimColumns($jenis),
@@ -62,8 +74,8 @@ class PengusahaanPersediaanController extends Controller
             'days_in_month' => $daysInMonth,
             'entries' => (object) ($record?->entries ?? []),
             'opening' => (object) ($record?->opening ?? []),
-            'carried_opening' => (object) $this->sheet->carriedOpening($unit, $jenis, $month, $year, $items),
-            'pemakaian' => (object) $this->sheet->pemakaian($unit, $jenis, $month, $year, $items),
+            'carried_opening' => (object) $carriedOpening,
+            'pemakaian' => (object) $pemakaian,
             'catatan' => $record?->catatan ?? '',
             'saved_at' => $record?->updated_at?->toIso8601String(),
             'can_write' => $this->canWrite($user),
@@ -92,15 +104,25 @@ class PengusahaanPersediaanController extends Controller
             'opening.*.min' => 'Persediaan awal tidak boleh negatif.',
         ]);
 
-        $unit = Unit::query()->findOrFail((int) $validated['unit_id']);
-        abort_unless($user->canAccessUnit($unit), 403);
-
+        [$induk, , $ulLabel] = $this->resolveOperasiUl($request, $user, requireParam: true);
         $month = (int) $validated['month'];
         $year = (int) $validated['year'];
         $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
-        $items = $this->sheet->items($unit, $jenis);
+
+        ['items' => $items, 'carried' => $carried, 'pemakaian' => $pemakaian] = UlReportScope::run(
+            $induk,
+            function () use ($induk, $jenis, $month, $year): array {
+                $items = $this->sheet->items($induk, $jenis);
+
+                return [
+                    'items' => $items,
+                    'carried' => $this->sheet->carriedOpening($induk, $jenis, $month, $year, $items),
+                    'pemakaian' => $this->sheet->pemakaian($induk, $jenis, $month, $year, $items),
+                ];
+            },
+        );
+
         $entries = $this->sheet->sanitize($jenis, $validated['entries'] ?? [], $items, $daysInMonth);
-        $carried = $this->sheet->carriedOpening($unit, $jenis, $month, $year, $items);
 
         // Only an opening that differs from last month's saldo akhir is a correction worth keeping.
         $opening = [];
@@ -112,17 +134,32 @@ class PengusahaanPersediaanController extends Controller
             }
         }
 
-        $record = OperasiPersediaan::query()->firstOrNew(['unit_id' => $unit->id, 'jenis' => $jenis, 'month' => $month, 'year' => $year]);
-        $record->fill(['opening' => $opening, 'entries' => $entries, 'catatan' => $validated['catatan'] ?? null, 'input_by' => $user->id]);
-        $computed = $this->sheet->compute($jenis, $items, $this->sheet->openingOf($record, $carried, $items), $entries, $this->sheet->pemakaian($unit, $jenis, $month, $year, $items), $daysInMonth);
-        $record->closing = array_map(fn (array $block): float => $block['total']['akhir'], $computed);
-        $record->save();
+        $otherIds = $this->otherUlUnitIds($induk);
+
+        $record = DB::transaction(function () use ($induk, $otherIds, $jenis, $month, $year, $opening, $entries, $validated, $user, $items, $carried, $pemakaian, $daysInMonth): OperasiPersediaan {
+            $record = OperasiPersediaan::query()->firstOrNew(['unit_id' => $induk->id, 'jenis' => $jenis, 'month' => $month, 'year' => $year]);
+            $record->fill(['opening' => $opening, 'entries' => $entries, 'catatan' => $validated['catatan'] ?? null, 'input_by' => $user->id]);
+            $computed = $this->sheet->compute($jenis, $items, $this->sheet->openingOf($record, $carried, $items), $entries, $pemakaian, $daysInMonth);
+            $record->closing = array_map(fn (array $block): float => $block['total']['akhir'], $computed);
+            $record->save();
+
+            if ($otherIds !== []) {
+                OperasiPersediaan::query()
+                    ->whereIn('unit_id', $otherIds)
+                    ->where('jenis', $jenis)
+                    ->where('month', $month)
+                    ->where('year', $year)
+                    ->delete();
+            }
+
+            return $record;
+        });
 
         $this->activityLogger->log(
             $record->wasRecentlyCreated ? ActivityEvent::Created : ActivityEvent::Updated,
-            "{$jenis->label()} {$month}/{$year} disimpan untuk {$unit->name}",
+            "{$jenis->label()} {$month}/{$year} disimpan untuk {$ulLabel}",
             $record,
-            unit: $unit->id,
+            unit: $induk->id,
         );
 
         return back()->with('success', "{$jenis->label()} berhasil disimpan.");
@@ -133,31 +170,43 @@ class PengusahaanPersediaanController extends Controller
         $user = $request->user();
         abort_unless($this->canView($user), 403);
 
-        $unit = Unit::query()->findOrFail((int) $request->integer('unit_id'));
-        abort_unless($user->canAccessUnit($unit), 403);
-
+        [$induk, , $ulLabel] = $this->resolveOperasiUl($request, $user, requireParam: true);
         [$month, $year] = $this->period($request);
         $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
-        $items = $this->sheet->items($unit, $jenis);
-        $record = $this->sheet->record($unit, $jenis, $month, $year);
-        $opening = $this->sheet->openingOf($record, $this->sheet->carriedOpening($unit, $jenis, $month, $year, $items), $items);
+
+        ['items' => $items, 'record' => $record, 'sheet_data' => $sheetData] = UlReportScope::run(
+            $induk,
+            function () use ($induk, $jenis, $month, $year, $daysInMonth): array {
+                $items = $this->sheet->items($induk, $jenis);
+                $record = $this->sheet->record($induk, $jenis, $month, $year);
+                $opening = $this->sheet->openingOf($record, $this->sheet->carriedOpening($induk, $jenis, $month, $year, $items), $items);
+
+                return [
+                    'items' => $items,
+                    'record' => $record,
+                    'sheet_data' => $this->sheet->compute($jenis, $items, $opening, $record?->entries ?? [], $this->sheet->pemakaian($induk, $jenis, $month, $year, $items), $daysInMonth),
+                ];
+            },
+        );
+
+        $pdfUnit = $this->displayUnitForPdf($induk, $ulLabel);
 
         $pdf = Pdf::loadView('operasi.persediaan.pdf', [
-            'unit' => $unit,
+            'unit' => $pdfUnit,
             'title' => $jenis->title(),
             'period_label' => Indonesian::monthName($month).' '.$year,
             'items' => $items,
             'kirim_columns' => $this->sheet->kirimColumns($jenis),
             'periods' => $this->sheet->periods($jenis, $daysInMonth),
             'days_in_month' => $daysInMonth,
-            'sheet' => $this->sheet->compute($jenis, $items, $opening, $record?->entries ?? [], $this->sheet->pemakaian($unit, $jenis, $month, $year, $items), $daysInMonth),
+            'sheet' => $sheetData,
             'catatan' => $record?->catatan,
         ])->setPaper('a4', count($items) > 1 ? 'landscape' : 'portrait');
 
         $file = str_replace(' ', '_', $jenis->label());
         $disposition = $request->boolean('download') ? 'download' : 'stream';
 
-        return $pdf->{$disposition}("{$file}_{$unit->name}_{$month}_{$year}.pdf");
+        return $pdf->{$disposition}("{$file}_{$pdfUnit->name}_{$month}_{$year}.pdf");
     }
 
     private function canView(User $user): bool

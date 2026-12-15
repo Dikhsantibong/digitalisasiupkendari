@@ -322,7 +322,7 @@ export default function JamPembangkitIndex({
                                                 inputMode="decimal"
                                                 value={String(sheets[jenis]?.[machine.id]?.[selectedDay] ?? '')}
                                                 onChange={(e) => setCell(jenis, machine.id, selectedDay, e.target.value)}
-                                                disabled={!can_write || fromLogsheet(machine.id, selectedDay)}
+                                                disabled={!can_write}
                                                 placeholder="0"
                                                 className="h-10 w-full rounded-md border border-input bg-background px-2 text-center text-[15px] font-semibold text-foreground tabular-nums outline-none focus:ring-2 focus:ring-primary"
                                                 aria-label={`${LABEL[jenis]} ${machine.name} tanggal ${selectedDay}`}
@@ -331,7 +331,7 @@ export default function JamPembangkitIndex({
                                     ))}
                                 </div>
                                 {fromLogsheet(machine.id, selectedDay) && (
-                                    <p className="text-[12px] text-emerald-700 dark:text-emerald-400">Terisi otomatis dari status mesin Logsheet Operator.</p>
+                                    <p className="text-[12px] text-emerald-700 dark:text-emerald-400">Terisi otomatis dari Logsheet Operator (dapat dikoreksi tanpa mengubah Logsheet Operator).</p>
                                 )}
                                 {off && <p className="text-[12px] text-destructive">Total jam harus 24 jam.</p>}
                             </div>
@@ -340,7 +340,7 @@ export default function JamPembangkitIndex({
 
                     <p className="px-0.5 text-[12px] text-muted-foreground">OPS = operasi · PO = pemeliharaan · MO = maintenance outage · GGN = gangguan · STBY = standby. Totalnya harus 24 jam.</p>
                     {logsheetDays > 0 && (
-                        <p className="px-0.5 text-[12px] text-muted-foreground">Tanggal yang berisi status mesin di Logsheet Operator terisi otomatis dan tidak bisa diubah di sini.</p>
+                        <p className="px-0.5 text-[12px] text-muted-foreground">Tanggal yang berisi status mesin di Logsheet Operator terisi otomatis dan dapat dikoreksi di sini tanpa mengubah data Logsheet Operator.</p>
                     )}
                 </div>
 
@@ -389,7 +389,7 @@ export default function JamPembangkitIndex({
                 />
 
                 <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3">
-                    <OperasiSelect label="Unit" value={String(filters.unit_id)} onChange={(v) => visit({ unit_id: Number(v) })} options={units.map((u) => ({ value: String(u.id), label: u.name }))} className="w-56" />
+                    <OperasiSelect label="Unit Layanan (UL)" value={String(filters.unit_id)} onChange={(v) => visit({ unit_id: Number(v) })} options={units.map((u) => ({ value: String(u.id), label: u.name }))} className="w-56" />
                     <OperasiSelect label="Bulan" value={String(filters.month)} onChange={(v) => visit({ month: Number(v) })} options={OPERASI_MONTHS.map((label, index) => ({ value: String(index + 1), label }))} />
                     <OperasiSelect label="Tahun" value={String(filters.year)} onChange={(v) => visit({ year: Number(v) })} options={YEARS.map((y) => ({ value: String(y), label: String(y) }))} className="w-28" />
                     {machines.length > 1 && (
@@ -416,7 +416,7 @@ export default function JamPembangkitIndex({
                 {logsheetDays > 0 && (
                     <p className="text-[12px] text-muted-foreground">
                         <span className="mr-1 inline-block size-3 rounded-sm border border-black/30 bg-emerald-50 align-middle" /> Terisi otomatis dari status mesin
-                        Logsheet Operator (tidak bisa diubah di sini).
+                        Logsheet Operator (dapat dikoreksi di sini tanpa mengubah data Logsheet Operator).
                     </p>
                 )}
 
@@ -464,13 +464,13 @@ export default function JamPembangkitIndex({
                                                         <td
                                                             key={`${machine.id}-${jenis}`}
                                                             className={cn(xlTd, (error || off) && 'bg-destructive/10', auto && 'bg-emerald-50 dark:bg-emerald-950/30', i === 0 && 'border-l-2 border-l-black dark:border-l-white')}
-                                                            title={error ?? (auto ? 'Otomatis dari status mesin Logsheet Operator' : undefined)}
+                                                            title={error ?? (auto ? 'Otomatis dari status mesin Logsheet Operator (dapat dikoreksi tanpa mengubah Logsheet Operator)' : undefined)}
                                                         >
                                                             <input
                                                                 inputMode="decimal"
                                                                 value={String(sheets[jenis]?.[machine.id]?.[day] ?? '')}
                                                                 onChange={(e) => setCell(jenis, machine.id, day, e.target.value)}
-                                                                disabled={!can_write || auto}
+                                                                disabled={!can_write}
                                                                 className={xlInput}
                                                                 aria-label={`${LABEL[jenis]} ${machine.name} tanggal ${day}`}
                                                             />

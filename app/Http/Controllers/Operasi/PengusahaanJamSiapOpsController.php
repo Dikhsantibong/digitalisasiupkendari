@@ -4,10 +4,11 @@ namespace App\Http\Controllers\Operasi;
 
 use App\Enums\PermissionName;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
+use App\Http\Controllers\Concerns\ResolvesOperasiUl;
 use App\Http\Controllers\Controller;
-use App\Models\Unit;
 use App\Models\User;
 use App\Services\Operasi\JamMesinSheet;
+use App\Services\Reports\UlReportScope;
 use App\Support\Indonesian;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
@@ -23,6 +24,7 @@ use Inertia\Response;
 class PengusahaanJamSiapOpsController extends Controller
 {
     use AuthorizesFieldInput;
+    use ResolvesOperasiUl;
 
     public function __construct(private readonly JamMesinSheet $sheet) {}
 
@@ -31,18 +33,25 @@ class PengusahaanJamSiapOpsController extends Controller
         $user = $request->user();
         abort_unless($this->canView($user), 403);
 
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        $unit = Unit::query()->findOrFail(($units->firstWhere('id', (int) $request->integer('unit_id')) ?? $units->first())->id);
+        [$induk, $units, $ulLabel] = $this->resolveOperasiUl($request, $user);
         [$month, $year] = $this->period($request);
-        $machines = $this->sheet->machines($unit);
-        $siap = $this->sheet->siapOperasi($unit, $month, $year, $machines);
+
+        ['machines' => $machines, 'siap' => $siap] = UlReportScope::run(
+            $induk,
+            function () use ($induk, $month, $year): array {
+                $machines = $this->sheet->machines($induk);
+
+                return [
+                    'machines' => $machines,
+                    'siap' => $this->sheet->siapOperasi($induk, $month, $year, $machines),
+                ];
+            },
+        );
 
         return Inertia::render('pengusahaan/operasi/jam-siap-ops/index', [
-            'unit' => ['id' => $unit->id, 'name' => $unit->name],
+            'unit' => $this->ulUnitPayload($induk, $ulLabel),
             'units' => $units,
-            'filters' => ['unit_id' => $unit->id, 'month' => $month, 'year' => $year],
+            'filters' => ['unit_id' => $induk->id, 'month' => $month, 'year' => $year],
             'period_label' => Indonesian::monthName($month).' '.$year,
             'machines' => $machines,
             'days_in_month' => Carbon::create($year, $month, 1)->daysInMonth,
@@ -59,15 +68,25 @@ class PengusahaanJamSiapOpsController extends Controller
         $user = $request->user();
         abort_unless($this->canView($user), 403);
 
-        $unit = Unit::query()->findOrFail((int) $request->integer('unit_id'));
-        abort_unless($user->canAccessUnit($unit), 403);
-
+        [$induk, , $ulLabel] = $this->resolveOperasiUl($request, $user, requireParam: true);
         [$month, $year] = $this->period($request);
-        $machines = $this->sheet->machines($unit);
-        $siap = $this->sheet->siapOperasi($unit, $month, $year, $machines);
+
+        ['machines' => $machines, 'siap' => $siap] = UlReportScope::run(
+            $induk,
+            function () use ($induk, $month, $year): array {
+                $machines = $this->sheet->machines($induk);
+
+                return [
+                    'machines' => $machines,
+                    'siap' => $this->sheet->siapOperasi($induk, $month, $year, $machines),
+                ];
+            },
+        );
+
+        $pdfUnit = $this->displayUnitForPdf($induk, $ulLabel);
 
         $pdf = Pdf::loadView('operasi.jam-mesin.pdf', [
-            'unit' => $unit,
+            'unit' => $pdfUnit,
             'title' => 'JAM SIAP OPERASI',
             'period_label' => Indonesian::monthName($month).' '.$year,
             'machines' => $machines,
@@ -81,7 +100,7 @@ class PengusahaanJamSiapOpsController extends Controller
 
         $disposition = $request->boolean('download') ? 'download' : 'stream';
 
-        return $pdf->{$disposition}("Jam_Siap_Operasi_{$unit->name}_{$month}_{$year}.pdf");
+        return $pdf->{$disposition}("Jam_Siap_Operasi_{$pdfUnit->name}_{$month}_{$year}.pdf");
     }
 
     private function canView(User $user): bool
