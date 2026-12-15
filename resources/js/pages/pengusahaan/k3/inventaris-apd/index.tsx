@@ -270,7 +270,7 @@ export default function PengusahaanInventarisApdPage(props: Props) {
 
         return (
             <>
-                <Head title={`Inventaris APD — ${unit.name}`} />
+                <Head title={`Inventaris APD â€” ${unit.name}`} />
                 <style>{PRINT_CSS}</style>
                 <div
                     className={`flex flex-1 flex-col gap-3 p-3 print:hidden ${can_write ? 'pb-24' : 'pb-16'}`}
@@ -281,6 +281,7 @@ export default function PengusahaanInventarisApdPage(props: Props) {
                     />
 
                     <K3MobileFilterCard
+                        unitLabel="Unit Layanan (UL)"
                         unitId={filters.unit_id}
                         units={options.units}
                         onUnitChange={(v) => handleFilterChange('unit_id', v)}
@@ -304,7 +305,7 @@ export default function PengusahaanInventarisApdPage(props: Props) {
                                         it.nama_alat || 'Nama APD belum diisi'
                                     }
                                     subtitle={(it) =>
-                                        `${it.jumlah || 0} unit · ${it.lokasi || '-'} · ${it.keterangan || '-'}`
+                                        `${it.jumlah || 0} unit Â· ${it.lokasi || '-'} Â· ${it.keterangan || '-'}`
                                     }
                                     canWrite={can_write}
                                     removeLabel="Hapus APD"
@@ -361,7 +362,7 @@ export default function PengusahaanInventarisApdPage(props: Props) {
                                         className="h-9 w-full justify-center gap-1.5 border-dashed text-xs"
                                     >
                                         <Plus className="size-4" />
-                                        Tambah —{' '}
+                                        Tambah â€”{' '}
                                         {grp.kat === 'I'
                                             ? 'APD Utama'
                                             : 'APD Pelengkap'}
@@ -401,7 +402,7 @@ export default function PengusahaanInventarisApdPage(props: Props) {
                                 }}
                                 rows={2}
                                 disabled={!can_write}
-                                placeholder="Catatan inventaris APD…"
+                                placeholder="Catatan inventaris APDâ€¦"
                                 className="text-xs"
                             />
                         </label>
@@ -429,7 +430,7 @@ export default function PengusahaanInventarisApdPage(props: Props) {
                                 className="gap-1.5"
                             >
                                 <Save className="size-4" />
-                                {saving ? 'Menyimpan…' : 'Simpan'}
+                                {saving ? 'Menyimpanâ€¦' : 'Simpan'}
                             </Button>
                         </StickyActionBar>
                     )}
@@ -442,7 +443,7 @@ export default function PengusahaanInventarisApdPage(props: Props) {
         <div className="space-y-6 p-6">
             <style>{PRINT_CSS}</style>
 
-            <Head title={`Inventaris APD — ${unit.name}`} />
+            <Head title={`Inventaris APD â€” ${unit.name}`} />
 
             {/* Back Button & Header Bar */}
             <div className="no-print flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -532,7 +533,7 @@ export default function PengusahaanInventarisApdPage(props: Props) {
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                         <OperasiSelect
-                            label="Unit Layanan"
+                            label="Unit Layanan (UL)"
                             value={String(filters.unit_id)}
                             options={options.units.map((u) => ({
                                 value: String(u.id),

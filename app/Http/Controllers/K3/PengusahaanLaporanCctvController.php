@@ -4,10 +4,10 @@ namespace App\Http\Controllers\K3;
 
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
+use App\Http\Controllers\Concerns\ResolvesPengusahaanUl;
 use App\Http\Controllers\Controller;
 use App\Models\K3PengusahaanLaporanCctv;
 use App\Models\K3PengusahaanLaporanCctvItem;
-use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\K3\PengusahaanProjectPull;
 use App\Services\Reports\UlReportScope;
@@ -20,6 +20,8 @@ use Inertia\Response;
 
 class PengusahaanLaporanCctvController extends Controller
 {
+    use ResolvesPengusahaanUl;
+
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
     public function index(Request $request): Response
@@ -27,26 +29,36 @@ class PengusahaanLaporanCctvController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanView), 403);
 
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        if ($request->filled('unit_id')) {
-            $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-            abort_unless($user->canAccessUnit($unit), 403);
-        } else {
-            $unit = $units->first();
-        }
+        [$induk, $options, $ulLabel] = $this->resolvePengusahaanUl($request, $user, forbidForeign: true);
 
         $now = Carbon::now();
         $month = max(1, min(12, (int) ($request->integer('month') ?: $now->month)));
         $year = (int) ($request->integer('year') ?: $now->year);
 
-        $record = UlReportScope::first(K3PengusahaanLaporanCctv::query()
-            ->with('items')
-            ->where('unit_id', $unit->id)
-            ->where('year', $year)
-            ->where('month', $month)
-        );
+        [$record, $prevRecord] = UlReportScope::run($induk, function () use ($induk, $year, $month): array {
+            $record = UlReportScope::first(K3PengusahaanLaporanCctv::query()
+                ->with('items')
+                ->where('unit_id', $induk->id)
+                ->where('year', $year)
+                ->where('month', $month)
+            );
+
+            $prevRecord = ($record === null || $record->items->isEmpty())
+                ? UlReportScope::first(K3PengusahaanLaporanCctv::query()
+                    ->with('items')
+                    ->where('unit_id', $induk->id)
+                    ->where(function ($q) use ($year, $month) {
+                        $q->where('year', '<', $year)
+                            ->orWhere(function ($q2) use ($year, $month) {
+                                $q2->where('year', $year)->where('month', '<', $month);
+                            });
+                    })
+                    ->orderByDesc('year')
+                    ->orderByDesc('month'))
+                : null;
+
+            return [$record, $prevRecord];
+        });
 
         $hasSaved = $record !== null;
 
@@ -67,20 +79,6 @@ class PengusahaanLaporanCctvController extends Controller
             $tanggalDokumen = $record->tanggal_dokumen;
             $catatan = $record->catatan ?? '';
         } else {
-            // Check previous month for prefill
-            $prevRecord = K3PengusahaanLaporanCctv::query()
-                ->with('items')
-                ->where('unit_id', $unit->id)
-                ->where(function ($q) use ($year, $month) {
-                    $q->where('year', '<', $year)
-                        ->orWhere(function ($q2) use ($year, $month) {
-                            $q2->where('year', $year)->where('month', '<', $month);
-                        });
-                })
-                ->orderByDesc('year')
-                ->orderByDesc('month')
-                ->first();
-
             $daysInMonth = Carbon::createFromDate($year, $month, 1)->daysInMonth;
             $currentDateStr = sprintf('%d/%d/%d', $daysInMonth, $month, $year);
 
@@ -110,18 +108,15 @@ class PengusahaanLaporanCctvController extends Controller
 
         return Inertia::render('pengusahaan/k3/laporan-cctv/index', [
             // Tarik dari Input K3 (user, 2026-12-11): loaded only on request.
-            'project_pull' => Inertia::optional(fn (): ?array => app(PengusahaanProjectPull::class)->for('laporan-cctv', $unit, $year, $month)),
-            'unit' => [
-                'id' => $unit->id,
-                'name' => $unit->name,
-            ],
+            'project_pull' => Inertia::optional(fn (): ?array => UlReportScope::run($induk, fn (): ?array => app(PengusahaanProjectPull::class)->for('laporan-cctv', $induk, $year, $month))),
+            'unit' => $this->ulUnitPayload($induk, $ulLabel),
             'filters' => [
-                'unit_id' => $unit->id,
+                'unit_id' => $induk->id,
                 'month' => $month,
                 'year' => $year,
             ],
             'options' => [
-                'units' => $units->all(),
+                'units' => $options->all(),
                 'years' => range($now->year - 3, $now->year + 1),
             ],
             'record' => [
@@ -141,8 +136,7 @@ class PengusahaanLaporanCctvController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanWrite), 403);
 
-        $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-        abort_unless($user->canAccessUnit($unit), 403);
+        [$induk, , $ulLabel] = $this->resolvePengusahaanUl($request, $user, requireParam: true);
 
         $validated = $request->validate([
             'unit_id' => ['required', 'integer', 'exists:units,id'],
@@ -162,10 +156,12 @@ class PengusahaanLaporanCctvController extends Controller
             'items.*.sort_order' => ['nullable', 'integer'],
         ]);
 
-        DB::transaction(function () use ($validated, $unit, $user): void {
+        $otherIds = $this->otherUlUnitIds($induk);
+
+        DB::transaction(function () use ($validated, $induk, $otherIds, $ulLabel, $user): void {
             $record = K3PengusahaanLaporanCctv::updateOrCreate(
                 [
-                    'unit_id' => $unit->id,
+                    'unit_id' => $induk->id,
                     'year' => $validated['year'],
                     'month' => $validated['month'],
                 ],
@@ -179,6 +175,11 @@ class PengusahaanLaporanCctvController extends Controller
             );
 
             $record->items()->delete();
+
+            $this->cleanupSiblingUnitHeaders(K3PengusahaanLaporanCctv::class, $otherIds, [
+                'year' => $validated['year'],
+                'month' => $validated['month'],
+            ]);
 
             $itemsToCreate = array_map(fn (array $item, int $idx): array => [
                 'no_urut' => $item['no_urut'] ?? ($idx + 1),
@@ -194,7 +195,7 @@ class PengusahaanLaporanCctvController extends Controller
 
             $this->activityLogger->log(
                 ActivityEvent::Created,
-                "Menyimpan laporan kondisi CCTV ({$record->no_dokumen}) unit {$unit->name} periode {$validated['month']}/{$validated['year']} dengan ".count($itemsToCreate).' entri.',
+                "Menyimpan laporan kondisi CCTV ({$record->no_dokumen}) unit {$ulLabel} periode {$validated['month']}/{$validated['year']} dengan ".count($itemsToCreate).' entri.',
                 $record,
             );
         });

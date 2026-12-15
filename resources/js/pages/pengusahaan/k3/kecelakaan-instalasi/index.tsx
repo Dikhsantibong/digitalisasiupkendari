@@ -227,7 +227,7 @@ export default function PengusahaanKecelakaanInstalasiPage(props: Props) {
         return (
             <>
                 <Head
-                    title={`Laporan Bulanan Kecelakaan Instalasi — ${unit.name}`}
+                    title={`Laporan Bulanan Kecelakaan Instalasi â€” ${unit.name}`}
                 />
                 <style>{PRINT_CSS}</style>
                 <div
@@ -239,6 +239,7 @@ export default function PengusahaanKecelakaanInstalasiPage(props: Props) {
                     />
 
                     <K3MobileFilterCard
+                        unitLabel="Unit Layanan (UL)"
                         unitId={filters.unit_id}
                         units={options.units}
                         onUnitChange={(v) => handleFilterChange('unit_id', v)}
@@ -298,7 +299,7 @@ export default function PengusahaanKecelakaanInstalasiPage(props: Props) {
                                 it.lokasi_kejadian || `Kejadian #${it.no_urut}`
                             }
                             subtitle={(it) =>
-                                `${it.tanggal_kejadian || '-'} · ${it.fungsi || '-'} · Rugi Rp ${formatCurrency(it.kerugian_material)}`
+                                `${it.tanggal_kejadian || '-'} Â· ${it.fungsi || '-'} Â· Rugi Rp ${formatCurrency(it.kerugian_material)}`
                             }
                             canWrite={can_write}
                             removeLabel="Hapus kejadian"
@@ -433,7 +434,7 @@ export default function PengusahaanKecelakaanInstalasiPage(props: Props) {
                                 className="gap-1.5"
                             >
                                 <Save className="size-4" />
-                                {saving ? 'Menyimpan…' : 'Simpan'}
+                                {saving ? 'Menyimpanâ€¦' : 'Simpan'}
                             </Button>
                         </StickyActionBar>
                     )}
@@ -445,7 +446,7 @@ export default function PengusahaanKecelakaanInstalasiPage(props: Props) {
     return (
         <>
             <Head
-                title={`Laporan Bulanan Kecelakaan Instalasi — ${unit.name}`}
+                title={`Laporan Bulanan Kecelakaan Instalasi â€” ${unit.name}`}
             />
             <style>{PRINT_CSS}</style>
 
@@ -489,7 +490,7 @@ export default function PengusahaanKecelakaanInstalasiPage(props: Props) {
                                 </Badge>
                             </div>
                             <p className="text-xs text-muted-foreground">
-                                Akses 2 — Laporan kejadian kecelakaan instalasi
+                                Akses 2 â€” Laporan kejadian kecelakaan instalasi
                                 dan kerugian material (Kepdir PT PLN No.
                                 0251.P/DIR/2016).
                             </p>
@@ -547,7 +548,7 @@ export default function PengusahaanKecelakaanInstalasiPage(props: Props) {
                     <div className="flex flex-wrap items-end justify-between gap-4">
                         <div className="flex flex-wrap items-end gap-3">
                             <OperasiSelect
-                                label="Unit Layanan"
+                                label="Unit Layanan (UL)"
                                 value={String(filters.unit_id)}
                                 options={options.units.map((u) => ({
                                     value: String(u.id),

@@ -360,7 +360,7 @@ export default function PengusahaanEmergencyFacilityPage(props: Props) {
         return (
             <>
                 <Head
-                    title={`Pemeriksaan Emergency Facility — ${filters.periode} ${monthName} ${filters.year}`}
+                    title={`Pemeriksaan Emergency Facility â€” ${filters.periode} ${monthName} ${filters.year}`}
                 />
                 <style>{PRINT_CSS}</style>
                 <div
@@ -372,6 +372,7 @@ export default function PengusahaanEmergencyFacilityPage(props: Props) {
                     />
 
                     <K3MobileFilterCard
+                        unitLabel="Unit Layanan (UL)"
                         unitId={filters.unit_id}
                         units={options.units}
                         onUnitChange={(v) => handleFilterChange('unit_id', v)}
@@ -476,7 +477,7 @@ export default function PengusahaanEmergencyFacilityPage(props: Props) {
                                             r.nama_peralatan || 'Peralatan baru'
                                         }
                                         subtitle={(r) =>
-                                            `Ready ${r.jml_ready || 0}/${r.jml_total || 0} · ${r.persen_kesiapan}`
+                                            `Ready ${r.jml_ready || 0}/${r.jml_total || 0} Â· ${r.persen_kesiapan}`
                                         }
                                         canWrite={can_write}
                                         removeLabel="Hapus peralatan"
@@ -504,11 +505,11 @@ export default function PengusahaanEmergencyFacilityPage(props: Props) {
                                             },
                                             {
                                                 key: 'jml_not_ready',
-                                                label: 'Not Ready · % Kesiapan',
+                                                label: 'Not Ready Â· % Kesiapan',
                                                 type: 'display',
                                                 span: 2,
                                                 display: (r) =>
-                                                    `${r.jml_not_ready || 0} · ${r.persen_kesiapan}`,
+                                                    `${r.jml_not_ready || 0} Â· ${r.persen_kesiapan}`,
                                             },
                                             {
                                                 key: 'lokasi',
@@ -549,7 +550,7 @@ export default function PengusahaanEmergencyFacilityPage(props: Props) {
                                             className="h-9 w-full justify-center gap-1.5 border-dashed text-xs"
                                         >
                                             <Plus className="size-4" />
-                                            Tambah — {grup}
+                                            Tambah â€” {grup}
                                         </Button>
                                     )}
                                 </div>
@@ -615,7 +616,7 @@ export default function PengusahaanEmergencyFacilityPage(props: Props) {
                                 className="gap-1.5"
                             >
                                 <Save className="size-4" />
-                                {saving ? 'Menyimpan…' : 'Simpan'}
+                                {saving ? 'Menyimpanâ€¦' : 'Simpan'}
                             </Button>
                         </StickyActionBar>
                     )}
@@ -627,7 +628,7 @@ export default function PengusahaanEmergencyFacilityPage(props: Props) {
     return (
         <>
             <Head
-                title={`Pemeriksaan Emergency Facility — ${filters.periode} ${monthName} ${filters.year}`}
+                title={`Pemeriksaan Emergency Facility â€” ${filters.periode} ${monthName} ${filters.year}`}
             />
             <style>{PRINT_CSS}</style>
 
@@ -667,7 +668,7 @@ export default function PengusahaanEmergencyFacilityPage(props: Props) {
                                 </Badge>
                             </div>
                             <p className="text-xs text-muted-foreground">
-                                Akses 2 — Matriks kesiapan fasilitas darurat per
+                                Akses 2 â€” Matriks kesiapan fasilitas darurat per
                                 periode mingguan (M1-M4) & Bulanan.
                             </p>
                         </div>
@@ -739,7 +740,7 @@ export default function PengusahaanEmergencyFacilityPage(props: Props) {
                     <div className="flex flex-wrap items-end justify-between gap-4">
                         <div className="flex flex-wrap items-end gap-3">
                             <OperasiSelect
-                                label="Unit Layanan"
+                                label="Unit Layanan (UL)"
                                 value={String(filters.unit_id)}
                                 options={options.units.map((u) => ({
                                     value: String(u.id),

@@ -347,6 +347,7 @@ export default function PengusahaanInspeksiTempatKerjaPage(props: Props) {
                     />
 
                     <K3MobileFilterCard
+                        unitLabel="Unit Layanan (UL)"
                         unitId={filters.unit_id}
                         units={options.units}
                         onUnitChange={(v) => handleFilterChange('unit_id', v)}
@@ -448,17 +449,17 @@ export default function PengusahaanInspeksiTempatKerjaPage(props: Props) {
                                                         </SelectTrigger>
                                                         <SelectContent>
                                                             <SelectItem value="unset">
-                                                                — Pilih —
+                                                                â€” Pilih â€”
                                                             </SelectItem>
                                                             <SelectItem value="Y">
-                                                                Y — Baik /
+                                                                Y â€” Baik /
                                                                 Sesuai
                                                             </SelectItem>
                                                             <SelectItem value="N">
-                                                                N — Tidak Baik
+                                                                N â€” Tidak Baik
                                                             </SelectItem>
                                                             <SelectItem value="NA">
-                                                                NA — Tidak
+                                                                NA â€” Tidak
                                                                 Relevan
                                                             </SelectItem>
                                                         </SelectContent>
@@ -471,7 +472,7 @@ export default function PengusahaanInspeksiTempatKerjaPage(props: Props) {
                                                                 e.target.value,
                                                             )
                                                         }
-                                                        placeholder="Komentar / Tindak lanjut…"
+                                                        placeholder="Komentar / Tindak lanjutâ€¦"
                                                         disabled={!can_write}
                                                         className="h-9 text-xs"
                                                     />
@@ -591,7 +592,7 @@ export default function PengusahaanInspeksiTempatKerjaPage(props: Props) {
                                 }}
                                 rows={2}
                                 disabled={!can_write}
-                                placeholder="Catatan inspeksi tempat kerja…"
+                                placeholder="Catatan inspeksi tempat kerjaâ€¦"
                                 className="text-xs"
                             />
                         </label>
@@ -606,7 +607,7 @@ export default function PengusahaanInspeksiTempatKerjaPage(props: Props) {
                                 className="gap-1.5"
                             >
                                 <Save className="size-4" />
-                                {saving ? 'Menyimpan…' : 'Simpan'}
+                                {saving ? 'Menyimpanâ€¦' : 'Simpan'}
                             </Button>
                         </StickyActionBar>
                     )}
@@ -695,7 +696,7 @@ export default function PengusahaanInspeksiTempatKerjaPage(props: Props) {
                 <div className="space-y-4">
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                         <OperasiSelect
-                            label="Unit Layanan"
+                            label="Unit Layanan (UL)"
                             value={String(filters.unit_id)}
                             options={options.units.map((u) => ({
                                 value: String(u.id),
@@ -1090,10 +1091,10 @@ export default function PengusahaanInspeksiTempatKerjaPage(props: Props) {
                                                             {it.status ===
                                                             status
                                                                 ? can_write
-                                                                    ? '●'
+                                                                    ? 'â—'
                                                                     : 'x'
                                                                 : can_write
-                                                                  ? '○'
+                                                                  ? 'â—‹'
                                                                   : ''}
                                                         </td>
                                                     ),

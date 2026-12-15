@@ -14,11 +14,13 @@ export function PdmInputToolbar({
     options,
     onChange,
     dirty = false,
+    unitLabel = 'Unit',
 }: {
     filters: PdmInputFilters;
     options: { units: IdName[]; years: number[] };
     onChange: (patch: Partial<PdmInputFilters>) => void;
     dirty?: boolean;
+    unitLabel?: string;
 }) {
     const simplified = useSimplifiedMobileInput();
 
@@ -29,7 +31,7 @@ export function PdmInputToolbar({
     return (
         <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3">
             <OperasiSelect
-                label="Unit"
+                label={unitLabel}
                 value={String(filters.unit_id)}
                 onChange={(value) => onChange({ unit_id: Number(value) })}
                 options={options.units.map((unit) => ({ value: String(unit.id), label: unit.name }))}

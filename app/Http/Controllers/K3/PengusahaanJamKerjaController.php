@@ -4,6 +4,7 @@ namespace App\Http\Controllers\K3;
 
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
+use App\Http\Controllers\Concerns\ResolvesPengusahaanUl;
 use App\Http\Controllers\Controller;
 use App\Models\K3PengusahaanJamKerja;
 use App\Models\Unit;
@@ -18,6 +19,8 @@ use Inertia\Response;
 
 class PengusahaanJamKerjaController extends Controller
 {
+    use ResolvesPengusahaanUl;
+
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
     public function index(Request $request): Response
@@ -25,51 +28,46 @@ class PengusahaanJamKerjaController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanView), 403);
 
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        if ($request->filled('unit_id')) {
-            $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-            abort_unless($user->canAccessUnit($unit), 403);
-        } else {
-            $unit = $units->first();
-        }
+        [$induk, $options, $ulLabel] = $this->resolvePengusahaanUl($request, $user, forbidForeign: true);
 
         $now = Carbon::now();
         $month = max(1, min(12, (int) ($request->integer('month') ?: $now->month)));
         $year = (int) ($request->integer('year') ?: $now->year);
 
-        $record = UlReportScope::first(K3PengusahaanJamKerja::query()
-            ->where('unit_id', $unit->id)
-            ->where('year', $year)
-            ->where('month', $month)
-        );
+        [$record, $history] = UlReportScope::run($induk, function () use ($induk, $year, $month): array {
+            $record = UlReportScope::first(K3PengusahaanJamKerja::query()
+                ->where('unit_id', $induk->id)
+                ->where('year', $year)
+                ->where('month', $month)
+            );
 
-        $history = K3PengusahaanJamKerja::query()
-            ->where('unit_id', $unit->id)
-            ->orderByDesc('year')
-            ->orderByDesc('month')
-            ->limit(12)
-            ->get(['year', 'month', 'total_jam_kerja_seluruh', 'updated_at'])
-            ->map(fn (K3PengusahaanJamKerja $r): array => [
-                'year' => (int) $r->year,
-                'month' => (int) $r->month,
-                'total_jam_kerja_seluruh' => (float) $r->total_jam_kerja_seluruh,
-                'updated_at' => $r->updated_at?->format('Y-m-d H:i'),
-            ])
-            ->all();
+            $history = K3PengusahaanJamKerja::query()
+                ->where('unit_id', $induk->id)
+                ->selectRaw('year, month, SUM(total_jam_kerja_seluruh) as total_jam_kerja_seluruh, MAX(updated_at) as last_updated')
+                ->groupBy('year', 'month')
+                ->orderByDesc('year')
+                ->orderByDesc('month')
+                ->limit(12)
+                ->get()
+                ->map(fn (K3PengusahaanJamKerja $r): array => [
+                    'year' => (int) $r->year,
+                    'month' => (int) $r->month,
+                    'total_jam_kerja_seluruh' => (float) $r->total_jam_kerja_seluruh,
+                    'updated_at' => $r->getAttribute('last_updated') ? Carbon::parse((string) $r->getAttribute('last_updated'))->format('Y-m-d H:i') : null,
+                ])
+                ->all();
+
+            return [$record, $history];
+        });
 
         return Inertia::render('pengusahaan/k3/jam-kerja/index', [
-            'unit' => [
-                'id' => $unit->id,
-                'name' => $unit->name,
-            ],
-            'filters' => ['unit_id' => $unit->id, 'month' => $month, 'year' => $year],
+            'unit' => $this->ulUnitPayload($induk, $ulLabel),
+            'filters' => ['unit_id' => $induk->id, 'month' => $month, 'year' => $year],
             'options' => [
-                'units' => $units->all(),
+                'units' => $options->all(),
                 'years' => range($now->year - 3, $now->year + 1),
             ],
-            'record' => $record ? $record->toArray() : $this->defaultData($unit, $year, $month),
+            'record' => $record ? $record->toArray() : $this->defaultData($induk, $year, $month),
             'has_saved' => $record !== null,
             'history' => $history,
             'can_write' => $user->hasPermissionTo(PermissionName::K3PengusahaanWrite),
@@ -81,8 +79,7 @@ class PengusahaanJamKerjaController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanWrite), 403);
 
-        $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-        abort_unless($user->canAccessUnit($unit), 403);
+        [$induk, , $ulLabel] = $this->resolvePengusahaanUl($request, $user, requireParam: true);
 
         $validated = $request->validate([
             'unit_id' => ['required', 'integer', 'exists:units,id'],
@@ -123,25 +120,32 @@ class PengusahaanJamKerjaController extends Controller
         $month = (int) $validated['month'];
         $year = (int) $validated['year'];
         $totals = K3PengusahaanJamKerja::computeTotals($validated);
+        $otherIds = $this->otherUlUnitIds($induk);
 
-        DB::transaction(function () use ($unit, $year, $month, $validated, $totals, $user): void {
+        DB::transaction(function () use ($induk, $otherIds, $year, $month, $validated, $totals, $user): void {
             K3PengusahaanJamKerja::query()->updateOrCreate(
                 [
-                    'unit_id' => $unit->id,
+                    'unit_id' => $induk->id,
                     'year' => $year,
                     'month' => $month,
                 ],
                 array_merge($validated, $totals, [
+                    'unit_id' => $induk->id,
                     'input_by' => $user->id,
                 ])
             );
+
+            $this->cleanupSiblingUnitRows(K3PengusahaanJamKerja::class, $otherIds, [
+                'year' => $year,
+                'month' => $month,
+            ]);
         });
 
         $this->activityLogger->log(
             ActivityEvent::Updated,
-            "Menyimpan Laporan Hari Kerja dan Jam Kerja Karyawan {$unit->name} {$month}/{$year}",
-            $unit,
-            unit: $unit->id,
+            "Menyimpan Laporan Hari Kerja dan Jam Kerja Karyawan {$ulLabel} {$month}/{$year}",
+            $induk,
+            unit: $induk->id,
         );
 
         Inertia::flash('toast', [

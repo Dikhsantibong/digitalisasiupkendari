@@ -6,19 +6,21 @@ use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
 use App\Http\Controllers\Concerns\RendersReportPdf;
+use App\Http\Controllers\Concerns\ResolvesPengusahaanUl;
 use App\Http\Controllers\Controller;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\Logistik\LogistikFormRows;
+use App\Services\Reports\UlReportScope;
 use App\Support\Indonesian;
 use App\Support\JadwalPdf;
 use App\Support\LogistikForms\InputLogistikForm;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -32,7 +34,7 @@ use Inertia\Response;
  */
 class InputLogistikController extends Controller
 {
-    use AuthorizesFieldInput, RendersReportPdf;
+    use AuthorizesFieldInput, RendersReportPdf, ResolvesPengusahaanUl;
 
     public function __construct(
         private readonly ActivityLogger $activityLogger,
@@ -42,20 +44,26 @@ class InputLogistikController extends Controller
     public function index(Request $request): Response
     {
         $form = new InputLogistikForm;
-        [$units, $unit, $month, $year] = $this->readTarget($request);
+        [$options, $induk, $ulLabel, $month, $year] = $this->readTarget($request);
         $now = Carbon::now();
+
+        [$rows, $summary, $hasSaved] = UlReportScope::run($induk, fn (): array => [
+            $this->formRows->rows($form, $induk, $month, $year),
+            $this->formRows->summary($form, $induk, $month, $year),
+            $this->formRows->query($form, $induk, $month, $year)->exists(),
+        ]);
 
         return Inertia::render('pengusahaan/har/input-logistik/index', [
             'form' => $form->toArray(),
-            'unit' => ['id' => $unit->id, 'name' => $unit->name],
-            'filters' => ['unit_id' => $unit->id, 'month' => $month, 'year' => $year],
+            'unit' => $this->ulUnitPayload($induk, $ulLabel),
+            'filters' => ['unit_id' => $induk->id, 'month' => $month, 'year' => $year],
             'options' => [
-                'units' => $units->map(fn (Unit $u): array => ['id' => $u->id, 'name' => $u->name])->values()->all(),
+                'units' => $options->all(),
                 'years' => range($now->year - 3, $now->year + 1),
             ],
-            'rows' => $this->formRows->rows($form, $unit, $month, $year),
-            'summary' => $this->formRows->summary($form, $unit, $month, $year),
-            'has_saved' => $this->formRows->query($form, $unit, $month, $year)->exists(),
+            'rows' => $rows,
+            'summary' => $summary,
+            'has_saved' => $hasSaved,
             'can_write' => $this->canWrite($request->user()),
             'urls' => [
                 'index' => route('har.pengusahaan.input-logistik.index'),
@@ -76,15 +84,14 @@ class InputLogistikController extends Controller
             'month' => ['required', 'integer', 'between:1,12'],
             'year' => ['required', 'integer', 'between:2000,2100'],
         ]);
-        $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-        abort_unless($user->canAccessUnit($unit), 403);
+        [$induk, , $ulLabel] = $this->resolvePengusahaanUl($request, $user, requireParam: true);
         $month = (int) $request->integer('month');
         $year = (int) $request->integer('year');
 
         $form = new InputLogistikForm;
-        $this->formRows->save($request, $form, $unit, $month, $year);
+        $this->formRows->save($request, $form, $induk, $month, $year, $this->otherUlUnitIds($induk));
 
-        $this->activityLogger->log(ActivityEvent::Updated, "Menyimpan {$form->title()} {$unit->name} {$month}/{$year}", $unit, unit: $unit->id);
+        $this->activityLogger->log(ActivityEvent::Updated, "Menyimpan {$form->title()} {$ulLabel} {$month}/{$year}", $induk, unit: $induk->id);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => "{$form->title()} berhasil disimpan."]);
 
@@ -94,39 +101,40 @@ class InputLogistikController extends Controller
     public function pdf(Request $request): HttpResponse
     {
         $form = new InputLogistikForm;
-        [, $unit, $month, $year] = $this->readTarget($request);
+        [, $induk, $ulLabel, $month, $year] = $this->readTarget($request);
+
+        [$rows, $summary] = UlReportScope::run($induk, fn (): array => [
+            $this->formRows->rows($form, $induk, $month, $year, embedImages: true),
+            $this->formRows->summary($form, $induk, $month, $year),
+        ]);
 
         return $this->streamReportPdf($request, 'logistik.input.form-pdf', [
             'form' => $form,
-            'unit' => $unit,
+            'unit' => $this->displayUnitForPdf($induk, $ulLabel),
             'periodLabel' => Indonesian::monthName($month).' Tahun '.$year,
-            'rows' => $this->formRows->rows($form, $unit, $month, $year, embedImages: true),
-            'summary' => $this->formRows->summary($form, $unit, $month, $year),
+            'rows' => $rows,
+            'summary' => $summary,
             ...JadwalPdf::logos(),
-        ], sprintf('Input_Logistik_%s_%02d_%d.pdf', str_replace(' ', '_', $unit->name), $month, $year), $form->orientation());
+        ], sprintf('Input_Logistik_%s_%02d_%d.pdf', str_replace(' ', '_', $ulLabel), $month, $year), $form->orientation());
     }
 
     /**
-     * Gate a read (page or PDF) and resolve the unit & period.
+     * Gate a read (page or PDF) and resolve the UL induk unit & period.
      *
-     * @return array{0: Collection<int, Unit>, 1: Unit, 2: int, 3: int}
+     * @return array{0: Collection<int, array{id: int, name: string, service_unit_id: int|null}>, 1: Unit, 2: string, 3: int, 4: int}
      */
     private function readTarget(Request $request): array
     {
         $user = $request->user();
         abort_unless($this->canView($user), 403);
 
-        $units = Unit::query()->visibleTo($user)->where('is_active', true)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        $unit = Unit::query()->findOrFail((int) ($request->integer('unit_id') ?: $units->first()->id));
-        abort_unless($user->canAccessUnit($unit), 403);
-
+        [$induk, $options, $ulLabel] = $this->resolvePengusahaanUl($request, $user, forbidForeign: true);
         $now = Carbon::now();
 
         return [
-            $units,
-            $unit,
+            $options,
+            $induk,
+            $ulLabel,
             max(1, min(12, (int) ($request->integer('month') ?: $now->month))),
             (int) ($request->integer('year') ?: $now->year),
         ];

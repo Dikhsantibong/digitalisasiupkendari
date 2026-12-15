@@ -5,10 +5,10 @@ namespace App\Http\Controllers\Har;
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
+use App\Http\Controllers\Concerns\ResolvesPengusahaanUl;
 use App\Http\Controllers\Controller;
 use App\Models\HarLaporanKegiatan;
 use App\Models\Machine;
-use App\Models\Unit;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use Illuminate\Http\RedirectResponse;
@@ -24,11 +24,11 @@ use Inertia\Response;
  * Akses 2 — Laporan Kegiatan Pemeliharaan Mesin Pembangkit and
  * Laporan Kegiatan Pemeliharaan Listrik & Kontrol Pembangkit
  * (FMKD-314-10.3.3-A3). A report month holds numbered entries; saving a report
- * replaces its entries for the unit & month.
+ * replaces its entries for the UL & month.
  */
 class LaporanKegiatanController extends Controller
 {
-    use AuthorizesFieldInput;
+    use AuthorizesFieldInput, ResolvesPengusahaanUl;
 
     private const DOCUMENT = ['number' => 'FMKD-314-10.3.3-A3', 'revision' => '01', 'date' => '31 JULI 2024'];
 
@@ -44,30 +44,30 @@ class LaporanKegiatanController extends Controller
         $user = $request->user();
         abort_unless($this->canView($user), 403);
 
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        $unit = $units->firstWhere('id', (int) $request->integer('unit_id')) ?? $units->first();
+        [$induk, $options, , $ulUnitIds] = $this->resolvePengusahaanUl($request, $user, forbidForeign: true);
         $now = Carbon::now();
         $month = (int) ($request->integer('month') ?: $now->month);
         $year = (int) ($request->integer('year') ?: $now->year);
 
         $entries = HarLaporanKegiatan::query()
-            ->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)
-            ->orderBy('sort_order')->orderBy('id')
+            ->whereIn('unit_id', $ulUnitIds)->where('year', $year)->where('month', $month)
+            ->orderBy('unit_id')->orderBy('sort_order')->orderBy('id')
             ->get()
             ->groupBy('category');
 
         return Inertia::render('pengusahaan/har/laporan-kegiatan/index', [
-            'filters' => ['unit_id' => $unit->id, 'month' => $month, 'year' => $year],
+            'filters' => ['unit_id' => $induk->id, 'month' => $month, 'year' => $year],
             'reports' => [
                 HarLaporanKegiatan::MESIN => $this->entries($entries->get(HarLaporanKegiatan::MESIN)),
                 HarLaporanKegiatan::LISTRIK => $this->entries($entries->get(HarLaporanKegiatan::LISTRIK)),
             ],
-            'machines' => Machine::query()->where('unit_id', $unit->id)->where('is_active', true)->orderBy('name')->pluck('name')->all(),
+            'machines' => Machine::query()
+                ->whereIn('unit_id', $ulUnitIds)->where('is_active', true)
+                ->orderBy('unit_id')->orderBy('name')
+                ->pluck('name')->unique()->values()->all(),
             'document' => self::DOCUMENT,
             'options' => [
-                'units' => $units->all(),
+                'units' => $options->all(),
                 'years' => range($now->year - 3, $now->year + 1),
             ],
             'can_write' => $this->canWrite($user),
@@ -79,8 +79,7 @@ class LaporanKegiatanController extends Controller
         $user = $request->user();
         abort_unless($this->canWrite($user), 403);
 
-        $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-        abort_unless($user->canAccessUnit($unit), 403);
+        [$induk, , $ulLabel, $ulUnitIds] = $this->resolvePengusahaanUl($request, $user, requireParam: true);
 
         $validated = $request->validate([
             'category' => ['required', Rule::in([HarLaporanKegiatan::MESIN, HarLaporanKegiatan::LISTRIK])],
@@ -109,8 +108,8 @@ class LaporanKegiatanController extends Controller
         $year = (int) $validated['year'];
 
         $existing = HarLaporanKegiatan::query()
-            ->where('unit_id', $unit->id)->where('category', $category)->where('year', $year)->where('month', $month);
-        // Only photos of this report may be kept; anything else sent back is ignored.
+            ->whereIn('unit_id', $ulUnitIds)->where('category', $category)->where('year', $year)->where('month', $month);
+        // Only photos of this UL report may be kept; anything else sent back is ignored.
         $savedPhotos = $existing->clone()->pluck('photos')->flatten()->filter()->unique()->values()->all();
         $entries = array_values($validated['entries']);
         $stored = [];
@@ -125,12 +124,12 @@ class LaporanKegiatanController extends Controller
         }
 
         try {
-            DB::transaction(function () use ($entries, $photosByEntry, $existing, $unit, $category, $month, $year, $user): void {
+            DB::transaction(function () use ($entries, $photosByEntry, $existing, $induk, $category, $month, $year, $user): void {
                 $existing->clone()->delete();
 
                 foreach ($entries as $index => $entry) {
                     HarLaporanKegiatan::query()->create([
-                        'unit_id' => $unit->id,
+                        'unit_id' => $induk->id,
                         'category' => $category,
                         'year' => $year,
                         'month' => $month,
@@ -175,9 +174,9 @@ class LaporanKegiatanController extends Controller
         $label = $category === HarLaporanKegiatan::MESIN ? 'Mesin' : 'Listrik & Kontrol';
         $this->activityLogger->log(
             ActivityEvent::Updated,
-            "Menyimpan Laporan Kegiatan Pemeliharaan {$label} {$unit->name} {$month}/{$year}",
-            $unit,
-            unit: $unit->id,
+            "Menyimpan Laporan Kegiatan Pemeliharaan {$label} {$ulLabel} {$month}/{$year}",
+            $induk,
+            unit: $induk->id,
         );
 
         Inertia::flash('toast', ['type' => 'success', 'message' => "Laporan Kegiatan Pemeliharaan {$label} disimpan."]);

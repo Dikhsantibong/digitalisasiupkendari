@@ -4,10 +4,10 @@ namespace App\Http\Controllers\K3;
 
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
+use App\Http\Controllers\Concerns\ResolvesPengusahaanUl;
 use App\Http\Controllers\Controller;
 use App\Models\K3PengusahaanApat;
 use App\Models\K3PengusahaanApatItem;
-use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\Reports\UlReportScope;
 use Illuminate\Http\RedirectResponse;
@@ -19,6 +19,8 @@ use Inertia\Response;
 
 class PengusahaanApatController extends Controller
 {
+    use ResolvesPengusahaanUl;
+
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
     public function index(Request $request): Response
@@ -26,26 +28,37 @@ class PengusahaanApatController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanView), 403);
 
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        if ($request->filled('unit_id')) {
-            $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-            abort_unless($user->canAccessUnit($unit), 403);
-        } else {
-            $unit = $units->first();
-        }
+        [$induk, $options, $ulLabel] = $this->resolvePengusahaanUl($request, $user, forbidForeign: true);
 
         $now = Carbon::now();
         $month = max(1, min(12, (int) ($request->integer('month') ?: $now->month)));
         $year = (int) ($request->integer('year') ?: $now->year);
 
-        $record = UlReportScope::first(K3PengusahaanApat::query()
-            ->with('items')
-            ->where('unit_id', $unit->id)
-            ->where('year', $year)
-            ->where('month', $month)
-        );
+        [$record, $previous] = UlReportScope::run($induk, function () use ($induk, $year, $month): array {
+            $record = UlReportScope::first(K3PengusahaanApat::query()
+                ->with('items')
+                ->where('unit_id', $induk->id)
+                ->where('year', $year)
+                ->where('month', $month)
+            );
+
+            $previous = $record === null
+                ? UlReportScope::first(K3PengusahaanApat::query()
+                    ->with('items')
+                    ->where('unit_id', $induk->id)
+                    ->where(function ($q) use ($year, $month) {
+                        $q->where('year', '<', $year)
+                            ->orWhere(function ($q2) use ($year, $month) {
+                                $q2->where('year', $year)
+                                    ->where('month', '<', $month);
+                            });
+                    })
+                    ->orderByDesc('year')
+                    ->orderByDesc('month'))
+                : null;
+
+            return [$record, $previous];
+        });
 
         $hasSaved = $record !== null;
 
@@ -67,21 +80,6 @@ class PengusahaanApatController extends Controller
             $tanggalInspeksi = $record->tanggal_inspeksi ?? '';
             $catatan = $record->catatan ?? '';
         } else {
-            // Check if there is an earlier record for this unit to prefill
-            $previous = K3PengusahaanApat::query()
-                ->with('items')
-                ->where('unit_id', $unit->id)
-                ->where(function ($q) use ($year, $month) {
-                    $q->where('year', '<', $year)
-                        ->orWhere(function ($q2) use ($year, $month) {
-                            $q2->where('year', $year)
-                                ->where('month', '<', $month);
-                        });
-                })
-                ->orderByDesc('year')
-                ->orderByDesc('month')
-                ->first();
-
             $defaultDate = "12/{$month}/{$year}";
 
             if ($previous && $previous->items->isNotEmpty()) {
@@ -112,17 +110,14 @@ class PengusahaanApatController extends Controller
         }
 
         return Inertia::render('pengusahaan/k3/apat/index', [
-            'unit' => [
-                'id' => $unit->id,
-                'name' => $unit->name,
-            ],
+            'unit' => $this->ulUnitPayload($induk, $ulLabel),
             'filters' => [
-                'unit_id' => $unit->id,
+                'unit_id' => $induk->id,
                 'month' => $month,
                 'year' => $year,
             ],
             'options' => [
-                'units' => $units->all(),
+                'units' => $options->all(),
                 'years' => range($now->year - 3, $now->year + 1),
             ],
             'record' => [
@@ -143,8 +138,7 @@ class PengusahaanApatController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanWrite), 403);
 
-        $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-        abort_unless($user->canAccessUnit($unit), 403);
+        [$induk, , $ulLabel] = $this->resolvePengusahaanUl($request, $user, requireParam: true);
 
         $validated = $request->validate([
             'unit_id' => ['required', 'integer', 'exists:units,id'],
@@ -165,10 +159,12 @@ class PengusahaanApatController extends Controller
             'items.*.sort_order' => ['nullable', 'integer'],
         ]);
 
-        $record = DB::transaction(function () use ($validated, $user): K3PengusahaanApat {
+        $otherIds = $this->otherUlUnitIds($induk);
+
+        $record = DB::transaction(function () use ($validated, $induk, $otherIds, $user): K3PengusahaanApat {
             $record = K3PengusahaanApat::query()->updateOrCreate(
                 [
-                    'unit_id' => $validated['unit_id'],
+                    'unit_id' => $induk->id,
                     'year' => $validated['year'],
                     'month' => $validated['month'],
                 ],
@@ -183,6 +179,11 @@ class PengusahaanApatController extends Controller
             );
 
             $record->items()->delete();
+
+            $this->cleanupSiblingUnitHeaders(K3PengusahaanApat::class, $otherIds, [
+                'year' => $validated['year'],
+                'month' => $validated['month'],
+            ]);
 
             $itemsToInsert = [];
             $now = now();
@@ -210,16 +211,16 @@ class PengusahaanApatController extends Controller
 
         $this->activityLogger->log(
             event: ActivityEvent::Created,
-            description: "Menyimpan data kondisi alat pemadam api tradisional (APAT) bulan {$validated['month']} tahun {$validated['year']} untuk unit {$unit->name}",
+            description: "Menyimpan data kondisi alat pemadam api tradisional (APAT) bulan {$validated['month']} tahun {$validated['year']} untuk unit {$ulLabel}",
             subject: $record,
             properties: [
-                'unit_id' => $unit->id,
-                'unit_name' => $unit->name,
+                'unit_id' => $induk->id,
+                'unit_name' => $ulLabel,
                 'month' => $validated['month'],
                 'year' => $validated['year'],
                 'items_count' => count($validated['items']),
             ],
-            unit: $unit,
+            unit: $induk,
         );
 
         return redirect()->back()->with('success', 'Data kondisi alat pemadam api tradisional berhasil disimpan.');

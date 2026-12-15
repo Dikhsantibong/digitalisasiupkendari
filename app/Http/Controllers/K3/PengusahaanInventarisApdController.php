@@ -4,11 +4,11 @@ namespace App\Http\Controllers\K3;
 
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
+use App\Http\Controllers\Concerns\ResolvesPengusahaanUl;
 use App\Http\Controllers\Controller;
 use App\Models\ApdItem;
 use App\Models\K3PengusahaanInventarisApd;
 use App\Models\K3PengusahaanInventarisApdItem;
-use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\Reports\UlReportScope;
 use Illuminate\Http\RedirectResponse;
@@ -20,6 +20,8 @@ use Inertia\Response;
 
 class PengusahaanInventarisApdController extends Controller
 {
+    use ResolvesPengusahaanUl;
+
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
     public function index(Request $request): Response
@@ -27,26 +29,47 @@ class PengusahaanInventarisApdController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanView), 403);
 
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        if ($request->filled('unit_id')) {
-            $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-            abort_unless($user->canAccessUnit($unit), 403);
-        } else {
-            $unit = $units->first();
-        }
+        [$induk, $options, $ulLabel] = $this->resolvePengusahaanUl($request, $user, forbidForeign: true);
 
         $now = Carbon::now();
         $month = max(1, min(12, (int) ($request->integer('month') ?: $now->month)));
         $year = (int) ($request->integer('year') ?: $now->year);
 
-        $record = UlReportScope::first(K3PengusahaanInventarisApd::query()
-            ->with('items')
-            ->where('unit_id', $unit->id)
-            ->where('year', $year)
-            ->where('month', $month)
-        );
+        [$record, $previous, $masterApdItems] = UlReportScope::run($induk, function () use ($induk, $year, $month): array {
+            $record = UlReportScope::first(K3PengusahaanInventarisApd::query()
+                ->with('items')
+                ->where('unit_id', $induk->id)
+                ->where('year', $year)
+                ->where('month', $month)
+            );
+
+            $previous = $record === null
+                ? UlReportScope::first(K3PengusahaanInventarisApd::query()
+                    ->with('items')
+                    ->where('unit_id', $induk->id)
+                    ->where(function ($q) use ($year, $month) {
+                        $q->where('year', '<', $year)
+                            ->orWhere(function ($q2) use ($year, $month) {
+                                $q2->where('year', $year)
+                                    ->where('month', '<', $month);
+                            });
+                    })
+                    ->orderByDesc('year')
+                    ->orderByDesc('month'))
+                : null;
+
+            $masterApdItems = ($record === null && ($previous === null || $previous->items->isEmpty()))
+                ? ApdItem::query()
+                    ->where('unit_id', $induk->id)
+                    ->where('is_active', true)
+                    ->with('category')
+                    ->orderBy('sort_order')
+                    ->orderBy('id')
+                    ->get()
+                : collect();
+
+            return [$record, $previous, $masterApdItems];
+        });
 
         $hasSaved = $record !== null;
 
@@ -67,101 +90,73 @@ class PengusahaanInventarisApdController extends Controller
             $revisi = $record->revisi;
             $tanggalDokumen = $record->tanggal_dokumen;
             $catatan = $record->catatan ?? '';
+        } elseif ($previous && $previous->items->isNotEmpty()) {
+            $itemsData = $previous->items->map(fn (K3PengusahaanInventarisApdItem $item, int $idx): array => [
+                'id' => null,
+                'kategori' => $item->kategori,
+                'no_grup' => $item->no_grup,
+                'nama_grup' => $item->nama_grup,
+                'nama_alat' => $item->nama_alat,
+                'jumlah' => $item->jumlah,
+                'lokasi' => $item->lokasi ?? '',
+                'keterangan' => $item->keterangan ?? '',
+                'sort_order' => $item->sort_order ?? $idx,
+            ])->all();
+
+            $noDokumen = $previous->no_dokumen;
+            $revisi = $previous->revisi;
+            $tanggalDokumen = $previous->tanggal_dokumen;
+            $catatan = '';
         } else {
-            // Check if there is any earlier record for this unit to prefill
-            $previous = K3PengusahaanInventarisApd::query()
-                ->with('items')
-                ->where('unit_id', $unit->id)
-                ->where(function ($q) use ($year, $month) {
-                    $q->where('year', '<', $year)
-                        ->orWhere(function ($q2) use ($year, $month) {
-                            $q2->where('year', $year)
-                                ->where('month', '<', $month);
-                        });
-                })
-                ->orderByDesc('year')
-                ->orderByDesc('month')
-                ->first();
-
-            if ($previous && $previous->items->isNotEmpty()) {
-                $itemsData = $previous->items->map(fn (K3PengusahaanInventarisApdItem $item, int $idx): array => [
-                    'id' => null,
-                    'kategori' => $item->kategori,
-                    'no_grup' => $item->no_grup,
-                    'nama_grup' => $item->nama_grup,
-                    'nama_alat' => $item->nama_alat,
-                    'jumlah' => $item->jumlah,
-                    'lokasi' => $item->lokasi ?? '',
-                    'keterangan' => $item->keterangan ?? '',
-                    'sort_order' => $item->sort_order ?? $idx,
-                ])->all();
-
-                $noDokumen = $previous->no_dokumen;
-                $revisi = $previous->revisi;
-                $tanggalDokumen = $previous->tanggal_dokumen;
-                $catatan = '';
-            } else {
-                $masterApdItems = ApdItem::query()
-                    ->where('unit_id', $unit->id)
-                    ->where('is_active', true)
-                    ->with('category')
-                    ->orderBy('sort_order')
-                    ->orderBy('id')
-                    ->get();
-
-                if ($masterApdItems->isNotEmpty()) {
-                    $pelengkapCategories = [
-                        'Tangga',
-                        'Lampu Penerangan',
-                        'Sirkulator Udara/Kipas',
-                        'TOA',
-                        'Tongkat Rambu-Rambu',
-                        'Rompi Nyala',
-                        'Lampu Sorot',
-                    ];
-                    $seenGroups = ['I' => [], 'II' => []];
-                    $itemsData = [];
-                    foreach ($masterApdItems->values() as $idx => $item) {
-                        $catName = $item->category?->name ?? 'Perlengkapan K3';
-                        $kat = in_array($catName, $pelengkapCategories, true) ? 'II' : 'I';
-                        $isFirstInGroup = ! isset($seenGroups[$kat][$catName]);
-                        if ($isFirstInGroup) {
-                            $seenGroups[$kat][$catName] = count($seenGroups[$kat]) + 1;
-                        }
-                        $itemsData[] = [
-                            'id' => null,
-                            'kategori' => $kat,
-                            'no_grup' => $seenGroups[$kat][$catName],
-                            'nama_grup' => $isFirstInGroup ? $catName.' :' : null,
-                            'nama_alat' => $item->name,
-                            'jumlah' => null,
-                            'lokasi' => $item->location ?? '',
-                            'keterangan' => '',
-                            'sort_order' => $idx,
-                        ];
+            if ($masterApdItems->isNotEmpty()) {
+                $pelengkapCategories = [
+                    'Tangga',
+                    'Lampu Penerangan',
+                    'Sirkulator Udara/Kipas',
+                    'TOA',
+                    'Tongkat Rambu-Rambu',
+                    'Rompi Nyala',
+                    'Lampu Sorot',
+                ];
+                $seenGroups = ['I' => [], 'II' => []];
+                $itemsData = [];
+                foreach ($masterApdItems->values() as $idx => $item) {
+                    $catName = $item->category?->name ?? 'Perlengkapan K3';
+                    $kat = in_array($catName, $pelengkapCategories, true) ? 'II' : 'I';
+                    $isFirstInGroup = ! isset($seenGroups[$kat][$catName]);
+                    if ($isFirstInGroup) {
+                        $seenGroups[$kat][$catName] = count($seenGroups[$kat]) + 1;
                     }
-                } else {
-                    $itemsData = K3PengusahaanInventarisApd::buildDefaultRows();
+                    $itemsData[] = [
+                        'id' => null,
+                        'kategori' => $kat,
+                        'no_grup' => $seenGroups[$kat][$catName],
+                        'nama_grup' => $isFirstInGroup ? $catName.' :' : null,
+                        'nama_alat' => $item->name,
+                        'jumlah' => null,
+                        'lokasi' => $item->location ?? '',
+                        'keterangan' => '',
+                        'sort_order' => $idx,
+                    ];
                 }
-                $noDokumen = 'SMT-FM-AK3-01.01';
-                $revisi = '01';
-                $tanggalDokumen = '23 September 2019';
-                $catatan = '';
+            } else {
+                $itemsData = K3PengusahaanInventarisApd::buildDefaultRows();
             }
+            $noDokumen = 'SMT-FM-AK3-01.01';
+            $revisi = '01';
+            $tanggalDokumen = '23 September 2019';
+            $catatan = '';
         }
 
         return Inertia::render('pengusahaan/k3/inventaris-apd/index', [
-            'unit' => [
-                'id' => $unit->id,
-                'name' => $unit->name,
-            ],
+            'unit' => $this->ulUnitPayload($induk, $ulLabel),
             'filters' => [
-                'unit_id' => $unit->id,
+                'unit_id' => $induk->id,
                 'month' => $month,
                 'year' => $year,
             ],
             'options' => [
-                'units' => $units->all(),
+                'units' => $options->all(),
                 'years' => range($now->year - 3, $now->year + 1),
             ],
             'record' => [
@@ -181,8 +176,7 @@ class PengusahaanInventarisApdController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanWrite), 403);
 
-        $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-        abort_unless($user->canAccessUnit($unit), 403);
+        [$induk, , $ulLabel] = $this->resolvePengusahaanUl($request, $user, requireParam: true);
 
         $validated = $request->validate([
             'unit_id' => ['required', 'integer', 'exists:units,id'],
@@ -203,10 +197,12 @@ class PengusahaanInventarisApdController extends Controller
             'items.*.sort_order' => ['nullable', 'integer'],
         ]);
 
-        $record = DB::transaction(function () use ($validated, $user): K3PengusahaanInventarisApd {
+        $otherIds = $this->otherUlUnitIds($induk);
+
+        $record = DB::transaction(function () use ($validated, $induk, $otherIds, $user): K3PengusahaanInventarisApd {
             $record = K3PengusahaanInventarisApd::query()->updateOrCreate(
                 [
-                    'unit_id' => $validated['unit_id'],
+                    'unit_id' => $induk->id,
                     'year' => $validated['year'],
                     'month' => $validated['month'],
                 ],
@@ -221,6 +217,11 @@ class PengusahaanInventarisApdController extends Controller
 
             // Recreate items cleanly
             $record->items()->delete();
+
+            $this->cleanupSiblingUnitHeaders(K3PengusahaanInventarisApd::class, $otherIds, [
+                'year' => $validated['year'],
+                'month' => $validated['month'],
+            ]);
 
             $itemsToInsert = [];
             $now = now();
@@ -249,16 +250,16 @@ class PengusahaanInventarisApdController extends Controller
 
         $this->activityLogger->log(
             event: ActivityEvent::Created,
-            description: "Menyimpan inventaris alat pelindung diri bulan {$validated['month']} tahun {$validated['year']} untuk unit {$unit->name}",
+            description: "Menyimpan inventaris alat pelindung diri bulan {$validated['month']} tahun {$validated['year']} untuk unit {$ulLabel}",
             subject: $record,
             properties: [
-                'unit_id' => $unit->id,
-                'unit_name' => $unit->name,
+                'unit_id' => $induk->id,
+                'unit_name' => $ulLabel,
                 'month' => $validated['month'],
                 'year' => $validated['year'],
                 'items_count' => count($validated['items']),
             ],
-            unit: $unit,
+            unit: $induk,
         );
 
         return redirect()->back()->with('success', 'Inventaris alat pelindung diri berhasil disimpan.');

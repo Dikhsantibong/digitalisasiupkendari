@@ -11,7 +11,7 @@ import inputLogistik from '@/routes/har/pengusahaan/input-logistik';
  * App\Support\LogistikForms\InputLogistikForm; served by Har\InputLogistikController.
  */
 export default function InputLogistikPage(props: LogistikFormInputPageProps) {
-    return <LogistikFormInputPage {...props} />;
+    return <LogistikFormInputPage {...props} unitLabel="Unit Layanan (UL)" />;
 }
 
 InputLogistikPage.layout = {

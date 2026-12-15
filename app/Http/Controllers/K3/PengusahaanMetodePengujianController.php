@@ -4,6 +4,7 @@ namespace App\Http\Controllers\K3;
 
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
+use App\Http\Controllers\Concerns\ResolvesPengusahaanUl;
 use App\Http\Controllers\Controller;
 use App\Models\EquipmentCertificate;
 use App\Models\K3PengusahaanCertificate;
@@ -22,6 +23,8 @@ use Inertia\Response;
 
 class PengusahaanMetodePengujianController extends Controller
 {
+    use ResolvesPengusahaanUl;
+
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
     public function index(Request $request): Response
@@ -29,33 +32,27 @@ class PengusahaanMetodePengujianController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanView), 403);
 
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        if ($request->filled('unit_id')) {
-            $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-            abort_unless($user->canAccessUnit($unit), 403);
-        } else {
-            $unit = $units->first();
-        }
+        [$induk, $options, $ulLabel] = $this->resolvePengusahaanUl($request, $user, forbidForeign: true);
 
         $now = Carbon::now();
         $month = max(1, min(12, (int) ($request->integer('month') ?: $now->month)));
         $year = (int) ($request->integer('year') ?: $now->year);
 
-        [$rows, $hasSaved] = $this->loadRows($unit, $month, $year);
-        $meta = $this->findMeta($unit, $month, $year);
+        [$rows, $hasSaved, $meta, $history] = UlReportScope::run($induk, function () use ($induk, $month, $year): array {
+            [$rows, $hasSaved] = $this->loadRows($induk, $month, $year);
+            $meta = $this->findMeta($induk, $month, $year);
+            $history = $this->history($induk);
+
+            return [$rows, $hasSaved, $meta, $history];
+        });
 
         return Inertia::render('pengusahaan/k3/metode-pengujian/index', [
             // Tarik dari Input K3 (user, 2026-12-11): loaded only on request.
-            'project_pull' => Inertia::optional(fn (): ?array => app(PengusahaanProjectPull::class)->for('metode-pengujian', $unit, $year, $month)),
-            'unit' => [
-                'id' => $unit->id,
-                'name' => $unit->name,
-            ],
-            'filters' => ['unit_id' => $unit->id, 'month' => $month, 'year' => $year],
+            'project_pull' => Inertia::optional(fn (): ?array => UlReportScope::run($induk, fn (): ?array => app(PengusahaanProjectPull::class)->for('metode-pengujian', $induk, $year, $month))),
+            'unit' => $this->ulUnitPayload($induk, $ulLabel),
+            'filters' => ['unit_id' => $induk->id, 'month' => $month, 'year' => $year],
             'options' => [
-                'units' => $units->all(),
+                'units' => $options->all(),
                 'years' => range($now->year - 3, $now->year + 1),
                 'answers' => ['-', 'Memenuhi', 'Belum Memenuhi', 'Tidak Memenuhi', 'N/A'],
             ],
@@ -68,7 +65,7 @@ class PengusahaanMetodePengujianController extends Controller
                 'catatan' => $meta?->catatan ?? '',
             ],
             'has_saved' => $hasSaved,
-            'history' => $this->history($unit),
+            'history' => $history,
             'can_write' => $user->hasPermissionTo(PermissionName::K3PengusahaanWrite),
         ]);
     }
@@ -78,8 +75,7 @@ class PengusahaanMetodePengujianController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanWrite), 403);
 
-        $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-        abort_unless($user->canAccessUnit($unit), 403);
+        [$induk, , $ulLabel, $ulUnitIds] = $this->resolvePengusahaanUl($request, $user, requireParam: true);
 
         $validated = $request->validate([
             'unit_id' => ['required', 'integer', 'exists:units,id'],
@@ -111,17 +107,18 @@ class PengusahaanMetodePengujianController extends Controller
 
         $month = (int) $validated['month'];
         $year = (int) $validated['year'];
+        $otherIds = $this->otherUlUnitIds($induk);
 
-        DB::transaction(function () use ($unit, $month, $year, $validated, $user): void {
+        DB::transaction(function () use ($induk, $ulUnitIds, $otherIds, $month, $year, $validated, $user): void {
             K3PengusahaanMetodePengujian::query()
-                ->where('unit_id', $unit->id)
+                ->whereIn('unit_id', $ulUnitIds)
                 ->where('year', $year)
                 ->where('month', $month)
                 ->delete();
 
             foreach ($validated['rows'] as $index => $row) {
                 K3PengusahaanMetodePengujian::query()->create([
-                    'unit_id' => $unit->id,
+                    'unit_id' => $induk->id,
                     'year' => $year,
                     'month' => $month,
                     'no_urut' => $row['no_urut'] ?? (string) ($index + 1),
@@ -146,7 +143,7 @@ class PengusahaanMetodePengujianController extends Controller
             if (isset($validated['meta'])) {
                 K3PengusahaanMetodePengujianMeta::query()->updateOrCreate(
                     [
-                        'unit_id' => $unit->id,
+                        'unit_id' => $induk->id,
                         'year' => $year,
                         'month' => $month,
                     ],
@@ -158,14 +155,18 @@ class PengusahaanMetodePengujianController extends Controller
                         'catatan' => $validated['meta']['catatan'] ?? null,
                     ]
                 );
+                $this->cleanupSiblingUnitRows(K3PengusahaanMetodePengujianMeta::class, $otherIds, [
+                    'year' => $year,
+                    'month' => $month,
+                ]);
             }
         });
 
         $this->activityLogger->log(
             ActivityEvent::Updated,
-            "Menyimpan Formulir Metode Pengujian Peralatan {$unit->name} {$month}/{$year}",
-            $unit,
-            unit: $unit->id,
+            "Menyimpan Formulir Metode Pengujian Peralatan {$ulLabel} {$month}/{$year}",
+            $induk,
+            unit: $induk->id,
         );
 
         Inertia::flash('toast', [

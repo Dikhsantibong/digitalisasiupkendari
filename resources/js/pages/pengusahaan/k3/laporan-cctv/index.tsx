@@ -305,7 +305,7 @@ export default function PengusahaanLaporanCctvPage(props: Props) {
     if (compact) {
         return (
             <>
-                <Head title={`Laporan Kondisi CCTV — ${unit.name}`} />
+                <Head title={`Laporan Kondisi CCTV â€” ${unit.name}`} />
                 <style>{PRINT_CSS}</style>
                 <div
                     className={`flex flex-1 flex-col gap-3 p-3 print:hidden ${can_write ? 'pb-24' : 'pb-16'}`}
@@ -316,6 +316,7 @@ export default function PengusahaanLaporanCctvPage(props: Props) {
                     />
 
                     <K3MobileFilterCard
+                        unitLabel="Unit Layanan (UL)"
                         unitId={filters.unit_id}
                         units={options.units}
                         onUnitChange={(v) =>
@@ -363,7 +364,7 @@ export default function PengusahaanLaporanCctvPage(props: Props) {
                             isoToDmy(it.tanggal) || `Laporan #${it.no_urut}`
                         }
                         subtitle={(it) =>
-                            `${it.waktu_pantau || '-'} · ${it.kondisi_pantau || '-'}`
+                            `${it.waktu_pantau || '-'} Â· ${it.kondisi_pantau || '-'}`
                         }
                         canWrite={can_write}
                         removeLabel="Hapus baris"
@@ -462,7 +463,7 @@ export default function PengusahaanLaporanCctvPage(props: Props) {
                                 }}
                                 rows={2}
                                 disabled={!can_write}
-                                placeholder="Catatan pemantauan CCTV…"
+                                placeholder="Catatan pemantauan CCTVâ€¦"
                                 className="text-xs"
                             />
                         </label>
@@ -477,7 +478,7 @@ export default function PengusahaanLaporanCctvPage(props: Props) {
                                 className="gap-1.5"
                             >
                                 <Save className="size-4" />
-                                {saving ? 'Menyimpan…' : 'Simpan'}
+                                {saving ? 'Menyimpanâ€¦' : 'Simpan'}
                             </Button>
                         </StickyActionBar>
                     )}
@@ -490,7 +491,7 @@ export default function PengusahaanLaporanCctvPage(props: Props) {
         <div className="space-y-6 p-6">
             <style>{PRINT_CSS}</style>
 
-            <Head title={`Laporan Kondisi CCTV — ${unit.name}`} />
+            <Head title={`Laporan Kondisi CCTV â€” ${unit.name}`} />
 
             {/* Back Button & Header Bar */}
             <div className="no-print flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -586,7 +587,7 @@ export default function PengusahaanLaporanCctvPage(props: Props) {
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                         <OperasiSelect
-                            label="Unit Layanan"
+                            label="Unit Layanan (UL)"
                             value={String(filters.unit_id)}
                             options={options.units.map((u) => ({
                                 value: String(u.id),
@@ -975,7 +976,7 @@ export default function PengusahaanLaporanCctvPage(props: Props) {
                                                 placeholder="Keterangan..."
                                             />
                                         ) : (
-                                            <span>{it.keterangan || '—'}</span>
+                                            <span>{it.keterangan || 'â€”'}</span>
                                         )}
                                     </td>
 

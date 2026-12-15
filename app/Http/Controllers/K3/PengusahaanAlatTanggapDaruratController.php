@@ -4,11 +4,11 @@ namespace App\Http\Controllers\K3;
 
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
+use App\Http\Controllers\Concerns\ResolvesPengusahaanUl;
 use App\Http\Controllers\Controller;
 use App\Models\EmergencyEquipment;
 use App\Models\K3PengusahaanAlatTanggapDarurat;
 use App\Models\K3PengusahaanAlatTanggapDaruratItem;
-use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\Reports\UlReportScope;
 use Illuminate\Http\RedirectResponse;
@@ -20,6 +20,8 @@ use Inertia\Response;
 
 class PengusahaanAlatTanggapDaruratController extends Controller
 {
+    use ResolvesPengusahaanUl;
+
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
     public function index(Request $request): Response
@@ -27,26 +29,46 @@ class PengusahaanAlatTanggapDaruratController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanView), 403);
 
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        if ($request->filled('unit_id')) {
-            $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-            abort_unless($user->canAccessUnit($unit), 403);
-        } else {
-            $unit = $units->first();
-        }
+        [$induk, $options, $ulLabel] = $this->resolvePengusahaanUl($request, $user, forbidForeign: true);
 
         $now = Carbon::now();
         $month = max(1, min(12, (int) ($request->integer('month') ?: $now->month)));
         $year = (int) ($request->integer('year') ?: $now->year);
 
-        $record = UlReportScope::first(K3PengusahaanAlatTanggapDarurat::query()
-            ->with('items')
-            ->where('unit_id', $unit->id)
-            ->where('year', $year)
-            ->where('month', $month)
-        );
+        [$record, $previous, $masterEquipments] = UlReportScope::run($induk, function () use ($induk, $year, $month): array {
+            $record = UlReportScope::first(K3PengusahaanAlatTanggapDarurat::query()
+                ->with('items')
+                ->where('unit_id', $induk->id)
+                ->where('year', $year)
+                ->where('month', $month)
+            );
+
+            $previous = $record === null
+                ? UlReportScope::first(K3PengusahaanAlatTanggapDarurat::query()
+                    ->with('items')
+                    ->where('unit_id', $induk->id)
+                    ->where(function ($q) use ($year, $month) {
+                        $q->where('year', '<', $year)
+                            ->orWhere(function ($q2) use ($year, $month) {
+                                $q2->where('year', $year)
+                                    ->where('month', '<', $month);
+                            });
+                    })
+                    ->orderByDesc('year')
+                    ->orderByDesc('month'))
+                : null;
+
+            $masterEquipments = ($record === null && ($previous === null || $previous->items->isEmpty()))
+                ? EmergencyEquipment::query()
+                    ->where('unit_id', $induk->id)
+                    ->where('is_active', true)
+                    ->orderBy('sort_order')
+                    ->orderBy('name')
+                    ->get()
+                : collect();
+
+            return [$record, $previous, $masterEquipments];
+        });
 
         $hasSaved = $record !== null;
 
@@ -67,81 +89,54 @@ class PengusahaanAlatTanggapDaruratController extends Controller
             $revisi = $record->revisi;
             $tanggalDokumen = $record->tanggal_dokumen;
             $catatan = $record->catatan ?? '';
+        } elseif ($previous && $previous->items->isNotEmpty()) {
+            $itemsData = $previous->items->map(fn (K3PengusahaanAlatTanggapDaruratItem $item, int $idx): array => [
+                'id' => null,
+                'no_urut' => $item->no_urut ?: ($idx + 1),
+                'jenis' => $item->jenis,
+                'siap_pakai' => $item->siap_pakai,
+                'kadaluarsa' => $item->kadaluarsa,
+                'kosong' => $item->kosong,
+                'tgl_diisi_kembali' => $item->tgl_diisi_kembali ?? '',
+                'keterangan' => $item->keterangan ?? '',
+                'sort_order' => $item->sort_order ?? $idx,
+            ])->all();
+
+            $noDokumen = $previous->no_dokumen;
+            $revisi = $previous->revisi;
+            $tanggalDokumen = $previous->tanggal_dokumen;
+            $catatan = '';
         } else {
-            // Check if there is any earlier record for this unit to prefill
-            $previous = K3PengusahaanAlatTanggapDarurat::query()
-                ->with('items')
-                ->where('unit_id', $unit->id)
-                ->where(function ($q) use ($year, $month) {
-                    $q->where('year', '<', $year)
-                        ->orWhere(function ($q2) use ($year, $month) {
-                            $q2->where('year', $year)
-                                ->where('month', '<', $month);
-                        });
-                })
-                ->orderByDesc('year')
-                ->orderByDesc('month')
-                ->first();
-
-            if ($previous && $previous->items->isNotEmpty()) {
-                $itemsData = $previous->items->map(fn (K3PengusahaanAlatTanggapDaruratItem $item, int $idx): array => [
+            if ($masterEquipments->isNotEmpty()) {
+                $itemsData = $masterEquipments->values()->map(fn (EmergencyEquipment $eq, int $idx): array => [
                     'id' => null,
-                    'no_urut' => $item->no_urut ?: ($idx + 1),
-                    'jenis' => $item->jenis,
-                    'siap_pakai' => $item->siap_pakai,
-                    'kadaluarsa' => $item->kadaluarsa,
-                    'kosong' => $item->kosong,
-                    'tgl_diisi_kembali' => $item->tgl_diisi_kembali ?? '',
-                    'keterangan' => $item->keterangan ?? '',
-                    'sort_order' => $item->sort_order ?? $idx,
+                    'no_urut' => $idx + 1,
+                    'jenis' => $eq->name,
+                    'siap_pakai' => 0,
+                    'kadaluarsa' => 0,
+                    'kosong' => 0,
+                    'tgl_diisi_kembali' => '',
+                    'keterangan' => $eq->location ?? '',
+                    'sort_order' => $idx,
                 ])->all();
-
-                $noDokumen = $previous->no_dokumen;
-                $revisi = $previous->revisi;
-                $tanggalDokumen = $previous->tanggal_dokumen;
-                $catatan = '';
             } else {
-                $masterEquipments = EmergencyEquipment::query()
-                    ->where('unit_id', $unit->id)
-                    ->where('is_active', true)
-                    ->orderBy('sort_order')
-                    ->orderBy('name')
-                    ->get();
-
-                if ($masterEquipments->isNotEmpty()) {
-                    $itemsData = $masterEquipments->values()->map(fn (EmergencyEquipment $eq, int $idx): array => [
-                        'id' => null,
-                        'no_urut' => $idx + 1,
-                        'jenis' => $eq->name,
-                        'siap_pakai' => 0,
-                        'kadaluarsa' => 0,
-                        'kosong' => 0,
-                        'tgl_diisi_kembali' => '',
-                        'keterangan' => $eq->location ?? '',
-                        'sort_order' => $idx,
-                    ])->all();
-                } else {
-                    $itemsData = K3PengusahaanAlatTanggapDarurat::buildDefaultRows();
-                }
-                $noDokumen = 'SMT-FM-AK3-03.03';
-                $revisi = '01';
-                $tanggalDokumen = '23 September 2019';
-                $catatan = '';
+                $itemsData = K3PengusahaanAlatTanggapDarurat::buildDefaultRows();
             }
+            $noDokumen = 'SMT-FM-AK3-03.03';
+            $revisi = '01';
+            $tanggalDokumen = '23 September 2019';
+            $catatan = '';
         }
 
         return Inertia::render('pengusahaan/k3/alat-tanggap-darurat/index', [
-            'unit' => [
-                'id' => $unit->id,
-                'name' => $unit->name,
-            ],
+            'unit' => $this->ulUnitPayload($induk, $ulLabel),
             'filters' => [
-                'unit_id' => $unit->id,
+                'unit_id' => $induk->id,
                 'month' => $month,
                 'year' => $year,
             ],
             'options' => [
-                'units' => $units->all(),
+                'units' => $options->all(),
                 'years' => range($now->year - 3, $now->year + 1),
             ],
             'record' => [
@@ -161,8 +156,7 @@ class PengusahaanAlatTanggapDaruratController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanWrite), 403);
 
-        $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-        abort_unless($user->canAccessUnit($unit), 403);
+        [$induk, , $ulLabel] = $this->resolvePengusahaanUl($request, $user, requireParam: true);
 
         $validated = $request->validate([
             'unit_id' => ['required', 'integer', 'exists:units,id'],
@@ -183,10 +177,12 @@ class PengusahaanAlatTanggapDaruratController extends Controller
             'items.*.sort_order' => ['nullable', 'integer'],
         ]);
 
-        $record = DB::transaction(function () use ($validated, $user): K3PengusahaanAlatTanggapDarurat {
+        $otherIds = $this->otherUlUnitIds($induk);
+
+        $record = DB::transaction(function () use ($validated, $induk, $otherIds, $user): K3PengusahaanAlatTanggapDarurat {
             $record = K3PengusahaanAlatTanggapDarurat::query()->updateOrCreate(
                 [
-                    'unit_id' => $validated['unit_id'],
+                    'unit_id' => $induk->id,
                     'year' => $validated['year'],
                     'month' => $validated['month'],
                 ],
@@ -201,6 +197,11 @@ class PengusahaanAlatTanggapDaruratController extends Controller
 
             // Recreate items cleanly
             $record->items()->delete();
+
+            $this->cleanupSiblingUnitHeaders(K3PengusahaanAlatTanggapDarurat::class, $otherIds, [
+                'year' => $validated['year'],
+                'month' => $validated['month'],
+            ]);
 
             $itemsToInsert = [];
             $now = now();
@@ -229,16 +230,16 @@ class PengusahaanAlatTanggapDaruratController extends Controller
 
         $this->activityLogger->log(
             event: ActivityEvent::Created,
-            description: "Menyimpan daftar alat tanggap darurat bulan {$validated['month']} tahun {$validated['year']} untuk unit {$unit->name}",
+            description: "Menyimpan daftar alat tanggap darurat bulan {$validated['month']} tahun {$validated['year']} untuk unit {$ulLabel}",
             subject: $record,
             properties: [
-                'unit_id' => $unit->id,
-                'unit_name' => $unit->name,
+                'unit_id' => $induk->id,
+                'unit_name' => $ulLabel,
                 'month' => $validated['month'],
                 'year' => $validated['year'],
                 'items_count' => count($validated['items']),
             ],
-            unit: $unit,
+            unit: $induk,
         );
 
         return redirect()->back()->with('success', 'Daftar alat tanggap darurat berhasil disimpan.');

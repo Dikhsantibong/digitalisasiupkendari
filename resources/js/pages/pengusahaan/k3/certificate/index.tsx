@@ -250,7 +250,7 @@ export default function PengusahaanCertificateIndex({
         return (
             <>
                 <Head
-                    title={`Daftar Monitoring Sertifikasi Peralatan — ${unit.name}`}
+                    title={`Daftar Monitoring Sertifikasi Peralatan â€” ${unit.name}`}
                 />
                 <style>{PRINT_CSS}</style>
                 <div
@@ -264,7 +264,7 @@ export default function PengusahaanCertificateIndex({
                     <K3MobileFilterCard
                         unitId={filters.unit_id}
                         units={options.units}
-                        unitLabel="Unit Pembangkit"
+                        unitLabel="Unit Layanan (UL)"
                         onUnitChange={(v) =>
                             router.get(
                                 k3PengusahaanCertificate.index().url,
@@ -284,7 +284,7 @@ export default function PengusahaanCertificateIndex({
                             )?.name ||
                             'Peralatan baru'
                         }
-                        subtitle={(r) => `${r.no_seri || '-'} · ${statusOf(r)}`}
+                        subtitle={(r) => `${r.no_seri || '-'} Â· ${statusOf(r)}`}
                         canWrite={can_write}
                         removeLabel="Hapus baris"
                         fields={[
@@ -420,7 +420,7 @@ export default function PengusahaanCertificateIndex({
                                 className="gap-1.5"
                             >
                                 <Save className="size-4" />
-                                {saving ? 'Menyimpan…' : 'Simpan'}
+                                {saving ? 'Menyimpanâ€¦' : 'Simpan'}
                             </Button>
                         </StickyActionBar>
                     )}
@@ -432,7 +432,7 @@ export default function PengusahaanCertificateIndex({
     return (
         <>
             <Head
-                title={`Daftar Monitoring Sertifikasi Peralatan — ${unit.name}`}
+                title={`Daftar Monitoring Sertifikasi Peralatan â€” ${unit.name}`}
             />
             <style>{PRINT_CSS}</style>
 
@@ -502,7 +502,7 @@ export default function PengusahaanCertificateIndex({
                                     className="gap-1.5 text-xs"
                                 >
                                     <Save className="size-3.5" />
-                                    {saving ? 'Menyimpan…' : 'Simpan'}
+                                    {saving ? 'Menyimpanâ€¦' : 'Simpan'}
                                 </Button>
                             </>
                         )}
@@ -522,7 +522,7 @@ export default function PengusahaanCertificateIndex({
                 {/* Filter Unit */}
                 <div className="no-print flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3 shadow-xs">
                     <OperasiSelect
-                        label="Unit Pembangkit"
+                        label="Unit Layanan (UL)"
                         value={String(filters.unit_id)}
                         onChange={(value) =>
                             router.get(
@@ -723,7 +723,7 @@ export default function PengusahaanCertificateIndex({
                                                                     value="__none__"
                                                                     className="text-xs text-muted-foreground"
                                                                 >
-                                                                    — pilih —
+                                                                    â€” pilih â€”
                                                                 </SelectItem>
                                                                 {options.categories.map(
                                                                     (c) => (
@@ -851,20 +851,20 @@ export default function PengusahaanCertificateIndex({
                             <span className="font-bold text-emerald-700 dark:text-emerald-400">
                                 AKTIF
                             </span>{' '}
-                            — Sudah tersertifikasi dan sertifikat masih berlaku.
+                            â€” Sudah tersertifikasi dan sertifikat masih berlaku.
                         </li>
                         <li>
                             <span className="font-bold text-rose-700 dark:text-rose-400">
                                 EXPIRED
                             </span>{' '}
-                            — Sudah tersertifikasi namun sertifikat sudah tidak
+                            â€” Sudah tersertifikasi namun sertifikat sudah tidak
                             berlaku.
                         </li>
                         <li>
                             <span className="font-bold text-amber-700 dark:text-amber-400">
                                 BELUM
                             </span>{' '}
-                            — Peralatan belum sama sekali dilakukan sertifikasi.
+                            â€” Peralatan belum sama sekali dilakukan sertifikasi.
                         </li>
                     </ul>
                     {options.categories.length > 0 && (

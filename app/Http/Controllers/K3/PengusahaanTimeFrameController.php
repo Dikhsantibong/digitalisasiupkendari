@@ -4,12 +4,13 @@ namespace App\Http\Controllers\K3;
 
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
+use App\Http\Controllers\Concerns\ResolvesPengusahaanUl;
 use App\Http\Controllers\Controller;
 use App\Models\Holiday;
 use App\Models\K3ActivityType;
 use App\Models\K3PengusahaanTimeFrame;
-use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\Reports\UlReportScope;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -19,6 +20,8 @@ use Inertia\Response;
 
 class PengusahaanTimeFrameController extends Controller
 {
+    use ResolvesPengusahaanUl;
+
     /** @var list<array{no_urut: int, uraian_pelaporan: string, pic: string}> */
     public const DEFAULT_ITEMS = [
         ['no_urut' => 1, 'uraian_pelaporan' => 'Inspeksi P3K', 'pic' => 'K3 & Keamanan'],
@@ -44,15 +47,7 @@ class PengusahaanTimeFrameController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanView), 403);
 
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        if ($request->filled('unit_id')) {
-            $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-            abort_unless($user->canAccessUnit($unit), 403);
-        } else {
-            $unit = $units->first();
-        }
+        [$induk, $options, $ulLabel] = $this->resolvePengusahaanUl($request, $user, forbidForeign: true);
 
         $now = Carbon::now();
         $month = (int) ($request->integer('month') ?: $now->month);
@@ -61,22 +56,31 @@ class PengusahaanTimeFrameController extends Controller
 
         $days = $this->buildDays($year, $month);
 
-        $stored = K3PengusahaanTimeFrame::query()
-            ->where('unit_id', $unit->id)
-            ->where('year', $year)
-            ->where('month', $month)
-            ->orderBy('sort_order')
-            ->orderBy('id')
-            ->get();
-
-        if ($stored->isEmpty()) {
-            $unitActivities = K3ActivityType::query()
-                ->where('unit_id', $unit->id)
-                ->where('is_active', true)
+        [$stored, $unitActivities] = UlReportScope::run($induk, function () use ($induk, $year, $month): array {
+            $stored = K3PengusahaanTimeFrame::query()
+                ->where('unit_id', $induk->id)
+                ->where('year', $year)
+                ->where('month', $month)
+                ->orderBy('unit_id')
                 ->orderBy('sort_order')
-                ->orderBy('code')
+                ->orderBy('id')
                 ->get();
 
+            $unitActivities = $stored->isEmpty()
+                ? K3ActivityType::query()
+                    ->where('unit_id', $induk->id)
+                    ->where('is_active', true)
+                    ->orderBy('sort_order')
+                    ->orderBy('code')
+                    ->get()
+                    ->unique('code')
+                    ->values()
+                : collect();
+
+            return [$stored, $unitActivities];
+        });
+
+        if ($stored->isEmpty()) {
             if ($unitActivities->isNotEmpty()) {
                 $rows = $unitActivities->values()->map(fn (K3ActivityType $type, int $index): array => [
                     'id' => null,
@@ -118,19 +122,16 @@ class PengusahaanTimeFrameController extends Controller
         }
 
         return Inertia::render('pengusahaan/k3/time-frame/index', [
-            'unit' => [
-                'id' => $unit->id,
-                'name' => $unit->name,
-            ],
+            'unit' => $this->ulUnitPayload($induk, $ulLabel),
             'filters' => [
-                'unit_id' => $unit->id,
+                'unit_id' => $induk->id,
                 'month' => $month,
                 'year' => $year,
             ],
             'days' => $days,
             'rows' => $rows,
             'options' => [
-                'units' => $units->all(),
+                'units' => $options->all(),
                 'years' => range($year - 3, $year + 1),
             ],
             'can_write' => $user->hasPermissionTo(PermissionName::K3PengusahaanWrite),
@@ -141,6 +142,8 @@ class PengusahaanTimeFrameController extends Controller
     {
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanWrite), 403);
+
+        [$induk, , $ulLabel, $ulUnitIds] = $this->resolvePengusahaanUl($request, $user, requireParam: true);
 
         $validated = $request->validate([
             'unit_id' => ['required', 'integer', 'exists:units,id'],
@@ -158,15 +161,12 @@ class PengusahaanTimeFrameController extends Controller
             'rows.*.sort_order' => ['nullable', 'integer'],
         ]);
 
-        $unit = Unit::query()->findOrFail($validated['unit_id']);
-        abort_unless($user->canAccessUnit($unit), 403);
-
         $month = (int) $validated['month'];
         $year = (int) $validated['year'];
 
-        DB::transaction(function () use ($validated, $unit, $month, $year, $user): void {
+        DB::transaction(function () use ($validated, $induk, $ulUnitIds, $month, $year, $user): void {
             K3PengusahaanTimeFrame::query()
-                ->where('unit_id', $unit->id)
+                ->whereIn('unit_id', $ulUnitIds)
                 ->where('year', $year)
                 ->where('month', $month)
                 ->delete();
@@ -189,7 +189,7 @@ class PengusahaanTimeFrameController extends Controller
                     ->all();
 
                 K3PengusahaanTimeFrame::query()->create([
-                    'unit_id' => $unit->id,
+                    'unit_id' => $induk->id,
                     'year' => $year,
                     'month' => $month,
                     'no_urut' => $row['no_urut'] ?? ($index + 1),
@@ -206,9 +206,9 @@ class PengusahaanTimeFrameController extends Controller
 
         $this->activityLogger->log(
             ActivityEvent::Updated,
-            "Menyimpan Time Frame K3 & Keamanan {$unit->name} {$month}/{$year}",
-            $unit,
-            unit: $unit->id,
+            "Menyimpan Time Frame K3 & Keamanan {$ulLabel} {$month}/{$year}",
+            $induk,
+            unit: $induk->id,
         );
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Time Frame K3 & Keamanan berhasil disimpan.']);

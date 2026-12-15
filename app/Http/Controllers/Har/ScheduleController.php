@@ -7,6 +7,7 @@ use App\Enums\MaintenanceScope;
 use App\Enums\PermissionName;
 use App\Enums\SchedulePlanType;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
+use App\Http\Controllers\Concerns\ResolvesPengusahaanUl;
 use App\Http\Controllers\Controller;
 use App\Models\HarJadwalP0P5;
 use App\Models\Holiday;
@@ -42,7 +43,7 @@ use Inertia\Response;
  */
 class ScheduleController extends Controller
 {
-    use AuthorizesFieldInput;
+    use AuthorizesFieldInput, ResolvesPengusahaanUl;
 
     /** Static kop of the six sheets (FMKD-314-10.3.1-A1). */
     private const DOCUMENT = ['number' => 'FMKD-314-10.3.1-A1', 'revision' => '01', 'date' => '31 JULI 2024'];
@@ -66,7 +67,7 @@ class ScheduleController extends Controller
         $user = $request->user();
         abort_unless($this->canView($user), 403);
 
-        return Inertia::render('pengusahaan/har/rencana-realisasi/index', $this->pageProps($request, $this->canWrite($user)));
+        return Inertia::render('pengusahaan/har/rencana-realisasi/index', $this->pageProps($request, $this->canWrite($user), ulMode: true));
     }
 
     /**
@@ -82,7 +83,7 @@ class ScheduleController extends Controller
         abort_unless(isset(self::JADWAL[$scope]), 404);
 
         return Inertia::render($scope === 'air' ? 'har/jadwal/pengukuran-air/index' : 'har/jadwal/monitoring-pelumas/index', [
-            ...$this->pageProps($request, $user->hasPermissionTo(PermissionName::HarInputWrite)),
+            ...$this->pageProps($request, $user->hasPermissionTo(PermissionName::HarInputWrite), ulMode: false),
             'jadwal' => ['scope' => $scope, ...self::JADWAL[$scope]],
         ]);
     }
@@ -96,37 +97,51 @@ class ScheduleController extends Controller
 
         $request->validate(['sheets.*.scope' => ['required', Rule::in([$scope])]]);
 
-        return $this->save($request, self::JADWAL[$scope]['title']);
+        return $this->save($request, self::JADWAL[$scope]['title'], ulMode: false);
     }
 
     /**
      * @return array<string, mixed>
      */
-    private function pageProps(Request $request, bool $canWrite): array
+    private function pageProps(Request $request, bool $canWrite, bool $ulMode = false): array
     {
         $user = $request->user();
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
+        if ($ulMode) {
+            [$unit, $ulOptions, $ulLabel, $unitIds] = $this->resolvePengusahaanUl($request, $user, forbidForeign: true);
+            $unitOptions = $ulOptions->all();
+            $unitLabel = strtoupper($ulLabel);
+        } else {
+            $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
+            abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
 
-        $unit = $units->firstWhere('id', (int) $request->integer('unit_id')) ?? $units->first();
+            $unit = $units->firstWhere('id', (int) $request->integer('unit_id')) ?? $units->first();
+            $unitIds = [$unit->id];
+            $unitOptions = $units->all();
+            $unitLabel = 'UL'.strtoupper($unit->name);
+        }
+
         $now = Carbon::now();
         $month = (int) ($request->integer('month') ?: $now->month);
         $year = (int) ($request->integer('year') ?: $now->year);
 
-        $machines = Machine::query()->where('unit_id', $unit->id)->where('is_active', true)->orderBy('name')
+        $machines = Machine::query()
+            ->whereIn('unit_id', $unitIds)
+            ->where('is_active', true)
+            ->orderBy('unit_id')
+            ->orderBy('name')
             ->get(['id', 'name', 'type', 'serial_number']);
 
         $stored = MaintenanceSchedule::query()
-            ->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)
+            ->whereIn('unit_id', $unitIds)->where('year', $year)->where('month', $month)
             ->get()
             ->groupBy(fn (MaintenanceSchedule $s): string => $s->scope->value);
-        // The P0 - P5 days are those of the Jadwal / Laporan P0 - P5 when it holds the machine.
-        $p0p5 = HarJadwalP0P5::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->get()->keyBy('machine_id');
+        // The P0 - P5 days are pulled initially from Jadwal / Laporan P0 - P5 when Pengusahaan has no saved override yet.
+        $p0p5 = HarJadwalP0P5::query()->whereIn('unit_id', $unitIds)->where('year', $year)->where('month', $month)->get()->keyBy('machine_id');
         // Realisasi Monitoring Pelumas also marks the Formulir PdM Pengukuran Kualitas Pelumas test dates.
-        $lubeTests = PelumasRealisasiSync::testDays($unit->id, $year, $month);
+        $lubeTests = PelumasRealisasiSync::testDays($unitIds, $year, $month);
 
         $scopes = collect(MaintenanceScope::cases())->mapWithKeys(fn (MaintenanceScope $scope): array => [
-            $scope->value => $machines->map(function (Machine $machine) use ($stored, $scope, $p0p5, $lubeTests): array {
+            $scope->value => $machines->map(function (Machine $machine) use ($stored, $scope, $p0p5, $lubeTests, $ulMode): array {
                 $records = ($stored->get($scope->value) ?? collect())->where('engine_id', $machine->id);
                 $jadwal = $scope === MaintenanceScope::Har ? $p0p5->get($machine->id) : null;
 
@@ -141,6 +156,7 @@ class ScheduleController extends Controller
                             $jadwal,
                             $plan,
                             $scope === MaintenanceScope::Pelumas && $plan === SchedulePlanType::Realisasi ? ($lubeTests[$machine->id] ?? []) : [],
+                            $ulMode,
                         ),
                     ])->all(),
                 ];
@@ -149,12 +165,12 @@ class ScheduleController extends Controller
 
         return [
             'filters' => ['unit_id' => $unit->id, 'month' => $month, 'year' => $year],
-            'unit_label' => 'UL'.strtoupper($unit->name),
+            'unit_label' => $unitLabel,
             'days' => $this->days($year, $month),
             'scopes' => $scopes,
             'document' => self::DOCUMENT,
             'options' => [
-                'units' => $units->all(),
+                'units' => $unitOptions,
                 'years' => range($now->year - 3, $now->year + 1),
             ],
             'can_write' => $canWrite,
@@ -165,14 +181,20 @@ class ScheduleController extends Controller
     {
         abort_unless($this->canWrite($request->user()), 403);
 
-        return $this->save($request, 'rencana & realisasi pemeliharaan');
+        return $this->save($request, 'rencana & realisasi pemeliharaan', ulMode: true);
     }
 
-    private function save(Request $request, string $label): RedirectResponse
+    private function save(Request $request, string $label, bool $ulMode = false): RedirectResponse
     {
         $user = $request->user();
-        $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-        abort_unless($user->canAccessUnit($unit), 403);
+        if ($ulMode) {
+            [$unit, , $displayLabel, $unitIds] = $this->resolvePengusahaanUl($request, $user, requireParam: true);
+        } else {
+            $unit = Unit::query()->findOrFail($request->integer('unit_id'));
+            abort_unless($user->canAccessUnit($unit), 403);
+            $displayLabel = $unit->name;
+            $unitIds = [$unit->id];
+        }
 
         $validated = $request->validate([
             'month' => ['required', 'integer', 'between:1,12'],
@@ -181,7 +203,7 @@ class ScheduleController extends Controller
             'sheets.*.scope' => ['required', new Enum(MaintenanceScope::class)],
             'sheets.*.plan_type' => ['required', new Enum(SchedulePlanType::class)],
             'sheets.*.rows' => ['present', 'array'],
-            'sheets.*.rows.*.engine_id' => ['required', 'integer', Rule::exists('machines', 'id')->where('unit_id', $unit->id)],
+            'sheets.*.rows.*.engine_id' => ['required', 'integer', Rule::exists('machines', 'id')->whereIn('unit_id', $unitIds)],
             'sheets.*.rows.*.days' => ['nullable', 'array'],
             'sheets.*.rows.*.durasi' => ['nullable', 'array'],
             'sheets.*.rows.*.jam_operasi' => ['nullable', 'string', 'max:50'],
@@ -191,17 +213,36 @@ class ScheduleController extends Controller
 
         $month = (int) $validated['month'];
         $year = (int) $validated['year'];
+
+        $engineIds = collect($validated['sheets'])
+            ->flatMap(fn (array $sheet): array => array_column($sheet['rows'], 'engine_id'))
+            ->map(fn ($id): int => (int) $id)
+            ->unique()
+            ->values();
+        $machineUnitIds = Machine::query()->whereIn('id', $engineIds)->pluck('unit_id', 'id');
+
+        $affectedUnits = $ulMode
+            ? Unit::query()->whereIn('id', $machineUnitIds->values()->unique()->all() ?: [$unit->id])->get()
+            : collect([$unit]);
+
         $reminderKeys = collect($validated['sheets'])->pluck('scope')->unique()
             ->map(fn (string $scope): ?string => self::REMINDERS[$scope] ?? null)->filter()->values();
-        $before = $reminderKeys->mapWithKeys(fn (string $key): array => [$key => $this->notifier->todayScheduleRecipientKeys($key, $unit->id, $month, $year)]);
+        $before = $affectedUnits->mapWithKeys(fn (Unit $targetUnit): array => [
+            $targetUnit->id => $reminderKeys->mapWithKeys(fn (string $key): array => [
+                $key => $this->notifier->todayScheduleRecipientKeys($key, $targetUnit->id, $month, $year),
+            ])->all(),
+        ]);
 
-        DB::transaction(function () use ($validated, $unit, $month, $year, $user): void {
+        DB::transaction(function () use ($validated, $unit, $machineUnitIds, $month, $year, $user): void {
             foreach ($validated['sheets'] as $sheet) {
                 foreach ($sheet['rows'] as $row) {
+                    $engineId = (int) $row['engine_id'];
+                    $targetUnitId = (int) ($machineUnitIds->get($engineId) ?? $unit->id);
+
                     MaintenanceSchedule::query()->updateOrCreate(
                         [
-                            'unit_id' => $unit->id, 'year' => $year, 'month' => $month,
-                            'engine_id' => (int) $row['engine_id'],
+                            'unit_id' => $targetUnitId, 'year' => $year, 'month' => $month,
+                            'engine_id' => $engineId,
                             'scope' => $sheet['scope'], 'plan_type' => $sheet['plan_type'],
                         ],
                         [
@@ -215,32 +256,17 @@ class ScheduleController extends Controller
                     );
                 }
             }
-
-            // The P0 - P5 days go to the Jadwal / Laporan P0 - P5 too.
-            $har = collect($validated['sheets'])->where('scope', MaintenanceScope::Har->value)->keyBy('plan_type');
-            if ($har->isNotEmpty()) {
-                $rencana = collect($har->get(SchedulePlanType::Rencana->value)['rows'] ?? [])->keyBy('engine_id');
-                $realisasi = collect($har->get(SchedulePlanType::Realisasi->value)['rows'] ?? [])->keyBy('engine_id');
-
-                foreach ($rencana->keys()->merge($realisasi->keys())->unique() as $engineId) {
-                    HarP0P5ScheduleSync::fromSheets(
-                        $unit->id, (int) $engineId, $year, $month,
-                        $this->dayValues($rencana->get($engineId)['days'] ?? []),
-                        $this->dayValues($realisasi->get($engineId)['days'] ?? []),
-                        $this->dayValues($realisasi->get($engineId)['durasi'] ?? []),
-                        $user->id,
-                    );
-                }
-            }
         });
 
-        foreach ($before as $key => $previous) {
-            $this->notifier->scheduleUpdated($unit, $key, $month, $year, $user, $previous);
+        foreach ($affectedUnits as $targetUnit) {
+            foreach ($reminderKeys as $key) {
+                $this->notifier->scheduleUpdated($targetUnit, $key, $month, $year, $user, $before->get($targetUnit->id, [])[$key] ?? []);
+            }
         }
 
         $this->activityLogger->log(
             ActivityEvent::Updated,
-            "Menyimpan {$label} {$unit->name} {$month}/{$year}",
+            "Menyimpan {$label} {$displayLabel} {$month}/{$year}",
             $unit,
             unit: $unit->id,
         );
@@ -251,22 +277,22 @@ class ScheduleController extends Controller
     }
 
     /**
+     * @param  list<int>  $testDays  Formulir PdM test days added as realisasi (pelumas)
      * @return array{days: object, durasi: object, jam_operasi: string, keterangan: string, status_note: string}
      */
-    /**
-     * @param  list<int>  $testDays  Formulir PdM test days added as realisasi (pelumas)
-     */
-    private function sheet(?MaintenanceSchedule $record, ?HarJadwalP0P5 $jadwal = null, ?SchedulePlanType $plan = null, array $testDays = []): array
+    private function sheet(?MaintenanceSchedule $record, ?HarJadwalP0P5 $jadwal = null, ?SchedulePlanType $plan = null, array $testDays = [], bool $ulMode = false): array
     {
         $days = $record?->schedule_data ?? [];
         $durasi = $record?->durasi_data ?? [];
 
-        if ($jadwal !== null) {
+        if ($record === null && $jadwal !== null) {
             $days = HarP0P5ScheduleSync::days($plan === SchedulePlanType::Rencana ? $jadwal->rencana : $jadwal->realisasi);
             $durasi = $plan === SchedulePlanType::Realisasi ? HarP0P5ScheduleSync::days($jadwal->durasi) : [];
         }
 
-        $days = PelumasRealisasiSync::merge($days, $testDays);
+        if (! $ulMode || $record === null) {
+            $days = PelumasRealisasiSync::merge($days, $testDays);
+        }
 
         return [
             'days' => (object) $days,

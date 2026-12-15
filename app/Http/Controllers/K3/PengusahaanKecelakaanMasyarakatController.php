@@ -4,10 +4,10 @@ namespace App\Http\Controllers\K3;
 
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
+use App\Http\Controllers\Concerns\ResolvesPengusahaanUl;
 use App\Http\Controllers\Controller;
 use App\Models\K3PengusahaanKecelakaanMasyarakat;
 use App\Models\K3PengusahaanKecelakaanMasyarakatItem;
-use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\K3\PengusahaanProjectPull;
 use App\Services\Reports\UlReportScope;
@@ -20,6 +20,8 @@ use Inertia\Response;
 
 class PengusahaanKecelakaanMasyarakatController extends Controller
 {
+    use ResolvesPengusahaanUl;
+
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
     public function index(Request $request): Response
@@ -27,26 +29,18 @@ class PengusahaanKecelakaanMasyarakatController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanView), 403);
 
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        if ($request->filled('unit_id')) {
-            $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-            abort_unless($user->canAccessUnit($unit), 403);
-        } else {
-            $unit = $units->first();
-        }
+        [$induk, $options, $ulLabel] = $this->resolvePengusahaanUl($request, $user, forbidForeign: true);
 
         $now = Carbon::now();
         $month = max(1, min(12, (int) ($request->integer('month') ?: $now->month)));
         $year = (int) ($request->integer('year') ?: $now->year);
 
-        $record = UlReportScope::first(K3PengusahaanKecelakaanMasyarakat::query()
+        $record = UlReportScope::run($induk, fn () => UlReportScope::first(K3PengusahaanKecelakaanMasyarakat::query()
             ->with('items')
-            ->where('unit_id', $unit->id)
+            ->where('unit_id', $induk->id)
             ->where('year', $year)
             ->where('month', $month)
-        );
+        ));
 
         $hasSaved = $record !== null;
 
@@ -73,18 +67,15 @@ class PengusahaanKecelakaanMasyarakatController extends Controller
 
         return Inertia::render('pengusahaan/k3/kecelakaan-masyarakat/index', [
             // Tarik dari Input K3 (user, 2026-12-11): loaded only on request.
-            'project_pull' => Inertia::optional(fn (): ?array => app(PengusahaanProjectPull::class)->for('kecelakaan-masyarakat', $unit, $year, $month)),
-            'unit' => [
-                'id' => $unit->id,
-                'name' => $unit->name,
-            ],
+            'project_pull' => Inertia::optional(fn (): ?array => UlReportScope::run($induk, fn (): ?array => app(PengusahaanProjectPull::class)->for('kecelakaan-masyarakat', $induk, $year, $month))),
+            'unit' => $this->ulUnitPayload($induk, $ulLabel),
             'filters' => [
-                'unit_id' => $unit->id,
+                'unit_id' => $induk->id,
                 'month' => $month,
                 'year' => $year,
             ],
             'options' => [
-                'units' => $units->all(),
+                'units' => $options->all(),
                 'years' => range($now->year - 3, $now->year + 1),
             ],
             'record' => $recordData,
@@ -98,8 +89,7 @@ class PengusahaanKecelakaanMasyarakatController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanWrite), 403);
 
-        $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-        abort_unless($user->canAccessUnit($unit), 403);
+        [$induk, , $ulLabel] = $this->resolvePengusahaanUl($request, $user, requireParam: true);
 
         $validated = $request->validate([
             'unit_id' => ['required', 'integer', 'exists:units,id'],
@@ -123,12 +113,13 @@ class PengusahaanKecelakaanMasyarakatController extends Controller
         $month = (int) $validated['month'];
         $year = (int) $validated['year'];
         $isNihil = (bool) $validated['is_nihil'];
+        $otherIds = $this->otherUlUnitIds($induk);
 
-        DB::transaction(function () use ($unit, $year, $month, $isNihil, $validated, $user): void {
+        DB::transaction(function () use ($induk, $otherIds, $year, $month, $isNihil, $validated, $user): void {
             /** @var K3PengusahaanKecelakaanMasyarakat $laporan */
             $laporan = K3PengusahaanKecelakaanMasyarakat::query()->updateOrCreate(
                 [
-                    'unit_id' => $unit->id,
+                    'unit_id' => $induk->id,
                     'year' => $year,
                     'month' => $month,
                 ],
@@ -143,6 +134,11 @@ class PengusahaanKecelakaanMasyarakatController extends Controller
 
             // Always clear old items
             $laporan->items()->delete();
+
+            $this->cleanupSiblingUnitHeaders(K3PengusahaanKecelakaanMasyarakat::class, $otherIds, [
+                'year' => $year,
+                'month' => $month,
+            ]);
 
             if (! $isNihil && ! empty($validated['items'])) {
                 $itemsToInsert = [];
@@ -172,9 +168,9 @@ class PengusahaanKecelakaanMasyarakatController extends Controller
 
         $this->activityLogger->log(
             ActivityEvent::Updated,
-            "Menyimpan Laporan Bulanan Kecelakaan Masyarakat Umum {$unit->name} {$month}/{$year}",
-            $unit,
-            unit: $unit->id,
+            "Menyimpan Laporan Bulanan Kecelakaan Masyarakat Umum {$ulLabel} {$month}/{$year}",
+            $induk,
+            unit: $induk->id,
         );
 
         Inertia::flash('toast', [

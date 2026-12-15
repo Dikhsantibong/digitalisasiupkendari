@@ -31,8 +31,10 @@ class LogistikFormRows
     /**
      * Validate the posted rows and replace the period's rows with them (blank
      * rows are skipped; computed columns are not stored).
+     *
+     * @param  list<int>  $cleanupUnitIds  Additional sibling unit IDs whose rows for this form/period should be consolidated on save.
      */
-    public function save(Request $request, LogistikForm $definition, Unit $unit, int $month, int $year): void
+    public function save(Request $request, LogistikForm $definition, Unit $unit, int $month, int $year, array $cleanupUnitIds = []): void
     {
         $rules = [
             'rows' => ['present', 'array', 'max:300'],
@@ -56,11 +58,18 @@ class LogistikFormRows
         }
         $validated = $request->validate($rules);
 
-        DB::transaction(function () use ($validated, $request, $definition, $unit, $month, $year): void {
-            $this->query($definition, $unit, $month, $year)->delete();
+        $allUnitIds = array_values(array_unique([$unit->id, ...$cleanupUnitIds]));
+
+        DB::transaction(function () use ($validated, $request, $definition, $unit, $month, $year, $allUnitIds): void {
+            LogistikFormRow::query()
+                ->whereIn('unit_id', $allUnitIds)
+                ->where('form', $definition->key())
+                ->where('year', $year)
+                ->where('month', $month)
+                ->delete();
 
             foreach (array_values($validated['rows']) as $index => $row) {
-                $data = $this->clean($definition, $unit, (array) ($row['data'] ?? []), (array) $request->file("rows.{$index}.files", []));
+                $data = $this->clean($definition, $unit, (array) ($row['data'] ?? []), (array) $request->file("rows.{$index}.files", []), $allUnitIds);
                 if ($data === null) {
                     continue;
                 }
@@ -135,11 +144,16 @@ class LogistikFormRows
      *
      * @param  array<string, mixed>  $data
      * @param  array<string, UploadedFile>  $files
+     * @param  list<int>  $allowedFolderUnitIds
      * @return array<string, mixed>|null
      */
-    private function clean(LogistikForm $definition, Unit $unit, array $data, array $files): ?array
+    private function clean(LogistikForm $definition, Unit $unit, array $data, array $files, array $allowedFolderUnitIds = []): ?array
     {
         $folder = "logistik/form/{$definition->key()}/{$unit->id}";
+        $allowedPrefixes = array_map(
+            fn (int $id): string => "logistik/form/{$definition->key()}/{$id}/",
+            $allowedFolderUnitIds === [] ? [$unit->id] : $allowedFolderUnitIds,
+        );
         $clean = [];
         $filled = false;
         $ticked = [];
@@ -155,7 +169,7 @@ class LogistikFormRows
             if ($column['type'] === 'image') {
                 $value = isset($files[$key]) && $files[$key] instanceof UploadedFile
                     ? $files[$key]->store($folder, 'public')
-                    : (is_string($value) && str_starts_with($value, $folder.'/') ? $value : null);
+                    : (is_string($value) && collect($allowedPrefixes)->contains(fn (string $p): bool => str_starts_with($value, $p)) ? $value : null);
                 $filled = $filled || $value !== null;
             } elseif ($column['type'] === 'check') {
                 // One tick per `exclusive` group (e.g. Open / Close): the first one wins.

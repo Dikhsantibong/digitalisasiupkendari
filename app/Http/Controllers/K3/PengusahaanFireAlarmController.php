@@ -4,10 +4,10 @@ namespace App\Http\Controllers\K3;
 
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
+use App\Http\Controllers\Concerns\ResolvesPengusahaanUl;
 use App\Http\Controllers\Controller;
 use App\Models\K3PengusahaanFireAlarm;
 use App\Models\K3PengusahaanFireAlarmItem;
-use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\K3\PengusahaanProjectPull;
 use App\Services\Reports\UlReportScope;
@@ -20,6 +20,8 @@ use Inertia\Response;
 
 class PengusahaanFireAlarmController extends Controller
 {
+    use ResolvesPengusahaanUl;
+
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
     public function index(Request $request): Response
@@ -27,26 +29,37 @@ class PengusahaanFireAlarmController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanView), 403);
 
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        if ($request->filled('unit_id')) {
-            $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-            abort_unless($user->canAccessUnit($unit), 403);
-        } else {
-            $unit = $units->first();
-        }
+        [$induk, $options, $ulLabel] = $this->resolvePengusahaanUl($request, $user, forbidForeign: true);
 
         $now = Carbon::now();
         $month = max(1, min(12, (int) ($request->integer('month') ?: $now->month)));
         $year = (int) ($request->integer('year') ?: $now->year);
 
-        $record = UlReportScope::first(K3PengusahaanFireAlarm::query()
-            ->with('items')
-            ->where('unit_id', $unit->id)
-            ->where('year', $year)
-            ->where('month', $month)
-        );
+        [$record, $previous] = UlReportScope::run($induk, function () use ($induk, $year, $month): array {
+            $record = UlReportScope::first(K3PengusahaanFireAlarm::query()
+                ->with('items')
+                ->where('unit_id', $induk->id)
+                ->where('year', $year)
+                ->where('month', $month)
+            );
+
+            $previous = $record === null
+                ? UlReportScope::first(K3PengusahaanFireAlarm::query()
+                    ->with('items')
+                    ->where('unit_id', $induk->id)
+                    ->where(function ($q) use ($year, $month) {
+                        $q->where('year', '<', $year)
+                            ->orWhere(function ($q2) use ($year, $month) {
+                                $q2->where('year', $year)
+                                    ->where('month', '<', $month);
+                            });
+                    })
+                    ->orderByDesc('year')
+                    ->orderByDesc('month'))
+                : null;
+
+            return [$record, $previous];
+        });
 
         $hasSaved = $record !== null;
 
@@ -67,63 +80,43 @@ class PengusahaanFireAlarmController extends Controller
             $tanggalDokumen = $record->tanggal_dokumen;
             $tanggalPeriksa = $record->tanggal_periksa ?? '';
             $catatan = $record->catatan ?? '';
+        } elseif ($previous && $previous->items->isNotEmpty()) {
+            $itemsData = $previous->items->map(fn (K3PengusahaanFireAlarmItem $item, int $idx): array => [
+                'id' => null,
+                'no_urut' => $item->no_urut ?: ($idx + 1),
+                'lokasi' => $item->lokasi,
+                'tanggal_periksa' => $item->tanggal_periksa ?? '',
+                'kondisi' => $item->kondisi ?? 'Baik',
+                'panel_indikator' => $item->panel_indikator ?? 'Baik',
+                'keterangan' => $item->keterangan ?? '',
+                'sort_order' => $item->sort_order ?? $idx,
+            ])->all();
+
+            $noDokumen = $previous->no_dokumen;
+            $revisi = $previous->revisi;
+            $tanggalDokumen = $previous->tanggal_dokumen;
+            $tanggalPeriksa = $previous->tanggal_periksa ?? '';
+            $catatan = '';
         } else {
-            // Check if there is any earlier record for this unit to prefill
-            $previous = K3PengusahaanFireAlarm::query()
-                ->with('items')
-                ->where('unit_id', $unit->id)
-                ->where(function ($q) use ($year, $month) {
-                    $q->where('year', '<', $year)
-                        ->orWhere(function ($q2) use ($year, $month) {
-                            $q2->where('year', $year)
-                                ->where('month', '<', $month);
-                        });
-                })
-                ->orderByDesc('year')
-                ->orderByDesc('month')
-                ->first();
-
-            if ($previous && $previous->items->isNotEmpty()) {
-                $itemsData = $previous->items->map(fn (K3PengusahaanFireAlarmItem $item, int $idx): array => [
-                    'id' => null,
-                    'no_urut' => $item->no_urut ?: ($idx + 1),
-                    'lokasi' => $item->lokasi,
-                    'tanggal_periksa' => $item->tanggal_periksa ?? '',
-                    'kondisi' => $item->kondisi ?? 'Baik',
-                    'panel_indikator' => $item->panel_indikator ?? 'Baik',
-                    'keterangan' => $item->keterangan ?? '',
-                    'sort_order' => $item->sort_order ?? $idx,
-                ])->all();
-
-                $noDokumen = $previous->no_dokumen;
-                $revisi = $previous->revisi;
-                $tanggalDokumen = $previous->tanggal_dokumen;
-                $tanggalPeriksa = $previous->tanggal_periksa ?? '';
-                $catatan = '';
-            } else {
-                $itemsData = K3PengusahaanFireAlarm::buildDefaultRows();
-                $noDokumen = 'SMT-FM-AK3-12.06';
-                $revisi = '00';
-                $tanggalDokumen = '23 SEPTEMBER 2019';
-                $tanggalPeriksa = '';
-                $catatan = '';
-            }
+            $itemsData = K3PengusahaanFireAlarm::buildDefaultRows();
+            $noDokumen = 'SMT-FM-AK3-12.06';
+            $revisi = '00';
+            $tanggalDokumen = '23 SEPTEMBER 2019';
+            $tanggalPeriksa = '';
+            $catatan = '';
         }
 
         return Inertia::render('pengusahaan/k3/fire-alarm/index', [
             // Tarik dari Input K3 (user, 2026-12-11): loaded only on request.
-            'project_pull' => Inertia::optional(fn (): ?array => app(PengusahaanProjectPull::class)->for('fire-alarm', $unit, $year, $month)),
-            'unit' => [
-                'id' => $unit->id,
-                'name' => $unit->name,
-            ],
+            'project_pull' => Inertia::optional(fn (): ?array => UlReportScope::run($induk, fn (): ?array => app(PengusahaanProjectPull::class)->for('fire-alarm', $induk, $year, $month))),
+            'unit' => $this->ulUnitPayload($induk, $ulLabel),
             'filters' => [
-                'unit_id' => $unit->id,
+                'unit_id' => $induk->id,
                 'month' => $month,
                 'year' => $year,
             ],
             'options' => [
-                'units' => $units->all(),
+                'units' => $options->all(),
                 'years' => range($now->year - 3, $now->year + 1),
             ],
             'record' => [
@@ -144,8 +137,7 @@ class PengusahaanFireAlarmController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanWrite), 403);
 
-        $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-        abort_unless($user->canAccessUnit($unit), 403);
+        [$induk, , $ulLabel] = $this->resolvePengusahaanUl($request, $user, requireParam: true);
 
         $validated = $request->validate([
             'unit_id' => ['required', 'integer', 'exists:units,id'],
@@ -166,10 +158,12 @@ class PengusahaanFireAlarmController extends Controller
             'items.*.sort_order' => ['nullable', 'integer'],
         ]);
 
-        $record = DB::transaction(function () use ($validated, $user): K3PengusahaanFireAlarm {
+        $otherIds = $this->otherUlUnitIds($induk);
+
+        $record = DB::transaction(function () use ($validated, $induk, $otherIds, $user): K3PengusahaanFireAlarm {
             $record = K3PengusahaanFireAlarm::query()->updateOrCreate(
                 [
-                    'unit_id' => $validated['unit_id'],
+                    'unit_id' => $induk->id,
                     'year' => $validated['year'],
                     'month' => $validated['month'],
                 ],
@@ -185,6 +179,11 @@ class PengusahaanFireAlarmController extends Controller
 
             // Recreate items cleanly
             $record->items()->delete();
+
+            $this->cleanupSiblingUnitHeaders(K3PengusahaanFireAlarm::class, $otherIds, [
+                'year' => $validated['year'],
+                'month' => $validated['month'],
+            ]);
 
             $itemsToInsert = [];
             $now = now();
@@ -212,16 +211,16 @@ class PengusahaanFireAlarmController extends Controller
 
         $this->activityLogger->log(
             event: ActivityEvent::Created,
-            description: "Menyimpan pemeriksaan fire alarm bulan {$validated['month']} tahun {$validated['year']} untuk unit {$unit->name}",
+            description: "Menyimpan pemeriksaan fire alarm bulan {$validated['month']} tahun {$validated['year']} untuk unit {$ulLabel}",
             subject: $record,
             properties: [
-                'unit_id' => $unit->id,
-                'unit_name' => $unit->name,
+                'unit_id' => $induk->id,
+                'unit_name' => $ulLabel,
                 'month' => $validated['month'],
                 'year' => $validated['year'],
                 'items_count' => count($validated['items']),
             ],
-            unit: $unit,
+            unit: $induk,
         );
 
         return redirect()->back()->with('success', 'Pemeriksaan fire alarm berhasil disimpan.');

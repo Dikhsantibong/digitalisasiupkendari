@@ -4,11 +4,11 @@ namespace App\Http\Controllers\K3;
 
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
+use App\Http\Controllers\Concerns\ResolvesPengusahaanUl;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\PublicMediaController;
 use App\Models\K3PengusahaanPatrolSecurity;
 use App\Models\K3PengusahaanPatrolSecurityItem;
-use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\K3\PengusahaanProjectPull;
 use App\Services\Reports\UlReportScope;
@@ -23,6 +23,8 @@ use Inertia\Response;
 
 class PengusahaanPatrolSecurityController extends Controller
 {
+    use ResolvesPengusahaanUl;
+
     public const MAX_EVIDENCE = 6;
 
     public function __construct(private readonly ActivityLogger $activityLogger) {}
@@ -32,15 +34,7 @@ class PengusahaanPatrolSecurityController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanView), 403);
 
-        $units = Unit::query()->visibleTo($user)->where('is_active', true)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        if ($request->filled('unit_id')) {
-            $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-            abort_unless($user->canAccessUnit($unit), 403);
-        } else {
-            $unit = $units->first();
-        }
+        [$induk, $options, $ulLabel] = $this->resolvePengusahaanUl($request, $user, forbidForeign: true);
 
         $now = Carbon::now();
         $month = max(1, min(12, (int) ($request->integer('month') ?: $now->month)));
@@ -57,12 +51,44 @@ class PengusahaanPatrolSecurityController extends Controller
             }
         }
 
-        $record = UlReportScope::first(K3PengusahaanPatrolSecurity::query()
-            ->with('items')
-            ->where('unit_id', $unit->id)
-            ->where('year', $year)
-            ->where('month', $month)
-        );
+        [$record, $prevRecord, $evidencePaths] = UlReportScope::run($induk, function () use ($induk, $year, $month): array {
+            $record = UlReportScope::first(K3PengusahaanPatrolSecurity::query()
+                ->with('items')
+                ->where('unit_id', $induk->id)
+                ->where('year', $year)
+                ->where('month', $month)
+            );
+
+            $evidencePaths = $record !== null
+                ? K3PengusahaanPatrolSecurity::query()
+                    ->where('unit_id', $induk->id)
+                    ->where('year', $year)
+                    ->where('month', $month)
+                    ->get(['evidence'])
+                    ->pluck('evidence')
+                    ->flatten()
+                    ->filter(fn (mixed $p): bool => is_string($p) && $p !== '')
+                    ->unique()
+                    ->values()
+                    ->all()
+                : [];
+
+            $prevRecord = ($record === null || $record->items->isEmpty())
+                ? UlReportScope::first(K3PengusahaanPatrolSecurity::query()
+                    ->with('items')
+                    ->where('unit_id', $induk->id)
+                    ->where(function ($q) use ($year, $month) {
+                        $q->where('year', '<', $year)
+                            ->orWhere(function ($q2) use ($year, $month) {
+                                $q2->where('year', $year)->where('month', '<', $month);
+                            });
+                    })
+                    ->orderByDesc('year')
+                    ->orderByDesc('month'))
+                : null;
+
+            return [$record, $prevRecord, $evidencePaths];
+        });
 
         $hasSaved = $record !== null;
 
@@ -80,20 +106,6 @@ class PengusahaanPatrolSecurityController extends Controller
             $judul = $record->judul ?? 'PATROL CHECK SECURITY';
             $catatan = $record->catatan ?? '';
         } else {
-            // Check previous month for prefill
-            $prevRecord = K3PengusahaanPatrolSecurity::query()
-                ->with('items')
-                ->where('unit_id', $unit->id)
-                ->where(function ($q) use ($year, $month) {
-                    $q->where('year', '<', $year)
-                        ->orWhere(function ($q2) use ($year, $month) {
-                            $q2->where('year', $year)->where('month', '<', $month);
-                        });
-                })
-                ->orderByDesc('year')
-                ->orderByDesc('month')
-                ->first();
-
             if ($prevRecord && $prevRecord->items->isNotEmpty()) {
                 $itemsData = $prevRecord->items->map(function (K3PengusahaanPatrolSecurityItem $item, int $idx) use ($daysInMonth): array {
                     $scans = [];
@@ -113,7 +125,7 @@ class PengusahaanPatrolSecurityController extends Controller
                 })->all();
                 $judul = $prevRecord->judul ?? 'PATROL CHECK SECURITY';
             } else {
-                $itemsData = K3PengusahaanPatrolSecurity::defaultCheckpoints($unit, $year, $month);
+                $itemsData = K3PengusahaanPatrolSecurity::defaultCheckpoints($induk, $year, $month);
                 $judul = 'PATROL CHECK SECURITY';
             }
 
@@ -121,7 +133,7 @@ class PengusahaanPatrolSecurityController extends Controller
         }
 
         $disk = Storage::disk('public');
-        $evidence = collect((array) ($record?->evidence ?? []))
+        $evidence = collect($evidencePaths)
             ->filter(fn (mixed $path): bool => is_string($path) && $path !== '' && $disk->exists($path))
             ->map(fn (string $path): array => [
                 'path' => $path,
@@ -132,20 +144,17 @@ class PengusahaanPatrolSecurityController extends Controller
 
         return Inertia::render('pengusahaan/k3/patrol-security/index', [
             // Tarik dari Input K3 (user, 2026-12-11): loaded only on request.
-            'project_pull' => Inertia::optional(fn (): ?array => app(PengusahaanProjectPull::class)->for('patrol-security', $unit, $year, $month)),
-            'unit' => [
-                'id' => $unit->id,
-                'name' => $unit->name,
-            ],
+            'project_pull' => Inertia::optional(fn (): ?array => UlReportScope::run($induk, fn (): ?array => app(PengusahaanProjectPull::class)->for('patrol-security', $induk, $year, $month))),
+            'unit' => $this->ulUnitPayload($induk, $ulLabel),
             'filters' => [
-                'unit_id' => $unit->id,
+                'unit_id' => $induk->id,
                 'month' => $month,
                 'year' => $year,
             ],
             'days_in_month' => $daysInMonth,
             'sundays' => $sundays,
             'options' => [
-                'units' => $units->all(),
+                'units' => $options->all(),
                 'years' => range($now->year - 3, $now->year + 1),
             ],
             'record' => [
@@ -164,8 +173,7 @@ class PengusahaanPatrolSecurityController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanWrite), 403);
 
-        $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-        abort_unless($user->canAccessUnit($unit), 403);
+        [$induk, , $ulLabel, $ulUnitIds] = $this->resolvePengusahaanUl($request, $user, requireParam: true);
 
         if ($request->filled('items_json')) {
             $decoded = json_decode((string) $request->input('items_json'), true);
@@ -196,14 +204,20 @@ class PengusahaanPatrolSecurityController extends Controller
 
         $daysInMonth = Carbon::createFromDate((int) $validated['year'], (int) $validated['month'], 1)->daysInMonth;
         $removedEvidence = [];
+        $otherIds = $this->otherUlUnitIds($induk);
 
-        DB::transaction(function () use ($validated, $unit, $user, $request, $daysInMonth, &$removedEvidence): void {
-            $existing = UlReportScope::first(K3PengusahaanPatrolSecurity::query()
-                ->where('unit_id', $unit->id)
+        DB::transaction(function () use ($validated, $induk, $ulUnitIds, $otherIds, $ulLabel, $user, $request, $daysInMonth, &$removedEvidence): void {
+            $oldEvidence = K3PengusahaanPatrolSecurity::query()
+                ->whereIn('unit_id', $ulUnitIds)
                 ->where('year', $validated['year'])
                 ->where('month', $validated['month'])
-            );
-            $oldEvidence = array_values(array_filter((array) ($existing?->evidence ?? []), 'is_string'));
+                ->get(['evidence'])
+                ->pluck('evidence')
+                ->flatten()
+                ->filter(fn (mixed $p): bool => is_string($p) && $p !== '')
+                ->unique()
+                ->values()
+                ->all();
 
             $uploads = array_values(array_filter(
                 (array) $request->file('evidence_files', []),
@@ -211,14 +225,16 @@ class PengusahaanPatrolSecurityController extends Controller
             ));
 
             if ($request->has('keep_evidence') || $uploads !== [] || $request->has('evidence_files')) {
-                $prefix = "k3/patrol/{$unit->id}/";
+                $allowedPrefixes = array_map(fn (int $id): string => "k3/patrol/{$id}/", $ulUnitIds);
                 $kept = array_values(array_filter(
                     (array) ($validated['keep_evidence'] ?? []),
-                    fn (mixed $path): bool => is_string($path) && str_starts_with($path, $prefix) && Storage::disk('public')->exists($path),
+                    fn (mixed $path): bool => is_string($path)
+                        && collect($allowedPrefixes)->contains(fn (string $p): bool => str_starts_with($path, $p))
+                        && Storage::disk('public')->exists($path),
                 ));
                 $room = max(0, self::MAX_EVIDENCE - count($kept));
                 foreach (array_slice($uploads, 0, $room) as $file) {
-                    $kept[] = $file->store("k3/patrol/{$unit->id}", 'public');
+                    $kept[] = $file->store("k3/patrol/{$induk->id}", 'public');
                 }
                 $newEvidence = array_slice(array_values(array_unique($kept)), 0, self::MAX_EVIDENCE);
                 $removedEvidence = array_values(array_diff($oldEvidence, $newEvidence));
@@ -228,7 +244,7 @@ class PengusahaanPatrolSecurityController extends Controller
 
             $record = K3PengusahaanPatrolSecurity::updateOrCreate(
                 [
-                    'unit_id' => $unit->id,
+                    'unit_id' => $induk->id,
                     'year' => $validated['year'],
                     'month' => $validated['month'],
                 ],
@@ -241,6 +257,11 @@ class PengusahaanPatrolSecurityController extends Controller
             );
 
             $record->items()->delete();
+
+            $this->cleanupSiblingUnitHeaders(K3PengusahaanPatrolSecurity::class, $otherIds, [
+                'year' => $validated['year'],
+                'month' => $validated['month'],
+            ]);
 
             $computedTotals = array_map(function (array $item) use ($daysInMonth): array {
                 $rawScans = is_array($item['scans'] ?? null) ? $item['scans'] : [];
@@ -279,9 +300,9 @@ class PengusahaanPatrolSecurityController extends Controller
 
             $this->activityLogger->log(
                 ActivityEvent::Created,
-                "Menyimpan patrol check security unit {$unit->name} periode {$validated['month']}/{$validated['year']} dengan ".count($itemsToCreate).' titik lokasi.',
+                "Menyimpan patrol check security unit {$ulLabel} periode {$validated['month']}/{$validated['year']} dengan ".count($itemsToCreate).' titik lokasi.',
                 $record,
-                unit: $unit->id,
+                unit: $induk->id,
             );
         });
 

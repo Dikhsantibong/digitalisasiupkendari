@@ -392,7 +392,7 @@ export default function PengusahaanPemeriksaanP3kPage(props: Props) {
 
         return (
             <>
-                <Head title={`Pemeriksaan P3K — ${unit.name}`} />
+                <Head title={`Pemeriksaan P3K â€” ${unit.name}`} />
                 <style>{PRINT_CSS}</style>
                 <div
                     className={`flex flex-1 flex-col gap-3 p-3 print:hidden ${can_write ? 'pb-24' : 'pb-16'}`}
@@ -403,6 +403,7 @@ export default function PengusahaanPemeriksaanP3kPage(props: Props) {
                     />
 
                     <K3MobileFilterCard
+                        unitLabel="Unit Layanan (UL)"
                         unitId={filters.unit_id}
                         units={options.units}
                         onUnitChange={(v) => handleFilterChange('unit_id', v)}
@@ -463,7 +464,7 @@ export default function PengusahaanPemeriksaanP3kPage(props: Props) {
                                                     e.target.value,
                                                 )
                                             }
-                                            placeholder="Nama lokasi kotak P3K baru…"
+                                            placeholder="Nama lokasi kotak P3K baruâ€¦"
                                             className="h-9 flex-1 text-xs"
                                         />
                                         <Button
@@ -533,7 +534,7 @@ export default function PengusahaanPemeriksaanP3kPage(props: Props) {
                                             </span>
                                             <span className="block truncate text-[12px] text-muted-foreground">
                                                 Standar {item.standar_jumlah}{' '}
-                                                {item.satuan} ·{' '}
+                                                {item.satuan} Â·{' '}
                                                 {item.keterangan || '-'}
                                             </span>
                                         </span>
@@ -729,7 +730,7 @@ export default function PengusahaanPemeriksaanP3kPage(props: Props) {
                                 }}
                                 rows={2}
                                 disabled={!can_write}
-                                placeholder="Catatan pemeriksaan P3K…"
+                                placeholder="Catatan pemeriksaan P3Kâ€¦"
                                 className="text-xs"
                             />
                         </label>
@@ -744,7 +745,7 @@ export default function PengusahaanPemeriksaanP3kPage(props: Props) {
                                 className="gap-1.5"
                             >
                                 <Save className="size-4" />
-                                {saving ? 'Menyimpan…' : 'Simpan'}
+                                {saving ? 'Menyimpanâ€¦' : 'Simpan'}
                             </Button>
                         </StickyActionBar>
                     )}
@@ -757,7 +758,7 @@ export default function PengusahaanPemeriksaanP3kPage(props: Props) {
         <div className="space-y-6 p-6">
             <style>{PRINT_CSS}</style>
 
-            <Head title={`Pemeriksaan P3K — ${unit.name}`} />
+            <Head title={`Pemeriksaan P3K â€” ${unit.name}`} />
 
             {/* Back Button & Header Bar */}
             <div className="no-print flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -852,7 +853,7 @@ export default function PengusahaanPemeriksaanP3kPage(props: Props) {
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                         <OperasiSelect
-                            label="Unit Layanan"
+                            label="Unit Layanan (UL)"
                             value={String(filters.unit_id)}
                             options={options.units.map((u) => ({
                                 value: String(u.id),
@@ -1158,7 +1159,7 @@ export default function PengusahaanPemeriksaanP3kPage(props: Props) {
                                                         className="no-print text-muted-foreground hover:text-rose-500"
                                                         title={`Hapus kolom ${loc}`}
                                                     >
-                                                        ×
+                                                        Ã—
                                                     </button>
                                                 )}
                                         </div>

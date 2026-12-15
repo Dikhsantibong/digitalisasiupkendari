@@ -771,7 +771,7 @@ export default function LaporanKegiatanPage({
                         </p>
                         {options.units.length > 1 && (
                             <OperasiSelect
-                                label="Unit Pembangkit"
+                                label="Unit Layanan (UL)"
                                 value={String(filters.unit_id)}
                                 onChange={(v) => visit({ unit_id: Number(v) })}
                                 options={options.units.map((u) => ({
@@ -1312,7 +1312,7 @@ export default function LaporanKegiatanPage({
 
                 <div className="no-print flex flex-col gap-3 rounded-lg border border-border bg-card p-3 sm:flex-row sm:flex-wrap sm:items-end">
                     <OperasiSelect
-                        label="Unit Pembangkit"
+                        label="Unit Layanan (UL)"
                         value={String(filters.unit_id)}
                         onChange={(v) => visit({ unit_id: Number(v) })}
                         options={options.units.map((u) => ({

@@ -97,23 +97,28 @@ class K3EmergencyFacilityAuto
         $alarm = K3FireAlarmInspection::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->get()
             ->map(fn (K3FireAlarmInspection $a): bool => ! $this->isBad($a->kondisi, $a->panel_indikator));
 
-        // Kesiapan Fasilitas Darurat: the monthly check, else the latest week.
+        // Kesiapan Fasilitas Darurat: the monthly check, else the latest week (summed per equipment name across units in scope).
         $equipment = EmergencyEquipment::query()->where('unit_id', $unit->id)->pluck('name', 'id');
-        $facility = EmergencyFacilityCheck::query()
+        $facility = collect();
+        EmergencyFacilityCheck::query()
             ->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)
             ->get()
             ->sortBy(fn (EmergencyFacilityCheck $c): int => $c->week === null ? 99 : (int) $c->week)
-            ->groupBy('emergency_equipment_id')
-            ->mapWithKeys(function (Collection $list, int|string $equipmentId) use ($equipment): array {
+            ->groupBy(fn (EmergencyFacilityCheck $c): string => $c->unit_id.':'.$c->emergency_equipment_id)
+            ->each(function (Collection $list) use ($equipment, $facility): void {
                 $check = $list->last();
-                $name = $this->norm((string) ($equipment[$equipmentId] ?? ''));
+                $name = $this->norm((string) ($equipment[$check->emergency_equipment_id] ?? ''));
+                if ($name === '') {
+                    return;
+                }
 
-                return $name === '' ? [] : [$name => [
-                    'jml_total' => (int) $check->jml_total,
-                    'jml_ready' => (int) $check->jml_ready,
-                    'jml_not_ready' => (int) $check->jml_not_ready,
+                $prev = $facility->get($name);
+                $facility->put($name, [
+                    'jml_total' => (int) ($prev['jml_total'] ?? 0) + (int) $check->jml_total,
+                    'jml_ready' => (int) ($prev['jml_ready'] ?? 0) + (int) $check->jml_ready,
+                    'jml_not_ready' => (int) ($prev['jml_not_ready'] ?? 0) + (int) $check->jml_not_ready,
                     'sumber' => 'Kesiapan Fasilitas Darurat'.($check->week === null ? '' : ' (Minggu '.$check->week.')'),
-                ]];
+                ]);
             });
 
         return ['apar' => $apar, 'hydrant' => $hydrant, 'alarm' => $alarm, 'facility' => $facility];

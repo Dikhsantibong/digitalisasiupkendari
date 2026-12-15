@@ -354,7 +354,7 @@ export default function PengusahaanApelKeamananPage(props: Props) {
     if (compact) {
         return (
             <>
-                <Head title={`Checklist Apel Keamanan — ${unit.name}`} />
+                <Head title={`Checklist Apel Keamanan â€” ${unit.name}`} />
                 <style>{PRINT_CSS}</style>
                 <div
                     className={`flex flex-1 flex-col gap-3 p-3 print:hidden ${can_write ? 'pb-24' : 'pb-16'}`}
@@ -365,6 +365,7 @@ export default function PengusahaanApelKeamananPage(props: Props) {
                     />
 
                     <K3MobileFilterCard
+                        unitLabel="Unit Layanan (UL)"
                         unitId={filters.unit_id}
                         units={options.units}
                         onUnitChange={(v) =>
@@ -390,11 +391,11 @@ export default function PengusahaanApelKeamananPage(props: Props) {
                                 }
                                 options={[
                                     { value: 'all', label: 'Semua Hari' },
-                                    { value: '1-10', label: 'Tgl 1 – 10' },
-                                    { value: '11-20', label: 'Tgl 11 – 20' },
+                                    { value: '1-10', label: 'Tgl 1 â€“ 10' },
+                                    { value: '11-20', label: 'Tgl 11 â€“ 20' },
                                     {
                                         value: '21-end',
-                                        label: 'Tgl 21 – Akhir',
+                                        label: 'Tgl 21 â€“ Akhir',
                                     },
                                 ]}
                                 className="w-full"
@@ -431,9 +432,9 @@ export default function PengusahaanApelKeamananPage(props: Props) {
                             tanggal: dmyToIso(it.tanggal) || it.tanggal,
                         }))}
                         rowKey={(it) => it._key}
-                        title={(it) => `Hari #${it.hari_ke} · ${it.shift}`}
+                        title={(it) => `Hari #${it.hari_ke} Â· ${it.shift}`}
                         subtitle={(it) =>
-                            `Regu ${it.tim_regu || '-'} · ${it.jumlah_personil} pers · ${it.kelengkapan_atribut}`
+                            `Regu ${it.tim_regu || '-'} Â· ${it.jumlah_personil} pers Â· ${it.kelengkapan_atribut}`
                         }
                         canWrite={can_write}
                         fields={[
@@ -443,7 +444,7 @@ export default function PengusahaanApelKeamananPage(props: Props) {
                                 type: 'display',
                                 span: 2,
                                 display: (it) =>
-                                    `Hari #${it.hari_ke}${it.tanggal ? ` · ${isoToDmy(it.tanggal)}` : ''}`,
+                                    `Hari #${it.hari_ke}${it.tanggal ? ` Â· ${isoToDmy(it.tanggal)}` : ''}`,
                             },
                             {
                                 key: 'tim_regu',
@@ -525,7 +526,7 @@ export default function PengusahaanApelKeamananPage(props: Props) {
                                 }}
                                 rows={2}
                                 disabled={!can_write}
-                                placeholder="Catatan apel keamanan…"
+                                placeholder="Catatan apel keamananâ€¦"
                                 className="text-xs"
                             />
                         </label>
@@ -553,7 +554,7 @@ export default function PengusahaanApelKeamananPage(props: Props) {
                                 className="gap-1.5"
                             >
                                 <Save className="size-4" />
-                                {saving ? 'Menyimpan…' : 'Simpan'}
+                                {saving ? 'Menyimpanâ€¦' : 'Simpan'}
                             </Button>
                         </StickyActionBar>
                     )}
@@ -566,7 +567,7 @@ export default function PengusahaanApelKeamananPage(props: Props) {
         <div className="space-y-6 p-6">
             <style>{PRINT_CSS}</style>
 
-            <Head title={`Laporan Apel Satuan Keamanan — ${unit.name}`} />
+            <Head title={`Laporan Apel Satuan Keamanan â€” ${unit.name}`} />
 
             {/* Back Button & Header Bar */}
             <div className="no-print flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -655,7 +656,7 @@ export default function PengusahaanApelKeamananPage(props: Props) {
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                         <OperasiSelect
-                            label="Unit Layanan"
+                            label="Unit Layanan (UL)"
                             value={String(filters.unit_id)}
                             options={options.units.map((u) => ({
                                 value: String(u.id),
@@ -764,7 +765,7 @@ export default function PengusahaanApelKeamananPage(props: Props) {
                                             : 'text-muted-foreground hover:text-foreground'
                                     }`}
                                 >
-                                    Tgl 1–10
+                                    Tgl 1â€“10
                                 </button>
                                 <button
                                     type="button"
@@ -775,7 +776,7 @@ export default function PengusahaanApelKeamananPage(props: Props) {
                                             : 'text-muted-foreground hover:text-foreground'
                                     }`}
                                 >
-                                    Tgl 11–20
+                                    Tgl 11â€“20
                                 </button>
                                 <button
                                     type="button"
@@ -786,7 +787,7 @@ export default function PengusahaanApelKeamananPage(props: Props) {
                                             : 'text-muted-foreground hover:text-foreground'
                                     }`}
                                 >
-                                    Tgl 21–{stats.totalDays}
+                                    Tgl 21â€“{stats.totalDays}
                                 </button>
                             </div>
                         </div>
@@ -1201,7 +1202,7 @@ export default function PengusahaanApelKeamananPage(props: Props) {
                                                 />
                                             ) : (
                                                 <span>
-                                                    {it.keterangan || '—'}
+                                                    {it.keterangan || 'â€”'}
                                                 </span>
                                             )}
                                         </td>

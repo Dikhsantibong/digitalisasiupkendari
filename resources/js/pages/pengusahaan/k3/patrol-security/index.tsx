@@ -415,7 +415,7 @@ export default function PengusahaanPatrolSecurityPage(props: Props) {
             topCheckpoint:
                 maxRow && maxRow.total > 0
                     ? `${maxRow.lokasi_kode} (${maxRow.total})`
-                    : '—',
+                    : 'â€”',
         };
     }, [items, days_in_month]);
 
@@ -623,7 +623,7 @@ export default function PengusahaanPatrolSecurityPage(props: Props) {
     if (compact) {
         return (
             <>
-                <Head title={`Patrol Check Security — ${unit.name}`} />
+                <Head title={`Patrol Check Security â€” ${unit.name}`} />
                 <style>{PRINT_CSS}</style>
                 {previewDialog}
                 <div
@@ -635,6 +635,7 @@ export default function PengusahaanPatrolSecurityPage(props: Props) {
                     />
 
                     <K3MobileFilterCard
+                        unitLabel="Unit Layanan (UL)"
                         unitId={filters.unit_id}
                         units={options.units}
                         onUnitChange={(v) =>
@@ -701,7 +702,7 @@ export default function PengusahaanPatrolSecurityPage(props: Props) {
                             )
                         }
                         rowSub={(it) =>
-                            `Total: ${it.total} scan · ${calculation.grandTotal > 0 ? ((it.total / calculation.grandTotal) * 100).toFixed(1) : '0.0'}%`
+                            `Total: ${it.total} scan Â· ${calculation.grandTotal > 0 ? ((it.total / calculation.grandTotal) * 100).toFixed(1) : '0.0'}%`
                         }
                         value={(it, day) => {
                             const val = it.scans[day] ?? 0;
@@ -720,7 +721,7 @@ export default function PengusahaanPatrolSecurityPage(props: Props) {
                                 <span className="font-semibold text-foreground">
                                     {calculation.dailyTotals[Number(day)] ?? 0}
                                 </span>{' '}
-                                scan · Bulan ini {calculation.grandTotal} scan
+                                scan Â· Bulan ini {calculation.grandTotal} scan
                             </p>
                         )}
                     />
@@ -749,7 +750,7 @@ export default function PengusahaanPatrolSecurityPage(props: Props) {
                                 }}
                                 rows={2}
                                 disabled={!can_write}
-                                placeholder="Catatan patroli security…"
+                                placeholder="Catatan patroli securityâ€¦"
                                 className="text-xs"
                             />
                         </label>
@@ -766,7 +767,7 @@ export default function PengusahaanPatrolSecurityPage(props: Props) {
                                 className="gap-1.5"
                             >
                                 <Save className="size-4" />
-                                {saving ? 'Menyimpan…' : 'Simpan'}
+                                {saving ? 'Menyimpanâ€¦' : 'Simpan'}
                             </Button>
                         </StickyActionBar>
                     )}
@@ -780,7 +781,7 @@ export default function PengusahaanPatrolSecurityPage(props: Props) {
             <style>{PRINT_CSS}</style>
             {previewDialog}
 
-            <Head title={`Patrol Check Security — ${unit.name}`} />
+            <Head title={`Patrol Check Security â€” ${unit.name}`} />
 
             {/* Back Button & Header Bar */}
             <div className="no-print flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -875,7 +876,7 @@ export default function PengusahaanPatrolSecurityPage(props: Props) {
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                         <OperasiSelect
-                            label="Unit Layanan"
+                            label="Unit Layanan (UL)"
                             value={String(filters.unit_id)}
                             options={options.units.map((u) => ({
                                 value: String(u.id),

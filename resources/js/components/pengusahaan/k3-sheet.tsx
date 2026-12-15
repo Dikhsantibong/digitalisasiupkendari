@@ -125,7 +125,7 @@ export function K3Sheet({
         <>
             <OperasiSelect
                 className={width}
-                label="Unit Layanan"
+                label="Unit Layanan (UL)"
                 value={String(filters.unit_id)}
                 options={units.map((u) => ({
                     value: String(u.id),
@@ -210,6 +210,7 @@ export function K3Sheet({
                     <K3MobileFilterCard
                         unitId={filters.unit_id}
                         units={units}
+                        unitLabel="Unit Layanan (UL)"
                         onUnitChange={(v) => onFilter('unit_id', v)}
                         month={filters.month}
                         onMonthChange={(v) => onFilter('month', v)}

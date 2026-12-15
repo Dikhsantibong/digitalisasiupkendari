@@ -209,7 +209,7 @@ export default function PengusahaanJamKerjaBulananPage(props: Props) {
         return (
             <>
                 <Head
-                    title={`Laporan Bulanan Jumlah Jam Kerja Karyawan — ${unit.name}`}
+                    title={`Laporan Bulanan Jumlah Jam Kerja Karyawan â€” ${unit.name}`}
                 />
                 <style>{PRINT_CSS}</style>
                 <div
@@ -221,6 +221,7 @@ export default function PengusahaanJamKerjaBulananPage(props: Props) {
                     />
 
                     <K3MobileFilterCard
+                        unitLabel="Unit Layanan (UL)"
                         unitId={filters.unit_id}
                         units={options.units}
                         onUnitChange={(v) => handleFilterChange('unit_id', v)}
@@ -367,7 +368,7 @@ export default function PengusahaanJamKerjaBulananPage(props: Props) {
                                 />
                             </label>
                             <div className="flex flex-col gap-1 text-[11.5px] text-muted-foreground">
-                                Jam Standart (Hari × 8)
+                                Jam Standart (Hari Ã— 8)
                                 <span className="flex h-9 items-center rounded-md bg-muted/60 px-3 font-mono text-xs font-semibold text-foreground">
                                     {formatNumber(calcs.jamStandart)}
                                 </span>
@@ -504,7 +505,7 @@ export default function PengusahaanJamKerjaBulananPage(props: Props) {
                                 }
                                 rows={2}
                                 disabled={!can_write}
-                                placeholder="Catatan jam kerja bulanan…"
+                                placeholder="Catatan jam kerja bulananâ€¦"
                                 className="text-xs"
                             />
                         </label>
@@ -532,7 +533,7 @@ export default function PengusahaanJamKerjaBulananPage(props: Props) {
                                 className="gap-1.5"
                             >
                                 <Save className="size-4" />
-                                {saving ? 'Menyimpan…' : 'Simpan'}
+                                {saving ? 'Menyimpanâ€¦' : 'Simpan'}
                             </Button>
                         </StickyActionBar>
                     )}
@@ -544,7 +545,7 @@ export default function PengusahaanJamKerjaBulananPage(props: Props) {
     return (
         <>
             <Head
-                title={`Laporan Bulanan Jumlah Jam Kerja Karyawan — ${unit.name}`}
+                title={`Laporan Bulanan Jumlah Jam Kerja Karyawan â€” ${unit.name}`}
             />
             <style>{PRINT_CSS}</style>
 
@@ -578,7 +579,7 @@ export default function PengusahaanJamKerjaBulananPage(props: Props) {
                                 </Badge>
                             </div>
                             <p className="text-xs text-muted-foreground">
-                                Akses 2 — Ringkasan 14 uraian jam kerja standar,
+                                Akses 2 â€” Ringkasan 14 uraian jam kerja standar,
                                 lembur, absensi, realisasi, dan kumulatif
                                 bulanan (Formulir FMZ-08.4.4.11).
                             </p>
@@ -630,7 +631,7 @@ export default function PengusahaanJamKerjaBulananPage(props: Props) {
                     <div className="flex flex-wrap items-end justify-between gap-3">
                         <div className="flex flex-wrap items-end gap-3">
                             <OperasiSelect
-                                label="Unit Layanan"
+                                label="Unit Layanan (UL)"
                                 value={String(filters.unit_id)}
                                 options={options.units.map((u) => ({
                                     value: String(u.id),

@@ -64,7 +64,7 @@ trait ResolvesOperasiUl
      *
      * @return array{0: Unit, 1: Collection<int, array{id: int, name: string, service_unit_id: int|null}>, 2: string, 3: list<int>}
      */
-    protected function resolveOperasiUl(Request $request, User $user, bool $requireParam = false): array
+    protected function resolveOperasiUl(Request $request, User $user, bool $requireParam = false, bool $forbidForeign = false): array
     {
         $options = $this->operasiUlOptions($user);
         abort_if($options->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
@@ -74,7 +74,7 @@ trait ResolvesOperasiUl
         if ($request->filled('unit_id')) {
             $requested = Unit::query()->with('serviceUnit:id,name')->find((int) $request->integer('unit_id'));
             if ($requested === null) {
-                if ($requireParam) {
+                if ($requireParam || $forbidForeign) {
                     abort(404);
                 }
             } else {
@@ -83,13 +83,13 @@ trait ResolvesOperasiUl
 
                 if ($options->contains('id', $candidate->id)) {
                     $induk = $candidate;
-                } elseif ($requireParam) {
+                } elseif ($requireParam || $forbidForeign) {
                     abort(403);
                 }
             }
         } elseif ($request->filled('service_unit_id')) {
             $matched = $options->firstWhere('service_unit_id', (int) $request->integer('service_unit_id'));
-            abort_if($requireParam && $matched === null, 403);
+            abort_if(($requireParam || $forbidForeign) && $matched === null, 403);
             if ($matched !== null) {
                 $induk = Unit::query()->with('serviceUnit:id,name')->findOrFail($matched['id']);
             }

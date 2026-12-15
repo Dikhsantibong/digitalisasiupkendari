@@ -69,8 +69,16 @@ class RencanaRealisasiSyncTest extends TestCase
                 ->where('scopes.har.0.realisasi.durasi.3', '2'));
     }
 
-    public function test_the_pengusahaan_sheets_fill_the_jadwal_p0_p5_and_keep_their_own_notes(): void
+    public function test_pengusahaan_sheets_save_independently_without_mutating_jadwal_p0_p5(): void
     {
+        $koordinator = $this->userWithRole(RoleName::KoordinatorPemeliharaan, $this->unit);
+        $this->actingAs($koordinator)->post(route('har.jadwal.p0-p5.store'), $this->period + ['rows' => [[
+            'machine_id' => $this->machine->id,
+            'rencana' => ['3' => 'P1'],
+            'realisasi' => ['3' => 'P1'],
+            'durasi' => ['3' => '2'],
+        ]]])->assertSessionHasNoErrors();
+
         $tl = $this->userWithRole(RoleName::TeamLeaderPemeliharaan, $this->unit);
         $row = fn (array $days, array $durasi = []): array => [
             'engine_id' => $this->machine->id, 'days' => $days, 'durasi' => $durasi,
@@ -83,15 +91,27 @@ class RencanaRealisasiSyncTest extends TestCase
             ['scope' => 'air', 'plan_type' => 'rencana', 'rows' => [$row(['5' => 'v'])]],
         ]])->assertSessionHasNoErrors();
 
+        // Source Jadwal P0-P5 in Akses 1 remains untouched by Pengusahaan edits.
         $jadwal = HarJadwalP0P5::query()->where('machine_id', $this->machine->id)->sole();
-        $this->assertSame(['8' => 'P0', '22' => 'P3'], $jadwal->rencana);
-        $this->assertSame(['8' => 'P0'], $jadwal->realisasi);
-        $this->assertSame(['8' => '1'], $jadwal->durasi);
+        $this->assertSame(['3' => 'P1'], $jadwal->rencana);
+        $this->assertSame(['3' => 'P1'], $jadwal->realisasi);
+        $this->assertSame(['3' => '2'], $jadwal->durasi);
         $this->assertSame('Catatan TL', MaintenanceSchedule::query()->where('scope', 'har')->where('plan_type', 'rencana')->sole()->keterangan);
 
-        $this->actingAs($this->userWithRole(RoleName::KoordinatorPemeliharaan, $this->unit))
+        // Reloading Pengusahaan keeps its own saved edits instead of re-overwriting from Jadwal P0-P5.
+        $this->actingAs($tl)
+            ->get(route('har.pengusahaan.rencana-realisasi.index', $this->period))
+            ->assertInertia(fn ($page) => $page
+                ->where('scopes.har.0.rencana.days.22', 'P3')
+                ->missing('scopes.har.0.rencana.days.3')
+                ->where('scopes.har.0.realisasi.days.8', 'P0'));
+
+        // Akses 1 Jadwal P0-P5 page still shows the original Akses 1 values.
+        $this->actingAs($koordinator)
             ->get(route('har.jadwal.p0-p5.index', $this->period))
-            ->assertInertia(fn ($page) => $page->where('rows.0.rencana.22', 'P3'));
+            ->assertInertia(fn ($page) => $page
+                ->where('rows.0.rencana.3', 'P1')
+                ->missing('rows.0.rencana.22'));
     }
 
     public function test_the_air_and_pelumas_jadwal_edit_the_same_sheets_only(): void

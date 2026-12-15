@@ -364,6 +364,7 @@ export default function PengusahaanBukuTamuPage(props: Props) {
                     />
 
                     <K3MobileFilterCard
+                        unitLabel="Unit Layanan (UL)"
                         unitId={filters.unit_id}
                         units={options.units}
                         onUnitChange={(v) => handleFilterChange('unit_id', v)}
@@ -398,7 +399,7 @@ export default function PengusahaanBukuTamuPage(props: Props) {
                             isoToDmy(it.tanggal) || `Hari #${it.no_urut}`
                         }
                         subtitle={(it) =>
-                            `Total ${it.jumlah_kehadiran_tamu} · PLN ${it.tamu_pln} · Inst ${it.instansi} · Kont ${it.kontraktor}`
+                            `Total ${it.jumlah_kehadiran_tamu} Â· PLN ${it.tamu_pln} Â· Inst ${it.instansi} Â· Kont ${it.kontraktor}`
                         }
                         canWrite={can_write}
                         removeLabel="Hapus baris"
@@ -499,7 +500,7 @@ export default function PengusahaanBukuTamuPage(props: Props) {
                                 }}
                                 rows={2}
                                 disabled={!can_write}
-                                placeholder="Catatan mutasi buku tamu…"
+                                placeholder="Catatan mutasi buku tamuâ€¦"
                                 className="text-xs"
                             />
                         </label>
@@ -514,7 +515,7 @@ export default function PengusahaanBukuTamuPage(props: Props) {
                                 className="gap-1.5"
                             >
                                 <Save className="size-4" />
-                                {saving ? 'Menyimpan…' : 'Simpan'}
+                                {saving ? 'Menyimpanâ€¦' : 'Simpan'}
                             </Button>
                         </StickyActionBar>
                     )}
@@ -579,7 +580,7 @@ export default function PengusahaanBukuTamuPage(props: Props) {
                             )}
                         </div>
                         <p className="text-xs text-muted-foreground sm:text-sm">
-                            Formulir No. {noDokumen} — Rekapitulasi mutasi dan
+                            Formulir No. {noDokumen} â€” Rekapitulasi mutasi dan
                             kehadiran tamu berkunjung ke unit pembangkit.
                         </p>
                     </div>
@@ -614,7 +615,7 @@ export default function PengusahaanBukuTamuPage(props: Props) {
                 <div className="space-y-4">
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                         <OperasiSelect
-                            label="Unit Layanan"
+                            label="Unit Layanan (UL)"
                             value={String(filters.unit_id)}
                             options={options.units.map((u) => ({
                                 value: String(u.id),
@@ -951,7 +952,7 @@ export default function PengusahaanBukuTamuPage(props: Props) {
                                                 className="w-full bg-transparent text-center font-bold focus:bg-background focus:outline-none"
                                             />
                                         ) : (
-                                            it.jumlah_kehadiran_tamu || '—'
+                                            it.jumlah_kehadiran_tamu || 'â€”'
                                         )}
                                     </td>
 
@@ -1110,7 +1111,7 @@ export default function PengusahaanBukuTamuPage(props: Props) {
                                             />
                                         ) : (
                                             <div className="leading-snug whitespace-pre-wrap">
-                                                {it.keterangan || '—'}
+                                                {it.keterangan || 'â€”'}
                                             </div>
                                         )}
                                     </td>

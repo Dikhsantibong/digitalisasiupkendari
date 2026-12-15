@@ -4,6 +4,7 @@ namespace App\Http\Controllers\K3;
 
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
+use App\Http\Controllers\Concerns\ResolvesPengusahaanUl;
 use App\Http\Controllers\Controller;
 use App\Models\EquipmentCertificate;
 use App\Models\K3PengusahaanCertificate;
@@ -21,6 +22,8 @@ use Inertia\Response;
 
 class PengusahaanEvaluasiPengujianController extends Controller
 {
+    use ResolvesPengusahaanUl;
+
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
     public function index(Request $request): Response
@@ -28,30 +31,24 @@ class PengusahaanEvaluasiPengujianController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanView), 403);
 
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        if ($request->filled('unit_id')) {
-            $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-            abort_unless($user->canAccessUnit($unit), 403);
-        } else {
-            $unit = $units->first();
-        }
+        [$induk, $options, $ulLabel] = $this->resolvePengusahaanUl($request, $user, forbidForeign: true);
 
         $now = Carbon::now();
         $year = (int) ($request->integer('year') ?: $now->year);
 
-        [$rows, $hasSaved] = $this->loadRows($unit, $year);
-        $meta = $this->findMeta($unit, $year);
+        [$rows, $hasSaved, $meta, $history] = UlReportScope::run($induk, function () use ($induk, $year): array {
+            [$rows, $hasSaved] = $this->loadRows($induk, $year);
+            $meta = $this->findMeta($induk, $year);
+            $history = $this->history($induk);
+
+            return [$rows, $hasSaved, $meta, $history];
+        });
 
         return Inertia::render('pengusahaan/k3/evaluasi-pengujian/index', [
-            'unit' => [
-                'id' => $unit->id,
-                'name' => $unit->name,
-            ],
-            'filters' => ['unit_id' => $unit->id, 'year' => $year],
+            'unit' => $this->ulUnitPayload($induk, $ulLabel),
+            'filters' => ['unit_id' => $induk->id, 'year' => $year],
             'options' => [
-                'units' => $units->all(),
+                'units' => $options->all(),
                 'years' => range($now->year - 3, $now->year + 1),
             ],
             'rows' => $rows,
@@ -63,7 +60,7 @@ class PengusahaanEvaluasiPengujianController extends Controller
                 'catatan' => $meta?->catatan ?? '',
             ],
             'has_saved' => $hasSaved,
-            'history' => $this->history($unit),
+            'history' => $history,
             'can_write' => $user->hasPermissionTo(PermissionName::K3PengusahaanWrite),
         ]);
     }
@@ -73,8 +70,7 @@ class PengusahaanEvaluasiPengujianController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanWrite), 403);
 
-        $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-        abort_unless($user->canAccessUnit($unit), 403);
+        [$induk, , $ulLabel, $ulUnitIds] = $this->resolvePengusahaanUl($request, $user, requireParam: true);
 
         $validated = $request->validate([
             'unit_id' => ['required', 'integer', 'exists:units,id'],
@@ -98,16 +94,17 @@ class PengusahaanEvaluasiPengujianController extends Controller
         ]);
 
         $year = (int) $validated['year'];
+        $otherIds = $this->otherUlUnitIds($induk);
 
-        DB::transaction(function () use ($unit, $year, $validated, $user): void {
+        DB::transaction(function () use ($induk, $ulUnitIds, $otherIds, $year, $validated, $user): void {
             K3PengusahaanEvaluasiPengujian::query()
-                ->where('unit_id', $unit->id)
+                ->whereIn('unit_id', $ulUnitIds)
                 ->where('year', $year)
                 ->delete();
 
             foreach ($validated['rows'] as $index => $row) {
                 K3PengusahaanEvaluasiPengujian::query()->create([
-                    'unit_id' => $unit->id,
+                    'unit_id' => $induk->id,
                     'year' => $year,
                     'no_urut' => $row['no_urut'] ?? (string) ($index + 1),
                     'nama_kategori_alat' => $row['nama_kategori_alat'],
@@ -124,7 +121,7 @@ class PengusahaanEvaluasiPengujianController extends Controller
             if (isset($validated['meta'])) {
                 K3PengusahaanEvaluasiPengujianMeta::query()->updateOrCreate(
                     [
-                        'unit_id' => $unit->id,
+                        'unit_id' => $induk->id,
                         'year' => $year,
                     ],
                     [
@@ -135,14 +132,17 @@ class PengusahaanEvaluasiPengujianController extends Controller
                         'catatan' => $validated['meta']['catatan'] ?? null,
                     ]
                 );
+                $this->cleanupSiblingUnitRows(K3PengusahaanEvaluasiPengujianMeta::class, $otherIds, [
+                    'year' => $year,
+                ]);
             }
         });
 
         $this->activityLogger->log(
             ActivityEvent::Updated,
-            "Menyimpan Formulir Evaluasi Hasil Pengujian Peralatan {$unit->name} {$year}",
-            $unit,
-            unit: $unit->id,
+            "Menyimpan Formulir Evaluasi Hasil Pengujian Peralatan {$ulLabel} {$year}",
+            $induk,
+            unit: $induk->id,
         );
 
         Inertia::flash('toast', [

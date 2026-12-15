@@ -491,7 +491,7 @@ export default function RencanaRealisasiPage({ filters, unit_label, days, scopes
                             <h1 className="text-lg font-bold text-foreground md:text-xl">{jadwal?.title ?? 'Rencana & Realisasi Pemeliharaan'}</h1>
                             <p className="text-xs text-muted-foreground">
                                 {jadwal?.description ??
-                                    'Pemeliharaan rutin (P0–P5, sinkron dengan Jadwal & Laporan P0 - P5), pengukuran air dan monitoring pelumas per mesin. Semua tab disimpan sekaligus.'}
+                                    'Pemeliharaan rutin (P0–P5, tarik awal dari Jadwal P0 - P5), pengukuran air dan monitoring pelumas per UL. Perubahan di halaman ini tidak mengubah data sumber.'}
                             </p>
                         </div>
                     </div>
@@ -500,7 +500,7 @@ export default function RencanaRealisasiPage({ filters, unit_label, days, scopes
 
                 <div className="no-print flex flex-col gap-3 rounded-lg border border-border bg-card p-3 sm:flex-row sm:flex-wrap sm:items-end">
                     <OperasiSelect
-                        label="Unit Pembangkit"
+                        label={jadwal ? 'Unit Pembangkit' : 'Unit Layanan (UL)'}
                         value={String(filters.unit_id)}
                         onChange={(v) => visit({ unit_id: Number(v) })}
                         options={options.units.map((u) => ({ value: String(u.id), label: u.name }))}

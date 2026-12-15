@@ -18,12 +18,15 @@ class PelumasRealisasiSync
     /**
      * The test days of the month per machine.
      *
+     * @param  int|list<int>  $unitIds
      * @return array<int, list<int>>
      */
-    public static function testDays(int $unitId, int $year, int $month): array
+    public static function testDays(int|array $unitIds, int $year, int $month): array
     {
+        $ids = is_array($unitIds) ? $unitIds : [$unitIds];
+
         return HarLubeQuality::query()
-            ->where('unit_id', $unitId)
+            ->whereIn('unit_id', $ids)
             ->whereNotNull('machine_id')
             ->whereYear('test_date', $year)
             ->whereMonth('test_date', $month)

@@ -4,10 +4,10 @@ namespace App\Http\Controllers\K3;
 
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
+use App\Http\Controllers\Concerns\ResolvesPengusahaanUl;
 use App\Http\Controllers\Controller;
 use App\Models\K3PengusahaanApelKeamanan;
 use App\Models\K3PengusahaanApelKeamananItem;
-use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\Reports\UlReportScope;
 use Illuminate\Http\RedirectResponse;
@@ -19,6 +19,8 @@ use Inertia\Response;
 
 class PengusahaanApelKeamananController extends Controller
 {
+    use ResolvesPengusahaanUl;
+
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
     public function index(Request $request): Response
@@ -26,26 +28,18 @@ class PengusahaanApelKeamananController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanView), 403);
 
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        if ($request->filled('unit_id')) {
-            $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-            abort_unless($user->canAccessUnit($unit), 403);
-        } else {
-            $unit = $units->first();
-        }
+        [$induk, $options, $ulLabel] = $this->resolvePengusahaanUl($request, $user, forbidForeign: true);
 
         $now = Carbon::now();
         $month = max(1, min(12, (int) ($request->integer('month') ?: $now->month)));
         $year = (int) ($request->integer('year') ?: $now->year);
 
-        $record = UlReportScope::first(K3PengusahaanApelKeamanan::query()
+        $record = UlReportScope::run($induk, fn () => UlReportScope::first(K3PengusahaanApelKeamanan::query()
             ->with('items')
-            ->where('unit_id', $unit->id)
+            ->where('unit_id', $induk->id)
             ->where('year', $year)
             ->where('month', $month)
-        );
+        ));
 
         $hasSaved = $record !== null;
 
@@ -69,7 +63,7 @@ class PengusahaanApelKeamananController extends Controller
             $tanggalDokumen = $record->tanggal_dokumen;
             $catatan = $record->catatan ?? '';
         } else {
-            $itemsData = K3PengusahaanApelKeamanan::buildDefaultRows($year, $month, $unit);
+            $itemsData = K3PengusahaanApelKeamanan::buildDefaultRows($year, $month, $this->displayUnitForPdf($induk, $ulLabel));
             $noDokumen = 'SMT-FM-AK3-13.13';
             $revisi = '00';
             $tanggalDokumen = '23 SEPTEMBER 2019';
@@ -77,17 +71,14 @@ class PengusahaanApelKeamananController extends Controller
         }
 
         return Inertia::render('pengusahaan/k3/apel-keamanan/index', [
-            'unit' => [
-                'id' => $unit->id,
-                'name' => $unit->name,
-            ],
+            'unit' => $this->ulUnitPayload($induk, $ulLabel),
             'filters' => [
-                'unit_id' => $unit->id,
+                'unit_id' => $induk->id,
                 'month' => $month,
                 'year' => $year,
             ],
             'options' => [
-                'units' => $units->all(),
+                'units' => $options->all(),
                 'years' => range($now->year - 3, $now->year + 1),
             ],
             'record' => [
@@ -107,8 +98,7 @@ class PengusahaanApelKeamananController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanWrite), 403);
 
-        $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-        abort_unless($user->canAccessUnit($unit), 403);
+        [$induk, , $ulLabel] = $this->resolvePengusahaanUl($request, $user, requireParam: true);
 
         $validated = $request->validate([
             'unit_id' => ['required', 'integer', 'exists:units,id'],
@@ -131,10 +121,12 @@ class PengusahaanApelKeamananController extends Controller
             'items.*.sort_order' => ['nullable', 'integer'],
         ]);
 
-        $record = DB::transaction(function () use ($validated, $user): K3PengusahaanApelKeamanan {
+        $otherIds = $this->otherUlUnitIds($induk);
+
+        $record = DB::transaction(function () use ($validated, $induk, $otherIds, $user): K3PengusahaanApelKeamanan {
             $record = K3PengusahaanApelKeamanan::query()->updateOrCreate(
                 [
-                    'unit_id' => $validated['unit_id'],
+                    'unit_id' => $induk->id,
                     'year' => $validated['year'],
                     'month' => $validated['month'],
                 ],
@@ -149,6 +141,11 @@ class PengusahaanApelKeamananController extends Controller
 
             // Recreate items cleanly
             $record->items()->delete();
+
+            $this->cleanupSiblingUnitHeaders(K3PengusahaanApelKeamanan::class, $otherIds, [
+                'year' => $validated['year'],
+                'month' => $validated['month'],
+            ]);
 
             $itemsToInsert = [];
             $now = now();
@@ -179,16 +176,16 @@ class PengusahaanApelKeamananController extends Controller
 
         $this->activityLogger->log(
             event: ActivityEvent::Created,
-            description: "Menyimpan laporan apel satuan keamanan bulan {$validated['month']} tahun {$validated['year']} untuk unit {$unit->name}",
+            description: "Menyimpan laporan apel satuan keamanan bulan {$validated['month']} tahun {$validated['year']} untuk unit {$ulLabel}",
             subject: $record,
             properties: [
-                'unit_id' => $unit->id,
-                'unit_name' => $unit->name,
+                'unit_id' => $induk->id,
+                'unit_name' => $ulLabel,
                 'month' => $validated['month'],
                 'year' => $validated['year'],
                 'items_count' => count($validated['items']),
             ],
-            unit: $unit,
+            unit: $induk,
         );
 
         return redirect()->back()->with('success', 'Laporan apel satuan keamanan berhasil disimpan.');

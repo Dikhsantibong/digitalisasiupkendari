@@ -4,12 +4,13 @@ namespace App\Http\Controllers\K3;
 
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
+use App\Http\Controllers\Concerns\ResolvesPengusahaanUl;
 use App\Http\Controllers\Controller;
 use App\Models\EquipmentCategory;
 use App\Models\EquipmentCertificate;
 use App\Models\K3PengusahaanCertificate;
-use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\Reports\UlReportScope;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,6 +19,8 @@ use Inertia\Response;
 
 class PengusahaanCertificateController extends Controller
 {
+    use ResolvesPengusahaanUl;
+
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
     public function index(Request $request): Response
@@ -25,29 +28,34 @@ class PengusahaanCertificateController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanView), 403);
 
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
+        [$induk, $options, $ulLabel] = $this->resolvePengusahaanUl($request, $user, forbidForeign: true);
 
-        if ($request->filled('unit_id')) {
-            $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-            abort_unless($user->canAccessUnit($unit), 403);
-        } else {
-            $unit = $units->first();
-        }
-
-        $stored = K3PengusahaanCertificate::query()
-            ->where('unit_id', $unit->id)
-            ->with('category:id,code')
-            ->orderBy('jenis')
-            ->get();
-
-        if ($stored->isEmpty()) {
-            $stored = EquipmentCertificate::query()
-                ->where('unit_id', $unit->id)
+        [$stored, $categories] = UlReportScope::run($induk, function () use ($induk): array {
+            $stored = K3PengusahaanCertificate::query()
+                ->where('unit_id', $induk->id)
                 ->with('category:id,code')
                 ->orderBy('jenis')
                 ->get();
-        }
+
+            if ($stored->isEmpty()) {
+                $stored = EquipmentCertificate::query()
+                    ->where('unit_id', $induk->id)
+                    ->with('category:id,code')
+                    ->orderBy('jenis')
+                    ->get();
+            }
+
+            $categories = EquipmentCategory::query()
+                ->where('unit_id', $induk->id)
+                ->where('is_active', true)
+                ->orderBy('sort_order')
+                ->orderBy('code')
+                ->get(['code', 'name'])
+                ->unique('code')
+                ->values();
+
+            return [$stored, $categories];
+        });
 
         $rows = $stored
             ->map(fn (K3PengusahaanCertificate|EquipmentCertificate $c): array => [
@@ -69,22 +77,12 @@ class PengusahaanCertificateController extends Controller
             ])
             ->all();
 
-        $categories = EquipmentCategory::query()
-            ->where('unit_id', $unit->id)
-            ->where('is_active', true)
-            ->orderBy('sort_order')
-            ->orderBy('code')
-            ->get(['code', 'name']);
-
         return Inertia::render('pengusahaan/k3/certificate/index', [
-            'unit' => [
-                'id' => $unit->id,
-                'name' => $unit->name,
-            ],
-            'filters' => ['unit_id' => $unit->id],
+            'unit' => $this->ulUnitPayload($induk, $ulLabel),
+            'filters' => ['unit_id' => $induk->id],
             'rows' => $rows,
             'options' => [
-                'units' => $units->all(),
+                'units' => $options->all(),
                 'categories' => $categories
                     ->map(fn (EquipmentCategory $c): array => ['code' => $c->code, 'name' => $c->name])->all(),
             ],
@@ -97,8 +95,7 @@ class PengusahaanCertificateController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanWrite), 403);
 
-        $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-        abort_unless($user->canAccessUnit($unit), 403);
+        [$induk, , $ulLabel, $ulUnitIds] = $this->resolvePengusahaanUl($request, $user, requireParam: true);
 
         $validated = $request->validate([
             'unit_id' => ['required', 'integer', 'exists:units,id'],
@@ -121,18 +118,18 @@ class PengusahaanCertificateController extends Controller
         ]);
 
         $categories = EquipmentCategory::query()
-            ->where('unit_id', $unit->id)
+            ->whereIn('unit_id', $ulUnitIds)
             ->pluck('id', 'code');
         if ($categories->isEmpty()) {
             $categories = EquipmentCategory::query()->pluck('id', 'code');
         }
 
-        DB::transaction(function () use ($validated, $unit, $categories, $user): void {
-            K3PengusahaanCertificate::query()->where('unit_id', $unit->id)->delete();
+        DB::transaction(function () use ($validated, $induk, $ulUnitIds, $categories, $user): void {
+            K3PengusahaanCertificate::query()->whereIn('unit_id', $ulUnitIds)->delete();
 
             foreach ($validated['rows'] ?? [] as $row) {
                 K3PengusahaanCertificate::query()->create([
-                    'unit_id' => $unit->id,
+                    'unit_id' => $induk->id,
                     'equipment_category_id' => ! empty($row['category_code']) ? ($categories[$row['category_code']] ?? null) : null,
                     'jenis' => trim((string) $row['jenis']),
                     'kapasitas' => $row['kapasitas'] ?? null,
@@ -155,9 +152,9 @@ class PengusahaanCertificateController extends Controller
 
         $this->activityLogger->log(
             ActivityEvent::Updated,
-            "Menyimpan Daftar Sertifikasi Peralatan {$unit->name}",
-            $unit,
-            unit: $unit->id,
+            "Menyimpan Daftar Sertifikasi Peralatan {$ulLabel}",
+            $induk,
+            unit: $induk->id,
         );
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Daftar Sertifikasi Peralatan berhasil disimpan.']);

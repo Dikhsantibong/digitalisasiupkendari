@@ -237,7 +237,7 @@ export default function PengusahaanAlatTanggapDaruratPage(props: Props) {
     if (compact) {
         return (
             <>
-                <Head title={`Daftar Alat Tanggap Darurat — ${unit.name}`} />
+                <Head title={`Daftar Alat Tanggap Darurat â€” ${unit.name}`} />
                 <style>{PRINT_CSS}</style>
                 <div
                     className={`flex flex-1 flex-col gap-3 p-3 print:hidden ${can_write ? 'pb-24' : 'pb-16'}`}
@@ -248,6 +248,7 @@ export default function PengusahaanAlatTanggapDaruratPage(props: Props) {
                     />
 
                     <K3MobileFilterCard
+                        unitLabel="Unit Layanan (UL)"
                         unitId={filters.unit_id}
                         units={options.units}
                         onUnitChange={(v) => handleFilterChange('unit_id', v)}
@@ -266,7 +267,7 @@ export default function PengusahaanAlatTanggapDaruratPage(props: Props) {
                         rowKey={(it) => it._key}
                         title={(it) => it.jenis || 'Jenis alat belum diisi'}
                         subtitle={(it) =>
-                            `Siap ${it.siap_pakai || 0} · Kadal ${it.kadaluarsa || 0} · ${it.keterangan || '-'}`
+                            `Siap ${it.siap_pakai || 0} Â· Kadal ${it.kadaluarsa || 0} Â· ${it.keterangan || '-'}`
                         }
                         canWrite={can_write}
                         removeLabel="Hapus alat"
@@ -373,7 +374,7 @@ export default function PengusahaanAlatTanggapDaruratPage(props: Props) {
                                 }}
                                 rows={2}
                                 disabled={!can_write}
-                                placeholder="Catatan kondisi alat tanggap darurat…"
+                                placeholder="Catatan kondisi alat tanggap daruratâ€¦"
                                 className="text-xs"
                             />
                         </label>
@@ -388,7 +389,7 @@ export default function PengusahaanAlatTanggapDaruratPage(props: Props) {
                                 className="gap-1.5"
                             >
                                 <Save className="size-4" />
-                                {saving ? 'Menyimpan…' : 'Simpan'}
+                                {saving ? 'Menyimpanâ€¦' : 'Simpan'}
                             </Button>
                         </StickyActionBar>
                     )}
@@ -399,7 +400,7 @@ export default function PengusahaanAlatTanggapDaruratPage(props: Props) {
 
     return (
         <>
-            <Head title={`Daftar Alat Tanggap Darurat — ${unit.name}`} />
+            <Head title={`Daftar Alat Tanggap Darurat â€” ${unit.name}`} />
             <style>{PRINT_CSS}</style>
 
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
@@ -447,7 +448,7 @@ export default function PengusahaanAlatTanggapDaruratPage(props: Props) {
                                 )}
                             </div>
                             <p className="text-xs text-muted-foreground">
-                                Akses 2 — Daftar inventaris dan pemantauan
+                                Akses 2 â€” Daftar inventaris dan pemantauan
                                 kondisi kesiapan alat tanggap darurat
                                 (SMT-FM-AK3-03.03).
                             </p>
@@ -499,7 +500,7 @@ export default function PengusahaanAlatTanggapDaruratPage(props: Props) {
                     <div className="flex flex-wrap items-end justify-between gap-4">
                         <div className="flex flex-wrap items-end gap-3">
                             <OperasiSelect
-                                label="Unit Layanan"
+                                label="Unit Layanan (UL)"
                                 value={String(filters.unit_id)}
                                 options={options.units.map((u) => ({
                                     value: String(u.id),

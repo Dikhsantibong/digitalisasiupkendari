@@ -321,7 +321,7 @@ export default function PengusahaanMetodePengujianPage(props: Props) {
         return (
             <>
                 <Head
-                    title={`Formulir Metode Pengujian Peralatan — ${unit.name}`}
+                    title={`Formulir Metode Pengujian Peralatan â€” ${unit.name}`}
                 />
                 <style>{PRINT_CSS}</style>
                 <div
@@ -335,7 +335,7 @@ export default function PengusahaanMetodePengujianPage(props: Props) {
                     <K3MobileFilterCard
                         unitId={filters.unit_id}
                         units={options.units}
-                        unitLabel="Unit Pembangkit"
+                        unitLabel="Unit Layanan (UL)"
                         onUnitChange={(v) => navigatePeriod({ unit_id: v })}
                         month={filters.month}
                         onMonthChange={(v) => navigatePeriod({ month: v })}
@@ -358,7 +358,7 @@ export default function PengusahaanMetodePengujianPage(props: Props) {
                             r.nama_peralatan || `Peralatan #${r.no_urut}`
                         }
                         subtitle={(r) =>
-                            `${r.nama_kategori_alat || '-'} · ${r.uji_visual || '-'} · ${r.uji_fungsi || '-'}`
+                            `${r.nama_kategori_alat || '-'} Â· ${r.uji_visual || '-'} Â· ${r.uji_fungsi || '-'}`
                         }
                         canWrite={can_write}
                         removeLabel="Hapus baris"
@@ -455,7 +455,7 @@ export default function PengusahaanMetodePengujianPage(props: Props) {
                                 }
                                 rows={2}
                                 disabled={!can_write}
-                                placeholder="Catatan metode pengujian…"
+                                placeholder="Catatan metode pengujianâ€¦"
                                 className="text-xs"
                             />
                         </label>
@@ -470,7 +470,7 @@ export default function PengusahaanMetodePengujianPage(props: Props) {
                                 className="gap-1.5"
                             >
                                 <Save className="size-4" />
-                                {saving ? 'Menyimpan…' : 'Simpan'}
+                                {saving ? 'Menyimpanâ€¦' : 'Simpan'}
                             </Button>
                         </StickyActionBar>
                     )}
@@ -482,7 +482,7 @@ export default function PengusahaanMetodePengujianPage(props: Props) {
     return (
         <>
             <Head
-                title={`Formulir Metode Pengujian Peralatan — ${unit.name}`}
+                title={`Formulir Metode Pengujian Peralatan â€” ${unit.name}`}
             />
             <style>{PRINT_CSS}</style>
 
@@ -516,7 +516,7 @@ export default function PengusahaanMetodePengujianPage(props: Props) {
                                 </Badge>
                             </div>
                             <p className="text-xs text-muted-foreground">
-                                Akses 2 — Metode pemeriksaan, pengujian berkala,
+                                Akses 2 â€” Metode pemeriksaan, pengujian berkala,
                                 dan verifikasi sertifikasi peralatan keselamatan
                                 kerja.
                             </p>
@@ -560,7 +560,7 @@ export default function PengusahaanMetodePengujianPage(props: Props) {
                                     className="gap-1.5 text-xs"
                                 >
                                     <Save className="size-3.5" />
-                                    {saving ? 'Menyimpan…' : 'Simpan'}
+                                    {saving ? 'Menyimpanâ€¦' : 'Simpan'}
                                 </Button>
                             </>
                         )}
@@ -580,7 +580,7 @@ export default function PengusahaanMetodePengujianPage(props: Props) {
                 {/* Filters */}
                 <div className="no-print flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3 shadow-xs">
                     <OperasiSelect
-                        label="Unit Pembangkit"
+                        label="Unit Layanan (UL)"
                         value={String(filters.unit_id)}
                         onChange={(value) =>
                             navigatePeriod({ unit_id: Number(value) })

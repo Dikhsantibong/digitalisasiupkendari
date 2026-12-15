@@ -4,10 +4,10 @@ namespace App\Http\Controllers\K3;
 
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
+use App\Http\Controllers\Concerns\ResolvesPengusahaanUl;
 use App\Http\Controllers\Controller;
 use App\Models\K3PengusahaanBukuTamu;
 use App\Models\K3PengusahaanBukuTamuItem;
-use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\Reports\UlReportScope;
 use Illuminate\Http\RedirectResponse;
@@ -19,6 +19,8 @@ use Inertia\Response;
 
 class PengusahaanBukuTamuController extends Controller
 {
+    use ResolvesPengusahaanUl;
+
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
     public function index(Request $request): Response
@@ -26,26 +28,18 @@ class PengusahaanBukuTamuController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanView), 403);
 
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        if ($request->filled('unit_id')) {
-            $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-            abort_unless($user->canAccessUnit($unit), 403);
-        } else {
-            $unit = $units->first();
-        }
+        [$induk, $options, $ulLabel] = $this->resolvePengusahaanUl($request, $user, forbidForeign: true);
 
         $now = Carbon::now();
         $month = max(1, min(12, (int) ($request->integer('month') ?: $now->month)));
         $year = (int) ($request->integer('year') ?: $now->year);
 
-        $record = UlReportScope::first(K3PengusahaanBukuTamu::query()
+        $record = UlReportScope::run($induk, fn () => UlReportScope::first(K3PengusahaanBukuTamu::query()
             ->with('items')
-            ->where('unit_id', $unit->id)
+            ->where('unit_id', $induk->id)
             ->where('year', $year)
             ->where('month', $month)
-        );
+        ));
 
         $hasSaved = $record !== null;
 
@@ -76,17 +70,14 @@ class PengusahaanBukuTamuController extends Controller
         }
 
         return Inertia::render('pengusahaan/k3/buku-tamu/index', [
-            'unit' => [
-                'id' => $unit->id,
-                'name' => $unit->name,
-            ],
+            'unit' => $this->ulUnitPayload($induk, $ulLabel),
             'filters' => [
-                'unit_id' => $unit->id,
+                'unit_id' => $induk->id,
                 'month' => $month,
                 'year' => $year,
             ],
             'options' => [
-                'units' => $units->all(),
+                'units' => $options->all(),
                 'years' => range($now->year - 3, $now->year + 1),
             ],
             'record' => [
@@ -107,8 +98,7 @@ class PengusahaanBukuTamuController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanWrite), 403);
 
-        $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-        abort_unless($user->canAccessUnit($unit), 403);
+        [$induk, , $ulLabel] = $this->resolvePengusahaanUl($request, $user, requireParam: true);
 
         $validated = $request->validate([
             'unit_id' => ['required', 'integer', 'exists:units,id'],
@@ -130,10 +120,12 @@ class PengusahaanBukuTamuController extends Controller
             'items.*.sort_order' => ['nullable', 'integer'],
         ]);
 
-        DB::transaction(function () use ($validated, $unit, $user): void {
+        $otherIds = $this->otherUlUnitIds($induk);
+
+        DB::transaction(function () use ($validated, $induk, $otherIds, $ulLabel, $user): void {
             $record = K3PengusahaanBukuTamu::updateOrCreate(
                 [
-                    'unit_id' => $unit->id,
+                    'unit_id' => $induk->id,
                     'year' => $validated['year'],
                     'month' => $validated['month'],
                 ],
@@ -147,6 +139,11 @@ class PengusahaanBukuTamuController extends Controller
             );
 
             $record->items()->delete();
+
+            $this->cleanupSiblingUnitHeaders(K3PengusahaanBukuTamu::class, $otherIds, [
+                'year' => $validated['year'],
+                'month' => $validated['month'],
+            ]);
 
             $itemsToCreate = array_map(fn (array $item, int $idx): array => [
                 'no_urut' => $item['no_urut'] ?? ($idx + 1),
@@ -164,7 +161,7 @@ class PengusahaanBukuTamuController extends Controller
 
             $this->activityLogger->log(
                 ActivityEvent::Created,
-                "Menyimpan laporan mutasi buku tamu ({$record->no_dokumen}) unit {$unit->name} periode {$validated['month']}/{$validated['year']} dengan ".count($itemsToCreate).' baris entri.',
+                "Menyimpan laporan mutasi buku tamu ({$record->no_dokumen}) unit {$ulLabel} periode {$validated['month']}/{$validated['year']} dengan ".count($itemsToCreate).' baris entri.',
                 $record,
             );
         });

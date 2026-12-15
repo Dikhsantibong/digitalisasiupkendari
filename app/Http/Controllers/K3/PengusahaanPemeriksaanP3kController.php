@@ -4,12 +4,12 @@ namespace App\Http\Controllers\K3;
 
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
+use App\Http\Controllers\Concerns\ResolvesPengusahaanUl;
 use App\Http\Controllers\Controller;
 use App\Models\InspectionChecklist;
 use App\Models\K3PengusahaanPemeriksaanP3k;
 use App\Models\K3PengusahaanPemeriksaanP3kItem;
 use App\Models\P3kBox;
-use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\K3\PengusahaanProjectPull;
 use App\Services\Reports\UlReportScope;
@@ -22,6 +22,8 @@ use Inertia\Response;
 
 class PengusahaanPemeriksaanP3kController extends Controller
 {
+    use ResolvesPengusahaanUl;
+
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
     public function index(Request $request): Response
@@ -29,26 +31,62 @@ class PengusahaanPemeriksaanP3kController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanView), 403);
 
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        if ($request->filled('unit_id')) {
-            $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-            abort_unless($user->canAccessUnit($unit), 403);
-        } else {
-            $unit = $units->first();
-        }
+        [$induk, $options, $ulLabel] = $this->resolvePengusahaanUl($request, $user, forbidForeign: true);
 
         $now = Carbon::now();
         $month = max(1, min(12, (int) ($request->integer('month') ?: $now->month)));
         $year = (int) ($request->integer('year') ?: $now->year);
 
-        $record = UlReportScope::first(K3PengusahaanPemeriksaanP3k::query()
-            ->with('items')
-            ->where('unit_id', $unit->id)
-            ->where('year', $year)
-            ->where('month', $month)
-        );
+        [$record, $previous, $masterLocations, $masterP3kItems] = UlReportScope::run($induk, function () use ($induk, $year, $month): array {
+            $record = UlReportScope::first(K3PengusahaanPemeriksaanP3k::query()
+                ->with('items')
+                ->where('unit_id', $induk->id)
+                ->where('year', $year)
+                ->where('month', $month)
+            );
+
+            $previous = $record === null
+                ? UlReportScope::first(K3PengusahaanPemeriksaanP3k::query()
+                    ->with('items')
+                    ->where('unit_id', $induk->id)
+                    ->where(function ($q) use ($year, $month) {
+                        $q->where('year', '<', $year)
+                            ->orWhere(function ($q2) use ($year, $month) {
+                                $q2->where('year', $year)
+                                    ->where('month', '<', $month);
+                            });
+                    })
+                    ->orderByDesc('year')
+                    ->orderByDesc('month'))
+                : null;
+
+            $needsDefaults = $record === null && ($previous === null || $previous->items->isEmpty());
+            $masterLocations = $needsDefaults
+                ? P3kBox::query()
+                    ->where('unit_id', $induk->id)
+                    ->where('is_active', true)
+                    ->orderBy('sort_order')
+                    ->orderBy('code')
+                    ->get()
+                    ->map(fn (P3kBox $b): string => $b->location ?: $b->code)
+                    ->unique()
+                    ->values()
+                    ->all()
+                : [];
+
+            $masterP3kItems = $needsDefaults
+                ? InspectionChecklist::query()
+                    ->where('unit_id', $induk->id)
+                    ->where('form_code', 'isi-p3k')
+                    ->where('is_active', true)
+                    ->orderBy('sort_order')
+                    ->get()
+                    ->unique('item_text')
+                    ->values()
+                : collect();
+
+            return [$record, $previous, $masterLocations, $masterP3kItems];
+        });
 
         $hasSaved = $record !== null;
 
@@ -69,98 +107,61 @@ class PengusahaanPemeriksaanP3kController extends Controller
             $revisi = $record->revisi;
             $tanggalDokumen = $record->tanggal_dokumen;
             $catatan = $record->catatan ?? '';
+        } elseif ($previous && $previous->items->isNotEmpty()) {
+            $locations = ! empty($previous->locations) ? $previous->locations : K3PengusahaanPemeriksaanP3k::DEFAULT_LOCATIONS;
+            $itemsData = $previous->items->map(fn (K3PengusahaanPemeriksaanP3kItem $item, int $idx): array => [
+                'id' => null,
+                'no_urut' => $item->no_urut ?: ($idx + 1),
+                'nama_isi' => $item->nama_isi,
+                'standar_jumlah' => $item->standar_jumlah,
+                'satuan' => $item->satuan,
+                'kondisi_lokasi' => $item->kondisi_lokasi ?: [],
+                'keterangan' => $item->keterangan ?? '',
+                'sort_order' => $item->sort_order ?? $idx,
+            ])->all();
+
+            $noDokumen = $previous->no_dokumen;
+            $revisi = $previous->revisi;
+            $tanggalDokumen = $previous->tanggal_dokumen;
+            $catatan = '';
         } else {
-            // Check if there is any earlier record for this unit to prefill
-            $previous = K3PengusahaanPemeriksaanP3k::query()
-                ->with('items')
-                ->where('unit_id', $unit->id)
-                ->where(function ($q) use ($year, $month) {
-                    $q->where('year', '<', $year)
-                        ->orWhere(function ($q2) use ($year, $month) {
-                            $q2->where('year', $year)
-                                ->where('month', '<', $month);
-                        });
-                })
-                ->orderByDesc('year')
-                ->orderByDesc('month')
-                ->first();
+            $locations = $masterLocations !== [] ? $masterLocations : K3PengusahaanPemeriksaanP3k::DEFAULT_LOCATIONS;
 
-            if ($previous && $previous->items->isNotEmpty()) {
-                $locations = ! empty($previous->locations) ? $previous->locations : K3PengusahaanPemeriksaanP3k::DEFAULT_LOCATIONS;
-                $itemsData = $previous->items->map(fn (K3PengusahaanPemeriksaanP3kItem $item, int $idx): array => [
-                    'id' => null,
-                    'no_urut' => $item->no_urut ?: ($idx + 1),
-                    'nama_isi' => $item->nama_isi,
-                    'standar_jumlah' => $item->standar_jumlah,
-                    'satuan' => $item->satuan,
-                    'kondisi_lokasi' => $item->kondisi_lokasi ?: [],
-                    'keterangan' => $item->keterangan ?? '',
-                    'sort_order' => $item->sort_order ?? $idx,
-                ])->all();
-
-                $noDokumen = $previous->no_dokumen;
-                $revisi = $previous->revisi;
-                $tanggalDokumen = $previous->tanggal_dokumen;
-                $catatan = '';
-            } else {
-                $masterLocations = P3kBox::query()
-                    ->where('unit_id', $unit->id)
-                    ->where('is_active', true)
-                    ->orderBy('sort_order')
-                    ->orderBy('code')
-                    ->get()
-                    ->map(fn (P3kBox $b): string => $b->location ?: $b->code)
-                    ->values()
-                    ->all();
-
-                $locations = $masterLocations !== [] ? $masterLocations : K3PengusahaanPemeriksaanP3k::DEFAULT_LOCATIONS;
-
-                $masterP3kItems = InspectionChecklist::query()
-                    ->where('unit_id', $unit->id)
-                    ->where('form_code', 'isi-p3k')
-                    ->where('is_active', true)
-                    ->orderBy('sort_order')
-                    ->get();
-
-                if ($masterP3kItems->isNotEmpty()) {
-                    $emptyLocs = [];
-                    foreach ($locations as $loc) {
-                        $emptyLocs[$loc] = null;
-                    }
-                    $itemsData = $masterP3kItems->values()->map(fn (InspectionChecklist $chk, int $idx): array => [
-                        'id' => null,
-                        'no_urut' => $idx + 1,
-                        'nama_isi' => $chk->item_text,
-                        'standar_jumlah' => $idx === 0 ? 20 : ($idx <= 4 ? 2 : 1),
-                        'satuan' => 'buah',
-                        'kondisi_lokasi' => $emptyLocs,
-                        'keterangan' => '',
-                        'sort_order' => $idx,
-                    ])->all();
-                } else {
-                    $itemsData = K3PengusahaanPemeriksaanP3k::buildDefaultRows($locations);
+            if ($masterP3kItems->isNotEmpty()) {
+                $emptyLocs = [];
+                foreach ($locations as $loc) {
+                    $emptyLocs[$loc] = null;
                 }
-                $noDokumen = 'SMT-FM-AK3-10.01';
-                $revisi = '01';
-                $tanggalDokumen = '23 September 2019';
-                $catatan = '';
+                $itemsData = $masterP3kItems->values()->map(fn (InspectionChecklist $chk, int $idx): array => [
+                    'id' => null,
+                    'no_urut' => $idx + 1,
+                    'nama_isi' => $chk->item_text,
+                    'standar_jumlah' => $idx === 0 ? 20 : ($idx <= 4 ? 2 : 1),
+                    'satuan' => 'buah',
+                    'kondisi_lokasi' => $emptyLocs,
+                    'keterangan' => '',
+                    'sort_order' => $idx,
+                ])->all();
+            } else {
+                $itemsData = K3PengusahaanPemeriksaanP3k::buildDefaultRows($locations);
             }
+            $noDokumen = 'SMT-FM-AK3-10.01';
+            $revisi = '01';
+            $tanggalDokumen = '23 September 2019';
+            $catatan = '';
         }
 
         return Inertia::render('pengusahaan/k3/pemeriksaan-p3k/index', [
             // Tarik dari Input K3 (user, 2026-12-11): loaded only on request.
-            'project_pull' => Inertia::optional(fn (): ?array => app(PengusahaanProjectPull::class)->for('pemeriksaan-p3k', $unit, $year, $month)),
-            'unit' => [
-                'id' => $unit->id,
-                'name' => $unit->name,
-            ],
+            'project_pull' => Inertia::optional(fn (): ?array => UlReportScope::run($induk, fn (): ?array => app(PengusahaanProjectPull::class)->for('pemeriksaan-p3k', $induk, $year, $month))),
+            'unit' => $this->ulUnitPayload($induk, $ulLabel),
             'filters' => [
-                'unit_id' => $unit->id,
+                'unit_id' => $induk->id,
                 'month' => $month,
                 'year' => $year,
             ],
             'options' => [
-                'units' => $units->all(),
+                'units' => $options->all(),
                 'years' => range($now->year - 3, $now->year + 1),
             ],
             'record' => [
@@ -181,8 +182,7 @@ class PengusahaanPemeriksaanP3kController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanWrite), 403);
 
-        $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-        abort_unless($user->canAccessUnit($unit), 403);
+        [$induk, , $ulLabel] = $this->resolvePengusahaanUl($request, $user, requireParam: true);
 
         $validated = $request->validate([
             'unit_id' => ['required', 'integer', 'exists:units,id'],
@@ -204,10 +204,12 @@ class PengusahaanPemeriksaanP3kController extends Controller
             'items.*.sort_order' => ['nullable', 'integer'],
         ]);
 
-        $record = DB::transaction(function () use ($validated, $user): K3PengusahaanPemeriksaanP3k {
+        $otherIds = $this->otherUlUnitIds($induk);
+
+        $record = DB::transaction(function () use ($validated, $induk, $otherIds, $user): K3PengusahaanPemeriksaanP3k {
             $record = K3PengusahaanPemeriksaanP3k::query()->updateOrCreate(
                 [
-                    'unit_id' => $validated['unit_id'],
+                    'unit_id' => $induk->id,
                     'year' => $validated['year'],
                     'month' => $validated['month'],
                 ],
@@ -223,6 +225,11 @@ class PengusahaanPemeriksaanP3kController extends Controller
 
             // Recreate items cleanly
             $record->items()->delete();
+
+            $this->cleanupSiblingUnitHeaders(K3PengusahaanPemeriksaanP3k::class, $otherIds, [
+                'year' => $validated['year'],
+                'month' => $validated['month'],
+            ]);
 
             $itemsToInsert = [];
             $now = now();
@@ -250,17 +257,17 @@ class PengusahaanPemeriksaanP3kController extends Controller
 
         $this->activityLogger->log(
             event: ActivityEvent::Created,
-            description: "Menyimpan pemeriksaan peralatan P3K bulan {$validated['month']} tahun {$validated['year']} untuk unit {$unit->name}",
+            description: "Menyimpan pemeriksaan peralatan P3K bulan {$validated['month']} tahun {$validated['year']} untuk unit {$ulLabel}",
             subject: $record,
             properties: [
-                'unit_id' => $unit->id,
-                'unit_name' => $unit->name,
+                'unit_id' => $induk->id,
+                'unit_name' => $ulLabel,
                 'month' => $validated['month'],
                 'year' => $validated['year'],
                 'items_count' => count($validated['items']),
                 'locations_count' => count($validated['locations']),
             ],
-            unit: $unit,
+            unit: $induk,
         );
 
         return redirect()->back()->with('success', 'Pemeriksaan peralatan P3K berhasil disimpan.');

@@ -4,12 +4,13 @@ namespace App\Http\Controllers\K3;
 
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
+use App\Http\Controllers\Concerns\ResolvesPengusahaanUl;
 use App\Http\Controllers\Controller;
 use App\Models\EmergencyEquipment;
 use App\Models\K3PengusahaanEmergencyFacility;
-use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\K3\PengusahaanProjectPull;
+use App\Services\Reports\UlReportScope;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -19,6 +20,8 @@ use Inertia\Response;
 
 class PengusahaanEmergencyFacilityController extends Controller
 {
+    use ResolvesPengusahaanUl;
+
     public const ALLOWED_PERIODS = ['M1', 'M2', 'M3', 'M4', 'BULANAN'];
 
     public function __construct(private readonly ActivityLogger $activityLogger) {}
@@ -28,15 +31,7 @@ class PengusahaanEmergencyFacilityController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanView), 403);
 
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        if ($request->filled('unit_id')) {
-            $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-            abort_unless($user->canAccessUnit($unit), 403);
-        } else {
-            $unit = $units->first();
-        }
+        [$induk, $options, $ulLabel] = $this->resolvePengusahaanUl($request, $user, forbidForeign: true);
 
         $now = Carbon::now();
         $month = max(1, min(12, (int) ($request->integer('month') ?: $now->month)));
@@ -46,18 +41,56 @@ class PengusahaanEmergencyFacilityController extends Controller
             $periode = 'M1';
         }
 
-        $savedRows = K3PengusahaanEmergencyFacility::query()
-            ->where('unit_id', $unit->id)
-            ->where('year', $year)
-            ->where('month', $month)
-            ->where('periode', $periode)
-            ->orderBy('sort_order')
-            ->orderBy('no_urut')
-            ->get();
+        $sampleRows = K3PengusahaanEmergencyFacility::buildSampleRows($periode);
+
+        [$savedRows, $masterEquipments, $availableSourcePeriods, $prevMonthPeriods] = UlReportScope::run($induk, function () use ($induk, $year, $month, $periode): array {
+            $savedRows = K3PengusahaanEmergencyFacility::query()
+                ->where('unit_id', $induk->id)
+                ->where('year', $year)
+                ->where('month', $month)
+                ->where('periode', $periode)
+                ->orderBy('unit_id')
+                ->orderBy('sort_order')
+                ->orderBy('no_urut')
+                ->get();
+
+            $masterEquipments = $savedRows->isEmpty()
+                ? EmergencyEquipment::query()
+                    ->where('unit_id', $induk->id)
+                    ->where('is_active', true)
+                    ->orderBy('sort_order')
+                    ->orderBy('name')
+                    ->get()
+                : collect();
+
+            $availableSourcePeriods = K3PengusahaanEmergencyFacility::query()
+                ->where('unit_id', $induk->id)
+                ->where('year', $year)
+                ->where('month', $month)
+                ->where('periode', '!=', $periode)
+                ->select('periode')
+                ->distinct()
+                ->pluck('periode')
+                ->all();
+
+            if (empty($availableSourcePeriods)) {
+                $prevDate = Carbon::createFromDate($year, $month, 1)->subMonth();
+                $prevMonthPeriods = K3PengusahaanEmergencyFacility::query()
+                    ->where('unit_id', $induk->id)
+                    ->where('year', $prevDate->year)
+                    ->where('month', $prevDate->month)
+                    ->select('periode')
+                    ->distinct()
+                    ->pluck('periode')
+                    ->all();
+            } else {
+                $prevMonthPeriods = [];
+            }
+
+            return [$savedRows, $masterEquipments, $availableSourcePeriods, $prevMonthPeriods];
+        });
 
         $hasSaved = $savedRows->isNotEmpty();
-
-        $sampleRows = K3PengusahaanEmergencyFacility::buildSampleRows($periode);
 
         if ($hasSaved) {
             $rows = $savedRows->map(fn (K3PengusahaanEmergencyFacility $r): array => [
@@ -75,13 +108,6 @@ class PengusahaanEmergencyFacilityController extends Controller
                 'sort_order' => $r->sort_order,
             ])->all();
         } else {
-            $masterEquipments = EmergencyEquipment::query()
-                ->where('unit_id', $unit->id)
-                ->where('is_active', true)
-                ->orderBy('sort_order')
-                ->orderBy('name')
-                ->get();
-
             $rows = $masterEquipments->isNotEmpty()
                 ? $masterEquipments->values()->map(fn (EmergencyEquipment $eq, int $idx): array => [
                     'id' => null,
@@ -92,7 +118,7 @@ class PengusahaanEmergencyFacilityController extends Controller
                     'jml_ready' => '1',
                     'jml_not_ready' => '0',
                     'persen_kesiapan' => '100%',
-                    'lokasi' => $eq->location ?: $unit->name,
+                    'lokasi' => $eq->location ?: $ulLabel,
                     'kendala' => '',
                     'tindak_lanjut' => '',
                     'sort_order' => $idx + 1,
@@ -108,47 +134,18 @@ class PengusahaanEmergencyFacilityController extends Controller
             'halaman' => $firstDoc?->halaman ?? '1 dari 1',
         ];
 
-        // Check if there are other periods available in the same month/year to copy from
-        $availableSourcePeriods = K3PengusahaanEmergencyFacility::query()
-            ->where('unit_id', $unit->id)
-            ->where('year', $year)
-            ->where('month', $month)
-            ->where('periode', '!=', $periode)
-            ->select('periode')
-            ->distinct()
-            ->pluck('periode')
-            ->all();
-
-        // Also check previous month if none in current month
-        if (empty($availableSourcePeriods)) {
-            $prevDate = Carbon::createFromDate($year, $month, 1)->subMonth();
-            $prevMonthPeriods = K3PengusahaanEmergencyFacility::query()
-                ->where('unit_id', $unit->id)
-                ->where('year', $prevDate->year)
-                ->where('month', $prevDate->month)
-                ->select('periode')
-                ->distinct()
-                ->pluck('periode')
-                ->all();
-        } else {
-            $prevMonthPeriods = [];
-        }
-
         return Inertia::render('pengusahaan/k3/emergency-facility/index', [
             // Tarik dari Input K3 (user, 2026-12-11): loaded only on request.
-            'project_pull' => Inertia::optional(fn (): ?array => app(PengusahaanProjectPull::class)->for('emergency-facility', $unit, $year, $month, $periode)),
-            'unit' => [
-                'id' => $unit->id,
-                'name' => $unit->name,
-            ],
+            'project_pull' => Inertia::optional(fn (): ?array => UlReportScope::run($induk, fn (): ?array => app(PengusahaanProjectPull::class)->for('emergency-facility', $induk, $year, $month, $periode))),
+            'unit' => $this->ulUnitPayload($induk, $ulLabel),
             'filters' => [
-                'unit_id' => $unit->id,
+                'unit_id' => $induk->id,
                 'month' => $month,
                 'year' => $year,
                 'periode' => $periode,
             ],
             'options' => [
-                'units' => $units->all(),
+                'units' => $options->all(),
                 'years' => range($now->year - 3, $now->year + 1),
                 'periods' => self::ALLOWED_PERIODS,
             ],
@@ -169,8 +166,7 @@ class PengusahaanEmergencyFacilityController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanWrite), 403);
 
-        $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-        abort_unless($user->canAccessUnit($unit), 403);
+        [$induk, , $ulLabel, $ulUnitIds] = $this->resolvePengusahaanUl($request, $user, requireParam: true);
 
         $validated = $request->validate([
             'unit_id' => ['required', 'integer', 'exists:units,id'],
@@ -202,10 +198,9 @@ class PengusahaanEmergencyFacilityController extends Controller
         $tanggalDokumen = $validated['tanggal_dokumen'] ?? null;
         $halaman = $validated['halaman'] ?? null;
 
-        DB::transaction(function () use ($unit, $year, $month, $periode, $noDokumen, $revisi, $tanggalDokumen, $halaman, $validated, $user): void {
-            // Delete existing records for this unit/year/month/periode
+        DB::transaction(function () use ($induk, $ulUnitIds, $year, $month, $periode, $noDokumen, $revisi, $tanggalDokumen, $halaman, $validated, $user): void {
             K3PengusahaanEmergencyFacility::query()
-                ->where('unit_id', $unit->id)
+                ->whereIn('unit_id', $ulUnitIds)
                 ->where('year', $year)
                 ->where('month', $month)
                 ->where('periode', $periode)
@@ -216,7 +211,7 @@ class PengusahaanEmergencyFacilityController extends Controller
             $now = Carbon::now();
             foreach ($validated['rows'] as $index => $row) {
                 $insertRows[] = [
-                    'unit_id' => $unit->id,
+                    'unit_id' => $induk->id,
                     'year' => $year,
                     'month' => $month,
                     'periode' => $periode,
@@ -248,9 +243,9 @@ class PengusahaanEmergencyFacilityController extends Controller
 
         $this->activityLogger->log(
             ActivityEvent::Updated,
-            "Menyimpan Pemeriksaan Emergency Facility {$unit->name} Periode {$periode} {$month}/{$year}",
-            $unit,
-            unit: $unit->id,
+            "Menyimpan Pemeriksaan Emergency Facility {$ulLabel} Periode {$periode} {$month}/{$year}",
+            $induk,
+            unit: $induk->id,
         );
 
         Inertia::flash('toast', [
@@ -266,8 +261,7 @@ class PengusahaanEmergencyFacilityController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanWrite), 403);
 
-        $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-        abort_unless($user->canAccessUnit($unit), 403);
+        [$induk, , $ulLabel, $ulUnitIds] = $this->resolvePengusahaanUl($request, $user, requireParam: true);
 
         $validated = $request->validate([
             'unit_id' => ['required', 'integer', 'exists:units,id'],
@@ -279,14 +273,16 @@ class PengusahaanEmergencyFacilityController extends Controller
             'source_periode' => ['required', 'string', 'in:M1,M2,M3,M4,BULANAN'],
         ]);
 
-        $sourceRows = K3PengusahaanEmergencyFacility::query()
-            ->where('unit_id', $unit->id)
+        $sourceRows = UlReportScope::run($induk, fn () => K3PengusahaanEmergencyFacility::query()
+            ->where('unit_id', $induk->id)
             ->where('year', (int) $validated['source_year'])
             ->where('month', (int) $validated['source_month'])
             ->where('periode', $validated['source_periode'])
+            ->orderBy('unit_id')
             ->orderBy('sort_order')
             ->orderBy('no_urut')
-            ->get();
+            ->get()
+        );
 
         if ($sourceRows->isEmpty()) {
             Inertia::flash('toast', [
@@ -297,9 +293,9 @@ class PengusahaanEmergencyFacilityController extends Controller
             return back();
         }
 
-        DB::transaction(function () use ($unit, $validated, $sourceRows, $user): void {
+        DB::transaction(function () use ($induk, $ulUnitIds, $validated, $sourceRows, $user): void {
             K3PengusahaanEmergencyFacility::query()
-                ->where('unit_id', $unit->id)
+                ->whereIn('unit_id', $ulUnitIds)
                 ->where('year', (int) $validated['target_year'])
                 ->where('month', (int) $validated['target_month'])
                 ->where('periode', $validated['target_periode'])
@@ -309,7 +305,7 @@ class PengusahaanEmergencyFacilityController extends Controller
             $newRows = [];
             foreach ($sourceRows as $row) {
                 $newRows[] = [
-                    'unit_id' => $unit->id,
+                    'unit_id' => $induk->id,
                     'year' => (int) $validated['target_year'],
                     'month' => (int) $validated['target_month'],
                     'periode' => $validated['target_periode'],
@@ -339,9 +335,9 @@ class PengusahaanEmergencyFacilityController extends Controller
 
         $this->activityLogger->log(
             ActivityEvent::Updated,
-            "Menyalin Pemeriksaan Emergency Facility {$unit->name} dari {$validated['source_periode']} ke {$validated['target_periode']}",
-            $unit,
-            unit: $unit->id,
+            "Menyalin Pemeriksaan Emergency Facility {$ulLabel} dari {$validated['source_periode']} ke {$validated['target_periode']}",
+            $induk,
+            unit: $induk->id,
         );
 
         Inertia::flash('toast', [

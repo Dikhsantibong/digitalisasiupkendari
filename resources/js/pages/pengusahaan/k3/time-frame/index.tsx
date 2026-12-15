@@ -272,9 +272,9 @@ export default function PengusahaanTimeFrameIndex({
                     className={`border border-black p-0 text-center text-[10px] font-bold transition-colors select-none ${bgClass} ${
                         can_write ? 'cursor-pointer hover:opacity-80' : ''
                     }`}
-                    title={`Tanggal ${d.day} (${d.dow})${d.holiday ? ` [Libur: ${d.holiday}]` : ''} — ${category === 'rencana' ? 'Rencana' : 'Realisasi'}: klik untuk ${on ? 'hapus' : 'tandai'}`}
+                    title={`Tanggal ${d.day} (${d.dow})${d.holiday ? ` [Libur: ${d.holiday}]` : ''} â€” ${category === 'rencana' ? 'Rencana' : 'Realisasi'}: klik untuk ${on ? 'hapus' : 'tandai'}`}
                 >
-                    {on ? '✓' : ''}
+                    {on ? 'âœ“' : ''}
                 </td>
             );
         });
@@ -283,7 +283,7 @@ export default function PengusahaanTimeFrameIndex({
         return (
             <>
                 <Head
-                    title={`Time Frame Kinerja K3 & Keamanan — ${unit.name}`}
+                    title={`Time Frame Kinerja K3 & Keamanan â€” ${unit.name}`}
                 />
                 <style>{PRINT_CSS}</style>
                 <div
@@ -295,6 +295,7 @@ export default function PengusahaanTimeFrameIndex({
                     />
 
                     <K3MobileFilterCard
+                        unitLabel="Unit Layanan (UL)"
                         unitId={filters.unit_id}
                         units={options.units}
                         onUnitChange={(v) => visit({ unit_id: v })}
@@ -369,13 +370,13 @@ export default function PengusahaanTimeFrameIndex({
                                                             e.target.value,
                                                         )
                                                     }
-                                                    placeholder="Uraian pelaporan…"
+                                                    placeholder="Uraian pelaporanâ€¦"
                                                     className="h-9 text-sm"
                                                 />
                                             ) : (
                                                 <p className="pt-1 text-[14px] font-medium text-foreground">
                                                     {row.uraian_pelaporan ||
-                                                        '—'}
+                                                        'â€”'}
                                                 </p>
                                             )}
                                         </div>
@@ -422,7 +423,7 @@ export default function PengusahaanTimeFrameIndex({
                                                             : 'border-border bg-background text-foreground'
                                                     }`}
                                                 >
-                                                    {on ? '✓ ' : ''}
+                                                    {on ? 'âœ“ ' : ''}
                                                     {category === 'rencana'
                                                         ? 'Rencana'
                                                         : 'Realisasi'}
@@ -464,7 +465,7 @@ export default function PengusahaanTimeFrameIndex({
                                     </div>
                                     <p className="text-[11.5px] text-muted-foreground">
                                         Bulan ini: rencana{' '}
-                                        {(row.rencana || []).length} hari ·
+                                        {(row.rencana || []).length} hari Â·
                                         realisasi {(row.realisasi || []).length}{' '}
                                         hari
                                     </p>
@@ -495,7 +496,7 @@ export default function PengusahaanTimeFrameIndex({
                                 className="gap-1.5"
                             >
                                 <Save className="size-4" />
-                                {saving ? 'Menyimpan…' : 'Simpan'}
+                                {saving ? 'Menyimpanâ€¦' : 'Simpan'}
                             </Button>
                         </StickyActionBar>
                     )}
@@ -506,7 +507,7 @@ export default function PengusahaanTimeFrameIndex({
 
     return (
         <>
-            <Head title={`Time Frame Kinerja K3 & Keamanan — ${unit.name}`} />
+            <Head title={`Time Frame Kinerja K3 & Keamanan â€” ${unit.name}`} />
             <style>{PRINT_CSS}</style>
 
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
@@ -584,7 +585,7 @@ export default function PengusahaanTimeFrameIndex({
                                     className="gap-1.5 text-xs"
                                 >
                                     <Save className="size-3.5" />
-                                    {saving ? 'Menyimpan…' : 'Simpan'}
+                                    {saving ? 'Menyimpanâ€¦' : 'Simpan'}
                                 </Button>
                             </>
                         )}
@@ -604,7 +605,7 @@ export default function PengusahaanTimeFrameIndex({
                 {/* Filters */}
                 <div className="no-print flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3 shadow-xs">
                     <OperasiSelect
-                        label="Unit Pembangkit"
+                        label="Unit Layanan (UL)"
                         value={String(filters.unit_id)}
                         onChange={(value) => visit({ unit_id: Number(value) })}
                         options={options.units.map((u) => ({
@@ -747,13 +748,13 @@ export default function PengusahaanTimeFrameIndex({
                                                             e.target.value,
                                                         )
                                                     }
-                                                    placeholder="Uraian pelaporan…"
+                                                    placeholder="Uraian pelaporanâ€¦"
                                                     className="h-10 text-sm"
                                                 />
                                             ) : (
                                                 <p className="pt-1 text-[14px] font-medium text-foreground">
                                                     {row.uraian_pelaporan ||
-                                                        '—'}
+                                                        'â€”'}
                                                 </p>
                                             )}
                                         </div>
@@ -793,7 +794,7 @@ export default function PengusahaanTimeFrameIndex({
                                                     }
                                                     className={`min-h-11 rounded-lg border text-[13px] font-semibold transition active:scale-95 disabled:opacity-70 ${on ? (category === 'rencana' ? 'border-slate-900 bg-slate-900 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-black' : 'border-emerald-600 bg-emerald-500 text-black') : 'border-border bg-card text-foreground'}`}
                                                 >
-                                                    {on ? '✓ ' : ''}
+                                                    {on ? 'âœ“ ' : ''}
                                                     {category === 'rencana'
                                                         ? 'Rencana (RENC)'
                                                         : 'Realisasi (REAL)'}
@@ -835,7 +836,7 @@ export default function PengusahaanTimeFrameIndex({
                                     </div>
                                     <p className="text-[12px] text-muted-foreground">
                                         Bulan ini: rencana{' '}
-                                        {(row.rencana || []).length} hari ·
+                                        {(row.rencana || []).length} hari Â·
                                         realisasi {(row.realisasi || []).length}{' '}
                                         hari
                                     </p>
@@ -954,7 +955,7 @@ export default function PengusahaanTimeFrameIndex({
                                                                             .value,
                                                                     )
                                                                 }
-                                                                placeholder="Uraian pelaporan…"
+                                                                placeholder="Uraian pelaporanâ€¦"
                                                                 className="w-full bg-transparent px-1 py-0.5 text-xs focus:rounded focus:bg-background focus:ring-1 focus:ring-primary focus:outline-none"
                                                             />
                                                         ) : (
@@ -1020,7 +1021,7 @@ export default function PengusahaanTimeFrameIndex({
                                                                             .value,
                                                                     )
                                                                 }
-                                                                placeholder="Keterangan…"
+                                                                placeholder="Keteranganâ€¦"
                                                                 className="w-full bg-transparent px-1 py-0.5 text-xs focus:rounded focus:bg-background focus:ring-1 focus:ring-primary focus:outline-none"
                                                             />
                                                         ) : (

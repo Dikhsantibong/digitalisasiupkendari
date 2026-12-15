@@ -4,11 +4,11 @@ namespace App\Http\Controllers\K3;
 
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
+use App\Http\Controllers\Concerns\ResolvesPengusahaanUl;
 use App\Http\Controllers\Controller;
 use App\Models\FireExtinguisher;
 use App\Models\K3PengusahaanAparApab;
 use App\Models\K3PengusahaanAparApabItem;
-use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\K3\PengusahaanProjectPull;
 use App\Services\Reports\UlReportScope;
@@ -21,6 +21,8 @@ use Inertia\Response;
 
 class PengusahaanAparApabController extends Controller
 {
+    use ResolvesPengusahaanUl;
+
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
     public function index(Request $request): Response
@@ -28,26 +30,46 @@ class PengusahaanAparApabController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanView), 403);
 
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        if ($request->filled('unit_id')) {
-            $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-            abort_unless($user->canAccessUnit($unit), 403);
-        } else {
-            $unit = $units->first();
-        }
+        [$induk, $options, $ulLabel] = $this->resolvePengusahaanUl($request, $user, forbidForeign: true);
 
         $now = Carbon::now();
         $month = max(1, min(12, (int) ($request->integer('month') ?: $now->month)));
         $year = (int) ($request->integer('year') ?: $now->year);
 
-        $record = UlReportScope::first(K3PengusahaanAparApab::query()
-            ->with('items')
-            ->where('unit_id', $unit->id)
-            ->where('year', $year)
-            ->where('month', $month)
-        );
+        [$record, $previous, $masterExtinguishers] = UlReportScope::run($induk, function () use ($induk, $year, $month): array {
+            $record = UlReportScope::first(K3PengusahaanAparApab::query()
+                ->with('items')
+                ->where('unit_id', $induk->id)
+                ->where('year', $year)
+                ->where('month', $month)
+            );
+
+            $previous = $record === null
+                ? UlReportScope::first(K3PengusahaanAparApab::query()
+                    ->with('items')
+                    ->where('unit_id', $induk->id)
+                    ->where(function ($q) use ($year, $month) {
+                        $q->where('year', '<', $year)
+                            ->orWhere(function ($q2) use ($year, $month) {
+                                $q2->where('year', $year)
+                                    ->where('month', '<', $month);
+                            });
+                    })
+                    ->orderByDesc('year')
+                    ->orderByDesc('month'))
+                : null;
+
+            $masterExtinguishers = ($record === null && ($previous === null || $previous->items->isEmpty()))
+                ? FireExtinguisher::query()
+                    ->where('unit_id', $induk->id)
+                    ->where('is_active', true)
+                    ->orderBy('sort_order')
+                    ->orderBy('location')
+                    ->get()
+                : collect();
+
+            return [$record, $previous, $masterExtinguishers];
+        });
 
         $hasSaved = $record !== null;
 
@@ -73,93 +95,66 @@ class PengusahaanAparApabController extends Controller
             $revisi = $record->revisi;
             $tanggalDokumen = $record->tanggal_dokumen;
             $catatan = $record->catatan ?? '';
-        } else {
-            // Check if there is an earlier record for this unit to prefill
-            $previous = K3PengusahaanAparApab::query()
-                ->with('items')
-                ->where('unit_id', $unit->id)
-                ->where(function ($q) use ($year, $month) {
-                    $q->where('year', '<', $year)
-                        ->orWhere(function ($q2) use ($year, $month) {
-                            $q2->where('year', $year)
-                                ->where('month', '<', $month);
-                        });
-                })
-                ->orderByDesc('year')
-                ->orderByDesc('month')
-                ->first();
+        } elseif ($previous && $previous->items->isNotEmpty()) {
+            $itemsData = $previous->items->map(fn (K3PengusahaanAparApabItem $item, int $idx): array => [
+                'id' => null,
+                'no_urut' => $item->no_urut ?: ($idx + 1),
+                'no_rfid' => $item->no_rfid ?? '',
+                'lokasi' => $item->lokasi,
+                'tgl_periksa' => '',
+                'merk_apar' => $item->merk_apar ?? '',
+                'jenis_apar' => $item->jenis_apar ?? '',
+                'berat_kg' => $item->berat_kg,
+                'kondisi_tabung' => 'baik',
+                'kondisi_nozzle_selang' => 'baik',
+                'indikator_tekanan' => 'ok',
+                'kondisi_pin_segel' => 'baik',
+                'keterangan' => $item->keterangan ?? '',
+                'sort_order' => $item->sort_order ?? $idx,
+            ])->all();
 
-            if ($previous && $previous->items->isNotEmpty()) {
-                $itemsData = $previous->items->map(fn (K3PengusahaanAparApabItem $item, int $idx): array => [
+            $noDokumen = $previous->no_dokumen;
+            $revisi = $previous->revisi;
+            $tanggalDokumen = $previous->tanggal_dokumen;
+            $catatan = '';
+        } else {
+            if ($masterExtinguishers->isNotEmpty()) {
+                $itemsData = $masterExtinguishers->values()->map(fn (FireExtinguisher $ext, int $idx): array => [
                     'id' => null,
-                    'no_urut' => $item->no_urut ?: ($idx + 1),
-                    'no_rfid' => $item->no_rfid ?? '',
-                    'lokasi' => $item->lokasi,
+                    'no_urut' => $idx + 1,
+                    'no_rfid' => $ext->rfid ?? '',
+                    'lokasi' => $ext->location ?? $ulLabel,
                     'tgl_periksa' => '',
-                    'merk_apar' => $item->merk_apar ?? '',
-                    'jenis_apar' => $item->jenis_apar ?? '',
-                    'berat_kg' => $item->berat_kg,
+                    'merk_apar' => $ext->merk ?? '',
+                    'jenis_apar' => $ext->jenis ?? '',
+                    'berat_kg' => $ext->berat_kg !== null ? (float) $ext->berat_kg : null,
                     'kondisi_tabung' => 'baik',
                     'kondisi_nozzle_selang' => 'baik',
                     'indikator_tekanan' => 'ok',
                     'kondisi_pin_segel' => 'baik',
-                    'keterangan' => $item->keterangan ?? '',
-                    'sort_order' => $item->sort_order ?? $idx,
+                    'keterangan' => '',
+                    'sort_order' => $idx,
                 ])->all();
-
-                $noDokumen = $previous->no_dokumen;
-                $revisi = $previous->revisi;
-                $tanggalDokumen = $previous->tanggal_dokumen;
-                $catatan = '';
             } else {
-                $masterExtinguishers = FireExtinguisher::query()
-                    ->where('unit_id', $unit->id)
-                    ->where('is_active', true)
-                    ->orderBy('sort_order')
-                    ->orderBy('location')
-                    ->get();
-
-                if ($masterExtinguishers->isNotEmpty()) {
-                    $itemsData = $masterExtinguishers->values()->map(fn (FireExtinguisher $ext, int $idx): array => [
-                        'id' => null,
-                        'no_urut' => $idx + 1,
-                        'no_rfid' => $ext->rfid ?? '',
-                        'lokasi' => $ext->location ?? $unit->name,
-                        'tgl_periksa' => '',
-                        'merk_apar' => $ext->merk ?? '',
-                        'jenis_apar' => $ext->jenis ?? '',
-                        'berat_kg' => $ext->berat_kg !== null ? (float) $ext->berat_kg : null,
-                        'kondisi_tabung' => 'baik',
-                        'kondisi_nozzle_selang' => 'baik',
-                        'indikator_tekanan' => 'ok',
-                        'kondisi_pin_segel' => 'baik',
-                        'keterangan' => '',
-                        'sort_order' => $idx,
-                    ])->all();
-                } else {
-                    $itemsData = K3PengusahaanAparApab::buildDefaultRows();
-                }
-                $noDokumen = 'SMT-FM-AK3-12.03';
-                $revisi = '01';
-                $tanggalDokumen = '23 SEPTEMBER 2019';
-                $catatan = '';
+                $itemsData = K3PengusahaanAparApab::buildDefaultRows();
             }
+            $noDokumen = 'SMT-FM-AK3-12.03';
+            $revisi = '01';
+            $tanggalDokumen = '23 SEPTEMBER 2019';
+            $catatan = '';
         }
 
         return Inertia::render('pengusahaan/k3/apar-apab/index', [
             // Tarik dari Input K3 (user, 2026-12-11): loaded only on request.
-            'project_pull' => Inertia::optional(fn (): ?array => app(PengusahaanProjectPull::class)->for('apar-apab', $unit, $year, $month)),
-            'unit' => [
-                'id' => $unit->id,
-                'name' => $unit->name,
-            ],
+            'project_pull' => Inertia::optional(fn (): ?array => UlReportScope::run($induk, fn (): ?array => app(PengusahaanProjectPull::class)->for('apar-apab', $induk, $year, $month))),
+            'unit' => $this->ulUnitPayload($induk, $ulLabel),
             'filters' => [
-                'unit_id' => $unit->id,
+                'unit_id' => $induk->id,
                 'month' => $month,
                 'year' => $year,
             ],
             'options' => [
-                'units' => $units->all(),
+                'units' => $options->all(),
                 'years' => range($now->year - 3, $now->year + 1),
             ],
             'record' => [
@@ -179,8 +174,7 @@ class PengusahaanAparApabController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::K3PengusahaanWrite), 403);
 
-        $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-        abort_unless($user->canAccessUnit($unit), 403);
+        [$induk, , $ulLabel] = $this->resolvePengusahaanUl($request, $user, requireParam: true);
 
         $validated = $request->validate([
             'unit_id' => ['required', 'integer', 'exists:units,id'],
@@ -206,10 +200,12 @@ class PengusahaanAparApabController extends Controller
             'items.*.sort_order' => ['nullable', 'integer'],
         ]);
 
-        $record = DB::transaction(function () use ($validated, $user): K3PengusahaanAparApab {
+        $otherIds = $this->otherUlUnitIds($induk);
+
+        $record = DB::transaction(function () use ($validated, $induk, $otherIds, $user): K3PengusahaanAparApab {
             $record = K3PengusahaanAparApab::query()->updateOrCreate(
                 [
-                    'unit_id' => $validated['unit_id'],
+                    'unit_id' => $induk->id,
                     'year' => $validated['year'],
                     'month' => $validated['month'],
                 ],
@@ -223,6 +219,11 @@ class PengusahaanAparApabController extends Controller
             );
 
             $record->items()->delete();
+
+            $this->cleanupSiblingUnitHeaders(K3PengusahaanAparApab::class, $otherIds, [
+                'year' => $validated['year'],
+                'month' => $validated['month'],
+            ]);
 
             $itemsToInsert = [];
             $now = now();
@@ -256,16 +257,16 @@ class PengusahaanAparApabController extends Controller
 
         $this->activityLogger->log(
             event: ActivityEvent::Created,
-            description: "Menyimpan data kondisi APAR dan APAB bulan {$validated['month']} tahun {$validated['year']} untuk unit {$unit->name}",
+            description: "Menyimpan data kondisi APAR dan APAB bulan {$validated['month']} tahun {$validated['year']} untuk unit {$ulLabel}",
             subject: $record,
             properties: [
-                'unit_id' => $unit->id,
-                'unit_name' => $unit->name,
+                'unit_id' => $induk->id,
+                'unit_name' => $ulLabel,
                 'month' => $validated['month'],
                 'year' => $validated['year'],
                 'items_count' => count($validated['items']),
             ],
-            unit: $unit,
+            unit: $induk,
         );
 
         return redirect()->back()->with('success', 'Data kondisi APAR dan APAB berhasil disimpan.');

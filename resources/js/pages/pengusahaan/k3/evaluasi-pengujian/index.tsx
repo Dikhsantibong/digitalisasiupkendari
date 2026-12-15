@@ -345,7 +345,7 @@ export default function PengusahaanEvaluasiPengujianPage(props: Props) {
         return (
             <>
                 <Head
-                    title={`Formulir Evaluasi Hasil Pengujian Peralatan — ${unit.name}`}
+                    title={`Formulir Evaluasi Hasil Pengujian Peralatan â€” ${unit.name}`}
                 />
                 <style>{PRINT_CSS}</style>
                 <div
@@ -359,7 +359,7 @@ export default function PengusahaanEvaluasiPengujianPage(props: Props) {
                     <K3MobileFilterCard
                         unitId={filters.unit_id}
                         units={options.units}
-                        unitLabel="Unit Pembangkit"
+                        unitLabel="Unit Layanan (UL)"
                         onUnitChange={(v) => navigatePeriod({ unit_id: v })}
                         year={filters.year}
                         years={options.years}
@@ -397,8 +397,8 @@ export default function PengusahaanEvaluasiPengujianPage(props: Props) {
                                                     'Peralatan baru'}
                                             </span>
                                             <span className="block truncate text-[12px] text-muted-foreground">
-                                                {r.nama_kategori_alat || '-'} ·{' '}
-                                                {r.progres_bulan.length} bln ·{' '}
+                                                {r.nama_kategori_alat || '-'} Â·{' '}
+                                                {r.progres_bulan.length} bln Â·{' '}
                                                 {r.keterangan || '-'}
                                             </span>
                                         </span>
@@ -600,7 +600,7 @@ export default function PengusahaanEvaluasiPengujianPage(props: Props) {
                                 }
                                 rows={2}
                                 disabled={!can_write}
-                                placeholder="Catatan evaluasi pengujian…"
+                                placeholder="Catatan evaluasi pengujianâ€¦"
                                 className="text-xs"
                             />
                         </label>
@@ -615,7 +615,7 @@ export default function PengusahaanEvaluasiPengujianPage(props: Props) {
                                 className="gap-1.5"
                             >
                                 <Save className="size-4" />
-                                {saving ? 'Menyimpan…' : 'Simpan'}
+                                {saving ? 'Menyimpanâ€¦' : 'Simpan'}
                             </Button>
                         </StickyActionBar>
                     )}
@@ -627,7 +627,7 @@ export default function PengusahaanEvaluasiPengujianPage(props: Props) {
     return (
         <>
             <Head
-                title={`Formulir Evaluasi Hasil Pengujian Peralatan — ${unit.name}`}
+                title={`Formulir Evaluasi Hasil Pengujian Peralatan â€” ${unit.name}`}
             />
             <style>{PRINT_CSS}</style>
 
@@ -661,7 +661,7 @@ export default function PengusahaanEvaluasiPengujianPage(props: Props) {
                                 </Badge>
                             </div>
                             <p className="text-xs text-muted-foreground">
-                                Akses 2 — Evaluasi temuan dalam sertifikat
+                                Akses 2 â€” Evaluasi temuan dalam sertifikat
                                 pengujian peralatan dan pemantauan progres
                                 tindak lanjut tahunan.
                             </p>
@@ -699,7 +699,7 @@ export default function PengusahaanEvaluasiPengujianPage(props: Props) {
                                     className="gap-1.5 text-xs"
                                 >
                                     <Save className="size-3.5" />
-                                    {saving ? 'Menyimpan…' : 'Simpan'}
+                                    {saving ? 'Menyimpanâ€¦' : 'Simpan'}
                                 </Button>
                             </>
                         )}
@@ -719,7 +719,7 @@ export default function PengusahaanEvaluasiPengujianPage(props: Props) {
                 {/* Filters */}
                 <div className="no-print flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3 shadow-xs">
                     <OperasiSelect
-                        label="Unit Pembangkit"
+                        label="Unit Layanan (UL)"
                         value={String(filters.unit_id)}
                         onChange={(value) =>
                             navigatePeriod({ unit_id: Number(value) })
@@ -1122,7 +1122,7 @@ export default function PengusahaanEvaluasiPengujianPage(props: Props) {
                                                             : undefined
                                                     }
                                                 >
-                                                    {isActive ? '✓' : ''}
+                                                    {isActive ? 'âœ“' : ''}
                                                 </td>
                                             );
                                         })}

@@ -298,7 +298,7 @@ export default function PengusahaanFireAlarmPage(props: Props) {
     if (compact) {
         return (
             <>
-                <Head title={`Pemeriksaan Fire Alarm — ${unit.name}`} />
+                <Head title={`Pemeriksaan Fire Alarm â€” ${unit.name}`} />
                 <style>{PRINT_CSS}</style>
                 <div
                     className={`flex flex-1 flex-col gap-3 p-3 print:hidden ${can_write ? 'pb-24' : 'pb-16'}`}
@@ -309,6 +309,7 @@ export default function PengusahaanFireAlarmPage(props: Props) {
                     />
 
                     <K3MobileFilterCard
+                        unitLabel="Unit Layanan (UL)"
                         unitId={filters.unit_id}
                         units={options.units}
                         onUnitChange={(v) => handleFilterChange('unit_id', v)}
@@ -375,7 +376,7 @@ export default function PengusahaanFireAlarmPage(props: Props) {
                         rowKey={(it) => it._key}
                         title={(it) => it.lokasi || 'Lokasi belum diisi'}
                         subtitle={(it) =>
-                            `${isoToDmy(it.tanggal_periksa) || '-'} · Kondisi ${it.kondisi || '-'} · Panel ${it.panel_indikator || '-'}`
+                            `${isoToDmy(it.tanggal_periksa) || '-'} Â· Kondisi ${it.kondisi || '-'} Â· Panel ${it.panel_indikator || '-'}`
                         }
                         canWrite={can_write}
                         removeLabel="Hapus titik"
@@ -472,7 +473,7 @@ export default function PengusahaanFireAlarmPage(props: Props) {
                                 }}
                                 rows={2}
                                 disabled={!can_write}
-                                placeholder="Catatan pemeriksaan fire alarm…"
+                                placeholder="Catatan pemeriksaan fire alarmâ€¦"
                                 className="text-xs"
                             />
                         </label>
@@ -487,7 +488,7 @@ export default function PengusahaanFireAlarmPage(props: Props) {
                                 className="gap-1.5"
                             >
                                 <Save className="size-4" />
-                                {saving ? 'Menyimpan…' : 'Simpan'}
+                                {saving ? 'Menyimpanâ€¦' : 'Simpan'}
                             </Button>
                         </StickyActionBar>
                     )}
@@ -500,7 +501,7 @@ export default function PengusahaanFireAlarmPage(props: Props) {
         <div className="space-y-6 p-6">
             <style>{PRINT_CSS}</style>
 
-            <Head title={`Pemeriksaan Fire Alarm — ${unit.name}`} />
+            <Head title={`Pemeriksaan Fire Alarm â€” ${unit.name}`} />
 
             {/* Back Button & Header Bar */}
             <div className="no-print flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -595,7 +596,7 @@ export default function PengusahaanFireAlarmPage(props: Props) {
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                         <OperasiSelect
-                            label="Unit Layanan"
+                            label="Unit Layanan (UL)"
                             value={String(filters.unit_id)}
                             options={options.units.map((u) => ({
                                 value: String(u.id),

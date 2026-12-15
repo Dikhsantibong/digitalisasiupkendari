@@ -373,7 +373,7 @@ export default function PengusahaanInspeksiRambuPage(props: Props) {
     if (compact) {
         return (
             <>
-                <Head title={`Inspeksi Rambu K3 — ${unit.name}`} />
+                <Head title={`Inspeksi Rambu K3 â€” ${unit.name}`} />
                 <style>{PRINT_CSS}</style>
                 <div
                     className={`flex flex-1 flex-col gap-3 p-3 print:hidden ${can_write ? 'pb-24' : 'pb-16'}`}
@@ -384,6 +384,7 @@ export default function PengusahaanInspeksiRambuPage(props: Props) {
                     />
 
                     <K3MobileFilterCard
+                        unitLabel="Unit Layanan (UL)"
                         unitId={filters.unit_id}
                         units={options.units}
                         onUnitChange={(v) =>
@@ -405,7 +406,7 @@ export default function PengusahaanInspeksiRambuPage(props: Props) {
                                     onChange={(e) =>
                                         setSearchQuery(e.target.value)
                                     }
-                                    placeholder="Cari rambu / lokasi…"
+                                    placeholder="Cari rambu / lokasiâ€¦"
                                     className="h-9 text-xs"
                                 />
                                 <Select
@@ -456,7 +457,7 @@ export default function PengusahaanInspeksiRambuPage(props: Props) {
                         rowKey={(it) => it._key}
                         title={(it) => it.rambu_k3 || `Rambu #${it.no_id}`}
                         subtitle={(it) =>
-                            `${it.lokasi || '-'} · ${it.tingkat_pelanggaran} · ${it.keterangan}`
+                            `${it.lokasi || '-'} Â· ${it.tingkat_pelanggaran} Â· ${it.keterangan}`
                         }
                         canWrite={can_write}
                         removeLabel="Hapus rambu"
@@ -554,7 +555,7 @@ export default function PengusahaanInspeksiRambuPage(props: Props) {
                                 }}
                                 rows={2}
                                 disabled={!can_write}
-                                placeholder="Catatan hasil inspeksi rambu…"
+                                placeholder="Catatan hasil inspeksi rambuâ€¦"
                                 className="text-xs"
                             />
                         </label>
@@ -569,7 +570,7 @@ export default function PengusahaanInspeksiRambuPage(props: Props) {
                                 className="gap-1.5"
                             >
                                 <Save className="size-4" />
-                                {saving ? 'Menyimpan…' : 'Simpan'}
+                                {saving ? 'Menyimpanâ€¦' : 'Simpan'}
                             </Button>
                         </StickyActionBar>
                     )}
@@ -582,7 +583,7 @@ export default function PengusahaanInspeksiRambuPage(props: Props) {
         <div className="space-y-6 p-6">
             <style>{PRINT_CSS}</style>
 
-            <Head title={`Inspeksi Rambu Rambu K3 — ${unit.name}`} />
+            <Head title={`Inspeksi Rambu Rambu K3 â€” ${unit.name}`} />
 
             {/* Back Button & Header Bar */}
             <div className="no-print flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -678,7 +679,7 @@ export default function PengusahaanInspeksiRambuPage(props: Props) {
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                         <OperasiSelect
-                            label="Unit Layanan"
+                            label="Unit Layanan (UL)"
                             value={String(filters.unit_id)}
                             options={options.units.map((u) => ({
                                 value: String(u.id),

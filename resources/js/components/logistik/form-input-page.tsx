@@ -31,6 +31,7 @@ export type LogistikFormInputPageProps = {
     summary: FormSummary;
     has_saved: boolean;
     can_write: boolean;
+    unitLabel?: string;
     /**
      * Where the page loads, saves, prints and goes back to — for a form served
      * outside Logistik & Gudang (e.g. the Input Logistik of Pemeliharaan
@@ -56,7 +57,7 @@ const normalize = (list: FormRow[]): FormRow[] => list.map((row) => ({ ...row, d
  * date & tick-box cells, Simpan, PDF, Excel. Each form has its own thin page at
  * resources/js/pages/logistik/input/{form}/index.tsx that renders this component.
  */
-export function LogistikFormInputPage({ form, unit, filters, options, rows: initialRows, summary, has_saved, can_write, urls: customUrls }: LogistikFormInputPageProps) {
+export function LogistikFormInputPage({ form, unit, filters, options, rows: initialRows, summary, has_saved, can_write, unitLabel, urls: customUrls }: LogistikFormInputPageProps) {
     const urls = customUrls ?? {
         index: formRoutes.index(form.key).url,
         store: formRoutes.store(form.key).url,
@@ -329,7 +330,7 @@ export function LogistikFormInputPage({ form, unit, filters, options, rows: init
                             PDF
                         </Button>
                     </div>
-                    <PdmInputToolbar filters={filters} options={options} onChange={visit} dirty={dirty} />
+                    <PdmInputToolbar filters={filters} options={options} onChange={visit} dirty={dirty} unitLabel={unitLabel} />
                     <p className="text-[12px] text-muted-foreground">
                         {!has_saved && 'Belum ada data tersimpan — isian bawaan sudah disiapkan. '}
                         Ketuk baris untuk melihat / mengisi. Baris kosong tidak ikut disimpan.
@@ -453,7 +454,7 @@ export function LogistikFormInputPage({ form, unit, filters, options, rows: init
                     }
                 />
 
-                <PdmInputToolbar filters={filters} options={options} onChange={visit} dirty={dirty} />
+                <PdmInputToolbar filters={filters} options={options} onChange={visit} dirty={dirty} unitLabel={unitLabel} />
 
                 <p className="text-[13px] text-muted-foreground">
                     {!has_saved && 'Belum ada data tersimpan untuk periode ini — isian bawaan sudah disiapkan. '}
