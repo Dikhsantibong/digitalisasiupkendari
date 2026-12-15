@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Services\Notifications\AttendanceReminders;
+use App\Services\Notifications\CoordinatorScheduleReminders;
 use App\Services\Notifications\FlmReminders;
 use App\Services\Notifications\LogsheetReminders;
 use App\Services\Notifications\MutasiHandoverReminders;
@@ -19,8 +20,14 @@ class SendReminders extends Command
     /**
      * Execute the console command.
      */
-    public function handle(AttendanceReminders $attendance, ScheduleReminders $schedules, FlmReminders $flm, LogsheetReminders $logsheet, MutasiHandoverReminders $mutasi): int
-    {
+    public function handle(
+        AttendanceReminders $attendance,
+        ScheduleReminders $schedules,
+        FlmReminders $flm,
+        LogsheetReminders $logsheet,
+        MutasiHandoverReminders $mutasi,
+        CoordinatorScheduleReminders $coordinatorSchedules,
+    ): int {
         $now = Carbon::now();
         $absen = $attendance->run($now);
         $jadwal = $schedules->run($now);
@@ -30,8 +37,10 @@ class SendReminders extends Command
         $logsheetDue = $logsheet->run($now);
         // Leader Shift: hand over the Lembar Mutasi, from 1 hour before the shift ends (user, 2026-12-11).
         $mutasiDue = $mutasi->run($now);
+        // Koordinator: remind when monthly schedules are still uncreated.
+        $koordinatorJadwal = $coordinatorSchedules->run($now);
 
-        $this->info("Pengingat terkirim — absen: {$absen}, jadwal: {$jadwal}, FLM open: {$flmOpen}, logsheet: {$logsheetDue}, mutasi: {$mutasiDue}.");
+        $this->info("Pengingat terkirim — absen: {$absen}, jadwal: {$jadwal}, FLM open: {$flmOpen}, logsheet: {$logsheetDue}, mutasi: {$mutasiDue}, koordinator jadwal: {$koordinatorJadwal}.");
 
         return self::SUCCESS;
     }

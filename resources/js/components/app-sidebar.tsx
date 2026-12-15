@@ -24,6 +24,7 @@ import {
     MapPin,
     Megaphone,
     NotebookPen,
+    ShieldAlert,
     ShieldCheck,
     SquarePen,
     UserCheck,
@@ -135,8 +136,26 @@ import type { Auth, NavGroup } from '@/types';
 /** A menu longer than this many rows becomes collapsible groups (user, 2026-11-19). */
 const LONG_MENU_ROWS = 18;
 
+const OVERSIGHT_ROLES = new Set([
+    'super_admin',
+    'project_leader_operasi',
+    'site_leader',
+    'tl_operasi',
+    'tl_pemeliharaan',
+    'tl_ophar',
+    'tl_k3',
+    'koordinator_operasi',
+    'koordinator_pemeliharaan',
+    'koordinator_k3',
+    'koordinator_logistik',
+    'koordinator_pdm',
+]);
+
 export function AppSidebar() {
-    const { can, isSuperAdmin } = usePermissions();
+    const { can, isSuperAdmin, roles: userRoles } = usePermissions();
+    const hasOversightAccess =
+        isSuperAdmin ||
+        userRoles.some((role) => OVERSIGHT_ROLES.has(role.name));
     // Project Leader (laporan.hub): one "Laporan" menu with every report instead of one per module (user, 2026-11-18).
     const laporanHub = can('laporan.hub') && !isSuperAdmin;
     const { pinned, togglePinned, setPeek } = useSidebarPin();
@@ -234,6 +253,12 @@ export function AppSidebar() {
                     href: monitoringRoutes.index(),
                     icon: Gauge,
                 },
+                can('monitoring.view') &&
+                    hasOversightAccess && {
+                        title: 'Kepatuhan & Pengawasan',
+                        href: monitoringRoutes.kepatuhan(),
+                        icon: ShieldAlert,
+                    },
                 can('monitoring.view') && {
                     title: 'Kehadiran & Tukar Shift',
                     href: monitoringRoutes.kehadiran(),

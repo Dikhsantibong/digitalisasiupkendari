@@ -7,8 +7,10 @@ use App\Enums\MachineStatus;
 use App\Enums\RoleName;
 use App\Enums\ScheduleGroupType;
 use App\Models\Employee;
+use App\Models\LogsheetTemplate;
 use App\Models\Machine;
 use App\Models\OperatorLogsheet;
+use App\Models\OperatorLogsheetReading;
 use App\Models\OperatorMutasi;
 use App\Models\Unit;
 use App\Models\User;
@@ -35,7 +37,7 @@ class SuperAdminOversight
 {
     public const WINDOW_DAYS = 7;
 
-    public const MAX_ITEMS = 500;
+    public const MAX_ITEMS = 1500;
 
     /** @var array<string, string> */
     private const MODULE_COORDINATOR_DIVISION = [
@@ -121,52 +123,124 @@ class SuperAdminOversight
      */
     public function build(Collection $units, CarbonInterface $now, ?array $allowedModules = null): array
     {
+        $localNow = Carbon::instance($now)->timezone(PresenceRecorder::TIMEZONE);
+
+        return $this->buildForPeriod(
+            $units,
+            $localNow->month,
+            $localNow->year,
+            $allowedModules,
+            '7d',
+            self::MAX_ITEMS,
+            $localNow,
+        );
+    }
+
+    /**
+     * Bangun ringkasan & daftar temuan kepatuhan untuk bulan/tahun tertentu dan rentang audit ('7d' | 'month').
+     *
+     * @param  Collection<int, Unit>  $units
+     * @param  list<string>|null  $allowedModules
+     * @return array<string, mixed>
+     */
+    public function buildForPeriod(
+        Collection $units,
+        int $month,
+        int $year,
+        ?array $allowedModules = null,
+        string $range = '7d',
+        ?int $maxItems = null,
+        ?CarbonInterface $now = null,
+    ): array {
         $canonicalModules = array_keys(ScheduleCatalog::MODULES);
         $allowedModules = $allowedModules === null
             ? $canonicalModules
             : array_values(array_intersect($canonicalModules, $allowedModules));
         $includeOperasiField = in_array('operasi', $allowedModules, true);
 
-        $localNow = Carbon::instance($now)->timezone(PresenceRecorder::TIMEZONE);
+        $localNow = Carbon::instance($now ?? Carbon::now())->timezone(PresenceRecorder::TIMEZONE);
         $activeUnits = $units->filter(fn (Unit $u): bool => (bool) $u->is_active)->values();
         if ($activeUnits->isEmpty()) {
             $activeUnits = $units->values();
         }
 
         $today = $localNow->copy()->startOfDay();
-        $windowStart = $today->copy()->subDays(self::WINDOW_DAYS - 1);
-        $monthStart = $today->copy()->startOfMonth();
-        if ($windowStart->lt($monthStart)) {
-            $windowStart = $monthStart;
-        }
+        $periodStart = Carbon::create($year, $month, 1, 0, 0, 0, PresenceRecorder::TIMEZONE)->startOfDay();
+        $periodEnd = $periodStart->copy()->endOfMonth()->startOfDay();
 
         /** @var list<Carbon> $windowDates */
         $windowDates = [];
-        for ($d = $windowStart->copy(); $d->lte($today); $d->addDay()) {
-            $windowDates[] = $d->copy();
+        $auditEnd = null;
+        $windowStart = null;
+
+        if ($periodStart->lte($today)) {
+            $auditEnd = $periodEnd->gt($today) ? $today->copy() : $periodEnd->copy();
+            if ($range === 'month') {
+                $windowStart = $periodStart->copy();
+            } else {
+                $windowStart = $auditEnd->copy()->subDays(self::WINDOW_DAYS - 1);
+                if ($windowStart->lt($periodStart)) {
+                    $windowStart = $periodStart->copy();
+                }
+            }
+
+            for ($d = $windowStart->copy(); $d->lte($auditEnd); $d->addDay()) {
+                $windowDates[] = $d->copy();
+            }
         }
+
+        $isCurrentMonth = $year === $localNow->year && $month === $localNow->month;
+        $rosterRef = $isCurrentMonth ? $localNow : $periodEnd->copy()->startOfDay();
+        $auditRef = $auditEnd !== null && $auditEnd->isSameDay($today)
+            ? $localNow
+            : ($auditEnd !== null ? $auditEnd->copy()->endOfDay() : $periodStart->copy()->startOfDay());
 
         $unitList = $activeUnits->map(fn (Unit $u): array => [
             'id' => (int) $u->id,
             'name' => $u->name,
         ])->values()->all();
 
-        $windowLabel = $windowStart->isSameDay($today)
-            ? $today->day.' '.Indonesian::monthName($today->month).' '.$today->year
-            : $windowStart->day.'–'.$today->day.' '.Indonesian::monthName($today->month).' '.$today->year.' ('.count($windowDates).' hari)';
+        if ($windowDates === [] || $windowStart === null || $auditEnd === null) {
+            $windowLabel = Indonesian::monthName($month).' '.$year.' (belum jatuh tempo)';
+        } elseif ($windowStart->isSameDay($auditEnd)) {
+            $windowLabel = $auditEnd->day.' '.Indonesian::monthName($auditEnd->month).' '.$auditEnd->year;
+        } else {
+            $windowLabel = $windowStart->day.'–'.$auditEnd->day.' '.Indonesian::monthName($auditEnd->month).' '.$auditEnd->year.' ('.count($windowDates).' hari)';
+        }
 
         return [
             'window_label' => $windowLabel,
+            'range' => $range === 'month' ? 'month' : '7d',
             'as_of' => $localNow->day.' '.Indonesian::monthName($localNow->month).' '.$localNow->year.', '.$localNow->format('H:i').' WITA',
             'allowed_modules' => $allowedModules,
             'include_operasi_field' => $includeOperasiField,
             'units' => $unitList,
-            'shift_roster' => $this->buildShiftRoster($activeUnits, $localNow),
-            'logsheet_issues' => $includeOperasiField ? $this->buildLogsheetIssues($activeUnits, $windowDates, $localNow) : null,
-            'missed_schedules' => $this->buildMissedSchedules($activeUnits, $windowDates, $allowedModules),
-            'unscheduled_coordinators' => $this->buildUnscheduledCoordinators($activeUnits, $localNow, $allowedModules),
-            'mutasi_issues' => $includeOperasiField ? $this->buildMutasiIssues($activeUnits, $windowDates, $localNow) : null,
+            'shift_roster' => $this->buildShiftRoster($activeUnits, $rosterRef),
+            'logsheet_issues' => $includeOperasiField ? $this->buildLogsheetIssues($activeUnits, $windowDates, $auditRef, $maxItems) : null,
+            'missed_schedules' => $this->buildMissedSchedules($activeUnits, $windowDates, $allowedModules, $maxItems),
+            'unscheduled_coordinators' => $this->buildUnscheduledCoordinators($activeUnits, $rosterRef, $allowedModules),
+            'mutasi_issues' => $includeOperasiField ? $this->buildMutasiIssues($activeUnits, $windowDates, $auditRef, $maxItems) : null,
         ];
+    }
+
+    /**
+     * Daftar jadwal bulanan periode berjalan yang masih kosong per unit & divisi.
+     *
+     * @param  Collection<int, Unit>  $units
+     * @param  list<string>  $allowedModules
+     * @return array<string, mixed>
+     */
+    public function missingMonthlySchedules(Collection $units, CarbonInterface $now, array $allowedModules): array
+    {
+        $canonicalModules = array_keys(ScheduleCatalog::MODULES);
+        $modules = array_values(array_intersect($canonicalModules, $allowedModules));
+        $localNow = Carbon::instance($now)->timezone(PresenceRecorder::TIMEZONE);
+        $activeUnits = $units->filter(fn (Unit $u): bool => (bool) $u->is_active)->values();
+        if ($activeUnits->isEmpty()) {
+            $activeUnits = $units->values();
+        }
+
+        return $this->buildUnscheduledCoordinators($activeUnits, $localNow, $modules);
     }
 
     /**
@@ -312,25 +386,29 @@ class SuperAdminOversight
     }
 
     /**
-     * Mesin yang tidak memiliki logsheet pada hari jatuh tempo atau logsheet-nya
-     * belum mencantumkan status mesin (OPS/RSH/FO/MO/PO/MB).
+     * Mesin yang tidak memiliki logsheet pada hari jatuh tempo, bertanda OPS namun
+     * belum diisi pembacaan/jamnya, atau belum mencantumkan status mesin (OPS/RSH/FO/MO/PO/MB).
      *
      * @param  Collection<int, Unit>  $units
      * @param  list<Carbon>  $windowDates
      * @return array<string, mixed>
      */
-    private function buildLogsheetIssues(Collection $units, array $windowDates, Carbon $localNow): array
+    private function buildLogsheetIssues(Collection $units, array $windowDates, Carbon $localNow, ?int $maxItems = self::MAX_ITEMS): array
     {
+        $emptySummary = [
+            'total' => 0,
+            'tidak_input_tanpa_status' => 0,
+            'ops_tanpa_input' => 0,
+            'ops_jam_kosong' => 0,
+            'kosong_tanpa_status' => 0,
+            'tanpa_status_mesin' => 0,
+            'affected_units' => 0,
+        ];
+
         $unitIds = $units->pluck('id')->map(fn ($id): int => (int) $id)->all();
         if ($unitIds === [] || $windowDates === []) {
             return [
-                'summary' => [
-                    'total' => 0,
-                    'tidak_input_tanpa_status' => 0,
-                    'kosong_tanpa_status' => 0,
-                    'tanpa_status_mesin' => 0,
-                    'affected_units' => 0,
-                ],
+                'summary' => $emptySummary,
                 'items' => [],
                 'truncated' => false,
             ];
@@ -342,21 +420,19 @@ class SuperAdminOversight
             ->where('is_active', true)
             ->orderBy('unit_id')
             ->orderBy('name')
-            ->get(['id', 'unit_id', 'name']);
+            ->get(['id', 'unit_id', 'name', 'logsheet_template_id']);
 
         if ($machines->isEmpty()) {
             return [
-                'summary' => [
-                    'total' => 0,
-                    'tidak_input_tanpa_status' => 0,
-                    'kosong_tanpa_status' => 0,
-                    'tanpa_status_mesin' => 0,
-                    'affected_units' => 0,
-                ],
+                'summary' => $emptySummary,
                 'items' => [],
                 'truncated' => false,
             ];
         }
+
+        $templatesById = LogsheetTemplate::query()->get()->keyBy('id');
+        $defaultTemplate = $templatesById->firstWhere('is_default', true);
+        $slotsByTemplateKey = [];
 
         $startStr = $windowDates[0]->toDateString();
         $endStr = $windowDates[count($windowDates) - 1]->toDateString();
@@ -367,13 +443,28 @@ class SuperAdminOversight
             ->whereIn('engine_id', $machineIds)
             ->whereDate('log_date', '>=', $startStr)
             ->whereDate('log_date', '<=', $endStr)
-            ->withCount('readings')
             ->get(['id', 'unit_id', 'engine_id', 'log_date', 'shift', 'operator_name', 'status', 'machine_status', 'slot_statuses']);
 
         $sheetByKey = [];
+        $logsheetIds = [];
         foreach ($logsheets as $sheet) {
             $key = $sheet->unit_id.'|'.$sheet->engine_id.'|'.$sheet->log_date->toDateString();
             $sheetByKey[$key] = $sheet;
+            $logsheetIds[] = (int) $sheet->id;
+        }
+
+        $filledSlotsBySheet = [];
+        if ($logsheetIds !== []) {
+            $filledRows = OperatorLogsheetReading::query()
+                ->whereIn('logsheet_id', $logsheetIds)
+                ->select('logsheet_id', 'time_slot')
+                ->distinct()
+                ->get();
+
+            foreach ($filledRows as $row) {
+                $slot = str_pad(substr((string) $row->time_slot, 0, 5), 5, '0', STR_PAD_LEFT);
+                $filledSlotsBySheet[(int) $row->logsheet_id][$slot] = true;
+            }
         }
 
         $priorSheets = OperatorLogsheet::query()
@@ -388,18 +479,22 @@ class SuperAdminOversight
 
         $onDutyRegus = $this->loadOnDutyRegusByUnitAndDate($unitIds, $startStr, $endStr);
         $datesDesc = array_reverse($windowDates);
+        $nowTimeStr = $localNow->format('H:i');
 
         $issues = [];
         $counts = [
             'tidak_input_tanpa_status' => 0,
+            'ops_tanpa_input' => 0,
+            'ops_jam_kosong' => 0,
             'kosong_tanpa_status' => 0,
             'tanpa_status_mesin' => 0,
         ];
         $affectedUnitIds = [];
 
         foreach ($datesDesc as $date) {
+            $isToday = $date->isSameDay($localNow);
             // Hari ini baru diaudit jika shift pagi sudah berjalan (mulai pukul 09:00 WITA).
-            if ($date->isSameDay($localNow) && $localNow->hour < 9) {
+            if ($isToday && $localNow->hour < 9) {
                 continue;
             }
 
@@ -412,22 +507,59 @@ class SuperAdminOversight
                 /** @var OperatorLogsheet|null $sheet */
                 $sheet = $sheetByKey[$unitId.'|'.$machineId.'|'.$dateStr] ?? null;
 
-                $issueType = null;
-                $issueLabel = null;
-                $readingsCount = (int) ($sheet?->readings_count ?? 0);
+                $tplId = $machine->logsheet_template_id ?? $defaultTemplate?->id ?? 0;
+                if (! isset($slotsByTemplateKey[$tplId])) {
+                    /** @var LogsheetTemplate|null $tpl */
+                    $tpl = $machine->logsheet_template_id !== null
+                        ? ($templatesById->get($machine->logsheet_template_id) ?? $defaultTemplate)
+                        : $defaultTemplate;
+                    $slotsByTemplateKey[$tplId] = $this->expectedSlotsForTemplate($tpl);
+                }
+                $expectedSlots = $slotsByTemplateKey[$tplId];
+                $dueSlots = $isToday
+                    ? array_values(array_filter($expectedSlots, fn (string $slot): bool => $slot <= $nowTimeStr))
+                    : $expectedSlots;
+
+                $filledMap = $sheet !== null ? ($filledSlotsBySheet[(int) $sheet->id] ?? []) : [];
+                $filledCount = count($filledMap);
                 $hasSlotStatuses = $sheet !== null && is_array($sheet->slot_statuses) && $sheet->slot_statuses !== [];
                 $hasMachineStatus = $sheet?->machine_status !== null;
+
+                $issueType = null;
+                $issueLabel = null;
+                $missingSlots = [];
+                $opsDueCount = 0;
 
                 if ($sheet === null) {
                     $issueType = 'tidak_input_tanpa_status';
                     $issueLabel = 'Belum Input & Tanpa Status';
+                    $missingSlots = $dueSlots;
                 } elseif (! $hasMachineStatus && ! $hasSlotStatuses) {
-                    if ($readingsCount === 0) {
+                    if ($filledCount === 0) {
                         $issueType = 'kosong_tanpa_status';
                         $issueLabel = 'Logsheet Kosong Tanpa Status';
+                        $missingSlots = $dueSlots;
                     } else {
                         $issueType = 'tanpa_status_mesin';
                         $issueLabel = 'Ada Input Tanpa Status Mesin';
+                    }
+                } else {
+                    foreach ($dueSlots as $slot) {
+                        if ($this->activeStatusAtSlot($sheet, $slot) !== MachineStatus::Ops->value) {
+                            continue;
+                        }
+                        $opsDueCount++;
+                        if (! isset($filledMap[$slot])) {
+                            $missingSlots[] = $slot;
+                        }
+                    }
+
+                    if ($opsDueCount > 0 && $filledCount === 0) {
+                        $issueType = 'ops_tanpa_input';
+                        $issueLabel = 'Status OPS — Belum Input Logsheet';
+                    } elseif ($missingSlots !== []) {
+                        $issueType = 'ops_jam_kosong';
+                        $issueLabel = 'Jam Logsheet Kosong Tanpa Status';
                     }
                 }
 
@@ -455,32 +587,102 @@ class SuperAdminOversight
                     'machine_name' => $machine->name,
                     'issue_type' => $issueType,
                     'issue_label' => $issueLabel,
-                    'readings_count' => $readingsCount,
+                    'readings_count' => $filledCount,
+                    'filled_slots' => $filledCount,
+                    'expected_slots' => count($dueSlots),
+                    'missing_slots_count' => count($missingSlots),
+                    'missing_slots_sample' => array_slice($missingSlots, 0, 6),
                     'operator_name' => $sheet?->operator_name,
                     'on_duty_regus' => $reguDutyList,
                     'last_known_status' => $lastStatus,
                     'url' => route('operator.logsheet.index', [
                         'unit_id' => $unitId,
-                        'date' => $dateStr,
-                        'machine_id' => $machineId,
+                        'engine_id' => $machineId,
+                        'log_date' => $dateStr,
                     ], false),
                 ];
             }
         }
 
         $total = count($issues);
+        $items = $maxItems === null ? $issues : array_slice($issues, 0, $maxItems);
 
         return [
             'summary' => [
                 'total' => $total,
                 'tidak_input_tanpa_status' => $counts['tidak_input_tanpa_status'],
+                'ops_tanpa_input' => $counts['ops_tanpa_input'],
+                'ops_jam_kosong' => $counts['ops_jam_kosong'],
                 'kosong_tanpa_status' => $counts['kosong_tanpa_status'],
                 'tanpa_status_mesin' => $counts['tanpa_status_mesin'],
                 'affected_units' => count($affectedUnitIds),
             ],
-            'items' => array_slice($issues, 0, self::MAX_ITEMS),
-            'truncated' => $total > self::MAX_ITEMS,
+            'items' => $items,
+            'truncated' => $maxItems !== null && $total > $maxItems,
         ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function expectedSlotsForTemplate(?LogsheetTemplate $template): array
+    {
+        if ($template === null) {
+            return LogsheetTemplate::DEFAULT_SLOTS;
+        }
+
+        $slots = [];
+        if (! empty($template->sheets)) {
+            foreach ($template->sheetList() as $sheetDef) {
+                foreach ($sheetDef['slots'] ?? [] as $s) {
+                    $slots[] = str_pad(substr((string) $s, 0, 5), 5, '0', STR_PAD_LEFT);
+                }
+            }
+        } else {
+            foreach ($template->slots() as $s) {
+                $slots[] = str_pad(substr((string) $s, 0, 5), 5, '0', STR_PAD_LEFT);
+            }
+        }
+
+        $slots = array_values(array_unique(array_filter($slots, fn (string $s): bool => $s !== '')));
+        sort($slots);
+
+        return $slots !== [] ? $slots : LogsheetTemplate::DEFAULT_SLOTS;
+    }
+
+    private function activeStatusAtSlot(OperatorLogsheet $sheet, string $slot): string
+    {
+        $slotStatuses = $sheet->slot_statuses;
+        if (! is_array($slotStatuses) || $slotStatuses === []) {
+            return $sheet->machine_status?->value ?? MachineStatus::Ops->value;
+        }
+
+        $normalized = [];
+        foreach ($slotStatuses as $k => $v) {
+            $normKey = str_pad(substr((string) $k, 0, 5), 5, '0', STR_PAD_LEFT);
+            $normalized[$normKey] = strtoupper((string) $v);
+        }
+        ksort($normalized);
+
+        $active = null;
+        foreach ($normalized as $time => $statusCode) {
+            if ($time <= $slot) {
+                $active = $statusCode;
+            } else {
+                break;
+            }
+        }
+
+        if ($active !== null) {
+            return $active;
+        }
+
+        $dayStatus = $sheet->machine_status?->value;
+        if ($dayStatus !== null && $dayStatus !== MachineStatus::Ops->value && ! in_array(MachineStatus::Ops->value, $normalized, true)) {
+            return $dayStatus;
+        }
+
+        return MachineStatus::Ops->value;
     }
 
     /**
@@ -492,7 +694,7 @@ class SuperAdminOversight
      * @param  list<string>  $allowedModules
      * @return array<string, mixed>
      */
-    private function buildMissedSchedules(Collection $units, array $windowDates, array $allowedModules): array
+    private function buildMissedSchedules(Collection $units, array $windowDates, array $allowedModules, ?int $maxItems = self::MAX_ITEMS): array
     {
         $unitIds = $units->pluck('id')->map(fn ($id): int => (int) $id)->all();
         $byModule = array_fill_keys($allowedModules, 0);
@@ -535,6 +737,7 @@ class SuperAdminOversight
         }
 
         $total = count($allItems);
+        $items = $maxItems === null ? $allItems : array_slice($allItems, 0, $maxItems);
 
         return [
             'summary' => [
@@ -542,8 +745,8 @@ class SuperAdminOversight
                 'affected_units' => count($affectedUnits),
                 'by_module' => $byModule,
             ],
-            'items' => array_slice($allItems, 0, self::MAX_ITEMS),
-            'truncated' => $total > self::MAX_ITEMS,
+            'items' => $items,
+            'truncated' => $maxItems !== null && $total > $maxItems,
         ];
     }
 
@@ -755,7 +958,7 @@ class SuperAdminOversight
      * @param  list<Carbon>  $windowDates
      * @return array<string, mixed>
      */
-    private function buildMutasiIssues(Collection $units, array $windowDates, Carbon $localNow): array
+    private function buildMutasiIssues(Collection $units, array $windowDates, Carbon $localNow, ?int $maxItems = self::MAX_ITEMS): array
     {
         $unitIds = $units->pluck('id')->map(fn ($id): int => (int) $id)->all();
         if ($unitIds === [] || $windowDates === []) {
@@ -881,6 +1084,7 @@ class SuperAdminOversight
         }
 
         $total = count($items);
+        $sliced = $maxItems === null ? $items : array_slice($items, 0, $maxItems);
 
         return [
             'summary' => [
@@ -890,8 +1094,8 @@ class SuperAdminOversight
                 'belum_diterima' => $counts['belum_diterima'],
                 'affected_units' => count($affectedUnits),
             ],
-            'items' => array_slice($items, 0, self::MAX_ITEMS),
-            'truncated' => $total > self::MAX_ITEMS,
+            'items' => $sliced,
+            'truncated' => $maxItems !== null && $total > $maxItems,
         ];
     }
 

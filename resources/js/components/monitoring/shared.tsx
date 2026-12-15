@@ -6,6 +6,7 @@ import {
     FileCheck2,
     LayoutDashboard,
     NotebookPen,
+    ShieldAlert,
     UserRoundCheck,
     Wrench,
 } from 'lucide-react';
@@ -39,6 +40,7 @@ export type MonitoringCapabilities = {
     abnormal: boolean;
     input: boolean;
     laporan: boolean;
+    kepatuhan?: boolean;
 };
 
 const PAGES = [
@@ -48,6 +50,13 @@ const PAGES = [
         icon: LayoutDashboard,
         route: monitoring.index,
         cap: null,
+    },
+    {
+        key: 'kepatuhan',
+        title: 'Kepatuhan & Pengawasan',
+        icon: ShieldAlert,
+        route: monitoring.kepatuhan,
+        cap: 'kepatuhan',
     },
     {
         key: 'kehadiran',

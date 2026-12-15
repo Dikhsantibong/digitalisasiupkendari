@@ -17,6 +17,13 @@ import {
 import { useMemo, useState } from 'react';
 import { StatusBadge } from '@/components/status-badge';
 import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
+import {
     Table,
     TableBody,
     TableCell,
@@ -25,6 +32,7 @@ import {
     TableRow,
 } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
+import monitoring from '@/routes/monitoring';
 
 type OversightModuleKey = 'operasi' | 'har' | 'k3' | 'logistik' | 'pdm';
 
@@ -66,10 +74,16 @@ export type LogsheetIssueItem = {
     machine_name: string;
     issue_type:
         | 'tidak_input_tanpa_status'
+        | 'ops_tanpa_input'
+        | 'ops_jam_kosong'
         | 'kosong_tanpa_status'
         | 'tanpa_status_mesin';
     issue_label: string;
     readings_count: number;
+    filled_slots: number;
+    expected_slots: number;
+    missing_slots_count: number;
+    missing_slots_sample: string[];
     operator_name: string | null;
     on_duty_regus: string[];
     last_known_status: string | null;
@@ -145,6 +159,8 @@ export type SuperAdminOversightData = {
         summary: {
             total: number;
             tidak_input_tanpa_status: number;
+            ops_tanpa_input: number;
+            ops_jam_kosong: number;
             kosong_tanpa_status: number;
             tanpa_status_mesin: number;
             affected_units: number;
@@ -187,6 +203,8 @@ type TabKey = 'roster' | 'logsheet' | 'schedules' | 'coordinators' | 'mutasi';
 type LogsheetCategoryFilter =
     | 'all'
     | 'tidak_input_tanpa_status'
+    | 'ops_tanpa_input'
+    | 'ops_jam_kosong'
     | 'kosong_tanpa_status'
     | 'tanpa_status_mesin';
 type MutasiStatusFilter =
@@ -279,8 +297,12 @@ export function SuperAdminOversightSkeleton() {
 
 export function SuperAdminOversightSection({
     data,
+    hideUnitFilter = false,
+    showMonitoringLink = false,
 }: {
     data: SuperAdminOversightData;
+    hideUnitFilter?: boolean;
+    showMonitoringLink?: boolean;
 }) {
     const [activeTab, setActiveTab] = useState<TabKey>(() => {
         if (
@@ -573,7 +595,7 @@ export function SuperAdminOversightSection({
             subtitle:
                 (data.logsheet_issues?.summary.total ?? 0) === 0
                     ? 'Semua mesin terinput & berstatus'
-                    : `${data.logsheet_issues?.summary.tidak_input_tanpa_status ?? 0} belum input · ${(data.logsheet_issues?.summary.kosong_tanpa_status ?? 0) + (data.logsheet_issues?.summary.tanpa_status_mesin ?? 0)} tanpa status`,
+                    : `${data.logsheet_issues?.summary.tidak_input_tanpa_status ?? 0} belum ada · ${(data.logsheet_issues?.summary.ops_tanpa_input ?? 0) + (data.logsheet_issues?.summary.ops_jam_kosong ?? 0) + (data.logsheet_issues?.summary.kosong_tanpa_status ?? 0) + (data.logsheet_issues?.summary.tanpa_status_mesin ?? 0)} belum lengkap/status`,
             tone:
                 (data.logsheet_issues?.summary.total ?? 0) > 0
                     ? 'danger'
@@ -677,6 +699,15 @@ export function SuperAdminOversightSection({
                     <span className="rounded-md border border-border bg-muted/40 px-2 py-1 tabular-nums">
                         Update: {data.as_of}
                     </span>
+                    {showMonitoringLink && (
+                        <Link
+                            href={monitoring.kepatuhan()}
+                            className="inline-flex items-center gap-1 rounded-md border border-primary/30 bg-primary/5 px-2.5 py-1 text-[11px] font-medium text-primary transition hover:bg-primary/10"
+                        >
+                            Buka Monitoring Lengkap
+                            <ExternalLink className="size-3" />
+                        </Link>
+                    )}
                 </div>
             </div>
 
@@ -724,25 +755,32 @@ export function SuperAdminOversightSection({
 
             {/* Filter Bar */}
             <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted/30 p-2.5">
-                {data.units.length > 1 && (
-                    <select
-                        aria-label="Filter unit pembangkit"
+                {!hideUnitFilter && data.units.length > 1 && (
+                    <Select
                         value={unitFilter}
-                        onChange={(e) => {
-                            setUnitFilter(e.target.value);
+                        onValueChange={(value) => {
+                            setUnitFilter(value);
                             setPage(1);
                         }}
-                        className="h-8 rounded-md border border-border bg-background px-2.5 text-[12px] text-foreground focus:border-primary focus:outline-none"
                     >
-                        <option value="all">
-                            Semua Unit ({data.units.length})
-                        </option>
-                        {data.units.map((u) => (
-                            <option key={u.id} value={String(u.id)}>
-                                {u.name}
-                            </option>
-                        ))}
-                    </select>
+                        <SelectTrigger
+                            size="sm"
+                            aria-label="Filter unit pembangkit"
+                            className="w-[220px] bg-background text-[12px]"
+                        >
+                            <SelectValue placeholder="Semua Unit" />
+                        </SelectTrigger>
+                        <SelectContent align="start">
+                            <SelectItem value="all">
+                                Semua Unit ({data.units.length})
+                            </SelectItem>
+                            {data.units.map((u) => (
+                                <SelectItem key={u.id} value={String(u.id)}>
+                                    {u.name}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
                 )}
 
                 {(activeTab === 'schedules' || activeTab === 'coordinators') &&
@@ -801,7 +839,9 @@ export function SuperAdminOversightSection({
                         {(
                             [
                                 ['all', 'Semua Kategori'],
-                                ['tidak_input_tanpa_status', 'Belum Input'],
+                                ['tidak_input_tanpa_status', 'Belum Ada Lembar'],
+                                ['ops_tanpa_input', 'OPS Belum Input'],
+                                ['ops_jam_kosong', 'Jam Kosong'],
                                 ['kosong_tanpa_status', 'Kosong Tanpa Status'],
                                 ['tanpa_status_mesin', 'Tanpa Status Mesin'],
                             ] as const
@@ -1102,20 +1142,39 @@ export function SuperAdminOversightSection({
                                             </TableCell>
                                             <TableCell className="text-[12px] font-medium">
                                                 {item.machine_name}
-                                                {item.operator_name && (
-                                                    <span className="block text-[11px] font-normal text-muted-foreground">
-                                                        Input:{' '}
-                                                        {item.operator_name} (
-                                                        {item.readings_count}{' '}
-                                                        baris)
-                                                    </span>
-                                                )}
+                                                <span className="block text-[11px] font-normal text-muted-foreground tabular-nums">
+                                                    {item.filled_slots}/
+                                                    {item.expected_slots} jam
+                                                    terisi
+                                                    {item.operator_name
+                                                        ? ` · Input: ${item.operator_name}`
+                                                        : ''}
+                                                </span>
+                                                {item.missing_slots_sample
+                                                    .length > 0 &&
+                                                    item.issue_type ===
+                                                        'ops_jam_kosong' && (
+                                                        <span className="block text-[10px] font-normal text-amber-700 tabular-nums">
+                                                            Kosong:{' '}
+                                                            {item.missing_slots_sample.join(
+                                                                ', ',
+                                                            )}
+                                                            {item.missing_slots_count >
+                                                            item
+                                                                .missing_slots_sample
+                                                                .length
+                                                                ? ` (+${item.missing_slots_count - item.missing_slots_sample.length} jam lagi)`
+                                                                : ''}
+                                                        </span>
+                                                    )}
                                             </TableCell>
                                             <TableCell className="whitespace-nowrap">
                                                 <StatusBadge
                                                     tone={
                                                         item.issue_type ===
-                                                        'tidak_input_tanpa_status'
+                                                            'tidak_input_tanpa_status' ||
+                                                        item.issue_type ===
+                                                            'ops_tanpa_input'
                                                             ? 'danger'
                                                             : 'warning'
                                                     }

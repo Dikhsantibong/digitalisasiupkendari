@@ -1067,6 +1067,7 @@ export default function Dashboard(props: Props) {
                                 superAdminOversight && (
                                     <SuperAdminOversightSection
                                         data={superAdminOversight}
+                                        showMonitoringLink
                                     />
                                 )
                             }

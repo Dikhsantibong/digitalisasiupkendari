@@ -5,6 +5,7 @@ import { AccountSwitcher } from '@/components/impersonation/account-switcher';
 import { ImpersonationBanner } from '@/components/impersonation/impersonation-banner';
 import { MaintenanceBanner } from '@/components/maintenance-banner';
 import { MobileTableCards } from '@/components/mobile/table-cards';
+import { CoordinatorScheduleBanner } from '@/components/notifications/coordinator-schedule-banner';
 import { ScheduleTaskBanner } from '@/components/notifications/schedule-tasks';
 import { AttendanceAlertBanner } from '@/components/operator/attendance-alert-banner';
 import { LogsheetAlertBanner } from '@/components/operator/logsheet-alert-banner';
@@ -63,6 +64,8 @@ function AppLayoutContent({
             <AttendanceAlertBanner />
             <LogsheetAlertBanner />
             <MutasiAlertBanner />
+            {/* Koordinator reminder when monthly schedules in their division are still empty. */}
+            <CoordinatorScheduleBanner />
             {/* Today's scheduled input duties still waiting for the user / their regu. */}
             <ScheduleTaskBanner />
             <MobileTableCards

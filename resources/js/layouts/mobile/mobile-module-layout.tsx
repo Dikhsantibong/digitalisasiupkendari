@@ -10,6 +10,7 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ReviewPeriodBar } from '@/components/mobile/review-period-bar';
+import { CoordinatorScheduleBanner } from '@/components/notifications/coordinator-schedule-banner';
 import { NotificationBell } from '@/components/notifications/notification-bell';
 import { TodayScheduleCard } from '@/components/notifications/schedule-tasks';
 import { AttendanceAlertBanner } from '@/components/operator/attendance-alert-banner';
@@ -220,6 +221,9 @@ function MobileHome({ resolved }: { resolved: ResolvedMobileModule }) {
 
             {/* Leader Shift: hand over the Lembar Mutasi, from 1 hour before the shift ends (user, 2026-12-11). */}
             <MutasiAlertBanner className="mx-0 mt-0 rounded-2xl p-3.5 shadow-sm" />
+
+            {/* Koordinator: alert when monthly schedules in their division are still uncreated. */}
+            <CoordinatorScheduleBanner className="mx-0 mt-0 rounded-2xl p-3.5 shadow-sm" />
 
             {/* Today's personal / regu schedule tasks for the signed-in user. */}
             <TodayScheduleCard variant="mobile" />

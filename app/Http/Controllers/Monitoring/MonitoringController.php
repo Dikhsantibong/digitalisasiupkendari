@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ServiceUnit;
 use App\Models\Unit;
 use App\Models\User;
+use App\Services\Dashboard\SuperAdminOversight;
 use App\Services\Monitoring\InputCatalog;
 use App\Services\Monitoring\InputCompleteness;
 use App\Services\Monitoring\LogsheetMonitoring;
@@ -35,6 +36,7 @@ class MonitoringController extends Controller
         private readonly ModuleAccess $access,
         private readonly OperationalMonitoring $operational,
         private readonly LogsheetMonitoring $logsheets,
+        private readonly SuperAdminOversight $oversight,
     ) {}
 
     public function index(Request $request): Response
@@ -67,6 +69,44 @@ class MonitoringController extends Controller
                 'missing_signers' => $laporan['missing_signers'],
                 'total' => count($laporan['matrix']) * count($laporan['modules']),
             ],
+        ]);
+    }
+
+    /**
+     * Monitoring Kepatuhan & Pengawasan: regu shift, logsheet kosong/tanpa status,
+     * tugas terjadwal yang terlewat, koordinator belum menjadwalkan, dan mutasi tertunda.
+     */
+    public function kepatuhan(Request $request): Response
+    {
+        $user = $request->user();
+        [$units, $filters, $options] = $this->scope($request);
+        $caps = $this->access->capabilities($user);
+        abort_unless($caps['kepatuhan'], 403);
+
+        $allowedModules = SuperAdminOversight::allowedModulesFor($user);
+        $now = Carbon::now(PresenceRecorder::TIMEZONE);
+        $isCurrentPeriod = $filters['month'] === $now->month && $filters['year'] === $now->year;
+        $requestedRange = $request->string('range')->toString();
+        $range = in_array($requestedRange, ['7d', 'month'], true)
+            ? $requestedRange
+            : (($filters['unit_id'] !== null || ! $isCurrentPeriod) ? 'month' : '7d');
+
+        $oversight = $this->oversight->buildForPeriod(
+            $units,
+            $filters['month'],
+            $filters['year'],
+            $allowedModules,
+            $range,
+            maxItems: null,
+            now: $now,
+        );
+
+        return Inertia::render('monitoring/kepatuhan', [
+            'filters' => [...$filters, 'range' => $range],
+            'options' => $options,
+            'capabilities' => $caps,
+            'period_label' => Indonesian::monthName($filters['month']).' '.$filters['year'],
+            'oversight' => $oversight,
         ]);
     }
 

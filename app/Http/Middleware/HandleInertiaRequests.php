@@ -11,6 +11,7 @@ use App\Services\AccessControl;
 use App\Services\Impersonation;
 use App\Services\MaintenanceMode;
 use App\Services\Notifications\AttendanceReminders;
+use App\Services\Notifications\CoordinatorScheduleReminders;
 use App\Services\Notifications\LogsheetReminders;
 use App\Services\Notifications\MutasiHandoverReminders;
 use App\Services\Notifications\ScheduleTaskTracker;
@@ -86,6 +87,8 @@ class HandleInertiaRequests extends Middleware
             'mutasiAlert' => fn (): ?array => $user === null ? null : app(MutasiHandoverReminders::class)->pendingFor($user, now()),
             // Today's personal / regu schedule duties for the logged-in user (real-time, independent of cron).
             'scheduleTasks' => fn (): array => $user === null ? [] : app(ScheduleTaskTracker::class)->forUser($user, now()),
+            // Koordinator: reminder banner whenever their monthly schedules still have empty sheets.
+            'coordinatorScheduleAlert' => fn (): ?array => $user === null ? null : app(CoordinatorScheduleReminders::class)->pendingFor($user, now()),
             // The bell's first count; it then refreshes itself from notifications.feed.
             'notifications' => function () use ($user): array {
                 $publicKey = trim((string) config('webpush.vapid.public_key', ''));

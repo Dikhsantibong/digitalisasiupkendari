@@ -11,6 +11,7 @@ use App\Models\AttendanceCode;
 use App\Models\Employee;
 use App\Models\K3PatrolCheckJadwal;
 use App\Models\LogsheetParameter;
+use App\Models\LogsheetTemplate;
 use App\Models\Machine;
 use App\Models\OperasiPatrolCheckJadwal;
 use App\Models\OperatorLogsheet;
@@ -195,11 +196,20 @@ class SuperAdminOversightTest extends TestCase
         $this->seedAccessControl();
         Carbon::setTestNow(Carbon::create(2026, 12, 15, 10, 0, 0, 'Asia/Makassar'));
 
+        $template = LogsheetTemplate::create([
+            'code' => 'TEST_3SLOT',
+            'name' => 'Template Uji 3 Jam',
+            'time_slots' => ['08:00', '09:00', '10:00'],
+            'is_default' => false,
+        ]);
+
         $unit = Unit::factory()->create(['name' => 'PLTD Wua-Wua']);
-        $mMissing = Machine::factory()->create(['unit_id' => $unit->id, 'name' => 'MAK #1', 'is_active' => true]);
-        $mNoStatusWithReadings = Machine::factory()->create(['unit_id' => $unit->id, 'name' => 'MAK #2', 'is_active' => true]);
-        $mCompliantRsh = Machine::factory()->create(['unit_id' => $unit->id, 'name' => 'MAK #3', 'is_active' => true]);
-        $mCompliantOps = Machine::factory()->create(['unit_id' => $unit->id, 'name' => 'MAK #4', 'is_active' => true]);
+        $mMissing = Machine::factory()->create(['unit_id' => $unit->id, 'name' => 'MAK #1', 'is_active' => true, 'logsheet_template_id' => $template->id]);
+        $mNoStatusWithReadings = Machine::factory()->create(['unit_id' => $unit->id, 'name' => 'MAK #2', 'is_active' => true, 'logsheet_template_id' => $template->id]);
+        $mOpsNoInput = Machine::factory()->create(['unit_id' => $unit->id, 'name' => 'MAK #3', 'is_active' => true, 'logsheet_template_id' => $template->id]);
+        $mOpsPartial = Machine::factory()->create(['unit_id' => $unit->id, 'name' => 'MAK #4', 'is_active' => true, 'logsheet_template_id' => $template->id]);
+        $mCompliantRsh = Machine::factory()->create(['unit_id' => $unit->id, 'name' => 'MAK #5', 'is_active' => true, 'logsheet_template_id' => $template->id]);
+        $mCompliantOps = Machine::factory()->create(['unit_id' => $unit->id, 'name' => 'MAK #6', 'is_active' => true, 'logsheet_template_id' => $template->id]);
 
         $param = LogsheetParameter::factory()->create();
 
@@ -220,46 +230,83 @@ class SuperAdminOversightTest extends TestCase
             'value' => 100,
         ]);
 
-        // MAK #3 & #4 patuh sepanjang window 9..15 Des (7 hari) kecuali hanya uji pada 14 & 15 agar ringkas:
-        // untuk seluruh tanggal window, buat patuh pada MAK #3 (RSH) & MAK #4 (OPS + reading).
+        // MAK #3: ditandai status OPS pada 2026-12-14 namun tidak ada satu pun jam yang diisi.
+        OperatorLogsheet::factory()->create([
+            'unit_id' => $unit->id,
+            'engine_id' => $mOpsNoInput->id,
+            'log_date' => '2026-12-14',
+            'machine_status' => MachineStatus::Ops,
+            'slot_statuses' => ['10:00' => 'OPS'],
+            'operator_name' => 'Idris',
+        ]);
+
+        // MAK #4: hanya isi jam 08:00 pada 2026-12-14 tanpa menandai RSH/PO untuk jam 09:00 & 10:00.
+        $partialSheet = OperatorLogsheet::factory()->create([
+            'unit_id' => $unit->id,
+            'engine_id' => $mOpsPartial->id,
+            'log_date' => '2026-12-14',
+            'machine_status' => MachineStatus::Ops,
+            'slot_statuses' => ['08:00' => 'OPS'],
+            'operator_name' => 'Budi',
+        ]);
+        OperatorLogsheetReading::create([
+            'logsheet_id' => $partialSheet->id,
+            'time_slot' => '08:00',
+            'parameter_id' => $param->id,
+            'value' => 210,
+        ]);
+
+        $fillAllSlots = function (int $sheetId) use ($param): void {
+            foreach (['08:00', '09:00', '10:00'] as $slot) {
+                OperatorLogsheetReading::create([
+                    'logsheet_id' => $sheetId,
+                    'time_slot' => $slot,
+                    'parameter_id' => $param->id,
+                    'value' => 250,
+                ]);
+            }
+        };
+
         for ($day = 9; $day <= 15; $day++) {
             $date = sprintf('2026-12-%02d', $day);
 
+            // MAK #5 selalu RSH (aman tidak perlu isi jam).
             OperatorLogsheet::factory()->create([
                 'unit_id' => $unit->id,
                 'engine_id' => $mCompliantRsh->id,
                 'log_date' => $date,
                 'machine_status' => MachineStatus::Rsh,
+                'slot_statuses' => ['09:00' => 'RSH'],
             ]);
 
+            // MAK #6 selalu OPS dengan semua jam due terisi penuh.
             $opsSheet = OperatorLogsheet::factory()->create([
                 'unit_id' => $unit->id,
                 'engine_id' => $mCompliantOps->id,
                 'log_date' => $date,
                 'machine_status' => MachineStatus::Ops,
             ]);
-            OperatorLogsheetReading::create([
-                'logsheet_id' => $opsSheet->id,
-                'time_slot' => '09:00',
-                'parameter_id' => $param->id,
-                'value' => 250,
-            ]);
+            $fillAllSlots($opsSheet->id);
 
             if ($day !== 14) {
-                OperatorLogsheet::factory()->create([
-                    'unit_id' => $unit->id,
-                    'engine_id' => $mNoStatusWithReadings->id,
-                    'log_date' => $date,
-                    'machine_status' => MachineStatus::Ops,
-                ]);
+                foreach ([$mNoStatusWithReadings, $mOpsNoInput, $mOpsPartial] as $m) {
+                    $s = OperatorLogsheet::factory()->create([
+                        'unit_id' => $unit->id,
+                        'engine_id' => $m->id,
+                        'log_date' => $date,
+                        'machine_status' => MachineStatus::Ops,
+                    ]);
+                    $fillAllSlots($s->id);
+                }
             }
             if ($day !== 15) {
-                OperatorLogsheet::factory()->create([
+                $s = OperatorLogsheet::factory()->create([
                     'unit_id' => $unit->id,
                     'engine_id' => $mMissing->id,
                     'log_date' => $date,
                     'machine_status' => MachineStatus::Ops,
                 ]);
+                $fillAllSlots($s->id);
             }
         }
 
@@ -268,14 +315,27 @@ class SuperAdminOversightTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->loadDeferredProps('super_admin_oversight', fn ($reload) => $reload
-                    ->where('superAdminOversight.logsheet_issues.summary.total', 2)
+                    ->where('superAdminOversight.logsheet_issues.summary.total', 4)
                     ->where('superAdminOversight.logsheet_issues.summary.tidak_input_tanpa_status', 1)
                     ->where('superAdminOversight.logsheet_issues.summary.tanpa_status_mesin', 1)
-                    ->where('superAdminOversight.logsheet_issues.items', function ($items) use ($mMissing, $mNoStatusWithReadings): bool {
+                    ->where('superAdminOversight.logsheet_issues.summary.ops_tanpa_input', 1)
+                    ->where('superAdminOversight.logsheet_issues.summary.ops_jam_kosong', 1)
+                    ->where('superAdminOversight.logsheet_issues.items', function ($items) use ($mMissing, $mNoStatusWithReadings, $mOpsNoInput, $mOpsPartial): bool {
                         $collection = collect($items);
+                        $missingRow = $collection->firstWhere('machine_id', $mMissing->id);
+                        $partialRow = $collection->firstWhere('machine_id', $mOpsPartial->id);
 
-                        return $collection->contains(fn ($i): bool => $i['machine_id'] === $mMissing->id && $i['issue_type'] === 'tidak_input_tanpa_status')
-                            && $collection->contains(fn ($i): bool => $i['machine_id'] === $mNoStatusWithReadings->id && $i['issue_type'] === 'tanpa_status_mesin');
+                        return $missingRow !== null
+                            && $missingRow['issue_type'] === 'tidak_input_tanpa_status'
+                            && str_contains((string) $missingRow['url'], "engine_id={$mMissing->id}")
+                            && str_contains((string) $missingRow['url'], 'log_date=2026-12-15')
+                            && $collection->contains(fn ($i): bool => $i['machine_id'] === $mNoStatusWithReadings->id && $i['issue_type'] === 'tanpa_status_mesin')
+                            && $collection->contains(fn ($i): bool => $i['machine_id'] === $mOpsNoInput->id && $i['issue_type'] === 'ops_tanpa_input')
+                            && $partialRow !== null
+                            && $partialRow['issue_type'] === 'ops_jam_kosong'
+                            && $partialRow['filled_slots'] === 1
+                            && $partialRow['expected_slots'] === 3
+                            && $partialRow['missing_slots_count'] === 2;
                     })));
     }
 
@@ -422,5 +482,55 @@ class SuperAdminOversightTest extends TestCase
                     ->where('superAdminOversight.mutasi_issues.summary.belum_dibuat', 1)
                     ->where('superAdminOversight.mutasi_issues.summary.belum_diserahkan', 1)
                     ->where('superAdminOversight.mutasi_issues.summary.belum_diterima', 1)));
+    }
+
+    public function test_monitoring_kepatuhan_page_works_for_leadership_roles_and_blocks_non_leaders(): void
+    {
+        $this->seedAccessControl();
+        Carbon::setTestNow(Carbon::create(2026, 12, 15, 10, 0, 0, 'Asia/Makassar'));
+
+        $unitA = Unit::factory()->create(['name' => 'PLTD Wua-Wua']);
+        $unitB = Unit::factory()->create(['name' => 'PLTD Poasia']);
+        Machine::factory()->create(['unit_id' => $unitA->id, 'name' => 'MAK #1', 'is_active' => true]);
+        Machine::factory()->create(['unit_id' => $unitB->id, 'name' => 'MIRRLEES #1', 'is_active' => true]);
+
+        // Super Admin dapat filter unit_id dan range=month pada /monitoring/kepatuhan.
+        $this->actingAs($this->userWithRole(RoleName::SuperAdmin))
+            ->get(route('monitoring.kepatuhan', ['unit_id' => $unitA->id, 'month' => 12, 'year' => 2026, 'range' => 'month']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('monitoring/kepatuhan')
+                ->where('filters.unit_id', $unitA->id)
+                ->where('filters.range', 'month')
+                ->where('capabilities.kepatuhan', true)
+                ->has('oversight.units', 1)
+                ->where('oversight.logsheet_issues.truncated', false)
+                ->where('oversight.logsheet_issues.summary.total', 15));
+
+        // TL Operasi & Koordinator K3 diizinkan membuka /monitoring/kepatuhan.
+        $this->actingAs($this->userWithRole(RoleName::TeamLeaderOperasi, $unitA))
+            ->get(route('monitoring.kepatuhan'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('monitoring/kepatuhan')
+                ->where('oversight.allowed_modules', ['operasi'])
+                ->where('oversight.units.0.id', $unitA->id));
+
+        $this->actingAs($this->userWithRole(RoleName::KoordinatorK3, $unitB))
+            ->get(route('monitoring.kepatuhan'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('monitoring/kepatuhan')
+                ->where('oversight.allowed_modules', ['k3'])
+                ->where('oversight.include_operasi_field', false));
+
+        // Operator / Staf ditolak (403).
+        $this->actingAs($this->userWithRole(RoleName::Operator, $unitA))
+            ->get(route('monitoring.kepatuhan'))
+            ->assertForbidden();
+
+        $this->actingAs($this->userWithRole(RoleName::StafOperasi, $unitA))
+            ->get(route('monitoring.kepatuhan'))
+            ->assertForbidden();
     }
 }

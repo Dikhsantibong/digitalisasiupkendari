@@ -1,0 +1,1 @@
+import{Ba as e}from"./app-B-4VbEZj.js";function t(t,n=`Gagal menyimpan data. Periksa kembali isian Anda.`){let r=Object.values(t).flatMap(e=>Array.isArray(e)?e:[e]).find(e=>typeof e==`string`&&e.trim()!==``);e.error(r??n)}export{t};

@@ -5,6 +5,7 @@ namespace App\Services\Monitoring;
 use App\Enums\PermissionName;
 use App\Enums\ReportModule;
 use App\Models\User;
+use App\Services\Dashboard\SuperAdminOversight;
 
 /**
  * Which bidang (areas) an account may see in Monitoring and the Portal
@@ -43,7 +44,7 @@ class ModuleAccess
     /**
      * Monitoring tabs/sections visible to the user based on their role/bidang permissions.
      *
-     * @return array{kehadiran: bool, logsheet: bool, patrol_check: bool, flm: bool, abnormal: bool, input: bool, laporan: bool}
+     * @return array{kehadiran: bool, logsheet: bool, patrol_check: bool, flm: bool, abnormal: bool, input: bool, laporan: bool, kepatuhan: bool}
      */
     public function capabilities(User $user): array
     {
@@ -65,6 +66,7 @@ class ModuleAccess
             'abnormal' => $all || $this->hasArea($user, 'operasi') || $this->hasArea($user, 'pemeliharaan'),
             'input' => $all || $this->groups($user) !== [] || $user->hasPermissionTo(PermissionName::FuelFacilityInputView),
             'laporan' => $all || $this->reportModules($user) !== [],
+            'kepatuhan' => SuperAdminOversight::allowedModulesFor($user) !== [],
         ];
     }
 
