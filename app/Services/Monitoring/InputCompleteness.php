@@ -2,7 +2,9 @@
 
 namespace App\Services\Monitoring;
 
+use App\Enums\MachineStatus;
 use App\Models\Unit;
+use App\Services\Operasi\LogsheetMachineHours;
 use App\Services\Operator\PresenceRecorder;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
@@ -24,6 +26,9 @@ class InputCompleteness
     /** @var array<string, bool> */
     private array $columns = [];
 
+    /** @var array{hours: array<string, array<int, array{filled: int, last: string|null}>>, gangguan: array<int, array{filled: int, last: string|null}>}|null */
+    private ?array $logsheetSummary = null;
+
     public function __construct(private readonly InputCatalog $catalog) {}
 
     /**
@@ -41,6 +46,7 @@ class InputCompleteness
      */
     public function build(Collection $units, int $month, int $year, ?Carbon $today = null, ?array $groups = null): array
     {
+        $this->logsheetSummary = null;
         $today ??= Carbon::now(PresenceRecorder::TIMEZONE);
         $start = Carbon::create($year, $month, 1)->startOfDay();
         $end = $start->copy()->endOfMonth();
@@ -76,6 +82,9 @@ class InputCompleteness
                     default => $state === 'future' ? 0 : 1,
                 };
                 $filled = (int) $row['filled'];
+                if (! empty($row['complete']) && $expected > 0) {
+                    $filled = max($filled, $expected);
+                }
                 $percent = $expected === 0 ? null : (int) min(100, round(min($filled, $expected) / $expected * 100));
 
                 $cells[$unit->id][$entry['key']] = [
@@ -136,47 +145,85 @@ class InputCompleteness
     }
 
     /**
-     * Filled count & last change per unit for one input.
+     * Filled count & last change per unit for one input, including auto-pulled
+     * upstream sources when declared on the catalog entry.
      *
      * @param  array<string, mixed>  $entry
      * @param  list<int>  $unitIds
-     * @return array<int, array{filled: int, last: string|null}>
+     * @return array<int, array{filled: int, last: string|null, complete?: bool}>
      */
     private function measure(array $entry, array $unitIds, int $month, int $year, Carbon $start, Carbon $end): array
     {
-        $table = $entry['table'];
+        if ($unitIds === []) {
+            return [];
+        }
+
+        $sources = $entry['sources'] ?? [];
+        if (count($sources) === 1 && ($sources[0]['derived'] ?? null) === 'ikhtisar_sentral') {
+            return $this->measureIkhtisarSentral($unitIds, $month, $year, $start, $end);
+        }
+
+        $results = $this->measureTable($entry, $unitIds, $month, $year, $start, $end);
+
+        foreach ($sources as $source) {
+            if (isset($source['table'])) {
+                if (! Schema::hasTable($source['table'])) {
+                    continue;
+                }
+
+                $results = $this->merge($results, $this->measureTable($source, $unitIds, $month, $year, $start, $end));
+
+                continue;
+            }
+
+            if (isset($source['derived'])) {
+                $results = $this->merge($results, $this->measureDerived($source, $unitIds, $month, $year, $start, $end));
+            }
+        }
+
+        return $results;
+    }
+
+    /**
+     * @param  array<string, mixed>  $spec
+     * @param  list<int>  $unitIds
+     * @return array<int, array{filled: int, last: string|null}>
+     */
+    private function measureTable(array $spec, array $unitIds, int $month, int $year, Carbon $start, Carbon $end): array
+    {
+        $table = $spec['table'];
         $query = DB::table($table)->whereIn("{$table}.unit_id", $unitIds);
 
-        foreach ($entry['where'] ?? [] as $column => $value) {
+        foreach ($spec['where'] ?? [] as $column => $value) {
             $query->where("{$table}.{$column}", $value);
         }
 
         $range = fn (Builder $q, string $column) => $q->whereBetween("{$table}.{$column}", [$start->toDateString(), $end->toDateString().' 23:59:59']);
 
-        match ($entry['kind']) {
+        match ($spec['kind']) {
             'month', 'daily_day', 'count' => $query->where("{$table}.year", $year)->where("{$table}.month", $month),
             'year' => $query->where("{$table}.year", $year),
-            'date', 'daily', 'daily_engine' => $range($query, $entry['date']),
+            'date', 'daily', 'daily_engine' => $range($query, $spec['date']),
             'period' => $query->join('report_periods', 'report_periods.id', '=', "{$table}.report_period_id")
                 ->where('report_periods.year', $year)->where('report_periods.month', $month),
         };
 
         $last = $this->hasColumn($table, 'updated_at') ? "MAX({$table}.updated_at)" : 'NULL';
 
-        if ($entry['kind'] === 'daily_engine') {
+        if ($spec['kind'] === 'daily_engine') {
             // One row per (unit, machine, day), counted per unit.
-            $rows = (clone $query)->selectRaw("{$table}.unit_id as unit_id, {$table}.engine_id as engine_id, DATE({$table}.{$entry['date']}) as day")
-                ->groupBy("{$table}.unit_id", "{$table}.engine_id", DB::raw("DATE({$table}.{$entry['date']})"))
+            $rows = (clone $query)->selectRaw("{$table}.unit_id as unit_id, {$table}.engine_id as engine_id, DATE({$table}.{$spec['date']}) as day")
+                ->groupBy("{$table}.unit_id", "{$table}.engine_id", DB::raw("DATE({$table}.{$spec['date']})"))
                 ->get()->countBy('unit_id');
             $lasts = $query->selectRaw("{$table}.unit_id as unit_id, {$last} as last")->groupBy("{$table}.unit_id")->pluck('last', 'unit_id');
 
             return $rows->map(fn (int $count, $unitId): array => ['filled' => $count, 'last' => $this->stamp($lasts[$unitId] ?? null)])->all();
         }
 
-        $count = match ($entry['kind']) {
-            'daily' => "COUNT(DISTINCT DATE({$table}.{$entry['date']}))",
-            'daily_day' => "COUNT(DISTINCT {$table}.{$entry['day']})",
-            'count' => "COUNT(DISTINCT {$table}.{$entry['distinct']})",
+        $count = match ($spec['kind']) {
+            'daily' => "COUNT(DISTINCT DATE({$table}.{$spec['date']}))",
+            'daily_day' => "COUNT(DISTINCT {$table}.{$spec['day']})",
+            'count' => "COUNT(DISTINCT {$table}.{$spec['distinct']})",
             default => 'COUNT(*)',
         };
 
@@ -184,6 +231,324 @@ class InputCompleteness
             ->groupBy("{$table}.unit_id")->get()
             ->mapWithKeys(fn ($row): array => [(int) $row->unit_id => ['filled' => (int) $row->filled, 'last' => $this->stamp($row->last)]])
             ->all();
+    }
+
+    /**
+     * @param  array<string, mixed>  $source
+     * @param  list<int>  $unitIds
+     * @return array<int, array{filled: int, last: string|null, complete?: bool}>
+     */
+    private function measureDerived(array $source, array $unitIds, int $month, int $year, Carbon $start, Carbon $end): array
+    {
+        return match ($source['derived']) {
+            'logsheet_hours' => $this->logsheetHoursSummary($unitIds, $start, $end)['hours'][(string) $source['jenis']] ?? [],
+            'logsheet_gangguan' => $this->logsheetHoursSummary($unitIds, $start, $end)['gangguan'],
+            'star_stop_hours' => $this->measureStarStopCategory($unitIds, (string) $source['category'], $start, $end, ! empty($source['require_duration'])),
+            'logsheet_peak_load' => $this->measureLogsheetPeakLoad($unitIds, $start, $end),
+            'k3_inspection' => $this->measureK3Inspection($unitIds, $month, $year, (string) $source['form_code']),
+            default => [],
+        };
+    }
+
+    /**
+     * Ikhtisar Sentral: deduplicated (machine, day) entries from DailyEngineReport
+     * and OperatorLogsheet, or 100% when the monthly Ikhtisar Sentral sheet was saved.
+     *
+     * @param  list<int>  $unitIds
+     * @return array<int, array{filled: int, last: string|null, complete?: bool}>
+     */
+    private function measureIkhtisarSentral(array $unitIds, int $month, int $year, Carbon $start, Carbon $end): array
+    {
+        $machineDays = [];
+        $lasts = [];
+
+        $dailyRows = DB::table('daily_engine_reports')
+            ->whereIn('unit_id', $unitIds)
+            ->whereBetween('report_date', [$start->toDateString(), $end->toDateString().' 23:59:59'])
+            ->selectRaw('unit_id, engine_id, DATE(report_date) as day, MAX(updated_at) as last')
+            ->groupBy('unit_id', 'engine_id', DB::raw('DATE(report_date)'))
+            ->get();
+
+        foreach ($dailyRows as $row) {
+            $unitId = (int) $row->unit_id;
+            $machineDays[$unitId][$row->engine_id.'|'.$row->day] = true;
+            $lasts[$unitId] = $this->latestStamp($lasts[$unitId] ?? null, $this->stamp($row->last));
+        }
+
+        if (Schema::hasTable('operator_logsheets')) {
+            $hasSlotStatuses = $this->hasColumn('operator_logsheets', 'slot_statuses');
+            $hasReadings = Schema::hasTable('operator_logsheet_readings');
+
+            if ($hasSlotStatuses || $hasReadings) {
+                $logRows = DB::table('operator_logsheets')
+                    ->whereIn('unit_id', $unitIds)
+                    ->whereBetween('log_date', [$start->toDateString(), $end->toDateString().' 23:59:59'])
+                    ->where(function (Builder $q) use ($hasSlotStatuses, $hasReadings): void {
+                        if ($hasSlotStatuses) {
+                            $q->whereNotNull('slot_statuses')->where('slot_statuses', '!=', '[]');
+                        }
+                        if ($hasReadings) {
+                            $method = $hasSlotStatuses ? 'orWhereExists' : 'whereExists';
+                            $q->{$method}(function (Builder $sub): void {
+                                $sub->select(DB::raw('1'))
+                                    ->from('operator_logsheet_readings')
+                                    ->whereColumn('operator_logsheet_readings.logsheet_id', 'operator_logsheets.id');
+                            });
+                        }
+                    })
+                    ->selectRaw('unit_id, engine_id, DATE(log_date) as day, MAX(updated_at) as last')
+                    ->groupBy('unit_id', 'engine_id', DB::raw('DATE(log_date)'))
+                    ->get();
+
+                foreach ($logRows as $row) {
+                    $unitId = (int) $row->unit_id;
+                    $machineDays[$unitId][$row->engine_id.'|'.$row->day] = true;
+                    $lasts[$unitId] = $this->latestStamp($lasts[$unitId] ?? null, $this->stamp($row->last));
+                }
+            }
+        }
+
+        $results = [];
+        foreach ($machineDays as $unitId => $days) {
+            $results[$unitId] = ['filled' => count($days), 'last' => $lasts[$unitId] ?? null];
+        }
+
+        if (Schema::hasTable('operasi_ikhtisar_sentrals')) {
+            $ikhtisarRows = DB::table('operasi_ikhtisar_sentrals')
+                ->whereIn('unit_id', $unitIds)
+                ->where('year', $year)
+                ->where('month', $month)
+                ->selectRaw('unit_id, MAX(updated_at) as last')
+                ->groupBy('unit_id')
+                ->get();
+
+            foreach ($ikhtisarRows as $row) {
+                $unitId = (int) $row->unit_id;
+                $results[$unitId] = [
+                    'filled' => $results[$unitId]['filled'] ?? 0,
+                    'last' => $this->latestStamp($results[$unitId]['last'] ?? null, $this->stamp($row->last)),
+                    'complete' => true,
+                ];
+            }
+        }
+
+        return $results;
+    }
+
+    /**
+     * Batched calculation of Jam Pembangkit hours and FO gangguan transitions
+     * from `operator_logsheets.slot_statuses` across all units.
+     *
+     * @param  list<int>  $unitIds
+     * @return array{hours: array<string, array<int, array{filled: int, last: string|null}>>, gangguan: array<int, array{filled: int, last: string|null}>}
+     */
+    private function logsheetHoursSummary(array $unitIds, Carbon $start, Carbon $end): array
+    {
+        if ($this->logsheetSummary !== null) {
+            return $this->logsheetSummary;
+        }
+
+        $summary = ['hours' => [], 'gangguan' => []];
+        if (! Schema::hasTable('operator_logsheets') || ! $this->hasColumn('operator_logsheets', 'slot_statuses')) {
+            return $this->logsheetSummary = $summary;
+        }
+
+        $sheets = DB::table('operator_logsheets')
+            ->whereIn('unit_id', $unitIds)
+            ->whereBetween('log_date', [$start->toDateString(), $end->toDateString().' 23:59:59'])
+            ->whereNotNull('slot_statuses')
+            ->orderBy('log_date')
+            ->get(['unit_id', 'engine_id', 'log_date', 'slot_statuses', 'updated_at']);
+
+        if ($sheets->isEmpty()) {
+            return $this->logsheetSummary = $summary;
+        }
+
+        $engineIds = $sheets->pluck('engine_id')->unique()->values()->all();
+        $carriedByEngine = [];
+
+        $priorRows = DB::table('operator_logsheets')
+            ->whereIn('engine_id', $engineIds)
+            ->where('log_date', '<', $start->toDateString())
+            ->whereNotNull('slot_statuses')
+            ->orderByDesc('log_date')
+            ->get(['engine_id', 'slot_statuses']);
+
+        foreach ($priorRows as $prior) {
+            $engineId = (int) $prior->engine_id;
+            if (isset($carriedByEngine[$engineId])) {
+                continue;
+            }
+
+            $statuses = json_decode((string) $prior->slot_statuses, true);
+            if (! is_array($statuses) || $statuses === []) {
+                continue;
+            }
+
+            ksort($statuses);
+            $status = MachineStatus::tryFrom((string) end($statuses));
+            if ($status !== null) {
+                $carriedByEngine[$engineId] = $status;
+            }
+        }
+
+        foreach ($sheets->groupBy('engine_id') as $engineId => $days) {
+            $carried = $carriedByEngine[(int) $engineId] ?? null;
+
+            foreach ($days as $sheet) {
+                $statuses = json_decode((string) $sheet->slot_statuses, true);
+                if (! is_array($statuses) || $statuses === []) {
+                    continue;
+                }
+
+                $day = LogsheetMachineHours::day($statuses, $carried);
+                $unitId = (int) $sheet->unit_id;
+                $stamp = $this->stamp($sheet->updated_at);
+
+                foreach (LogsheetMachineHours::hours($day['minutes']) as $jenis => $hours) {
+                    if ($hours > 0) {
+                        $summary['hours'][$jenis][$unitId] = [
+                            'filled' => ($summary['hours'][$jenis][$unitId]['filled'] ?? 0) + 1,
+                            'last' => $this->latestStamp($summary['hours'][$jenis][$unitId]['last'] ?? null, $stamp),
+                        ];
+                    }
+                }
+
+                if ($day['gangguan'] > 0) {
+                    $summary['gangguan'][$unitId] = [
+                        'filled' => ($summary['gangguan'][$unitId]['filled'] ?? 0) + 1,
+                        'last' => $this->latestStamp($summary['gangguan'][$unitId]['last'] ?? null, $stamp),
+                    ];
+                }
+
+                $carried = $day['last'];
+            }
+        }
+
+        return $this->logsheetSummary = $summary;
+    }
+
+    /**
+     * @param  list<int>  $unitIds
+     * @return array<int, array{filled: int, last: string|null}>
+     */
+    private function measureStarStopCategory(array $unitIds, string $category, Carbon $start, Carbon $end, bool $requireDuration): array
+    {
+        if (! Schema::hasTable('engine_status_logs') || ! Schema::hasTable('unit_status_codes')) {
+            return [];
+        }
+
+        return DB::table('engine_status_logs')
+            ->join('unit_status_codes', 'unit_status_codes.id', '=', 'engine_status_logs.status_code_id')
+            ->whereIn('engine_status_logs.unit_id', $unitIds)
+            ->where('unit_status_codes.category', $category)
+            ->whereBetween('engine_status_logs.report_date', [$start->toDateString(), $end->toDateString().' 23:59:59'])
+            ->when($requireDuration, fn (Builder $q) => $q->where('engine_status_logs.duration_minutes', '>', 0))
+            ->selectRaw('engine_status_logs.unit_id as unit_id, COUNT(*) as filled, MAX(engine_status_logs.updated_at) as last')
+            ->groupBy('engine_status_logs.unit_id')
+            ->get()
+            ->mapWithKeys(fn ($row): array => [
+                (int) $row->unit_id => ['filled' => (int) $row->filled, 'last' => $this->stamp($row->last)],
+            ])
+            ->all();
+    }
+
+    /**
+     * @param  list<int>  $unitIds
+     * @return array<int, array{filled: int, last: string|null}>
+     */
+    private function measureLogsheetPeakLoad(array $unitIds, Carbon $start, Carbon $end): array
+    {
+        if (! Schema::hasTable('operator_logsheet_readings') || ! Schema::hasTable('operator_logsheets') || ! Schema::hasTable('logsheet_parameters')) {
+            return [];
+        }
+
+        $rows = DB::table('operator_logsheet_readings')
+            ->join('operator_logsheets', 'operator_logsheets.id', '=', 'operator_logsheet_readings.logsheet_id')
+            ->join('logsheet_parameters', 'logsheet_parameters.id', '=', 'operator_logsheet_readings.parameter_id')
+            ->whereIn('operator_logsheets.unit_id', $unitIds)
+            ->whereBetween('operator_logsheets.log_date', [$start->toDateString(), $end->toDateString().' 23:59:59'])
+            ->whereIn('logsheet_parameters.code', ['LOAD', 'L01_BEBAN'])
+            ->whereNotNull('operator_logsheet_readings.value')
+            ->where('operator_logsheet_readings.value', '!=', '')
+            ->get(['operator_logsheets.unit_id', 'operator_logsheet_readings.value', 'operator_logsheets.updated_at']);
+
+        $out = [];
+        foreach ($rows as $row) {
+            $normalized = str_replace(',', '.', trim((string) $row->value));
+            if (! is_numeric($normalized) || (float) $normalized <= 0) {
+                continue;
+            }
+
+            $unitId = (int) $row->unit_id;
+            $out[$unitId] = [
+                'filled' => ($out[$unitId]['filled'] ?? 0) + 1,
+                'last' => $this->latestStamp($out[$unitId]['last'] ?? null, $this->stamp($row->updated_at)),
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param  list<int>  $unitIds
+     * @return array<int, array{filled: int, last: string|null}>
+     */
+    private function measureK3Inspection(array $unitIds, int $month, int $year, string $formCode): array
+    {
+        if (! Schema::hasTable('inspections') || ! Schema::hasTable('inspection_results')) {
+            return [];
+        }
+
+        return DB::table('inspections')
+            ->join('inspection_results', 'inspection_results.inspection_id', '=', 'inspections.id')
+            ->whereIn('inspections.unit_id', $unitIds)
+            ->where('inspections.year', $year)
+            ->where('inspections.month', $month)
+            ->where('inspections.form_code', $formCode)
+            ->selectRaw('inspections.unit_id as unit_id, COUNT(DISTINCT inspections.id) as filled, MAX(inspections.updated_at) as last')
+            ->groupBy('inspections.unit_id')
+            ->get()
+            ->mapWithKeys(fn ($row): array => [
+                (int) $row->unit_id => ['filled' => (int) $row->filled, 'last' => $this->stamp($row->last)],
+            ])
+            ->all();
+    }
+
+    /**
+     * @param  array<int, array{filled: int, last: string|null, complete?: bool}>  $base
+     * @param  array<int, array{filled: int, last: string|null, complete?: bool}>  $extra
+     * @return array<int, array{filled: int, last: string|null, complete?: bool}>
+     */
+    private function merge(array $base, array $extra): array
+    {
+        foreach ($extra as $unitId => $row) {
+            $current = $base[$unitId] ?? ['filled' => 0, 'last' => null];
+            $merged = [
+                'filled' => max((int) $current['filled'], (int) $row['filled']),
+                'last' => $this->latestStamp($current['last'], $row['last']),
+            ];
+
+            if (! empty($current['complete']) || ! empty($row['complete'])) {
+                $merged['complete'] = true;
+            }
+
+            $base[$unitId] = $merged;
+        }
+
+        return $base;
+    }
+
+    private function latestStamp(?string $a, ?string $b): ?string
+    {
+        if ($a === null) {
+            return $b;
+        }
+        if ($b === null) {
+            return $a;
+        }
+
+        return strcmp($a, $b) >= 0 ? $a : $b;
     }
 
     private function hasColumn(string $table, string $column): bool

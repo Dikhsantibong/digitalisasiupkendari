@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Monitoring;
 
+use App\Enums\AccidentCategory;
 use App\Enums\AttendanceCodeType;
 use App\Enums\AttendanceRequestStatus;
 use App\Enums\AttendanceRequestType;
@@ -13,11 +14,17 @@ use App\Enums\ReportModule;
 use App\Enums\ReportStatus;
 use App\Enums\RoleName;
 use App\Enums\ScheduleGroupType;
+use App\Models\AccidentReport;
 use App\Models\AttendanceCode;
 use App\Models\AttendanceRequest;
 use App\Models\DailyEngineReport;
 use App\Models\Employee;
 use App\Models\EmployeePresence;
+use App\Models\FireExtinguisher;
+use App\Models\FireExtinguisherCheck;
+use App\Models\Inspection;
+use App\Models\InspectionResult;
+use App\Models\K3HydrantInspection;
 use App\Models\KondisiAbnormal;
 use App\Models\LogsheetParameter;
 use App\Models\LogsheetTemplate;
@@ -29,7 +36,10 @@ use App\Models\OperasiPatrolCheckJadwal;
 use App\Models\OperasiPatrolCheckMesin;
 use App\Models\OperatorLogsheet;
 use App\Models\OperatorLogsheetReading;
+use App\Models\OperatorStartStop;
+use App\Models\PatrolLocation;
 use App\Models\ReportWorkflow;
+use App\Models\SecurityPatrol;
 use App\Models\ServiceUnit;
 use App\Models\Unit;
 use App\Models\WorkSchedule;
@@ -643,5 +653,169 @@ class MonitoringTest extends TestCase
                 ])
                 ->where('machine_rows.0.machine_status', 'OPS')
                 ->where('machine_rows.0.status_days', ['OPS' => 2, 'FO' => 1]));
+    }
+
+    public function test_operasi_pengusahaan_completeness_counts_auto_pulled_operator_data(): void
+    {
+        $this->seed(LogsheetParameterSeeder::class);
+        $loadParam = LogsheetParameter::query()->ofTemplate(LogsheetTemplate::default())->where('code', 'LOAD')->firstOrFail();
+
+        $engine1 = Machine::factory()->create(['unit_id' => $this->unit->id, 'is_active' => true, 'name' => 'MESIN #1']);
+        // Logsheet with OPS, PO, FO transitions + LOAD reading on 2026-08-03, plus same-day DailyEngineReport (should deduplicate).
+        $log1 = OperatorLogsheet::query()->create([
+            'unit_id' => $this->unit->id,
+            'engine_id' => $engine1->id,
+            'log_date' => '2026-08-03',
+            'shift' => 'A',
+            'status' => LogsheetStatus::Submitted,
+            'slot_statuses' => ['01:00' => 'OPS', '08:00' => 'PO', '16:00' => 'FO'],
+        ]);
+        OperatorLogsheetReading::query()->create([
+            'logsheet_id' => $log1->id,
+            'time_slot' => '01:00',
+            'parameter_id' => $loadParam->id,
+            'value' => '150,5',
+        ]);
+        DailyEngineReport::factory()->forEngineOnDate($engine1, '2026-08-03')->create();
+        // Second day only in operator_logsheets (not yet in daily_engine_reports).
+        OperatorLogsheet::query()->create([
+            'unit_id' => $this->unit->id,
+            'engine_id' => $engine1->id,
+            'log_date' => '2026-08-04',
+            'shift' => 'B',
+            'status' => LogsheetStatus::Draft,
+            'slot_statuses' => ['01:00' => 'OPS'],
+        ]);
+        OperatorStartStop::query()->create([
+            'unit_id' => $this->unit->id,
+            'engine_id' => $engine1->id,
+            'tanggal' => '2026-08-03',
+            'start_time' => '01:00',
+            'stop_time' => '16:00',
+            'penyebab_stop' => 'gangguan',
+        ]);
+
+        // Second unit has ONLY OPS status on logsheet -> Jam Operasi = 100%, Jam Pemeliharaan & Jam Gangguan = 0%.
+        $opsOnlyUnit = Unit::factory()->forServiceUnit($this->serviceUnit)->create(['is_active' => true, 'name' => 'PLTD OPS Saja']);
+        $opsOnlyEngine = Machine::factory()->create(['unit_id' => $opsOnlyUnit->id, 'is_active' => true, 'name' => 'MESIN #2']);
+        OperatorLogsheet::query()->create([
+            'unit_id' => $opsOnlyUnit->id,
+            'engine_id' => $opsOnlyEngine->id,
+            'log_date' => '2026-08-03',
+            'shift' => 'A',
+            'status' => LogsheetStatus::Submitted,
+            'slot_statuses' => ['01:00' => 'OPS'],
+        ]);
+
+        $result = app(InputCompleteness::class)->build(
+            collect([$this->unit, $opsOnlyUnit]),
+            8,
+            2026,
+            Carbon::parse('2026-08-05 10:00', 'Asia/Makassar'),
+        );
+
+        $unitCells = $result['units'][0]['cells'];
+        $opsOnlyCells = $result['units'][1]['cells'];
+
+        $this->assertGreaterThan(0, $result['groups']['operasi_pengusahaan']);
+        // 2 unique machine-days (08-03 deduplicated + 08-04) out of 1 machine × 5 days due = 40%.
+        $this->assertSame(2, $unitCells['operasi_pengusahaan:daily_engine_reports']['filled']);
+        $this->assertSame(5, $unitCells['operasi_pengusahaan:daily_engine_reports']['expected']);
+        $this->assertSame(40, $unitCells['operasi_pengusahaan:daily_engine_reports']['percent']);
+
+        $this->assertSame(100, $unitCells['operasi_pengusahaan:operasi_jam_mesin:operasi']['percent']);
+        $this->assertSame(100, $unitCells['operasi_pengusahaan:operasi_jam_mesin:pemeliharaan']['percent']);
+        $this->assertSame(100, $unitCells['operasi_pengusahaan:operasi_jam_mesin:gangguan']['percent']);
+        $this->assertSame(100, $unitCells['operasi_pengusahaan:operasi_mesin_harian:beban-tinggi']['percent']);
+        $this->assertSame(100, $unitCells['operasi_pengusahaan:operasi_mesin_harian:kali-gangguan']['percent']);
+
+        // Second unit only ran OPS, so only Jam Operasi is populated while PO/Gangguan/Beban stay 0%.
+        $this->assertSame(100, $opsOnlyCells['operasi_pengusahaan:operasi_jam_mesin:operasi']['percent']);
+        $this->assertSame(0, $opsOnlyCells['operasi_pengusahaan:operasi_jam_mesin:pemeliharaan']['percent']);
+        $this->assertSame(0, $opsOnlyCells['operasi_pengusahaan:operasi_jam_mesin:gangguan']['percent']);
+        $this->assertSame(0, $opsOnlyCells['operasi_pengusahaan:operasi_mesin_harian:beban-tinggi']['percent']);
+
+        // Ringkasan Monitoring HTTP response reflects non-zero Operasi group percent.
+        $admin = $this->userWithRole(RoleName::SuperAdmin);
+        $this->actingAs($admin)->get(route('monitoring.index', ['month' => 8, 'year' => 2026]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('input.groups', fn ($groups) => collect($groups)
+                    ->firstWhere('key', 'operasi_pengusahaan')['percent'] > 0));
+    }
+
+    public function test_k3_pengusahaan_completeness_counts_auto_pulled_project_k3_data(): void
+    {
+        $extinguisher = FireExtinguisher::factory()->create(['unit_id' => $this->unit->id, 'is_active' => true]);
+        FireExtinguisherCheck::query()->create([
+            'unit_id' => $this->unit->id,
+            'year' => 2026,
+            'month' => 8,
+            'fire_extinguisher_id' => $extinguisher->id,
+            'tgl_periksa' => '2026-08-03',
+            'kondisi_tabung' => 'baik',
+        ]);
+        K3HydrantInspection::query()->create([
+            'unit_id' => $this->unit->id,
+            'year' => 2026,
+            'month' => 8,
+            'no_urut' => 1,
+            'lokasi' => 'Area Sentral',
+            'jenis' => 'Hydrant Pilar',
+            'tanggal' => '2026-08-03',
+        ]);
+        AccidentReport::query()->create([
+            'unit_id' => $this->unit->id,
+            'year' => 2026,
+            'month' => 8,
+            'category' => AccidentCategory::Instalasi,
+            'is_nihil' => true,
+        ]);
+        $location = PatrolLocation::factory()->create(['unit_id' => $this->unit->id, 'is_active' => true]);
+        SecurityPatrol::query()->create([
+            'unit_id' => $this->unit->id,
+            'patrol_date' => '2026-08-03',
+            'patrol_location_id' => $location->id,
+            'total_scan' => 2,
+        ]);
+        $tempatKerja = Inspection::query()->create([
+            'unit_id' => $this->unit->id,
+            'year' => 2026,
+            'month' => 8,
+            'form_code' => 'tempat-kerja',
+        ]);
+        InspectionResult::query()->create([
+            'inspection_id' => $tempatKerja->id,
+            'item_ref' => '1',
+            'kondisi' => 'baik',
+        ]);
+        // Empty P3K inspection (no results yet) should not count as filled.
+        Inspection::query()->create([
+            'unit_id' => $this->unit->id,
+            'year' => 2026,
+            'month' => 8,
+            'form_code' => 'isi-p3k',
+        ]);
+
+        $result = app(InputCompleteness::class)->build(
+            collect([$this->unit]),
+            8,
+            2026,
+            Carbon::parse('2026-08-10 10:00', 'Asia/Makassar'),
+        );
+
+        $cells = $result['units'][0]['cells'];
+
+        $this->assertGreaterThan(0, $result['groups']['k3_pengusahaan']);
+        $this->assertSame(100, $cells['k3_pengusahaan:k3_pengusahaan_apar_apabs']['percent']);
+        $this->assertSame(100, $cells['k3_pengusahaan:k3_pengusahaan_hydrants']['percent']);
+        $this->assertSame(100, $cells['k3_pengusahaan:k3_pengusahaan_emergency_facilities']['percent']);
+        $this->assertSame(100, $cells['k3_pengusahaan:k3_pengusahaan_kecelakaan_instalasis']['percent']);
+        $this->assertSame(100, $cells['k3_pengusahaan:k3_pengusahaan_patrol_securities']['percent']);
+        $this->assertSame(100, $cells['k3_pengusahaan:k3_pengusahaan_inspeksi_tempat_kerjas']['percent']);
+
+        // Unfilled category and inspection without result rows stay 0%.
+        $this->assertSame(0, $cells['k3_pengusahaan:k3_pengusahaan_kecelakaan_masyarakats']['percent']);
+        $this->assertSame(0, $cells['k3_pengusahaan:k3_pengusahaan_pemeriksaan_p3ks']['percent']);
     }
 }

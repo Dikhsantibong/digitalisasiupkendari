@@ -42,7 +42,7 @@ class InputCatalog
     ];
 
     /**
-     * @return list<array{key: string, group: string, label: string, table: string, kind: string, date?: string, day?: string, distinct?: string, expected?: int, where?: array<string, int|string>, route: string, params?: array<string, string>, period: 'harian'|'bulanan'|'tahunan'}>
+     * @return list<array{key: string, group: string, label: string, table: string, kind: string, date?: string, day?: string, distinct?: string, expected?: int, where?: array<string, int|string>, sources?: list<array<string, mixed>>, route: string, params?: array<string, string>, period: 'harian'|'bulanan'|'tahunan'}>
      */
     public function entries(): array
     {
@@ -72,17 +72,62 @@ class InputCatalog
             $this->entry('operasi', 'operasi_instruksi_kerjas', 'Instruksi Kerja (IK)', 'operasi.input.instruksi-kerja.index', 'date', ['date' => 'tanggal']),
 
             // Operasi — Pengusahaan (TL & Staf Operasi).
-            $this->entry('operasi_pengusahaan', 'daily_engine_reports', 'Ikhtisar Sentral', 'operasi.pengusahaan.daily-report.index', 'daily_engine', ['date' => 'report_date']),
+            $this->entry('operasi_pengusahaan', 'daily_engine_reports', 'Ikhtisar Sentral', 'operasi.pengusahaan.daily-report.index', 'daily_engine', [
+                'date' => 'report_date',
+                'sources' => [['derived' => 'ikhtisar_sentral']],
+            ]),
             $this->entry('operasi_pengusahaan', 'operasi_stand_meters', 'Stand Flow Meter BBM', 'operasi.pengusahaan.stand-meter.index', 'month'),
             $this->entry('operasi_pengusahaan', 'operasi_pemakaian_pelumas', 'Pemakaian Pelumas', 'operasi.pengusahaan.pemakaian-pelumas.index', 'month'),
-            $this->entry('operasi_pengusahaan', 'operasi_pemakaian_bbm', 'Pemakaian Bahan Bakar', 'operasi.pengusahaan.pemakaian-bbm.index', 'month'),
-            $this->entry('operasi_pengusahaan', 'operasi_persediaan', 'Persediaan Bahan Bakar', 'operasi.pengusahaan.persediaan-bbm.index', 'month', ['where' => ['jenis' => 'bbm']]),
-            $this->entry('operasi_pengusahaan', 'operasi_persediaan', 'Persediaan Pelumas', 'operasi.pengusahaan.persediaan-pelumas.index', 'month', ['where' => ['jenis' => 'pelumas']]),
-            $this->entry('operasi_pengusahaan', 'operasi_jam_mesin', 'Jam Operasi', 'operasi.pengusahaan.jam-operasi.index', 'month', ['where' => ['jenis' => 'operasi']]),
-            $this->entry('operasi_pengusahaan', 'operasi_jam_mesin', 'Jam Pemeliharaan', 'operasi.pengusahaan.jam-pemeliharaan.index', 'month', ['where' => ['jenis' => 'pemeliharaan']]),
-            $this->entry('operasi_pengusahaan', 'operasi_jam_mesin', 'Jam Gangguan', 'operasi.pengusahaan.jam-gangguan.index', 'month', ['where' => ['jenis' => 'gangguan']]),
-            $this->entry('operasi_pengusahaan', 'operasi_mesin_harian', 'Beban Tertinggi', 'operasi.pengusahaan.beban-tinggi.index', 'month', ['where' => ['jenis' => 'beban-tinggi']]),
-            $this->entry('operasi_pengusahaan', 'operasi_mesin_harian', 'Jumlah Kali Gangguan', 'operasi.pengusahaan.kali-gangguan.index', 'month', ['where' => ['jenis' => 'kali-gangguan']]),
+            $this->entry('operasi_pengusahaan', 'operasi_pemakaian_bbm', 'Pemakaian Bahan Bakar', 'operasi.pengusahaan.pemakaian-bbm.index', 'month', [
+                'sources' => [['table' => 'operasi_stand_meters', 'kind' => 'month']],
+            ]),
+            $this->entry('operasi_pengusahaan', 'operasi_persediaan', 'Persediaan Bahan Bakar', 'operasi.pengusahaan.persediaan-bbm.index', 'month', [
+                'where' => ['jenis' => 'bbm'],
+                'sources' => [
+                    ['table' => 'operasi_pemakaian_bbm', 'kind' => 'month'],
+                    ['table' => 'fuel_receipts', 'kind' => 'date', 'date' => 'report_date'],
+                ],
+            ]),
+            $this->entry('operasi_pengusahaan', 'operasi_persediaan', 'Persediaan Pelumas', 'operasi.pengusahaan.persediaan-pelumas.index', 'month', [
+                'where' => ['jenis' => 'pelumas'],
+                'sources' => [
+                    ['table' => 'operasi_pemakaian_pelumas', 'kind' => 'month'],
+                    ['table' => 'lubricant_receipts', 'kind' => 'date', 'date' => 'report_date'],
+                ],
+            ]),
+            $this->entry('operasi_pengusahaan', 'operasi_jam_mesin', 'Jam Operasi', 'operasi.pengusahaan.jam-operasi.index', 'month', [
+                'where' => ['jenis' => 'operasi'],
+                'sources' => [
+                    ['derived' => 'logsheet_hours', 'jenis' => 'operasi'],
+                    ['derived' => 'star_stop_hours', 'category' => 'operasi', 'require_duration' => true],
+                ],
+            ]),
+            $this->entry('operasi_pengusahaan', 'operasi_jam_mesin', 'Jam Pemeliharaan', 'operasi.pengusahaan.jam-pemeliharaan.index', 'month', [
+                'where' => ['jenis' => 'pemeliharaan'],
+                'sources' => [
+                    ['derived' => 'logsheet_hours', 'jenis' => 'pemeliharaan'],
+                    ['derived' => 'star_stop_hours', 'category' => 'har', 'require_duration' => true],
+                ],
+            ]),
+            $this->entry('operasi_pengusahaan', 'operasi_jam_mesin', 'Jam Gangguan', 'operasi.pengusahaan.jam-gangguan.index', 'month', [
+                'where' => ['jenis' => 'gangguan'],
+                'sources' => [
+                    ['derived' => 'logsheet_hours', 'jenis' => 'gangguan'],
+                    ['derived' => 'star_stop_hours', 'category' => 'gangguan', 'require_duration' => true],
+                ],
+            ]),
+            $this->entry('operasi_pengusahaan', 'operasi_mesin_harian', 'Beban Tertinggi', 'operasi.pengusahaan.beban-tinggi.index', 'month', [
+                'where' => ['jenis' => 'beban-tinggi'],
+                'sources' => [['derived' => 'logsheet_peak_load']],
+            ]),
+            $this->entry('operasi_pengusahaan', 'operasi_mesin_harian', 'Jumlah Kali Gangguan', 'operasi.pengusahaan.kali-gangguan.index', 'month', [
+                'where' => ['jenis' => 'kali-gangguan'],
+                'sources' => [
+                    ['table' => 'operator_start_stops', 'kind' => 'date', 'date' => 'tanggal', 'where' => ['penyebab_stop' => 'gangguan']],
+                    ['derived' => 'logsheet_gangguan'],
+                    ['derived' => 'star_stop_hours', 'category' => 'gangguan'],
+                ],
+            ]),
             $this->entry('operasi_pengusahaan', 'operasi_mesin_harian', 'kWh / kCal (Tara Kalor)', 'operasi.pengusahaan.tara-kalor.index', 'month', ['where' => ['jenis' => 'tara-kalor']]),
             $this->entry('operasi_pengusahaan', 'operasi_rekaps', 'BA Pemeriksaan Fisik Pelumas', 'operasi.pengusahaan.ba-fisik-pelumas.index', 'month', ['where' => ['jenis' => 'ba-fisik-pelumas']]),
             $this->entry('operasi_pengusahaan', 'document_records', 'Berita Acara (BBM, Pelumas & Feeder)', 'operasi.pengusahaan.berita-acara.index', 'count', ['distinct' => 'type', 'expected' => 4]),
@@ -142,28 +187,58 @@ class InputCatalog
             $this->entry('k3', 'security_patrols', 'Patrol Keamanan', 'k3.input.patrol.index', 'date', ['date' => 'patrol_date']),
             ...array_map(fn (string $form): array => $this->entry('k3', 'k3_formulir_records', 'Formulir '.K3FormulirRegistry::get($form)['title'], 'k3.formulir.record.index', 'month', ['where' => ['form' => $form], 'params' => ['form' => $form]]), K3FormulirRegistry::keys()),
 
-            // K3 & Keamanan — Pengusahaan.
+            // K3 & Keamanan — Pengusahaan (juga menghitung sumber otomatis dari Input Project K3 & Jam Kerja).
             ...$this->monthly('k3_pengusahaan', [
                 ['k3_pengusahaan_time_frames', 'Time Frame Kinerja', 'k3.pengusahaan.time-frame.index'],
-                ['k3_pengusahaan_kecelakaan_instalasis', 'Kecelakaan Instalasi', 'k3.pengusahaan.kecelakaan-instalasi.index'],
-                ['k3_pengusahaan_kecelakaan_masyarakats', 'Kecelakaan Masyarakat', 'k3.pengusahaan.kecelakaan-masyarakat.index'],
+                ['k3_pengusahaan_kecelakaan_instalasis', 'Kecelakaan Instalasi', 'k3.pengusahaan.kecelakaan-instalasi.index', [
+                    ['table' => 'accident_reports', 'kind' => 'month', 'where' => ['category' => 'instalasi']],
+                ]],
+                ['k3_pengusahaan_kecelakaan_masyarakats', 'Kecelakaan Masyarakat', 'k3.pengusahaan.kecelakaan-masyarakat.index', [
+                    ['table' => 'accident_reports', 'kind' => 'month', 'where' => ['category' => 'masyarakat']],
+                ]],
                 ['k3_pengusahaan_jam_kerjas', 'Jam Kerja', 'k3.pengusahaan.jam-kerja.index'],
-                ['k3_pengusahaan_jam_kerja_bulanans', 'Jam Kerja Bulanan', 'k3.pengusahaan.jam-kerja-bulanan.index'],
-                ['k3_pengusahaan_apar_apabs', 'APAR & APAB', 'k3.pengusahaan.apar-apab.index'],
+                ['k3_pengusahaan_jam_kerja_bulanans', 'Jam Kerja Bulanan', 'k3.pengusahaan.jam-kerja-bulanan.index', [
+                    ['table' => 'k3_pengusahaan_jam_kerjas', 'kind' => 'month'],
+                ]],
+                ['k3_pengusahaan_apar_apabs', 'APAR & APAB', 'k3.pengusahaan.apar-apab.index', [
+                    ['table' => 'fire_extinguisher_checks', 'kind' => 'month'],
+                ]],
                 ['k3_pengusahaan_apats', 'APAT', 'k3.pengusahaan.apat.index'],
-                ['k3_pengusahaan_hydrants', 'Hydrant', 'k3.pengusahaan.hydrant.index'],
-                ['k3_pengusahaan_fire_alarms', 'Fire Alarm', 'k3.pengusahaan.fire-alarm.index'],
+                ['k3_pengusahaan_hydrants', 'Hydrant', 'k3.pengusahaan.hydrant.index', [
+                    ['table' => 'k3_hydrant_inspections', 'kind' => 'month'],
+                ]],
+                ['k3_pengusahaan_fire_alarms', 'Fire Alarm', 'k3.pengusahaan.fire-alarm.index', [
+                    ['table' => 'k3_fire_alarm_inspections', 'kind' => 'month'],
+                ]],
                 ['k3_pengusahaan_alat_tanggap_darurats', 'Alat Tanggap Darurat', 'k3.pengusahaan.alat-tanggap-darurat.index'],
-                ['k3_pengusahaan_emergency_facilities', 'Emergency Facility', 'k3.pengusahaan.emergency-facility.index'],
-                ['k3_pengusahaan_pemeriksaan_p3ks', 'Pemeriksaan P3K', 'k3.pengusahaan.pemeriksaan-p3k.index'],
+                ['k3_pengusahaan_emergency_facilities', 'Emergency Facility', 'k3.pengusahaan.emergency-facility.index', [
+                    ['table' => 'k3_emergency_facility_checks', 'kind' => 'month'],
+                    ['table' => 'emergency_facility_checks', 'kind' => 'month'],
+                    ['table' => 'fire_extinguisher_checks', 'kind' => 'month'],
+                    ['table' => 'k3_hydrant_inspections', 'kind' => 'month'],
+                    ['table' => 'k3_fire_alarm_inspections', 'kind' => 'month'],
+                ]],
+                ['k3_pengusahaan_pemeriksaan_p3ks', 'Pemeriksaan P3K', 'k3.pengusahaan.pemeriksaan-p3k.index', [
+                    ['derived' => 'k3_inspection', 'form_code' => 'isi-p3k'],
+                ]],
                 ['k3_pengusahaan_inventaris_apds', 'Inventaris APD', 'k3.pengusahaan.inventaris-apd.index'],
-                ['k3_pengusahaan_inspeksi_rambus', 'Inspeksi Rambu', 'k3.pengusahaan.inspeksi-rambu.index'],
-                ['k3_pengusahaan_inspeksi_tempat_kerjas', 'Inspeksi Tempat Kerja', 'k3.pengusahaan.inspeksi-tempat-kerja.index'],
-                ['k3_pengusahaan_patrol_securities', 'Patrol Security', 'k3.pengusahaan.patrol-security.index'],
+                ['k3_pengusahaan_inspeksi_rambus', 'Inspeksi Rambu', 'k3.pengusahaan.inspeksi-rambu.index', [
+                    ['table' => 'k3_rambu_inspections', 'kind' => 'month'],
+                ]],
+                ['k3_pengusahaan_inspeksi_tempat_kerjas', 'Inspeksi Tempat Kerja', 'k3.pengusahaan.inspeksi-tempat-kerja.index', [
+                    ['derived' => 'k3_inspection', 'form_code' => 'tempat-kerja'],
+                ]],
+                ['k3_pengusahaan_patrol_securities', 'Patrol Security', 'k3.pengusahaan.patrol-security.index', [
+                    ['table' => 'security_patrols', 'kind' => 'date', 'date' => 'patrol_date'],
+                ]],
                 ['k3_pengusahaan_apel_keamanans', 'Apel Keamanan', 'k3.pengusahaan.apel-keamanan.index'],
-                ['k3_pengusahaan_laporan_cctvs', 'Laporan CCTV', 'k3.pengusahaan.laporan-cctv.index'],
+                ['k3_pengusahaan_laporan_cctvs', 'Laporan CCTV', 'k3.pengusahaan.laporan-cctv.index', [
+                    ['table' => 'k3_cctv_lists', 'kind' => 'month'],
+                ]],
                 ['k3_pengusahaan_buku_tamus', 'Buku Tamu', 'k3.pengusahaan.buku-tamu.index'],
-                ['k3_pengusahaan_metode_pengujians', 'Metode Pengujian', 'k3.pengusahaan.metode-pengujian.index'],
+                ['k3_pengusahaan_metode_pengujians', 'Metode Pengujian', 'k3.pengusahaan.metode-pengujian.index', [
+                    ['table' => 'k3_metode_pengujian_peralatans', 'kind' => 'month'],
+                ]],
             ]),
             ...$this->yearly('k3_pengusahaan', [['k3_pengusahaan_evaluasi_pengujians', 'Evaluasi Pengujian', 'k3.pengusahaan.evaluasi-pengujian.index']]),
 
@@ -214,12 +289,15 @@ class InputCatalog
     }
 
     /**
-     * @param  list<array{0: string, 1: string, 2: string}>  $items  table, label, route
+     * @param  list<array{0: string, 1: string, 2: string, 3?: list<array<string, mixed>>}>  $items  table, label, route, sources
      * @return list<array<string, mixed>>
      */
     private function monthly(string $group, array $items): array
     {
-        return array_map(fn (array $i): array => $this->entry($group, $i[0], $i[1], $i[2], 'month'), $items);
+        return array_map(
+            fn (array $i): array => $this->entry($group, $i[0], $i[1], $i[2], 'month', isset($i[3]) ? ['sources' => $i[3]] : []),
+            $items,
+        );
     }
 
     /**
