@@ -1,6 +1,7 @@
 import { Head, router } from '@inertiajs/react';
 import { Camera, Eye, Plus, Save, Trash2 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { InputDraftNotice } from '@/components/input-draft-notice';
 import {
     K3InputExportButtons,
     K3MobilePdfButton,
@@ -31,6 +32,7 @@ import {
 } from '@/components/ui/dialog';
 import { FilePreviewThumb } from '@/components/ui/file-preview-thumb';
 import { Input } from '@/components/ui/input';
+import { useInputDraft } from '@/hooks/use-input-draft';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { showValidationErrors } from '@/lib/form-errors';
 import { prepareImageFiles } from '@/lib/image-upload';
@@ -119,6 +121,33 @@ export default function PatrolInput({
         setUploads([]);
         setDirty(false);
     }
+
+    // Unsaved input stays a draft on this device (user, 2026-12-16).
+    const savedDraft = useMemo(
+        () => ({
+            rows: toSheet(initialRows),
+            removed: [] as number[],
+            nextKey: 1,
+            evidence: initialEvidence,
+            uploads: [] as File[],
+        }),
+        [initialRows, initialEvidence],
+    );
+    const draft = useInputDraft({
+        key: `k3-patrol:${signature}`,
+        value: { rows, removed, nextKey, evidence: keptEvidence, uploads },
+        pristine: savedDraft,
+        onRestore: (value) => {
+            setRows(value.rows);
+            setRemoved(value.removed);
+            setNextKey(value.nextKey);
+            setKeptEvidence(value.evidence);
+            setUploads(value.uploads ?? []);
+            setDirty(value !== savedDraft);
+        },
+        enabled: can_write,
+        dirty,
+    });
 
     const visit = (patch: Partial<Props['filters']>) => {
         router.get(
@@ -277,6 +306,7 @@ export default function PatrolInput({
                 setKeptEvidence(nextProps.evidence ?? []);
                 setUploads([]);
                 setDirty(false);
+                draft.clear();
                 onSaved?.();
             },
             onError: (errors) => showValidationErrors(errors),
@@ -430,6 +460,7 @@ export default function PatrolInput({
                         title="Patroli Keamanan"
                         backHref={k3Input.index().url}
                     />
+                    <InputDraftNotice draft={draft} />
 
                     <K3MobileFilterCard
                         unitId={filters.unit_id}
@@ -666,6 +697,8 @@ export default function PatrolInput({
                         </span>
                     )}
                 </div>
+
+                <InputDraftNotice draft={draft} />
 
                 <K3InputSheet<SheetRow>
                     columns={columns}

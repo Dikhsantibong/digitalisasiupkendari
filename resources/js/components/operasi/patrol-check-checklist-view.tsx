@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
+import { InputDraftNotice } from '@/components/input-draft-notice';
 import { ChoiceChips } from '@/components/mobile/choice-chips';
 import {
     EntryBadge,
@@ -31,6 +32,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { useInputDraft } from '@/hooks/use-input-draft';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { usePermissions } from '@/hooks/use-permissions';
 import { showValidationErrors } from '@/lib/form-errors';
@@ -207,6 +209,37 @@ export function PatrolCheckChecklistView({
     const compact = useCompactLayout();
     const { can } = usePermissions();
 
+    // Unsaved input stays a draft on this device, per pemeriksaan (user, 2026-12-16).
+    const savedDraft = useMemo(
+        () => ({
+            tanggal: active_entry.tanggal,
+            shift: active_entry.shift,
+            jam: active_entry.jam,
+            operatorName: active_entry.operator_name,
+            items: active_entry.items,
+            catatan: active_entry.catatan,
+            files: {} as Record<number, File | null>,
+        }),
+        [active_entry],
+    );
+    const draft = useInputDraft({
+        key: `operasi-patrol-checklist:${filters.unit_id}:${filters.machine_id ?? filters.nama_mesin}:${active_entry.id ?? 'baru'}`,
+        value: { tanggal, shift, jam, operatorName, items, catatan, files },
+        pristine: savedDraft,
+        onRestore: (value) => {
+            setTanggal(value.tanggal);
+            setShift(value.shift);
+            setJam(value.jam);
+            setOperatorName(value.operatorName);
+            setItems(value.items);
+            setCatatan(value.catatan);
+            setFiles(value.files ?? {});
+            setDirty(value !== savedDraft);
+        },
+        enabled: can_write,
+        dirty,
+    });
+
     const periodLabel = `${OPERASI_MONTHS[filters.month - 1]} ${filters.year}`;
 
     const shiftQuotaCount = useMemo(
@@ -252,7 +285,9 @@ export function PatrolCheckChecklistView({
     ) => {
         if (
             dirty &&
-            !window.confirm('Perubahan belum disimpan akan hilang. Lanjutkan?')
+            !window.confirm(
+                'Perubahan belum disimpan tetap tersimpan sebagai draft di perangkat ini. Lanjutkan?',
+            )
         ) {
             return;
         }
@@ -480,6 +515,7 @@ export function PatrolCheckChecklistView({
 
                     setFiles({});
                     setDirty(false);
+                    draft.clear();
                 },
                 onError: (errors) => showValidationErrors(errors),
                 onFinish: () => setSaving(false),
@@ -723,6 +759,7 @@ export function PatrolCheckChecklistView({
                 <Head
                     title={`Patrol Check - ${filters.nama_mesin} - ${unit.name}`}
                 />
+                <InputDraftNotice draft={draft} className="mx-3 mt-3" />
                 <MobileFormScreen
                     title={
                         active_entry.id
@@ -1094,6 +1131,7 @@ export function PatrolCheckChecklistView({
             <style>{PRINT_CSS}</style>
 
             <div className="flex flex-col gap-4 p-4 sm:p-6">
+                <InputDraftNotice draft={draft} className="no-print" />
                 {/* Header */}
                 <div className="no-print flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex items-center gap-3">

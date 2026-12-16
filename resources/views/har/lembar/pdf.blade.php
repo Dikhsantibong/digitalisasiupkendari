@@ -206,6 +206,28 @@
         </table>
     @endif
 
+    @if(!empty($findings ?? []))
+        <table class="summary" style="width: 100%;">
+            <tr><th colspan="5">TEMUAN TIDAK NORMAL</th></tr>
+            <tr><th style="width: 7%;">TGL</th><th style="width: 25%;">PERALATAN</th><th style="width: 16%;">TINDAK LANJUT</th><th>ALASAN / TINDAKAN AWAL</th><th style="width: 14%;">EVIDEN</th></tr>
+            @foreach($findings as $finding)
+                <tr>
+                    <td class="c">{{ $finding['tanggal'] }}</td>
+                    <td>{{ $finding['peralatan'] }}</td>
+                    <td class="c">{{ $finding['tindak_lanjut'] }}</td>
+                    <td>{{ $finding['catatan'] !== '' ? $finding['catatan'] : '-' }}</td>
+                    <td class="c">
+                        @if($finding['photo'])
+                            <img src="{{ $finding['photo'] }}" alt="Eviden temuan" style="max-height: 60px; max-width: 80px;">
+                        @else
+                            -
+                        @endif
+                    </td>
+                </tr>
+            @endforeach
+        </table>
+    @endif
+
     @if($spec['note_label'])
         <div class="note"><strong>{{ $spec['note_label'] }} :</strong>
 {{ $catatan }}</div>

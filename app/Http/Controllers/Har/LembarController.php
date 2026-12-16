@@ -110,6 +110,14 @@ class LembarController extends Controller
             'rows.*.fields' => ['nullable', 'array'],
             'rows.*.fields.*' => ['nullable', 'max:255'],
             'rows.*.cells' => ['nullable', 'array'],
+            'rows.*.findings' => ['nullable', 'array'],
+            'rows.*.findings.*' => ['nullable', 'array'],
+            'rows.*.findings.*.catatan' => ['nullable', 'string', 'max:500'],
+            'rows.*.findings.*.tindak_lanjut' => ['nullable', 'string', 'in:,flm,cm'],
+            'rows.*.findings.*.eviden' => ['nullable', 'string', 'max:255'],
+            'finding_files' => ['nullable', 'array'],
+            'finding_files.*' => ['nullable', 'array'],
+            'finding_files.*.*' => ['nullable', 'image', 'max:10240'],
             'catatan' => ['nullable', 'string', 'max:3000'],
             'keep_evidence' => ['nullable', 'array', 'max:'.self::MAX_EVIDENCE],
             'keep_evidence.*' => ['string', 'max:255'],
@@ -124,7 +132,15 @@ class LembarController extends Controller
             : null;
         $period = $this->period($definition, $unit, $month, $year, $machine);
         $supportsEvidence = $definition->key() === 'patrol-check-pemeliharaan';
-        $definition = $definition->forMachine($machine, $this->present(HarLembarRow::query()->where($period)->orderBy('sort_order')->orderBy('id')->get()));
+        $previousRows = HarLembarRow::query()->where($period)->orderBy('sort_order')->orderBy('id')->get();
+        $definition = $definition->forMachine($machine, $this->present($previousRows));
+
+        $oldFindingPhotos = [];
+        $newFindingPhotos = [];
+        if ($definition->hasFindings()) {
+            $oldFindingPhotos = $this->findingPhotos($previousRows->pluck('findings')->all());
+            $validated['rows'] = $this->attachFindingPhotos($request, $validated['rows'], $unit, $oldFindingPhotos, $newFindingPhotos);
+        }
 
         $clean = array_values(array_filter(array_map(
             fn (array $row): ?array => $definition->sanitize($row, $month, $year),
@@ -176,6 +192,15 @@ class LembarController extends Controller
             Storage::disk('public')->delete($removedEvidence);
         }
 
+        if ($definition->hasFindings()) {
+            // Temuan photos no longer used (replaced, removed, or the cell set back to N).
+            $kept = $this->findingPhotos(array_column($clean, 'findings'));
+            $unused = array_values(array_diff([...$oldFindingPhotos, ...$newFindingPhotos], $kept));
+            if ($unused !== []) {
+                Storage::disk('public')->delete($unused);
+            }
+        }
+
         $this->activityLogger->log(
             ActivityEvent::Updated,
             "Menyimpan {$definition->title()} {$unit->name} ".($definition->yearly() ? $year : Indonesian::monthName($month)." {$year}").($machine ? " ({$machine->name})" : ''),
@@ -225,9 +250,45 @@ class LembarController extends Controller
             'rows' => $saved !== [] ? $saved : $definition->defaultRows(),
             'catatan' => (string) $meta?->catatan,
             'evidence' => $supportsEvidence ? $this->presentEvidence((array) ($meta?->evidence ?? []), embed: true) : [],
+            'findings' => $definition->hasFindings() ? $this->pdfFindings($definition, $saved, $month, $year) : [],
             'summary' => $saved !== [] ? $definition->summary($saved, $month, $year) : null,
             ...JadwalPdf::logos(),
         ]];
+    }
+
+    /**
+     * The month's temuan (T cells), by date then item, with the eviden photo embedded.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array{tanggal: string, peralatan: string, tindak_lanjut: string, catatan: string, photo: string|null}>
+     */
+    private function pdfFindings(HarLembar $definition, array $rows, int $month, int $year): array
+    {
+        $firstField = $definition->fields()[0]['key'] ?? 'peralatan';
+        $list = [];
+        foreach ($definition->grid($month, $year) as $column) {
+            foreach ($rows as $row) {
+                if (($row['cells']['main'][$column['key']] ?? null) !== 'T') {
+                    continue;
+                }
+
+                $finding = $row['findings'][$column['key']] ?? [];
+                $photo = is_string($finding['eviden'] ?? null) ? $this->presentEvidence([$finding['eviden']], embed: true) : [];
+                $list[] = [
+                    'tanggal' => $column['label'],
+                    'peralatan' => trim((string) ($row['fields'][$firstField] ?? '')),
+                    'tindak_lanjut' => match ($finding['tindak_lanjut'] ?? '') {
+                        'flm' => 'FLM (Non Rutin)',
+                        'cm' => 'CM (Abnormal/Gangguan)',
+                        default => '-',
+                    },
+                    'catatan' => (string) ($finding['catatan'] ?? ''),
+                    'photo' => $photo[0]['url'] ?? null,
+                ];
+            }
+        }
+
+        return $list;
     }
 
     /**
@@ -356,7 +417,77 @@ class LembarController extends Controller
             'section' => $row->section,
             'fields' => $row->fields,
             'cells' => $row->cells,
+            ...($row->findings ? ['findings' => $this->presentFindings($row->findings)] : []),
         ])->values()->all();
+    }
+
+    /**
+     * The temuan of a row with the URL of its eviden photo.
+     *
+     * @param  array<string, array<string, mixed>>  $findings
+     * @return array<string, array{catatan: string, tindak_lanjut: string, eviden: string|null, eviden_url: string|null}>
+     */
+    private function presentFindings(array $findings): array
+    {
+        $disk = Storage::disk('public');
+
+        return collect($findings)->map(function (array $finding): array {
+            $path = is_string($finding['eviden'] ?? null) ? $finding['eviden'] : null;
+
+            return [
+                'catatan' => (string) ($finding['catatan'] ?? ''),
+                'tindak_lanjut' => (string) ($finding['tindak_lanjut'] ?? ''),
+                'eviden' => $path,
+                'eviden_url' => $path !== null && Storage::disk('public')->exists($path) ? PublicMediaController::url($path) : null,
+            ];
+        })->all();
+    }
+
+    /**
+     * Store the new temuan photos (`finding_files[row][column]`) and keep only
+     * the unit's own earlier paths.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @param  list<string>  $oldPhotos
+     * @param  list<string>  $stored
+     * @return list<array<string, mixed>>
+     */
+    private function attachFindingPhotos(Request $request, array $rows, Unit $unit, array $oldPhotos, array &$stored): array
+    {
+        foreach ($rows as $index => $row) {
+            foreach ((array) ($row['findings'] ?? []) as $column => $finding) {
+                $path = is_array($finding) ? ($finding['eviden'] ?? null) : null;
+                $rows[$index]['findings'][$column]['eviden'] = is_string($path) && in_array($path, $oldPhotos, true) ? $path : null;
+            }
+
+            foreach ((array) $request->file("finding_files.{$index}", []) as $column => $file) {
+                if (! $file instanceof UploadedFile) {
+                    continue;
+                }
+
+                $path = $file->store("har-lembar/{$unit->id}/temuan", 'public');
+                if (is_string($path) && $path !== '') {
+                    $stored[] = $path;
+                    $rows[$index]['findings'][$column] = [...(array) ($rows[$index]['findings'][$column] ?? []), 'eviden' => $path];
+                }
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param  array<int, mixed>  $findingsList
+     * @return list<string>
+     */
+    private function findingPhotos(array $findingsList): array
+    {
+        return collect($findingsList)
+            ->filter(fn (mixed $findings): bool => is_array($findings))
+            ->flatMap(fn (array $findings): array => array_column($findings, 'eviden'))
+            ->filter(fn (mixed $path): bool => is_string($path) && $path !== '')
+            ->values()
+            ->all();
     }
 
     /**
@@ -382,6 +513,9 @@ class LembarController extends Controller
 
             if (isset($byKey[$key])) {
                 $defaultRow['cells'] = $byKey[$key]['cells'];
+                if (isset($byKey[$key]['findings'])) {
+                    $defaultRow['findings'] = $byKey[$key]['findings'];
+                }
             }
 
             return $defaultRow;

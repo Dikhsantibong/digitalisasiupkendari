@@ -19,8 +19,9 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $sort_order
  * @property array<string, string|int|float|null> $fields
  * @property array<string, array<string, string>> $cells
+ * @property array<string, array{catatan?: string|null, tindak_lanjut?: string|null, eviden?: string|null}>|null $findings
  */
-#[Fillable(['unit_id', 'lembar', 'year', 'month', 'subject', 'section', 'sort_order', 'fields', 'cells', 'input_by'])]
+#[Fillable(['unit_id', 'lembar', 'year', 'month', 'subject', 'section', 'sort_order', 'fields', 'cells', 'findings', 'input_by'])]
 class HarLembarRow extends Model
 {
     use BelongsToUnit;
@@ -38,6 +39,7 @@ class HarLembarRow extends Model
             'sort_order' => 'integer',
             'fields' => 'array',
             'cells' => 'array',
+            'findings' => 'array',
         ];
     }
 }

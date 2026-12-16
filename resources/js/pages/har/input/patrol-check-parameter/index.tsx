@@ -1,6 +1,7 @@
 import { Head, router } from '@inertiajs/react';
 import { Download, Save } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { InputDraftNotice } from '@/components/input-draft-notice';
 import { DayStrip } from '@/components/mobile/day-strip';
 import { StickyActionBar } from '@/components/mobile/sticky-action-bar';
 import {
@@ -11,6 +12,7 @@ import { PageHeader } from '@/components/page-header';
 import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useInputDraft } from '@/hooks/use-input-draft';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { usePermissions } from '@/hooks/use-permissions';
 import { dashboard } from '@/routes';
@@ -198,10 +200,25 @@ export default function HarPatrolCheckParameterPage({
         });
     }, [sheet.header_rows, sheet.columns.length]);
 
+    // Unsaved input stays a draft on this device (user, 2026-12-16).
+    const draft = useInputDraft({
+        key: `har-patrol-check-parameter:${JSON.stringify(filters)}`,
+        value: readings,
+        pristine: savedReadings,
+        onRestore: (value) => {
+            setReadings({ ...value });
+            setDirty(value !== savedReadings);
+        },
+        enabled: can_write,
+        dirty,
+    });
+
     const visit = (patch: Partial<Props['filters']>) => {
         if (
             dirty &&
-            !window.confirm('Perubahan belum disimpan akan hilang. Lanjutkan?')
+            !window.confirm(
+                'Perubahan belum disimpan tetap tersimpan sebagai draft di perangkat ini. Lanjutkan?',
+            )
         ) {
             return;
         }
@@ -253,6 +270,7 @@ export default function HarPatrolCheckParameterPage({
                     });
                     setErrors({});
                     setDirty(false);
+                    draft.clear();
                 },
                 onError: (bag) => setErrors(bag),
                 onFinish: () => setSaving(false),
@@ -292,6 +310,7 @@ export default function HarPatrolCheckParameterPage({
                         title={sheet.title}
                         description={`${unit.name} · ${OPERASI_MONTHS[filters.month - 1]} ${filters.year}${machineName ? ` · ${machineName}` : ''}`}
                     />
+                    <InputDraftNotice draft={draft} />
 
                     <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-card p-3">
                         <OperasiSelect
@@ -576,6 +595,7 @@ export default function HarPatrolCheckParameterPage({
                         </div>
                     }
                 />
+                <InputDraftNotice draft={draft} />
 
                 <div className="flex flex-wrap items-end justify-between gap-3 rounded-md border border-border bg-card p-3">
                     <div className="flex flex-wrap items-end gap-3">

@@ -15,6 +15,8 @@ use App\Support\HarLembar\InventarisasiToolsLembar;
 use App\Support\HarLembar\PatrolCheckPemeliharaanLembar;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use setasign\Fpdi\Fpdi;
 use setasign\Fpdi\PdfParser\StreamReader;
 use Tests\Concerns\InteractsWithAccessControl;
@@ -311,5 +313,126 @@ class LembarTest extends TestCase
                 ->where('rows.0.fields.peralatan', 'Lube Oil Line Pipe')
                 ->where('rows.0.cells.main.d1', 'N')
             );
+    }
+
+    /**
+     * Patrol Check Pemeliharaan follows the Operasi patrol check (user, 2026-12-16):
+     * a "T" cell keeps its temuan — tindak lanjut FLM/CM, alasan and an eviden
+     * photo — shown on the page and printed in the PDF.
+     */
+    public function test_a_tidak_normal_cell_keeps_its_temuan_with_follow_up_and_photo(): void
+    {
+        Storage::fake('public');
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $machine = Machine::factory()->forUnit($unit)->create();
+        $user = $this->userWithRole(RoleName::KoordinatorPemeliharaan, $unit);
+        $period = ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026, 'machine_id' => $machine->id];
+        $rows = [
+            ['section' => 'fuel', 'fields' => ['peralatan' => 'PT Pump'], 'cells' => ['main' => ['d3' => 'N', 'd4' => 'T']],
+                'findings' => ['d4' => ['catatan' => 'Rembes di seal', 'tindak_lanjut' => 'cm'], 'd3' => ['catatan' => 'abaikan', 'tindak_lanjut' => 'flm']]],
+            ['section' => 'cooling', 'fields' => ['peralatan' => 'Radiator Core'], 'cells' => ['main' => ['d4' => 'N']]],
+        ];
+
+        $this->actingAs($user)
+            ->post($this->route('patrol-check-pemeliharaan', 'store'), $period + [
+                'rows_json' => json_encode($rows),
+                'finding_files' => [0 => ['d4' => UploadedFile::fake()->image('rembes.jpg')]],
+            ])
+            ->assertSessionHasNoErrors();
+
+        $row = HarLembarRow::query()->where('lembar', 'patrol-check-pemeliharaan')->orderBy('sort_order')->firstOrFail();
+        // Only the T cell keeps a temuan.
+        $this->assertSame(['d4'], array_keys($row->findings));
+        $this->assertSame('cm', $row->findings['d4']['tindak_lanjut']);
+        $this->assertSame('Rembes di seal', $row->findings['d4']['catatan']);
+        $photo = $row->findings['d4']['eviden'];
+        $this->assertStringStartsWith("har-lembar/{$unit->id}/temuan/", $photo);
+        Storage::disk('public')->assertExists($photo);
+        $this->assertNull(HarLembarRow::query()->where('lembar', 'patrol-check-pemeliharaan')->orderBy('sort_order')->skip(1)->firstOrFail()->findings);
+
+        $this->actingAs($user)
+            ->get($this->route('patrol-check-pemeliharaan', 'index', $period))
+            ->assertInertia(fn ($page) => $page
+                ->where('lembar.has_findings', true)
+                ->where('rows.9.fields.peralatan', 'PT Pump')
+                ->where('rows.9.findings.d4.tindak_lanjut', 'cm')
+                ->where('rows.9.findings.d4.catatan', 'Rembes di seal')
+                ->where('rows.9.findings.d4.eviden', $photo)
+                ->whereNot('rows.9.findings.d4.eviden_url', null),
+            );
+
+        $pdf = $this->actingAs($user)->get($this->route('patrol-check-pemeliharaan', 'pdf', $period));
+        $pdf->assertOk();
+        [$view, $data] = app(LembarController::class)->pdfView(HarLembars::find('patrol-check-pemeliharaan'), $unit, 8, 2026, $machine);
+        $this->assertSame('CM (Abnormal/Gangguan)', $data['findings'][0]['tindak_lanjut']);
+        $this->assertSame('4', $data['findings'][0]['tanggal']);
+        $this->assertStringStartsWith('data:image/', $data['findings'][0]['photo']);
+        $this->assertStringContainsString('TEMUAN TIDAK NORMAL', view($view, $data)->render());
+
+        // Saved again with the cell back to N: the temuan and its photo are gone.
+        $rows[0]['cells']['main']['d4'] = 'N';
+        $rows[0]['findings']['d4']['eviden'] = $photo;
+        $this->actingAs($user)
+            ->post($this->route('patrol-check-pemeliharaan', 'store'), $period + ['rows' => $rows])
+            ->assertSessionHasNoErrors();
+
+        $this->assertNull(HarLembarRow::query()->where('lembar', 'patrol-check-pemeliharaan')->orderBy('sort_order')->firstOrFail()->findings);
+        Storage::disk('public')->assertMissing($photo);
+    }
+
+    public function test_a_temuan_photo_is_kept_on_resave_and_a_foreign_path_is_ignored(): void
+    {
+        Storage::fake('public');
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $machine = Machine::factory()->forUnit($unit)->create();
+        $user = $this->userWithRole(RoleName::KoordinatorPemeliharaan, $unit);
+        $period = ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026, 'machine_id' => $machine->id];
+        Storage::disk('public')->put('har-lembar/999/temuan/lain.jpg', 'x');
+        $rows = [['section' => 'fuel', 'fields' => ['peralatan' => 'PT Pump'], 'cells' => ['main' => ['d4' => 'T']],
+            'findings' => ['d4' => ['catatan' => 'Rembes', 'tindak_lanjut' => 'flm']]]];
+
+        $this->actingAs($user)->post($this->route('patrol-check-pemeliharaan', 'store'), $period + [
+            'rows_json' => json_encode($rows),
+            'finding_files' => [0 => ['d4' => UploadedFile::fake()->image('a.jpg')]],
+        ])->assertSessionHasNoErrors();
+        $photo = HarLembarRow::query()->where('lembar', 'patrol-check-pemeliharaan')->sole()->findings['d4']['eviden'];
+
+        // Re-saved with the same photo (and catatan changed): the photo stays.
+        $rows[0]['findings']['d4'] = ['catatan' => 'Rembes ringan', 'tindak_lanjut' => 'flm', 'eviden' => $photo];
+        $this->actingAs($user)->post($this->route('patrol-check-pemeliharaan', 'store'), $period + ['rows' => $rows])->assertSessionHasNoErrors();
+        $finding = HarLembarRow::query()->where('lembar', 'patrol-check-pemeliharaan')->sole()->findings['d4'];
+        $this->assertSame($photo, $finding['eviden']);
+        $this->assertSame('Rembes ringan', $finding['catatan']);
+        Storage::disk('public')->assertExists($photo);
+
+        // A path that is not this document's own temuan photo is never taken over.
+        $rows[0]['findings']['d4']['eviden'] = 'har-lembar/999/temuan/lain.jpg';
+        $this->actingAs($user)->post($this->route('patrol-check-pemeliharaan', 'store'), $period + ['rows' => $rows])->assertSessionHasNoErrors();
+        $this->assertNull(HarLembarRow::query()->where('lembar', 'patrol-check-pemeliharaan')->sole()->findings['d4']['eviden']);
+        Storage::disk('public')->assertExists('har-lembar/999/temuan/lain.jpg');
+        Storage::disk('public')->assertMissing($photo);
+    }
+
+    public function test_a_tidak_normal_cell_without_temuan_still_saves_like_before(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $machine = Machine::factory()->forUnit($unit)->create();
+        $user = $this->userWithRole(RoleName::KoordinatorPemeliharaan, $unit);
+
+        $this->actingAs($user)->post($this->route('patrol-check-pemeliharaan', 'store'), [
+            'unit_id' => $unit->id, 'month' => 8, 'year' => 2026, 'machine_id' => $machine->id,
+            'rows' => [['section' => 'fuel', 'fields' => ['peralatan' => 'PT Pump'], 'cells' => ['main' => ['d4' => 'T']]]],
+        ])->assertSessionHasNoErrors();
+
+        $row = HarLembarRow::query()->where('lembar', 'patrol-check-pemeliharaan')->sole();
+        $this->assertSame(['d4' => 'T'], $row->cells['main']);
+        $this->assertNull($row->findings);
+    }
+
+    public function test_only_the_patrol_check_lembar_has_temuan(): void
+    {
+        foreach (HarLembars::all() as $lembar) {
+            $this->assertSame($lembar->key() === 'patrol-check-pemeliharaan', $lembar->hasFindings(), $lembar->key());
+        }
     }
 }

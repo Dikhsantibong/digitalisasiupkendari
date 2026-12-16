@@ -115,6 +115,15 @@ abstract class HarLembar
         return ['main' => ''];
     }
 
+    /**
+     * A "T" cell carries its temuan (alasan, tindak lanjut FLM/CM, eviden photo)
+     * like the Operasi patrol check — only Patrol Check Pemeliharaan.
+     */
+    public function hasFindings(): bool
+    {
+        return false;
+    }
+
     /** Kolom JUMLAH (jumlah sel terisi per baris) dan baris TOTAL. */
     public function showCount(): bool
     {
@@ -222,6 +231,7 @@ abstract class HarLembar
             'menu' => $this->menu(),
             'yearly' => $this->yearly(),
             'per_machine' => $this->perMachine(),
+            'has_findings' => $this->hasFindings(),
             'fixed_items' => $this->fixedItems(),
             'fields' => $this->fields(),
             'grid' => $this->grid($month, $year),

@@ -14,7 +14,8 @@ import {
     Trash2,
     X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { InputDraftNotice } from '@/components/input-draft-notice';
 import { ChoiceChips } from '@/components/mobile/choice-chips';
 import { DayStrip } from '@/components/mobile/day-strip';
 import {
@@ -35,6 +36,7 @@ import { Button } from '@/components/ui/button';
 import { FilePreviewThumb } from '@/components/ui/file-preview-thumb';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { useInputDraft } from '@/hooks/use-input-draft';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { usePermissions } from '@/hooks/use-permissions';
 import { showValidationErrors } from '@/lib/form-errors';
@@ -199,10 +201,35 @@ export default function HarProgram5s5rInput({
         setDirty(true);
     };
 
+    // Unsaved input, eviden photos included, stays a draft on this device (user, 2026-12-16).
+    const savedDraft = useMemo(
+        () => ({
+            days: initialDays,
+            dirtySlots: {} as Record<string, boolean>,
+            uploads: {} as Record<string, File[]>,
+        }),
+        [initialDays],
+    );
+    const draft = useInputDraft({
+        key: `har-program-5s5r:${periodSignature}`,
+        value: { days, dirtySlots, uploads },
+        pristine: savedDraft,
+        onRestore: (value) => {
+            setDays(value.days);
+            setDirtySlots(value.dirtySlots);
+            setUploads(value.uploads ?? {});
+            setDirty(value !== savedDraft);
+        },
+        enabled: can_write,
+        dirty,
+    });
+
     const visit = (patch: Partial<Props['filters']>) => {
         if (
             dirty &&
-            !window.confirm('Perubahan belum disimpan akan hilang. Lanjutkan?')
+            !window.confirm(
+                'Perubahan belum disimpan tetap tersimpan sebagai draft di perangkat ini. Lanjutkan?',
+            )
         ) {
             return;
         }
@@ -485,6 +512,7 @@ export default function HarProgram5s5rInput({
                     setUploads({});
                     setDirtySlots({});
                     setDirty(false);
+                    draft.clear();
                     onSaved?.();
                 },
                 onError: (errors) => showValidationErrors(errors),
@@ -566,6 +594,7 @@ export default function HarProgram5s5rInput({
         return (
             <>
                 <Head title={`Program 5S 5R Pemeliharaan - ${unit.name}`} />
+                <InputDraftNotice draft={draft} className="mx-3 mt-3" />
                 {!formOpen ? (
                     <MobileEntryList
                         heading={`Program 5S 5R ${periodLabel}`}
@@ -1036,6 +1065,7 @@ export default function HarProgram5s5rInput({
                         </div>
                     }
                 />
+                <InputDraftNotice draft={draft} />
 
                 <div className="flex flex-wrap items-end justify-between gap-3 rounded-md border border-border bg-card p-3">
                     <div className="flex flex-wrap items-end gap-3">

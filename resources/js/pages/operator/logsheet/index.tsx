@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
+import { InputDraftNotice } from '@/components/input-draft-notice';
 import { OperasiSelect } from '@/components/operasi/filter-select';
 import type { LogsheetReviewTableData } from '@/components/operator/logsheet-approval-table';
 import { LogsheetApprovalTable } from '@/components/operator/logsheet-approval-table';
@@ -48,6 +49,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { useInputDraft } from '@/hooks/use-input-draft';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { copyTablesToClipboard } from '@/lib/copy-table-excel';
 import { showValidationErrors } from '@/lib/form-errors';
@@ -384,6 +386,25 @@ export default function LogsheetInput({
         );
     };
 
+    // Unsaved readings stay a draft on this device (user, 2026-12-16): the table
+    // (Simpan) and the open hour dialog, per unit, mesin, tanggal and lembar.
+    const draftEnabled = canWritePermission && operating && !isReview;
+    const savedGrid = useMemo(
+        () => ({ grid: gridOf(rows, parameters), dirtySlots: [] as string[] }),
+        [rows, parameters],
+    );
+    const gridDraft = useInputDraft({
+        key: `logsheet:${periodKey}`,
+        value: { grid, dirtySlots },
+        pristine: savedGrid,
+        onRestore: (value) => {
+            setGrid(value.grid);
+            setDirtySlots(value.dirtySlots);
+        },
+        enabled: draftEnabled,
+        dirty: dirtySlots.length > 0,
+    });
+
     const saveGrid = () => {
         setSaving(true);
         setErrors({});
@@ -405,6 +426,7 @@ export default function LogsheetInput({
                     const props = page.props as unknown as Props;
                     setGrid(gridOf(props.rows, props.parameters));
                     setDirtySlots([]);
+                    gridDraft.clear();
                 },
                 onError: (errs) => setErrors(errs),
                 onFinish: () => setSaving(false),
@@ -551,12 +573,39 @@ export default function LogsheetInput({
             },
             {
                 preserveScroll: true,
-                onSuccess: () => setOpen(false),
+                onSuccess: () => {
+                    setOpen(false);
+                    slotDraft.clear();
+                },
                 onError: (errs) => showValidationErrors(errs),
                 onFinish: () => setSaving(false),
             },
         );
     };
+
+    const savedSlot = useMemo(
+        () => ({ slot, form: valuesForSlot(slot) }),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [slot, rows, parameters],
+    );
+    const slotDraft = useInputDraft({
+        key: `logsheet-jam:${periodKey}`,
+        value: { slot, form },
+        pristine: savedSlot,
+        onRestore: (value) => {
+            if (value === savedSlot) {
+                setForm(valuesForSlot(slot));
+
+                return;
+            }
+
+            setSlot(value.slot);
+            setForm(value.form);
+            setOpen(true);
+        },
+        enabled: draftEnabled,
+        dirty: open && can_write && !isLocked(slot),
+    });
 
     const noEngine = filters.engine_id === null;
     const runningMachines = machine_statuses.filter((m) => m.code === 'OPS');
@@ -618,7 +667,9 @@ export default function LogsheetInput({
     const machineOptions = isReview
         ? machine_statuses.length > 0
             ? machine_statuses.map((m) => {
-                  const base = m.unit_name ? `${m.unit_name} — ${m.name}` : m.name;
+                  const base = m.unit_name
+                      ? `${m.unit_name} — ${m.name}`
+                      : m.name;
 
                   return {
                       value: String(m.id),
@@ -744,6 +795,7 @@ export default function LogsheetInput({
                     compact && 'gap-3 pb-28',
                 )}
             >
+                <InputDraftNotice draft={gridDraft} />
                 {!compact && isReview ? (
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2">
                         <div className="flex flex-wrap items-center gap-2">
@@ -2379,9 +2431,11 @@ export default function LogsheetInput({
                                         : 'Isi Data Logsheet'}
                                     <span className="mt-0.5 block text-[12.5px] font-normal text-muted-foreground">
                                         {dateLabel}
-                                        {(slotReadOnly
-                                            ? header.shift
-                                            : shift || header.shift)
+                                        {(
+                                            slotReadOnly
+                                                ? header.shift
+                                                : shift || header.shift
+                                        )
                                             ? ` · Shift ${slotReadOnly ? header.shift : shift || header.shift}`
                                             : ''}
                                         {multiSheet && active_sheet
@@ -2390,6 +2444,7 @@ export default function LogsheetInput({
                                     </span>
                                 </DialogTitle>
                                 <div className="flex flex-col gap-4">
+                                    <InputDraftNotice draft={slotDraft} />
                                     <label className="flex flex-col gap-1 text-[13px]">
                                         <span className="text-muted-foreground">
                                             Jam

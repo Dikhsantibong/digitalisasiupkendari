@@ -10,8 +10,9 @@ import {
     Trash2,
     X,
 } from 'lucide-react';
-import { Fragment, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { toast } from 'sonner';
+import { InputDraftNotice } from '@/components/input-draft-notice';
 import {
     CompactField,
     MobileCompactRows,
@@ -32,6 +33,7 @@ import { Button } from '@/components/ui/button';
 import { FilePreviewThumb } from '@/components/ui/file-preview-thumb';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useInputDraft } from '@/hooks/use-input-draft';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { showValidationErrors } from '@/lib/form-errors';
 import { prepareImageFiles } from '@/lib/image-upload';
@@ -105,13 +107,17 @@ export function PdmFormInputPage({
     document,
     can_write,
 }: PdmFormInputPageProps) {
-    const [header, setHeader] = useState<Record<string, string | null>>(() =>
-        Object.fromEntries(
-            Object.entries(document.header)
-                .filter(([, v]) => !Array.isArray(v))
-                .map(([k, v]) => [k, (v as string | null) ?? null]),
-        ),
+    const savedHeader = useMemo(
+        () =>
+            Object.fromEntries(
+                Object.entries(document.header)
+                    .filter(([, v]) => !Array.isArray(v))
+                    .map(([k, v]) => [k, (v as string | null) ?? null]),
+            ) as Record<string, string | null>,
+        [document.header],
     );
+    const [header, setHeader] =
+        useState<Record<string, string | null>>(savedHeader);
     const [rows, setRows] = useState<Record<string, RowData[]>>(document.rows);
     const [keptImages, setKeptImages] = useState<Record<string, Image[]>>(
         document.images,
@@ -140,10 +146,37 @@ export function PdmFormInputPage({
     };
     const touch = () => setDirty(true);
 
+    // Unsaved input, eviden photos included, stays a draft on this device (user, 2026-12-16).
+    const savedDraft = useMemo(
+        () => ({
+            header: savedHeader,
+            rows: document.rows,
+            images: document.images,
+            uploads: {} as Record<string, File[]>,
+        }),
+        [savedHeader, document.rows, document.images],
+    );
+    const draft = useInputDraft({
+        key: `pdm-form:${form.key}:${filters.unit_id}:${filters.year}-${filters.month}:${filters.machine_id ?? ''}`,
+        value: { header, rows, images: keptImages, uploads },
+        pristine: savedDraft,
+        onRestore: (value) => {
+            setHeader(value.header);
+            setRows(value.rows);
+            setKeptImages(value.images);
+            setUploads(value.uploads ?? {});
+            setDirty(value !== savedDraft);
+        },
+        enabled: can_write,
+        dirty,
+    });
+
     const visit = (patch: Partial<PdmFormInputPageProps['filters']>) => {
         if (
             dirty &&
-            !window.confirm('Perubahan belum disimpan akan hilang. Lanjutkan?')
+            !window.confirm(
+                'Perubahan belum disimpan tetap tersimpan sebagai draft di perangkat ini. Lanjutkan?',
+            )
         ) {
             return;
         }
@@ -291,6 +324,7 @@ export function PdmFormInputPage({
 
                 setDirty(false);
                 setUploads({});
+                draft.clear();
                 onSaved?.();
             },
             onError: (errors) => showValidationErrors(errors),
@@ -880,12 +914,19 @@ export function PdmFormInputPage({
         );
 
         // The form's header data (identitas) folds into one panel, open while a field is still empty.
-        const headerFields = form.fields.filter((f) => (f.position ?? 'header') === 'header');
+        const headerFields = form.fields.filter(
+            (f) => (f.position ?? 'header') === 'header',
+        );
         const headerFold = headerFields.length > 0 && (
             <PdmMobileFold
                 title="Identitas formulir"
                 hint={headerFields.map((f) => f.label).join(' · ')}
-                filled={can_write && headerFields.some((f) => String(header[f.key] ?? '').trim() === '')}
+                filled={
+                    can_write &&
+                    headerFields.some(
+                        (f) => String(header[f.key] ?? '').trim() === '',
+                    )
+                }
             >
                 {fieldBlock('header')}
             </PdmMobileFold>
@@ -908,6 +949,7 @@ export function PdmFormInputPage({
                         onChange={visit}
                         dirty={dirty}
                     />
+                    <InputDraftNotice draft={draft} />
                     {form.per_machine && options.machines.length > 0 && (
                         <div className="rounded-md border border-border bg-card p-3">
                             <OperasiSelect
@@ -1162,6 +1204,7 @@ export function PdmFormInputPage({
                     }
                 />
 
+                <InputDraftNotice draft={draft} />
                 <div className="flex flex-wrap items-end gap-3">
                     <PdmInputToolbar
                         filters={filters}

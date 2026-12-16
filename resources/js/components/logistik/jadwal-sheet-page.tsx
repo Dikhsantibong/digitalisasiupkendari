@@ -9,9 +9,10 @@ import {
     Trash2,
     X,
 } from 'lucide-react';
-import { Fragment, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
+import { InputDraftNotice } from '@/components/input-draft-notice';
 import { EmployeePicPicker } from '@/components/jadwal/employee-picker';
 import type { EmployeeOption } from '@/components/jadwal/employee-picker';
 import { LogistikChecklist5s5rMobile } from '@/components/logistik/checklist-5s5r-mobile';
@@ -26,6 +27,7 @@ import { AutoWrapCellInput } from '@/components/ui/auto-wrap-input';
 import { Button } from '@/components/ui/button';
 import { FilePreviewThumb } from '@/components/ui/file-preview-thumb';
 import { Input } from '@/components/ui/input';
+import { useInputDraft } from '@/hooks/use-input-draft';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { showValidationErrors } from '@/lib/form-errors';
 import { prepareImageFiles } from '@/lib/image-upload';
@@ -160,10 +162,33 @@ export function LogistikJadwalSheetPage({
         year: filters.year,
     };
 
+    // Unsaved input, eviden photos included, stays a draft on this device (user, 2026-12-16).
+    const savedDraft = useMemo(
+        () => ({
+            rows: normalize(initialRows),
+            uploads: {} as Record<number, File[]>,
+        }),
+        [initialRows],
+    );
+    const draft = useInputDraft({
+        key: `logistik-sheet:${sheet.menu}:${sheet.key}:${filters.unit_id}:${filters.year}-${sheet.yearly ? '' : filters.month}`,
+        value: { rows, uploads },
+        pristine: savedDraft,
+        onRestore: (value) => {
+            setRows(value.rows);
+            setUploads(value.uploads ?? {});
+            setDirty(value !== savedDraft);
+        },
+        enabled: editable,
+        dirty,
+    });
+
     const visit = (patch: Partial<Filters>) => {
         if (
             dirty &&
-            !window.confirm('Perubahan belum disimpan akan hilang. Lanjutkan?')
+            !window.confirm(
+                'Perubahan belum disimpan tetap tersimpan sebagai draft di perangkat ini. Lanjutkan?',
+            )
         ) {
             return;
         }
@@ -361,6 +386,7 @@ export function LogistikJadwalSheetPage({
                 );
                 setDirty(false);
                 setUploads({});
+                draft.clear();
                 onSaved?.();
             },
             onError: (errors) => showValidationErrors(errors),
@@ -414,6 +440,7 @@ export function LogistikJadwalSheetPage({
                         ),
                     );
                     setDirty(false);
+                    draft.clear();
                 },
                 onError: (errors) => showValidationErrors(errors),
                 onFinish: () => setAutoFilling(false),
@@ -947,7 +974,8 @@ export function LogistikJadwalSheetPage({
                             colSpan={9 + columns.length}
                             className={`${td} p-4 text-center text-muted-foreground`}
                         >
-                            Belum ada pegawai / user Logistik aktif pada unit ini.
+                            Belum ada pegawai / user Logistik aktif pada unit
+                            ini.
                         </td>
                     </tr>
                 ) : (
@@ -962,12 +990,12 @@ export function LogistikJadwalSheetPage({
                                     {index + 1}
                                 </td>
                                 <td
-                                    className={`${td} px-2 py-1 align-middle whitespace-normal font-medium`}
+                                    className={`${td} px-2 py-1 align-middle font-medium whitespace-normal`}
                                 >
                                     {row.pic}
                                 </td>
                                 <td
-                                    className={`${td} px-2 py-1 align-middle whitespace-normal font-medium`}
+                                    className={`${td} px-2 py-1 align-middle font-medium whitespace-normal`}
                                 >
                                     {row.nama}
                                 </td>
@@ -1814,6 +1842,7 @@ export function LogistikJadwalSheetPage({
         return (
             <>
                 <Head title={sheet.title} />
+                <InputDraftNotice draft={draft} className="mx-3 mt-3" />
                 <MobileSheet
                     sheet={sheet}
                     sections={sections}
@@ -1929,6 +1958,7 @@ export function LogistikJadwalSheetPage({
                         </div>
                     }
                 />
+                <InputDraftNotice draft={draft} />
 
                 <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3">
                     <OperasiSelect
@@ -1972,10 +2002,13 @@ export function LogistikJadwalSheetPage({
                 </div>
 
                 <p className="text-[13px] text-muted-foreground">
-                    {!has_saved && !isAutoShift &&
+                    {!has_saved &&
+                        !isAutoShift &&
                         'Belum ada data tersimpan untuk periode ini — isian bawaan sudah disiapkan. '}
                     {legend[sheet.layout]}
-                    {isAutoShift && !has_saved && rows.length > 0 &&
+                    {isAutoShift &&
+                        !has_saved &&
+                        rows.length > 0 &&
                         ' Belum ada catatan absensi atau jadwal kerja pada periode ini.'}
                 </p>
 

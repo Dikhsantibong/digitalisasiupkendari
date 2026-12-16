@@ -10,8 +10,9 @@ import {
     RotateCcw,
     Save,
 } from 'lucide-react';
-import { Fragment, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { toast } from 'sonner';
+import { InputDraftNotice } from '@/components/input-draft-notice';
 import { ChoiceChips } from '@/components/mobile/choice-chips';
 import { DayStrip } from '@/components/mobile/day-strip';
 import {
@@ -36,6 +37,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { useInputDraft } from '@/hooks/use-input-draft';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { usePermissions } from '@/hooks/use-permissions';
 import { showValidationErrors } from '@/lib/form-errors';
@@ -264,11 +266,46 @@ function MonthlyPatrolCheckView({
 
     const periodLabel = `${OPERASI_MONTHS[filters.month - 1]} ${filters.year}`;
 
+    // Unsaved input, eviden photos included, stays a draft on this device (user, 2026-12-16).
+    const savedDraft = useMemo(
+        () => ({
+            items: initialItems,
+            shiftPagi: initialShiftPagi,
+            shiftSore: initialShiftSore,
+            shiftMalam: initialShiftMalam,
+            catatan: initialCatatan || '',
+        }),
+        [
+            initialItems,
+            initialShiftPagi,
+            initialShiftSore,
+            initialShiftMalam,
+            initialCatatan,
+        ],
+    );
+    const draft = useInputDraft({
+        key: `operasi-patrol-check-mesin:${filters.unit_id}:${filters.year}-${filters.month}:${filters.machine_id ?? filters.nama_mesin}`,
+        value: { items, shiftPagi, shiftSore, shiftMalam, catatan },
+        pristine: savedDraft,
+        onRestore: (value) => {
+            setItems(value.items);
+            setShiftPagi(value.shiftPagi);
+            setShiftSore(value.shiftSore);
+            setShiftMalam(value.shiftMalam);
+            setCatatan(value.catatan);
+            setDirty(value !== savedDraft);
+        },
+        enabled: can_write,
+        dirty,
+    });
+
     // Navigation filter helper
     const visit = (patch: Partial<Props['filters']>) => {
         if (
             dirty &&
-            !window.confirm('Perubahan belum disimpan akan hilang. Lanjutkan?')
+            !window.confirm(
+                'Perubahan belum disimpan tetap tersimpan sebagai draft di perangkat ini. Lanjutkan?',
+            )
         ) {
             return;
         }
@@ -567,6 +604,7 @@ function MonthlyPatrolCheckView({
         setShiftMalam(initialShiftMalam);
         setCatatan(initialCatatan || '');
         setDirty(false);
+        draft.clear();
     };
 
     // Save
@@ -687,6 +725,7 @@ function MonthlyPatrolCheckView({
                 }
 
                 setDirty(false);
+                draft.clear();
                 onSaved?.();
             },
             onError: (errors) => showValidationErrors(errors),
@@ -1053,6 +1092,7 @@ function MonthlyPatrolCheckView({
                 <Head
                     title={`Patrol Check Mesin - ${filters.nama_mesin} - ${unit.name}`}
                 />
+                <InputDraftNotice draft={draft} className="mx-3 mt-3" />
                 {!formOpen ? (
                     <MobileEntryList
                         heading={`Patrol check ${periodLabel}`}
@@ -1494,6 +1534,7 @@ function MonthlyPatrolCheckView({
             <style>{PRINT_CSS}</style>
 
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
+                <InputDraftNotice draft={draft} className="no-print" />
                 {/* Top Action Bar */}
                 <div className="no-print flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-3">

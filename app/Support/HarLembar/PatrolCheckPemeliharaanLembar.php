@@ -32,6 +32,12 @@ class PatrolCheckPemeliharaanLembar extends HarLembar
 
     private ?string $itemLabel = null;
 
+    /** The "tidak normal" code, the one that carries a temuan. */
+    public const TROUBLE = 'T';
+
+    /** Tindak lanjut of a temuan, as in the Operasi patrol check. */
+    public const FOLLOW_UPS = ['flm', 'cm'];
+
     public function key(): string
     {
         return 'patrol-check-pemeliharaan';
@@ -139,7 +145,31 @@ class PatrolCheckPemeliharaanLembar extends HarLembar
 
         $sanitized['fields']['peralatan'] = $peralatan;
 
+        // Temuan only for the T cells (user, 2026-12-16); a cell set back to N drops it.
+        $submitted = is_array($row['findings'] ?? null) ? $row['findings'] : [];
+        $findings = [];
+        foreach ($sanitized['cells']['main'] ?? [] as $column => $code) {
+            if ($code !== self::TROUBLE || ! is_array($submitted[$column] ?? null)) {
+                continue;
+            }
+
+            $finding = $submitted[$column];
+            $catatan = mb_substr(trim((string) ($finding['catatan'] ?? '')), 0, 500);
+            $followUp = in_array($finding['tindak_lanjut'] ?? null, self::FOLLOW_UPS, true) ? $finding['tindak_lanjut'] : '';
+            $eviden = is_string($finding['eviden'] ?? null) && $finding['eviden'] !== '' ? $finding['eviden'] : null;
+
+            if ($catatan !== '' || $followUp !== '' || $eviden !== null) {
+                $findings[(string) $column] = ['catatan' => $catatan, 'tindak_lanjut' => $followUp, 'eviden' => $eviden];
+            }
+        }
+        $sanitized['findings'] = $findings === [] ? null : $findings;
+
         return $sanitized;
+    }
+
+    public function hasFindings(): bool
+    {
+        return true;
     }
 
     public function kopLines(string $unitName, int $month, int $year): array

@@ -9,8 +9,9 @@ import {
     Trash2,
     X,
 } from 'lucide-react';
-import { Fragment, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { toast } from 'sonner';
+import { InputDraftNotice } from '@/components/input-draft-notice';
 import { ChoiceChips } from '@/components/mobile/choice-chips';
 import { DayStrip } from '@/components/mobile/day-strip';
 import {
@@ -21,6 +22,7 @@ import {
 } from '@/components/mobile/entry-flow';
 import { MobileModeBar } from '@/components/mobile/mode-bar';
 import { StickyActionBar } from '@/components/mobile/sticky-action-bar';
+import { EvidencePhotoField } from '@/components/operasi/evidence-photo-field';
 import {
     OPERASI_MONTHS,
     OperasiSelect,
@@ -34,6 +36,7 @@ import { FilePreviewThumb } from '@/components/ui/file-preview-thumb';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { useInputDraft } from '@/hooks/use-input-draft';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { usePermissions } from '@/hooks/use-permissions';
 import { showValidationErrors } from '@/lib/form-errors';
@@ -61,10 +64,19 @@ type GridColumn = {
     is_red: boolean;
 };
 type Cells = Record<string, Record<string, string>>;
+/** The temuan of one "T" cell (Patrol Check Pemeliharaan), as in the Operasi patrol check. */
+type Finding = {
+    catatan: string;
+    tindak_lanjut: '' | 'flm' | 'cm';
+    eviden: string | null;
+    eviden_url: string | null;
+    eviden_file?: File | null;
+};
 type Row = {
     section: string | null;
     fields: Record<string, string | number | null>;
     cells: Cells;
+    findings?: Record<string, Finding>;
 };
 type Summary = {
     title: string;
@@ -80,6 +92,7 @@ export type HarLembarPageProps = {
         menu: 'jadwal' | 'input';
         yearly: boolean;
         per_machine: boolean;
+        has_findings?: boolean;
         fixed_items?: boolean;
         fields: Field[];
         grid: GridColumn[];
@@ -117,11 +130,21 @@ const td = 'h-8 border border-black dark:border-white/60';
 const cellInput =
     'h-8 rounded-none border-0 bg-transparent px-1 text-xs shadow-none focus:bg-yellow-50 focus-visible:border-0 focus-visible:ring-0 dark:focus:bg-yellow-950/40';
 
+const EMPTY_FINDING: Finding = {
+    catatan: '',
+    tindak_lanjut: '',
+    eviden: null,
+    eviden_url: null,
+    eviden_file: null,
+};
+
 /** PHP sends an empty cell map as a JSON array. */
 const normalize = (rows: Row[], lines: { key: string }[]): Row[] =>
     rows.map((row) => ({
         ...row,
         fields: Array.isArray(row.fields) ? {} : row.fields,
+        findings:
+            !row.findings || Array.isArray(row.findings) ? {} : row.findings,
         cells: Object.fromEntries(
             lines.map((line) => [
                 line.key,
@@ -250,10 +273,37 @@ export function HarLembarPage({
 
     const touch = () => setDirty(true);
 
+    // Unsaved input, eviden photos included, stays a draft on this device (user, 2026-12-16).
+    const savedDraft = useMemo(
+        () => ({
+            rows: normalize(initialRows, lembar.lines),
+            catatan: initialCatatan,
+            evidence: initialEvidence,
+            uploads: [] as File[],
+        }),
+        [initialRows, lembar.lines, initialCatatan, initialEvidence],
+    );
+    const draft = useInputDraft({
+        key: `har-lembar:${lembar.key}:${JSON.stringify(filters)}`,
+        value: { rows, catatan, evidence: keptEvidence, uploads },
+        pristine: savedDraft,
+        onRestore: (value) => {
+            setRows(value.rows);
+            setCatatan(value.catatan);
+            setKeptEvidence(value.evidence);
+            setUploads(value.uploads ?? []);
+            setDirty(value !== savedDraft);
+        },
+        enabled: can_write,
+        dirty,
+    });
+
     const visit = (patch: Partial<HarLembarPageProps['filters']>) => {
         if (
             dirty &&
-            !window.confirm('Perubahan belum disimpan akan hilang. Lanjutkan?')
+            !window.confirm(
+                'Perubahan belum disimpan tetap tersimpan sebagai draft di perangkat ini. Lanjutkan?',
+            )
         ) {
             return;
         }
@@ -306,6 +356,121 @@ export function HarLembarPage({
             }),
         );
         touch();
+    };
+
+    const hasFindings = Boolean(lembar.has_findings);
+    const troubleCode = codes[1] ?? 'T';
+
+    const setFinding = (
+        index: number,
+        column: string,
+        patch: Partial<Finding>,
+    ) => {
+        setRows((current) =>
+            current.map((row, i) =>
+                i === index
+                    ? {
+                          ...row,
+                          findings: {
+                              ...row.findings,
+                              [column]: {
+                                  ...EMPTY_FINDING,
+                                  ...row.findings?.[column],
+                                  ...patch,
+                              },
+                          },
+                      }
+                    : row,
+            ),
+        );
+        touch();
+    };
+
+    /** Tindak lanjut, alasan and eviden photo of one "T" cell. */
+    const findingPanel = (
+        index: number,
+        column: GridColumn,
+        title?: string,
+    ) => {
+        const row = rows[index];
+        const finding = { ...EMPTY_FINDING, ...row?.findings?.[column.key] };
+        const name = String(row?.fields[before[0]?.key ?? 'peralatan'] ?? '');
+        const followUp = (value: 'flm' | 'cm', label: string, on: string) => (
+            <button
+                type="button"
+                disabled={!can_write}
+                onClick={() =>
+                    setFinding(index, column.key, { tindak_lanjut: value })
+                }
+                aria-pressed={finding.tindak_lanjut === value}
+                className={`min-h-8 flex-1 rounded-md border px-2 text-xs font-semibold transition ${
+                    finding.tindak_lanjut === value
+                        ? on
+                        : 'border-border bg-background text-foreground'
+                }`}
+            >
+                {label}
+            </button>
+        );
+
+        return (
+            <div className="flex flex-col gap-2 rounded-lg border border-rose-300 bg-rose-50/70 p-2.5 dark:border-rose-700/60 dark:bg-rose-950/30">
+                {title && (
+                    <p className="text-[12px] font-semibold text-rose-900 dark:text-rose-200">
+                        {title}
+                    </p>
+                )}
+                <div className="flex items-center gap-1.5">
+                    {followUp(
+                        'flm',
+                        'FLM (Non Rutin)',
+                        'border-sky-700 bg-sky-700 text-white',
+                    )}
+                    {followUp(
+                        'cm',
+                        'CM (Abnormal/Gangguan)',
+                        'border-amber-600 bg-amber-600 text-white',
+                    )}
+                </div>
+                <Input
+                    value={finding.catatan}
+                    disabled={!can_write}
+                    maxLength={500}
+                    aria-label={`Alasan tidak normal ${name} tanggal ${column.label}`}
+                    placeholder="Uraian alasan tidak normal / tindakan awal..."
+                    onChange={(e) =>
+                        setFinding(index, column.key, {
+                            catatan: e.target.value,
+                        })
+                    }
+                    className="h-8 bg-background text-[12.5px]"
+                />
+                <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11.5px] font-semibold text-rose-900 dark:text-rose-200">
+                        Eviden Foto
+                    </span>
+                    <EvidencePhotoField
+                        label={`Eviden ${name} tanggal ${column.label}`}
+                        url={finding.eviden_file ? null : finding.eviden_url}
+                        file={finding.eviden_file ?? null}
+                        onPick={(file) =>
+                            setFinding(index, column.key, {
+                                eviden_file: file,
+                            })
+                        }
+                        onRemove={() =>
+                            setFinding(index, column.key, {
+                                eviden: null,
+                                eviden_url: null,
+                                eviden_file: null,
+                            })
+                        }
+                        disabled={!can_write}
+                        size="sm"
+                    />
+                </div>
+            </div>
+        );
     };
 
     const addRow = (section: string | null) => {
@@ -409,6 +574,26 @@ export function HarLembarPage({
             setPreparingPhotos(false);
         }
     };
+
+    // Desktop: every "T" cell of the month, by date then item, with its temuan.
+    const desktopFindings = hasFindings
+        ? lembar.grid.flatMap((column) =>
+              rows.flatMap((row, index) =>
+                  row.cells.main?.[column.key] === troubleCode
+                      ? [
+                            {
+                                index,
+                                column,
+                                name: String(
+                                    row.fields[before[0]?.key ?? 'peralatan'] ??
+                                        '',
+                                ),
+                            },
+                        ]
+                      : [],
+              ),
+          )
+        : [];
 
     const evidenceBlock = () => {
         if (!supports_evidence) {
@@ -523,11 +708,63 @@ export function HarLembarPage({
     };
 
     const save = (onSaved?: () => void) => {
-        const hasFiles = uploads.length > 0;
+        // A cell newly set to "T" needs its tindak lanjut (FLM / CM), as in the Operasi patrol check.
+        // A "T" saved before temuan existed is left as it was.
+        if (hasFindings) {
+            const saved = normalize(initialRows, lembar.lines);
+            const missing = rows.flatMap((row, index) =>
+                Object.entries(row.cells.main ?? {})
+                    .filter(
+                        ([column, code]) =>
+                            code === troubleCode &&
+                            !row.findings?.[column]?.tindak_lanjut &&
+                            saved[index]?.cells.main?.[column] !== troubleCode,
+                    )
+                    .map(
+                        ([column]) =>
+                            `${String(row.fields[before[0]?.key ?? 'peralatan'] ?? '')} (tgl ${lembar.grid.find((c) => c.key === column)?.label ?? column})`,
+                    ),
+            );
+
+            if (missing.length > 0) {
+                toast.error(
+                    `Pilih tindak lanjut (FLM atau CM) untuk temuan tidak normal: ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? ` dan ${missing.length - 3} lainnya` : ''}.`,
+                );
+
+                return;
+            }
+        }
+
+        // Temuan photos go as finding_files[row][column]; only cells still "T" keep one.
+        const findingFiles: Record<number, Record<string, File>> = {};
+        const sentRows = rows.map((row, index) => {
+            if (!hasFindings || !row.findings) {
+                return row;
+            }
+
+            const findings: Record<string, Finding> = {};
+
+            Object.entries(row.findings).forEach(([column, finding]) => {
+                const { eviden_file: file, ...rest } = finding;
+                findings[column] = rest;
+
+                if (file && row.cells.main?.[column] === troubleCode) {
+                    findingFiles[index] = {
+                        ...findingFiles[index],
+                        [column]: file,
+                    };
+                }
+            });
+
+            return { ...row, findings };
+        });
+        const hasFindingFiles = Object.keys(findingFiles).length > 0;
+        const hasFiles = uploads.length > 0 || hasFindingFiles;
         const payload = hasFiles
             ? {
                   ...query,
-                  rows_json: JSON.stringify(rows),
+                  rows_json: JSON.stringify(sentRows),
+                  ...(hasFindingFiles ? { finding_files: findingFiles } : {}),
                   catatan,
                   ...(supports_evidence
                       ? {
@@ -538,7 +775,7 @@ export function HarLembarPage({
               }
             : {
                   ...query,
-                  rows,
+                  rows: sentRows,
                   catatan,
                   ...(supports_evidence
                       ? { keep_evidence: keptEvidence.map((e) => e.path) }
@@ -555,6 +792,7 @@ export function HarLembarPage({
                 setKeptEvidence(props.evidence ?? []);
                 setUploads([]);
                 setDirty(false);
+                draft.clear();
                 onSaved?.();
             },
             onError: (errors) => showValidationErrors(errors),
@@ -688,6 +926,7 @@ export function HarLembarPage({
         return (
             <>
                 <Head title={`${lembar.title} - ${unit.name}`} />
+                <InputDraftNotice draft={draft} className="mx-3 mt-3" />
                 {!checkFormOpen ? (
                     <MobileEntryList
                         heading={`${lembar.title} ${periodLabel}`}
@@ -741,11 +980,6 @@ export function HarLembarPage({
                                             tambahkan di Master Mesin.
                                         </p>
                                     )}
-
-                                {supports_evidence &&
-                                    (!lembar.per_machine ||
-                                        Boolean(filters.machine_id)) &&
-                                    evidenceBlock()}
                             </>
                         }
                     >
@@ -903,6 +1137,15 @@ export function HarLembarPage({
                                                                 }
                                                             />
                                                         </div>
+                                                        {hasFindings &&
+                                                            row.cells[
+                                                                lineKey
+                                                            ]?.[column.key] ===
+                                                                troubleCode &&
+                                                            findingPanel(
+                                                                index,
+                                                                column,
+                                                            )}
                                                     </div>
                                                 ),
                                             )}
@@ -1039,6 +1282,7 @@ export function HarLembarPage({
         return (
             <>
                 <Head title={`${lembar.title} - ${unit.name}`} />
+                <InputDraftNotice draft={draft} className="mx-3 mt-3" />
                 <div
                     className={`flex flex-col gap-3 p-4 ${can_write && (!viewing || dirty) ? 'pb-28' : ''}`}
                 >
@@ -1424,6 +1668,7 @@ export function HarLembarPage({
                         </div>
                     }
                 />
+                <InputDraftNotice draft={draft} />
 
                 <div className="flex flex-wrap items-end justify-between gap-3 rounded-md border border-border bg-card p-3">
                     <div className="flex flex-wrap items-end gap-3">
@@ -1893,6 +2138,26 @@ export function HarLembarPage({
                                     ))}
                                 </tbody>
                             </table>
+                        </div>
+                    </div>
+                )}
+
+                {hasFindings && desktopFindings.length > 0 && (
+                    <div className="flex flex-col gap-2 rounded-lg border border-border bg-card p-3">
+                        <p className="text-xs font-semibold text-foreground">
+                            Temuan Tidak Normal ({desktopFindings.length}) —
+                            pilih tindak lanjut, isi alasan dan eviden foto
+                        </p>
+                        <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+                            {desktopFindings.map(({ index, column, name }) => (
+                                <Fragment key={`${index}-${column.key}`}>
+                                    {findingPanel(
+                                        index,
+                                        column,
+                                        `${name} · tanggal ${column.label}`,
+                                    )}
+                                </Fragment>
+                            ))}
                         </div>
                     </div>
                 )}
