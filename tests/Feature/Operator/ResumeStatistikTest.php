@@ -141,6 +141,8 @@ class ResumeStatistikTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('sees_all', true)
+                ->where('can_monitoring', true)
+                ->where('capabilities.resume', true)
                 ->has('employees', 2)
                 ->where('selected.id', $this->operatorB->id)
                 ->where('selected.kehadiran.hadir', 1)
@@ -230,6 +232,7 @@ class ResumeStatistikTest extends TestCase
                 ->loadDeferredProps('kepatuhan', fn ($reload) => $reload
                     ->where("kepatuhan_ringkas.{$this->operatorA->id}.jadwal", ['total' => 3, 'diinput' => 1, 'tidak' => 1, 'berjalan' => 1])
                     ->where('kepatuhan.jadwal.per_jenis.0.label', 'FLM')
+                    ->where('kepatuhan.jadwal.diinput_list', [['date' => '2026-08-03', 'module' => 'Operasi', 'label' => 'FLM', 'title' => 'FLM — 08:00 sd 15:00 (A)']])
                     ->where('kepatuhan.jadwal.tidak_list', [['date' => '2026-08-05', 'module' => 'Operasi', 'label' => 'FLM', 'title' => 'FLM — 08:00 sd 15:00 (A)']])
                     ->where('kepatuhan.logsheet.shifts', 1)
                     // MESIN 1: 2 of 8 hours, MESIN 2: none of 8, MESIN 3 standby (RSH): none owed.
@@ -259,7 +262,9 @@ class ResumeStatistikTest extends TestCase
             'days' => app(OperatorResume::class)->days($this->unit, $this->operatorA, 8, 2026),
             'kepatuhan' => app(ResumeCompliance::class)->forEmployees($this->unit, [$this->operatorA->id], 8, 2026)[$this->operatorA->id],
         ])->render();
+        $this->assertStringContainsString('Rincian jadwal yang sudah diinput (1)', $html);
         $this->assertStringContainsString('Rincian jadwal yang tidak diinput (1)', $html);
+        $this->assertStringContainsString('Rincian aktivitas &amp; data yang diinput', $html);
         $this->assertStringContainsString('Jam logsheet yang tidak diisi (14 jam)', $html);
         $this->assertStringContainsString("MESIN 2 — {$sheetName} 8 jam (08:00–15:00)", $html);
         $this->assertStringContainsString('Status mesin tidak tercatat (1 mesin &times; shift)', $html);

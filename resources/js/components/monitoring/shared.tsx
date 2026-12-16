@@ -1,6 +1,7 @@
 import { Link, router } from '@inertiajs/react';
 import {
     AlertTriangle,
+    BarChart3,
     ClipboardCheck,
     ClipboardList,
     FileCheck2,
@@ -18,6 +19,7 @@ import {
 import { useCurrentUrl } from '@/hooks/use-current-url';
 import { cn } from '@/lib/utils';
 import monitoring from '@/routes/monitoring';
+import resumeOperator from '@/routes/operator/resume';
 
 export type MonitoringFilters = {
     month: number;
@@ -41,6 +43,7 @@ export type MonitoringCapabilities = {
     input: boolean;
     laporan: boolean;
     kepatuhan?: boolean;
+    resume?: boolean;
 };
 
 const PAGES = [
@@ -64,6 +67,13 @@ const PAGES = [
         icon: UserRoundCheck,
         route: monitoring.kehadiran,
         cap: 'kehadiran',
+    },
+    {
+        key: 'resume',
+        title: 'Resume Statistik',
+        icon: BarChart3,
+        route: resumeOperator.index,
+        cap: 'resume',
     },
     {
         key: 'logsheet',

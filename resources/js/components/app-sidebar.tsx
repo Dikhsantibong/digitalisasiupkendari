@@ -265,6 +265,13 @@ export function AppSidebar() {
                     icon: UserRoundCheck,
                 },
                 can('monitoring.view') &&
+                    (can('operator.presensi') ||
+                        can('operator.absensi.view')) && {
+                        title: 'Resume Statistik',
+                        href: resumeOperator.index(),
+                        icon: BarChart3,
+                    },
+                can('monitoring.view') &&
                     can([
                         'operator.logsheet.view',
                         'har.input.view',
@@ -464,11 +471,13 @@ export function AppSidebar() {
                     href: pengajuan.index(),
                     icon: FilePen,
                 },
-                (can('operator.presensi') || can('operator.absensi.view')) && {
-                    title: 'Resume Statistik',
-                    href: resumeOperator.index(),
-                    icon: BarChart3,
-                },
+                !can('monitoring.view') &&
+                    (can('operator.presensi') ||
+                        can('operator.absensi.view')) && {
+                        title: 'Resume Statistik',
+                        href: resumeOperator.index(),
+                        icon: BarChart3,
+                    },
             ].filter(Boolean) as NavGroup['items'],
         },
         // Module pages opened to field staff (operators: Input Operasi,

@@ -178,6 +178,25 @@
             </tbody>
         </table>
 
+        <h2 style="font-size: 8.5px; text-transform: none;">Rincian jadwal yang sudah diinput ({{ count($jadwal['diinput_list'] ?? []) }})</h2>
+        @if(($jadwal['diinput_list'] ?? []) === [])
+            <div class="empty">Belum ada jadwal wajib yang tercatat sudah diinput pada periode ini.</div>
+        @else
+            <table class="grid">
+                <thead><tr><th style="width: 6%;">No</th><th style="width: 13%;">Tanggal</th><th style="width: 16%;">Bagian</th><th>Jadwal</th></tr></thead>
+                <tbody>
+                    @foreach($jadwal['diinput_list'] as $row)
+                        <tr>
+                            <td class="c">{{ $loop->iteration }}</td>
+                            <td class="c">{{ $date($row['date']) }}</td>
+                            <td>{{ $row['module'] }}</td>
+                            <td>{{ $row['title'] }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        @endif
+
         <h2 style="font-size: 8.5px; text-transform: none;">Rincian jadwal yang tidak diinput ({{ count($jadwal['tidak_list']) }})</h2>
         @if($jadwal['tidak_list'] === [])
             <div class="empty">Semua jadwal yang telah lewat sudah diinput.</div>
@@ -268,5 +287,37 @@
             @endforeach
         </tbody>
     </table>
+
+    @php
+        $activityRows = collect($days)
+            ->flatMap(fn (array $day) => collect($day['aktivitas'] ?? [])->map(fn (array $act): array => [
+                'date' => $day['date'],
+                'time' => $act['time'] ?? '-',
+                'description' => $act['description'] ?? '-',
+            ]))
+            ->values();
+    @endphp
+
+    {{-- Aktivitas & data yang diinput --}}
+    <h2>{{ $logsheet !== null ? '6' : '5' }}. Rincian aktivitas &amp; data yang diinput ({{ $activityRows->count() }} aktivitas)</h2>
+    @if($activityRows->isEmpty())
+        <div class="empty">Belum ada aktivitas input tercatat pada periode ini.</div>
+    @else
+        <table class="grid">
+            <thead>
+                <tr><th style="width: 6%;">No</th><th style="width: 12%;">Tanggal</th><th style="width: 9%;">Jam</th><th>Uraian Aktivitas / Data yang Diinput</th></tr>
+            </thead>
+            <tbody>
+                @foreach($activityRows as $row)
+                    <tr>
+                        <td class="c">{{ $loop->iteration }}</td>
+                        <td class="c">{{ $date($row['date']) }}</td>
+                        <td class="c">{{ $row['time'] }}</td>
+                        <td>{{ $row['description'] }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    @endif
 </body>
 </html>

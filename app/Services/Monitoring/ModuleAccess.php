@@ -44,7 +44,7 @@ class ModuleAccess
     /**
      * Monitoring tabs/sections visible to the user based on their role/bidang permissions.
      *
-     * @return array{kehadiran: bool, logsheet: bool, patrol_check: bool, flm: bool, abnormal: bool, input: bool, laporan: bool, kepatuhan: bool}
+     * @return array{kehadiran: bool, logsheet: bool, patrol_check: bool, flm: bool, abnormal: bool, input: bool, laporan: bool, kepatuhan: bool, resume: bool}
      */
     public function capabilities(User $user): array
     {
@@ -67,6 +67,7 @@ class ModuleAccess
             'input' => $all || $this->groups($user) !== [] || $user->hasPermissionTo(PermissionName::FuelFacilityInputView),
             'laporan' => $all || $this->reportModules($user) !== [],
             'kepatuhan' => SuperAdminOversight::allowedModulesFor($user) !== [],
+            'resume' => $all || $user->hasPermissionTo(PermissionName::OperatorPresensi) || $user->hasPermissionTo(PermissionName::OperatorAbsensiView),
         ];
     }
 

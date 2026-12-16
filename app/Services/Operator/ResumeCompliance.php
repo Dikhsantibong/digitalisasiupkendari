@@ -49,7 +49,7 @@ class ResumeCompliance
      *
      * @param  list<int>  $employeeIds
      * @return array<int, array{
-     *     jadwal: array{total: int, diinput: int, tidak: int, berjalan: int, terjadwal: int, per_jenis: list<array{module: string, label: string, total: int, diinput: int, tidak: int, berjalan: int}>, tidak_list: list<array{date: string, module: string, label: string, title: string}>},
+     *     jadwal: array{total: int, diinput: int, tidak: int, berjalan: int, terjadwal: int, per_jenis: list<array{module: string, label: string, total: int, diinput: int, tidak: int, berjalan: int}>, diinput_list: list<array{date: string, module: string, label: string, title: string}>, tidak_list: list<array{date: string, module: string, label: string, title: string}>},
      *     logsheet: array{shifts: int, jam_wajib: int, jam_diisi: int, jam_kosong: int, status_wajib: int, status_kosong: int, tidak_list: list<array{date: string, shift: string, machine: string, sheet: string, slots: list<string>}>, status_list: list<array{date: string, shift: string, machine: string}>}|null,
      * }>
      */
@@ -87,6 +87,10 @@ class ResumeCompliance
         $result = [];
 
         foreach ($this->catalog->tables() as $table) {
+            if (! $this->tableHasRowsInWindow($table, $unit->id, $from, $last)) {
+                continue;
+            }
+
             for ($date = $from->copy(); $date->lte($last); $date = $date->addDay()) {
                 foreach ($this->tracker->dutiesForTableOnDate($table, $date, $unit->id) as [$user, $task]) {
                     /** @var User $user */
@@ -114,10 +118,11 @@ class ResumeCompliance
                     $row['per_jenis'][$jenis]['total']++;
                     $row['per_jenis'][$jenis][$state]++;
 
-                    if ($state === 'tidak') {
+                    if ($state === 'diinput' || $state === 'tidak') {
                         // The row title alone ("08:00 sd 15:00 (A)") does not say which jadwal.
                         $title = str_contains(mb_strtolower($task['title']), mb_strtolower($table['label'])) ? $task['title'] : $table['label'].' — '.$task['title'];
-                        $row['tidak_list'][] = ['date' => $task['date'], 'module' => ScheduleCatalog::MODULES[$table['module']][0], 'label' => $table['label'], 'title' => $title];
+                        $entry = ['date' => $task['date'], 'module' => ScheduleCatalog::MODULES[$table['module']][0], 'label' => $table['label'], 'title' => $title];
+                        $row[$state === 'diinput' ? 'diinput_list' : 'tidak_list'][] = $entry;
                     }
                     unset($row);
                 }
@@ -126,11 +131,45 @@ class ResumeCompliance
 
         foreach ($result as &$row) {
             $row['per_jenis'] = collect($row['per_jenis'])->sortBy([['module', 'asc'], ['label', 'asc']])->values()->all();
+            $row['diinput_list'] = collect($row['diinput_list'])->sortBy([['date', 'asc'], ['label', 'asc']])->values()->all();
             $row['tidak_list'] = collect($row['tidak_list'])->sortBy([['date', 'asc'], ['label', 'asc']])->values()->all();
         }
         unset($row);
 
         return $result;
+    }
+
+    /**
+     * Quick check whether a jadwal table has any row in the unit & period before
+     * scanning every calendar day of the month.
+     *
+     * @param  array<string, mixed>  $table
+     */
+    private function tableHasRowsInWindow(array $table, int $unitId, Carbon $from, Carbon $last): bool
+    {
+        $periods = [];
+        foreach ([$from, $last] as $bound) {
+            $p = ScheduleTaskTracker::periodFor($table, $bound);
+            $periods[$p['year'].'-'.$p['month']] = $p;
+        }
+
+        $query = $table['model']::query()->where('unit_id', $unitId);
+        if (isset($table['where'])) {
+            ($table['where'])($query);
+        }
+
+        if (($table['period'] ?? 'month') === 'month') {
+            $query->where(function ($sub) use ($periods): void {
+                foreach ($periods as $p) {
+                    $sub->orWhere(fn ($inner) => $inner->where('year', $p['year'])->where('month', $p['month']));
+                }
+            });
+        } else {
+            $years = array_values(array_unique(array_column($periods, 'year')));
+            $query->whereIn('year', $years);
+        }
+
+        return $query->exists();
     }
 
     /**
@@ -347,11 +386,11 @@ class ResumeCompliance
     }
 
     /**
-     * @return array{total: int, diinput: int, tidak: int, berjalan: int, terjadwal: int, per_jenis: array<string, mixed>, tidak_list: list<array<string, string>>}
+     * @return array{total: int, diinput: int, tidak: int, berjalan: int, terjadwal: int, per_jenis: array<string, mixed>, diinput_list: list<array<string, string>>, tidak_list: list<array<string, string>>}
      */
     private function emptyJadwal(): array
     {
-        return ['total' => 0, 'diinput' => 0, 'tidak' => 0, 'berjalan' => 0, 'terjadwal' => 0, 'per_jenis' => [], 'tidak_list' => []];
+        return ['total' => 0, 'diinput' => 0, 'tidak' => 0, 'berjalan' => 0, 'terjadwal' => 0, 'per_jenis' => [], 'diinput_list' => [], 'tidak_list' => []];
     }
 
     /**

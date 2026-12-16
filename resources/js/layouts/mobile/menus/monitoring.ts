@@ -1,5 +1,6 @@
 import {
     AlertTriangle,
+    BarChart3,
     ClipboardCheck,
     ClipboardList,
     FileCheck2,
@@ -10,6 +11,7 @@ import {
 } from 'lucide-react';
 import type { MobileMenu } from '@/layouts/mobile/types';
 import monitoring from '@/routes/monitoring';
+import resume from '@/routes/operator/resume';
 
 const RINGKASAN: MobileMenu = {
     key: 'mon-ringkasan',
@@ -36,6 +38,20 @@ const KEHADIRAN: MobileMenu = {
     href: monitoring.kehadiran().url,
     component: 'monitoring/kehadiran',
     permission: 'monitoring.view',
+};
+
+const RESUME: MobileMenu = {
+    key: 'mon-resume',
+    group: 'monitoring',
+    title: 'Resume Statistik',
+    short: 'Resume Statistik',
+    description:
+        'Detail aktivitas input, kepatuhan jadwal & logsheet, serta unduh PDF per pegawai',
+    icon: BarChart3,
+    tone: 'bg-teal-500/10 text-teal-600 dark:text-teal-400',
+    href: resume.index().url,
+    component: 'operator/resume/index',
+    permission: ['operator.presensi', 'operator.absensi.view'],
 };
 
 const LOGSHEET: MobileMenu = {
@@ -125,6 +141,7 @@ const LAPORAN: MobileMenu = {
 export const MONITORING_ALL_MENUS: MobileMenu[] = [
     RINGKASAN,
     KEHADIRAN,
+    RESUME,
     LOGSHEET,
     PATROL_CHECK,
     FLM,
@@ -137,6 +154,7 @@ export const MONITORING_OPERASI_MENUS: MobileMenu[] = MONITORING_ALL_MENUS;
 export const MONITORING_HAR_MENUS: MobileMenu[] = [
     RINGKASAN,
     KEHADIRAN,
+    RESUME,
     LOGSHEET,
     PATROL_CHECK,
     FLM,
@@ -149,6 +167,7 @@ export const MONITORING_OPHAR_MENUS: MobileMenu[] = MONITORING_ALL_MENUS;
 export const MONITORING_K3_MENUS: MobileMenu[] = [
     RINGKASAN,
     KEHADIRAN,
+    RESUME,
     PATROL_CHECK,
     KELENGKAPAN,
     LAPORAN,
@@ -157,6 +176,7 @@ export const MONITORING_K3_MENUS: MobileMenu[] = [
 export const MONITORING_PDM_MENUS: MobileMenu[] = [
     RINGKASAN,
     KEHADIRAN,
+    RESUME,
     PATROL_CHECK,
     KELENGKAPAN,
     LAPORAN,
@@ -165,6 +185,7 @@ export const MONITORING_PDM_MENUS: MobileMenu[] = [
 export const MONITORING_LOGISTIK_MENUS: MobileMenu[] = [
     RINGKASAN,
     KEHADIRAN,
+    RESUME,
     KELENGKAPAN,
     LAPORAN,
 ];
@@ -172,5 +193,6 @@ export const MONITORING_LOGISTIK_MENUS: MobileMenu[] = [
 export const MONITORING_FUEL_FACILITY_MENUS: MobileMenu[] = [
     RINGKASAN,
     KEHADIRAN,
+    RESUME,
     KELENGKAPAN,
 ];

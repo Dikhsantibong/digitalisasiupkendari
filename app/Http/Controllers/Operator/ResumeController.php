@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Employee;
 use App\Models\Unit;
 use App\Models\User;
+use App\Services\Monitoring\ModuleAccess;
 use App\Services\Operator\OperatorResume;
 use App\Services\Operator\PresenceRecorder;
 use App\Services\Operator\ResumeCompliance;
@@ -42,10 +43,12 @@ class ResumeController extends Controller
         private readonly OperatorResume $resume,
         private readonly PresenceRecorder $presence,
         private readonly ResumeCompliance $compliance,
+        private readonly ModuleAccess $monitoringAccess,
     ) {}
 
     public function index(Request $request): Response
     {
+        $user = $request->user();
         [$unit, $units, $month, $year, $now, $employees, $selected, $detail, $seesAll, $me] = $this->resolve($request);
 
         // Computed once for both deferred props (the jadwal of every table × day of the month).
@@ -54,10 +57,14 @@ class ResumeController extends Controller
             return $compliance ??= $this->compliance->forEmployees($unit, array_column($employees, 'id'), $month, $year);
         };
 
+        $canMonitoring = $user->hasPermissionTo(PermissionName::MonitoringView);
+
         return Inertia::render('operator/resume/index', [
             'unit' => ['id' => $unit->id, 'name' => $unit->name],
             'filters' => ['unit_id' => $unit->id, 'month' => $month, 'year' => $year, 'employee_id' => $detail?->id],
             'period_label' => Indonesian::monthName($month).' '.$year,
+            'can_monitoring' => $canMonitoring,
+            'capabilities' => $canMonitoring ? $this->monitoringAccess->capabilities($user) : null,
             'options' => [
                 'units' => $units->map(fn (Unit $u): array => ['id' => $u->id, 'name' => $u->name])->all(),
                 'years' => range($now->year - 1, $now->year + 1),
