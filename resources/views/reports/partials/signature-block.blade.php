@@ -10,14 +10,33 @@
      *   Row 1: Left = DISETUJUI OLEH (Team Leader) · Right = DIBUAT OLEH (Koordinator)
      *   Row 2: Center = MENGETAHUI (Manager UL)
      *
+     * Laporan Project (user, 2026-12-16), `#ttd-pengesahan` with 4 signers
+     * ([0 => Koordinator, 1 => Project Leader, 2 => Team Leader, 3 => Manager UL]):
+     *   Row 1: Left = DISETUJUI OLEH (Project Leader) · Right = DISUSUN OLEH (Koordinator)
+     *   Row 2: Left = MENGETAHUI (Team Leader) · Right = MENGETAHUI (Manager UL)
+     *
      * @var string $id  ttd-pengesahan | ttd-laporan
      * @var list<array{caption: string, position: string, name: ?string, mode?: ?string, qr?: ?string, image?: ?string, verify_url?: ?string, signed_at?: ?string}> $signers
      */
     $isPyramidPengesahan = $id === 'ttd-pengesahan' && count($signers) === 3;
+    $isProjectPengesahan = $id === 'ttd-pengesahan' && count($signers) === 4;
     $width = count($signers) > 0 ? round(100 / count($signers), 2) : 100;
 @endphp
 <table id="{{ $id }}" class="rpt-ttd" style="width:100%; border-collapse:collapse; margin-top:18px; font-family:'DejaVu Sans', Arial, sans-serif; font-size:10.5pt; color:#000; page-break-inside:avoid;">
-    @if ($isPyramidPengesahan)
+    @if ($isProjectPengesahan)
+        @foreach ([[$signers[1], $signers[0]], [$signers[2], $signers[3]]] as $rowIndex => $pair)
+            <tr>
+                @foreach ($pair as $signer)
+                    <td style="width:50%; text-align:center; vertical-align:top; padding:{{ $rowIndex === 0 ? '0' : '22px' }} 10px 0; border:none;">
+                        <div style="font-weight:bold; text-transform:uppercase;">{{ $signer['caption'] }}</div>
+                        <div style="font-weight:bold; margin-top:2px;">{{ $signer['position'] }}</div>
+                        @include('reports.partials.signature-mark', ['signer' => $signer])
+                        <div style="font-weight:bold; text-decoration:underline;">{{ $signer['name'] ? strtoupper($signer['name']) : '(...................................)' }}</div>
+                    </td>
+                @endforeach
+            </tr>
+        @endforeach
+    @elseif ($isPyramidPengesahan)
         @php
             $topRow = [
                 ['caption' => 'DISETUJUI OLEH', 'signer' => $signers[1]],

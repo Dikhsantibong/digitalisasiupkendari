@@ -72,5 +72,6 @@
         <tr><td class="c">1</td><td>RENCANA</td><td class="c">{{ $planned }}</td><td rowspan="2" class="c b">{{ $planned > 0 ? round($done / $planned * 100).'%' : '0%' }}</td></tr>
         <tr><td class="c">2</td><td>REALISASI</td><td class="c">{{ $done }}</td></tr>
     </table>
+    @include('reports.partials.jadwal-signatures', ['unit' => $unit ?? null, 'division' => 'logistik'])
 </body>
 </html>

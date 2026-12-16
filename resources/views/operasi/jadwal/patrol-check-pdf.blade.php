@@ -73,5 +73,6 @@
         </tbody>
     </table>
     <div class="legend">P = Shift Pagi · S = Shift Sore · M = Shift Malam (dari Jadwal Shift) · ✓ = Patrol Check Mesin sudah diinput / ditandai</div>
+    @include('reports.partials.jadwal-signatures', ['unit' => $unit ?? null, 'division' => 'operasi'])
 </body>
 </html>

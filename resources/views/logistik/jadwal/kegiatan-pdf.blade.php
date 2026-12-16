@@ -67,5 +67,6 @@
     <table class="legend">
         <tr><td>1 = Rencana</td><td>✓ = Realisasi</td><td class="red">Sabtu, Minggu &amp; Hari Libur Nasional</td></tr>
     </table>
+    @include('reports.partials.jadwal-signatures', ['unit' => $unit ?? null, 'division' => 'logistik'])
 </body>
 </html>

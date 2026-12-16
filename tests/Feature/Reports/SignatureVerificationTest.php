@@ -34,6 +34,8 @@ class SignatureVerificationTest extends TestCase
 
     private User $koordinator;
 
+    private User $projectLeader;
+
     private User $teamLeader;
 
     private User $managerUl;
@@ -53,7 +55,7 @@ class SignatureVerificationTest extends TestCase
         $this->koordinator = $this->makeSigner(EmployeePosition::KoordinatorOperasi, RoleName::KoordinatorOperasi, $this->unit, 'Erwin Gutawa');
         $this->teamLeader = $this->makeSigner(EmployeePosition::TeamLeaderOperasi, RoleName::TeamLeaderOperasi, $this->unit, 'Zainal Abidin');
         $this->managerUl = $this->makeSigner(EmployeePosition::ManagerUl, RoleName::ManagerUl, $serviceUnit, 'Hendra Kusuma');
-        $this->makeSigner(EmployeePosition::ProjectLeader, RoleName::ProjectLeaderOperasi, $this->unit, 'Junaedi Akbar');
+        $this->projectLeader = $this->makeSigner(EmployeePosition::ProjectLeader, RoleName::ProjectLeaderOperasi, $this->unit, 'Junaedi Akbar');
         $this->makeSigner(EmployeePosition::OfficeOperasi, RoleName::AkunUnit, $this->unit, 'Kaharuddin Syah');
 
         OperasiReportDocument::query()->create([
@@ -89,32 +91,37 @@ class SignatureVerificationTest extends TestCase
         $this->assertSame(0, $this->signatureImages($this->fetchContent($this->maker, $target)));
 
         $this->actingAs($this->maker)->post(route('report-workflow.submit', 'operasi'), $target)->assertRedirect();
-        $this->actingAs($this->koordinator)->post(route('report-workflow.verify', 'operasi'), $target)->assertRedirect();
+        $this->actingAs($this->projectLeader)->post(route('report-workflow.verify', 'operasi'), $target)->assertRedirect();
 
-        // Step 1 approved -> 1 QR in Memeriksa cell, without extra text clutter underneath.
+        // Disusun (Koordinator, at submit) + disetujui (Project Leader) -> 2 QRs, without extra text clutter underneath.
         $afterVerify = $this->fetchContent($this->maker, $target);
-        $this->assertSame(1, $this->signatureImages($afterVerify));
+        $this->assertSame(2, $this->signatureImages($afterVerify));
         $this->assertStringNotContainsString('Ditandatangani secara elektronik', $afterVerify);
         $verifyUrls = $this->extractVerifyUrls($afterVerify);
-        $this->assertCount(1, $verifyUrls);
+        $this->assertCount(2, $verifyUrls);
 
-        // Public verification page (unauthenticated) validates the signed step.
+        // Public verification page (unauthenticated) validates the signed steps.
         auth()->logout();
         $this->get($verifyUrls[0])
             ->assertOk()
             ->assertSee('SAH &amp; TERVERIFIKASI', false)
-            ->assertSee('Erwin Gutawa')
-            ->assertSee('Koordinator Operasi')
+            ->assertSee('Junaedi Akbar')
+            ->assertSee('Project Leader')
             ->assertSee('PLTD Bau-Bau');
+        $this->get($verifyUrls[1])
+            ->assertOk()
+            ->assertSee('SAH &amp; TERVERIFIKASI', false)
+            ->assertSee('Erwin Gutawa')
+            ->assertSee('Koordinator Operasi');
 
-        // Step 2 approved -> 2 QRs; Step 3 ratified (FINAL) -> all 5 QRs (3 pengesahan + 2 laporan).
+        // TL mengetahui -> 3 QRs; Manager UL mengetahui (FINAL) -> all 6 QRs (4 pengesahan + PL & Koordinator in the report).
         $this->actingAs($this->teamLeader)->post(route('report-workflow.approve', 'operasi'), $target)->assertRedirect();
-        $this->assertSame(2, $this->signatureImages($this->fetchContent($this->maker, $target)));
+        $this->assertSame(3, $this->signatureImages($this->fetchContent($this->maker, $target)));
 
         $this->actingAs($this->managerUl)->post(route('report-workflow.ratify', 'operasi'), $target)->assertRedirect();
         $finalHtml = $this->fetchContent($this->maker, $target);
-        $this->assertSame(5, $this->signatureImages($finalHtml));
-        $this->assertCount(5, $this->extractVerifyUrls($finalHtml));
+        $this->assertSame(6, $this->signatureImages($finalHtml));
+        $this->assertCount(6, $this->extractVerifyUrls($finalHtml));
 
         // Tampered token shows invalid state.
         auth()->logout();
@@ -134,11 +141,11 @@ class SignatureVerificationTest extends TestCase
         $target = ['unit_id' => $this->unit->id, 'month' => 11, 'year' => 2026];
 
         $this->actingAs($this->maker)->post(route('report-workflow.submit', 'operasi'), $target)->assertRedirect();
-        $this->actingAs($this->koordinator)->post(route('report-workflow.verify', 'operasi'), $target)->assertRedirect();
+        $this->actingAs($this->projectLeader)->post(route('report-workflow.verify', 'operasi'), $target)->assertRedirect();
 
         $beforeReject = $this->fetchContent($this->maker, $target);
         $verifyUrls = $this->extractVerifyUrls($beforeReject);
-        $this->assertCount(1, $verifyUrls);
+        $this->assertCount(2, $verifyUrls);
 
         $this->actingAs($this->teamLeader)->post(route('report-workflow.reject', 'operasi'), $target + [
             'reason' => 'Data jam operasi perlu koreksi.',
@@ -162,7 +169,7 @@ class SignatureVerificationTest extends TestCase
         Employee::query()->where('position', EmployeePosition::ManagerUl->value)->update(['signature_path' => $path]);
 
         $this->actingAs($this->maker)->post(route('report-workflow.submit', 'operasi'), $target)->assertRedirect();
-        $this->actingAs($this->koordinator)->post(route('report-workflow.verify', 'operasi'), $target)->assertRedirect();
+        $this->actingAs($this->projectLeader)->post(route('report-workflow.verify', 'operasi'), $target)->assertRedirect();
         $this->actingAs($this->teamLeader)->post(route('report-workflow.approve', 'operasi'), $target)->assertRedirect();
         $this->actingAs($this->managerUl)->post(route('report-workflow.ratify', 'operasi'), $target)->assertRedirect();
 
@@ -171,13 +178,13 @@ class SignatureVerificationTest extends TestCase
         $imageModeHtml = $this->fetchContent($this->maker, $target);
         $this->assertStringContainsString('alt="Tanda tangan Manager UL"', $imageModeHtml);
         $this->assertSame(1, substr_count($imageModeHtml, 'alt="Tanda tangan '));
-        $this->assertSame(4, substr_count($imageModeHtml, 'alt="QR Verifikasi '));
+        $this->assertSame(5, substr_count($imageModeHtml, 'alt="QR Verifikasi '));
 
         // Text mode: zero PNG images anywhere, only electronic timestamps.
         config(['reports.signature_mode' => SignatureMode::Text->value]);
         $textModeHtml = $this->fetchContent($this->maker, $target);
         $this->assertSame(0, $this->signatureImages($textModeHtml));
-        $this->assertSame(5, substr_count($textModeHtml, 'Ditandatangani secara elektronik'));
+        $this->assertSame(6, substr_count($textModeHtml, 'Ditandatangani secara elektronik'));
     }
 
     public function test_operasi_pengusahaan_also_supports_verifiable_qr_signatures(): void
@@ -234,11 +241,12 @@ class SignatureVerificationTest extends TestCase
      */
     /**
      * PNG signature images (QR / uploaded tanda tangan) in the document — not
-     * the report's 3D charts (alt "Grafik …"), which are PNG data URIs too.
+     * the report's 3D charts (alt "Grafik …") or the kop logo (alt "Logo"),
+     * which are PNG data URIs too.
      */
     private function signatureImages(string $html): int
     {
-        return preg_match_all('/<img src="data:image\/png;base64,[^"]*" alt="(?!Grafik)/', $html);
+        return preg_match_all('/<img src="data:image\/png;base64,[^"]*" alt="(?!Grafik|Logo")/', $html);
     }
 
     private function fetchContent(User $user, array $target): string

@@ -234,5 +234,6 @@
         </table>
     </div>
 
+    @include('reports.partials.jadwal-signatures', ['unit' => $unit ?? null, 'division' => 'operasi'])
 </body>
 </html>

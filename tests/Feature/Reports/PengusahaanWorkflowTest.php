@@ -216,12 +216,14 @@ class PengusahaanWorkflowTest extends TestCase
         }
     }
 
-    public function test_the_laporan_pembangkit_chain_is_unchanged(): void
+    public function test_the_laporan_project_chain_is_koordinator_project_leader_team_leader_manager(): void
     {
-        $chain = array_map(fn (array $s): array => [$s['sequence'], $s['position']->value], ReportModule::Operasi->pengesahanSigners());
+        $chain = array_map(fn (array $s): array => [$s['sequence'], $s['caption'], $s['position']->value], ReportModule::Operasi->pengesahanSigners());
 
-        $this->assertSame([[1, 'Koordinator Operasi'], [2, 'Team Leader Operasi'], [3, 'Manager UL']], $chain);
-        $this->assertCount(2, ReportModule::Operasi->reportSigners());
+        $this->assertSame([[0, 'Disusun Oleh', 'Koordinator Operasi'], [1, 'Disetujui Oleh', 'Project Leader'], [2, 'Mengetahui', 'Team Leader Operasi'], [3, 'Mengetahui', 'Manager UL']], $chain);
+        $this->assertSame([], ReportModule::Operasi->reportSigners());
+        // The Laporan Pengusahaan chain is untouched.
+        $this->assertSame([[2, 'Menyetujui', 'Team Leader Operasi'], [3, 'Mengesahkan', 'Manager UL']], array_map(fn (array $s): array => [$s['sequence'], $s['caption'], $s['position']->value], ReportModule::OperasiPengusahaan->pengesahanSigners()));
     }
 
     private function signer(EmployeePosition $position, RoleName $role, ServiceUnit|Unit $scope, string $name): User

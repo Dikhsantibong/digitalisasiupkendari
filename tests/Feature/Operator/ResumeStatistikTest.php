@@ -3,6 +3,7 @@
 namespace Tests\Feature\Operator;
 
 use App\Enums\AttendanceRequestType;
+use App\Enums\MachineStatus;
 use App\Enums\RoleName;
 use App\Models\AttendanceCode;
 use App\Models\AttendanceRequest;
@@ -10,10 +11,17 @@ use App\Models\Employee;
 use App\Models\EmployeePresence;
 use App\Models\HarMaterialPeralatan;
 use App\Models\HarPatrolCheckReading;
+use App\Models\LogsheetParameter;
+use App\Models\LogsheetTemplate;
 use App\Models\Machine;
+use App\Models\OperasiFlmJadwal;
+use App\Models\OperasiFlmMonitoring;
+use App\Models\OperatorLogsheet;
 use App\Models\Unit;
 use App\Models\User;
 use App\Models\WorkSchedule;
+use App\Services\Operator\OperatorResume;
+use App\Services\Operator\ResumeCompliance;
 use Database\Seeders\AttendanceCodeSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -176,6 +184,91 @@ class ResumeStatistikTest extends TestCase
         $this->actingAs($koordK3)
             ->get(route('operator.resume.index', $this->period))
             ->assertInertia(fn ($page) => $page->where('employees.0.bagian', 'k3')->has('employees.0.pekerjaan.inspeksi'));
+    }
+
+    /**
+     * Kepatuhan input (user, 2026-12-16): the jadwal tasks done, missed and
+     * still open today; the logsheet hours of the shifts worked that were left
+     * empty (a machine not operating owes none) and the machines whose status
+     * was never recorded in the shift.
+     */
+    public function test_the_kepatuhan_shows_what_was_and_was_not_input(): void
+    {
+        // FLM jadwal for Regu A: the 3rd (input), the 5th (missed) and today, the 20th (not counted yet).
+        OperasiFlmJadwal::query()->create([
+            'unit_id' => $this->unit->id, 'year' => 2026, 'month' => 8, 'section' => 'rutin', 'shift' => '',
+            'label' => '08:00 sd 15:00', 'row_type' => 'shift', 'days' => ['3' => 'A', '5' => 'A', '20' => 'A'], 'target' => 0, 'sort_order' => 1,
+        ]);
+        OperasiFlmMonitoring::query()->create([
+            'unit_id' => $this->unit->id, 'year' => 2026, 'month' => 8, 'no_urut' => 1, 'tanggal' => '2026-08-03', 'mesin' => 'Pompa', 'masalah' => 'Bocor',
+            'status' => 'open', 'input_by' => $this->userA->id,
+        ]);
+
+        // Shift P on the 3rd (08:00–16:00 = 8 reading hours per machine).
+        $this->schedule($this->operatorA, ['2026-08-03' => 'P']);
+        // Machines without a template use the default one (its single lembar).
+        $parameter = LogsheetParameter::factory()->create(['template_id' => null, 'sheet_key' => null]);
+        $sheetName = LogsheetTemplate::query()->where('is_default', true)->value('name');
+        $filled = Machine::factory()->create(['unit_id' => $this->unit->id, 'is_active' => true, 'name' => 'MESIN 1']);
+        $empty = Machine::factory()->create(['unit_id' => $this->unit->id, 'is_active' => true, 'name' => 'MESIN 2']);
+        $standby = Machine::factory()->create(['unit_id' => $this->unit->id, 'is_active' => true, 'name' => 'MESIN 3']);
+        $sheet = OperatorLogsheet::factory()->forUnit($this->unit)->create([
+            'engine_id' => $filled->id, 'log_date' => '2026-08-03', 'slot_statuses' => ['08:00' => 'OPS', '09:00' => 'OPS'], 'machine_status' => MachineStatus::Ops,
+        ]);
+        foreach (['08:00', '09:00'] as $slot) {
+            $sheet->readings()->create(['parameter_id' => $parameter->id, 'time_slot' => $slot, 'value' => 100]);
+        }
+        OperatorLogsheet::factory()->forUnit($this->unit)->create([
+            'engine_id' => $standby->id, 'log_date' => '2026-08-03', 'slot_statuses' => ['08:00' => 'RSH'], 'machine_status' => MachineStatus::Rsh,
+        ]);
+
+        $this->actingAs($this->userA)
+            ->get(route('operator.resume.index', $this->period))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->missing('kepatuhan')
+                ->loadDeferredProps('kepatuhan', fn ($reload) => $reload
+                    ->where("kepatuhan_ringkas.{$this->operatorA->id}.jadwal", ['total' => 3, 'diinput' => 1, 'tidak' => 1, 'berjalan' => 1])
+                    ->where('kepatuhan.jadwal.per_jenis.0.label', 'FLM')
+                    ->where('kepatuhan.jadwal.tidak_list', [['date' => '2026-08-05', 'module' => 'Operasi', 'label' => 'FLM', 'title' => 'FLM — 08:00 sd 15:00 (A)']])
+                    ->where('kepatuhan.logsheet.shifts', 1)
+                    // MESIN 1: 2 of 8 hours, MESIN 2: none of 8, MESIN 3 standby (RSH): none owed.
+                    ->where('kepatuhan.logsheet.jam_wajib', 16)
+                    ->where('kepatuhan.logsheet.jam_diisi', 2)
+                    ->where('kepatuhan.logsheet.jam_kosong', 14)
+                    ->where('kepatuhan.logsheet.tidak_list.0', ['date' => '2026-08-03', 'shift' => 'P', 'machine' => 'MESIN 1', 'sheet' => $sheetName, 'slots' => ['10:00', '11:00', '12:00', '13:00', '14:00', '15:00']])
+                    ->where('kepatuhan.logsheet.tidak_list.1.machine', 'MESIN 2')
+                    ->where('kepatuhan.logsheet.status_wajib', 3)
+                    ->where('kepatuhan.logsheet.status_kosong', 1)
+                    ->where('kepatuhan.logsheet.status_list', [['date' => '2026-08-03', 'shift' => 'P', 'machine' => 'MESIN 2']])));
+
+        // The resume as a PDF: an operator always gets their own.
+        $response = $this->actingAs($this->userA)->get(route('operator.resume.pdf', $this->period + ['employee_id' => $this->operatorB->id]));
+        $response->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringContainsString('attachment; filename="Resume_Andi_2026_08.pdf"', (string) $response->headers->get('Content-Disposition'));
+        $this->assertStringStartsWith('%PDF', (string) $response->getContent());
+
+        // A supervisor downloads any employee's; the PDF view gets the kepatuhan.
+        $koordinator = $this->userWithRole(RoleName::KoordinatorOperasi, $this->unit);
+        $this->actingAs($koordinator)->get(route('operator.resume.pdf', $this->period + ['employee_id' => $this->operatorB->id]))
+            ->assertOk()->assertHeader('Content-Disposition', 'attachment; filename="Resume_Budi_2026_08.pdf"');
+        $html = view('operator.resume-pdf', [
+            'unit' => $this->unit, 'periodLabel' => 'Agustus 2026', 'printedAt' => '20/08/2026 09:00', 'logoLeft' => null, 'logoRight' => null,
+            'employee' => app(OperatorResume::class)->employees($this->unit, 8, 2026, $this->operatorA)[0],
+            'pekerjaan' => OperatorResume::PEKERJAAN, 'absen' => OperatorResume::ABSENCE_CODES,
+            'days' => app(OperatorResume::class)->days($this->unit, $this->operatorA, 8, 2026),
+            'kepatuhan' => app(ResumeCompliance::class)->forEmployees($this->unit, [$this->operatorA->id], 8, 2026)[$this->operatorA->id],
+        ])->render();
+        $this->assertStringContainsString('Rincian jadwal yang tidak diinput (1)', $html);
+        $this->assertStringContainsString('Jam logsheet yang tidak diisi (14 jam)', $html);
+        $this->assertStringContainsString("MESIN 2 — {$sheetName} 8 jam (08:00–15:00)", $html);
+        $this->assertStringContainsString('Status mesin tidak tercatat (1 mesin &times; shift)', $html);
+        // Black and white only.
+        $this->assertDoesNotMatchRegularExpression('/#(?!000\b|000000|e6e6e6|444\b)[0-9a-f]{3,6}\b/i', $html);
+
+        // Without the operator module the PDF is refused too.
+        $tlK3 = $this->userWithRole(RoleName::TeamLeaderK3, $this->unit);
+        $this->actingAs($tlK3)->get(route('operator.resume.pdf', $this->period))->assertForbidden();
     }
 
     public function test_access_is_limited_to_the_operator_module_and_the_unit(): void

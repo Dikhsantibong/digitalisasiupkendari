@@ -28,10 +28,12 @@ use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
 /**
- * The Laporan Pembangkit workflow: DRAFT → DIAJUKAN → (Koordinator divisi
- * memeriksa) VERIFIKASI → (Team Leader sesuai modul menyetujui) DISETUJUI →
- * (Manager UL mengesahkan, last) DISAHKAN → FINAL; rejection at any step
- * sends the report back for perbaikan; per-unit signers and the audit trail.
+ * The Laporan Project workflow (user, 2026-12-16): disusun oleh the
+ * Koordinator divisi (DRAFT → DIAJUKAN, signed at once) → disetujui oleh the
+ * Project Leader (VERIFIKASI) → diketahui oleh the Team Leader sesuai modul
+ * (DISETUJUI) → diketahui oleh the Manager UL, last (DISAHKAN → FINAL);
+ * rejection at any step sends the report back for perbaikan; per-unit
+ * signers and the audit trail.
  */
 class ReportWorkflowTest extends TestCase
 {
@@ -100,8 +102,13 @@ class ReportWorkflowTest extends TestCase
                 ->where('workflow.can.submit', true)
                 ->where('workflow.can.verify', false)
                 ->where('can_write', true)
-                ->where('workflow.steps.0.caption', 'Memeriksa')
-                ->where('workflow.steps.0.name', 'Amir Koordinator Har'));
+                ->where('workflow.steps.0.caption', 'Disusun Oleh')
+                ->where('workflow.steps.0.name', 'Amir Koordinator Har')
+                ->where('workflow.steps.1.caption', 'Disetujui Oleh')
+                ->where('workflow.steps.1.name', 'Herwin Project Leader')
+                ->where('workflow.action_labels.verify.button', 'Setujui')
+                ->where('workflow.action_labels.approve.button', 'Ketahui')
+                ->where('workflow.action_labels.ratify.button', 'Ketahui'));
 
         // Pembuatan laporan comes first: nothing saved yet → cannot be diajukan.
         $this->actingAs($maker)->post(route('report-workflow.submit', 'har'), $this->target())->assertSessionHasErrors('workflow');
@@ -112,20 +119,54 @@ class ReportWorkflowTest extends TestCase
         $this->assertSame(ReportStatus::Diajukan, $workflow->status);
         $this->assertSame(
             [
-                ['pengesahan', 1, 'Memeriksa', 'Koordinator Pemeliharaan'],
-                ['pengesahan', 2, 'Menyetujui', 'Team Leader Pemeliharaan'],
-                ['pengesahan', 3, 'Mengesahkan', 'Manager UL'],
-                ['tanda_tangan', 1, 'Mengetahui', 'Project Leader'],
-                ['tanda_tangan', 2, 'Dibuat', 'Office Pemeliharaan'],
+                ['pengesahan', 0, 'Disusun Oleh', 'Koordinator Pemeliharaan'],
+                ['pengesahan', 1, 'Disetujui Oleh', 'Project Leader'],
+                ['pengesahan', 2, 'Mengetahui', 'Team Leader Pemeliharaan'],
+                ['pengesahan', 3, 'Mengetahui', 'Manager UL'],
             ],
             $workflow->steps->map(fn ($step): array => [$step->stage, $step->sequence, $step->caption, $step->position])->all(),
         );
+        // The Koordinator's "Disusun Oleh" is signed by the submission itself; the Project Leader is next.
+        $composed = $workflow->steps->firstWhere('sequence', 0);
+        $this->assertSame($maker->id, $composed->signed_by);
+        $this->assertNotNull($composed->signed_at);
+        $this->assertSame(1, $workflow->currentStep()->sequence);
+        $this->actingAs($maker)->get(route('har.laporan.document.edit', $this->target()))
+            ->assertInertia(fn ($page) => $page->where('workflow.status_label', 'Diajukan Koordinator — Menunggu Persetujuan Project Leader'));
         $this->assertDatabaseHas('report_workflow_logs', ['report_workflow_id' => $workflow->id, 'action' => 'ajukan', 'from_status' => 'draft', 'to_status' => 'diajukan', 'note' => 'Mohon diperiksa', 'user_id' => $maker->id]);
 
         // Locked while in process.
         $this->actingAs($maker)->post(route('har.laporan.document.store'), $this->target() + ['format' => 'html', 'content_html' => '<p>ubah</p>'])->assertForbidden();
         $this->actingAs($maker)->post(route('har.laporan.document.regenerate'), $this->target())->assertForbidden();
         $this->actingAs($maker)->post(route('report-workflow.submit', 'har'), $this->target())->assertForbidden();
+    }
+
+    public function test_a_report_diajukan_under_the_earlier_chain_finishes_that_way(): void
+    {
+        // Diajukan before 2026-12-16: 1 Koordinator memeriksa · 2 TL menyetujui · 3 Manager UL mengesahkan.
+        $this->saveDocument(ReportModule::Har);
+        $workflow = ReportWorkflow::query()->create(['module' => ReportModule::Har, 'unit_id' => $this->unit->id, ...self::PERIOD, 'status' => ReportStatus::Diajukan, 'submitted_by' => $this->makers['har']->id, 'submitted_at' => now()]);
+        foreach ([
+            [1, 'Memeriksa', EmployeePosition::KoordinatorPemeliharaan],
+            [2, 'Menyetujui', EmployeePosition::TeamLeaderPemeliharaan],
+            [3, 'Mengesahkan', EmployeePosition::ManagerUl],
+        ] as [$sequence, $caption, $position]) {
+            $workflow->steps()->create(['stage' => 'pengesahan', 'sequence' => $sequence, 'caption' => $caption, 'position' => $position->value, 'employee_id' => $this->signers[$position->value]->employee->id]);
+        }
+
+        $this->actingAs($this->signers[EmployeePosition::KoordinatorPemeliharaan->value])
+            ->get(route('har.laporan.document.edit', $this->target()))
+            ->assertInertia(fn ($page) => $page
+                ->where('workflow.can.verify', true)
+                ->where('workflow.status_label', ReportStatus::Diajukan->label())
+                ->where('workflow.action_labels.verify.button', 'Verifikasi')
+                ->where('workflow.action_labels.ratify.button', 'Sahkan'));
+        $this->act('verify', 'har', EmployeePosition::ProjectLeader)->assertForbidden();
+
+        $this->act('verify', 'har', EmployeePosition::KoordinatorPemeliharaan)->assertRedirect();
+        $this->act('approve', 'har', EmployeePosition::TeamLeaderPemeliharaan)->assertRedirect();
+        $this->act('ratify', 'har', EmployeePosition::ManagerUl)->assertRedirect();
+        $this->assertSame(ReportStatus::Final, $this->workflow('har')->status);
     }
 
     public function test_a_role_without_the_module_write_permission_cannot_submit(): void
@@ -147,9 +188,9 @@ class ReportWorkflowTest extends TestCase
             ->assertSessionHasErrors(['workflow' => 'Pegawai aktif dengan jabatan Koordinator Pemeliharaan di PLTD Poasia belum terdaftar di Master Pegawai.']);
     }
 
-    // Test 1 — Koordinator memeriksa laporan divisinya saja
+    // Test 1 — Koordinator menyusun laporan divisinya, Project Leader menyetujui
 
-    public function test_each_report_is_verified_by_the_koordinator_of_its_division(): void
+    public function test_each_report_is_composed_by_the_koordinator_of_its_division_and_approved_by_the_project_leader(): void
     {
         $expected = [
             'operasi' => EmployeePosition::KoordinatorOperasi,
@@ -165,51 +206,53 @@ class ReportWorkflowTest extends TestCase
         }
 
         $koordinatorOperasi = $this->signers[EmployeePosition::KoordinatorOperasi->value];
+        $projectLeader = $this->signers[EmployeePosition::ProjectLeader->value];
 
-        // Koordinator Operasi may verify Operasi …
-        $this->actingAs($koordinatorOperasi)
+        // The Project Leader approves (Setujui) the Operasi report …
+        $this->actingAs($projectLeader)
             ->get(route('operasi.laporan.document.edit', ['report' => 'laporan-operasi-bulanan', 'engine_id' => Machine::factory()->forUnit($this->unit)->create()->id] + $this->target()))
             ->assertInertia(fn ($page) => $page->where('workflow.can.verify', true)->where('workflow.can.reject', true));
 
-        // … but not K3, Logistik or any other divisi.
-        foreach (['k3', 'logistik', 'har', 'pdm'] as $module) {
+        // … a Koordinator has nothing left to verify, in any divisi.
+        foreach (['operasi', 'k3', 'logistik', 'har', 'pdm'] as $module) {
             $this->actingAs($koordinatorOperasi)->post(route('report-workflow.verify', $module), $this->target())->assertForbidden();
             $this->actingAs($koordinatorOperasi)->post(route('report-workflow.reject', $module), $this->target() + ['reason' => 'Bukan kewenangan'])->assertForbidden();
             $this->assertSame(ReportStatus::Diajukan, $this->workflow($module)->status, $module);
         }
 
-        $this->act('verify', 'operasi', EmployeePosition::KoordinatorOperasi, 'Data laporan telah diperiksa')->assertRedirect();
+        $this->act('verify', 'operasi', EmployeePosition::ProjectLeader, 'Data laporan telah diperiksa')->assertRedirect();
 
         $workflow = $this->workflow('operasi');
         $this->assertSame(ReportStatus::Verifikasi, $workflow->status);
-        $this->assertSame($koordinatorOperasi->id, $workflow->verified_by);
+        $this->assertSame($projectLeader->id, $workflow->verified_by);
         $this->assertSame('Data laporan telah diperiksa', $workflow->verification_note);
-        $this->assertDatabaseHas('report_workflow_logs', ['report_workflow_id' => $workflow->id, 'user_id' => $koordinatorOperasi->id, 'jabatan' => 'Koordinator Operasi', 'action' => 'verifikasi', 'from_status' => 'diajukan', 'to_status' => 'verifikasi', 'note' => 'Data laporan telah diperiksa']);
+        $this->assertDatabaseHas('report_workflow_logs', ['report_workflow_id' => $workflow->id, 'user_id' => $projectLeader->id, 'jabatan' => 'Project Leader', 'action' => 'verifikasi', 'from_status' => 'diajukan', 'to_status' => 'verifikasi', 'note' => 'Data laporan telah diperiksa']);
     }
 
-    public function test_a_koordinator_of_another_unit_or_an_unlinked_account_cannot_verify(): void
+    public function test_a_project_leader_of_another_unit_or_an_unlinked_account_cannot_approve(): void
     {
         $otherUnit = Unit::factory()->forServiceUnit($this->unit->serviceUnit)->create();
-        $otherKoordinator = $this->signer(EmployeePosition::KoordinatorPemeliharaan, RoleName::KoordinatorPemeliharaan, $otherUnit, 'Koordinator Unit Lain');
+        $otherProjectLeader = $this->signer(EmployeePosition::ProjectLeader, RoleName::ProjectLeaderOperasi, $otherUnit, 'Project Leader Unit Lain');
         $this->submit('har');
 
-        $this->actingAs($otherKoordinator)->post(route('report-workflow.verify', 'har'), $this->target())->assertForbidden();
+        $this->actingAs($otherProjectLeader)->post(route('report-workflow.verify', 'har'), $this->target())->assertForbidden();
+        $this->act('verify', 'har', EmployeePosition::KoordinatorPemeliharaan)->assertForbidden();
         $this->actingAs($this->userWithRole(RoleName::SiteLeader, $this->unit))->post(route('report-workflow.verify', 'har'), $this->target())->assertForbidden();
         $this->actingAs($this->userWithRole(RoleName::KoordinatorPemeliharaan, $this->unit))->post(route('report-workflow.verify', 'har'), $this->target())->assertForbidden();
 
         $this->assertSame(ReportStatus::Diajukan, $this->workflow('har')->status);
     }
 
-    // Test 2 — Team Leader hanya setelah Koordinator
+    // Test 2 — Team Leader mengetahui hanya setelah Project Leader menyetujui
 
-    public function test_the_team_leader_approves_only_after_the_koordinator_verified(): void
+    public function test_the_team_leader_acknowledges_only_after_the_project_leader_approved(): void
     {
         $this->submit('k3');
 
         $this->act('approve', 'k3', EmployeePosition::TeamLeaderK3)->assertForbidden();
         $this->assertSame(ReportStatus::Diajukan, $this->workflow('k3')->status);
 
-        $this->act('verify', 'k3', EmployeePosition::KoordinatorK3)->assertRedirect();
+        $this->act('verify', 'k3', EmployeePosition::ProjectLeader)->assertRedirect();
 
         $this->actingAs($this->signers[EmployeePosition::TeamLeaderK3->value])
             ->get(route('k3.laporan.document.edit', $this->target()))
@@ -220,8 +263,8 @@ class ReportWorkflowTest extends TestCase
         $workflow = $this->workflow('k3');
         $this->assertSame(ReportStatus::Disetujui, $workflow->status);
         $this->assertDatabaseHas('report_workflow_logs', ['report_workflow_id' => $workflow->id, 'jabatan' => 'Team Leader K3 & Keamanan', 'action' => 'setujui', 'from_status' => 'verifikasi', 'to_status' => 'disetujui']);
-        // The Koordinator cannot act twice.
-        $this->act('verify', 'k3', EmployeePosition::KoordinatorK3)->assertForbidden();
+        // The Project Leader cannot act twice.
+        $this->act('verify', 'k3', EmployeePosition::ProjectLeader)->assertForbidden();
     }
 
     public function test_each_module_uses_its_correct_team_leader_for_approval(): void
@@ -243,7 +286,7 @@ class ReportWorkflowTest extends TestCase
 
             // The wrong TL cannot approve.
             if ($teamLeader !== EmployeePosition::TeamLeaderPemeliharaan) {
-                $this->act('verify', $module, EmployeePosition::from($workflow->steps->first()->position));
+                $this->act('verify', $module, EmployeePosition::ProjectLeader)->assertRedirect();
                 $this->act('approve', $module, EmployeePosition::TeamLeaderPemeliharaan)->assertForbidden();
             }
         }
@@ -258,19 +301,19 @@ class ReportWorkflowTest extends TestCase
 
         $this->submit('har');
 
-        // Before the Koordinator: no pengesahan.
+        // Before the Project Leader: no pengesahan.
         $this->act('ratify', 'har', EmployeePosition::ManagerUl)->assertForbidden();
-        $this->act('verify', 'har', EmployeePosition::KoordinatorPemeliharaan)->assertRedirect();
+        $this->act('verify', 'har', EmployeePosition::ProjectLeader)->assertRedirect();
 
         // Before the Team Leader: still no pengesahan.
         $this->act('ratify', 'har', EmployeePosition::ManagerUl)->assertForbidden();
         $this->actingAs($this->signers[EmployeePosition::ManagerUl->value])
             ->get(route('har.laporan.document.edit', $this->target()))
             ->assertInertia(fn ($page) => $page->where('workflow.can.ratify', false)->where('workflow.can.reject', false));
-        // Koordinator has already verified (1 QR mark), while TL, Manager UL and in-report signers remain unsigned.
+        // Koordinator (disusun) and Project Leader (disetujui) are marked; TL, Manager UL and the in-report block are not yet.
         $partial = $this->documentContent();
-        $this->assertSame(1, substr_count($partial, 'data:image/png;base64,'));
-        $this->assertSame(1, substr_count($partial, '/verifikasi-ttd/'));
+        $this->assertSame(2, substr_count($partial, 'data:image/png;base64,'));
+        $this->assertSame(2, substr_count($partial, '/verifikasi-ttd/'));
         [$beforeLaporan, $laporanBlock] = explode('id="ttd-laporan"', $partial, 2);
         $this->assertStringNotContainsString('data:image/png;base64,', $laporanBlock);
         $this->assertNotEmpty($beforeLaporan);
@@ -289,12 +332,12 @@ class ReportWorkflowTest extends TestCase
             [['ajukan', 'draft', 'diajukan'], ['verifikasi', 'diajukan', 'verifikasi'], ['setujui', 'verifikasi', 'disetujui'], ['sahkan', 'disetujui', 'disahkan'], ['final', 'disahkan', 'final']],
             $workflow->logs->map(fn ($log): array => [$log->action, $log->from_status, $log->to_status])->all(),
         );
-        $this->assertSame(['Koordinator Pemeliharaan', 'Team Leader Pemeliharaan', 'Manager UL'], $workflow->logs->slice(1, 3)->pluck('jabatan')->values()->all());
+        $this->assertSame(['Project Leader', 'Team Leader Pemeliharaan', 'Manager UL'], $workflow->logs->slice(1, 3)->pluck('jabatan')->values()->all());
 
-        // Signatures print on every slot once FINAL (both the 3 pengesahan steps and 2 in-report signers).
+        // Signatures print on every slot once FINAL (the 4 pengesahan steps and the in-report Project Leader + Koordinator).
         $content = $this->documentContent();
-        $this->assertSame(5, substr_count($content, 'data:image/png;base64,'));
-        $this->assertSame(5, substr_count($content, '/verifikasi-ttd/'));
+        $this->assertSame(6, substr_count($content, 'data:image/png;base64,'));
+        $this->assertSame(6, substr_count($content, '/verifikasi-ttd/'));
         $this->assertStringNotContainsString('Ditandatangani secara elektronik', $content);
 
         // FINAL cannot be edited, regenerated, re-submitted or rejected.
@@ -314,14 +357,14 @@ class ReportWorkflowTest extends TestCase
         $manager = $this->signers[EmployeePosition::ManagerUl->value];
         $this->submit('har');
         $this->submit('k3');
-        $this->act('verify', 'har', EmployeePosition::KoordinatorPemeliharaan)->assertRedirect();
+        $this->act('verify', 'har', EmployeePosition::ProjectLeader)->assertRedirect();
 
-        // Only verified by the Koordinator: not the Manager's turn yet.
+        // Only approved by the Project Leader: not the Manager's turn yet.
         $this->actingAs($manager)->get(route('portal.index', self::PERIOD))->assertOk()
             ->assertInertia(fn ($page) => $page->component('portal/manager')->has('queue', 0)->where('counts.waiting', 0));
 
         $this->act('approve', 'har', EmployeePosition::TeamLeaderPemeliharaan)->assertRedirect();
-        $this->act('verify', 'k3', EmployeePosition::KoordinatorK3)->assertRedirect();
+        $this->act('verify', 'k3', EmployeePosition::ProjectLeader)->assertRedirect();
         $this->act('approve', 'k3', EmployeePosition::TeamLeaderK3)->assertRedirect();
 
         $this->actingAs($manager)->get(route('portal.index', self::PERIOD))->assertOk()
@@ -331,7 +374,8 @@ class ReportWorkflowTest extends TestCase
                 ->has('queue', 2)
                 ->where('queue.0.action', 'ratify')
                 ->where('queue.0.unit_id', $this->unit->id)
-                ->where('queue.0.steps', fn ($steps): bool => collect($steps)->pluck('name')->all() === ['Amir Koordinator Har', 'Budi TL Har', 'Citra Manager']
+                ->where('queue.0.action_button', 'Ketahui')
+                ->where('queue.0.steps', fn ($steps): bool => collect($steps)->pluck('name')->all() === ['Amir Koordinator Har', 'Herwin Project Leader', 'Budi TL Har', 'Citra Manager']
                     && collect($steps)->last()['current'] === true && collect($steps)->first()['signed_at'] !== null)
                 ->where('queue.0.document_url', fn (string $url): bool => str_contains($url, '/har/laporan/dokumen'))
                 ->has('status.matrix', 1));
@@ -365,27 +409,30 @@ class ReportWorkflowTest extends TestCase
             ->assertInertia(fn ($page) => $page->where('counts.signed_this_month', 14)->has('history', 12));
     }
 
-    public function test_the_team_leader_and_koordinator_find_their_turn_on_the_dashboard_and_the_persetujuan_page(): void
+    public function test_the_project_leader_and_team_leader_find_their_turn_on_the_dashboard_and_the_persetujuan_page(): void
     {
         $koordinator = $this->signers[EmployeePosition::KoordinatorPemeliharaan->value];
         $tl = $this->signers[EmployeePosition::TeamLeaderPemeliharaan->value];
         $projectLeader = $this->signers[EmployeePosition::ProjectLeader->value];
         $this->submit('har');
 
-        // The Koordinator's turn first: the TL's inbox is empty, the menu shows no count.
-        $this->actingAs($koordinator)->get(route('dashboard'))->assertOk()
-            ->assertInertia(fn ($page) => $page->where('auth.approvals', 1)->where('approvals.queue.0.action', 'verify')->has('inputTodo'));
+        // The Project Leader's turn first ("Setujui"); the Koordinator composed it and has nothing to act on, the TL waits.
+        $this->actingAs($projectLeader)->get(route('dashboard'))->assertOk()
+            ->assertInertia(fn ($page) => $page->where('auth.approvals', 1)->where('approvals.queue.0.action', 'verify')->where('approvals.queue.0.action_button', 'Setujui'));
+        $this->actingAs($koordinator)->get(route('approvals.index'))->assertOk()
+            ->assertInertia(fn ($page) => $page->has('queue', 0));
         $this->actingAs($tl)->get(route('dashboard'))->assertOk()
             ->assertInertia(fn ($page) => $page->where('auth.approvals', 0)->has('approvals.queue', 0));
 
-        $this->act('verify', 'har', EmployeePosition::KoordinatorPemeliharaan)->assertRedirect();
+        $this->act('verify', 'har', EmployeePosition::ProjectLeader)->assertRedirect();
 
-        // Now the TL (who also inputs) sees it to setujui, on the dashboard and on Persetujuan.
+        // Now the TL (who also inputs) sees it to ketahui, on the dashboard and on Persetujuan.
         $this->actingAs($tl)->get(route('dashboard'))->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('dashboard')
                 ->where('auth.approvals', 1)
                 ->where('approvals.queue.0.action', 'approve')
+                ->where('approvals.queue.0.action_button', 'Ketahui')
                 ->where('approvals.queue.0.title', ReportModule::Har->label())
                 // The modules' charts are untouched (still deferred).
                 ->missing('har'));
@@ -393,30 +440,30 @@ class ReportWorkflowTest extends TestCase
             ->assertInertia(fn ($page) => $page->component('laporan/persetujuan')->has('queue', 1)->where('queue.0.action', 'approve'));
         $this->act('approve', 'har', EmployeePosition::TeamLeaderPemeliharaan)->assertRedirect();
         $this->actingAs($tl)->get(route('approvals.index'))->assertOk()
-            ->assertInertia(fn ($page) => $page->has('queue', 0)->where('history.0.caption', 'Menyetujui'));
+            ->assertInertia(fn ($page) => $page->has('queue', 0)->where('history.0.caption', 'Mengetahui'));
 
-        // The Project Leader signs "Mengetahui" in the report: listed, no action.
+        // The Project Leader's own step is in their history; no separate "Mengetahui" in-report signer any more.
         $this->actingAs($projectLeader)->get(route('approvals.index'))->assertOk()
-            ->assertInertia(fn ($page) => $page->has('queue', 0)->where('acknowledgements.0.title', ReportModule::Har->label())->where('acknowledgements.0.caption', 'Mengetahui'));
+            ->assertInertia(fn ($page) => $page->has('queue', 0)->where('history.0.caption', 'Disetujui Oleh')->has('acknowledgements', 0));
     }
 
-    public function test_the_koordinator_logistik_and_pdm_verify_and_the_tl_pemeliharaan_approves_from_their_inbox(): void
+    public function test_the_project_leader_approves_and_the_tl_pemeliharaan_acknowledges_logistik_and_pdm_from_their_inbox(): void
     {
         $tl = $this->signers[EmployeePosition::TeamLeaderPemeliharaan->value];
+        $projectLeader = $this->signers[EmployeePosition::ProjectLeader->value];
 
         foreach (['logistik' => EmployeePosition::KoordinatorLogistik, 'pdm' => EmployeePosition::KoordinatorPdm] as $module => $koordinatorPosition) {
-            $koordinator = $this->signers[$koordinatorPosition->value];
-            $this->assertTrue($koordinator->hasRole($module === 'logistik' ? RoleName::KoordinatorLogistik : RoleName::KoordinatorPdm));
             $this->submit($module);
+            $this->assertSame($koordinatorPosition->value, $this->workflow($module)->steps->firstWhere('sequence', 0)->position);
 
-            // Koordinator: Verifikasi on the dashboard & Persetujuan; the menu shows the count.
-            $this->actingAs($koordinator)->get(route('dashboard'))->assertOk()
+            // Project Leader: Setujui on the dashboard & Persetujuan; the menu shows the count.
+            $this->actingAs($projectLeader)->get(route('dashboard'))->assertOk()
                 ->assertInertia(fn ($page) => $page->where('auth.approvals', 1)->where('approvals.queue.0.action', 'verify')->where('approvals.queue.0.module', $module));
-            $this->actingAs($koordinator)->get(route('approvals.index'))->assertOk()
+            $this->actingAs($projectLeader)->get(route('approvals.index'))->assertOk()
                 ->assertInertia(fn ($page) => $page->where('queue.0.title', ReportModule::from($module)->label()));
-            $this->act('verify', $module, $koordinatorPosition)->assertRedirect();
+            $this->act('verify', $module, EmployeePosition::ProjectLeader)->assertRedirect();
 
-            // Then the TL Pemeliharaan approves it (not a TL Logistik / TL PdM).
+            // Then the TL Pemeliharaan acknowledges it (not a TL Logistik / TL PdM).
             $this->actingAs($tl)->get(route('approvals.index'))->assertOk()
                 ->assertInertia(fn ($page) => $page->where('queue', fn ($items): bool => collect($items)->contains(fn ($item): bool => $item['module'] === $module && $item['action'] === 'approve')));
             $this->act('approve', $module, EmployeePosition::TeamLeaderPemeliharaan)->assertRedirect();
@@ -432,55 +479,59 @@ class ReportWorkflowTest extends TestCase
         $this->withoutDefer();
         $maker = $this->makers['har'];
         $koordinator = $this->signers[EmployeePosition::KoordinatorPemeliharaan->value];
+        $projectLeader = $this->signers[EmployeePosition::ProjectLeader->value];
         $teamLeader = $this->signers[EmployeePosition::TeamLeaderPemeliharaan->value];
         $manager = $this->signers[EmployeePosition::ManagerUl->value];
         $titles = fn (User $user): array => $user->notifications()->get()->sortBy('created_at')->map(fn ($n): string => $n->data['title'])->values()->all();
 
         $this->submit('har');
-        $this->assertSame(['Laporan menunggu verifikasi Anda'], $titles($koordinator));
+        $this->assertSame(['Laporan menunggu persetujuan Anda'], $titles($projectLeader));
+        $this->assertSame([], $titles($koordinator), 'The Koordinator composed it: nothing to act on.');
         $this->assertSame([], $titles($teamLeader), 'Not the Team Leader\'s turn yet.');
-        $this->assertStringStartsWith('/har/laporan/dokumen?', $koordinator->notifications()->first()->data['url']);
-        $this->assertSame('laporan', $koordinator->notifications()->first()->data['category']);
+        $this->assertStringStartsWith('/har/laporan/dokumen?', $projectLeader->notifications()->first()->data['url']);
+        $this->assertSame('laporan', $projectLeader->notifications()->first()->data['category']);
 
-        $this->act('verify', 'har', EmployeePosition::KoordinatorPemeliharaan);
-        $this->assertSame(['Laporan menunggu persetujuan Anda'], $titles($teamLeader));
-        $this->assertSame(['Laporan Anda sudah diverifikasi'], $titles($maker));
+        $this->act('verify', 'har', EmployeePosition::ProjectLeader);
+        $this->assertSame(['Laporan menunggu Anda ketahui'], $titles($teamLeader));
+        $this->assertSame(['Laporan Anda sudah disetujui Project Leader'], $titles($maker));
 
-        $this->act('reject', 'har', EmployeePosition::TeamLeaderPemeliharaan);
+        $this->act('approve', 'har', EmployeePosition::TeamLeaderPemeliharaan);
+        $this->assertSame(['Laporan menunggu Anda ketahui'], $titles($manager));
+
+        $this->act('reject', 'har', EmployeePosition::ManagerUl);
         $this->assertContains('Laporan Anda ditolak', $titles($maker));
         $this->assertStringContainsString(self::REASON, $maker->notifications()->get()->firstWhere('data.title', 'Laporan Anda ditolak')->data['body']);
-        $this->assertSame([], $titles($manager));
     }
 
     public function test_a_signer_who_switched_laporan_notifications_off_gets_none(): void
     {
         $this->withoutDefer();
-        $koordinator = $this->signers[EmployeePosition::KoordinatorPemeliharaan->value];
-        $koordinator->forceFill(['notification_settings' => ['disabled' => ['laporan']]])->save();
+        $projectLeader = $this->signers[EmployeePosition::ProjectLeader->value];
+        $projectLeader->forceFill(['notification_settings' => ['disabled' => ['laporan']]])->save();
 
         $this->submit('har');
 
-        $this->assertSame(0, $koordinator->notifications()->count());
+        $this->assertSame(0, $projectLeader->notifications()->count());
     }
 
     // Test 5 — Penolakan di tiap tahap
 
-    public function test_the_koordinator_rejects_and_the_maker_fixes_and_resubmits(): void
+    public function test_the_project_leader_rejects_and_the_maker_fixes_and_resubmits(): void
     {
         $this->submit('logistik');
 
-        $this->actingAs($this->signers[EmployeePosition::KoordinatorLogistik->value])
+        $this->actingAs($this->signers[EmployeePosition::ProjectLeader->value])
             ->post(route('report-workflow.reject', 'logistik'), $this->target() + ['reason' => ''])
             ->assertSessionHasErrors('reason');
-        $this->act('reject', 'logistik', EmployeePosition::KoordinatorLogistik)->assertSessionHasNoErrors();
+        $this->act('reject', 'logistik', EmployeePosition::ProjectLeader)->assertSessionHasNoErrors();
 
-        $this->assertRejectedAndResubmittable('logistik', 'Koordinator Logistik', 'diajukan');
+        $this->assertRejectedAndResubmittable('logistik', 'Project Leader', 'diajukan');
     }
 
     public function test_the_team_leader_rejects_and_the_maker_fixes_and_resubmits(): void
     {
         $this->submit('har');
-        $this->act('verify', 'har', EmployeePosition::KoordinatorPemeliharaan);
+        $this->act('verify', 'har', EmployeePosition::ProjectLeader);
         $this->act('reject', 'har', EmployeePosition::TeamLeaderPemeliharaan)->assertSessionHasNoErrors();
 
         $this->assertRejectedAndResubmittable('har', 'Team Leader Pemeliharaan', 'verifikasi');
@@ -489,7 +540,7 @@ class ReportWorkflowTest extends TestCase
     public function test_the_manager_ul_rejects_and_the_maker_fixes_and_resubmits(): void
     {
         $this->submit('pdm');
-        $this->act('verify', 'pdm', EmployeePosition::KoordinatorPdm);
+        $this->act('verify', 'pdm', EmployeePosition::ProjectLeader);
         $this->act('approve', 'pdm', EmployeePosition::TeamLeaderPemeliharaan);
         $this->act('reject', 'pdm', EmployeePosition::ManagerUl)->assertSessionHasNoErrors();
 
@@ -500,30 +551,40 @@ class ReportWorkflowTest extends TestCase
     {
         $this->submit('har');
 
+        $this->act('reject', 'har', EmployeePosition::KoordinatorPemeliharaan)->assertForbidden();
         $this->act('reject', 'har', EmployeePosition::TeamLeaderPemeliharaan)->assertForbidden();
         $this->act('reject', 'har', EmployeePosition::ManagerUl)->assertForbidden();
         $this->assertSame(ReportStatus::Diajukan, $this->workflow('har')->status);
     }
 
-    // PdM: rantai persetujuan standar, tanda tangan dokumen khusus
+    // PdM: rantai yang sama; tanda tangan di dalam laporan = Project Leader + Koordinator PDM (tanpa PIC / staf)
 
-    public function test_the_pdm_report_keeps_its_koordinator_pemeliharaan_and_pic_pdm_signature_block(): void
+    public function test_the_pdm_report_follows_the_same_chain_and_signs_inside_with_the_project_leader_and_koordinator_pdm(): void
     {
         $this->submit('pdm');
 
         $workflow = $this->workflow('pdm');
-        $this->assertSame(['Koordinator PDM', 'Team Leader Pemeliharaan', 'Manager UL'], $workflow->steps->where('stage', 'pengesahan')->pluck('position')->values()->all());
-        $this->assertSame(
-            [['Mengetahui', 'Koordinator Pemeliharaan', 'Amir Koordinator Har'], ['Dibuat', 'PIC PDM', 'Pia PIC PDM']],
-            $workflow->steps->where('stage', 'tanda_tangan')->map(fn ($step): array => [$step->caption, $step->position, $step->employee->name])->values()->all(),
-        );
+        $this->assertSame(['Koordinator PDM', 'Project Leader', 'Team Leader Pemeliharaan', 'Manager UL'], $workflow->steps->where('stage', 'pengesahan')->pluck('position')->values()->all());
+        $this->assertCount(0, $workflow->steps->where('stage', 'tanda_tangan'));
 
         $this->actingAs($this->makers['pdm'])
             ->get(route('pdm.laporan.document.edit', $this->target()))
-            ->assertInertia(fn ($page) => $page->loadDeferredProps('document', fn ($page) => $page->where('content', fn (string $content): bool => str_contains($content, 'PIA PIC PDM') && str_contains($content, 'AMIR KOORDINATOR HAR') && ! str_contains($content, 'HERWIN PROJECT LEADER'))));
+            ->assertInertia(fn ($page) => $page->loadDeferredProps('document', fn ($page) => $page->where('content', fn (string $content): bool => str_contains($content, 'HERWIN PROJECT LEADER') && str_contains($content, 'DIAN KOORDINATOR PDM') && ! str_contains($content, 'PIA PIC PDM'))));
     }
 
-    // Halaman pengesahan: 2-row pyramid layout (kiri Disetujui Oleh TL · kanan Dibuat Oleh Koordinator · tengah bawah Mengetahui Manager UL)
+    public function test_the_in_report_block_is_the_project_leader_left_and_the_koordinator_right_without_office(): void
+    {
+        foreach ([ReportModule::Operasi, ReportModule::Har, ReportModule::K3, ReportModule::Logistik, ReportModule::Pdm] as $module) {
+            $html = app(ReportWorkflowService::class)->signatureBlocks($module, $this->unit, self::PERIOD['month'], self::PERIOD['year'])['laporan'];
+
+            $this->assertMatchesRegularExpression('/Disetujui Oleh.*Project Leader.*HERWIN PROJECT LEADER.*Disusun Oleh.*'.preg_quote(e(EmployeePosition::koordinatorFor($module->division())->value), '/').'/is', $html, $module->value);
+            $this->assertStringNotContainsString('Office', $html, $module->value);
+            $this->assertStringNotContainsString('PIC PDM', $html, $module->value);
+        }
+    }
+
+    // Halaman pengesahan (user, 2026-12-16): atas kiri Disetujui Oleh Project Leader · atas kanan Disusun Oleh Koordinator ·
+    // bawah kiri Mengetahui Team Leader · bawah kanan Mengetahui Manager UL
 
     public function test_the_lembar_pengesahan_prints_the_chain_in_workflow_order(): void
     {
@@ -531,12 +592,13 @@ class ReportWorkflowTest extends TestCase
 
         $content = $this->documentContent();
         $this->assertSame(1, preg_match('/<table\b[^>]*id="ttd-pengesahan".*?<\/table>/s', $content, $match));
-        $this->assertMatchesRegularExpression('/DISETUJUI OLEH.*Team Leader Pemeliharaan.*BUDI TL HAR.*DIBUAT OLEH.*Koordinator Pemeliharaan.*AMIR KOORDINATOR HAR.*<td[^>]*colspan="2"[^>]*>.*MENGETAHUI.*Manager UL.*CITRA MANAGER/s', $match[0]);
+        $this->assertMatchesRegularExpression('/<tr>.*Disetujui Oleh.*Project Leader.*HERWIN PROJECT LEADER.*Disusun Oleh.*Koordinator Pemeliharaan.*AMIR KOORDINATOR HAR.*<\/tr>\s*<tr>.*Mengetahui.*Team Leader Pemeliharaan.*BUDI TL HAR.*Mengetahui.*Manager UL.*CITRA MANAGER/s', $match[0]);
+        $this->assertStringNotContainsString('colspan', $match[0]);
         $this->assertStringNotContainsString('MEMERIKSA', $match[0]);
         $this->assertStringNotContainsString('MENGESAHKAN', $match[0]);
     }
 
-    public function test_all_five_divisions_render_pyramid_lembar_pengesahan_layout(): void
+    public function test_all_five_divisions_render_the_two_by_two_lembar_pengesahan_layout(): void
     {
         $workflows = app(ReportWorkflowService::class);
         $expectations = [
@@ -551,9 +613,9 @@ class ReportWorkflowTest extends TestCase
             $html = $workflows->signatureBlocks($module, $this->unit, self::PERIOD['month'], self::PERIOD['year'])['pengesahan'];
 
             $this->assertMatchesRegularExpression(
-                '/width:50%.*DISETUJUI OLEH.*'.preg_quote(e($tlPosition), '/').'.*'.preg_quote(e($tlName), '/').'.*width:50%.*DIBUAT OLEH.*'.preg_quote(e($koordinatorPosition), '/').'.*'.preg_quote(e($koordinatorName), '/').'.*<td[^>]*colspan="2"[^>]*>.*MENGETAHUI.*Manager UL.*CITRA MANAGER/is',
+                '/width:50%.*DISETUJUI OLEH.*Project Leader.*HERWIN PROJECT LEADER.*width:50%.*DISUSUN OLEH.*'.preg_quote(e($koordinatorPosition), '/').'.*'.preg_quote(e($koordinatorName), '/').'.*<\/tr>\s*<tr>.*width:50%.*MENGETAHUI.*'.preg_quote(e($tlPosition), '/').'.*'.preg_quote(e($tlName), '/').'.*width:50%.*MENGETAHUI.*Manager UL.*CITRA MANAGER/is',
                 $html,
-                "Pyramid Lembar Pengesahan mismatch for {$module->value}",
+                "Lembar Pengesahan mismatch for {$module->value}",
             );
         }
     }

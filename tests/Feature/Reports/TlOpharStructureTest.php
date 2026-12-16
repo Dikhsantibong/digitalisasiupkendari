@@ -46,9 +46,9 @@ class TlOpharStructureTest extends TestCase
     {
         $unit = $this->unit('PLTD Raha', UnitTlStructure::Ophar);
         $ophar = $this->signer(EmployeePosition::TeamLeaderOphar, RoleName::TeamLeaderOphar, $unit, 'Rudi TL Ophar');
-        $koordinatorHar = $this->signer(EmployeePosition::KoordinatorPemeliharaan, RoleName::KoordinatorPemeliharaan, $unit, 'Amir Koordinator Har');
-        $koordinatorOperasi = $this->signer(EmployeePosition::KoordinatorOperasi, RoleName::KoordinatorOperasi, $unit, 'Ahmad Koordinator Operasi');
-        $this->signer(EmployeePosition::ProjectLeader, RoleName::ProjectLeaderOperasi, $unit, 'Herwin PL');
+        $this->signer(EmployeePosition::KoordinatorPemeliharaan, RoleName::KoordinatorPemeliharaan, $unit, 'Amir Koordinator Har');
+        $this->signer(EmployeePosition::KoordinatorOperasi, RoleName::KoordinatorOperasi, $unit, 'Ahmad Koordinator Operasi');
+        $projectLeader = $this->signer(EmployeePosition::ProjectLeader, RoleName::ProjectLeaderOperasi, $unit, 'Herwin PL');
         $this->signer(EmployeePosition::OfficePemeliharaan, RoleName::KoordinatorPemeliharaan, $unit, 'Olla Office Har');
         $this->signer(EmployeePosition::OfficeOperasi, RoleName::KoordinatorOperasi, $unit, 'Oki Office Operasi');
         $target = ['unit_id' => $unit->id, ...self::PERIOD];
@@ -66,7 +66,7 @@ class TlOpharStructureTest extends TestCase
         $this->assertSame('Team Leader Ophar', $step->position);
         $this->assertSame('Rudi TL Ophar', $step->employee->name);
 
-        $this->actingAs($koordinatorHar)->post(route('report-workflow.verify', 'har'), $target)->assertSessionHasNoErrors();
+        $this->actingAs($projectLeader)->post(route('report-workflow.verify', 'har'), $target)->assertSessionHasNoErrors();
         $this->actingAs($ophar)->post(route('report-workflow.approve', 'har'), $target)->assertSessionHasNoErrors();
         $this->assertSame(ReportStatus::Disetujui, $this->workflow('har', $unit)->status);
 
@@ -75,7 +75,7 @@ class TlOpharStructureTest extends TestCase
         $operasiMaker = $this->userWithRole(RoleName::KoordinatorOperasi, $unit);
         $this->actingAs($operasiMaker)->post(route('report-workflow.submit', 'operasi'), $target)->assertSessionHasNoErrors();
         $this->assertSame('Team Leader Ophar', $this->workflow('operasi', $unit)->steps->firstWhere('sequence', 2)->position);
-        $this->actingAs($koordinatorOperasi)->post(route('report-workflow.verify', 'operasi'), $target)->assertSessionHasNoErrors();
+        $this->actingAs($projectLeader)->post(route('report-workflow.verify', 'operasi'), $target)->assertSessionHasNoErrors();
         $this->actingAs($ophar)->post(route('report-workflow.approve', 'operasi'), $target)->assertSessionHasNoErrors();
         $this->assertSame(ReportStatus::Disetujui, $this->workflow('operasi', $unit)->status);
     }
@@ -97,7 +97,10 @@ class TlOpharStructureTest extends TestCase
         $this->assertSame('Project Leader', $step->position);
         $this->assertSame('Herwin PL', $step->employee->name);
 
-        $this->actingAs($koordinator)->post(route('report-workflow.verify', 'k3'), $target)->assertSessionHasNoErrors();
+        // The Project Leader approves (step 1) and then also takes the TL "Mengetahui" step (step 2).
+        $this->assertSame('Kiki Koordinator K3', $this->workflow('k3', $unit)->steps->firstWhere('sequence', 0)->employee->name);
+        $this->actingAs($koordinator)->post(route('report-workflow.verify', 'k3'), $target)->assertForbidden();
+        $this->actingAs($projectLeader)->post(route('report-workflow.verify', 'k3'), $target)->assertSessionHasNoErrors();
         $this->actingAs($projectLeader)->post(route('report-workflow.approve', 'k3'), $target)->assertSessionHasNoErrors();
         $this->assertSame(ReportStatus::Disetujui, $this->workflow('k3', $unit)->status);
     }

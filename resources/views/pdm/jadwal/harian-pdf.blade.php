@@ -289,7 +289,7 @@
         <tr>
             <td>
                 <div>Menyetujui,</div>
-                <div style="font-weight: bold; margin-top: 1px;">{{ $meta?->disetujui_jabatan ?: 'Team Leader Pemeliharaan' }}</div>
+                <div style="font-weight: bold; margin-top: 1px;">{{ $meta?->disetujui_jabatan ?: 'Project Leader' }}</div>
                 <div class="sign-space">&nbsp;</div>
                 <div style="font-weight: bold; text-decoration: underline;">{{ $meta?->disetujui_nama ?: '..........................................' }}</div>
             </td>

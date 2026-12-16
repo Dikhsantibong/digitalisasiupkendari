@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\ActivityEvent;
 use App\Enums\ReportModule;
 use App\Models\ReportWorkflow;
+use App\Models\ReportWorkflowStep;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\Notifications\EventNotifier;
@@ -40,7 +41,7 @@ class ReportWorkflowController extends Controller
 
         $next = $module->isPengusahaan()
             ? "disetujui {$module->teamLeaderPosition()->value}"
-            : 'diverifikasi Koordinator';
+            : 'disetujui Project Leader';
 
         return $this->done($workflow, "Mengajukan {$module->label()} {$unit->name} periode {$month}/{$year}", "Laporan diajukan untuk {$next}.");
     }
@@ -53,7 +54,9 @@ class ReportWorkflowController extends Controller
         $workflow = $this->workflows->verify($request->user(), $workflow, $validated['note'] ?? null);
         $this->events->reportWorkflow($workflow, 'verifikasi', $request->user());
 
-        return $this->done($workflow, "Memverifikasi {$module->label()} {$workflow->unit->name} periode {$workflow->month}/{$workflow->year}", "Laporan diverifikasi dan diteruskan ke {$module->teamLeaderPosition()->value} untuk disetujui.");
+        return $this->done($workflow, "Memverifikasi {$module->label()} {$workflow->unit->name} periode {$workflow->month}/{$workflow->year}", $this->isProjectChain($workflow)
+            ? 'Laporan disetujui dan diteruskan ke Team Leader (Mengetahui).'
+            : "Laporan diverifikasi dan diteruskan ke {$module->teamLeaderPosition()->value} untuk disetujui.");
     }
 
     public function reject(Request $request, ReportModule $module): RedirectResponse
@@ -75,7 +78,9 @@ class ReportWorkflowController extends Controller
         $workflow = $this->workflows->approve($request->user(), $workflow, $validated['note'] ?? null);
         $this->events->reportWorkflow($workflow, 'setujui', $request->user());
 
-        return $this->done($workflow, "Menyetujui {$module->label()} {$workflow->unit->name} periode {$workflow->month}/{$workflow->year}", 'Laporan disetujui dan diteruskan ke Manager UL untuk pengesahan.');
+        return $this->done($workflow, "Menyetujui {$module->label()} {$workflow->unit->name} periode {$workflow->month}/{$workflow->year}", $this->isProjectChain($workflow)
+            ? 'Laporan diketahui dan diteruskan ke Manager UL (Mengetahui).'
+            : 'Laporan disetujui dan diteruskan ke Manager UL untuk pengesahan.');
     }
 
     public function ratify(Request $request, ReportModule $module): RedirectResponse
@@ -86,7 +91,7 @@ class ReportWorkflowController extends Controller
         $workflow = $this->workflows->ratify($request->user(), $workflow, $validated['note'] ?? null);
         $this->events->reportWorkflow($workflow, 'sahkan', $request->user());
 
-        return $this->done($workflow, "Mengesahkan {$module->label()} {$workflow->unit->name} periode {$workflow->month}/{$workflow->year}", 'Laporan disahkan dan telah FINAL.');
+        return $this->done($workflow, "Mengesahkan {$module->label()} {$workflow->unit->name} periode {$workflow->month}/{$workflow->year}", $this->isProjectChain($workflow) ? 'Laporan diketahui Manager UL dan telah FINAL.' : 'Laporan disahkan dan telah FINAL.');
     }
 
     /**
@@ -110,6 +115,15 @@ class ReportWorkflowController extends Controller
         abort_if($workflow === null, 404, 'Laporan belum diajukan.');
 
         return $workflow;
+    }
+
+    /**
+     * A Laporan Project under the chain Koordinator → Project Leader → TL & Manager UL mengetahui (user, 2026-12-16).
+     */
+    private function isProjectChain(ReportWorkflow $workflow): bool
+    {
+        return ! $workflow->module->isPengusahaan()
+            && $workflow->steps->contains(fn (ReportWorkflowStep $s): bool => $s->isPengesahan() && $s->sequence === 0);
     }
 
     private function done(ReportWorkflow $workflow, string $description, string $message): RedirectResponse

@@ -16,6 +16,7 @@ use Illuminate\Support\Carbon;
  *
  * @property int $id
  * @property int $unit_id
+ * @property int|null $source_unit_id the pembangkit the entry belongs to (null = only the TL sees it)
  * @property string $category
  * @property int $year
  * @property int $month
@@ -34,7 +35,7 @@ use Illuminate\Support\Carbon;
  * @property list<string>|null $photos
  */
 #[Fillable([
-    'unit_id', 'category', 'year', 'month', 'sort_order', 'activity_date', 'groups', 'hasil_pekerjaan',
+    'unit_id', 'source_unit_id', 'category', 'year', 'month', 'sort_order', 'activity_date', 'groups', 'hasil_pekerjaan',
     'material_nama', 'material_no_part', 'jumlah', 'data', 'no_lh05', 'no_sr_ba', 'no_tug9', 'no_wo_spki', 'photos', 'input_by',
 ])]
 class HarLaporanKegiatan extends Model

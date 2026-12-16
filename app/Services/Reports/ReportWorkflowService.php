@@ -16,8 +16,18 @@ use Illuminate\Support\Facades\View;
 use Illuminate\Validation\ValidationException;
 
 /**
- * The verification & pengesahan workflow of the Laporan Pembangkit, in the
- * hierarchy pemeriksaan → persetujuan → pengesahan:
+ * The verification & pengesahan workflow of the Laporan Pembangkit.
+ *
+ * Laporan Project (user, 2026-12-16, {@see ReportModule::pengesahanSigners()}):
+ *
+ *   DRAFT ─ajukan (Koordinator: "Disusun Oleh", step 0 signed at once)→
+ *   DIAJUKAN ─verify (Project Leader, "Disetujui Oleh")→ VERIFIKASI
+ *   ─approve (Team Leader, "Mengetahui")→ DISETUJUI ─ratify (Manager UL,
+ *   "Mengetahui", always last)→ DISAHKAN → FINAL
+ *
+ * Workflows diajukan before keep their frozen steps (1 Koordinator memeriksa,
+ * 2 TL menyetujui, 3 Manager UL mengesahkan + Project Leader / Office in the
+ * report) and finish that way. The flow below is the original one:
  *
  *   DRAFT ─ajukan→ DIAJUKAN ─verifikasi (Koordinator divisi, memeriksa)→
  *   VERIFIKASI ─setujui (Team Leader sesuai modul, menyetujui)→ DISETUJUI
@@ -102,8 +112,8 @@ class ReportWorkflowService
             return null;
         }
 
-        // Nobody acts on the first step of a report they submitted themselves.
-        if ($workflow->submitted_by === $user->id && $step->is($workflow->steps->first(fn (ReportWorkflowStep $s): bool => $s->isPengesahan()))) {
+        // Nobody acts on the first acting step of a report they submitted themselves.
+        if ($workflow->submitted_by === $user->id && $step->is($workflow->steps->first(fn (ReportWorkflowStep $s): bool => $s->isPengesahan() && $s->sequence >= 1))) {
             return null;
         }
 
@@ -155,8 +165,8 @@ class ReportWorkflowService
             $from = $workflow->exists ? $workflow->status : ReportStatus::Draft;
             $resubmitted = $from === ReportStatus::Ditolak;
 
-            // The report waits for the first signer of its chain (a Laporan Pengusahaan: the Team Leader).
-            $firstSequence = min(array_column(array_filter($signers, fn (array $s): bool => $s['stage'] === ReportWorkflowStep::STAGE_PENGESAHAN), 'sequence'));
+            // The report waits for the first acting signer of its chain (Project Leader; a Laporan Pengusahaan: the Team Leader).
+            $firstSequence = min(array_column(array_filter($signers, fn (array $s): bool => $s['stage'] === ReportWorkflowStep::STAGE_PENGESAHAN && $s['sequence'] >= 1), 'sequence'));
 
             $workflow->fill([
                 'status' => ReportStatus::awaitingStep($firstSequence),
@@ -170,12 +180,16 @@ class ReportWorkflowService
 
             $workflow->steps()->delete();
             foreach ($signers as $signer) {
+                // Step 0 (the Koordinator, "Disusun Oleh") is signed by the submission itself.
+                $composed = $signer['stage'] === ReportWorkflowStep::STAGE_PENGESAHAN && $signer['sequence'] === 0;
                 $workflow->steps()->create([
                     'stage' => $signer['stage'],
                     'sequence' => $signer['sequence'],
                     'caption' => $signer['caption'],
                     'position' => $signer['position']->value,
                     'employee_id' => $signer['employee']->id,
+                    'signed_by' => $composed ? $user->id : null,
+                    'signed_at' => $composed ? now() : null,
                 ]);
             }
 
@@ -247,8 +261,9 @@ class ReportWorkflowService
         return [
             'module' => $module->value,
             'status' => $status->value,
-            'status_label' => $module->statusLabel($status),
+            'status_label' => $this->statusLabelOf($module, $workflow),
             'status_tone' => $status->tone(),
+            'action_labels' => $this->actionLabelsOf($module, $workflow),
             'editable' => $status->isEditable(),
             'submitted' => $workflow?->submitted_at ? ['by' => $userName($workflow->submitter), 'at' => $workflow->submitted_at->toIso8601String()] : null,
             'verification' => $workflow?->verified_at ? [
@@ -317,10 +332,26 @@ class ReportWorkflowService
             ];
         })->values()->all();
 
+        $pengesahan = $cells(ReportWorkflowStep::STAGE_PENGESAHAN);
+        $laporan = $cells(ReportWorkflowStep::STAGE_TANDA_TANGAN);
+        // Laporan Project (user, 2026-12-16): the in-report block is the Project Leader
+        // (left) and the Koordinator (right) of the chain — no separate Office signer.
+        // Like every in-report signer, their marks print once the report is FINAL.
+        if ($laporan === [] && ! $module->isPengusahaan()) {
+            $bySequence = array_combine($rows->where('stage', ReportWorkflowStep::STAGE_PENGESAHAN)->pluck('sequence')->values()->all(), $pengesahan);
+            if (isset($bySequence[0], $bySequence[1])) {
+                $unsigned = ['mode' => null, 'qr' => null, 'image' => null, 'verify_url' => null, 'signed_at' => null];
+                $laporan = array_map(
+                    fn (array $cell): array => $final ? $cell : [...$cell, ...$unsigned],
+                    [$bySequence[1], $bySequence[0]],
+                );
+            }
+        }
+
         return [
-            // Printed in workflow order: Memeriksa · Menyetujui · Mengesahkan.
-            'pengesahan' => View::make('reports.partials.signature-block', ['id' => 'ttd-pengesahan', 'signers' => $cells(ReportWorkflowStep::STAGE_PENGESAHAN)])->render(),
-            'laporan' => View::make('reports.partials.signature-block', ['id' => 'ttd-laporan', 'signers' => $cells(ReportWorkflowStep::STAGE_TANDA_TANGAN)])->render(),
+            // Laporan Project: PL · Koordinator over TL · Manager UL; earlier chains: Memeriksa · Menyetujui · Mengesahkan.
+            'pengesahan' => View::make('reports.partials.signature-block', ['id' => 'ttd-pengesahan', 'signers' => $pengesahan])->render(),
+            'laporan' => View::make('reports.partials.signature-block', ['id' => 'ttd-laporan', 'signers' => $laporan])->render(),
         ];
     }
 
@@ -426,6 +457,40 @@ class ReportWorkflowService
             'image' => null,
             'current' => false,
         ], $this->resolveSigners($module, $unit));
+    }
+
+    /**
+     * The status text of a report: a Laporan Project diajukan under the
+     * earlier chain (step 1 = Koordinator memeriksa) keeps the earlier wording.
+     */
+    private function statusLabelOf(ReportModule $module, ?ReportWorkflow $workflow): string
+    {
+        $status = $this->status($workflow);
+
+        return $this->isEarlierChain($module, $workflow) ? $status->label() : $module->statusLabel($status);
+    }
+
+    /**
+     * @return array<string, array{button: string, title: string, description: string}>
+     */
+    private function actionLabelsOf(ReportModule $module, ?ReportWorkflow $workflow): array
+    {
+        return $this->isEarlierChain($module, $workflow) ? [
+            'verify' => ['button' => 'Verifikasi', 'title' => 'Verifikasi Laporan', 'description' => 'Sebagai Koordinator, Anda menyatakan isi laporan telah diperiksa. Laporan diteruskan ke Team Leader untuk disetujui.'],
+            'approve' => ['button' => 'Setujui', 'title' => 'Setujui Laporan', 'description' => 'Sebagai Team Leader, Anda menyetujui laporan yang telah diperiksa Koordinator. Laporan diteruskan ke Manager UL untuk disahkan.'],
+            'ratify' => ['button' => 'Sahkan', 'title' => 'Sahkan Laporan', 'description' => 'Sebagai Manager UL, Anda memberikan pengesahan terakhir. Laporan menjadi FINAL dan tidak dapat diubah lagi.'],
+        ] : $module->actionLabels();
+    }
+
+    /**
+     * A Laporan Project whose frozen chain has no step 0 (diajukan before 2026-12-16).
+     */
+    private function isEarlierChain(ReportModule $module, ?ReportWorkflow $workflow): bool
+    {
+        return ! $module->isPengusahaan()
+            && $workflow !== null
+            && $workflow->steps->isNotEmpty()
+            && ! $workflow->steps->contains(fn (ReportWorkflowStep $s): bool => $s->isPengesahan() && $s->sequence === 0);
     }
 
     private function employeeOf(User $user): ?Employee

@@ -243,5 +243,9 @@
             </div>
         </div>
     @endif
+    {{-- Lembar menu Jadwal: tanda tangan Project Leader (kiri) & Koordinator Pemeliharaan (kanan) (user, 2026-12-16). --}}
+    @if ($lembar->menu() === 'jadwal')
+        @include('reports.partials.jadwal-signatures', ['unit' => $unit, 'division' => 'pemeliharaan'])
+    @endif
 </body>
 </html>

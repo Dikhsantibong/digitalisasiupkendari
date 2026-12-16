@@ -20,9 +20,10 @@ class PdmJadwalSigners
 {
     /** @var array<string, array<string, array{0: EmployeePosition, 1: string}>> type => role => [jabatan holder, default jabatan text] */
     private const ROLES = [
-        // Jadwal Harian PdM: disetujui TL Pemeliharaan, dibuat Koordinator PDM (user, 2026-11-09).
+        // Jadwal Harian PdM: dibuat Koordinator PDM (user, 2026-11-09); disetujui Project Leader
+        // (user, 2026-12-16: every jadwal = Project Leader kiri, Koordinator kanan).
         'harian' => [
-            'disetujui' => [EmployeePosition::TeamLeaderPemeliharaan, 'Team Leader Pemeliharaan'],
+            'disetujui' => [EmployeePosition::ProjectLeader, 'Project Leader'],
             'dibuat' => [EmployeePosition::KoordinatorPdm, 'Koordinator PDM'],
         ],
         'default' => [
@@ -51,8 +52,11 @@ class PdmJadwalSigners
         foreach (self::ROLES[$type] ?? self::ROLES['default'] as $role => [$position, $jabatan]) {
             $chosen = $meta->{"{$role}_employee_id"} ? Employee::query()->find($meta->{"{$role}_employee_id"}) : null;
             $typed = trim((string) $meta->{"{$role}_nama"});
-            // A sheet saved under the old TL PdM jabatan gets the new signer, not the old pick.
-            if ($chosen !== null && in_array(trim((string) $meta->{"{$role}_jabatan"}), self::OLD_JABATAN, true) && $chosen->position !== $position->value) {
+            // A sheet saved under the old TL PdM jabatan gets the new signer, not the old pick; so does a Jadwal
+            // Harian whose "disetujui" was the TL Pemeliharaan (the Project Leader approves since 2026-12-16).
+            $oldHarianTl = $type === 'harian' && $role === 'disetujui'
+                && in_array(trim((string) $meta->{"{$role}_jabatan"}), ['', 'Team Leader Pemeliharaan', 'Team Leader Ophar'], true);
+            if ($chosen !== null && (in_array(trim((string) $meta->{"{$role}_jabatan"}), self::OLD_JABATAN, true) || $oldHarianTl) && $chosen->position !== $position->value) {
                 $chosen = null;
                 $typed = '';
             }
@@ -71,6 +75,9 @@ class PdmJadwalSigners
             }
             // A default jabatan text follows the holder whose name is printed.
             $savedJabatan = trim((string) $meta->{"{$role}_jabatan"});
+            if ($oldHarianTl && $chosen === null) {
+                $savedJabatan = '';
+            }
             $meta->{"{$role}_jabatan"} = match (true) {
                 $holder !== null && ($savedJabatan === '' || $savedJabatan === $jabatan || in_array($savedJabatan, self::OLD_JABATAN, true)) => $holder->position,
                 $savedJabatan === '' || in_array($savedJabatan, self::OLD_JABATAN, true) => $jabatan,

@@ -78,4 +78,6 @@ Route::middleware(['auth', 'verified'])
 
         // Resume Statistik: realisasi shift harian & pekerjaan per operator.
         Route::get('resume', [ResumeController::class, 'index'])->name('resume.index');
+        // Resume per pegawai sebagai PDF (kepatuhan input jadwal, logsheet & status mesin).
+        Route::get('resume/pdf', [ResumeController::class, 'pdf'])->name('resume.pdf');
     });

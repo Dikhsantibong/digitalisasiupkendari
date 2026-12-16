@@ -11,9 +11,10 @@ use App\Models\PdmDocumentRecord;
 /**
  * The reports that go through the verification & pengesahan workflow:
  *
- * - the Laporan Pembangkit (Akses 1) of every divisi — Koordinator memeriksa,
- *   Team Leader menyetujui, Manager UL mengesahkan, signed inside by Project
- *   Leader + Office;
+ * - the Laporan Project (Akses 1) of every divisi (user, 2026-12-16) — disusun
+ *   oleh the Koordinator of the divisi (signed when diajukan), disetujui oleh
+ *   the Project Leader, diketahui oleh the Team Leader and the Manager UL
+ *   (last → FINAL); no Office (staf) signer;
  * - the Laporan Pengusahaan (Akses 2) of Operasi, Pemeliharaan and K3 —
  *   diajukan by the divisi's Staf, Team Leader menyetujui, Manager UL
  *   mengesahkan; no Koordinator and no Project Leader.
@@ -157,52 +158,85 @@ enum ReportModule: string
     }
 
     /**
-     * The approval chain — and the Lembar Pengesahan, printed in the same
-     * order. Sequence 1 Koordinator memeriksa (verifikasi), 2 Team Leader
-     * menyetujui, 3 Manager UL mengesahkan (last). A Laporan Pengusahaan has
-     * no Koordinator: its chain starts at the Team Leader (sequence 2).
+     * The approval chain — and the Lembar Pengesahan.
+     *
+     * Laporan Project (user, 2026-12-16): sequence 0 Koordinator "Disusun
+     * Oleh" (signed when diajukan, takes no action), 1 Project Leader
+     * "Disetujui Oleh", 2 Team Leader "Mengetahui", 3 Manager UL "Mengetahui"
+     * (last → FINAL). Printed with the Project Leader top left, the
+     * Koordinator top right, the Team Leader bottom left and the Manager UL
+     * bottom right.
+     *
+     * A Laporan Pengusahaan: 2 Team Leader menyetujui, 3 Manager UL mengesahkan.
      *
      * @return list<array{caption: string, position: EmployeePosition, sequence: int}>
      */
     public function pengesahanSigners(): array
     {
-        $chain = [
-            ['caption' => 'Menyetujui', 'position' => $this->teamLeaderPosition(), 'sequence' => 2],
-            ['caption' => 'Mengesahkan', 'position' => EmployeePosition::ManagerUl, 'sequence' => 3],
-        ];
+        if ($this->isPengusahaan()) {
+            return [
+                ['caption' => 'Menyetujui', 'position' => $this->teamLeaderPosition(), 'sequence' => 2],
+                ['caption' => 'Mengesahkan', 'position' => EmployeePosition::ManagerUl, 'sequence' => 3],
+            ];
+        }
 
-        return $this->isPengusahaan()
-            ? $chain
-            : [['caption' => 'Memeriksa', 'position' => EmployeePosition::koordinatorFor($this->division()), 'sequence' => 1], ...$chain];
+        return [
+            ['caption' => self::CAPTION_DISUSUN, 'position' => $this->koordinatorPosition(), 'sequence' => 0],
+            ['caption' => self::CAPTION_DISETUJUI, 'position' => EmployeePosition::ProjectLeader, 'sequence' => 1],
+            ['caption' => self::CAPTION_MENGETAHUI, 'position' => $this->teamLeaderPosition(), 'sequence' => 2],
+            ['caption' => self::CAPTION_MENGETAHUI, 'position' => EmployeePosition::ManagerUl, 'sequence' => 3],
+        ];
+    }
+
+    public const CAPTION_DISUSUN = 'Disusun Oleh';
+
+    public const CAPTION_DISETUJUI = 'Disetujui Oleh';
+
+    public const CAPTION_MENGETAHUI = 'Mengetahui';
+
+    /**
+     * The Koordinator who composes (menyusun) the Laporan Project of the divisi.
+     */
+    public function koordinatorPosition(): EmployeePosition
+    {
+        return EmployeePosition::koordinatorFor($this->division());
     }
 
     /**
-     * The signature block inside the report (after the Lembar Pengesahan):
-     * Project Leader + the Office of the report's divisi; the PdM report is
-     * signed by the Koordinator Pemeliharaan + PIC PDM instead; a Laporan
-     * Pengusahaan has none. Not part of the approval chain: the signers are
-     * frozen when the report is diajukan and their signatures print once the
-     * Manager UL has made it FINAL.
+     * What the user does at an acting step of this report (1, 2, 3) — the
+     * dialog / button texts of the workflow panel and the approval inbox.
+     *
+     * @return array<string, array{button: string, title: string, description: string}>
+     */
+    public function actionLabels(): array
+    {
+        if ($this->isPengusahaan()) {
+            return [
+                'verify' => ['button' => 'Verifikasi', 'title' => 'Verifikasi Laporan', 'description' => 'Sebagai Koordinator, Anda menyatakan isi laporan telah diperiksa.'],
+                'approve' => ['button' => 'Setujui', 'title' => 'Setujui Laporan', 'description' => 'Sebagai Team Leader, Anda menyetujui laporan yang diajukan Staf. Laporan diteruskan ke Manager UL untuk disahkan.'],
+                'ratify' => ['button' => 'Sahkan', 'title' => 'Sahkan Laporan', 'description' => 'Sebagai Manager UL, Anda memberikan pengesahan terakhir. Laporan menjadi FINAL dan tidak dapat diubah lagi.'],
+            ];
+        }
+
+        return [
+            'verify' => ['button' => 'Setujui', 'title' => 'Setujui Laporan', 'description' => 'Sebagai Project Leader, Anda menyetujui laporan yang disusun Koordinator. Laporan diteruskan ke Team Leader (Mengetahui).'],
+            'approve' => ['button' => 'Ketahui', 'title' => 'Mengetahui Laporan', 'description' => 'Sebagai Team Leader, Anda mengetahui laporan yang telah disetujui Project Leader. Laporan diteruskan ke Manager UL (Mengetahui).'],
+            'ratify' => ['button' => 'Ketahui', 'title' => 'Mengetahui Laporan', 'description' => 'Sebagai Manager UL, Anda mengetahui laporan ini sebagai tahap terakhir. Laporan menjadi FINAL dan tidak dapat diubah lagi.'],
+        ];
+    }
+
+    /**
+     * Separate in-report signers that do not act (frozen as "tanda_tangan"
+     * steps). None any more (user, 2026-12-16): the Office (staf) is gone and
+     * the in-report block of a Laporan Project is the Project Leader (left) +
+     * the Koordinator (right) of its own chain. Workflows diajukan earlier keep
+     * their frozen tanda_tangan steps.
      *
      * @return list<array{caption: string, position: EmployeePosition}>
      */
     public function reportSigners(): array
     {
-        if ($this->isPengusahaan()) {
-            return [];
-        }
-
-        if ($this === self::Pdm) {
-            return [
-                ['caption' => 'Mengetahui', 'position' => EmployeePosition::KoordinatorPemeliharaan],
-                ['caption' => 'Dibuat', 'position' => EmployeePosition::PicPdm],
-            ];
-        }
-
-        return [
-            ['caption' => 'Mengetahui', 'position' => EmployeePosition::ProjectLeader],
-            ['caption' => 'Dibuat', 'position' => EmployeePosition::officeFor($this->division())],
-        ];
+        return [];
     }
 
     /**
@@ -211,9 +245,19 @@ enum ReportModule: string
      */
     public function statusLabel(ReportStatus $status): string
     {
-        return $this->isPengusahaan() && $status === ReportStatus::Verifikasi
-            ? 'Diajukan — Menunggu Persetujuan Team Leader'
-            : $status->label();
+        if ($this->isPengusahaan()) {
+            return $status === ReportStatus::Verifikasi
+                ? 'Diajukan — Menunggu Persetujuan Team Leader'
+                : $status->label();
+        }
+
+        return match ($status) {
+            ReportStatus::Diajukan => 'Diajukan Koordinator — Menunggu Persetujuan Project Leader',
+            ReportStatus::Verifikasi => 'Disetujui Project Leader — Menunggu Team Leader (Mengetahui)',
+            ReportStatus::Disetujui => 'Diketahui Team Leader — Menunggu Manager UL (Mengetahui)',
+            ReportStatus::Disahkan => 'Diketahui Manager UL',
+            default => $status->label(),
+        };
     }
 
     /**

@@ -147,5 +147,6 @@
             </tbody>
         </table>
     @endif
+    @include('reports.partials.jadwal-signatures', ['unit' => $unit ?? null, 'division' => 'logistik'])
 </body>
 </html>

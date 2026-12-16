@@ -9,9 +9,14 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Services\Operator\OperatorResume;
 use App\Services\Operator\PresenceRecorder;
+use App\Services\Operator\ResumeCompliance;
 use App\Support\Indonesian;
+use App\Support\JadwalPdf;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -25,15 +30,94 @@ use Inertia\Response;
  * The approvers (operator.absensi.write) and the read-only supervisors
  * (operator.absensi.view without presensi, e.g. TL Operasi, Manager UL) see
  * every employee of the unit; an operator sees only their own resume.
+ *
+ * Kepatuhan input (user, 2026-12-16): what each employee was scheduled to
+ * input and did or did not — jadwal tasks, logsheet hours of their shifts and
+ * status mesin ({@see ResumeCompliance}); deferred props, and a plain
+ * black-and-white PDF per employee (pdf()).
  */
 class ResumeController extends Controller
 {
     public function __construct(
         private readonly OperatorResume $resume,
         private readonly PresenceRecorder $presence,
+        private readonly ResumeCompliance $compliance,
     ) {}
 
     public function index(Request $request): Response
+    {
+        [$unit, $units, $month, $year, $now, $employees, $selected, $detail, $seesAll, $me] = $this->resolve($request);
+
+        // Computed once for both deferred props (the jadwal of every table × day of the month).
+        $compliance = null;
+        $kepatuhan = function () use (&$compliance, $unit, $employees, $month, $year): array {
+            return $compliance ??= $this->compliance->forEmployees($unit, array_column($employees, 'id'), $month, $year);
+        };
+
+        return Inertia::render('operator/resume/index', [
+            'unit' => ['id' => $unit->id, 'name' => $unit->name],
+            'filters' => ['unit_id' => $unit->id, 'month' => $month, 'year' => $year, 'employee_id' => $detail?->id],
+            'period_label' => Indonesian::monthName($month).' '.$year,
+            'options' => [
+                'units' => $units->map(fn (Unit $u): array => ['id' => $u->id, 'name' => $u->name])->all(),
+                'years' => range($now->year - 1, $now->year + 1),
+                'pekerjaan' => OperatorResume::PEKERJAAN,
+                // Each employee's pekerjaan follow their bagian (row.bagian).
+                'pekerjaan_bagian' => OperatorResume::pekerjaanLabels(),
+                'absen' => OperatorResume::ABSENCE_CODES,
+            ],
+            'employees' => $employees,
+            'selected' => $selected,
+            'days' => $detail !== null ? $this->resume->days($unit, $detail, $month, $year) : [],
+            'sees_all' => $seesAll,
+            'me_id' => $me?->id,
+            // Per employee: the counts only; the lists for the selected one.
+            'kepatuhan_ringkas' => Inertia::defer(fn (): array => collect($kepatuhan())->map(fn (array $row): array => [
+                'jadwal' => collect($row['jadwal'])->only(['total', 'diinput', 'tidak', 'berjalan'])->all(),
+                'logsheet' => $row['logsheet'] === null ? null : collect($row['logsheet'])->only(['shifts', 'jam_wajib', 'jam_diisi', 'jam_kosong', 'status_wajib', 'status_kosong'])->all(),
+            ])->all(), 'kepatuhan'),
+            'kepatuhan' => Inertia::defer(fn (): ?array => $detail !== null ? ($kepatuhan()[$detail->id] ?? null) : null, 'kepatuhan'),
+        ]);
+    }
+
+    /**
+     * The resume of one employee as a plain A4 PDF: kehadiran, kegiatan,
+     * kepatuhan input (jadwal, logsheet, status mesin) and the day-by-day list.
+     */
+    public function pdf(Request $request): HttpResponse
+    {
+        [$unit, , $month, $year, , , $selected, $detail] = $this->resolve($request);
+        abort_if($detail === null || $selected === null, 404);
+
+        $kepatuhan = $this->compliance->forEmployees($unit, [$detail->id], $month, $year)[$detail->id];
+        $period = Indonesian::monthName($month).' '.$year;
+
+        $pdf = Pdf::loadView('operator.resume-pdf', [
+            'unit' => $unit,
+            'periodLabel' => $period,
+            'employee' => $selected,
+            'pekerjaan' => OperatorResume::pekerjaanLabels()[$selected['bagian']] ?? OperatorResume::PEKERJAAN,
+            'absen' => OperatorResume::ABSENCE_CODES,
+            'days' => $this->resume->days($unit, $detail, $month, $year),
+            'kepatuhan' => $kepatuhan,
+            'printedAt' => Carbon::now(PresenceRecorder::TIMEZONE)->format('d/m/Y H:i'),
+            ...JadwalPdf::logos(),
+        ])->setPaper('a4', 'portrait');
+
+        $filename = sprintf('Resume_%s_%04d_%02d.pdf', preg_replace('/[^A-Za-z0-9]+/', '_', $selected['name']), $year, $month);
+
+        return response($pdf->output(), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+        ]);
+    }
+
+    /**
+     * The unit, period and employees the viewer may see, and the selected one.
+     *
+     * @return array{0: Unit, 1: Collection<int, Unit>, 2: int, 3: int, 4: Carbon, 5: list<array<string, mixed>>, 6: array<string, mixed>|null, 7: Employee|null, 8: bool, 9: Employee|null}
+     */
+    private function resolve(Request $request): array
     {
         $user = $request->user();
         abort_unless($user->hasPermissionTo(PermissionName::OperatorPresensi) || $user->hasPermissionTo(PermissionName::OperatorAbsensiView), 403);
@@ -65,24 +149,7 @@ class ResumeController extends Controller
             ?? ($employees[0] ?? null);
         $detail = $selected !== null ? Employee::query()->find($selected['id']) : null;
 
-        return Inertia::render('operator/resume/index', [
-            'unit' => ['id' => $unit->id, 'name' => $unit->name],
-            'filters' => ['unit_id' => $unit->id, 'month' => $month, 'year' => $year, 'employee_id' => $detail?->id],
-            'period_label' => Indonesian::monthName($month).' '.$year,
-            'options' => [
-                'units' => $units->map(fn (Unit $u): array => ['id' => $u->id, 'name' => $u->name])->all(),
-                'years' => range($now->year - 1, $now->year + 1),
-                'pekerjaan' => OperatorResume::PEKERJAAN,
-                // Each employee's pekerjaan follow their bagian (row.bagian).
-                'pekerjaan_bagian' => OperatorResume::pekerjaanLabels(),
-                'absen' => OperatorResume::ABSENCE_CODES,
-            ],
-            'employees' => $employees,
-            'selected' => $selected,
-            'days' => $detail !== null ? $this->resume->days($unit, $detail, $month, $year) : [],
-            'sees_all' => $seesAll,
-            'me_id' => $me?->id,
-        ]);
+        return [$unit, $units, $month, $year, $now, $employees, $selected, $detail, $seesAll, $me];
     }
 
     private function seesAll(User $user): bool

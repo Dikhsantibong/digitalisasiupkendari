@@ -80,6 +80,8 @@ type Group = {
 
 type Entry = {
     key: number;
+    /** The saved entry (keeps its pembangkit on save). */
+    id?: number;
     activity_date: string;
     groups: Group[];
     /** Eviden foto already saved, and the files chosen since (user, 2026-12-11). */
@@ -91,6 +93,8 @@ type Props = {
     filters: { unit_id: number; month: number; year: number };
     reports: Record<Category, ServerEntry[]>;
     machines: string[];
+    /** Harmes / Harlist / Koordinator: the pembangkit they are limited to (null = the whole UL, TL). */
+    scope_units?: string[] | null;
     document: { number: string; revision: string; date: string };
     options: { units: IdName[]; years: number[] };
     can_write: boolean;
@@ -298,6 +302,7 @@ export default function LaporanKegiatanPage({
     filters,
     reports,
     machines,
+    scope_units = null,
     document,
     options,
     can_write,
@@ -452,6 +457,7 @@ export default function LaporanKegiatanPage({
                 year: filters.year,
                 category: cat,
                 entries: nextList.map((e) => ({
+                    id: e.id ?? null,
                     activity_date: e.activity_date || null,
                     groups: e.groups.map((g) => ({
                         mesin: g.mesin,
@@ -769,6 +775,14 @@ export default function LaporanKegiatanPage({
                                 {monthLabel} {filters.year}
                             </span>
                         </p>
+                        {scope_units && (
+                            <p className="text-xs text-muted-foreground">
+                                Data &amp; pilihan mesin:{' '}
+                                <span className="font-semibold text-foreground">
+                                    {scope_units.join(', ')}
+                                </span>
+                            </p>
+                        )}
                         {options.units.length > 1 && (
                             <OperasiSelect
                                 label="Unit Layanan (UL)"
@@ -1303,6 +1317,15 @@ export default function LaporanKegiatanPage({
                                 kontrol pembangkit per bulan: uraian per mesin,
                                 jenis HAR, material dan keterangan.
                             </p>
+                            {scope_units && (
+                                <p className="mt-1 text-xs text-muted-foreground">
+                                    Menampilkan data &amp; mesin{' '}
+                                    <span className="font-semibold text-foreground">
+                                        {scope_units.join(', ')}
+                                    </span>{' '}
+                                    saja.
+                                </p>
+                            )}
                         </div>
                     </div>
                     <div className="flex shrink-0 flex-wrap items-center gap-2">

@@ -62,5 +62,6 @@
             @endforeach
         </tbody>
     </table>
+    @include('reports.partials.jadwal-signatures', ['unit' => $unit ?? null, 'division' => 'logistik'])
 </body>
 </html>

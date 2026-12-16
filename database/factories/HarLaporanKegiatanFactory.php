@@ -18,6 +18,8 @@ class HarLaporanKegiatanFactory extends Factory
     {
         return [
             'unit_id' => Unit::factory(),
+            // The pembangkit the entry belongs to: by default its own unit.
+            'source_unit_id' => fn (array $attributes) => $attributes['unit_id'],
             'category' => HarLaporanKegiatan::MESIN,
             'year' => 2026,
             'month' => 8,

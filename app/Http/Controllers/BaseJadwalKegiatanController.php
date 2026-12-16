@@ -290,6 +290,12 @@ abstract class BaseJadwalKegiatanController extends Controller
             'groups' => $groups,
             'kopTitle' => $this->kopTitle(),
             'documentLabel' => $this->label(),
+            // Tanda tangan jadwal (user, 2026-12-16): Project Leader kiri, Koordinator divisi kanan.
+            'signatureDivision' => match ($syncModule) {
+                'har' => 'pemeliharaan',
+                'operasi', 'k3' => $syncModule,
+                default => null,
+            },
             'logoLeft' => $logo('logo/sidebar-logo.png', 'image/png'),
             'logoRight' => $logo('logo/mkp.jpg', 'image/jpeg'),
             'has_saved' => $records->isNotEmpty(),

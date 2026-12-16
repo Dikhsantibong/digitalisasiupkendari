@@ -86,5 +86,6 @@
             <tr><td class="b">{{ $code }}</td><td>= {{ $label }}</td></tr>
         @endforeach
     </table>
+    @include('reports.partials.jadwal-signatures', ['unit' => $unit ?? null, 'division' => 'logistik'])
 </body>
 </html>

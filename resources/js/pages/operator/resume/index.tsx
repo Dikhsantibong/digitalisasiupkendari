@@ -1,10 +1,12 @@
-import { Head, router } from '@inertiajs/react';
+import { Deferred, Head, router } from '@inertiajs/react';
 import {
     ArrowRightLeft,
     BarChart3,
     CalendarDays,
     ChevronDown,
+    ClipboardCheck,
     ClipboardList,
+    Download,
     UserRound,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -13,7 +15,9 @@ import {
     OperasiSelect,
 } from '@/components/operasi/filter-select';
 import { PageHeader } from '@/components/page-header';
+import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import resume from '@/routes/operator/resume';
@@ -66,6 +70,53 @@ type Day = {
     aktivitas: { time: string; description: string }[];
 };
 
+/** Kepatuhan input: what the employee was scheduled to input and did or did not. */
+type JadwalRingkas = {
+    total: number;
+    diinput: number;
+    tidak: number;
+    berjalan: number;
+};
+
+type LogsheetRingkas = {
+    shifts: number;
+    jam_wajib: number;
+    jam_diisi: number;
+    jam_kosong: number;
+    status_wajib: number;
+    status_kosong: number;
+};
+
+type Kepatuhan = {
+    jadwal: JadwalRingkas & {
+        terjadwal: number;
+        per_jenis: (JadwalRingkas & { module: string; label: string })[];
+        tidak_list: {
+            date: string;
+            module: string;
+            label: string;
+            title: string;
+        }[];
+    };
+    logsheet:
+        | (LogsheetRingkas & {
+              tidak_list: {
+                  date: string;
+                  shift: string;
+                  machine: string;
+                  sheet: string;
+                  slots: string[];
+              }[];
+              status_list: { date: string; shift: string; machine: string }[];
+          })
+        | null;
+};
+
+type KepatuhanRingkas = Record<
+    number,
+    { jadwal: JadwalRingkas; logsheet: LogsheetRingkas | null }
+>;
+
 type Props = {
     unit: IdName;
     filters: {
@@ -87,6 +138,9 @@ type Props = {
     days: Day[];
     sees_all: boolean;
     me_id: number | null;
+    /** Deferred: the counts per employee, and the lists of the selected one. */
+    kepatuhan_ringkas?: KepatuhanRingkas;
+    kepatuhan?: Kepatuhan | null;
 };
 
 const STATUS: Record<
@@ -133,6 +187,8 @@ export default function OperatorResume({
     selected,
     days,
     sees_all,
+    kepatuhan_ringkas,
+    kepatuhan,
 }: Props) {
     const [openDay, setOpenDay] = useState<number | null>(null);
 
@@ -240,12 +296,56 @@ export default function OperatorResume({
                                         employee={employee}
                                         pekerjaan={pekerjaanOf(employee)}
                                         absen={options.absen}
+                                        ringkas={
+                                            kepatuhan_ringkas?.[employee.id]
+                                        }
+                                        loading={
+                                            kepatuhan_ringkas === undefined
+                                        }
                                     />
                                 </button>
                             ))}
                         </div>
                     </section>
                 ))}
+
+                {selected && (
+                    <section className="flex flex-col gap-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                                <ClipboardCheck className="size-4 text-primary" />
+                                Kepatuhan input — {selected.name}
+                            </h2>
+                            <Button asChild variant="outline" size="sm">
+                                <a
+                                    href={
+                                        resume.pdf({
+                                            query: {
+                                                unit_id: filters.unit_id,
+                                                month: filters.month,
+                                                year: filters.year,
+                                                employee_id: selected.id,
+                                            },
+                                        }).url
+                                    }
+                                >
+                                    <Download className="size-4" />
+                                    Unduh PDF
+                                </a>
+                            </Button>
+                        </div>
+                        <Deferred
+                            data="kepatuhan"
+                            fallback={<KepatuhanSkeleton />}
+                        >
+                            {() =>
+                                kepatuhan ? (
+                                    <KepatuhanDetail kepatuhan={kepatuhan} />
+                                ) : null
+                            }
+                        </Deferred>
+                    </section>
+                )}
 
                 {selected && (
                     <section className="flex flex-col gap-2">
@@ -382,14 +482,263 @@ export default function OperatorResume({
     );
 }
 
+const dateLabel = (value: string) =>
+    new Date(`${value}T00:00:00`).toLocaleDateString('id-ID', {
+        day: '2-digit',
+        month: 'short',
+    });
+
+const share = (part: number, total: number) =>
+    total > 0 ? `${Math.round((part / total) * 100)}%` : '-';
+
+function KepatuhanSkeleton() {
+    return (
+        <Card className="gap-3 p-4">
+            <Skeleton className="h-4 w-48 animate-pulse" />
+            <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+                {[0, 1, 2, 3].map((i) => (
+                    <Skeleton key={i} className="h-14 animate-pulse" />
+                ))}
+            </div>
+            <Skeleton className="h-24 animate-pulse" />
+        </Card>
+    );
+}
+
+/**
+ * The selected employee's kepatuhan input: jadwal tasks per jenis and every
+ * one not input, then (operators) the logsheet hours left empty in their
+ * shifts and the shifts without a status mesin.
+ */
+function KepatuhanDetail({ kepatuhan }: { kepatuhan: Kepatuhan }) {
+    const { jadwal, logsheet } = kepatuhan;
+    const due = jadwal.total - jadwal.berjalan;
+    const statusRows = Object.values(
+        (logsheet?.status_list ?? []).reduce<
+            Record<string, { date: string; shift: string; machines: string[] }>
+        >((rows, row) => {
+            const key = `${row.date}|${row.shift}`;
+            rows[key] ??= { date: row.date, shift: row.shift, machines: [] };
+            rows[key].machines.push(row.machine);
+
+            return rows;
+        }, {}),
+    );
+    const stats: [string, string, string][] = [
+        [
+            'Jadwal diinput',
+            `${jadwal.diinput}/${due}`,
+            jadwal.berjalan > 0 ? `+${jadwal.berjalan} hari ini` : '',
+        ],
+        [
+            'Jadwal tidak diinput',
+            String(jadwal.tidak),
+            share(jadwal.tidak, due),
+        ],
+        ...(logsheet
+            ? ([
+                  [
+                      'Jam logsheet diisi',
+                      `${logsheet.jam_diisi}/${logsheet.jam_wajib}`,
+                      `${logsheet.shifts} shift`,
+                  ],
+                  [
+                      'Status mesin tidak tercatat',
+                      String(logsheet.status_kosong),
+                      `dari ${logsheet.status_wajib} mesin × shift`,
+                  ],
+              ] as [string, string, string][])
+            : []),
+    ];
+
+    return (
+        <Card className="gap-4 p-4">
+            <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+                {stats.map(([label, value, hint]) => (
+                    <div
+                        key={label}
+                        className="rounded-md border border-border px-3 py-2"
+                    >
+                        <div className="text-[11px] text-muted-foreground">
+                            {label}
+                        </div>
+                        <div className="text-lg font-semibold text-foreground tabular-nums">
+                            {value}
+                        </div>
+                        {hint && (
+                            <div className="text-[11px] text-muted-foreground">
+                                {hint}
+                            </div>
+                        )}
+                    </div>
+                ))}
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+                <h3 className="text-[12px] font-semibold text-foreground uppercase">
+                    Jadwal per jenis
+                </h3>
+                {jadwal.per_jenis.length === 0 ? (
+                    <p className="text-[12px] text-muted-foreground">
+                        Tidak ada jadwal yang mewajibkan input pada periode ini.
+                    </p>
+                ) : (
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-[12px]">
+                            <thead className="text-muted-foreground">
+                                <tr className="border-b border-border text-left">
+                                    <th className="py-1 pr-2 font-medium">
+                                        Jadwal
+                                    </th>
+                                    <th className="py-1 pr-2 text-right font-medium">
+                                        Wajib
+                                    </th>
+                                    <th className="py-1 pr-2 text-right font-medium">
+                                        Diinput
+                                    </th>
+                                    <th className="py-1 pr-2 text-right font-medium">
+                                        Tidak
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {jadwal.per_jenis.map((row) => (
+                                    <tr
+                                        key={`${row.module}-${row.label}`}
+                                        className="border-b border-border/60"
+                                    >
+                                        <td className="py-1 pr-2">
+                                            <span className="text-muted-foreground">
+                                                {row.module} ·{' '}
+                                            </span>
+                                            {row.label}
+                                        </td>
+                                        <td className="py-1 pr-2 text-right tabular-nums">
+                                            {row.total - row.berjalan}
+                                        </td>
+                                        <td className="py-1 pr-2 text-right tabular-nums">
+                                            {row.diinput}
+                                        </td>
+                                        <td
+                                            className={cn(
+                                                'py-1 pr-2 text-right tabular-nums',
+                                                row.tidak > 0 &&
+                                                    'font-semibold text-destructive',
+                                            )}
+                                        >
+                                            {row.tidak}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </div>
+
+            {jadwal.tidak_list.length > 0 && (
+                <div className="flex flex-col gap-1.5">
+                    <h3 className="text-[12px] font-semibold text-foreground uppercase">
+                        Jadwal tidak diinput ({jadwal.tidak_list.length})
+                    </h3>
+                    <ul className="max-h-64 divide-y divide-border overflow-y-auto rounded-md border border-border text-[12px]">
+                        {jadwal.tidak_list.map((row, index) => (
+                            <li key={index} className="flex gap-3 px-3 py-1.5">
+                                <span className="w-14 shrink-0 text-muted-foreground tabular-nums">
+                                    {dateLabel(row.date)}
+                                </span>
+                                <span className="min-w-0 text-foreground">
+                                    {row.title}
+                                    <span className="text-muted-foreground">
+                                        {' '}
+                                        · {row.module}
+                                    </span>
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            )}
+
+            {logsheet && (
+                <div className="flex flex-col gap-1.5">
+                    <h3 className="text-[12px] font-semibold text-foreground uppercase">
+                        Jam logsheet tidak diisi ({logsheet.jam_kosong})
+                    </h3>
+                    {logsheet.tidak_list.length === 0 ? (
+                        <p className="text-[12px] text-muted-foreground">
+                            Semua jam logsheet selama shift sudah diisi.
+                        </p>
+                    ) : (
+                        <ul className="max-h-64 divide-y divide-border overflow-y-auto rounded-md border border-border text-[12px]">
+                            {logsheet.tidak_list.map((row, index) => (
+                                <li
+                                    key={index}
+                                    className="flex gap-3 px-3 py-1.5"
+                                >
+                                    <span className="w-20 shrink-0 text-muted-foreground tabular-nums">
+                                        {dateLabel(row.date)} · {row.shift}
+                                    </span>
+                                    <span className="min-w-0 text-foreground">
+                                        {row.machine} — {row.sheet}:{' '}
+                                        <span className="text-muted-foreground">
+                                            {row.slots.join(', ')} (
+                                            {row.slots.length} jam)
+                                        </span>
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </div>
+            )}
+
+            {logsheet && statusRows.length > 0 && (
+                <div className="flex flex-col gap-1.5">
+                    <h3 className="text-[12px] font-semibold text-foreground uppercase">
+                        Status mesin tidak tercatat ({logsheet.status_kosong})
+                    </h3>
+                    <ul className="max-h-64 divide-y divide-border overflow-y-auto rounded-md border border-border text-[12px]">
+                        {statusRows.map((row) => (
+                            <li
+                                key={`${row.date}-${row.shift}`}
+                                className="flex gap-3 px-3 py-1.5"
+                            >
+                                <span className="w-20 shrink-0 text-muted-foreground tabular-nums">
+                                    {dateLabel(row.date)} · {row.shift}
+                                </span>
+                                <span className="min-w-0 text-foreground">
+                                    {row.machines.join(', ')}
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            )}
+
+            <p className="text-[11px] text-muted-foreground">
+                Jadwal dihitung dari halaman jadwal tiap bagian sampai hari ini
+                (jadwal hari ini yang belum diinput belum dihitung tidak
+                diinput). Logsheet dihitung per jam baca mesin unit di dalam
+                shift yang dijalani setelah jam terkunci; jam mesin yang tidak
+                beroperasi tidak diwajibkan.
+            </p>
+        </Card>
+    );
+}
+
 function EmployeeCard({
     employee: e,
     pekerjaan,
     absen,
+    ringkas,
+    loading,
 }: {
     employee: EmployeeResume;
     pekerjaan: [string, string][];
     absen: Record<string, string>;
+    ringkas?: KepatuhanRingkas[number];
+    loading: boolean;
 }) {
     const k = e.kehadiran;
     const pct = k.percent === null ? null : Math.round(k.percent * 100);
@@ -507,6 +856,72 @@ function EmployeeCard({
                     ))}
                 </div>
             </div>
+
+            <div className="border-t border-border pt-2">
+                <div className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-muted-foreground uppercase">
+                    <ClipboardCheck className="size-3.5" />
+                    Kepatuhan input
+                </div>
+                {loading ? (
+                    <Skeleton className="h-8 animate-pulse" />
+                ) : ringkas ? (
+                    <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-[12px]">
+                        <KepatuhanLine
+                            label="Jadwal diinput"
+                            value={`${ringkas.jadwal.diinput}/${ringkas.jadwal.total - ringkas.jadwal.berjalan}`}
+                        />
+                        <KepatuhanLine
+                            label="Jadwal tidak diinput"
+                            value={String(ringkas.jadwal.tidak)}
+                            alert={ringkas.jadwal.tidak > 0}
+                        />
+                        {ringkas.logsheet && (
+                            <>
+                                <KepatuhanLine
+                                    label="Jam logsheet kosong"
+                                    value={`${ringkas.logsheet.jam_kosong}/${ringkas.logsheet.jam_wajib}`}
+                                    alert={ringkas.logsheet.jam_kosong > 0}
+                                />
+                                <KepatuhanLine
+                                    label="Status mesin kosong"
+                                    value={String(
+                                        ringkas.logsheet.status_kosong,
+                                    )}
+                                    alert={ringkas.logsheet.status_kosong > 0}
+                                />
+                            </>
+                        )}
+                    </div>
+                ) : (
+                    <p className="text-[12px] text-muted-foreground">-</p>
+                )}
+            </div>
+        </div>
+    );
+}
+
+function KepatuhanLine({
+    label,
+    value,
+    alert = false,
+}: {
+    label: string;
+    value: string;
+    alert?: boolean;
+}) {
+    return (
+        <div className="flex justify-between gap-2">
+            <span className="truncate text-muted-foreground">{label}</span>
+            <span
+                className={cn(
+                    'tabular-nums',
+                    alert
+                        ? 'font-semibold text-destructive'
+                        : 'text-foreground',
+                )}
+            >
+                {value}
+            </span>
         </div>
     );
 }

@@ -139,13 +139,14 @@ class LaporanDocumentStructureTest extends TestCase
         $this->assertStringContainsString('ADI YUSUF SANJANI N', $section);
         $this->assertStringContainsString('ERIC AGUS HASTI PRADANA', $section);
         $this->assertStringContainsString('ZULKIFLIN', $section);
+        $this->assertStringContainsString('FAJAR PROJECT LEADER', $section);
         $this->assertStringNotContainsString('BUKAN PENANDA TANGAN', $section);
         $this->assertStringContainsString('Kendari, 1 September 2026', $section);
 
-        // Tanda tangan laporan on the Resume Statistik: Project Leader + Office Operasi.
+        // Tanda tangan laporan on the Resume Statistik (2026-12-16): Project Leader + Koordinator Operasi, no Office (staf).
         $resume = $this->section($this->content($unit, $engine), 'sec-3');
-        $this->assertStringContainsString('FAJAR PROJECT LEADER', $resume);
-        $this->assertStringContainsString('GITA OFFICE OPERASI', $resume);
+        $this->assertMatchesRegularExpression('/FAJAR PROJECT LEADER.*ERIC AGUS HASTI PRADANA/s', $resume);
+        $this->assertStringNotContainsString('GITA OFFICE OPERASI', $resume);
     }
 
     public function test_a_point_with_data_shows_its_table_and_feeds_the_resume(): void

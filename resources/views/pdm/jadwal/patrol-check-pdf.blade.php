@@ -265,23 +265,7 @@
     {{-- LEMBAR PENGESAHAN (3 KOLOM TANDA TANGAN DARI EMPLOYEE) --}}
     <table class="sign-table">
         <tr>
-            {{-- KOLOM KIRI: MENGETAHUI --}}
-            <td>
-                <div>Mengetahui,</div>
-                <div style="font-weight: bold; margin-top: 1px;">
-                    {{ $meta?->mengetahui_jabatan ?: 'Team Leader Pemeliharaan' }}
-                </div>
-                <div class="sign-space">
-                    @if (!empty($signatureMengetahui))
-                        <img src="{{ $signatureMengetahui }}" class="sign-img" alt="TTD Mengetahui">
-                    @else
-                        &nbsp;
-                    @endif
-                </div>
-                <div style="font-weight: bold; text-decoration: underline;">
-                    {{ $meta?->mengetahui_nama ?: '..........................................' }}
-                </div>
-            </td>
+            {{-- Jadwal (user, 2026-12-16): Project Leader kiri, Koordinator kanan — tanpa Mengetahui TL. --}}
 
             {{-- KOLOM TENGAH: MENYETUJUI --}}
             <td>

@@ -121,5 +121,6 @@
             <td class="c">{{ $percent($totals->sum('realisasi'), $totals->sum('rencana')) }}</td>
         </tr>
     </table>
+    @include('reports.partials.jadwal-signatures', ['unit' => $unit ?? null, 'division' => 'logistik'])
 </body>
 </html>

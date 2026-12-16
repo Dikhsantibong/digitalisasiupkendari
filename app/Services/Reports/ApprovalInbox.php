@@ -280,6 +280,12 @@ class ApprovalInbox
                     'status' => $w->module->statusLabel($w->status),
                     'action' => $actions[$sequence],
                     'action_label' => $mine->caption,
+                    // Laporan Project (user, 2026-12-16): the Project Leader "Setujui", the TL / Manager UL "Ketahui".
+                    'action_button' => match ($mine->caption) {
+                        ReportModule::CAPTION_DISETUJUI => 'Setujui',
+                        ReportModule::CAPTION_MENGETAHUI => 'Ketahui',
+                        default => null,
+                    },
                     'submitted_by' => $w->submitter?->name,
                     'submitted_at' => $w->submitted_at?->toIso8601String(),
                     'waiting_days' => $since === null ? 0 : (int) $since->copy()->startOfDay()->diffInDays(Carbon::now()->startOfDay()),

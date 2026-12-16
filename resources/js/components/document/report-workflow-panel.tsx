@@ -79,6 +79,13 @@ export type ReportWorkflowState = {
      * the report-workflow routes of its module.
      */
     action_urls?: Partial<Record<Action, string>>;
+    /** Button / dialog texts of the acting steps (Laporan Project: Setujui · Ketahui · Ketahui). */
+    action_labels?: Partial<
+        Record<
+            'verify' | 'approve' | 'ratify',
+            { button: string; title: string; description: string }
+        >
+    >;
 };
 
 type Action = 'submit' | 'verify' | 'approve' | 'ratify' | 'reject';
@@ -137,6 +144,10 @@ export function ReportWorkflowPanel({
         chain.find((s) => s.sequence === 2)?.position ?? 'Team Leader';
     /** A Laporan Pengusahaan has no Koordinator: it goes from the Staf straight to the Team Leader. */
     const hasKoordinator = chain.some((s) => s.sequence === 1);
+    /** Laporan Project (2026-12-16): disusun Koordinator (step 0) → disetujui Project Leader → diketahui TL & Manager UL. */
+    const projectChain = chain.some((s) => s.sequence === 0);
+    const firstSigner = chain.find((s) => s.sequence === 1);
+    const labels = workflow.action_labels ?? {};
 
     const dialogs: Record<
         Action,
@@ -150,32 +161,36 @@ export function ReportWorkflowPanel({
     > = {
         submit: {
             title: resubmit ? 'Ajukan Kembali Laporan' : 'Ajukan Laporan',
-            description: `Laporan versi tersimpan akan dikirim ${hasKoordinator ? 'untuk diverifikasi Koordinator' : `ke ${tlPosition} untuk disetujui`} dan tidak dapat diubah selama proses berlangsung. Pastikan dokumen sudah disimpan.`,
+            description: `Laporan versi tersimpan akan dikirim ${projectChain ? `ke ${firstSigner?.position ?? 'Project Leader'} untuk disetujui (Anda tercatat sebagai penyusun)` : hasKoordinator ? 'untuk diverifikasi Koordinator' : `ke ${tlPosition} untuk disetujui`} dan tidak dapat diubah selama proses berlangsung. Pastikan dokumen sudah disimpan.`,
             confirm: resubmit ? 'Ajukan Kembali' : 'Ajukan',
             field: 'note',
             required: false,
         },
         verify: {
-            title: 'Verifikasi Laporan',
-            description: `Sebagai Koordinator, Anda menyatakan isi laporan telah diperiksa. Laporan diteruskan ke ${tlPosition} untuk disetujui.`,
-            confirm: 'Verifikasi',
+            title: labels.verify?.title ?? 'Verifikasi Laporan',
+            description:
+                labels.verify?.description ??
+                `Sebagai Koordinator, Anda menyatakan isi laporan telah diperiksa. Laporan diteruskan ke ${tlPosition} untuk disetujui.`,
+            confirm: labels.verify?.button ?? 'Verifikasi',
             field: 'note',
             required: false,
         },
         approve: {
-            title: 'Setujui Laporan',
+            title: labels.approve?.title ?? 'Setujui Laporan',
             description: workflow.action_urls
                 ? 'Anda menyetujui laporan ini. Laporan diteruskan ke tahap berikutnya (Team Leader berikutnya atau Manager UL untuk disahkan).'
-                : `Sebagai ${tlPosition}, Anda menyetujui laporan ${hasKoordinator ? 'yang telah diperiksa Koordinator' : 'yang diajukan Staf'}. Laporan diteruskan ke Manager UL untuk disahkan.`,
-            confirm: 'Setujui',
+                : (labels.approve?.description ??
+                  `Sebagai ${tlPosition}, Anda menyetujui laporan ${hasKoordinator ? 'yang telah diperiksa Koordinator' : 'yang diajukan Staf'}. Laporan diteruskan ke Manager UL untuk disahkan.`),
+            confirm: labels.approve?.button ?? 'Setujui',
             field: 'note',
             required: false,
         },
         ratify: {
-            title: 'Sahkan Laporan',
+            title: labels.ratify?.title ?? 'Sahkan Laporan',
             description:
+                labels.ratify?.description ??
                 'Sebagai Manager UL, Anda memberikan pengesahan terakhir. Laporan menjadi FINAL dan tidak dapat diubah lagi.',
-            confirm: 'Sahkan',
+            confirm: labels.ratify?.button ?? 'Sahkan',
             field: 'note',
             required: false,
         },
@@ -242,19 +257,19 @@ export function ReportWorkflowPanel({
                     {can.verify && (
                         <Button size="sm" onClick={() => open('verify')}>
                             <CheckCircle2 className="size-4" />
-                            Verifikasi
+                            {labels.verify?.button ?? 'Verifikasi'}
                         </Button>
                     )}
                     {can.approve && (
                         <Button size="sm" onClick={() => open('approve')}>
                             <BadgeCheck className="size-4" />
-                            Setujui
+                            {labels.approve?.button ?? 'Setujui'}
                         </Button>
                     )}
                     {can.ratify && (
                         <Button size="sm" onClick={() => open('ratify')}>
                             <Stamp className="size-4" />
-                            Sahkan
+                            {labels.ratify?.button ?? 'Sahkan'}
                         </Button>
                     )}
                     {can.reject && (
@@ -284,6 +299,13 @@ export function ReportWorkflowPanel({
                 </div>
             )}
 
+            {projectChain && (
+                <ApprovalLadder
+                    chain={chain}
+                    submitted={workflow.submitted !== null}
+                />
+            )}
+
             <button
                 type="button"
                 onClick={() => setShowDetail((value) => !value)}
@@ -298,7 +320,7 @@ export function ReportWorkflowPanel({
                             chain.find((s) => !s.signed);
 
                         return step
-                            ? `${step.sequence}. ${step.caption} — ${step.position}`
+                            ? `${projectChain ? step.sequence + 1 : step.sequence}. ${step.caption} — ${step.position}`
                             : 'Semua tahap selesai';
                     })()}
                 </span>
@@ -330,7 +352,9 @@ export function ReportWorkflowPanel({
                                 ? `${workflow.submitted.by ?? '-'} · ${formatDateTime(workflow.submitted.at)}`
                                 : 'Belum'}
                         </dd>
-                        <dt className="text-muted-foreground">Diverifikasi</dt>
+                        <dt className="text-muted-foreground">
+                            {projectChain ? 'Disetujui PL' : 'Diverifikasi'}
+                        </dt>
                         <dd>
                             {workflow.verification
                                 ? `${workflow.verification.by ?? '-'} · ${formatDateTime(workflow.verification.at)}`
@@ -342,7 +366,9 @@ export function ReportWorkflowPanel({
                 </div>
                 <div className="rounded-md border border-border p-2.5">
                     <div className="mb-1 font-medium">
-                        Pemeriksaan → Persetujuan → Pengesahan
+                        {projectChain
+                            ? 'Disusun → Disetujui → Mengetahui'
+                            : 'Pemeriksaan → Persetujuan → Pengesahan'}
                     </div>
                     <ol className="flex flex-col gap-1 text-xs">
                         {chain.map((step) => (
@@ -358,7 +384,10 @@ export function ReportWorkflowPanel({
                                 <div className="min-w-0">
                                     <div>
                                         <span className="font-medium">
-                                            {step.sequence}. {step.caption}
+                                            {projectChain
+                                                ? step.sequence + 1
+                                                : step.sequence}
+                                            . {step.caption}
                                         </span>{' '}
                                         — {step.position}
                                     </div>
@@ -381,29 +410,35 @@ export function ReportWorkflowPanel({
                         ))}
                     </ol>
                 </div>
-                <div className="rounded-md border border-border p-2.5">
-                    <div className="mb-1 font-medium">Tanda Tangan Dokumen</div>
-                    <ul className="flex flex-col gap-1 text-xs">
-                        {documentSigners.map((step) => (
-                            <li key={`${step.stage}-${step.sequence}`}>
-                                <span className="font-medium">
-                                    {step.caption}
-                                </span>{' '}
-                                — {step.position}
-                                <div className="text-muted-foreground">
-                                    {step.name ?? (
-                                        <span className="text-destructive">
-                                            Belum ada pegawai dengan jabatan ini
-                                        </span>
-                                    )}
-                                </div>
-                            </li>
-                        ))}
-                    </ul>
-                    <p className="mt-1.5 text-[11px] text-muted-foreground">
-                        Tercetak di laporan setelah disahkan Manager UL (FINAL).
-                    </p>
-                </div>
+                {documentSigners.length > 0 && (
+                    <div className="rounded-md border border-border p-2.5">
+                        <div className="mb-1 font-medium">
+                            Tanda Tangan Dokumen
+                        </div>
+                        <ul className="flex flex-col gap-1 text-xs">
+                            {documentSigners.map((step) => (
+                                <li key={`${step.stage}-${step.sequence}`}>
+                                    <span className="font-medium">
+                                        {step.caption}
+                                    </span>{' '}
+                                    — {step.position}
+                                    <div className="text-muted-foreground">
+                                        {step.name ?? (
+                                            <span className="text-destructive">
+                                                Belum ada pegawai dengan jabatan
+                                                ini
+                                            </span>
+                                        )}
+                                    </div>
+                                </li>
+                            ))}
+                        </ul>
+                        <p className="mt-1.5 text-[11px] text-muted-foreground">
+                            Tercetak di laporan setelah disahkan Manager UL
+                            (FINAL).
+                        </p>
+                    </div>
+                )}
             </div>
 
             {workflow.logs.length > 0 && (
@@ -533,5 +568,113 @@ export function ReportWorkflowPanel({
                 </DialogContent>
             </Dialog>
         </section>
+    );
+}
+
+/** What each rung of the Laporan Project chain means (2026-12-16). */
+const LADDER_HINT: Record<number, string> = {
+    0: 'Menyusun & mengajukan laporan',
+    1: 'Memeriksa & menyetujui isi laporan',
+    2: 'Mengetahui laporan',
+    3: 'Mengetahui laporan · tahap akhir (FINAL)',
+};
+
+/**
+ * The approval ladder of a Laporan Project, always visible: 1 Disusun Oleh
+ * Koordinator → 2 Disetujui Oleh Project Leader → 3 Mengetahui Team Leader →
+ * 4 Mengetahui Manager UL, each with who holds it and where the report is.
+ */
+function ApprovalLadder({
+    chain,
+    submitted,
+}: {
+    chain: ReportWorkflowStep[];
+    submitted: boolean;
+}) {
+    const steps = [...chain].sort((a, b) => a.sequence - b.sequence);
+
+    return (
+        <div className="rounded-md border border-border p-2.5">
+            <div className="mb-2 text-xs font-medium">
+                Jenjang Approval Laporan
+            </div>
+            <ol className="grid grid-cols-2 gap-2 md:grid-cols-4">
+                {steps.map((step, index) => {
+                    const state = step.signed
+                        ? 'done'
+                        : step.current
+                          ? 'current'
+                          : 'waiting';
+
+                    return (
+                        <li
+                            key={`${step.stage}-${step.sequence}`}
+                            className={cn(
+                                'relative flex items-start gap-2 rounded-md border px-2 py-1.5 text-xs',
+                                state === 'done' &&
+                                    'border-emerald-300 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/40',
+                                state === 'current' &&
+                                    'border-primary bg-primary/10',
+                                state === 'waiting' && 'border-border',
+                            )}
+                        >
+                            <span
+                                className={cn(
+                                    'flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold',
+                                    state === 'done' &&
+                                        'bg-emerald-600 text-white',
+                                    state === 'current' &&
+                                        'bg-primary text-primary-foreground',
+                                    state === 'waiting' &&
+                                        'bg-muted text-muted-foreground',
+                                )}
+                            >
+                                {state === 'done' ? (
+                                    <CheckCircle2 className="size-3.5" />
+                                ) : (
+                                    index + 1
+                                )}
+                            </span>
+                            <div className="min-w-0">
+                                <div className="font-semibold uppercase">
+                                    {step.caption}
+                                </div>
+                                <div className="font-medium">
+                                    {step.position}
+                                </div>
+                                <div className="text-muted-foreground">
+                                    {step.name ?? (
+                                        <span className="text-destructive">
+                                            Belum ada pegawai dengan jabatan ini
+                                        </span>
+                                    )}
+                                </div>
+                                <div className="text-muted-foreground">
+                                    {LADDER_HINT[step.sequence]}
+                                </div>
+                                <div
+                                    className={cn(
+                                        'mt-0.5 font-medium',
+                                        state === 'done' &&
+                                            'text-emerald-700 dark:text-emerald-400',
+                                        state === 'current' && 'text-primary',
+                                        state === 'waiting' &&
+                                            'text-muted-foreground',
+                                    )}
+                                >
+                                    {state === 'done'
+                                        ? `Selesai · ${formatDateTime(step.signed_at)}`
+                                        : state === 'current'
+                                          ? 'Sedang menunggu'
+                                          : !submitted && step.sequence === 0
+                                            ? 'Saat laporan diajukan'
+                                            : 'Belum'}
+                                </div>
+                            </div>
+                        </li>
+                    );
+                })}
+            </ol>
+        </div>
     );
 }

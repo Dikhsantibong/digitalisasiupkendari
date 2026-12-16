@@ -70,7 +70,7 @@ class LaporanLogistikTest extends TestCase
 
                         return str_contains($content, 'LEMBAR PENGESAHAN')
                             && str_contains($content, 'AMIRULLAH')
-                            && str_contains($content, 'RIDWAN BAHUDI')
+                            && ! str_contains($content, 'RIDWAN BAHUDI')
                             && strpos($content, 'id="ttd-pengesahan"') < strpos($content, 'id="sec-3"')
                             && strpos($content, 'id="ttd-laporan"') > strpos($content, 'id="sec-ttd"')
                             && str_contains($content, 'Kendari, 31 Agustus 2026')

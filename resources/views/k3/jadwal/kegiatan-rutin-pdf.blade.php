@@ -102,5 +102,6 @@
         </tbody>
     </table>
 
+    @include('reports.partials.jadwal-signatures', ['unit' => $unit ?? null, 'division' => 'k3'])
 </body>
 </html>

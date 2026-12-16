@@ -127,7 +127,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             Route::get('pdf', [SlaController::class, 'pdf'])->name('pdf');
         });
 
-    // Workflow Laporan Pembangkit (ajukan → verifikasi Koordinator → setujui TL Pemeliharaan → sahkan Manager UL → final),
+    // Workflow Laporan Project (disusun Koordinator → disetujui Project Leader → diketahui TL → diketahui Manager UL → final),
     // authorised inside ReportWorkflowService.
     Route::prefix('laporan-workflow/{module}')
         ->name('report-workflow.')

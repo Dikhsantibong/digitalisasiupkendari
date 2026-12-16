@@ -103,5 +103,8 @@
         </tbody>
     </table>
 
+    @if (! empty($signatureDivision))
+        @include('reports.partials.jadwal-signatures', ['unit' => $unit ?? null, 'division' => $signatureDivision])
+    @endif
 </body>
 </html>

@@ -448,13 +448,18 @@ class EventNotifier
         $stamp = Carbon::now()->format('YmdHisv');
         $signer = fn (int $sequence): ?User => $workflow->steps->first(fn (ReportWorkflowStep $s): bool => $s->isPengesahan() && $s->sequence === $sequence)?->employee?->user;
 
+        // Laporan Project (user, 2026-12-16): Project Leader menyetujui, then TL and Manager UL mengetahui.
+        $project = ! $module->isPengusahaan()
+            && $workflow->steps->contains(fn (ReportWorkflowStep $s): bool => $s->isPengesahan() && $s->sequence === 0);
         [$next, $nextTitle] = match ($action) {
-            // The first signer of the chain: the Koordinator, or the Team Leader of a Laporan Pengusahaan.
-            'ajukan', 'ajukan_kembali' => $module->isPengusahaan()
-                ? [$signer(2), 'Laporan menunggu persetujuan Anda']
-                : [$signer(1), 'Laporan menunggu verifikasi Anda'],
-            'verifikasi' => [$signer(2), 'Laporan menunggu persetujuan Anda'],
-            'setujui' => [$signer(3), 'Laporan menunggu pengesahan Anda'],
+            // The first acting signer: the Project Leader (earlier chain: Koordinator), or the Team Leader of a Laporan Pengusahaan.
+            'ajukan', 'ajukan_kembali' => match (true) {
+                $module->isPengusahaan() => [$signer(2), 'Laporan menunggu persetujuan Anda'],
+                $project => [$signer(1), 'Laporan menunggu persetujuan Anda'],
+                default => [$signer(1), 'Laporan menunggu verifikasi Anda'],
+            },
+            'verifikasi' => [$signer(2), $project ? 'Laporan menunggu Anda ketahui' : 'Laporan menunggu persetujuan Anda'],
+            'setujui' => [$signer(3), $project ? 'Laporan menunggu Anda ketahui' : 'Laporan menunggu pengesahan Anda'],
             default => [null, null],
         };
 
@@ -465,9 +470,9 @@ class EventNotifier
         }
 
         $submitterTitle = match ($action) {
-            'verifikasi' => 'Laporan Anda sudah diverifikasi',
-            'setujui' => 'Laporan Anda sudah disetujui',
-            'sahkan' => 'Laporan Anda sudah disahkan (FINAL)',
+            'verifikasi' => $project ? 'Laporan Anda sudah disetujui Project Leader' : 'Laporan Anda sudah diverifikasi',
+            'setujui' => $project ? 'Laporan Anda sudah diketahui Team Leader' : 'Laporan Anda sudah disetujui',
+            'sahkan' => $project ? 'Laporan Anda sudah diketahui Manager UL (FINAL)' : 'Laporan Anda sudah disahkan (FINAL)',
             'tolak' => 'Laporan Anda ditolak',
             default => null,
         };

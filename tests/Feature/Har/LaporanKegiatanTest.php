@@ -5,6 +5,7 @@ namespace Tests\Feature\Har;
 use App\Enums\RoleName;
 use App\Models\HarLaporanKegiatan;
 use App\Models\Machine;
+use App\Models\ServiceUnit;
 use App\Models\Unit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -71,6 +72,64 @@ class LaporanKegiatanTest extends TestCase
                 ]],
             ])->assertSessionHasNoErrors()->assertRedirect();
         }
+    }
+
+    public function test_harmes_harlist_and_koordinator_see_only_their_own_pembangkit_while_the_tl_sees_the_ul(): void
+    {
+        $serviceUnit = ServiceUnit::factory()->create();
+        $poasia = Unit::factory()->forServiceUnit($serviceUnit)->create(['name' => 'PLTD Poasia', 'is_active' => true]);
+        $containerized = Unit::factory()->forServiceUnit($serviceUnit)->create(['name' => 'PLTD Poasia Containerized', 'is_active' => true]);
+        Machine::factory()->forUnit($poasia)->create(['name' => 'MIRRLEES #1']);
+        Machine::factory()->forUnit($containerized)->create(['name' => 'CUMMINS #1']);
+        HarLaporanKegiatan::factory()->create(['unit_id' => $poasia->id, 'source_unit_id' => $poasia->id, 'groups' => [['mesin' => 'MIRRLEES #1', 'judul' => 'POASIA', 'jenis_har' => 'P1', 'uraian' => []]]]);
+        HarLaporanKegiatan::factory()->create(['unit_id' => $poasia->id, 'source_unit_id' => $containerized->id, 'groups' => [['mesin' => 'CUMMINS #1', 'judul' => 'CONTAINERIZED', 'jenis_har' => 'P1', 'uraian' => []]]]);
+        // An entry whose pembangkit is unknown is seen by the TL only.
+        HarLaporanKegiatan::factory()->create(['unit_id' => $poasia->id, 'source_unit_id' => null, 'groups' => [['mesin' => 'UMUM', 'judul' => 'TANPA UNIT', 'jenis_har' => 'K', 'uraian' => []]]]);
+        $target = ['unit_id' => $poasia->id, 'month' => 8, 'year' => 2026];
+
+        // The TL: the whole UL, every machine.
+        $this->actingAs($this->userWithRole(RoleName::TeamLeaderPemeliharaan, $poasia))
+            ->get(route('har.pengusahaan.laporan-kegiatan.index', $target))->assertOk()
+            ->assertInertia(fn ($page) => $page->has('reports.mesin', 3)->where('machines', ['MIRRLEES #1', 'CUMMINS #1'])->where('scope_units', null));
+
+        foreach ([RoleName::KoordinatorPemeliharaan, RoleName::Harmes, RoleName::Harlist] as $role) {
+            $this->actingAs($this->userWithRole($role, $containerized))
+                ->get(route('har.pengusahaan.laporan-kegiatan.index', $target))->assertOk()
+                ->assertInertia(fn ($page) => $page
+                    ->has('reports.mesin', 1)
+                    ->where('reports.mesin.0.groups.0.judul', 'CONTAINERIZED')
+                    ->where('machines', ['CUMMINS #1'])
+                    ->where('scope_units', ['PLTD Poasia Containerized']));
+        }
+
+        $harmes = $this->userWithRole(RoleName::Harmes, $containerized);
+        $entry = fn (string $mesin, string $judul, ?int $id = null): array => ['id' => $id, 'activity_date' => '2026-08-05', 'groups' => [['mesin' => $mesin, 'judul' => $judul, 'jenis_har' => 'P1', 'uraian' => ['Cek']]]];
+
+        // Another pembangkit's machine cannot be picked.
+        $this->actingAs($harmes)->post(route('har.pengusahaan.laporan-kegiatan.store'), $target + ['category' => 'mesin', 'entries' => [$entry('MIRRLEES #1', 'SALAH UNIT')]])
+            ->assertSessionHasErrors('entries.0.groups.0.mesin');
+
+        // Saving replaces only their own pembangkit's entries.
+        $this->actingAs($harmes)->post(route('har.pengusahaan.laporan-kegiatan.store'), $target + ['category' => 'mesin', 'entries' => [$entry('CUMMINS #1', 'CONTAINERIZED BARU'), $entry('UMUM', 'UMUM CONTAINERIZED')]])
+            ->assertSessionHasNoErrors();
+
+        $saved = HarLaporanKegiatan::query()->where('month', 8)->get();
+        $this->assertSame(
+            ['CONTAINERIZED BARU' => $containerized->id, 'POASIA' => $poasia->id, 'TANPA UNIT' => null, 'UMUM CONTAINERIZED' => $containerized->id],
+            $saved->mapWithKeys(fn (HarLaporanKegiatan $e): array => [$e->groups[0]['judul'] => $e->source_unit_id])->sortKeys()->all(),
+        );
+
+        // The TL's save keeps each entry's pembangkit (by id) and finds it from the machine for a new one.
+        $tl = $this->userWithRole(RoleName::TeamLeaderPemeliharaan, $poasia);
+        $this->actingAs($tl)->post(route('har.pengusahaan.laporan-kegiatan.store'), $target + ['category' => 'mesin', 'entries' => [
+            ...$saved->map(fn (HarLaporanKegiatan $e): array => $entry($e->groups[0]['mesin'], $e->groups[0]['judul'], $e->id))->all(),
+            $entry('MIRRLEES #1', 'POASIA BARU'),
+        ]])->assertSessionHasNoErrors();
+
+        $this->assertSame(
+            ['CONTAINERIZED BARU' => $containerized->id, 'POASIA' => $poasia->id, 'POASIA BARU' => $poasia->id, 'TANPA UNIT' => null, 'UMUM CONTAINERIZED' => $containerized->id],
+            HarLaporanKegiatan::query()->where('month', 8)->get()->mapWithKeys(fn (HarLaporanKegiatan $e): array => [$e->groups[0]['judul'] => $e->source_unit_id])->sortKeys()->all(),
+        );
     }
 
     public function test_akses_1_and_other_divisions_are_forbidden(): void

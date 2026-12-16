@@ -83,9 +83,9 @@ class ReportSignerDelegationTest extends TestCase
     public function test_the_delegated_tl_approves_the_other_units_report(): void
     {
         $this->delegate();
-        $koordinator = $this->signer(EmployeePosition::KoordinatorPemeliharaan, RoleName::KoordinatorPemeliharaan, $this->containerized, 'Amir Koordinator');
+        $this->signer(EmployeePosition::KoordinatorPemeliharaan, RoleName::KoordinatorPemeliharaan, $this->containerized, 'Amir Koordinator');
         $this->signer(EmployeePosition::ManagerUl, RoleName::ManagerUl, $this->serviceUnit, 'Citra Manager');
-        $this->signer(EmployeePosition::ProjectLeader, RoleName::ProjectLeaderOperasi, $this->containerized, 'Herwin PL');
+        $projectLeader = $this->signer(EmployeePosition::ProjectLeader, RoleName::ProjectLeaderOperasi, $this->containerized, 'Herwin PL');
         $this->signer(EmployeePosition::OfficePemeliharaan, RoleName::KoordinatorPemeliharaan, $this->containerized, 'Olla Office');
         $maker = $this->userWithRole(RoleName::KoordinatorPemeliharaan, $this->containerized);
         $target = ['unit_id' => $this->containerized->id, ...self::PERIOD];
@@ -96,7 +96,8 @@ class ReportSignerDelegationTest extends TestCase
         $workflow = ReportWorkflow::query()->where('unit_id', $this->containerized->id)->with('steps.employee')->firstOrFail();
         $this->assertSame('Budi TL Poasia', $workflow->steps->firstWhere('sequence', 2)->employee->name);
 
-        $this->actingAs($koordinator)->post(route('report-workflow.verify', 'har'), $target)->assertSessionHasNoErrors();
+        // Disusun Koordinator → disetujui Project Leader → diketahui by the delegated TL.
+        $this->actingAs($projectLeader)->post(route('report-workflow.verify', 'har'), $target)->assertSessionHasNoErrors();
 
         // The TL of PLTD Poasia opens the Containerized report and approves it.
         $this->actingAs($this->tlPoasia->fresh())->get(route('har.laporan.document.edit', $target))->assertOk()

@@ -53,6 +53,8 @@ export type QueueItem = Links & {
     status: string;
     action: 'verify' | 'approve' | 'ratify';
     action_label: string;
+    /** Laporan Project (2026-12-16): "Setujui" (Project Leader) / "Ketahui" (TL, Manager UL). */
+    action_button?: string | null;
     submitted_by: string | null;
     submitted_at: string | null;
     waiting_days: number;
@@ -127,6 +129,19 @@ const ACTION_TEXT: Record<
     },
     ratify: { button: 'Sahkan', title: 'Sahkan laporan', done: 'mengesahkan' },
 };
+
+/** The button / dialog texts of a queue item: its own step caption first. */
+const actionText = (item: QueueItem) =>
+    item.action_button
+        ? {
+              button: item.action_button,
+              title: `${item.action_button} laporan`,
+              done:
+                  item.action_button === 'Ketahui'
+                      ? 'mengetahui'
+                      : 'menyetujui',
+          }
+        : ACTION_TEXT[item.action];
 
 const dateLabel = (iso: string) =>
     new Date(`${iso}T00:00:00`).toLocaleDateString('id-ID', {
@@ -353,7 +368,7 @@ export function ReportQueue({
                                 }
                             >
                                 <PenLine className="size-4" />{' '}
-                                {ACTION_TEXT[item.action].button}
+                                {actionText(item).button}
                             </Button>
                         </div>
                     </li>
@@ -368,17 +383,17 @@ export function ReportQueue({
                     title={
                         dialog.reject
                             ? 'Tolak laporan'
-                            : ACTION_TEXT[dialog.item.action].title
+                            : actionText(dialog.item).title
                     }
                     confirmLabel={
                         dialog.reject
                             ? 'Tolak laporan'
-                            : ACTION_TEXT[dialog.item.action].button
+                            : actionText(dialog.item).button
                     }
                     description={`${dialog.item.title} · ${dialog.item.unit} · ${dialog.item.period}. ${
                         dialog.reject
                             ? 'Laporan dikembalikan ke pembuat untuk diperbaiki. Tulis alasannya.'
-                            : `Dengan ini Anda ${ACTION_TEXT[dialog.item.action].done} laporan${dialog.item.action === 'ratify' ? ' dan statusnya menjadi FINAL' : ''}. Pastikan sudah direview.`
+                            : `Dengan ini Anda ${actionText(dialog.item).done} laporan${dialog.item.action === 'ratify' ? ' dan statusnya menjadi FINAL' : ''}. Pastikan sudah direview.`
                     }`}
                     onClose={() => setDialog(null)}
                     onSubmit={(text, done, fail) => {
