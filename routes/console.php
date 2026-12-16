@@ -11,3 +11,6 @@ Artisan::command('inspire', function () {
 // Pengingat absen & jadwal (lihat App\Services\Notifications). Server: cron `php artisan schedule:run` setiap menit.
 Schedule::command('notifications:send-reminders')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('notifications:prune')->dailyAt('02:00')->timezone('Asia/Makassar');
+
+// Logbook Mutasi Harian Tim Pemeliharaan terisi & tersimpan otomatis dari input Pemeliharaan hari itu (hari ini & kemarin).
+Schedule::command('har:sync-logbook-mutasi')->hourly()->timezone('Asia/Makassar')->withoutOverlapping();

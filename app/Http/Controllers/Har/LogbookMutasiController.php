@@ -11,6 +11,7 @@ use App\Models\HarLogbookMutasi;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Services\Har\HarLogbookAutoFill;
 use App\Support\Indonesian;
 use App\Support\JadwalPdf;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -37,16 +38,31 @@ class LogbookMutasiController extends Controller
     /** @var list<string> */
     public const RUTIN = ['PATROL CEK'];
 
-    public function __construct(private readonly ActivityLogger $activityLogger) {}
+    public function __construct(
+        private readonly ActivityLogger $activityLogger,
+        private readonly HarLogbookAutoFill $autoFill,
+    ) {}
 
     public function index(Request $request): Response
     {
         $user = $request->user();
         $this->authorizeView($user);
         [$units, $unit, $month, $year] = $this->target($request);
+        $tanggal = $request->string('tanggal')->toString();
+
+        // The day's Pemeliharaan inputs are pulled in automatically (user, 2026-12-16):
+        // today's logbook and the one opened, up to today.
+        $today = Carbon::today();
+        $days = collect([$today->format('Y-m-d'), $tanggal])
+            ->filter(fn (string $day): bool => preg_match('/^\d{4}-\d{2}-\d{2}$/', $day) === 1)
+            ->map(fn (string $day): Carbon => Carbon::parse($day))
+            ->filter(fn (Carbon $day): bool => $day->lte($today) && $day->year === $year && $day->month === $month)
+            ->unique(fn (Carbon $day): string => $day->format('Y-m-d'));
+        foreach ($days as $day) {
+            $this->autoFill->sync($unit, $day);
+        }
 
         $logbooks = $this->logbooks($unit, $month, $year);
-        $tanggal = $request->string('tanggal')->toString();
         $selected = $logbooks->first(fn (HarLogbookMutasi $logbook): bool => $logbook->tanggal->format('Y-m-d') === $tanggal);
 
         return Inertia::render('har/formulir/logbook-mutasi/index', [
@@ -91,6 +107,7 @@ class LogbookMutasiController extends Controller
                 $list => ['present', 'array', 'max:60'],
                 "{$list}.*.uraian" => ['nullable', 'string', 'max:1000'],
                 "{$list}.*.keterangan" => ['nullable', 'string', 'max:1000'],
+                "{$list}.*.sumber" => ['nullable', 'string', 'max:100'],
             ])->all(),
         ]);
 
@@ -107,8 +124,8 @@ class LogbookMutasiController extends Controller
             'month' => $tanggal->month,
             'absensi' => $keep($validated['absensi'], 'nama', ['nama', 'jabatan', 'keterangan', 'paraf']),
             'apd' => $keep($validated['apd'], 'item', ['item', 'keterangan']),
-            'rutin' => $keep($validated['rutin'], 'uraian', ['uraian', 'keterangan']),
-            'non_rutin' => $keep($validated['non_rutin'], 'uraian', ['uraian', 'keterangan']),
+            'rutin' => $this->withSource($keep($validated['rutin'], 'uraian', ['uraian', 'keterangan', 'sumber'])),
+            'non_rutin' => $this->withSource($keep($validated['non_rutin'], 'uraian', ['uraian', 'keterangan', 'sumber'])),
             // Section E (Kondisi K3) was removed: Unsafe Action & Condition is recorded only in K3
             // (user, 2026-11-25). Earlier rows keep their stored value; new logbooks store none.
             'kondisi_k3' => $logbook->exists ? ($logbook->kondisi_k3 ?? []) : [],
@@ -233,6 +250,23 @@ class LogbookMutasiController extends Controller
             max(1, min(12, $request->integer('month') ?: (int) $now->month)),
             max(2000, min(2100, $request->integer('year') ?: (int) $now->year)),
         ];
+    }
+
+    /**
+     * A row pulled automatically keeps its `sumber` (so the next sync refreshes it); a typed row has none.
+     *
+     * @param  list<array<string, string|null>>  $rows
+     * @return list<array<string, string|null>>
+     */
+    private function withSource(array $rows): array
+    {
+        return array_map(function (array $row): array {
+            if ($row['sumber'] === null) {
+                unset($row['sumber']);
+            }
+
+            return $row;
+        }, $rows);
     }
 
     private function text(mixed $value): ?string

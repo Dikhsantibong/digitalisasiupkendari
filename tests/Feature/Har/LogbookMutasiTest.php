@@ -5,10 +5,17 @@ namespace Tests\Feature\Har;
 use App\Enums\RoleName;
 use App\Http\Controllers\Har\LogbookMutasiController;
 use App\Models\Employee;
+use App\Models\EmployeePresence;
+use App\Models\HarLaporanKegiatan;
+use App\Models\HarLembarRow;
 use App\Models\HarLogbookMutasi;
+use App\Models\Machine;
 use App\Models\ServiceUnit;
 use App\Models\Unit;
+use App\Models\WorkOrder;
+use App\Services\Har\HarLogbookAutoFill;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
@@ -160,5 +167,142 @@ class LogbookMutasiTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page->where('can_write', false));
         $this->actingAs($manager)->post(route('har.formulir.logbook-mutasi.store'), $this->payload($unit))->assertForbidden();
+    }
+
+    /**
+     * A Patrol Check Pemeliharaan row of the unit for August 2026.
+     *
+     * @param  array<string, string>  $cells
+     * @param  array<string, array<string, string>>|null  $findings
+     */
+    private function patrolRow(Unit $unit, Machine $machine, string $peralatan, array $cells, ?array $findings = null): HarLembarRow
+    {
+        return HarLembarRow::query()->create([
+            'unit_id' => $unit->id, 'lembar' => 'patrol-check-pemeliharaan', 'year' => 2026, 'month' => 8,
+            'subject' => (string) $machine->id, 'section' => 'fuel', 'sort_order' => 0,
+            'fields' => ['peralatan' => $peralatan], 'cells' => ['main' => $cells], 'findings' => $findings,
+        ]);
+    }
+
+    /**
+     * Logbook terisi & tersimpan otomatis (user, 2026-12-16): the day's
+     * Pemeliharaan inputs become the job rutin / non rutin of that date.
+     */
+    public function test_the_days_maintenance_inputs_fill_and_save_the_logbook(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $machine = Machine::factory()->forUnit($unit)->create(['name' => 'MIRRLEES #1']);
+        $staff = Employee::factory()->forUnit($unit)->create(['name' => 'Mekanik Satu', 'division' => 'pemeliharaan', 'is_active' => true]);
+        Employee::factory()->forUnit($unit)->create(['name' => 'Mekanik Dua', 'division' => 'pemeliharaan', 'is_active' => true]);
+        EmployeePresence::factory()->create(['unit_id' => $unit->id, 'employee_id' => $staff->id, 'work_date' => '2026-08-04', 'check_in_at' => Carbon::parse('2026-08-04 07:45', config('app.timezone'))]);
+        $this->patrolRow($unit, $machine, 'PT Pump', ['d4' => 'T', 'd5' => 'N'], ['d4' => ['catatan' => 'Rembes', 'tindak_lanjut' => 'cm', 'eviden' => null]]);
+        $this->patrolRow($unit, $machine, 'Fuel Line Pipe', ['d4' => 'N']);
+        HarLaporanKegiatan::factory()->create(['unit_id' => $unit->id, 'activity_date' => '2026-08-04']);
+        HarLaporanKegiatan::factory()->create(['unit_id' => $unit->id, 'activity_date' => '2026-08-05']);
+        $order = WorkOrder::factory()->create(['unit_id' => $unit->id, 'wonum' => 'WO12345', 'description' => 'Ganti filter oli', 'engine_id' => $machine->id, 'report_date' => '2026-08-04 10:00']);
+
+        $logbook = app(HarLogbookAutoFill::class)->sync($unit, Carbon::parse('2026-08-04'));
+
+        $this->assertNotNull($logbook);
+        $logbook = HarLogbookMutasi::query()->sole();
+        $this->assertSame('2026-08-04', $logbook->tanggal->format('Y-m-d'));
+        $this->assertSame(8, $logbook->month);
+        $this->assertSame([
+            'uraian' => 'Patrol Check Pemeliharaan MIRRLEES #1: 2 item diperiksa',
+            'keterangan' => 'Tidak normal: PT Pump (CM): Rembes',
+            'sumber' => "patrol-check:{$machine->id}",
+        ], $logbook->rutin[0]);
+        $this->assertCount(1, $logbook->rutin);
+        $this->assertCount(2, $logbook->non_rutin);
+        $this->assertSame('Laporan Kegiatan Mesin: PREVENTIV MAINTENANCE P2 MAK#3', $logbook->non_rutin[0]['uraian']);
+        $this->assertSame('Baik', $logbook->non_rutin[0]['keterangan']);
+        $this->assertSame('Work Order WO12345: Ganti filter oli (MIRRLEES #1)', $logbook->non_rutin[1]['uraian']);
+        $this->assertSame("work-order:{$order->id}", $logbook->non_rutin[1]['sumber']);
+        // Staff and APD of a new logbook; the one who did the absen masuk reads Hadir.
+        $this->assertSame(['Mekanik Dua', 'Mekanik Satu'], array_column($logbook->absensi, 'nama'));
+        $this->assertNull($logbook->absensi[0]['keterangan']);
+        $this->assertSame('Hadir (masuk 07:45)', $logbook->absensi[1]['keterangan']);
+        $this->assertSame('HELM', $logbook->apd[0]['item']);
+    }
+
+    public function test_a_resync_refreshes_pulled_rows_and_keeps_typed_rows(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $machine = Machine::factory()->forUnit($unit)->create(['name' => 'MAK #1']);
+        $user = $this->userWithRole(RoleName::KoordinatorPemeliharaan, $unit);
+        $row = $this->patrolRow($unit, $machine, 'PT Pump', ['d4' => 'N']);
+        $kegiatan = HarLaporanKegiatan::factory()->create(['unit_id' => $unit->id, 'activity_date' => '2026-08-04']);
+        $autoFill = app(HarLogbookAutoFill::class);
+        $autoFill->sync($unit, Carbon::parse('2026-08-04'));
+
+        // The team saves the logbook with its own rows next to the pulled ones (the "PATROL CEK" placeholder too).
+        $logbook = HarLogbookMutasi::query()->sole();
+        $this->actingAs($user)->post(route('har.formulir.logbook-mutasi.store'), [
+            'unit_id' => $unit->id, 'tanggal' => '2026-08-04',
+            'absensi' => [['nama' => 'Amirullah', 'jabatan' => null, 'keterangan' => 'Hadir', 'paraf' => null]],
+            'apd' => $logbook->apd,
+            'rutin' => [...$logbook->rutin, ['uraian' => 'PATROL CEK', 'keterangan' => null], ['uraian' => 'Bersihkan workshop', 'keterangan' => 'Selesai']],
+            'non_rutin' => $logbook->non_rutin,
+        ])->assertSessionHasNoErrors();
+        $this->assertSame("patrol-check:{$machine->id}", HarLogbookMutasi::query()->sole()->rutin[0]['sumber']);
+        $this->assertArrayNotHasKey('sumber', HarLogbookMutasi::query()->sole()->rutin[2]);
+
+        // Source changed / deleted: the pulled rows follow, the typed row stays.
+        $row->update(['cells' => ['main' => ['d4' => 'T']]]);
+        $kegiatan->delete();
+        $autoFill->sync($unit, Carbon::parse('2026-08-04'));
+
+        $logbook = HarLogbookMutasi::query()->sole();
+        $this->assertSame(['Patrol Check Pemeliharaan MAK #1: 1 item diperiksa', 'Bersihkan workshop'], array_column($logbook->rutin, 'uraian'));
+        $this->assertSame('Tidak normal: PT Pump', $logbook->rutin[0]['keterangan']);
+        $this->assertSame([], $logbook->non_rutin);
+        $this->assertSame('Amirullah', $logbook->absensi[0]['nama']);
+    }
+
+    public function test_no_logbook_is_created_on_a_day_without_activity(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+
+        $this->assertNull(app(HarLogbookAutoFill::class)->sync($unit, Carbon::parse('2026-08-04')));
+        $this->assertSame(0, HarLogbookMutasi::query()->count());
+    }
+
+    public function test_opening_the_page_pulls_todays_inputs(): void
+    {
+        $this->travelTo(Carbon::parse('2026-08-04 15:00', config('app.timezone')));
+        $unit = Unit::factory()->create(['is_active' => true]);
+        HarLaporanKegiatan::factory()->create(['unit_id' => $unit->id, 'activity_date' => '2026-08-04']);
+        HarLaporanKegiatan::factory()->create(['unit_id' => $unit->id, 'activity_date' => '2026-08-02']);
+        $user = $this->userWithRole(RoleName::KoordinatorPemeliharaan, $unit);
+
+        $this->actingAs($user)
+            ->get(route('har.formulir.logbook-mutasi.index', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+            ->assertInertia(fn ($page) => $page->has('logbooks', 1)->where('logbooks.0.tanggal', '2026-08-04')->where('logbooks.0.pekerjaan', 1));
+
+        // An earlier date is pulled when it is opened; a future one never.
+        $this->actingAs($user)
+            ->get(route('har.formulir.logbook-mutasi.index', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026, 'tanggal' => '2026-08-02']))
+            ->assertInertia(fn ($page) => $page->has('logbooks', 2)->where('logbook.tanggal', '2026-08-02')->where('logbook.non_rutin.0.sumber', fn ($sumber) => str_starts_with($sumber, 'laporan-kegiatan:')));
+        $this->actingAs($user)
+            ->get(route('har.formulir.logbook-mutasi.index', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026, 'tanggal' => '2026-08-20']))
+            ->assertInertia(fn ($page) => $page->has('logbooks', 2)->where('logbook', null));
+    }
+
+    public function test_the_scheduled_command_saves_today_and_yesterday(): void
+    {
+        $this->travelTo(Carbon::parse('2026-08-05 08:00', config('app.timezone')));
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $inactive = Unit::factory()->create(['is_active' => false]);
+        foreach (['2026-08-03', '2026-08-04', '2026-08-05'] as $day) {
+            HarLaporanKegiatan::factory()->create(['unit_id' => $unit->id, 'activity_date' => $day]);
+        }
+        HarLaporanKegiatan::factory()->create(['unit_id' => $inactive->id, 'activity_date' => '2026-08-05']);
+
+        $this->artisan('har:sync-logbook-mutasi')->assertSuccessful();
+        $this->assertSame(['2026-08-04', '2026-08-05'], HarLogbookMutasi::query()->orderBy('tanggal')->get()->map(fn ($l) => $l->tanggal->format('Y-m-d'))->all());
+
+        $this->artisan('har:sync-logbook-mutasi', ['--date' => '2026-08-05', '--days' => 3, '--unit' => $unit->id])->assertSuccessful();
+        $this->assertSame(3, HarLogbookMutasi::query()->where('unit_id', $unit->id)->count());
+        $this->assertSame(0, HarLogbookMutasi::query()->where('unit_id', $inactive->id)->count());
     }
 }

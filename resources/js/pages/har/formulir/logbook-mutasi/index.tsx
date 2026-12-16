@@ -1,7 +1,12 @@
 import { Head, router } from '@inertiajs/react';
 import { BookOpen, Download, Plus, Save, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
-import { formScreenOpen, MobileEntryCard, MobileEntryList, MobileFrame } from '@/components/mobile/entry-flow';
+import {
+    formScreenOpen,
+    MobileEntryCard,
+    MobileEntryList,
+    MobileFrame,
+} from '@/components/mobile/entry-flow';
 import { MobileRowEditor } from '@/components/mobile/row-editor';
 import {
     OPERASI_MONTHS,
@@ -165,7 +170,11 @@ export default function HarLogbookMutasiPage({
 
                     // Phone: saved — back to the list of logbooks.
                     if (formOpen) {
-                        router.get(logbookRoutes.index().url, { unit_id: filters.unit_id, month: filters.month, year: filters.year });
+                        router.get(logbookRoutes.index().url, {
+                            unit_id: filters.unit_id,
+                            month: filters.month,
+                            year: filters.year,
+                        });
                     }
                 },
                 onFinish: () => setSaving(false),
@@ -204,7 +213,9 @@ export default function HarLogbookMutasiPage({
                                 ['Hadir', `${item.hadir} orang`],
                                 ['Pekerjaan', `${item.pekerjaan} pekerjaan`],
                             ]}
-                            onClick={() => go({ tanggal: item.tanggal, form: 1 })}
+                            onClick={() =>
+                                go({ tanggal: item.tanggal, form: 1 })
+                            }
                         />
                     ))}
                 </MobileEntryList>
@@ -219,7 +230,9 @@ export default function HarLogbookMutasiPage({
                 phone={compact}
                 className={`flex flex-1 flex-col gap-3 p-3 md:gap-4 md:p-6 ${compact ? 'pb-28' : ''}`}
                 screen={{
-                    title: logbook ? formatDate(logbook.tanggal) : 'Logbook baru',
+                    title: logbook
+                        ? formatDate(logbook.tanggal)
+                        : 'Logbook baru',
                     subtitle: 'Logbook Mutasi Harian',
                     onBack: () => go({ tanggal: null, form: null }),
                     canWrite: can_write,
@@ -232,7 +245,12 @@ export default function HarLogbookMutasiPage({
                         <Button
                             size="lg"
                             variant="outline"
-                            onClick={() => window.open(logbookRoutes.pdf(logbook.id).url, '_blank')}
+                            onClick={() =>
+                                window.open(
+                                    logbookRoutes.pdf(logbook.id).url,
+                                    '_blank',
+                                )
+                            }
                             className="gap-1.5"
                         >
                             <Download className="size-4 text-rose-600" />
@@ -430,6 +448,14 @@ export default function HarLogbookMutasiPage({
                             </div>
                         </div>
 
+                        <p className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-100">
+                            Job harian rutin & non rutin terisi otomatis dari
+                            seluruh input Pemeliharaan pada tanggal ini (tanda{' '}
+                            <strong>Otomatis</strong>) dan tersimpan otomatis
+                            setiap jam. Baris yang ditambahkan manual tetap
+                            tersimpan.
+                        </p>
+
                         {SECTIONS.map((section) => (
                             <div
                                 key={section.key}
@@ -447,11 +473,15 @@ export default function HarLogbookMutasiPage({
                                             `Baris ${index + 1}`
                                         }
                                         subtitle={(row) =>
-                                            section.columns
-                                                .slice(1)
-                                                .map(
-                                                    (column) => row[column.key],
-                                                )
+                                            [
+                                                row.sumber ? 'Otomatis' : null,
+                                                ...section.columns
+                                                    .slice(1)
+                                                    .map(
+                                                        (column) =>
+                                                            row[column.key],
+                                                    ),
+                                            ]
                                                 .filter(Boolean)
                                                 .join(' · ')
                                         }
@@ -536,6 +566,14 @@ export default function HarLogbookMutasiPage({
                                                         <tr key={index}>
                                                             <td className="h-8 border border-black text-center dark:border-white/60">
                                                                 {index + 1}
+                                                                {row.sumber && (
+                                                                    <span
+                                                                        className="block text-[9px] font-semibold text-sky-700 dark:text-sky-300"
+                                                                        title="Ditarik otomatis dari input Pemeliharaan"
+                                                                    >
+                                                                        Otomatis
+                                                                    </span>
+                                                                )}
                                                             </td>
                                                             {section.columns.map(
                                                                 (column) => (
@@ -590,6 +628,14 @@ export default function HarLogbookMutasiPage({
                                                                             disabled={
                                                                                 !can_write
                                                                             }
+                                                                            readOnly={Boolean(
+                                                                                row.sumber,
+                                                                            )}
+                                                                            title={
+                                                                                row.sumber
+                                                                                    ? 'Ditarik otomatis — ubah di halaman input asalnya'
+                                                                                    : undefined
+                                                                            }
                                                                             aria-label={`${column.label} ${section.title} baris ${index + 1}`}
                                                                         />
                                                                     </td>
@@ -597,29 +643,31 @@ export default function HarLogbookMutasiPage({
                                                             )}
                                                             {can_write && (
                                                                 <td className="h-8 border border-black text-center dark:border-white/60">
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() =>
-                                                                            update(
-                                                                                section.key,
-                                                                                lists[
-                                                                                    section
-                                                                                        .key
-                                                                                ].filter(
-                                                                                    (
-                                                                                        _,
-                                                                                        i,
-                                                                                    ) =>
-                                                                                        i !==
-                                                                                        index,
-                                                                                ),
-                                                                            )
-                                                                        }
-                                                                        className="text-muted-foreground hover:text-destructive"
-                                                                        aria-label="Hapus baris"
-                                                                    >
-                                                                        <X className="size-3.5" />
-                                                                    </button>
+                                                                    {!row.sumber && (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() =>
+                                                                                update(
+                                                                                    section.key,
+                                                                                    lists[
+                                                                                        section
+                                                                                            .key
+                                                                                    ].filter(
+                                                                                        (
+                                                                                            _,
+                                                                                            i,
+                                                                                        ) =>
+                                                                                            i !==
+                                                                                            index,
+                                                                                    ),
+                                                                                )
+                                                                            }
+                                                                            className="text-muted-foreground hover:text-destructive"
+                                                                            aria-label="Hapus baris"
+                                                                        >
+                                                                            <X className="size-3.5" />
+                                                                        </button>
+                                                                    )}
                                                                 </td>
                                                             )}
                                                         </tr>
@@ -658,7 +706,6 @@ export default function HarLogbookMutasiPage({
                     </section>
                 </div>
             </MobileFrame>
-
         </>
     );
 }
