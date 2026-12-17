@@ -373,13 +373,13 @@ function LogsheetExportBody({
                     <span className="text-xs font-medium text-muted-foreground">
                         Preset Cepat
                     </span>
-                    <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                    <div className="flex flex-wrap gap-2">
                         <Button
                             type="button"
                             variant="outline"
                             size="sm"
                             onClick={() => applyPreset('active')}
-                            className="h-8 justify-start px-2.5 text-xs"
+                            className="h-auto min-h-8 px-3 py-1.5 text-left text-xs leading-tight whitespace-normal"
                         >
                             Lembar Aktif
                         </Button>
@@ -388,7 +388,7 @@ function LogsheetExportBody({
                             variant="outline"
                             size="sm"
                             onClick={() => applyPreset('day_all')}
-                            className="h-8 justify-start px-2.5 text-xs"
+                            className="h-auto min-h-8 px-3 py-1.5 text-left text-xs leading-tight whitespace-normal"
                         >
                             1 Hari · Semua Mesin
                         </Button>
@@ -397,7 +397,7 @@ function LogsheetExportBody({
                             variant="outline"
                             size="sm"
                             onClick={() => applyPreset('range_7')}
-                            className="h-8 justify-start px-2.5 text-xs"
+                            className="h-auto min-h-8 px-3 py-1.5 text-left text-xs leading-tight whitespace-normal"
                         >
                             Periode 7 Hari
                         </Button>
@@ -406,7 +406,7 @@ function LogsheetExportBody({
                             variant="outline"
                             size="sm"
                             onClick={() => applyPreset('monthly')}
-                            className="h-8 justify-start px-2.5 text-xs"
+                            className="h-auto min-h-8 px-3 py-1.5 text-left text-xs leading-tight whitespace-normal"
                         >
                             1 Bulan Penuh
                         </Button>
@@ -418,7 +418,7 @@ function LogsheetExportBody({
                     <span className="text-xs font-medium text-muted-foreground">
                         Format Berkas
                     </span>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         <button
                             type="button"
                             onClick={() => setFormat('pdf')}
@@ -429,7 +429,7 @@ function LogsheetExportBody({
                                     : 'border-border hover:bg-muted/60',
                             )}
                         >
-                            <FileDown className="size-4 text-rose-600" />
+                            <FileDown className="size-4 shrink-0 text-rose-600" />
                             PDF Gabungan (A4 Landscape)
                         </button>
                         <button
@@ -442,7 +442,7 @@ function LogsheetExportBody({
                                     : 'border-border hover:bg-muted/60',
                             )}
                         >
-                            <FileSpreadsheet className="size-4 text-emerald-600" />
+                            <FileSpreadsheet className="size-4 shrink-0 text-emerald-600" />
                             Excel Multi-Sheet (.xlsx)
                         </button>
                     </div>
@@ -472,9 +472,10 @@ function LogsheetExportBody({
                             }
                             size="sm"
                             onClick={() => setEngineScope('single')}
-                            className="h-8 truncate text-xs"
+                            title={activeEngineName}
+                            className="h-8 min-w-0 text-xs"
                         >
-                            {activeEngineName}
+                            <span className="truncate">{activeEngineName}</span>
                         </Button>
                         <Button
                             type="button"
@@ -553,7 +554,7 @@ function LogsheetExportBody({
                         <span className="text-xs font-medium text-muted-foreground">
                             Cakupan Lembar Form Mesin
                         </span>
-                        <div className="grid grid-cols-2 gap-2">
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                             <Button
                                 type="button"
                                 variant={
@@ -574,9 +575,14 @@ function LogsheetExportBody({
                                 }
                                 size="sm"
                                 onClick={() => setSheetScope('single')}
-                                className="h-8 truncate text-xs"
+                                title={
+                                    activeSheetName || 'Lembar Utama / Aktif'
+                                }
+                                className="h-8 min-w-0 text-xs"
                             >
-                                {activeSheetName || 'Lembar Utama / Aktif'}
+                                <span className="truncate">
+                                    {activeSheetName || 'Lembar Utama / Aktif'}
+                                </span>
                             </Button>
                         </div>
                     </div>
@@ -597,7 +603,7 @@ function LogsheetExportBody({
                             }
                             size="sm"
                             onClick={() => setPeriodMode('single_day')}
-                            className="h-8 text-xs"
+                            className="h-auto min-h-8 px-2 py-1.5 text-xs leading-tight whitespace-normal"
                         >
                             1 Hari
                         </Button>
@@ -610,7 +616,7 @@ function LogsheetExportBody({
                             }
                             size="sm"
                             onClick={() => setPeriodMode('date_range')}
-                            className="h-8 text-xs"
+                            className="h-auto min-h-8 px-2 py-1.5 text-xs leading-tight whitespace-normal"
                         >
                             Rentang Tanggal
                         </Button>
@@ -621,7 +627,7 @@ function LogsheetExportBody({
                             }
                             size="sm"
                             onClick={() => setPeriodMode('monthly')}
-                            className="h-8 text-xs"
+                            className="h-auto min-h-8 px-2 py-1.5 text-xs leading-tight whitespace-normal"
                         >
                             Bulanan
                         </Button>

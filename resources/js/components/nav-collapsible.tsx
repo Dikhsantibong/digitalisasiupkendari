@@ -46,14 +46,14 @@ export function NavCollapsible({
             <SidebarGroup className="px-2 py-0">
                 <SidebarGroupLabel
                     asChild
-                    className="cursor-pointer hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                    className="cursor-pointer transition-[margin,opacity,background-color,color] duration-200 ease-out hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                 >
                     <CollapsibleTrigger>
                         {label}
-                        <ChevronRight className="ml-auto size-4 transition-transform group-data-[state=open]/collapsible:rotate-90" />
+                        <ChevronRight className="ml-auto size-4 transition-transform duration-200 ease-out group-data-[state=open]/collapsible:rotate-90" />
                     </CollapsibleTrigger>
                 </SidebarGroupLabel>
-                <CollapsibleContent>
+                <CollapsibleContent className="sidebar-collapsible-content">
                     <SidebarGroupContent>
                         <SidebarMenu>
                             {items.map((item) => {
@@ -72,32 +72,56 @@ export function NavCollapsible({
                                             <SidebarMenuItem>
                                                 <CollapsibleTrigger asChild>
                                                     <SidebarMenuButton
-                                                        tooltip={{ children: item.title }}
+                                                        tooltip={{
+                                                            children:
+                                                                item.title,
+                                                        }}
                                                         className="cursor-pointer"
                                                         isActive={isSubActive}
                                                     >
-                                                        {item.icon && <item.icon />}
-                                                        <span>{item.title}</span>
-                                                        <ChevronRight className="ml-auto size-4 transition-transform duration-200 group-data-[state=open]/sub-collapsible:rotate-90" />
+                                                        {item.icon && (
+                                                            <item.icon />
+                                                        )}
+                                                        <span>
+                                                            {item.title}
+                                                        </span>
+                                                        <ChevronRight className="ml-auto size-4 transition-transform duration-200 ease-out group-data-[state=open]/sub-collapsible:rotate-90" />
                                                     </SidebarMenuButton>
                                                 </CollapsibleTrigger>
-                                                <CollapsibleContent>
+                                                <CollapsibleContent className="sidebar-collapsible-content">
                                                     <SidebarMenuSub>
-                                                        {item.items.map((subItem) => (
-                                                            <SidebarMenuSubItem key={subItem.title}>
-                                                                <SidebarMenuSubButton
-                                                                    asChild
-                                                                    isActive={isCurrentUrl(subItem.href)}
+                                                        {item.items.map(
+                                                            (subItem) => (
+                                                                <SidebarMenuSubItem
+                                                                    key={
+                                                                        subItem.title
+                                                                    }
                                                                 >
-                                                                    <Link href={subItem.href} prefetch>
-                                                                        {subItem.icon && (
-                                                                            <subItem.icon className="size-3.5" />
+                                                                    <SidebarMenuSubButton
+                                                                        asChild
+                                                                        isActive={isCurrentUrl(
+                                                                            subItem.href,
                                                                         )}
-                                                                        <span>{subItem.title}</span>
-                                                                    </Link>
-                                                                </SidebarMenuSubButton>
-                                                            </SidebarMenuSubItem>
-                                                        ))}
+                                                                    >
+                                                                        <Link
+                                                                            href={
+                                                                                subItem.href
+                                                                            }
+                                                                            prefetch
+                                                                        >
+                                                                            {subItem.icon && (
+                                                                                <subItem.icon className="size-3.5" />
+                                                                            )}
+                                                                            <span>
+                                                                                {
+                                                                                    subItem.title
+                                                                                }
+                                                                            </span>
+                                                                        </Link>
+                                                                    </SidebarMenuSubButton>
+                                                                </SidebarMenuSubItem>
+                                                            ),
+                                                        )}
                                                     </SidebarMenuSub>
                                                 </CollapsibleContent>
                                             </SidebarMenuItem>
@@ -109,10 +133,17 @@ export function NavCollapsible({
                                     <SidebarMenuItem key={item.title}>
                                         <SidebarMenuButton
                                             asChild
-                                            isActive={item.href ? isCurrentUrl(item.href) : false}
+                                            isActive={
+                                                item.href
+                                                    ? isCurrentUrl(item.href)
+                                                    : false
+                                            }
                                             tooltip={{ children: item.title }}
                                         >
-                                            <Link href={item.href ?? '#'} prefetch>
+                                            <Link
+                                                href={item.href ?? '#'}
+                                                prefetch
+                                            >
                                                 {item.icon && <item.icon />}
                                                 <span>{item.title}</span>
                                             </Link>

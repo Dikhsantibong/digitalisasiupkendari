@@ -565,3 +565,52 @@ table.excel-sheet:not([data-mc])
     background-position: center top;
     background-size: 100% auto;
 }
+
+/*
+ * Sidebar collapsible dropdowns (components/nav-collapsible.tsx):
+ * Smooth height + opacity expand/collapse using Radix's measured height.
+ * Keep open without `forwards` so height returns to `auto` for nested
+ * sub-collapsibles; use `forwards` on close to prevent a flash before hide.
+ */
+@keyframes sidebar-collapsible-down {
+    from {
+        height: 0;
+        opacity: 0;
+    }
+    to {
+        height: var(--radix-collapsible-content-height);
+        opacity: 1;
+    }
+}
+
+@keyframes sidebar-collapsible-up {
+    from {
+        height: var(--radix-collapsible-content-height);
+        opacity: 1;
+    }
+    to {
+        height: 0;
+        opacity: 0;
+    }
+}
+
+.sidebar-collapsible-content {
+    overflow: hidden;
+    will-change: height, opacity;
+}
+
+.sidebar-collapsible-content[data-state='open'] {
+    animation: sidebar-collapsible-down 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sidebar-collapsible-content[data-state='closed'] {
+    animation: sidebar-collapsible-up 190ms cubic-bezier(0.4, 0, 0.2, 1)
+        forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sidebar-collapsible-content[data-state='open'],
+    .sidebar-collapsible-content[data-state='closed'] {
+        animation: none;
+    }
+}
