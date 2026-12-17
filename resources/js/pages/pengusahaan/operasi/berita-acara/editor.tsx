@@ -10,12 +10,12 @@ import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { useCompactLayout, useInMobileShell } from '@/hooks/use-mobile-module';
 import { cn } from '@/lib/utils';
+import operasiPengusahaan from '@/routes/operasi/pengusahaan';
 import beritaAcara from '@/routes/operasi/pengusahaan/berita-acara';
 import { FeederEditorSection } from './feeder/FeederEditorSection';
 import { FuelEditorSection } from './fuel/FuelEditorSection';
 import { PelumasEditorSection } from './pelumas/PelumasEditorSection';
 import { DocumentMetadataCard } from './shared/DocumentMetadataCard';
-import { SignersCard } from './shared/SignersCard';
 import type {
     AttachmentItem,
     EditorProps,
@@ -87,35 +87,33 @@ export default function BeritaAcaraEditor({
         form_data.print_place_date || data.print_place_date || '',
     );
 
-    // Signatories
-    const initialManager = manager_options.find(
-        (m) =>
-            m.name.trim().toLowerCase() ===
-            (form_data.signers?.manajer || '').trim().toLowerCase(),
+    // Signatories (resolved automatically from unit jabatan; barcode rendered in PDF)
+    const initialManager =
+        manager_options.find(
+            (m) =>
+                m.name.trim().toLowerCase() ===
+                (form_data.signers?.manajer || '').trim().toLowerCase(),
+        ) ?? manager_options[0];
+    const [managerName] = useState<string>(
+        form_data.signers?.manajer || initialManager?.name || '',
     );
-    const [managerId, setManagerId] = useState<string>(
-        initialManager ? String(initialManager.id) : '',
-    );
-    const [managerName, setManagerName] = useState<string>(
-        form_data.signers?.manajer || '',
-    );
-    const [managerTitle, setManagerTitle] = useState<string>(
-        form_data.signers?.manajer_title || 'Manajer',
+    const [managerTitle] = useState<string>(
+        form_data.signers?.manajer_title ||
+            initialManager?.position ||
+            'Manager UL',
     );
 
-    const initialTl = tl_options.find(
-        (t) =>
-            t.name.trim().toLowerCase() ===
-            (form_data.signers?.tl_operasi || '').trim().toLowerCase(),
+    const initialTl =
+        tl_options.find(
+            (t) =>
+                t.name.trim().toLowerCase() ===
+                (form_data.signers?.tl_operasi || '').trim().toLowerCase(),
+        ) ?? tl_options[0];
+    const [tlName] = useState<string>(
+        form_data.signers?.tl_operasi || initialTl?.name || '',
     );
-    const [tlId, setTlId] = useState<string>(
-        initialTl ? String(initialTl.id) : '',
-    );
-    const [tlName, setTlName] = useState<string>(
-        form_data.signers?.tl_operasi || '',
-    );
-    const [tlTitle, setTlTitle] = useState<string>(
-        form_data.signers?.tl_title || 'TL. Operasi',
+    const [tlTitle] = useState<string>(
+        form_data.signers?.tl_title || initialTl?.position || 'TL Operasi',
     );
 
     // Fuel State
@@ -260,36 +258,8 @@ export default function BeritaAcaraEditor({
         );
     }, [pelumasRows]);
 
-    const selectedManager = manager_options.find(
-        (m) => String(m.id) === managerId,
-    );
-    const selectedTl = tl_options.find((t) => String(t.id) === tlId);
-
-    const handleManagerChange = (val: string) => {
-        setManagerId(val);
-        const opt = manager_options.find((m) => String(m.id) === val);
-
-        if (opt) {
-            setManagerName(opt.name);
-
-            if (opt.position) {
-                setManagerTitle(opt.position);
-            }
-        }
-    };
-
-    const handleTlChange = (val: string) => {
-        setTlId(val);
-        const opt = tl_options.find((t) => String(t.id) === val);
-
-        if (opt) {
-            setTlName(opt.name);
-
-            if (opt.position) {
-                setTlTitle(opt.position);
-            }
-        }
-    };
+    const selectedManager = initialManager;
+    const selectedTl = initialTl;
 
     // Fuel Handlers
     const handleAddPemakaian = () => {
@@ -753,7 +723,9 @@ export default function BeritaAcaraEditor({
                             className="self-end text-muted-foreground"
                             asChild
                         >
-                            <Link href={beritaAcara.index().url}>
+                            <Link
+                                href={operasiPengusahaan.index('formulir').url}
+                            >
                                 <ArrowLeft className="size-4" />
                                 Kembali
                             </Link>
@@ -819,26 +791,6 @@ export default function BeritaAcaraEditor({
                         setPrintPlaceDate={setPrintPlaceDate}
                     />
 
-                    {/* Shared Signatories Card */}
-                    <SignersCard
-                        managerOptions={manager_options}
-                        managerId={managerId}
-                        onManagerChange={handleManagerChange}
-                        managerName={managerName}
-                        setManagerName={setManagerName}
-                        managerTitle={managerTitle}
-                        setManagerTitle={setManagerTitle}
-                        selectedManager={selectedManager}
-                        tlOptions={tl_options}
-                        tlId={tlId}
-                        onTlChange={handleTlChange}
-                        tlName={tlName}
-                        setTlName={setTlName}
-                        tlTitle={tlTitle}
-                        setTlTitle={setTlTitle}
-                        selectedTl={selectedTl}
-                    />
-
                     {/* DOMAIN SPECIFIC SECTIONS */}
                     {isFeeder ? (
                         <FeederEditorSection
@@ -899,6 +851,35 @@ export default function BeritaAcaraEditor({
                             catatan={catatan}
                             setCatatan={setCatatan}
                         />
+                    )}
+
+                    {/* Signatories (Desktop only, barcode generated automatically on PDF) */}
+                    {!compact && (
+                        <div className="rounded-md border border-dashed border-border bg-muted/20 p-3 text-xs text-muted-foreground">
+                            <span className="font-semibold text-foreground">
+                                Tanda tangan di PDF (otomatis dari pemegang
+                                jabatan unit &amp; barcode verifikasi):
+                            </span>
+                            <div className="mt-1.5 grid grid-cols-1 gap-1 sm:grid-cols-2">
+                                <div>
+                                    <span className="block text-[11px]">
+                                        Menyetujui (
+                                        {managerTitle || 'Manager UL'})
+                                    </span>
+                                    <span className="font-medium text-foreground">
+                                        {managerName || '—'}
+                                    </span>
+                                </div>
+                                <div>
+                                    <span className="block text-[11px]">
+                                        Membuat ({tlTitle || 'TL Operasi'})
+                                    </span>
+                                    <span className="font-medium text-foreground">
+                                        {tlName || '—'}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
                     )}
                 </div>
             </div>

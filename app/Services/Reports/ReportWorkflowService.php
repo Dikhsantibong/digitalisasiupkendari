@@ -349,7 +349,7 @@ class ReportWorkflowService
         }
 
         return [
-            // Laporan Project: PL · Koordinator over TL · Manager UL; earlier chains: Memeriksa · Menyetujui · Mengesahkan.
+            // Laporan Project: PL · Koordinator over Manager UL · TL; earlier chains: Memeriksa · Menyetujui · Mengesahkan.
             'pengesahan' => View::make('reports.partials.signature-block', ['id' => 'ttd-pengesahan', 'signers' => $pengesahan])->render(),
             'laporan' => View::make('reports.partials.signature-block', ['id' => 'ttd-laporan', 'signers' => $laporan])->render(),
         ];

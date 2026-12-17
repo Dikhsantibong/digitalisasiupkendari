@@ -24,7 +24,7 @@
         .grid tr.sum td { font-weight: bold; border-top: 1.2px solid #000; }
         .foot td { border: 0.6px solid #000; padding: 1.5px 4px; font-family: 'Times New Roman', serif; font-size: 9px; }
         .sign td { text-align: center; font-family: 'Times New Roman', serif; font-size: 9px; padding-top: 2px; vertical-align: top; }
-        .sign .name { font-weight: bold; text-decoration: underline; padding-top: 42px; }
+        .sign .name { font-weight: bold; text-decoration: underline; padding-top: 2px; }
     </style>
 </head>
 <body>
@@ -168,6 +168,10 @@
             <tr>
                 <td style="width: 50%;">Diperiksa<br>Manager {{ $unit->name }}</td>
                 <td>Dibuat Oleh<br>{{ $doc['signatories']['tl_operasi_jabatan'] ?? 'Team Leader Operasi' }}</td>
+            </tr>
+            <tr>
+                <td>@include('reports.partials.signature-mark', ['signer' => $doc['signature_marks']['manager'] ?? [], 'height' => 46, 'qrSize' => 40])</td>
+                <td>@include('reports.partials.signature-mark', ['signer' => $doc['signature_marks']['tl'] ?? [], 'height' => 46, 'qrSize' => 40])</td>
             </tr>
             <tr>
                 <td class="name">{{ $doc['signatories']['manager'] ? strtoupper($doc['signatories']['manager']) : '( ................................ )' }}</td>

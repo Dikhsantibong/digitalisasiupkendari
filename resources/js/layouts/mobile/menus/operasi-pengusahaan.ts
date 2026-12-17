@@ -1,6 +1,9 @@
 import { FileBarChart } from 'lucide-react';
 import type { MobileMenu } from '@/layouts/mobile/types';
-import { PENGUSAHAAN_MENUS, pengusahaanComponent } from '@/lib/pengusahaan-menus';
+import {
+    PENGUSAHAAN_MENUS,
+    pengusahaanComponent,
+} from '@/lib/pengusahaan-menus';
 import type { PengusahaanMenuGroup } from '@/lib/pengusahaan-menus';
 import operasiLaporan from '@/routes/operasi/laporan';
 
@@ -30,19 +33,24 @@ const TONES = [
  * further changes.
  */
 export const OPERASI_PENGUSAHAAN_MENUS: MobileMenu[] = [
-    ...PENGUSAHAAN_MENUS.filter((menu) => menu.module === 'operasi' && menu.href !== null).map(
-        (menu, index): MobileMenu => ({
-            key: `operasi-pengusahaan-${pengusahaanComponent(menu)}`,
-            group: menu.section === 'formulir' ? 'op-formulir' : menu.group ? GROUPS[menu.group] : 'op-input',
-            title: menu.title,
-            description: menu.description,
-            icon: menu.icon,
-            tone: TONES[index % TONES.length],
-            href: menu.href as string,
-            component: pengusahaanComponent(menu),
-            permission: menu.permission,
-        }),
-    ),
+    ...PENGUSAHAAN_MENUS.filter(
+        (menu) => menu.module === 'operasi' && menu.href !== null,
+    ).map((menu, index): MobileMenu => ({
+        key: `operasi-pengusahaan-${menu.href}`,
+        group:
+            menu.section === 'formulir'
+                ? 'op-formulir'
+                : menu.group
+                  ? GROUPS[menu.group]
+                  : 'op-input',
+        title: menu.title,
+        description: menu.description,
+        icon: menu.icon,
+        tone: TONES[index % TONES.length],
+        href: menu.href as string,
+        component: pengusahaanComponent(menu),
+        permission: menu.permission,
+    })),
     {
         key: 'operasi-pengusahaan-laporan',
         group: 'op-laporan',

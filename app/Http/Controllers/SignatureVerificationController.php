@@ -59,6 +59,10 @@ class SignatureVerificationController extends Controller
             return $this->verifyLogsheetManager((int) $m[1], $m[2], $ref, $token, $qr);
         }
 
+        if (preg_match('/^ba([mt])([a-z]+)u([0-9]+)p([0-9]{4})([0-9]{2})$/', $ref, $m) === 1) {
+            return $this->verifyBeritaAcara($m[1], $m[2], (int) $m[3], (int) $m[4], (int) $m[5], $ref, $token, $qr);
+        }
+
         if (str_starts_with($ref, 'w')) {
             return $this->verifySubmission((int) substr($ref, 1), $ref, $token, $qr);
         }
@@ -354,6 +358,77 @@ class SignatureVerificationController extends Controller
                 'signed_at' => $managerAt,
             ],
         ];
+    }
+
+    private function verifyBeritaAcara(
+        string $roleCode,
+        string $docKey,
+        int $unitId,
+        int $year,
+        int $month,
+        string $ref,
+        string $token,
+        SignatureQrService $qr,
+    ): View {
+        $unit = Unit::query()->with('serviceUnit')->find($unitId);
+        if ($unit === null || ! $qr->verifyToken($ref, $unit->id, $token) || $month < 1 || $month > 12) {
+            return view('reports.signature-verify', $this->invalidPayload());
+        }
+
+        $docTitle = match ($docKey) {
+            'hsd' => 'Berita Acara BBM HSD',
+            'mfo' => 'Berita Acara BBM MFO',
+            'pelumas' => 'Berita Acara Opname Pelumas',
+            'feeder' => 'Berita Acara kWh Feeder',
+            'fisik' => 'BA Pemeriksaan Fisik Pelumas',
+            'tugbbm' => 'TUG 9 BBM',
+            'tugpelumas' => 'TUG 9 Pelumas',
+            default => 'Berita Acara Operasi',
+        };
+
+        $signatories = app(ReportSignatories::class);
+        $managerHolder = $signatories->holder($unit, EmployeePosition::ManagerUl);
+        $tlHolder = $signatories->holder($unit, EmployeePosition::TeamLeaderOperasi);
+
+        $managerPosition = $signatories->positionLabel($unit, EmployeePosition::ManagerUl);
+        $tlPosition = $signatories->positionLabel($unit, EmployeePosition::TeamLeaderOperasi);
+        $managerName = $managerHolder?->name ?? '—';
+        $tlName = $tlHolder?->name ?? '—';
+
+        $isManager = $roleCode === 'm';
+        $periodLabel = Indonesian::monthName($month).' '.$year;
+
+        return view('reports.signature-verify', [
+            'found' => true,
+            'valid' => true,
+            'statusBadge' => 'SAH & TERVERIFIKASI',
+            'reason' => 'Pejabat penanda tangan dokumen terdaftar resmi pada sistem KIT-SIPP.',
+            'documentTitle' => $docTitle,
+            'unitName' => $unit->name,
+            'period' => $periodLabel,
+            'workflowStatus' => 'Terdaftar Resmi',
+            'signerName' => $isManager ? $managerName : $tlName,
+            'signerPosition' => $isManager ? $managerPosition : $tlPosition,
+            'signerRole' => $isManager ? 'Menyetujui / Diperiksa' : 'Membuat',
+            'signedAt' => $periodLabel,
+            'note' => null,
+            'chain' => [
+                [
+                    'caption' => 'Menyetujui',
+                    'position' => $managerPosition,
+                    'name' => $managerName,
+                    'signed' => $managerHolder !== null,
+                    'signed_at' => $periodLabel,
+                ],
+                [
+                    'caption' => 'Membuat',
+                    'position' => $tlPosition,
+                    'name' => $tlName,
+                    'signed' => $tlHolder !== null,
+                    'signed_at' => $periodLabel,
+                ],
+            ],
+        ]);
     }
 
     private function verifyStep(int $stepId, string $ref, string $token, SignatureQrService $qr): View

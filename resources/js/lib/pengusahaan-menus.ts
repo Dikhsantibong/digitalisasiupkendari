@@ -144,7 +144,10 @@ export const PENGUSAHAAN_MODULES: {
     {
         key: 'har',
         title: 'Pemeliharaan',
-        permission: ['har.pengusahaan.view', ...HAR_PENGUSAHAAN_INPUT_PERMISSIONS],
+        permission: [
+            'har.pengusahaan.view',
+            ...HAR_PENGUSAHAAN_INPUT_PERMISSIONS,
+        ],
         hub: (section) => harPengusahaan.index(section).url,
     },
     {
@@ -525,13 +528,46 @@ const MENUS: PengusahaanMenu[] = [
     {
         module: 'operasi',
         section: 'formulir',
-        title: 'Berita Acara',
+        title: 'BA BBM HSD',
         description:
-            'Berita acara pemakaian BBM & pelumas bulanan — buat, edit, pratinjau, dan cetak PDF.',
-        icon: FileSignature,
-        href: operasiPengusahaanBeritaAcara.index().url,
+            'Berita Acara Pemeriksaan Bahan Bakar Minyak : HSD (B35) — buat, edit, pratinjau, dan cetak PDF resmi.',
+        icon: Fuel,
+        href: operasiPengusahaanBeritaAcara.show('hsd').url,
         permission: 'operasi.pengusahaan.view',
-        component: 'pengusahaan/operasi/berita-acara/index',
+        component: 'pengusahaan/operasi/berita-acara/editor',
+    },
+    {
+        module: 'operasi',
+        section: 'formulir',
+        title: 'BA BBM MFO',
+        description:
+            'Berita Acara Pemeriksaan Bahan Bakar Minyak : MFO — buat, edit, pratinjau, dan cetak PDF resmi.',
+        icon: Fuel,
+        href: operasiPengusahaanBeritaAcara.show('mfo').url,
+        permission: 'operasi.pengusahaan.view',
+        component: 'pengusahaan/operasi/berita-acara/editor',
+    },
+    {
+        module: 'operasi',
+        section: 'formulir',
+        title: 'BA Opname Pelumas',
+        description:
+            'Berita Acara Inventarisasi Pemeriksaan Fisik Pelumas — buat, edit, pratinjau, dan cetak PDF resmi.',
+        icon: Droplet,
+        href: operasiPengusahaanBeritaAcara.show('pelumas').url,
+        permission: 'operasi.pengusahaan.view',
+        component: 'pengusahaan/operasi/berita-acara/editor',
+    },
+    {
+        module: 'operasi',
+        section: 'formulir',
+        title: 'BA kWh Feeder',
+        description:
+            'Berita Acara Pemeriksaan kWh Meter Tersalur Feeder — buat, edit, pratinjau, dan cetak PDF resmi.',
+        icon: Zap,
+        href: operasiPengusahaanBeritaAcara.show('feeder').url,
+        permission: 'operasi.pengusahaan.view',
+        component: 'pengusahaan/operasi/berita-acara/editor',
     },
     {
         module: 'operasi',
@@ -845,7 +881,15 @@ const MENUS: PengusahaanMenu[] = [
  * operators (operasi.pengusahaan.input); the Berita Acara stays with TL & Staf.
  */
 export const PENGUSAHAAN_MENUS: PengusahaanMenu[] = MENUS.map((menu) =>
-    menu.module === 'operasi' && menu.section === 'input' && menu.permission === 'operasi.pengusahaan.view'
-        ? { ...menu, permission: ['operasi.pengusahaan.view', OPERATOR_PENGUSAHAAN_INPUT] }
+    menu.module === 'operasi' &&
+    menu.section === 'input' &&
+    menu.permission === 'operasi.pengusahaan.view'
+        ? {
+              ...menu,
+              permission: [
+                  'operasi.pengusahaan.view',
+                  OPERATOR_PENGUSAHAAN_INPUT,
+              ],
+          }
         : menu,
 );

@@ -95,9 +95,18 @@
 
     <table class="sign">
         <tr><td></td><td>Kendari, {{ $tanggal_label }}</td></tr>
-        <tr><td>Mengetahui<br>{{ $header['mengetahui_jabatan'] }}</td><td>Dibuat<br>{{ $header['dibuat_jabatan'] }}</td></tr>
-        <tr><td style="height: 55px;"></td><td></td></tr>
-        <tr><td>{{ strtoupper($header['mengetahui'] ?: '....................................') }}</td><td>{{ strtoupper($header['dibuat'] ?: '....................................') }}</td></tr>
+        <tr>
+            <td>Mengetahui<br><strong>{{ $header['mengetahui_jabatan'] }}</strong></td>
+            <td>Dibuat<br><strong>{{ $header['dibuat_jabatan'] }}</strong></td>
+        </tr>
+        <tr>
+            <td>@include('reports.partials.signature-mark', ['signer' => $signature_marks['manager'] ?? [], 'height' => 54, 'qrSize' => 46])</td>
+            <td>@include('reports.partials.signature-mark', ['signer' => $signature_marks['tl'] ?? [], 'height' => 54, 'qrSize' => 46])</td>
+        </tr>
+        <tr>
+            <td style="font-weight: bold; text-decoration: underline;">{{ strtoupper($header['mengetahui'] ?: '....................................') }}</td>
+            <td style="font-weight: bold; text-decoration: underline;">{{ strtoupper($header['dibuat'] ?: '....................................') }}</td>
+        </tr>
     </table>
 </body>
 </html>

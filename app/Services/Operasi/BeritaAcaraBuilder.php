@@ -19,6 +19,7 @@ use App\Models\Machine;
 use App\Models\PhysicalStockTake;
 use App\Models\Unit;
 use App\Services\Reports\ReportSignatories;
+use App\Services\Reports\SignatureQrService;
 use App\Services\Reports\UlReportScope;
 use App\Support\Indonesian;
 use Illuminate\Support\Carbon;
@@ -469,6 +470,14 @@ class BeritaAcaraBuilder
         $unit->loadMissing('serviceUnit:id,name');
         $template = $this->templates->resolve($type, $unit);
         $today = Carbon::now();
+        $signatories = app(ReportSignatories::class);
+        $qr = app(SignatureQrService::class);
+
+        $managerName = $this->employeeName($unit, 'manajer');
+        $managerTitle = $signatories->positionLabel($unit, EmployeePosition::ManagerUl);
+        // TL Operasi — or the TL Ophar / Project Leader by the unit's TL structure.
+        $tlName = $signatories->holder($unit, EmployeePosition::TeamLeaderOperasi)?->name;
+        $tlTitle = $signatories->positionLabel($unit, EmployeePosition::TeamLeaderOperasi);
 
         return [
             'type' => $type->value,
@@ -479,6 +488,7 @@ class BeritaAcaraBuilder
                 'revision_date' => $template->revision_date?->toDateString(),
             ],
             'unit' => [
+                'id' => $unit->id,
                 'name' => $unit->name,
                 'service_unit' => $unit->serviceUnit?->name,
             ],
@@ -496,9 +506,12 @@ class BeritaAcaraBuilder
             ],
             'print_place_date' => 'Kendari, '.Indonesian::longDate($today),
             'signers' => [
-                'manajer' => $this->employeeName($unit, 'manajer'),
-                // TL Operasi — or the TL Ophar / Project Leader by the unit's TL structure.
-                'tl_operasi' => app(ReportSignatories::class)->holder($unit, EmployeePosition::TeamLeaderOperasi)?->name,
+                'manajer' => $managerName,
+                'manajer_title' => $managerTitle,
+                'manajer_mark' => $qr->beritaAcaraMark('manager', $type->value, $unit->id, $year, $month, $managerTitle, $managerName),
+                'tl_operasi' => $tlName,
+                'tl_title' => $tlTitle,
+                'tl_mark' => $qr->beritaAcaraMark('tl', $type->value, $unit->id, $year, $month, $tlTitle, $tlName),
             ],
         ];
     }

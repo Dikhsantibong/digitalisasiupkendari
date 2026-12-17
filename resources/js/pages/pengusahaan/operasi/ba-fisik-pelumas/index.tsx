@@ -160,22 +160,28 @@ export default function BaFisikPelumasIndex(props: Props) {
             },
         );
 
-    const field = (
+    const cellField = (
         label: string,
         name: keyof Header,
         type: 'text' | 'date' = 'text',
-        className = '',
     ) => (
-        <label className={cn('flex flex-col gap-1 text-[13px]', className)}>
-            <span className="text-muted-foreground">{label}</span>
-            <Input
-                type={type}
-                value={form.header[name]}
-                disabled={!can_write}
-                onChange={(e) => setHeader(name, e.target.value)}
-                className="h-9"
-            />
-        </label>
+        <>
+            <th
+                scope="row"
+                className="w-40 border border-black bg-yellow-200 px-2 py-1.5 text-left text-[11px] font-bold text-black dark:border-white/60 dark:bg-yellow-800 dark:text-yellow-50"
+            >
+                {label}
+            </th>
+            <td className="h-8 border border-black p-0 dark:border-white/60">
+                <Input
+                    type={type}
+                    value={form.header[name]}
+                    disabled={!can_write}
+                    onChange={(e) => setHeader(name, e.target.value)}
+                    className="h-8 w-full rounded-none border-0 bg-transparent px-2 text-xs shadow-none outline-none focus:bg-yellow-50 focus-visible:border-0 focus-visible:ring-0 disabled:opacity-100 dark:bg-transparent dark:focus:bg-yellow-950/40"
+                />
+            </td>
+        </>
     );
 
     return (
@@ -190,15 +196,21 @@ export default function BaFisikPelumasIndex(props: Props) {
             note={note}
             setNote={setNote}
         >
-            <section className="grid gap-3 rounded-md border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4">
-                {field('Nomor BA', 'nomor', 'text', 'sm:col-span-2')}
-                {field('Tanggal pemeriksaan', 'tanggal', 'date')}
-                {field('Pukul (Wita)', 'pukul')}
-                {field('Mengetahui (nama)', 'mengetahui')}
-                {field('Jabatan', 'mengetahui_jabatan')}
-                {field('Dibuat (nama)', 'dibuat')}
-                {field('Jabatan', 'dibuat_jabatan')}
-            </section>
+            <div className="overflow-x-auto">
+                <table className="w-full table-fixed border-collapse border-2 border-black text-xs dark:border-white">
+                    <tbody>
+                        <tr>
+                            {cellField('Nomor BA', 'nomor')}
+                            {cellField(
+                                'Tanggal Pemeriksaan',
+                                'tanggal',
+                                'date',
+                            )}
+                            {cellField('Pukul (Wita)', 'pukul')}
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
 
             <section className="overflow-hidden rounded-md border border-border bg-card">
                 <div className="overflow-x-auto">
@@ -355,6 +367,33 @@ export default function BaFisikPelumasIndex(props: Props) {
                     Perincian Minyak Pelumas dan Rekap Pelumas.
                 </p>
             </section>
+
+            {!compact && (
+                <div className="rounded-md border border-dashed border-border bg-muted/20 p-3 text-xs text-muted-foreground">
+                    <span className="font-semibold text-foreground">
+                        Tanda tangan di PDF (otomatis dari pemegang jabatan unit
+                        &amp; barcode verifikasi):
+                    </span>
+                    <div className="mt-1.5 grid grid-cols-1 gap-1 sm:grid-cols-2">
+                        <div>
+                            <span className="block text-[11px]">
+                                Mengetahui ({form.header.mengetahui_jabatan})
+                            </span>
+                            <span className="font-medium text-foreground">
+                                {form.header.mengetahui || '—'}
+                            </span>
+                        </div>
+                        <div>
+                            <span className="block text-[11px]">
+                                Dibuat ({form.header.dibuat_jabatan})
+                            </span>
+                            <span className="font-medium text-foreground">
+                                {form.header.dibuat || '—'}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            )}
         </RincianShell>
     );
 }

@@ -11,6 +11,7 @@ use App\Models\OperasiRekap;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\Operasi\BaFisikPelumasSheet;
+use App\Services\Reports\SignatureQrService;
 use App\Services\Reports\UlReportScope;
 use App\Support\Indonesian;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -151,6 +152,30 @@ class PengusahaanBaFisikPelumasController extends Controller
         );
 
         $pdfUnit = $this->displayUnitForPdf($induk, $ulLabel);
+        $signatureMarks = [];
+        if (! $request->attributes->getBoolean('embedded_in_report')) {
+            $qr = app(SignatureQrService::class);
+            $signatureMarks = [
+                'manager' => $qr->beritaAcaraMark(
+                    'manager',
+                    'fisik',
+                    $induk->id,
+                    $year,
+                    $month,
+                    (string) ($data['header']['mengetahui_jabatan'] ?: 'Manager UL'),
+                    $data['header']['mengetahui'] ?? null,
+                ),
+                'tl' => $qr->beritaAcaraMark(
+                    'tl',
+                    'fisik',
+                    $induk->id,
+                    $year,
+                    $month,
+                    (string) ($data['header']['dibuat_jabatan'] ?: 'Team Leader Operasi'),
+                    $data['header']['dibuat'] ?? null,
+                ),
+            ];
+        }
 
         $pdf = Pdf::loadView('operasi.ba-fisik-pelumas.pdf', [
             ...$data,
@@ -159,6 +184,7 @@ class PengusahaanBaFisikPelumasController extends Controller
             'month_start' => Indonesian::longDate(Carbon::create($year, $month, 1)),
             'tanggal_label' => Indonesian::longDate(Carbon::parse($data['header']['tanggal'])),
             'catatan' => $data['record']?->catatan,
+            'signature_marks' => $signatureMarks,
         ])->setPaper('a4', 'landscape');
 
         $disposition = $request->boolean('download') ? 'download' : 'stream';

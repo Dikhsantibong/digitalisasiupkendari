@@ -583,8 +583,8 @@ class ReportWorkflowTest extends TestCase
         }
     }
 
-    // Halaman pengesahan (user, 2026-12-16): atas kiri Disetujui Oleh Project Leader · atas kanan Disusun Oleh Koordinator ·
-    // bawah kiri Mengetahui Team Leader · bawah kanan Mengetahui Manager UL
+    // Halaman pengesahan: atas kiri Disetujui Oleh Project Leader · atas kanan Disusun Oleh Koordinator ·
+    // bawah kiri Mengetahui Manager UL · bawah kanan Mengetahui Team Leader
 
     public function test_the_lembar_pengesahan_prints_the_chain_in_workflow_order(): void
     {
@@ -592,7 +592,7 @@ class ReportWorkflowTest extends TestCase
 
         $content = $this->documentContent();
         $this->assertSame(1, preg_match('/<table\b[^>]*id="ttd-pengesahan".*?<\/table>/s', $content, $match));
-        $this->assertMatchesRegularExpression('/<tr>.*Disetujui Oleh.*Project Leader.*HERWIN PROJECT LEADER.*Disusun Oleh.*Koordinator Pemeliharaan.*AMIR KOORDINATOR HAR.*<\/tr>\s*<tr>.*Mengetahui.*Team Leader Pemeliharaan.*BUDI TL HAR.*Mengetahui.*Manager UL.*CITRA MANAGER/s', $match[0]);
+        $this->assertMatchesRegularExpression('/<tr>.*Disetujui Oleh.*Project Leader.*HERWIN PROJECT LEADER.*Disusun Oleh.*Koordinator Pemeliharaan.*AMIR KOORDINATOR HAR.*<\/tr>\s*<tr>.*Mengetahui.*Manager UL.*CITRA MANAGER.*Mengetahui.*Team Leader Pemeliharaan.*BUDI TL HAR/s', $match[0]);
         $this->assertStringNotContainsString('colspan', $match[0]);
         $this->assertStringNotContainsString('MEMERIKSA', $match[0]);
         $this->assertStringNotContainsString('MENGESAHKAN', $match[0]);
@@ -613,9 +613,29 @@ class ReportWorkflowTest extends TestCase
             $html = $workflows->signatureBlocks($module, $this->unit, self::PERIOD['month'], self::PERIOD['year'])['pengesahan'];
 
             $this->assertMatchesRegularExpression(
-                '/width:50%.*DISETUJUI OLEH.*Project Leader.*HERWIN PROJECT LEADER.*width:50%.*DISUSUN OLEH.*'.preg_quote(e($koordinatorPosition), '/').'.*'.preg_quote(e($koordinatorName), '/').'.*<\/tr>\s*<tr>.*width:50%.*MENGETAHUI.*'.preg_quote(e($tlPosition), '/').'.*'.preg_quote(e($tlName), '/').'.*width:50%.*MENGETAHUI.*Manager UL.*CITRA MANAGER/is',
+                '/width:50%.*DISETUJUI OLEH.*Project Leader.*HERWIN PROJECT LEADER.*width:50%.*DISUSUN OLEH.*'.preg_quote(e($koordinatorPosition), '/').'.*'.preg_quote(e($koordinatorName), '/').'.*<\/tr>\s*<tr>.*width:50%.*MENGETAHUI.*Manager UL.*CITRA MANAGER.*width:50%.*MENGETAHUI.*'.preg_quote(e($tlPosition), '/').'.*'.preg_quote(e($tlName), '/').'/is',
                 $html,
                 "Lembar Pengesahan mismatch for {$module->value}",
+            );
+        }
+    }
+
+    public function test_two_signer_pengusahaan_lembar_pengesahan_places_manager_ul_left_and_team_leader_right(): void
+    {
+        $workflows = app(ReportWorkflowService::class);
+        $expectations = [
+            [ReportModule::OperasiPengusahaan, 'Team Leader Operasi', 'RUDI TL OPERASI'],
+            [ReportModule::HarPengusahaan, 'Team Leader Pemeliharaan', 'BUDI TL HAR'],
+            [ReportModule::K3Pengusahaan, 'Team Leader K3 & Keamanan', 'SARI TL K3'],
+        ];
+
+        foreach ($expectations as [$module, $tlPosition, $tlName]) {
+            $html = $workflows->signatureBlocks($module, $this->unit, self::PERIOD['month'], self::PERIOD['year'])['pengesahan'];
+
+            $this->assertMatchesRegularExpression(
+                '/MENGESAHKAN.*Manager UL.*CITRA MANAGER.*MENYETUJUI.*'.preg_quote(e($tlPosition), '/').'.*'.preg_quote(e($tlName), '/').'/is',
+                $html,
+                "Pengusahaan Lembar Pengesahan mismatch for {$module->value}",
             );
         }
     }

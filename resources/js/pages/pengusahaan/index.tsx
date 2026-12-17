@@ -1,5 +1,5 @@
 import { Head, router, setLayoutProps } from '@inertiajs/react';
-import { LayoutGrid, ChevronRight } from 'lucide-react';
+import { ChevronRight, FileCog, LayoutGrid } from 'lucide-react';
 import { K3MobileHeader } from '@/components/k3/mobile-page-shell';
 import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
@@ -17,6 +17,7 @@ import type {
     PengusahaanSectionKey,
 } from '@/lib/pengusahaan-menus';
 import { dashboard } from '@/routes';
+import documentTemplate from '@/routes/operasi/document-template';
 
 type Props = {
     module: { key: PengusahaanModuleKey; title: string };
@@ -129,6 +130,22 @@ export default function PengusahaanHub({ module, section }: Props) {
                 <PageHeader
                     title={`${section.title} ${module.title}`}
                     description="Akses 2 — Team Leader & Staf. Menu di halaman ini diatur per role di Role & Akses."
+                    actions={
+                        module.key === 'operasi' &&
+                        section.key === 'formulir' &&
+                        can('operasi.master.manage') ? (
+                            <Button
+                                variant="outline"
+                                onClick={() =>
+                                    router.get(documentTemplate.index().url)
+                                }
+                                className="gap-2"
+                            >
+                                <FileCog className="size-4" />
+                                Kelola Template BA
+                            </Button>
+                        ) : undefined
+                    }
                 />
 
                 {menus.length === 0 ? (

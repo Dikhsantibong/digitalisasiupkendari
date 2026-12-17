@@ -293,9 +293,9 @@ class DocumentTest extends TestCase
         $html = (string) HarDocumentRecord::query()->where('unit_id', $unit->id)->where('month', 8)->firstOrFail()->content_html;
 
         // Lembar Pengesahan (user, 2026-12-16): Row 1 Left Disetujui Oleh (Project Leader) · Right Disusun Oleh (Koordinator);
-        // Row 2 Left Mengetahui (TL Pemeliharaan) · Right Mengetahui (Manager UL)
+        // Row 2 Left Mengetahui (Manager UL) · Right Mengetahui (TL Pemeliharaan)
         $pengesahan = $this->block($html, 'ttd-pengesahan');
-        $this->assertMatchesRegularExpression('/DISETUJUI OLEH.*Project Leader.*DEDI PROJECT LEADER.*DISUSUN OLEH.*Koordinator Pemeliharaan.*BUDI KOORDINATOR HAR.*<\/tr>\s*<tr>.*MENGETAHUI.*Team Leader Pemeliharaan.*AHMAD TL HAR.*MENGETAHUI.*Manager UL.*CAHYO MANAGER UL/is', $pengesahan);
+        $this->assertMatchesRegularExpression('/DISETUJUI OLEH.*Project Leader.*DEDI PROJECT LEADER.*DISUSUN OLEH.*Koordinator Pemeliharaan.*BUDI KOORDINATOR HAR.*<\/tr>\s*<tr>.*MENGETAHUI.*Manager UL.*CAHYO MANAGER UL.*MENGETAHUI.*Team Leader Pemeliharaan.*AHMAD TL HAR/is', $pengesahan);
 
         // Tanda tangan laporan (Resume Statistik): Project Leader (kiri) + Koordinator (kanan), no Office (staf)
         $laporan = $this->block($html, 'ttd-laporan');

@@ -53,6 +53,14 @@ class SignatureQrService
         return 'lsm'.$unitId.'d'.$compactDate;
     }
 
+    public function beritaAcaraRef(string $role, string $docKey, int $unitId, int $year, int $month): string
+    {
+        $roleCode = $role === 'manager' ? 'm' : 't';
+        $cleanKey = strtolower((string) preg_replace('/[^a-z]/i', '', $docKey)) ?: 'ba';
+
+        return 'ba'.$roleCode.$cleanKey.'u'.$unitId.'p'.sprintf('%04d%02d', $year, $month);
+    }
+
     public function tokenForRef(string $ref, int $workflowId): string
     {
         return substr(hash_hmac('sha256', "ttd:{$ref}:{$workflowId}", (string) config('app.key')), 0, 16);
@@ -121,6 +129,52 @@ class SignatureQrService
             'ref' => $ref,
             'token' => $this->tokenForRef($ref, $unitId),
         ]);
+    }
+
+    public function verifyUrlForBeritaAcara(string $role, string $docKey, int $unitId, int $year, int $month): string
+    {
+        $ref = $this->beritaAcaraRef($role, $docKey, $unitId, $year, $month);
+
+        return route('signature.verify', [
+            'ref' => $ref,
+            'token' => $this->tokenForRef($ref, $unitId),
+        ]);
+    }
+
+    /**
+     * @return array{mode: ?string, qr: ?string, image: ?string, verify_url: ?string, position: string, signed_at: ?string}
+     */
+    public function beritaAcaraMark(
+        string $role,
+        string $docKey,
+        int $unitId,
+        int $year,
+        int $month,
+        string $position,
+        ?string $name,
+        ?string $fallbackImage = null,
+    ): array {
+        if (trim((string) $name) === '') {
+            return [
+                'mode' => null,
+                'qr' => null,
+                'image' => null,
+                'verify_url' => null,
+                'position' => $position,
+                'signed_at' => null,
+            ];
+        }
+
+        $url = $this->verifyUrlForBeritaAcara($role, $docKey, $unitId, $year, $month);
+
+        return [
+            'mode' => 'qr',
+            'qr' => $this->pngDataUri($url),
+            'image' => $fallbackImage,
+            'verify_url' => $url,
+            'position' => $position,
+            'signed_at' => null,
+        ];
     }
 
     /**

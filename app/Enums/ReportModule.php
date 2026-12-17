@@ -164,7 +164,7 @@ enum ReportModule: string
      * Oleh" (signed when diajukan, takes no action), 1 Project Leader
      * "Disetujui Oleh", 2 Team Leader "Mengetahui", 3 Manager UL "Mengetahui"
      * (last → FINAL). Printed with the Project Leader top left, the
-     * Koordinator top right, the Team Leader bottom left and the Manager UL
+     * Koordinator top right, the Manager UL bottom left and the Team Leader
      * bottom right.
      *
      * A Laporan Pengusahaan: 2 Team Leader menyetujui, 3 Manager UL mengesahkan.

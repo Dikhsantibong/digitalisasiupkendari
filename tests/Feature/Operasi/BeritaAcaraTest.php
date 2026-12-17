@@ -3,6 +3,7 @@
 namespace Tests\Feature\Operasi;
 
 use App\Enums\BeritaAcaraType;
+use App\Enums\EmployeePosition;
 use App\Enums\FuelType;
 use App\Enums\RoleName;
 use App\Enums\StockItemType;
@@ -11,6 +12,7 @@ use App\Models\DailyEngineReport;
 use App\Models\DailyFeederReading;
 use App\Models\DocumentRecord;
 use App\Models\DocumentTemplate;
+use App\Models\Employee;
 use App\Models\Feeder;
 use App\Models\FuelReceipt;
 use App\Models\FuelTank;
@@ -19,9 +21,11 @@ use App\Models\LubricantType;
 use App\Models\Machine;
 use App\Models\PhysicalStockTake;
 use App\Models\ReportPeriod;
+use App\Models\ServiceUnit;
 use App\Models\Unit;
 use App\Services\Operasi\BeritaAcaraBuilder;
 use App\Services\Operasi\DocumentTemplateService;
+use App\Services\Reports\SignatureQrService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -442,5 +446,91 @@ class BeritaAcaraTest extends TestCase
 
         $response->assertOk();
         $this->assertSame('application/pdf', $response->headers->get('content-type'));
+    }
+
+    public function test_berita_acara_ba_fisik_and_tug_pdfs_render_verifiable_qr_signature_barcodes(): void
+    {
+        $serviceUnit = ServiceUnit::factory()->create(['name' => 'UL Test QR']);
+        $unit = Unit::factory()->create(['service_unit_id' => $serviceUnit->id, 'is_active' => true]);
+        Machine::factory()->forUnit($unit)->create(['name' => 'CUMMINS #1', 'is_active' => true]);
+        Employee::factory()->create([
+            'unit_id' => null,
+            'service_unit_id' => $serviceUnit->id,
+            'name' => 'ANDI MANAGER',
+            'position' => EmployeePosition::ManagerUl->value,
+            'is_active' => true,
+        ]);
+        Employee::factory()->create([
+            'unit_id' => $unit->id,
+            'name' => 'BUDI TL OPERASI',
+            'position' => EmployeePosition::TeamLeaderOperasi->value,
+            'is_active' => true,
+        ]);
+
+        $user = $this->userWithRole(RoleName::TeamLeaderOperasi, $unit);
+        $builder = app(BeritaAcaraBuilder::class);
+        $qr = app(SignatureQrService::class);
+
+        foreach ([BeritaAcaraType::Hsd, BeritaAcaraType::Pelumas, BeritaAcaraType::Feeder] as $type) {
+            $data = $builder->build($unit, $type, 12, 2026);
+            $this->assertSame('qr', $data['signers']['manajer_mark']['mode']);
+            $this->assertSame('qr', $data['signers']['tl_mark']['mode']);
+            $this->assertStringStartsWith('data:image/png;base64,', (string) $data['signers']['manajer_mark']['qr']);
+            $this->assertStringStartsWith('data:image/png;base64,', (string) $data['signers']['tl_mark']['qr']);
+
+            $view = match ($type) {
+                BeritaAcaraType::Hsd, BeritaAcaraType::Mfo => 'operasi.berita-acara.partials.bbm',
+                BeritaAcaraType::Pelumas => 'operasi.berita-acara.partials.pelumas',
+                BeritaAcaraType::Feeder => 'operasi.berita-acara.partials.feeder',
+            };
+            $html = view($view, ['data' => $data])->render();
+            $this->assertStringContainsString('/verifikasi-ttd/bam'.$type->value.'u'.$unit->id.'p202612/', $html);
+            $this->assertStringContainsString('/verifikasi-ttd/bat'.$type->value.'u'.$unit->id.'p202612/', $html);
+            $this->assertStringContainsString('data:image/png;base64,', $html);
+
+            $this->actingAs($user)
+                ->get(route('operasi.pengusahaan.berita-acara.pdf', [
+                    'type' => $type->value,
+                    'unit_id' => $unit->id,
+                    'month' => 12,
+                    'year' => 2026,
+                ]))
+                ->assertOk()
+                ->assertHeader('content-type', 'application/pdf');
+        }
+
+        // BA Pemeriksaan Fisik Pelumas & TUG 9 BBM PDFs also build cleanly with QR marks.
+        $this->actingAs($user)
+            ->get(route('operasi.pengusahaan.ba-fisik-pelumas.pdf', [
+                'unit_id' => $unit->id,
+                'month' => 12,
+                'year' => 2026,
+            ]))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+
+        $this->actingAs($user)
+            ->get(route('operasi.pengusahaan.tug-bbm.pdf', [
+                'unit_id' => $unit->id,
+                'month' => 12,
+                'year' => 2026,
+                'all' => 1,
+            ]))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+
+        // Public QR verification URLs confirm authenticity without authentication; wrong token fails.
+        foreach (['hsd', 'fisik', 'tugbbm'] as $docKey) {
+            $managerUrl = $qr->verifyUrlForBeritaAcara('manager', $docKey, $unit->id, 2026, 12);
+            $tlUrl = $qr->verifyUrlForBeritaAcara('tl', $docKey, $unit->id, 2026, 12);
+
+            $this->get($managerUrl)->assertOk()->assertSee('SAH & TERVERIFIKASI')->assertSee('ANDI MANAGER');
+            $this->get($tlUrl)->assertOk()->assertSee('SAH & TERVERIFIKASI')->assertSee('BUDI TL OPERASI');
+
+            $ref = $qr->beritaAcaraRef('manager', $docKey, $unit->id, 2026, 12);
+            $this->get(route('signature.verify', ['ref' => $ref, 'token' => '0000000000000000']))
+                ->assertOk()
+                ->assertSee('TIDAK VALID');
+        }
     }
 }

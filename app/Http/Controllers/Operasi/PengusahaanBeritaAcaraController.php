@@ -15,6 +15,7 @@ use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\Operasi\BeritaAcaraBuilder;
 use App\Services\Operasi\DocumentGridBuilder;
+use App\Services\Reports\SignatureQrService;
 use App\Services\Reports\UlReportScope;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
@@ -214,8 +215,16 @@ class PengusahaanBeritaAcaraController extends Controller
 
         [$induk] = $this->resolveOperasiUl($request, $user, requireParam: true);
         [$month, $year] = [(int) $request->integer('month'), (int) $request->integer('year')];
+        if ($month < 1 || $month > 12) {
+            $month = (int) Carbon::now()->month;
+        }
+        if ($year < 2000 || $year > 2100) {
+            $year = (int) Carbon::now()->year;
+        }
 
-        $content = UlReportScope::run($induk, function () use ($induk, $beritaAcaraType, $month, $year): string {
+        $embedded = $request->attributes->getBoolean('embedded_in_report');
+
+        $content = UlReportScope::run($induk, function () use ($induk, $beritaAcaraType, $month, $year, $embedded): string {
             $record = $this->existingRecord($induk->id, $beritaAcaraType, $month, $year);
 
             if ($record !== null && $record->format === 'grid' && ! empty($record->content_grid)) {
@@ -229,9 +238,50 @@ class PengusahaanBeritaAcaraController extends Controller
                 return $letterhead.$this->gridBuilder->gridToHtml($record->content_grid);
             }
 
-            // Form or HTML mode
-            return $record?->content_html
-                ?? $this->renderBody($beritaAcaraType, $this->builder->build($induk, $beritaAcaraType, $month, $year));
+            if ($record !== null && $record->format === 'form' && is_array($record->snapshot)) {
+                $snapshot = $record->snapshot;
+                $signers = is_array($snapshot['signers'] ?? null) ? $snapshot['signers'] : [];
+                if ($embedded) {
+                    unset($signers['manajer_mark'], $signers['tl_mark']);
+                } else {
+                    $qr = app(SignatureQrService::class);
+                    $signers['manajer_mark'] = $qr->beritaAcaraMark(
+                        'manager',
+                        $beritaAcaraType->value,
+                        $induk->id,
+                        $year,
+                        $month,
+                        (string) ($signers['manajer_title'] ?? 'Manager UL'),
+                        $signers['manajer'] ?? null,
+                        $signers['manajer_signature'] ?? null,
+                    );
+                    $signers['tl_mark'] = $qr->beritaAcaraMark(
+                        'tl',
+                        $beritaAcaraType->value,
+                        $induk->id,
+                        $year,
+                        $month,
+                        (string) ($signers['tl_title'] ?? 'TL Operasi'),
+                        $signers['tl_operasi'] ?? null,
+                        $signers['tl_signature'] ?? null,
+                    );
+                }
+                $snapshot['signers'] = $signers;
+
+                return $this->renderBody($beritaAcaraType, $snapshot);
+            }
+
+            if ($record !== null && $record->content_html !== null) {
+                return $record->content_html;
+            }
+
+            $data = $this->builder->build($induk, $beritaAcaraType, $month, $year);
+            if ($embedded && is_array($data['signers'] ?? null)) {
+                unset($data['signers']['manajer_mark'], $data['signers']['tl_mark']);
+            }
+
+            // Form (default) or HTML mode
+            return $this->renderBody($beritaAcaraType, $data);
         });
 
         $orientation = 'portrait';

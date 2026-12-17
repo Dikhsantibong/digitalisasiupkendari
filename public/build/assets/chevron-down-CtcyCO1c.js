@@ -1,0 +1,1 @@
+import{a as e}from"./dist-BpATCI2x.js";var t=e(`ChevronDown`,[[`path`,{d:`m6 9 6 6 6-6`,key:`qrunsl`}]]);export{t};

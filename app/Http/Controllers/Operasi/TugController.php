@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Operasi;
 
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
+use App\Enums\TugJenis;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
 use App\Http\Controllers\Concerns\ResolvesOperasiUl;
 use App\Http\Controllers\Controller;
@@ -13,6 +14,7 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\Operasi\TugDocument;
+use App\Services\Reports\SignatureQrService;
 use App\Services\Reports\UlReportScope;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Collection;
@@ -156,6 +158,22 @@ abstract class TugController extends Controller
         );
 
         $pdfUnit = $this->displayUnitForPdf($induk, $ulLabel);
+        if (! $request->attributes->getBoolean('embedded_in_report')) {
+            $qr = app(SignatureQrService::class);
+            $docKey = $this->document()->jenis() === TugJenis::Bbm ? 'tugbbm' : 'tugpelumas';
+            $documents = array_map(function (array $doc) use ($qr, $docKey, $induk, $pdfUnit, $year, $month): array {
+                $signatories = $doc['signatories'] ?? [];
+                $managerPos = 'Manager '.$pdfUnit->name;
+                $tlPos = (string) ($signatories['tl_operasi_jabatan'] ?? 'Team Leader Operasi');
+
+                $doc['signature_marks'] = [
+                    'manager' => $qr->beritaAcaraMark('manager', $docKey, $induk->id, $year, $month, $managerPos, $signatories['manager'] ?? null),
+                    'tl' => $qr->beritaAcaraMark('tl', $docKey, $induk->id, $year, $month, $tlPos, $signatories['tl_operasi'] ?? null),
+                ];
+
+                return $doc;
+            }, $documents);
+        }
 
         $pdf = Pdf::loadView('operasi.tug.pdf', [
             'unit' => $pdfUnit,

@@ -208,6 +208,7 @@ class OperasiPengusahaanBook
     private function request(Unit $unit, int $month, int $year, User $user, array $query): Request
     {
         $request = Request::create('/', 'GET', ['unit_id' => $unit->id, 'month' => $month, 'year' => $year, ...$query]);
+        $request->attributes->set('embedded_in_report', true);
         $request->setUserResolver(fn (): User => $user);
 
         return $request;

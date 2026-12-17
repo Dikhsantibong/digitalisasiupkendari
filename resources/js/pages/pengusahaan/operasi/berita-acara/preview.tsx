@@ -14,6 +14,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { dashboard } from '@/routes';
+import operasiPengusahaan from '@/routes/operasi/pengusahaan';
 import beritaAcara from '@/routes/operasi/pengusahaan/berita-acara';
 
 type Props = {
@@ -63,19 +64,19 @@ export default function BeritaAcaraPreviewPage({
     };
 
     const handleEdit = () => {
-        router.get(`/operasi/berita-acara/${type.value}`, {
-            unit_id: filters.unit_id,
-            month: filters.month,
-            year: filters.year,
-        });
+        router.get(
+            beritaAcara.show(type.value, {
+                query: {
+                    unit_id: filters.unit_id,
+                    month: filters.month,
+                    year: filters.year,
+                },
+            }).url,
+        );
     };
 
     const handleBack = () => {
-        router.get('/operasi/berita-acara', {
-            unit_id: filters.unit_id,
-            month: filters.month,
-            year: filters.year,
-        });
+        router.get(operasiPengusahaan.index('formulir').url);
     };
 
     const iframeSrc = `${pdf_url}&k=${refreshKey}`;
@@ -135,7 +136,9 @@ export default function BeritaAcaraPreviewPage({
                                     className="h-8 gap-1.5 text-xs font-semibold"
                                 >
                                     <FileEdit className="size-3.5" />
-                                    {has_saved ? 'Edit Berita Acara' : 'Buat Berita Acara'}
+                                    {has_saved
+                                        ? 'Edit Berita Acara'
+                                        : 'Buat Berita Acara'}
                                 </Button>
                             )}
                         </div>
@@ -147,7 +150,8 @@ export default function BeritaAcaraPreviewPage({
                     <div className="flex items-center gap-2">
                         <Printer className="size-4 text-primary" />
                         <span className="text-muted-foreground">
-                            Pratinjau dokumen PDF resmi format A4 standar PT PLN Nusantara Power.
+                            Pratinjau dokumen PDF resmi format A4 standar PT PLN
+                            Nusantara Power.
                         </span>
                     </div>
                     <div>
@@ -159,7 +163,9 @@ export default function BeritaAcaraPreviewPage({
                                     : 'text-[11px] font-medium text-muted-foreground'
                             }
                         >
-                            {has_saved ? 'Dokumen Tersimpan' : 'Draft / Default Master'}
+                            {has_saved
+                                ? 'Dokumen Tersimpan'
+                                : 'Draft / Default Master'}
                         </Badge>
                     </div>
                 </div>
@@ -182,7 +188,10 @@ export default function BeritaAcaraPreviewPage({
 BeritaAcaraPreviewPage.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Berita Acara', href: beritaAcara.index() },
+        {
+            title: 'Berita Acara Operasi',
+            href: operasiPengusahaan.index('formulir'),
+        },
         { title: 'Pratinjau PDF', href: '#' },
     ],
 };
