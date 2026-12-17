@@ -7,6 +7,7 @@ use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleImpersonation;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\StampDocumentAuditQr;
 use App\Support\ErrorPage;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
@@ -35,6 +36,7 @@ return Application::configure(basePath: dirname(__DIR__))
             EnsureNotInMaintenance::class,
             EnsureReadOnlyAccess::class,
             EnsureOperatorPengusahaanUnit::class,
+            StampDocumentAuditQr::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

@@ -39,6 +39,6 @@ class MergedReportPdf extends Fpdi
 
         $this->SetY(-12);
         $this->SetX($this->lMargin);
-        $this->Cell(0, 6, 'Halaman '.($this->PageNo() - $this->unnumberedPages).' / '.$total, 0, 0, 'R');
+        $this->Cell(max(20.0, $this->GetPageWidth() - $this->lMargin - 16), 6, 'Halaman '.($this->PageNo() - $this->unnumberedPages).' / '.$total, 0, 0, 'R');
     }
 }

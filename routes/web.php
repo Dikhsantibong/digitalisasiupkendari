@@ -4,6 +4,7 @@ use App\Enums\ReportModule;
 use App\Http\Controllers\AnnouncementBannerViewController;
 use App\Http\Controllers\ApprovalController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DocumentAuditVerificationController;
 use App\Http\Controllers\LaporanHubController;
 use App\Http\Controllers\LaporanUlController;
 use App\Http\Controllers\ModuleResumeController;
@@ -29,6 +30,12 @@ Route::get('verifikasi-ttd/{ref}/{token}', [SignatureVerificationController::cla
     ->where('ref', '(?:w|ms|mt|ff|jc[kpt]|ls[kt]|lsm[0-9]+d)?[0-9]+')
     ->where('token', '[a-f0-9]+')
     ->name('signature.verify');
+
+// Public document audit & source-data QR verification (corner barcode on all generated report PDFs).
+Route::get('verifikasi-dokumen/{code}/{token}', [DocumentAuditVerificationController::class, 'show'])
+    ->where('code', '[A-Z0-9-]+')
+    ->where('token', '[a-f0-9]+')
+    ->name('document.audit.verify');
 
 // Lightweight session heartbeat check (returns 200 when active, 401 JSON when expired).
 Route::middleware(['auth'])->get('session/check', fn () => response()->json(['authenticated' => true]))->name('session.check');

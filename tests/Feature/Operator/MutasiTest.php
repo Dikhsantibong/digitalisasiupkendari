@@ -794,18 +794,21 @@ class MutasiTest extends TestCase
     {
         $unit = Unit::factory()->create(['is_active' => true]);
         $user = $this->userWithRole(RoleName::Operator, $unit);
+        $user->forceFill(['employee_id' => 'EMP-LEADER-1'])->save();
 
-        // Older inactive non-leader row exists first in DB.
+        // Older inactive non-leader row bound by user_id exists in DB.
         Employee::factory()->create([
             'user_id' => $user->id,
+            'nip' => 'EMP-OLD-1',
             'unit_id' => $unit->id,
             'regu' => 'A',
             'is_shift_leader' => false,
             'is_active' => false,
         ]);
-        // Newer active leader row for the same user.
+        // Newer active leader row matched via NIP (employee_id) beats inactive user_id row.
         Employee::factory()->create([
-            'user_id' => $user->id,
+            'user_id' => null,
+            'nip' => 'EMP-LEADER-1',
             'unit_id' => $unit->id,
             'regu' => 'C',
             'is_shift_leader' => true,
@@ -820,7 +823,7 @@ class MutasiTest extends TestCase
                 ->where('me.regu', 'C')
                 ->where('leader_only', false));
 
-        // Account linked only via employee_id == employees.nip.
+        // Account linked solely via employee_id == employees.nip (no user_id row at all).
         $nipLeader = $this->userWithRole(RoleName::Operator, $unit);
         $nipLeader->forceFill(['employee_id' => '77665544'])->save();
         Employee::factory()->create([
