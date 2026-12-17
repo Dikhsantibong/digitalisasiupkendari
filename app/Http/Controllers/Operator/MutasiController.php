@@ -187,6 +187,7 @@ class MutasiController extends Controller
                 'has_signature' => ! empty($employee?->signature_path),
             ],
             'can_write' => $canWrite && ! $mutasi?->isReceived(),
+            'can_create' => $canWrite,
             'can_receive' => $canWrite && $mutasi !== null && $mutasi->diserahkan_at !== null && ! $mutasi->isReceived() && ! $isOwnHandover,
             // An operator who is not the Leader Shift only reads the sheet.
             'leader_only' => $user->hasPermissionTo(PermissionName::OperatorMutasiWrite) && ! $canWrite,
@@ -650,7 +651,21 @@ class MutasiController extends Controller
 
     private function employeeOf(User $user, Unit $unit): ?Employee
     {
-        return Employee::query()->where('user_id', $user->id)->where('unit_id', $unit->id)->first();
+        $staffNumber = trim((string) ($user->employee_id ?? ''));
+
+        return Employee::query()
+            ->where('unit_id', $unit->id)
+            ->where(function ($query) use ($user, $staffNumber): void {
+                $query->where('user_id', $user->id);
+                if ($staffNumber !== '') {
+                    $query->orWhere('nip', $staffNumber);
+                }
+            })
+            ->orderByDesc('is_active')
+            ->orderByRaw('CASE WHEN user_id = ? THEN 0 ELSE 1 END', [$user->id])
+            ->orderByDesc('is_shift_leader')
+            ->orderByDesc('id')
+            ->first();
     }
 
     private function backTo(OperatorMutasi $mutasi): RedirectResponse

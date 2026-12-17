@@ -70,17 +70,22 @@ export function MachineStatusBar({
     target,
     multiSheet,
     compact = false,
+    fillableSheetNames = [],
+    activeSheetFillable = false,
 }: {
     status: MachineStatusInfo;
     canChange: boolean;
     target: { unit_id: number; engine_id: number | null; log_date: string };
     multiSheet: boolean;
     compact?: boolean;
+    fillableSheetNames?: string[];
+    activeSheetFillable?: boolean;
 }) {
     const [pending, setPending] = useState<MachineStatusOption | null>(null);
     const [note, setNote] = useState('');
     const [saving, setSaving] = useState(false);
     const operating = status.code === 'OPS';
+    const hasFillableSheets = !operating && fillableSheetNames.length > 0;
 
     const submit = (code: string, reason: string | null) => {
         setSaving(true);
@@ -120,7 +125,9 @@ export function MachineStatusBar({
                 'flex flex-col gap-2 rounded-md border p-3',
                 operating
                     ? 'border-border bg-card'
-                    : 'border-amber-500/40 bg-amber-500/10',
+                    : hasFillableSheets && activeSheetFillable
+                      ? 'border-sky-500/40 bg-sky-500/10'
+                      : 'border-amber-500/40 bg-amber-500/10',
             )}
         >
             <div className="flex flex-wrap items-center gap-2">
@@ -184,12 +191,30 @@ export function MachineStatusBar({
             )}
 
             {!operating && (
-                <p className="text-[12.5px] text-amber-800 dark:text-amber-300">
-                    Logsheet hanya dapat diisi saat status <b>OPS</b>
-                    {multiSheet
-                        ? '; status ini berlaku untuk semua lembar mesin pada tanggal ini'
-                        : ''}
-                    . Data yang sudah terisi tetap tersimpan.
+                <p
+                    className={cn(
+                        'text-[12.5px]',
+                        hasFillableSheets && activeSheetFillable
+                            ? 'text-sky-800 dark:text-sky-300'
+                            : 'text-amber-800 dark:text-amber-300',
+                    )}
+                >
+                    {hasFillableSheets ? (
+                        <>
+                            Status <b>{status.code}</b>: hanya{' '}
+                            <b>{fillableSheetNames.join(', ')}</b> yang tetap
+                            dapat diisi; lembar lain terkunci. Data yang sudah
+                            terisi tetap tersimpan.
+                        </>
+                    ) : (
+                        <>
+                            Logsheet hanya dapat diisi saat status <b>OPS</b>
+                            {multiSheet
+                                ? '; status ini berlaku untuk semua lembar mesin pada tanggal ini'
+                                : ''}
+                            . Data yang sudah terisi tetap tersimpan.
+                        </>
+                    )}
                     {canChange
                         ? ' Pilih OPS bila mesin beroperasi kembali.'
                         : ''}
@@ -299,6 +324,9 @@ export function MachineStatusStep({
     const [savingId, setSavingId] = useState<number | null>(null);
     const filled = machines.filter((m) => m.code !== null).length;
     const running = machines.filter((m) => m.code === 'OPS').length;
+    const fillable = machines.filter(
+        (m) => m.code === 'OPS' || (m.fill_sheets?.length ?? 0) > 0,
+    ).length;
     const done = filled === machines.length;
 
     const choose = (machine: MachineDayStatus, code: string) => {
@@ -477,15 +505,19 @@ export function MachineStatusStep({
                         'flex flex-col items-stretch gap-2 rounded-xl border p-3 sm:flex-row sm:items-center sm:justify-between',
                         running > 0
                             ? 'border-emerald-500/40 bg-emerald-500/5'
-                            : 'border-amber-500/40 bg-amber-500/5',
+                            : fillable > 0
+                              ? 'border-sky-500/40 bg-sky-500/5'
+                              : 'border-amber-500/40 bg-amber-500/5',
                     )}
                 >
                     <span className="text-[13px] text-foreground">
                         {running > 0
                             ? `${running} mesin beroperasi (OPS) — siap diisi logsheetnya.`
-                            : 'Tidak ada mesin yang beroperasi — logsheet tidak perlu diisi hari ini.'}
+                            : fillable > 0
+                              ? `${fillable} mesin tetap mengisi lembar logsheet pada status saat ini (mis. CCR 2 saat RSH).`
+                              : 'Tidak ada mesin yang beroperasi — logsheet tidak perlu diisi hari ini.'}
                     </span>
-                    {running > 0 && (
+                    {fillable > 0 && (
                         <Button
                             onClick={() => onClose?.()}
                             disabled={!done || savingId !== null}

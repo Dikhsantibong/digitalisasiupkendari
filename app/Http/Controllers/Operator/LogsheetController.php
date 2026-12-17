@@ -258,7 +258,8 @@ class LogsheetController extends Controller
         ]);
         $this->checkValues($validated['values'] ?? [], $parameters, 'values');
         // The status picked for the hour; a client that sends none saves as before (only while OPS).
-        $slotStatus = isset($validated['machine_status']) ? MachineStatus::from($validated['machine_status']) : null;
+        $explicitSlotStatus = isset($validated['machine_status']) ? MachineStatus::from($validated['machine_status']) : null;
+        $slotStatus = $explicitSlotStatus;
         $sheetDef = $this->sheetDefOf($engine, $lembar);
         if ($slotStatus === null) {
             // A lembar filled outside OPS (CCR 2 while RSH) keeps the day's status instead of marking OPS.
@@ -271,8 +272,13 @@ class LogsheetController extends Controller
         $logDate = Carbon::parse($validated['log_date'])->toDateString();
         $logsheet = $this->findOrNewSheet($engine->id, $logDate);
         $operatorRegu = $this->reguOf($user, $logDate, $unit->id);
+        $resolvedSlotStatus = $slotStatus ?? MachineStatus::Ops;
+        $preserveDayStatus = ! $resolvedSlotStatus->allowsReadings()
+            && ($explicitSlotStatus === null || ($logsheet->exists && $logsheet->currentMachineStatus() === $resolvedSlotStatus))
+            ? $resolvedSlotStatus
+            : null;
 
-        DB::transaction(function () use ($logsheet, $validated, $unit, $engine, $user, $parameters, $slotStatus, $sheetDef, $operatorRegu): void {
+        DB::transaction(function () use ($logsheet, $validated, $unit, $engine, $user, $parameters, $resolvedSlotStatus, $sheetDef, $operatorRegu, $preserveDayStatus): void {
             $logsheet->fill(['unit_id' => $unit->id, 'engine_id' => $engine->id, 'input_by' => $user->id]);
             if (array_key_exists('shift', $validated) && $validated['shift'] !== null) {
                 $logsheet->shift = $validated['shift'];
@@ -281,11 +287,11 @@ class LogsheetController extends Controller
             } elseif (array_key_exists('shift', $validated)) {
                 $logsheet->shift = null;
             }
-            $this->recordStatuses($logsheet, [$validated['time_slot'] => $slotStatus ?? MachineStatus::Ops], $validated['machine_status_note'] ?? null);
+            $this->recordStatuses($logsheet, [$validated['time_slot'] => $resolvedSlotStatus], $validated['machine_status_note'] ?? null, $preserveDayStatus);
             $logsheet->save();
 
             // A stopped machine has no readings that hour (unless this lembar is filled in that status): what was typed before stays untouched.
-            if (LogsheetTemplate::sheetAllows($sheetDef, $slotStatus ?? MachineStatus::Ops)) {
+            if (LogsheetTemplate::sheetAllows($sheetDef, $resolvedSlotStatus)) {
                 // Only this lembar's parameters: another lembar may share the same hour.
                 $logsheet->readings()->where('time_slot', $validated['time_slot'])->whereIn('parameter_id', $parameters->pluck('id'))->delete();
                 $this->createReadings($logsheet, $validated['time_slot'], $validated['values'] ?? [], $parameters);
@@ -355,8 +361,13 @@ class LogsheetController extends Controller
         $logDate = Carbon::parse($validated['log_date'])->toDateString();
         $logsheet = $this->findOrNewSheet($engine->id, $logDate);
         $operatorRegu = $this->reguOf($user, $logDate, $unit->id);
+        $preserveDayStatus = ! $logsheet->currentMachineStatus()->allowsReadings()
+            && $statuses !== []
+            && collect($statuses)->every(fn (MachineStatus $status): bool => $status === $logsheet->currentMachineStatus())
+            ? $logsheet->currentMachineStatus()
+            : null;
 
-        DB::transaction(function () use ($logsheet, $validated, $unit, $engine, $user, $parameters, $statuses, $sheetDef, $operatorRegu): void {
+        DB::transaction(function () use ($logsheet, $validated, $unit, $engine, $user, $parameters, $statuses, $sheetDef, $operatorRegu, $preserveDayStatus): void {
             $logsheet->fill(['unit_id' => $unit->id, 'engine_id' => $engine->id, 'input_by' => $user->id]);
             if (array_key_exists('shift', $validated) && $validated['shift'] !== null) {
                 $logsheet->shift = $validated['shift'];
@@ -365,7 +376,7 @@ class LogsheetController extends Controller
             } elseif (array_key_exists('shift', $validated)) {
                 $logsheet->shift = null;
             }
-            $this->recordStatuses($logsheet, $statuses);
+            $this->recordStatuses($logsheet, $statuses, null, $preserveDayStatus);
             $logsheet->save();
 
             // Only the hours the machine ran get readings; a stopped hour keeps what was typed before.
@@ -447,11 +458,24 @@ class LogsheetController extends Controller
             return back();
         }
 
+        $fillableNames = [];
+        if (! $status->allowsReadings()) {
+            $template = LogsheetTemplate::forMachine($engine);
+            if ($template !== null) {
+                $fillableNames = array_values(array_map(
+                    fn (array $s): string => $s['name'],
+                    array_filter($template->sheetList(), fn (array $s): bool => LogsheetTemplate::sheetAllows($s, $status)),
+                ));
+            }
+        }
+
         Inertia::flash('toast', [
             'type' => 'success',
-            'message' => $status->allowsReadings()
-                ? "{$engine->name}: OPS — logsheet dibuka."
-                : "{$engine->name}: {$status->value} ({$status->label()}) — input disembunyikan.",
+            'message' => match (true) {
+                $status->allowsReadings() => "{$engine->name}: OPS — logsheet dibuka.",
+                $fillableNames !== [] => "{$engine->name}: {$status->value} ({$status->label()}) — ".implode(', ', $fillableNames).' tetap dapat diisi.',
+                default => "{$engine->name}: {$status->value} ({$status->label()}) — input disembunyikan.",
+            },
         ]);
 
         return back();
@@ -678,13 +702,15 @@ class LogsheetController extends Controller
             if ($parameter === null || $value === null || trim((string) $value) === '') {
                 continue;
             }
+            $raw = trim((string) $value);
             if ($parameter->isNumeric()) {
-                if (! is_numeric($value)) {
+                $normalized = str_replace(',', '.', $raw);
+                if (! is_numeric($normalized)) {
                     $errors["{$prefix}.{$key}"] = 'Isian harus berupa angka.';
-                } elseif ((float) $value < 0) {
+                } elseif ((float) $normalized < 0 && ! $this->allowsNegative($parameter)) {
                     $errors["{$prefix}.{$key}"] = 'Isian tidak boleh negatif.';
                 }
-            } elseif ($parameter->input_type === 'choice' && ! empty($parameter->options) && ! in_array(trim((string) $value), $parameter->options, true)) {
+            } elseif ($parameter->input_type === 'choice' && ! empty($parameter->options) && ! in_array($raw, $parameter->options, true)) {
                 $errors["{$prefix}.{$key}"] = 'Pilih salah satu: '.implode(', ', $parameter->options).'.';
             }
         }
@@ -706,10 +732,34 @@ class LogsheetController extends Controller
             if ($parameter === null || $value === null || trim((string) $value) === '') {
                 continue;
             }
+            $raw = trim((string) $value);
             $logsheet->readings()->create($parameter->isNumeric()
-                ? ['time_slot' => $slot, 'parameter_id' => $parameter->id, 'value' => $value]
-                : ['time_slot' => $slot, 'parameter_id' => $parameter->id, 'value_text' => trim((string) $value)]);
+                ? ['time_slot' => $slot, 'parameter_id' => $parameter->id, 'value' => str_replace(',', '.', $raw)]
+                : ['time_slot' => $slot, 'parameter_id' => $parameter->id, 'value_text' => $raw]);
         }
+    }
+
+    /**
+     * Signed electric power parameters (e.g. CCR 2 feeder kW / kVAR / Aux Trafo)
+     * may carry negative values when power flows in reverse or standby.
+     */
+    private function allowsNegative(LogsheetParameter $parameter): bool
+    {
+        $unit = strtolower(trim((string) ($parameter->unit_of_measure ?? '')));
+        if (in_array($unit, ['kvar', 'mvar'], true)) {
+            return true;
+        }
+
+        if ($parameter->sheet_key === 'ccr-02') {
+            $code = strtoupper((string) $parameter->code);
+
+            return $unit === 'kw'
+                || str_contains($code, '_KW')
+                || str_contains($code, '_KVAR')
+                || str_contains($code, 'AUX_TRAFO');
+        }
+
+        return false;
     }
 
     /**
@@ -817,10 +867,14 @@ class LogsheetController extends Controller
      *
      * @param  array<string, MachineStatus>  $statuses
      */
-    private function recordStatuses(OperatorLogsheet $logsheet, array $statuses, ?string $note = null): void
+    private function recordStatuses(OperatorLogsheet $logsheet, array $statuses, ?string $note = null, ?MachineStatus $preserveStatus = null): void
     {
         foreach ($statuses as $slot => $status) {
             $logsheet->recordSlotStatus((string) $slot, $status);
+        }
+
+        if ($preserveStatus !== null) {
+            $logsheet->machine_status = $preserveStatus;
         }
 
         $note = trim((string) $note);

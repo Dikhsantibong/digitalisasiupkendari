@@ -189,6 +189,7 @@ type Props = {
         has_signature?: boolean;
     };
     can_write: boolean;
+    can_create?: boolean;
     can_receive: boolean;
     /** An operator who is not the Leader Shift: read only. */
     leader_only?: boolean;
@@ -324,6 +325,7 @@ function MutasiForm({
     pending_receive = [],
     me,
     can_write,
+    can_create,
     can_receive,
     leader_only = false,
     start_stop = [],
@@ -389,6 +391,7 @@ function MutasiForm({
     const [saving, setSaving] = useState(false);
 
     const [exporting, setExporting] = useState(false);
+    const canCreate = can_create ?? can_write;
     const locked = !can_write;
     const status = STATUS_LABEL[mutasi.status];
     const shiftInfo = options.shifts.find((s) => s.value === filters.shift);
@@ -594,7 +597,7 @@ function MutasiForm({
                     heading="Lembar mutasi"
                     count={riwayat.length}
                     empty="Belum ada lembar mutasi. Tekan Tambah untuk mengisi lembar shift Anda."
-                    canWrite={can_write}
+                    canWrite={canCreate}
                     onAdd={() =>
                         router.get(mutasiRoutes.index().url, {
                             unit_id: filters.unit_id,

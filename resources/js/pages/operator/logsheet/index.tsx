@@ -414,7 +414,7 @@ export default function LogsheetInput({
                 unit_id: filters.unit_id,
                 engine_id: filters.engine_id,
                 log_date: filters.log_date,
-                lembar: filters.lembar ?? null,
+                lembar: active_sheet?.key ?? filters.lembar ?? null,
                 shift: shift || header.operator_shift || null,
                 sheet: Object.fromEntries(
                     dirtySlots.map((slotValue) => [slotValue, grid[slotValue]]),
@@ -428,7 +428,10 @@ export default function LogsheetInput({
                     setDirtySlots([]);
                     gridDraft.clear();
                 },
-                onError: (errs) => setErrors(errs),
+                onError: (errs) => {
+                    setErrors(errs);
+                    showValidationErrors(errs);
+                },
                 onFinish: () => setSaving(false),
             },
         );
@@ -562,7 +565,7 @@ export default function LogsheetInput({
                 unit_id: filters.unit_id,
                 engine_id: filters.engine_id,
                 log_date: filters.log_date,
-                lembar: filters.lembar ?? null,
+                lembar: active_sheet?.key ?? filters.lembar ?? null,
                 shift:
                     (compact ? header.operator_shift : null) ||
                     shift ||
@@ -653,13 +656,21 @@ export default function LogsheetInput({
 
         setStatusListOpen(false);
 
-        if (target && target.id !== filters.engine_id) {
+        if (!target) {
+            return;
+        }
+
+        const targetLembar =
+            target.code === 'OPS' ? null : (target.fill_sheets?.[0] ?? null);
+
+        if (
+            target.id !== filters.engine_id ||
+            (targetLembar !== null &&
+                targetLembar !== (active_sheet?.key ?? null))
+        ) {
             visit({
                 engine_id: target.id,
-                lembar:
-                    target.code === 'OPS'
-                        ? null
-                        : (target.fill_sheets?.[0] ?? null),
+                lembar: targetLembar,
             });
         }
     };
@@ -710,10 +721,18 @@ export default function LogsheetInput({
     const scopeDisplayName = isUlMode ? (ul_scope?.name ?? unitName) : unitName;
     const selectMachine = (engineId: number) => {
         const target = machine_statuses.find((m) => m.id === engineId);
+        const targetLembar =
+            !isReview &&
+            target &&
+            target.code &&
+            target.code !== 'OPS' &&
+            (target.fill_sheets?.length ?? 0) > 0
+                ? target.fill_sheets![0]
+                : null;
         visit({
             unit_id: target?.unit_id ?? filters.unit_id,
             engine_id: engineId,
-            lembar: null,
+            lembar: targetLembar,
         });
     };
     const dateLabel = new Date(
@@ -1208,7 +1227,7 @@ export default function LogsheetInput({
                                         : ''
                                 }
                                 onChange={(value) =>
-                                    visit({ engine_id: Number(value) })
+                                    selectMachine(Number(value))
                                 }
                                 options={machineOptions}
                                 className={compact ? 'w-full' : undefined}
@@ -1478,6 +1497,8 @@ export default function LogsheetInput({
                         }}
                         multiSheet={multiSheet}
                         compact={compact}
+                        fillableSheetNames={fillableSheets.map((s) => s.name)}
+                        activeSheetFillable={operating}
                     />
                 )}
 
@@ -1611,6 +1632,11 @@ export default function LogsheetInput({
                     >
                         {sheets.map((sheet) => {
                             const selected = sheet.key === active_sheet?.key;
+                            const sheetAllowed =
+                                machine_status.code === 'OPS' ||
+                                (sheet.fill_statuses ?? []).includes(
+                                    machine_status.code,
+                                );
 
                             return (
                                 <button
@@ -1650,7 +1676,7 @@ export default function LogsheetInput({
                                             {sheet.interval}
                                         </span>
                                     )}
-                                    {!operating && (
+                                    {!sheetAllowed && (
                                         <MachineStatusBadge
                                             code={machine_status.code}
                                             className={isReview ? '' : 'mt-1'}
@@ -1709,6 +1735,11 @@ export default function LogsheetInput({
                             const done =
                                 (sheet.total ?? 0) > 0 &&
                                 sheet.filled === sheet.total;
+                            const sheetAllowed =
+                                machine_status.code === 'OPS' ||
+                                (sheet.fill_statuses ?? []).includes(
+                                    machine_status.code,
+                                );
 
                             return (
                                 <button
@@ -1728,7 +1759,7 @@ export default function LogsheetInput({
                                             {sheet.interval ? sheet.name : ''}
                                         </span>
                                     </span>
-                                    {!operating && (
+                                    {!sheetAllowed && (
                                         <MachineStatusBadge
                                             code={machine_status.code}
                                             className="shrink-0"
@@ -1766,13 +1797,16 @@ export default function LogsheetInput({
                                             : ''}
                                     </span>
                                 </span>
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() => visit({ lembar: null })}
-                                >
-                                    Ganti
-                                </Button>
+                                {(machine_status.code === 'OPS' ||
+                                    fillableSheets.length > 1) && (
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() => visit({ lembar: null })}
+                                    >
+                                        Ganti
+                                    </Button>
+                                )}
                             </div>
                         )}
                         <div className="flex flex-wrap items-center justify-between gap-1 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">

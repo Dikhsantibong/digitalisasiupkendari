@@ -99,4 +99,93 @@ class LogsheetFillStatusesTest extends TestCase
 
         $this->assertSame([[], ['RSH']], array_column($this->template->fresh()->sheetList(), 'fill_statuses'));
     }
+
+    public function test_ccr_2_while_rsh_accepts_negative_power_values_comma_decimals_and_keeps_rsh_even_with_later_slot_status(): void
+    {
+        $kw = LogsheetParameter::factory()->create([
+            'template_id' => $this->template->id,
+            'sheet_key' => 'ccr-02',
+            'code' => 'CCR2_ANDONOHU_KW',
+            'name' => 'kW',
+            'unit_of_measure' => 'kW',
+            'input_type' => 'number',
+            'is_active' => true,
+        ]);
+        $kvar = LogsheetParameter::factory()->create([
+            'template_id' => $this->template->id,
+            'sheet_key' => 'ccr-02',
+            'code' => 'CCR2_ANDONOHU_KVAR',
+            'name' => 'kVAR',
+            'unit_of_measure' => 'kVAR',
+            'input_type' => 'number',
+            'is_active' => true,
+        ]);
+        $current = LogsheetParameter::factory()->create([
+            'template_id' => $this->template->id,
+            'sheet_key' => 'ccr-02',
+            'code' => 'CCR2_ANDONOHU_CURR_R',
+            'name' => 'Current R',
+            'unit_of_measure' => 'A',
+            'input_type' => 'number',
+            'is_active' => true,
+        ]);
+
+        $operator = $this->userWithRole(RoleName::Operator, $this->unit);
+        $period = ['unit_id' => $this->unit->id, 'engine_id' => $this->engine->id, 'log_date' => '2026-08-10'];
+
+        // Status toast informs operator that CCR 2 stays fillable in RSH.
+        $this->actingAs($operator)->post(route('operator.logsheet.status'), $period + ['machine_status' => 'RSH'])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+        $this->assertStringContainsString('CCR 2 tetap dapat diisi', (string) session('inertia.flash_data.toast.message'));
+
+        // Simulate a later hour slot having OPS while current day machine_status is RSH.
+        $logsheet = OperatorLogsheet::query()->where('engine_id', $this->engine->id)->whereDate('log_date', '2026-08-10')->sole();
+        $logsheet->update([
+            'machine_status' => MachineStatus::Rsh,
+            'slot_statuses' => ['10:00' => 'OPS', '08:00' => 'RSH'],
+        ]);
+
+        // Desktop grid save (storeSheet) with negative kW/kVAR and comma decimal on Current R.
+        $this->actingAs($operator)->post(route('operator.logsheet.sheet'), $period + [
+            'lembar' => 'ccr-02',
+            'sheet' => [
+                '01:00' => [
+                    'p_'.$kw->id => '-15.5',
+                    'p_'.$kvar->id => '-8,25',
+                    'p_'.$current->id => '12,5',
+                ],
+            ],
+        ])->assertSessionHasNoErrors();
+
+        // Mobile slot save (store) while RSH with negative kVAR.
+        $this->actingAs($operator)->post(route('operator.logsheet.store'), $period + [
+            'lembar' => 'ccr-02',
+            'time_slot' => '02:00',
+            'values' => [
+                'p_'.$kw->id => '100',
+                'p_'.$kvar->id => '-4.5',
+            ],
+        ])->assertSessionHasNoErrors();
+
+        // Current (A) and Lokal 01 parameters still reject negative values.
+        $this->actingAs($operator)->post(route('operator.logsheet.store'), $period + [
+            'lembar' => 'ccr-02',
+            'time_slot' => '02:00',
+            'values' => ['p_'.$current->id => '-1'],
+        ])->assertSessionHasErrors('values.p_'.$current->id);
+
+        $logsheet->refresh();
+        // Machine status stays RSH and was not flipped back to OPS by the later 10:00 slot.
+        $this->assertSame(MachineStatus::Rsh, $logsheet->currentMachineStatus());
+
+        $readings01 = $logsheet->readings()->where('time_slot', '01:00')->pluck('value', 'parameter_id');
+        $this->assertEqualsWithDelta(-15.5, (float) $readings01[$kw->id], 0.0001);
+        $this->assertEqualsWithDelta(-8.25, (float) $readings01[$kvar->id], 0.0001);
+        $this->assertEqualsWithDelta(12.5, (float) $readings01[$current->id], 0.0001);
+
+        $readings02 = $logsheet->readings()->where('time_slot', '02:00')->pluck('value', 'parameter_id');
+        $this->assertEqualsWithDelta(100.0, (float) $readings02[$kw->id], 0.0001);
+        $this->assertEqualsWithDelta(-4.5, (float) $readings02[$kvar->id], 0.0001);
+    }
 }

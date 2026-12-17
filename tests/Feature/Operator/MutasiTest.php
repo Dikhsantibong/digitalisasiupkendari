@@ -741,4 +741,103 @@ class MutasiTest extends TestCase
             ->assertOk()
             ->assertHeader('content-type', 'application/pdf');
     }
+
+    public function test_leader_shift_keeps_can_create_when_viewing_or_after_receiving_a_diterima_sheet(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $penyerah = $this->leader($unit, 'A');
+        $penerima = $this->leader($unit, 'B');
+
+        // Hand over the sheet as Regu A.
+        $this->actingAs($penyerah)->post(route('operator.mutasi.store'), $this->payload($unit, [
+            'tanggal' => '2026-09-09',
+            'shift' => 'pagi',
+            'regu_penyerah' => 'A',
+            'serahkan' => true,
+        ]))->assertSessionHasNoErrors();
+
+        $sheet = OperatorMutasi::query()->where('unit_id', $unit->id)->sole();
+
+        // Regu B receives it -> redirect lands on the received sheet (?tanggal=2026-09-09&shift=pagi).
+        $response = $this->actingAs($penerima)->post(route('operator.mutasi.terima', $sheet), [
+            'regu_penerima' => 'B',
+            'penerima_nama' => $penerima->name,
+        ])->assertRedirect();
+
+        // Following redirect: can_write is false (sheet is locked/diterima), while can_create stays true so "Tambah" stays visible.
+        $this->actingAs($penerima)->get((string) $response->headers->get('Location'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('can_write', false)
+                ->where('can_create', true)
+                ->where('mutasi.status', 'diterima'));
+
+        // Non-leader operator still gets can_create: false and can_write: false.
+        $member = $this->userWithRole(RoleName::Operator, $unit);
+        Employee::factory()->create([
+            'user_id' => $member->id,
+            'unit_id' => $unit->id,
+            'regu' => 'B',
+            'is_shift_leader' => false,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($member)->get(route('operator.mutasi.index', ['unit_id' => $unit->id, 'tanggal' => '2026-09-09', 'shift' => 'pagi']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('can_write', false)
+                ->where('can_create', false)
+                ->where('leader_only', true));
+    }
+
+    public function test_leader_shift_lookup_prefers_active_leader_employee_row_and_supports_nip_fallback(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $user = $this->userWithRole(RoleName::Operator, $unit);
+
+        // Older inactive non-leader row exists first in DB.
+        Employee::factory()->create([
+            'user_id' => $user->id,
+            'unit_id' => $unit->id,
+            'regu' => 'A',
+            'is_shift_leader' => false,
+            'is_active' => false,
+        ]);
+        // Newer active leader row for the same user.
+        Employee::factory()->create([
+            'user_id' => $user->id,
+            'unit_id' => $unit->id,
+            'regu' => 'C',
+            'is_shift_leader' => true,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($user)->get(route('operator.mutasi.index', ['unit_id' => $unit->id, 'tanggal' => '2026-09-10', 'shift' => 'pagi']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('can_create', true)
+                ->where('can_write', true)
+                ->where('me.regu', 'C')
+                ->where('leader_only', false));
+
+        // Account linked only via employee_id == employees.nip.
+        $nipLeader = $this->userWithRole(RoleName::Operator, $unit);
+        $nipLeader->forceFill(['employee_id' => '77665544'])->save();
+        Employee::factory()->create([
+            'user_id' => null,
+            'nip' => '77665544',
+            'unit_id' => $unit->id,
+            'regu' => 'D',
+            'is_shift_leader' => true,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($nipLeader)->get(route('operator.mutasi.index', ['unit_id' => $unit->id, 'tanggal' => '2026-09-10', 'shift' => 'pagi']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('can_create', true)
+                ->where('can_write', true)
+                ->where('me.regu', 'D')
+                ->where('leader_only', false));
+    }
 }
