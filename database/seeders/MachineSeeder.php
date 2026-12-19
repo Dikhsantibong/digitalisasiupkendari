@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\LogsheetTemplate;
 use App\Models\Machine;
 use App\Models\Unit;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
@@ -185,6 +186,35 @@ class MachineSeeder extends Seeder
                         'is_active' => true,
                     ],
                 );
+            }
+        }
+
+        $langaraUnitId = $unitIds['PLTD-LANGARA'] ?? null;
+        if ($langaraUnitId !== null) {
+            $langaraTemplates = [
+                'MAN #1' => 'man-1-pltd-langara',
+                'MAN #2' => 'man-2-pltd-langara',
+                'CATERPILLAR' => 'caterpillar-pltd-langara',
+                'CUMMINS #1' => 'cummins-pltd-langara',
+                'CUMMINS #2' => 'cummins-pltd-langara',
+                'MITSUBISHI #1' => 'mitsubishi-pltd-langara',
+                'MITSUBISHI #2' => 'mitsubishi-pltd-langara',
+            ];
+            $templateIdsByCode = LogsheetTemplate::query()
+                ->whereIn('code', array_values($langaraTemplates))
+                ->pluck('id', 'code');
+
+            foreach ($langaraTemplates as $machineName => $templateCode) {
+                $templateId = $templateIdsByCode[$templateCode] ?? null;
+                if ($templateId === null) {
+                    continue;
+                }
+
+                Machine::query()
+                    ->where('unit_id', $langaraUnitId)
+                    ->where('name', $machineName)
+                    ->whereNull('logsheet_template_id')
+                    ->update(['logsheet_template_id' => $templateId]);
             }
         }
     }

@@ -96,3 +96,6 @@ User (2026-12-09): Meeting Shift, Inventarisasi Tools, Pembuatan IK and Data Tek
 
 ## Wide landscape PDF tables size their columns in %
 Monitoring FLM and Kondisi Abnormal cut off the Eviden columns: dompdf never shrinks px widths that exceed A4 landscape. Their blades keep the px as design ratios and print `width: {{ $w(px) }}` (= px / total %) with `table-layout: fixed`. Do the same for any PDF table with many fixed-width columns.
+
+## Master pelumas per unit diisi lewat migrasi (rename di tempat)
+Data pelumas dari user (Poasia 2026-11-26, Langara 2026-12-18) masuk lewat migrasi idempoten: baris lama yang namanya diketahui di-rename di tempat (id tetap → riwayat `operasi_pemakaian_pelumas_items`, `machine_lubricant_type`, opname tetap tersambung), yang belum ada dibuat, unit yang tidak ada di-skip. Jangan pernah delete. "Tambahkan" = jangan menonaktifkan jenis lain; "ganti/ini datanya" = sisanya dinonaktifkan (is_active=false).
