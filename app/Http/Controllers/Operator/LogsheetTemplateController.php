@@ -51,7 +51,7 @@ class LogsheetTemplateController extends Controller
                 'time_slots' => $template->slots(),
                 // Lembar (sheets) of the form, each with its interval & slots; one sheet when the template has none.
                 'sheets' => array_map(fn (array $sheet): array => [
-                    'key' => $sheet['key'], 'name' => $sheet['name'], 'interval' => $sheet['interval'], 'summary' => $sheet['summary'], 'slots' => $sheet['slots'],
+                    'key' => $sheet['key'], 'name' => $sheet['name'], 'interval' => $sheet['interval'], 'summary' => $sheet['summary'], 'min_max' => $sheet['min_max'], 'slots' => $sheet['slots'],
                     'fill_statuses' => $sheet['fill_statuses'],
                 ], $template->sheetList()),
                 'patrol_items' => array_values($template->patrol_items ?? []),
@@ -134,6 +134,7 @@ class LogsheetTemplateController extends Controller
             'sheets.*.name' => ['required', 'string', 'max:80'],
             'sheets.*.interval' => ['nullable', 'string', 'max:40'],
             'sheets.*.summary' => ['boolean'],
+            'sheets.*.min_max' => ['boolean'],
             // Status mesin besides OPS in which the lembar is still filled (user, 2026-12-11: CCR 2 while RSH).
             'sheets.*.fill_statuses' => ['nullable', 'array'],
             'sheets.*.fill_statuses.*' => ['string', Rule::in(['RSH', 'FO', 'MO', 'PO', 'MB'])],
@@ -174,6 +175,7 @@ class LogsheetTemplateController extends Controller
             'interval' => self::clean($sheet['interval'] ?? null),
             'slots' => $order($sheet['slots']),
             'summary' => (bool) ($sheet['summary'] ?? false),
+            'min_max' => (bool) ($sheet['min_max'] ?? false),
             'fill_statuses' => LogsheetTemplate::fillStatuses($sheet['fill_statuses'] ?? []),
         ], $validated['sheets'] ?? []));
         // One lembar = a plain template (no sheets): its slots are the template's time slots.

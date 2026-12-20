@@ -2,6 +2,7 @@
 
 namespace App\Services\Reports;
 
+use App\Enums\EmployeePosition;
 use App\Support\SafeRegex;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Closure;
@@ -47,6 +48,8 @@ class SectionPdfRenderer
      */
     public function renderMany(string $styles, array $parts): array
     {
+        // Before the keys: a part kept with the former jabatan text is not reused.
+        $parts = array_map(fn (array $part): array => [...$part, 'html' => EmployeePosition::reportText($part['html'])], $parts);
         $results = [];
         $missing = [];
 

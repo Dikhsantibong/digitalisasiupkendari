@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Operasi;
 
 use App\Enums\ActivityEvent;
 use App\Enums\BeritaAcaraType;
+use App\Enums\EmployeePosition;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Concerns\EmbedsReportLogo;
 use App\Http\Controllers\Concerns\ResolvesOperasiUl;
@@ -122,6 +123,10 @@ class PengusahaanBeritaAcaraController extends Controller
             }
         }
 
+        if (isset($mergedData['signers'])) {
+            $mergedData['signers'] = EmployeePosition::reportTexts($mergedData['signers']);
+        }
+
         $managerOptions = $this->resolveManagerOptions($induk);
         $tlOptions = $this->resolveTlOptions($induk);
 
@@ -138,12 +143,12 @@ class PengusahaanBeritaAcaraController extends Controller
             'document_number' => $mergedData['document']['number'],
             'data' => $mergedData,
             'form_data' => $mergedData,
-            'content' => $record?->content_html ?? $this->renderBody($beritaAcaraType, $mergedData),
+            'content' => EmployeePosition::reportText($record?->content_html) ?? $this->renderBody($beritaAcaraType, $mergedData),
             'content_styles' => view('operasi.berita-acara.partials.ba-styles')->render(),
             'letterhead' => view('operasi.berita-acara.partials.letterhead', [
                 'document' => $mergedData['document'],
             ])->render(),
-            'grid' => $record?->content_grid ?? $this->gridBuilder->forBeritaAcara($beritaAcaraType, $mergedData),
+            'grid' => EmployeePosition::reportTexts($record?->content_grid) ?? $this->gridBuilder->forBeritaAcara($beritaAcaraType, $mergedData),
             'format' => $record?->format ?? 'form',
             'has_saved' => $record !== null,
             'manager_options' => $managerOptions,
@@ -453,7 +458,7 @@ class PengusahaanBeritaAcaraController extends Controller
             'id' => $e->id,
             'name' => $e->name,
             'nip' => $e->nip,
-            'position' => $e->position,
+            'position' => EmployeePosition::reportText($e->position),
             'has_signature' => ! empty($e->signature_path),
             'signature_url' => $e->signatureUrl(),
         ])->all();
@@ -482,7 +487,7 @@ class PengusahaanBeritaAcaraController extends Controller
             'id' => $e->id,
             'name' => $e->name,
             'nip' => $e->nip,
-            'position' => $e->position,
+            'position' => EmployeePosition::reportText($e->position),
             'has_signature' => ! empty($e->signature_path),
             'signature_url' => $e->signatureUrl(),
         ])->all();

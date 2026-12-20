@@ -7,8 +7,10 @@ use App\Services\Har\ManualWorkOrderSource;
 use App\Services\Har\WorkOrderSource;
 use App\Services\Reports\SignatureMarkResolver;
 use App\Services\Reports\WorkflowSignatureMarkResolver;
+use App\Support\ReportPdf;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Events\Login;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -31,6 +33,9 @@ class AppServiceProvider extends ServiceProvider
         // Controls how signed/approved report signatures render ('qr', 'image', 'text',
         // or a custom signature provider class implementing SignatureMarkResolver).
         $this->app->bind(SignatureMarkResolver::class, WorkflowSignatureMarkResolver::class);
+
+        // Every PDF prints the jabatan as reports name it.
+        $this->app->bind('dompdf.wrapper', fn (Application $app): ReportPdf => new ReportPdf($app['dompdf'], $app['config'], $app['files'], $app['view']));
     }
 
     /**

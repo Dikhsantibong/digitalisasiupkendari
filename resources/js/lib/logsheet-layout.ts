@@ -120,6 +120,28 @@ export function referenceCells(
 export type SummaryRow = { label: string; values: Record<string, string> };
 
 /**
+ * The footer rows of a lembar: MIN / MAX / RATA2 (`summary`), MAX / MIN like the
+ * CBM form (`min_max`), or none. Mirrors LogsheetLayout::footerRows.
+ */
+export function footerRows(
+    sheet: { summary: boolean; min_max?: boolean } | null | undefined,
+    parameters: { id: number; input_type?: string }[],
+    grid: Record<string, Record<string, string | number | null | undefined>>,
+): SummaryRow[] {
+    if (sheet?.summary) {
+        return summaryRows(parameters, grid);
+    }
+
+    if (!sheet?.min_max) {
+        return [];
+    }
+
+    const [min, max] = summaryRows(parameters, grid);
+
+    return [max, min];
+}
+
+/**
  * MIN / MAX / RATA2 of every number column over the filled hours (the Logsheet
  * Lokal 03 footer), from `grid` = time slot → `p_{id}` → value. Mirrors
  * LogsheetLayout::summaryRows.

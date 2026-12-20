@@ -58,7 +58,8 @@ class UnitScopingTest extends TestCase
 
     public function test_the_input_grid_only_lists_bau_bau_machines(): void
     {
-        $bauBauUlUnitIds = UlReportScope::unitIdsFor($this->bauBau->id);
+        // The UL's other units have their own TL Ophar, so this TL only gets PLTD Bau-Bau (user, 2026-12-20).
+        $bauBauUlUnitIds = UlReportScope::teamLeaderUnitIds($this->bauBau);
         $bauBauUlMachineIds = Machine::query()->whereIn('unit_id', $bauBauUlUnitIds)->where('is_active', true)->pluck('id')->sort()->values()->all();
         $poasiaUlMachineIds = Machine::query()->whereIn('unit_id', UlReportScope::unitIdsFor($this->poasia->id))->pluck('id')->all();
 
@@ -74,7 +75,7 @@ class UnitScopingTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->where('filters.unit_id', $expectedInduk->id)
                 ->has('options.units', 1)
-                ->where('options.units.0.name', $expectedInduk->serviceUnit->name)
+                ->where('options.units.0.name', $expectedInduk->name)
                 ->where('options.machines', function ($machines) use ($bauBauUlMachineIds, $poasiaUlMachineIds): bool {
                     $ids = collect($machines)->pluck('id')->sort()->values()->all();
 

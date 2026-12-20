@@ -22,7 +22,7 @@ class FeederReadingStoreRequest extends FormRequest
      */
     public function rules(): array
     {
-        $unitIds = UlReportScope::unitIdsFor((int) $this->integer('unit_id'));
+        $unitIds = UlReportScope::unitIdsForUser($this->user(), (int) $this->integer('unit_id'));
 
         return [
             'unit_id' => ['required', 'integer', 'exists:units,id'],

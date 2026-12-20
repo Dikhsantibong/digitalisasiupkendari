@@ -354,7 +354,7 @@ class InspeksiP0P5Controller extends Controller
             $signers[] = [
                 'caption' => $caption,
                 'name' => $holder?->name ?? '',
-                'position' => ($holder?->position ?? $position->value).' '.$unit->name,
+                'position' => (EmployeePosition::reportText($holder?->position) ?? $position->reportLabel()).' '.$unit->name,
                 'mode' => 'qr',
                 'qr' => $url !== null ? $qr->pngDataUri($url) : null,
                 'verify_url' => $url,

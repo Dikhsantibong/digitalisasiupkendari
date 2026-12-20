@@ -2,6 +2,7 @@
 
 namespace App\Services\Operator;
 
+use App\Enums\EmployeePosition;
 use App\Enums\ScheduleGroupType;
 use App\Models\AttendanceCode;
 use App\Models\Employee;
@@ -136,7 +137,7 @@ class AbsensiDocumentBuilder
                 'id' => $e->id,
                 'nip' => $e->nip,
                 'name' => $e->name,
-                'position' => $e->position,
+                'position' => EmployeePosition::reportText($e->position),
                 'regu' => $e->regu,
                 'is_shift_leader' => (bool) $e->is_shift_leader,
                 'cells' => $cells[$e->id] ?? [],

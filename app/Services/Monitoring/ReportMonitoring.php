@@ -220,7 +220,7 @@ class ReportMonitoring
             'unit' => $unit->name,
             'positions' => $positions->filter(fn (EmployeePosition $p): bool => $this->signatories->holder($unit, $p) === null)
                 // Named as held in this unit (TL Ophar / Project Leader by its TL structure).
-                ->map(fn (EmployeePosition $p): string => $this->signatories->positionLabel($unit, $p))->unique()->values()->all(),
+                ->map(fn (EmployeePosition $p): string => $this->signatories->effectivePosition($unit, $p)->value)->unique()->values()->all(),
         ])->filter(fn (array $row): bool => $row['positions'] !== [])->values()->all();
     }
 

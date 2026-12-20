@@ -55,7 +55,7 @@ class PdmJadwalSigners
             // A sheet saved under the old TL PdM jabatan gets the new signer, not the old pick; so does a Jadwal
             // Harian whose "disetujui" was the TL Pemeliharaan (the Project Leader approves since 2026-12-16).
             $oldHarianTl = $type === 'harian' && $role === 'disetujui'
-                && in_array(trim((string) $meta->{"{$role}_jabatan"}), ['', 'Team Leader Pemeliharaan', 'Team Leader Ophar'], true);
+                && in_array(trim((string) $meta->{"{$role}_jabatan"}), ['', 'Team Leader Pemeliharaan', 'Team Leader Ophar', EmployeePosition::REPORT_TL_OPHAR], true);
             if ($chosen !== null && (in_array(trim((string) $meta->{"{$role}_jabatan"}), self::OLD_JABATAN, true) || $oldHarianTl) && $chosen->position !== $position->value) {
                 $chosen = null;
                 $typed = '';
@@ -79,9 +79,9 @@ class PdmJadwalSigners
                 $savedJabatan = '';
             }
             $meta->{"{$role}_jabatan"} = match (true) {
-                $holder !== null && ($savedJabatan === '' || $savedJabatan === $jabatan || in_array($savedJabatan, self::OLD_JABATAN, true)) => $holder->position,
+                $holder !== null && ($savedJabatan === '' || $savedJabatan === $jabatan || in_array($savedJabatan, self::OLD_JABATAN, true)) => EmployeePosition::reportText($holder->position),
                 $savedJabatan === '' || in_array($savedJabatan, self::OLD_JABATAN, true) => $jabatan,
-                default => $savedJabatan,
+                default => EmployeePosition::reportText($savedJabatan),
             };
         }
 

@@ -2,6 +2,8 @@
 
 namespace App\Services\Reports;
 
+use App\Enums\PermissionName;
+use App\Enums\UnitTlStructure;
 use App\Models\ServiceUnit;
 use App\Models\Unit;
 use App\Models\User;
@@ -55,6 +57,14 @@ class UlReportScope
     /** Dispatcher the Unit rename listener was added to (a new app gets a new one). */
     private static ?int $listenerDispatcher = null;
 
+    /** Request attribute: the request works per lingkup TL ({@see self::separateTeamLeaders()}). */
+    private const PER_TL = 'ul_report_scope_per_tl';
+
+    /** Who fills the Operasi / Pemeliharaan sheets works per lingkup TL, never on the combined UL. */
+    private const FILLS_SHEETS = [
+        PermissionName::OperasiPengusahaanWrite, PermissionName::OperasiPengusahaanInput, PermissionName::HarPengusahaanWrite,
+    ];
+
     /** @var list<class-string<Model>>|null Models with a `unit_id` column. */
     private static ?array $scopedModels = null;
 
@@ -105,6 +115,61 @@ class UlReportScope
     }
 
     /**
+     * The UL's active units split by who leads them (user, 2026-12-20): a unit
+     * with its own TL Ophar (PLTD Langara) stands alone; the other units — the
+     * UL's own unit and its containerized units, led by the same TL — go
+     * together. Induk's group first.
+     *
+     * @return Collection<int, Collection<int, Unit>>
+     */
+    public static function teamLeaderGroups(ServiceUnit $ul): Collection
+    {
+        return self::units($ul)
+            ->groupBy(fn (Unit $unit): string => $unit->getAttribute('tl_structure') === UnitTlStructure::Ophar ? "ophar-{$unit->id}" : 'induk')
+            ->values();
+    }
+
+    /**
+     * Whether the user's Akses 2 input pages (Operasi, Pemeliharaan) work per
+     * lingkup TL. Only an account that merely reads and reaches the whole UL
+     * (Manager UL, UP) sees the UL combined: a combined save would write every
+     * unit's sheet onto the induk unit and drop the other TL's own sheet.
+     */
+    public static function worksPerTeamLeader(User $user, ServiceUnit $ul): bool
+    {
+        foreach ([...self::FILLS_SHEETS, ...PermissionName::operasiLapangan(), ...PermissionName::harLapangan()] as $permission) {
+            if ($user->hasPermissionTo($permission)) {
+                return true;
+            }
+        }
+
+        return self::units($ul)->contains(fn (Unit $unit): bool => ! $user->canAccessUnit($unit));
+    }
+
+    /**
+     * Make {@see self::run()} and {@see self::unitIdsFor()} stay inside the
+     * unit's lingkup TL for the rest of this request. Off by default, so the
+     * Laporan per bidang keep combining the whole UL.
+     */
+    public static function separateTeamLeaders(bool $separate): void
+    {
+        request()->attributes->set(self::PER_TL, $separate);
+    }
+
+    /**
+     * The units led together with the unit.
+     *
+     * @return list<int>
+     */
+    public static function teamLeaderUnitIds(Unit $unit): array
+    {
+        $ul = $unit->serviceUnit()->first();
+        $group = $ul === null ? null : self::teamLeaderGroups($ul)->first(fn (Collection $units): bool => $units->contains('id', $unit->id));
+
+        return $group?->pluck('id')->map(fn (mixed $id): int => (int) $id)->values()->all() ?? [$unit->id];
+    }
+
+    /**
      * Active unit IDs belonging to the same UL as the given unit ID (or [$unitId]
      * when the unit is outside any UL).
      *
@@ -117,6 +182,10 @@ class UlReportScope
             return [$unitId];
         }
 
+        if (request()->attributes->get(self::PER_TL) === true) {
+            return self::teamLeaderUnitIds($unit);
+        }
+
         $ids = Unit::query()
             ->where('service_unit_id', $unit->service_unit_id)
             ->where('is_active', true)
@@ -126,6 +195,19 @@ class UlReportScope
             ->all();
 
         return $ids !== [] ? $ids : [$unit->id];
+    }
+
+    /**
+     * {@see self::unitIdsFor()} as the user's input pages see it.
+     *
+     * @return list<int>
+     */
+    public static function unitIdsForUser(User $user, int $unitId): array
+    {
+        $unit = Unit::query()->find($unitId);
+        $ul = $unit?->serviceUnit()->first();
+
+        return $ul !== null && self::worksPerTeamLeader($user, $ul) ? self::teamLeaderUnitIds($unit) : self::unitIdsFor($unitId);
     }
 
     /** "UL PLTD Poasia" → "PLTD Poasia": the name the report prints. */
@@ -150,7 +232,9 @@ class UlReportScope
     public static function run(Unit $induk, Closure $build): mixed
     {
         $ul = $induk->serviceUnit()->first();
-        $others = $ul === null ? collect() : self::units($ul)->pluck('id')->reject(fn (int $id): bool => $id === $induk->id)->values();
+        $ulIds = $ul === null ? collect() : self::units($ul)->pluck('id');
+        $ids = $ul !== null && request()->attributes->get(self::PER_TL) === true ? collect(self::teamLeaderUnitIds($induk)) : $ulIds;
+        $others = $ids->reject(fn (int $id): bool => $id === $induk->id)->values();
 
         if ($ul === null || self::active()) {
             return $build();
@@ -160,7 +244,8 @@ class UlReportScope
         $originalName = $induk->getAttribute('name');
         self::$indukId = $induk->id;
         self::$otherIds = $others->all();
-        self::$label = self::label($ul);
+        // A lingkup TL that is only part of the UL keeps its own unit's name.
+        self::$label = $ids->count() === $ulIds->count() ? self::label($ul) : (string) $originalName;
         $induk->setRawAttributes(['name' => self::$label] + $induk->getAttributes(), true);
 
         try {

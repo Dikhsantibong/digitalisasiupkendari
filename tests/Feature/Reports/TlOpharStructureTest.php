@@ -16,7 +16,9 @@ use App\Models\ServiceUnit;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\Reports\ReportSignatories;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
@@ -142,6 +144,59 @@ class TlOpharStructureTest extends TestCase
 
         $this->actingAs($ophar)->get(route('har.pengusahaan.index', ['section' => 'input', 'unit_id' => $unit->id]))->assertOk();
         $this->actingAs($ophar)->get(route('operasi.pengusahaan.index', ['section' => 'input', 'unit_id' => $unit->id]))->assertOk();
+    }
+
+    /** Reports name the TL Ophar "TL Operasi B" (user, 2026-12-20); the stored jabatan, role and signer stay. */
+    public function test_reports_print_the_tl_ophar_as_tl_operasi_b(): void
+    {
+        $unit = $this->unit('PLTD Raha', UnitTlStructure::Ophar);
+        $ophar = $this->signer(EmployeePosition::TeamLeaderOphar, RoleName::TeamLeaderOphar, $unit, 'Rudi Hartono');
+        $this->signer(EmployeePosition::KoordinatorPemeliharaan, RoleName::KoordinatorPemeliharaan, $unit, 'Amir Koordinator Har');
+        $this->signer(EmployeePosition::ProjectLeader, RoleName::ProjectLeaderOperasi, $unit, 'Herwin PL');
+        $this->signer(EmployeePosition::OfficePemeliharaan, RoleName::KoordinatorPemeliharaan, $unit, 'Olla Office Har');
+        $target = ['unit_id' => $unit->id, ...self::PERIOD];
+        $signatories = app(ReportSignatories::class);
+
+        $this->assertSame('TL Operasi B', $signatories->positionLabel($unit, EmployeePosition::TeamLeaderPemeliharaan));
+        $this->assertSame('TL Operasi B', $signatories->positionLabel($unit, EmployeePosition::TeamLeaderOperasi));
+        $this->assertSame('Rudi Hartono', $signatories->holder($unit, EmployeePosition::TeamLeaderOperasi)?->name);
+        $this->assertSame('Team Leader Ophar', $ophar->employee->position);
+        $this->assertSame('TL Ophar', RoleName::TeamLeaderOphar->label());
+        $this->assertSame('Rudi Hartono', $signatories->nameFor(['tl_har_name' => 'TL Operasi B'], 'tl_har', $ophar->employee), 'The printed jabatan is never a name.');
+
+        // A document saved earlier with the former jabatan text.
+        $maker = $this->userWithRole(RoleName::KoordinatorPemeliharaan, $unit);
+        $this->actingAs($maker)->post(route('har.laporan.document.store'), $target + [
+            'format' => 'html',
+            'content_html' => '<p>Mengetahui: Team Leader Ophar</p><table id="ttd-pengesahan"><tr><td></td></tr></table><table id="ttd-laporan"><tr><td></td></tr></table>',
+        ])->assertRedirect();
+        $this->actingAs($maker)->post(route('report-workflow.submit', 'har'), $target)->assertSessionHasNoErrors();
+        $this->assertContains('Team Leader Ophar', $this->workflow('har', $unit)->steps->pluck('position')->all(), 'The stored step keeps the jabatan.');
+
+        $this->actingAs($maker)->get(route('har.laporan.document.edit', $target))->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('workflow.steps', fn ($steps): bool => collect($steps)->pluck('position')->contains('TL Operasi B')
+                    && ! collect($steps)->pluck('position')->contains('Team Leader Ophar'))
+                ->loadDeferredProps('document', fn (AssertableInertia $reload) => $reload
+                    ->where('content', fn (string $html): bool => str_contains($html, 'Mengetahui: TL Operasi B') && ! str_contains($html, 'Team Leader Ophar'))));
+    }
+
+    public function test_every_pdf_prints_tl_operasi_b(): void
+    {
+        $html = '<p>Team Leader Ophar</p><p>TEAM LEADER OPHAR</p><p>Team Leader Operasi</p>';
+
+        $pdf = Pdf::loadHTML($html);
+        $printed = $pdf->getDomPDF()->getDom()->textContent;
+
+        $this->assertSame(2, substr_count($printed, 'TL Operasi B'));
+        $this->assertStringContainsString('Team Leader Operasi', $printed);
+        $this->assertStringNotContainsStringIgnoringCase('ophar', $printed);
+
+        $this->assertSame(['a' => ['TL Operasi B', 5, null]], EmployeePosition::reportTexts(['a' => ['Team Leader Ophar', 5, null]]));
+        $this->assertNull(EmployeePosition::reportText(null));
+        foreach (EmployeePosition::cases() as $position) {
+            $this->assertSame($position === EmployeePosition::TeamLeaderOphar ? 'TL Operasi B' : $position->value, $position->reportLabel());
+        }
     }
 
     private function unit(string $name, UnitTlStructure $structure): Unit

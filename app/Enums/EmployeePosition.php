@@ -32,6 +32,41 @@ enum EmployeePosition: string
     // Administrasi & Keuangan of a UL: makes the Laporan Realisasi Cash Card (user, 2026-11-20).
     case JofAdministrasiUmum = 'JOF Administrasi Umum';
 
+    /** How a report names the TL Ophar (user, 2026-12-20); the stored jabatan stays "Team Leader Ophar". */
+    public const REPORT_TL_OPHAR = 'TL Operasi B';
+
+    /**
+     * The jabatan as printed on reports — text only: lookups, stored steps and
+     * the role keep {@see self::$value}.
+     */
+    public function reportLabel(): string
+    {
+        return $this === self::TeamLeaderOphar ? self::REPORT_TL_OPHAR : $this->value;
+    }
+
+    /**
+     * A jabatan text (or a whole report body, also one saved earlier) as
+     * printed on reports: "Team Leader Ophar" reads "TL Operasi B".
+     *
+     * @return ($text is null ? null : string)
+     */
+    public static function reportText(?string $text): ?string
+    {
+        return $text === null ? null : str_ireplace(self::TeamLeaderOphar->value, self::REPORT_TL_OPHAR, $text);
+    }
+
+    /**
+     * {@see reportText()} on every text of a nested value (a spreadsheet grid, form data).
+     */
+    public static function reportTexts(mixed $value): mixed
+    {
+        return match (true) {
+            is_string($value) => self::reportText($value),
+            is_array($value) => array_map(self::reportTexts(...), $value),
+            default => $value,
+        };
+    }
+
     /**
      * The divisi (work_modules.code) the jabatan belongs to; null for the
      * unit-wide jabatan (Manager UL, Project Leader).

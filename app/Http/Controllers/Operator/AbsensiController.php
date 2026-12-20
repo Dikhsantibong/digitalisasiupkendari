@@ -11,6 +11,7 @@ use App\Models\AttendanceCode;
 use App\Models\Employee;
 use App\Models\EmployeePresence;
 use App\Models\Holiday;
+use App\Models\ShiftPattern;
 use App\Models\Unit;
 use App\Models\WorkSchedule;
 use App\Models\WorkScheduleEntry;
@@ -19,6 +20,7 @@ use App\Services\Operator\AbsensiDocumentBuilder;
 use App\Services\Operator\AttendanceCalculator;
 use App\Services\Operator\AttendanceRoster;
 use App\Services\Operator\PresenceRecorder;
+use App\Services\Operator\ShiftSchedulePlanner;
 use App\Support\Indonesian;
 use App\Support\JadwalPdf;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -53,6 +55,7 @@ class AbsensiController extends Controller
     public function __construct(
         private readonly ActivityLogger $activityLogger,
         private readonly AttendanceRoster $roster,
+        private readonly ShiftSchedulePlanner $planner,
     ) {}
 
     public function index(Request $request): Response
@@ -217,17 +220,13 @@ class AbsensiController extends Controller
     }
 
     /**
-     * Fill the whole month. Operators carry on the schedule the user started
-     * (user, 2026-11-26): the cells typed on screen (sent along and saved
-     * first) or, in a month only partly filled, the saved cells are the seed,
-     * and the rotation that fits them fills the rest
-     * ({@see AttendanceRoster::planFromSeed}). A regu mate without a seed
-     * follows the seeded one, so a regu of any size moves together. Without
-     * any seed an operator follows the regu pattern, continuing from last
-     * month where possible. Non Shift staff get office hours. Seeded and typed
-     * cells, absence codes already entered (Cuti, Sakit, Izin, Alpha) and the
-     * cells set by an approved Pengajuan Absensi (izin / sakit / cuti / tukar
-     * shift) are kept; everything stays editable afterwards.
+     * Fill the empty days of the month. Operators carry on the schedule the
+     * user started — one day is enough — as worked out by
+     * {@see ShiftSchedulePlanner}; the cells typed on screen are sent along and
+     * saved first. Non Shift staff get office hours. Cells already filled stay
+     * (typing date 1 again on a complete row starts it over), as do absence
+     * codes (Cuti, Sakit, Izin, Alpha) and the cells set by an approved
+     * Pengajuan Absensi. Last month is only read; no other month is written.
      */
     public function generate(Request $request): RedirectResponse
     {
@@ -244,7 +243,11 @@ class AbsensiController extends Controller
 
         $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
         $sequences = $this->roster->shiftSequences($unit);
-        $tails = $this->previousMonthTails($unit, $year, $month, $codeById);
+        $before = $this->monthCodes($unit, $year, $month, $codeById)['codes'];
+        $lastMonth = Carbon::create($year, $month, 1)->subMonth();
+        $previous = $this->monthCodes($unit, $lastMonth->year, $lastMonth->month, $codeById, withoutRequests: true);
+        $patternChangedAt = ShiftPattern::query()->where('unit_id', $unit->id)->where('is_active', true)->max('updated_at');
+        $masterFirst = $patternChangedAt !== null && $previous['updated_at'] !== null && Carbon::parse($patternChangedAt)->gt($previous['updated_at']);
         $holidayDays = Holiday::query()->whereYear('date', $year)->whereMonth('date', $month)->get(['date'])
             ->map(fn (Holiday $h): int => $h->date->day)->all();
         $officeHours = $this->roster->planNonShift($year, $month, $holidayDays);
@@ -258,7 +261,7 @@ class AbsensiController extends Controller
             }
         }
 
-        DB::transaction(function () use ($unit, $year, $month, $user, $validated, $typed, $codeIds, $codeById, $absenceIds, $daysInMonth, $sequences, $tails, $officeHours): void {
+        DB::transaction(function () use ($unit, $year, $month, $user, $validated, $typed, $codeIds, $codeById, $absenceIds, $daysInMonth, $sequences, $before, $previous, $lastMonth, $masterFirst, $officeHours): void {
             $this->saveCells($unit, $year, $month, $validated['cells'] ?? [], $user->id);
 
             foreach (ScheduleGroupType::cases() as $group) {
@@ -272,8 +275,13 @@ class AbsensiController extends Controller
                     ->map(fn ($entry): string => $entry->employee_id.':'.$entry->work_date->day)
                     ->flip();
                 $saved = [];
+                $fixed = [];
 
                 foreach ($entries as $entry) {
+                    if ($entry->attendance_request_id !== null) {
+                        $fixed[$entry->employee_id][$entry->work_date->day] = true;
+                    }
+
                     if ($entry->attendance_code_id !== null && $codeById->has($entry->attendance_code_id)) {
                         $saved[$entry->employee_id][$entry->work_date->day] = $codeById->get($entry->attendance_code_id);
                     }
@@ -283,39 +291,21 @@ class AbsensiController extends Controller
                 $plans = [];
 
                 if ($group === ScheduleGroupType::Shift) {
-                    $seeded = [];
-                    $reguPlans = [];
+                    ['plans' => $plans, 'keep' => $keep] = $this->planner->plan(
+                        $employees, $sequences, $before, $saved, $typed, $fixed,
+                        $previous['codes'], $lastMonth->daysInMonth, $daysInMonth, $masterFirst,
+                    );
 
-                    foreach ($employees as $employee) {
-                        $savedRow = $saved[$employee->id] ?? [];
-                        $seed = $typed[$employee->id] ?? (count($savedRow) < $daysInMonth ? $savedRow : []);
-
-                        if ($seed === []) {
-                            continue;
+                    foreach ($keep as $employeeId => $keptDays) {
+                        foreach ($keptDays as $day) {
+                            $kept->put($employeeId.':'.$day, true);
                         }
-
-                        foreach (array_keys($seed) as $day) {
-                            $kept->put($employee->id.':'.$day, true);
-                        }
-
-                        $plan = $this->roster->planFromSeed($sequences->get($employee->regu, []), $seed, $daysInMonth);
-
-                        if ($plan !== null) {
-                            $seeded[$employee->id] = $plan;
-                            $reguPlans[$employee->regu] ??= $plan;
-                        }
-                    }
-
-                    foreach ($employees as $employee) {
-                        $plans[$employee->id] = $seeded[$employee->id]
-                            ?? $reguPlans[$employee->regu]
-                            ?? ($sequences->has($employee->regu) ? $this->roster->planShift($sequences->get($employee->regu), $tails[$employee->id] ?? [], $daysInMonth) : []);
                     }
                 } else {
                     foreach ($employees as $employee) {
                         $plans[$employee->id] = $officeHours;
 
-                        foreach (array_keys($typed[$employee->id] ?? []) as $day) {
+                        foreach (array_keys($saved[$employee->id] ?? []) as $day) {
                             $kept->put($employee->id.':'.$day, true);
                         }
                     }
@@ -324,7 +314,7 @@ class AbsensiController extends Controller
                 $rows = [];
 
                 foreach ($employees as $employee) {
-                    foreach ($plans[$employee->id] as $index => $code) {
+                    foreach ($plans[$employee->id] ?? [] as $index => $code) {
                         $day = $index + 1;
                         if ($kept->has($employee->id.':'.$day)) {
                             continue;
@@ -344,7 +334,7 @@ class AbsensiController extends Controller
             unit: $unit->id,
         );
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => 'Jadwal terisi otomatis mengikuti pola awal. Cuti/Sakit/Izin/Alpha dan hasil pengajuan (tukar shift) tetap dipertahankan.']);
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Hari yang kosong terisi mengikuti jadwal yang sudah Anda isi. Isian yang sudah ada dan bulan lain tidak diubah.']);
 
         return back();
     }
@@ -641,32 +631,29 @@ class AbsensiController extends Controller
     }
 
     /**
-     * The last two codes each shift employee worked in the previous month.
+     * The shift codes of a month per employee and day (read only); `$withoutRequests`
+     * leaves out the days an approved pengajuan (tukar shift …) changed.
      *
      * @param  Collection<int, string>  $codeById
-     * @return array<int, list<string>>
+     * @return array{codes: array<int, array<int, string>>, updated_at: Carbon|null}
      */
-    private function previousMonthTails(Unit $unit, int $year, int $month, Collection $codeById): array
+    private function monthCodes(Unit $unit, int $year, int $month, Collection $codeById, bool $withoutRequests = false): array
     {
-        $previous = Carbon::create($year, $month, 1)->subMonth();
+        $entries = WorkSchedule::query()
+            ->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)
+            ->where('group_type', ScheduleGroupType::Shift->value)
+            ->first()?->entries()->whereNotNull('attendance_code_id')
+            ->when($withoutRequests, fn ($query) => $query->whereNull('attendance_request_id'))->get() ?? collect();
+        $codes = [];
 
-        $schedule = WorkSchedule::query()
-            ->where('unit_id', $unit->id)->where('year', $previous->year)->where('month', $previous->month)
-            ->where('group_type', ScheduleGroupType::Shift->value)->first();
-
-        if ($schedule === null) {
-            return [];
-        }
-
-        $tails = [];
-        $fromDay = $previous->daysInMonth - 1;
-
-        foreach ($schedule->entries()->whereNotNull('attendance_code_id')->orderBy('work_date')->get() as $entry) {
-            if ($entry->work_date->day >= $fromDay && $codeById->has($entry->attendance_code_id)) {
-                $tails[$entry->employee_id][] = $codeById->get($entry->attendance_code_id);
+        foreach ($entries as $entry) {
+            if ($codeById->has($entry->attendance_code_id)) {
+                $codes[$entry->employee_id][$entry->work_date->day] = $codeById->get($entry->attendance_code_id);
             }
         }
 
-        return array_filter($tails, fn (array $tail): bool => count($tail) === 2);
+        $updatedAt = $entries->max('updated_at');
+
+        return ['codes' => $codes, 'updated_at' => $updatedAt === null ? null : Carbon::parse($updatedAt)];
     }
 }

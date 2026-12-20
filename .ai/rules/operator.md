@@ -13,3 +13,6 @@ The presensi page reads the location with resources/js/hooks/use-geolocation.ts 
 
 ## Review logsheet: Salin ke Excel (user, 2026-12-11)
 Review mode toolbar has "Salin ke Excel": copies every `table[data-logsheet-copy]` via `lib/copy-table-excel.ts` (`copyTablesToClipboard`: text/html with colspan/rowspan + inline fills/borders, plus TSV; execCommand fallback). New logsheet tables that should be copied need the `data-logsheet-copy` attribute; mark cells/elements to leave out with `data-copy-skip`. Don't replace Export Excel with it — both stay.
+
+## Lists with truncated text in phone banners: `grid-cols-1` + `min-w-0`
+User 2026-12-20: the logsheet reminder (components/operator/logsheet-alert-banner.tsx) made the phone page scroll sideways. A `grid` without an explicit phone column gets an `auto` track that grows with `truncate`d (nowrap) text. Always start from `grid-cols-1` (= minmax(0,1fr)) and put `min-w-0` on the items; check `document.documentElement.scrollWidth <= innerWidth` at 360 px.

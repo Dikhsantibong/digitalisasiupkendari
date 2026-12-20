@@ -57,7 +57,7 @@ import {
     headerRows,
     referenceCells,
     referenceRows,
-    summaryRows,
+    footerRows,
 } from '@/lib/logsheet-layout';
 import { downloadLogsheetWorkbook } from '@/lib/operator-logsheet-excel';
 import { cn } from '@/lib/utils';
@@ -180,6 +180,8 @@ type Sheet = {
     name: string;
     interval: string | null;
     summary: boolean;
+    /** MAX / MIN rows under the hours (Logsheet CBM PLTD Langara). */
+    min_max?: boolean;
     filled?: number;
     total?: number;
     /** Status mesin besides OPS in which this lembar is still filled (user, 2026-12-11: CCR 2 while RSH). */
@@ -493,9 +495,9 @@ export default function LogsheetInput({
         !(can_correct && correcting) && locked_slots.includes(slotValue);
     // Phone: a form with several lembar first shows the interval choice, then that lembar's hours.
     const choosingSheet = compact && multiSheet && !lembar_dipilih;
-    // Logsheet Lokal 03: MIN / MAX / RATA2 of each column, live from what is typed.
+    // Logsheet Lokal 03 (MIN / MAX / RATA2) and CBM (MAX / MIN): live from what is typed.
     const summaries = useMemo(
-        () => (active_sheet?.summary ? summaryRows(parameters, grid) : []),
+        () => footerRows(active_sheet, parameters, grid),
         [active_sheet, parameters, grid],
     );
 
@@ -768,9 +770,11 @@ export default function LogsheetInput({
                 grouped,
                 templateName: template?.name,
                 sheet: multiSheet ? active_sheet : null,
-                summaries: active_sheet?.summary
-                    ? summaryRows(parameters, gridOf(rows, parameters))
-                    : [],
+                summaries: footerRows(
+                    active_sheet,
+                    parameters,
+                    gridOf(rows, parameters),
+                ),
             },
             `${exportName}.xlsx`,
         );

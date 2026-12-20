@@ -181,7 +181,7 @@ class LogsheetController extends Controller
             'template' => $template === null ? null : ['id' => $template->id, 'name' => $template->name, 'is_default' => $template->is_default],
             // The template's lembar (only shown when there is more than one) and the active one.
             'sheets' => $template === null ? [] : array_map(fn (array $sheet): array => [
-                'key' => $sheet['key'], 'name' => $sheet['name'], 'interval' => $sheet['interval'], 'summary' => $sheet['summary'],
+                'key' => $sheet['key'], 'name' => $sheet['name'], 'interval' => $sheet['interval'], 'summary' => $sheet['summary'], 'min_max' => $sheet['min_max'],
                 // Status mesin besides OPS in which this lembar is still filled (user, 2026-12-11: CCR 2 while RSH).
                 'fill_statuses' => $sheet['fill_statuses'],
                 // Hours filled / due today — the phone shows them on the lembar cards.
@@ -190,7 +190,7 @@ class LogsheetController extends Controller
             ], $template->sheetList()),
             // The phone first asks which lembar (interval) to fill when the form has several.
             'lembar_dipilih' => $request->filled('lembar'),
-            'active_sheet' => $activeSheet === null ? null : ['key' => $activeSheet['key'], 'name' => $activeSheet['name'], 'interval' => $activeSheet['interval'], 'summary' => $activeSheet['summary'], 'fill_statuses' => $activeSheet['fill_statuses']],
+            'active_sheet' => $activeSheet === null ? null : ['key' => $activeSheet['key'], 'name' => $activeSheet['name'], 'interval' => $activeSheet['interval'], 'summary' => $activeSheet['summary'], 'min_max' => $activeSheet['min_max'], 'fill_statuses' => $activeSheet['fill_statuses']],
             'rows' => $rows,
             'slots' => $slots,
             // Hours already past (+ LOCK_AFTER_MINUTES): shown read-only and refused on save.
@@ -786,7 +786,7 @@ class LogsheetController extends Controller
     {
         $readings = ($logsheet?->readings ?? collect())->whereIn('parameter_id', $parameters->pluck('id')->all());
 
-        $loadId = $parameters->first(fn (LogsheetParameter $p): bool => in_array($p->code, ['LOAD', 'L01_BEBAN'], true))?->id;
+        $loadId = $parameters->first(fn (LogsheetParameter $p): bool => in_array($p->code, ['LOAD', 'L01_BEBAN', 'CBM_LOAD'], true))?->id;
         $kwhId = $parameters->first(fn (LogsheetParameter $p): bool => in_array($p->code, ['KWH_METER', 'L01_KWH_INCOMING_EXPORT'], true))?->id;
 
         $loadValues = $readings->where('parameter_id', $loadId)

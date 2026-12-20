@@ -13,6 +13,11 @@ use Illuminate\Support\Collection;
  * the filter only exposes ULs (each backed by its induk unit's id so existing
  * routes, requests and signatures keep working unchanged), while reads run inside
  * {@see UlReportScope::run()} to combine every active unit of that UL.
+ *
+ * A UL with units led by their own TL Ophar is split per lingkup TL (user,
+ * 2026-12-20): UL Wua-Wua gives "PLTD Wua-Wua" and "PLTD Langara", each with
+ * its own data, except for accounts that only read the whole UL (Manager UL).
+ * The K3 pages (TL K3) keep the whole UL.
  */
 trait ResolvesOperasiUl
 {
@@ -35,15 +40,9 @@ trait ResolvesOperasiUl
         $grouped = $visible->filter(fn (Unit $unit): bool => $unit->service_unit_id !== null)->groupBy('service_unit_id');
 
         foreach ($grouped as $group) {
-            $first = $group->first();
-            $induk = UlReportScope::induk($first);
-            $induk->loadMissing('serviceUnit:id,name');
-
-            $options->push([
-                'id' => $induk->id,
-                'name' => $induk->serviceUnit?->name ?? $induk->name,
-                'service_unit_id' => $induk->service_unit_id,
-            ]);
+            foreach ($this->operasiUlHeads($user, $group) as $option) {
+                $options->push($option);
+            }
         }
 
         foreach ($visible->filter(fn (Unit $unit): bool => $unit->service_unit_id === null) as $standalone) {
@@ -55,6 +54,63 @@ trait ResolvesOperasiUl
         }
 
         return $options->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values();
+    }
+
+    /**
+     * The option(s) of one UL: its induk unit, or the head unit of every
+     * lingkup TL the user reaches.
+     *
+     * @param  Collection<int, Unit>  $visibleUnits  the user's units of the UL
+     * @return list<array{id: int, name: string, service_unit_id: int|null}>
+     */
+    private function operasiUlHeads(User $user, Collection $visibleUnits): array
+    {
+        $ul = $visibleUnits->first()->serviceUnit;
+
+        if ($ul !== null && $this->separatesTeamLeaders() && UlReportScope::worksPerTeamLeader($user, $ul)) {
+            $groups = UlReportScope::teamLeaderGroups($ul);
+
+            if ($groups->count() > 1) {
+                return $groups
+                    ->filter(fn (Collection $units): bool => $units->pluck('id')->intersect($visibleUnits->pluck('id'))->isNotEmpty())
+                    ->map(fn (Collection $units): array => [
+                        'id' => $units->first()->id,
+                        'name' => $units->first()->name,
+                        'service_unit_id' => $ul->id,
+                    ])
+                    ->values()
+                    ->all();
+            }
+        }
+
+        $induk = UlReportScope::induk($visibleUnits->first());
+
+        return [[
+            'id' => $induk->id,
+            'name' => $ul?->name ?? $induk->name,
+            'service_unit_id' => $induk->service_unit_id,
+        ]];
+    }
+
+    /** The K3 pages belong to the TL K3, whose UL is not split by TL Ophar. */
+    private function separatesTeamLeaders(): bool
+    {
+        return ! str_starts_with(static::class, 'App\\Http\\Controllers\\K3\\');
+    }
+
+    /**
+     * Switch the request to the lingkup TL of the unit when the user works per
+     * TL, and return the head unit its sheets are kept on.
+     */
+    private function operasiUlHeadOf(Unit $unit, User $user): Unit
+    {
+        $ul = $unit->serviceUnit()->first();
+        $separate = $ul !== null && $this->separatesTeamLeaders() && UlReportScope::worksPerTeamLeader($user, $ul);
+        UlReportScope::separateTeamLeaders($separate);
+
+        return $separate
+            ? Unit::query()->findOrFail(UlReportScope::teamLeaderUnitIds($unit)[0])
+            : UlReportScope::induk($unit);
     }
 
     /**
@@ -78,7 +134,7 @@ trait ResolvesOperasiUl
                     abort(404);
                 }
             } else {
-                $candidate = UlReportScope::induk($requested);
+                $candidate = $this->operasiUlHeadOf($requested, $user);
                 $candidate->loadMissing('serviceUnit:id,name');
 
                 if ($options->contains('id', $candidate->id)) {
@@ -103,18 +159,25 @@ trait ResolvesOperasiUl
 
         abort_unless($options->contains('id', $induk->id), 403);
 
-        $ulLabel = $induk->serviceUnit?->name ?? $induk->name;
+        $this->operasiUlHeadOf($induk, $user);
+        $ulLabel = $options->firstWhere('id', $induk->id)['name'];
         $ulUnitIds = UlReportScope::unitIdsFor($induk->id);
 
         return [$induk, $options, $ulLabel, $ulUnitIds];
     }
 
     /**
-     * True when the user can access any active unit belonging to the same UL
-     * as the given unit id (including sub-unit users acting on UL records).
+     * True when the user can access any active unit of the same UL (or lingkup
+     * TL) as the given unit id (including sub-unit users acting on UL records).
      */
     protected function canAccessOperasiUlUnit(User $user, int $unitId): bool
     {
+        $unit = Unit::query()->find($unitId);
+        if ($unit === null) {
+            return false;
+        }
+        $this->operasiUlHeadOf($unit, $user);
+
         return collect(UlReportScope::unitIdsFor($unitId))
             ->contains(fn (int $id): bool => $user->canAccessUnit($id));
     }

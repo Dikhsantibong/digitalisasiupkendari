@@ -331,9 +331,9 @@ abstract class BaseInstruksiKerjaController extends Controller
             'tanggal' => $doc->tanggal?->format('Y-m-d') ?? '',
             'revisi' => (string) $doc->revisi,
             'sections' => $doc->sections,
-            'dibuat_jabatan' => (string) $doc->dibuat_jabatan,
+            'dibuat_jabatan' => (string) EmployeePosition::reportText($doc->dibuat_jabatan),
             'dibuat_nama' => (string) $doc->dibuat_nama,
-            'disetujui_jabatan' => (string) $doc->disetujui_jabatan,
+            'disetujui_jabatan' => (string) EmployeePosition::reportText($doc->disetujui_jabatan),
             'disetujui_nama' => (string) $doc->disetujui_nama,
             'updated_at' => $doc->updated_at?->toIso8601String(),
         ];
@@ -373,7 +373,7 @@ abstract class BaseInstruksiKerjaController extends Controller
         [$jabatan, $position] = $this->preparedBy();
         [$approverJabatan, $approver] = $this->approvedBy();
         if ($effective($approver) !== $approver) {
-            $approverJabatan = $effective($approver)->value;
+            $approverJabatan = $effective($approver)->reportLabel();
         }
 
         return [

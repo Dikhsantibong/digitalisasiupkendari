@@ -3,6 +3,7 @@
 namespace App\Services\Reports;
 
 use App\Enums\ActivityEvent;
+use App\Enums\EmployeePosition;
 use App\Enums\ReportModule;
 use App\Models\ActivityLog;
 use App\Models\DocumentAuditSnapshot;
@@ -579,7 +580,7 @@ class DocumentAuditCollector
                         $this->pushContributor($contributors, $step->signer, $step->position, $step->signed_at);
                     }
                     $steps[] = [
-                        'caption' => trim($step->caption.' — '.$step->position),
+                        'caption' => trim($step->caption.' — '.EmployeePosition::reportText($step->position)),
                         'name' => $step->signer?->name ?? $step->employee?->name ?? '—',
                         'account' => $step->signer?->email,
                         'at' => $this->formatWita($step->signed_at),
@@ -674,7 +675,7 @@ class DocumentAuditCollector
                         $this->pushContributor($contributors, $step->signer, $step->position, $step->signed_at);
                     }
                     $steps[] = [
-                        'caption' => trim($step->caption.' — '.$step->position),
+                        'caption' => trim($step->caption.' — '.EmployeePosition::reportText($step->position)),
                         'name' => $step->signer?->name ?? $step->employee?->name ?? '—',
                         'account' => $step->signer?->email,
                         'at' => $this->formatWita($step->signed_at),
@@ -953,8 +954,8 @@ class DocumentAuditCollector
                 'name' => $item['name'],
                 'email' => $item['email'],
                 'nip' => $item['nip'],
-                'position' => $item['position'],
-                'roles' => implode(' · ', $item['roles']),
+                'position' => EmployeePosition::reportText($item['position']),
+                'roles' => EmployeePosition::reportText(implode(' · ', $item['roles'])),
                 'count' => $item['count'],
                 'first_at' => $firstAt,
                 'last_at' => $lastAt,

@@ -109,8 +109,10 @@ export function LogsheetAlertBanner({
                     <AlarmClock className="size-4" />
                 </span>
                 <div className="min-w-0 flex-1">
-                    <p className="leading-snug font-semibold">{alert.title}</p>
-                    <p className="mt-0.5 leading-snug opacity-90">
+                    <p className="leading-snug font-semibold break-words">
+                        {alert.title}
+                    </p>
+                    <p className="mt-0.5 leading-snug break-words opacity-90">
                         {alert.message}
                     </p>
                 </div>
@@ -123,10 +125,11 @@ export function LogsheetAlertBanner({
                     <X className="size-4" />
                 </button>
             </div>
-            <ul className="mt-2.5 grid gap-1.5 sm:grid-cols-2 xl:grid-cols-3">
+            <ul className="mt-2.5 grid grid-cols-1 gap-1.5 sm:grid-cols-2 xl:grid-cols-3">
                 {shown.map((item) => (
                     <li
                         key={`${item.engine_id}-${item.sheet_key}-${item.due_at}`}
+                        className="min-w-0"
                     >
                         <Link
                             href={item.url}
@@ -146,7 +149,7 @@ export function LogsheetAlertBanner({
                                 <span className="block truncate text-[12.5px] font-semibold">
                                     {item.machine}
                                 </span>
-                                <span className="block truncate text-[11.5px] text-muted-foreground">
+                                <span className="block text-[11.5px] break-words text-muted-foreground sm:truncate">
                                     {item.sheet}
                                     {item.interval ? ` · ${item.interval}` : ''}
                                     {` · batas ${item.deadline}`}

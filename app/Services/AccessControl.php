@@ -37,14 +37,14 @@ class AccessControl
     private array $serviceUnitIds = [];
 
     /**
-     * Team Leaders who see every unit of their UL when they sit in the UL's
-     * own unit (TL structure Terpisah: PLTD Poasia, Wua-Wua, Bau-Bau, Kolaka) —
-     * e.g. TL Operasi PLTD Poasia also sees PLTD Poasia Containerized (user,
-     * 2026-12-02). TL Ophar keeps its one unit.
+     * Team Leaders who, in the UL's own unit (TL structure Terpisah), also are
+     * the TL of the UL's containerized units, which have none — e.g. TL Operasi
+     * PLTD Poasia for PLTD Poasia Containerized. A unit with its own TL Ophar
+     * (e.g. PLTD Langara under UL Wua-Wua) is never theirs (user, 2026-12-20).
      *
      * @var list<RoleName>
      */
-    public const UL_WIDE_TEAM_LEADERS = [RoleName::TeamLeaderOperasi, RoleName::TeamLeaderPemeliharaan];
+    public const CONTAINERIZED_TEAM_LEADERS = [RoleName::TeamLeaderOperasi, RoleName::TeamLeaderPemeliharaan];
 
     /** @var array<int, bool> */
     private array $globalAccess = [];
@@ -112,9 +112,9 @@ class AccessControl
     }
 
     /**
-     * The units the user is assigned to (directly or through a UL role), without
-     * the UL-wide view of the Team Leaders: decisions that belong to a unit's
-     * own leaders (pengajuan absensi, serah terima mutasi) stay with them.
+     * The units the user is responsible for: assigned directly, through a UL
+     * role, or as the TL of the UL's containerized units. Use this for decisions
+     * of a unit's own leaders (pengajuan absensi, serah terima mutasi).
      *
      * @return list<int>
      */
@@ -241,37 +241,39 @@ class AccessControl
             return Unit::query()->pluck('id')->all();
         }
 
-        $assigned = $this->assignedUnitIds[$user->getKey()] ??= $this->resolveAssignedUnitIds($user);
-
-        // TL Operasi / TL Pemeliharaan of a UL's own unit (structure Terpisah) also see the UL's other units.
-        $ulWideUnitIds = $user->roleAssignments()
-            ->whereNotNull('unit_id')
-            ->whereHas('role', fn ($q) => $q->whereIn('name', array_map(fn (RoleName $r): string => $r->value, self::UL_WIDE_TEAM_LEADERS)))
-            ->pluck('unit_id');
-
-        $ulUnitIds = $ulWideUnitIds->isEmpty()
-            ? collect()
-            : Unit::query()
-                ->whereIn('id', $ulWideUnitIds)
-                ->whereNotNull('service_unit_id')
-                ->get(['id', 'service_unit_id', 'tl_structure'])
-                // Only a unit explicitly set Terpisah in Master Unit (tlStructure() also falls back to it when empty).
-                ->filter(fn (Unit $unit): bool => $unit->getAttribute('tl_structure') === UnitTlStructure::Terpisah)
-                ->pluck('service_unit_id')
-                ->unique()
-                ->pipe(fn ($serviceUnitIds) => $serviceUnitIds->isEmpty()
-                    ? collect()
-                    : Unit::query()->whereIn('service_unit_id', $serviceUnitIds)->pluck('id'));
-
-        return collect($assigned)->merge($ulUnitIds)
-            ->unique()
-            ->values()
-            ->map(fn (int|string $id): int => (int) $id)
-            ->all();
+        return $this->assignedUnitIds[$user->getKey()] ??= $this->resolveAssignedUnitIds($user);
     }
 
     /**
-     * Units of the user's assignments: unit roles, plus every unit of a UL role.
+     * Containerized units led by the user as TL Operasi / TL Pemeliharaan of
+     * the same UL's own unit (structure Terpisah).
+     *
+     * @return Collection<int, int>
+     */
+    private function containerizedUnitIds(User $user): Collection
+    {
+        $leads = array_map(fn (RoleName $role): string => $role->value, self::CONTAINERIZED_TEAM_LEADERS);
+
+        $serviceUnitIds = Unit::query()
+            ->whereIn('id', $user->roleAssignments()
+                ->whereNotNull('unit_id')
+                ->whereHas('role', fn ($query) => $query->whereIn('name', $leads))
+                ->pluck('unit_id'))
+            ->where('tl_structure', UnitTlStructure::Terpisah->value)
+            ->whereNotNull('service_unit_id')
+            ->pluck('service_unit_id');
+
+        return $serviceUnitIds->isEmpty()
+            ? collect()
+            : Unit::query()
+                ->whereIn('service_unit_id', $serviceUnitIds)
+                ->where('tl_structure', UnitTlStructure::Containerized->value)
+                ->pluck('id');
+    }
+
+    /**
+     * Units of the user's assignments: unit roles, every unit of a UL role,
+     * and the containerized units the user leads.
      *
      * @return list<int>
      */
@@ -286,7 +288,7 @@ class AccessControl
             ? collect()
             : Unit::query()->whereIn('service_unit_id', $serviceUnitIds)->pluck('id');
 
-        return $directUnitIds->merge($inheritedUnitIds)
+        return $directUnitIds->merge($inheritedUnitIds)->merge($this->containerizedUnitIds($user))
             ->unique()
             ->values()
             ->map(fn (int|string $id): int => (int) $id)

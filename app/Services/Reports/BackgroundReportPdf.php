@@ -2,6 +2,7 @@
 
 namespace App\Services\Reports;
 
+use App\Enums\EmployeePosition;
 use App\Enums\ReportModule;
 use App\Models\ReportAttachment;
 use Closure;
@@ -158,7 +159,7 @@ class BackgroundReportPdf
      */
     public static function key(array $keyParts): string
     {
-        return sha1(implode("\0", array_map(fn (string $part): string => sha1($part), $keyParts)));
+        return sha1(implode("\0", array_map(fn (string $part): string => sha1(EmployeePosition::reportText($part)), $keyParts)));
     }
 
     public static function path(string $identity, string $key): string

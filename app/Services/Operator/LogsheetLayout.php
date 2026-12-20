@@ -81,6 +81,30 @@ class LogsheetLayout
         return array_map(fn (string $label): array => ['label' => $label, 'values' => $out[$label]], array_keys($out));
     }
 
+    /**
+     * The footer rows of a lembar: MIN / MAX / RATA2 (`summary`), MAX / MIN like
+     * the CBM form (`min_max`), or none. Mirrored by footerRows() in logsheet-layout.ts.
+     *
+     * @param  array<string, mixed>  $sheet
+     * @param  Collection<int, LogsheetParameter>  $parameters
+     * @param  list<array{time_slot: string, values: array<string, string|null>}>  $rows
+     * @return list<array{label: string, values: array<string, string|null>}>
+     */
+    public static function footerRows(array $sheet, Collection $parameters, array $rows): array
+    {
+        if ($sheet['summary'] ?? false) {
+            return self::summaryRows($parameters, $rows);
+        }
+
+        if (! ($sheet['min_max'] ?? false)) {
+            return [];
+        }
+
+        [$min, $max] = self::summaryRows($parameters, $rows);
+
+        return [$max, $min];
+    }
+
     /** A reference text at least this long is merged over its neighbours (paper form). */
     public const MERGE_REFERENCE_MIN_LENGTH = 15;
 

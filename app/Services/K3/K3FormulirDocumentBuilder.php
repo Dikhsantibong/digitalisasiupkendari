@@ -96,15 +96,15 @@ class K3FormulirDocumentBuilder
             // A TL jabatan held by someone else in this unit's TL structure (containerized: Project Leader).
             $first = EmployeePosition::tryFrom($signer['positions'][0] ?? '');
             if ($first !== null && $this->effectivePosition($unit, $first) !== $first) {
-                $defaultTitle = $this->effectivePosition($unit, $first)->value;
+                $defaultTitle = $this->effectivePosition($unit, $first)->reportLabel();
             }
 
             $data[$key.'_id'] = $employee?->id;
             // A name typed on the form wins (e.g. a Plh.); the jabatan saved as a name by earlier versions does not.
             $typedName = $this->filled($input, $key.'_name');
-            $typedName = in_array($typedName, [$defaultTitle, $signer['title']], true) ? null : $typedName;
+            $typedName = in_array(EmployeePosition::reportText($typedName), [$defaultTitle, $signer['title']], true) ? null : $typedName;
             $data[$key.'_name'] = $typedName ?? (string) ($employee?->name ?? '');
-            $data[$key.'_title'] = $this->filled($input, $key.'_title') ?? $defaultTitle;
+            $data[$key.'_title'] = EmployeePosition::reportText($this->filled($input, $key.'_title')) ?? $defaultTitle;
             $data[$key.'_signature'] = $this->signatureBase64($employee);
             $data['signers'][] = ['key' => $key, 'label' => $signer['label']];
         }
@@ -247,7 +247,7 @@ class K3FormulirDocumentBuilder
                     ->all(),
             ],
             'signers' => $data['signers'],
-            'rendered_html' => $savedHtml ?: $generatedHtml,
+            'rendered_html' => EmployeePosition::reportText($savedHtml) ?: $generatedHtml,
             'generated_html' => $generatedHtml,
             'document_styles' => $this->renderStyles($data),
             'signer_options' => collect($data['signers'])->mapWithKeys(fn (array $signer): array => [
@@ -283,7 +283,7 @@ class K3FormulirDocumentBuilder
                 'id' => $employee->id,
                 'name' => $employee->name,
                 'nip' => $employee->nip,
-                'position' => $employee->position,
+                'position' => EmployeePosition::reportText($employee->position),
                 'has_signature' => ! empty($employee->signature_path),
             ])
             ->values()

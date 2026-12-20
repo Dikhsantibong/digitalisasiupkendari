@@ -89,7 +89,7 @@ class BaFisikPelumasSheet
                 'mengetahui' => (string) ($stored['header']['mengetahui'] ?? $unit->manager()?->name ?? ''),
                 'mengetahui_jabatan' => (string) ($stored['header']['mengetahui_jabatan'] ?? 'Manajer'),
                 'dibuat' => (string) ($stored['header']['dibuat'] ?? $tl?->name ?? ''),
-                'dibuat_jabatan' => (string) ($stored['header']['dibuat_jabatan'] ?? $signatories->positionLabel($unit, EmployeePosition::TeamLeaderOperasi)),
+                'dibuat_jabatan' => (string) (EmployeePosition::reportText($stored['header']['dibuat_jabatan'] ?? null) ?? $signatories->positionLabel($unit, EmployeePosition::TeamLeaderOperasi)),
             ],
             'items' => $this->items($stored['items'] ?? [], $keys),
             'record' => $record,

@@ -191,7 +191,7 @@ class SignatureVerificationController extends Controller
             $holder = $signatories->holder($inspection->unit, $position);
             $chain[] = [
                 'caption' => rtrim($caption, ','),
-                'position' => $holder?->position ?? $position->value,
+                'position' => EmployeePosition::reportText($holder?->position) ?? $position->reportLabel(),
                 'name' => $holder?->name ?? '—',
                 'signed' => $holder !== null,
                 'signed_at' => $signedAtText,
@@ -211,7 +211,7 @@ class SignatureVerificationController extends Controller
             'period' => Indonesian::monthName((int) $month->month).' '.$month->year,
             'workflowStatus' => 'Tercatat',
             'signerName' => $holder?->name ?? '—',
-            'signerPosition' => $holder?->position ?? $position->value,
+            'signerPosition' => EmployeePosition::reportText($holder?->position) ?? $position->reportLabel(),
             'signerRole' => rtrim($caption, ','),
             'signedAt' => $signedAtText !== null ? $signedAtText.' WITA' : null,
             'note' => null,
@@ -455,7 +455,7 @@ class SignatureVerificationController extends Controller
             workflow: $workflow,
             valid: $valid,
             signerName: $step->employee?->name ?? $step->signer?->name ?? '—',
-            signerPosition: $step->position,
+            signerPosition: EmployeePosition::reportText($step->position),
             signerRole: $step->caption,
             signedAt: $signedAt,
             note: $step->note,
@@ -510,7 +510,7 @@ class SignatureVerificationController extends Controller
             ->sortBy('sequence')
             ->map(fn (ReportWorkflowStep $s): array => [
                 'caption' => $s->caption,
-                'position' => $s->position,
+                'position' => EmployeePosition::reportText($s->position),
                 'name' => $s->employee?->name ?? $s->signer?->name ?? '—',
                 'signed' => $status !== ReportStatus::Ditolak && $s->signed_at !== null,
                 'signed_at' => $s->signed_at?->timezone(config('app.timezone'))->format('d M Y, H:i'),

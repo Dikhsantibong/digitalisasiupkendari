@@ -257,7 +257,7 @@ class LogsheetExportBuilder
                         'referenceRows' => LogsheetLayout::referenceRows($parameters),
                         'templateName' => $template?->name,
                         'sheetInfo' => $isMultiSheetTemplate ? $sheetDef : null,
-                        'summaryRows' => ($sheetDef['summary'] ?? false) ? LogsheetLayout::summaryRows($parameters, $rows) : [],
+                        'summaryRows' => LogsheetLayout::footerRows($sheetDef, $parameters, $rows),
                         'groupedHead' => $template !== null && ! $template->is_default,
                         'rows' => $rows,
                         'stats' => $stats,
@@ -693,7 +693,7 @@ class LogsheetExportBuilder
     {
         $readings = ($logsheet?->readings ?? collect())->whereIn('parameter_id', $parameters->pluck('id')->all());
 
-        $loadId = $parameters->first(fn (LogsheetParameter $p): bool => in_array($p->code, ['LOAD', 'L01_BEBAN'], true))?->id;
+        $loadId = $parameters->first(fn (LogsheetParameter $p): bool => in_array($p->code, ['LOAD', 'L01_BEBAN', 'CBM_LOAD'], true))?->id;
         $kwhId = $parameters->first(fn (LogsheetParameter $p): bool => in_array($p->code, ['KWH_METER', 'L01_KWH_INCOMING_EXPORT'], true))?->id;
 
         $loadValues = $readings->where('parameter_id', $loadId)

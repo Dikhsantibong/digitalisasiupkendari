@@ -2,6 +2,7 @@
 
 namespace App\Services\Reports;
 
+use App\Enums\EmployeePosition;
 use App\Models\ServiceUnit;
 use App\Models\UlReportDocument;
 use App\Models\UlReportStep;
@@ -83,13 +84,13 @@ class UlReportDocumentBuilder
         $approvers = $document !== null && $document->steps->isNotEmpty()
             ? $document->steps->map(fn (UlReportStep $step): array => [
                 'caption' => $step->caption,
-                'position' => $step->position,
+                'position' => EmployeePosition::reportText($step->position),
                 'name' => (string) ($step->employee?->name ?? ''),
                 'signed_at' => $format($step->signed_at),
             ])->values()->all()
             : array_map(fn (array $step): array => [
                 'caption' => $step['caption'],
-                'position' => $step['position']->value,
+                'position' => $step['position']->reportLabel(),
                 'name' => (string) ($step['employee']?->name ?? ''),
                 'signed_at' => null,
             ], $this->workflow->chain($ul, $kind));

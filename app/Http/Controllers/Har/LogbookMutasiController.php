@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Har;
 
 use App\Enums\ActivityEvent;
+use App\Enums\EmployeePosition;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
 use App\Http\Controllers\Controller;
@@ -219,7 +220,7 @@ class LogbookMutasiController extends Controller
             ->orderBy('name')->get(['name', 'position']);
 
         return [
-            'absensi' => $staff->map(fn (Employee $e): array => ['nama' => $e->name, 'jabatan' => $e->position, 'keterangan' => null, 'paraf' => null])->values()->all(),
+            'absensi' => $staff->map(fn (Employee $e): array => ['nama' => $e->name, 'jabatan' => EmployeePosition::reportText($e->position), 'keterangan' => null, 'paraf' => null])->values()->all(),
             'apd' => array_map(fn (string $item): array => ['item' => $item, 'keterangan' => null], self::APD),
             'rutin' => array_map(fn (string $uraian): array => ['uraian' => $uraian, 'keterangan' => null], self::RUTIN),
             'non_rutin' => [],

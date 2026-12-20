@@ -103,12 +103,16 @@ class LogsheetTemplate extends Model
      * `fill_statuses` (user, 2026-12-11): status mesin besides OPS in which the
      * lembar is still filled (PLTD Poasia CCR 2 while RSH); empty = only OPS.
      *
-     * @return list<array{key: string, name: string, interval: string|null, slots: list<string>, summary: bool, fill_statuses: list<string>}>
+     * `summary` adds MIN / MAX / RATA2 rows and makes the lembar optional (no
+     * reminder); `min_max` (user, 2026-12-20: Logsheet CBM PLTD Langara) only
+     * adds the MAX / MIN rows, the lembar stays due every slot.
+     *
+     * @return list<array{key: string, name: string, interval: string|null, slots: list<string>, summary: bool, min_max: bool, fill_statuses: list<string>}>
      */
     public function sheetList(): array
     {
         if (empty($this->sheets)) {
-            return [['key' => self::SINGLE_SHEET, 'name' => $this->name, 'interval' => null, 'slots' => $this->slots(), 'summary' => false, 'fill_statuses' => []]];
+            return [['key' => self::SINGLE_SHEET, 'name' => $this->name, 'interval' => null, 'slots' => $this->slots(), 'summary' => false, 'min_max' => false, 'fill_statuses' => []]];
         }
 
         return array_values(array_map(fn (array $sheet): array => [
@@ -117,6 +121,7 @@ class LogsheetTemplate extends Model
             'interval' => $sheet['interval'] ?? null,
             'slots' => array_values($sheet['slots'] ?? []) ?: self::DEFAULT_SLOTS,
             'summary' => (bool) ($sheet['summary'] ?? false),
+            'min_max' => (bool) ($sheet['min_max'] ?? false),
             'fill_statuses' => self::fillStatuses($sheet['fill_statuses'] ?? []),
         ], $this->sheets));
     }
@@ -148,7 +153,7 @@ class LogsheetTemplate extends Model
     /**
      * One sheet by key, else the first one.
      *
-     * @return array{key: string, name: string, interval: string|null, slots: list<string>, summary: bool, fill_statuses: list<string>}
+     * @return array{key: string, name: string, interval: string|null, slots: list<string>, summary: bool, min_max: bool, fill_statuses: list<string>}
      */
     public function sheet(?string $key): array
     {

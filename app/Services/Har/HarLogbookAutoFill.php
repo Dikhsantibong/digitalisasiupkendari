@@ -2,6 +2,7 @@
 
 namespace App\Services\Har;
 
+use App\Enums\EmployeePosition;
 use App\Http\Controllers\Har\LogbookMutasiController;
 use App\Models\Employee;
 use App\Models\EmployeePresence;
@@ -132,7 +133,7 @@ class HarLogbookAutoFill
     {
         return Employee::query()->where('unit_id', $unit->id)->where('is_active', true)->where('division', 'pemeliharaan')
             ->orderBy('name')->get(['name', 'position'])
-            ->map(fn (Employee $e): array => ['nama' => $e->name, 'jabatan' => $e->position, 'keterangan' => null, 'paraf' => null])
+            ->map(fn (Employee $e): array => ['nama' => $e->name, 'jabatan' => EmployeePosition::reportText($e->position), 'keterangan' => null, 'paraf' => null])
             ->values()->all();
     }
 

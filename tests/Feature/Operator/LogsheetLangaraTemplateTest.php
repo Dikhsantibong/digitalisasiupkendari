@@ -27,6 +27,7 @@ use Tests\TestCase;
  * - CAT #2 (FMKD-306-14.2.1-Fc Rev. 01): 2 hourly sheets (16 + 13 params).
  * - Cummins #1 & #2 (FMKD-306-14.2.1-Fd Rev. 01): 1 hourly sheet (22 params).
  * - Mitsubishi #1 & #2 (FMKD-306-14.2.1-Fe Rev. 01): 1 hourly sheet (23 params).
+ * The Logsheet CBM lembar of these templates: {@see LogsheetCbmLangaraTest}.
  */
 class LogsheetLangaraTemplateTest extends TestCase
 {
@@ -182,7 +183,7 @@ class LogsheetLangaraTemplateTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (AssertableInertia $page) => $page
                 ->where('template.name', 'MAN #1 (PLTD Langara)')
-                ->has('sheets', 2)
+                ->has('sheets', 4)
                 ->where('sheets.0.name', 'Logsheet 1 (Operasi & Panel)')
                 ->where('sheets.1.name', 'Logsheet 2 (Temperatur)')
                 ->has('parameters', 17)
@@ -250,7 +251,7 @@ class LogsheetLangaraTemplateTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (AssertableInertia $page) => $page
                 ->where('template.name', 'MAN #2 (PLTD Langara)')
-                ->has('sheets', 2)
+                ->has('sheets', 4)
                 ->has('parameters', 16)
                 ->where('parameters.0.name', 'LOAD')
                 ->where('parameters.3.name', 'LUBE OIL PRES.')
@@ -394,9 +395,9 @@ class LogsheetLangaraTemplateTest extends TestCase
         $mitsuEngine = Machine::factory()->create(['unit_id' => $unit->id, 'name' => 'MITSUBISHI #1', 'is_active' => true, 'logsheet_template_id' => $this->mitsubishi->id]);
         $operator = $this->userWithRole(RoleName::Operator, $unit);
 
-        // Cummins #1 & #2: 1 sheet, 22 params
-        $this->assertCount(1, $this->cummins->sheetList());
-        $cumminsParams = LogsheetParameter::query()->ofTemplate($this->cummins)->orderBy('sort_order')->get();
+        // Cummins #1 & #2: 1 main sheet (22 params) + 2 CBM sheets
+        $this->assertCount(3, $this->cummins->sheetList());
+        $cumminsParams = LogsheetParameter::query()->ofSheet($this->cummins, 'logsheet-1')->orderBy('sort_order')->get();
         $this->assertCount(22, $cumminsParams);
         $this->assertSame('kPa', $cumminsParams->firstWhere('code', 'CUMMINS_LGR_LUBE_OIL_PRES')->unit_of_measure);
         $hc = LogsheetLayout::headerRows($cumminsParams);
@@ -414,9 +415,9 @@ class LogsheetLangaraTemplateTest extends TestCase
         $cPdf->assertOk();
         $this->assertStringStartsWith('%PDF-', $cPdf->getContent());
 
-        // Mitsubishi #1 & #2: 1 sheet, 23 params
-        $this->assertCount(1, $this->mitsubishi->sheetList());
-        $mitsuParams = LogsheetParameter::query()->ofTemplate($this->mitsubishi)->orderBy('sort_order')->get();
+        // Mitsubishi #1 & #2: 1 main sheet (23 params) + 2 CBM sheets
+        $this->assertCount(3, $this->mitsubishi->sheetList());
+        $mitsuParams = LogsheetParameter::query()->ofSheet($this->mitsubishi, 'logsheet-1')->orderBy('sort_order')->get();
         $this->assertCount(23, $mitsuParams);
         $this->assertSame('L', $mitsuParams->firstWhere('code', 'MITSU_LGR_DAILY_TANK_LEVEL')->unit_of_measure);
         $hm = LogsheetLayout::headerRows($mitsuParams);

@@ -66,12 +66,13 @@ class ReportSignatories
     }
 
     /**
-     * The jabatan text printed for a signer of the unit (e.g. "Team Leader
-     * Ophar" where the TL Pemeliharaan is asked in an Ophar unit).
+     * The jabatan text printed on reports for a signer of the unit (e.g. "TL
+     * Operasi B" where the TL Pemeliharaan is asked in an Ophar unit). Text
+     * only — compare and look up with {@see effectivePosition()}.
      */
     public function positionLabel(Unit $unit, EmployeePosition $position): string
     {
-        return $this->effectivePosition($unit, $position)->value;
+        return $this->effectivePosition($unit, $position)->reportLabel();
     }
 
     /**
@@ -130,7 +131,7 @@ class ReportSignatories
     {
         $jabatan = [
             ...array_map(fn (EmployeePosition $position): string => strtolower($position->value), EmployeePosition::cases()),
-            'staf pemeliharaan', 'staff pemeliharaan', 'staf operasi', 'staf k3',
+            strtolower(EmployeePosition::REPORT_TL_OPHAR), 'staf pemeliharaan', 'staff pemeliharaan', 'staf operasi', 'staf k3',
         ];
 
         return in_array(strtolower(trim($name)), $jabatan, true);

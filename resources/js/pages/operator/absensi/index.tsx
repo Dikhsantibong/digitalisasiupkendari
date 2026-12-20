@@ -442,15 +442,16 @@ function AbsensiSheet({
                         Isi otomatis jadwal {period_label}?
                     </DialogTitle>
                     <DialogDescription>
-                        Isi jadwal awal operator (mis. tanggal 1–2: Pagi, Pagi
-                        atau satu siklus penuh), lalu Isi Otomatis melanjutkan
-                        pola itu sampai akhir bulan. Anggota regu yang belum
-                        diisi mengikuti rekan seregunya; tanpa jadwal awal,
-                        operator mengikuti pola regunya (melanjutkan siklus
-                        bulan lalu bila ada). Non Shift diisi Pagi pada hari
-                        kerja dan OFF pada Sabtu, Minggu, dan libur nasional.
-                        Kode Cuti, Sakit, Izin, dan Alpha yang sudah diisi tetap
-                        dipertahankan.
+                        Cukup isi 1 hari (mis. tanggal 1) untuk satu operator
+                        atau satu regu, lalu hari yang masih kosong diisi
+                        mengikuti isian itu dan putaran shift bulan lalu.
+                        Anggota regu yang belum diisi mengikuti rekan seregunya,
+                        juga bila regu itu tidak punya Leader Shift. Isian yang
+                        sudah ada tidak diubah; untuk menyusun ulang baris yang
+                        sudah penuh, isi lagi mulai tanggal 1 atau kosongkan
+                        jadwalnya dulu. Non Shift diisi Pagi pada hari kerja dan
+                        OFF pada Sabtu, Minggu, dan libur nasional. Bulan lain
+                        tidak berubah.
                         {dirty &&
                             ' Isian yang belum disimpan ikut disimpan sebagai jadwal awal.'}
                     </DialogDescription>

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Concerns;
 
+use App\Enums\EmployeePosition;
 use Closure;
 use Inertia\DeferProp;
 use Inertia\Inertia;
@@ -24,7 +25,8 @@ trait DefersReportDocument
     {
         $built = null;
         $resolve = function (string $key) use (&$built, $document): mixed {
-            $built ??= $document();
+            // Documents saved earlier also show the TL Ophar as reports name it.
+            $built ??= EmployeePosition::reportTexts($document());
 
             return $built[$key];
         };
