@@ -18,9 +18,9 @@
     ];
 
     $statusMarks = [
-        'hadir' => '&#10003;',
-        'terlambat' => '&#10003;',
-        'tidak_hadir' => '&#10007;',
+        'hadir' => '&#10004;',
+        'terlambat' => '&#10004;',
+        'tidak_hadir' => '&#10008;',
         'menunggu' => '&#8226;',
         'di_luar_jadwal' => '&#9679;',
     ];
@@ -35,6 +35,12 @@
     if (! empty($nonShiftEmployees)) {
         $groups[] = ['label' => 'NON SHIFT', 'employees' => $nonShiftEmployees];
     }
+
+    // More people than one sheet holds: Non Shift starts on its own sheet (with the
+    // header), so its heading is never left alone at the foot of the page.
+    $sheets = array_sum(array_map(fn (array $group): int => count($group['employees']), $groups)) > 20
+        ? array_map(fn (array $group): array => [$group], $groups)
+        : [$groups];
 
     // Column widths as a share of the page, so the sheet always fits A4 landscape.
     $widthTotal = 16 + 50 + 62 + 112 + 16 * max(count($days), 1) + 23 * count($recapCols) + 22 * 2 + 26;
@@ -52,7 +58,9 @@
     @if(empty($groups))
         @include('operasi.laporan.partials.no-data', ['message' => 'Belum ada jadwal shift operator untuk periode ini.'])
     @else
-        <table class="op-js">
+        @php $number = 0; @endphp
+        @foreach($sheets as $sheetGroups)
+        <table class="op-js" @if(! $loop->first) style="page-break-before: always;" @endif>
             <thead>
                 <tr>
                     <th rowspan="2" class="op-js-purple" style="width: {{ $w(16) }};">No</th>
@@ -79,8 +87,7 @@
                 </tr>
             </thead>
             <tbody>
-                @php $number = 0; @endphp
-                @foreach($groups as $group)
+                @foreach($sheetGroups as $group)
                     <tr>
                         <td colspan="4" class="op-js-group">{{ $group['label'] }} <span>· {{ count($group['employees']) }} ORANG</span></td>
                         <td colspan="{{ $dataColumns }}" class="op-js-group"></td>
@@ -97,12 +104,14 @@
                                     $code = $employee['cells'][$day['day']] ?? null;
                                     [$bg, $fg] = $code ? ($colors[$code] ?? ['#ffffff', '#000000']) : [null, null];
                                     $status = $employee['status'][$day['day']] ?? null;
+                                    $mark = $statusMarks[$status] ?? null;
                                     $classes = trim(
                                         ($code ? 'op-js-code' : (! empty($day['is_holiday']) ? 'op-js-off-holiday' : ($isSatSun($day) ? 'op-js-off-weekend' : '')))
-                                        .($status === 'tidak_hadir' ? ' op-js-absent op-absent' : ''),
+                                        .($status === 'tidak_hadir' ? ' op-js-absent op-absent' : '')
+                                        .($mark !== null ? ' op-js-marked' : ''),
                                     );
                                 @endphp
-                                <td class="{{ $classes }}" @if($code) style="background: {{ $bg }}; color: {{ $fg }};" @endif>{{ $code ?? '' }}@if($status && isset($statusMarks[$status]))<span class="op-mark op-mark-{{ $status }}" @if($code && in_array($code, ['S', 'M', 'OFF', 'C', 'A'], true)) style="background: #fff; padding: 0 1px;" @endif>{!! $statusMarks[$status] !!}</span>@endif</td>
+                                <td class="{{ $classes }}" @if($code) style="background: {{ $bg }}; color: {{ $fg }};" @endif>{{ $code ?? '' }}@if($mark !== null)<div class="op-js-mark op-js-mark-{{ $status }}">{!! $mark !!}</div>@endif</td>
                             @endforeach
                             @foreach(array_keys($recapCols) as $recapCode)
                                 <td>{{ $employee['recap'][$recapCode] ?? 0 }}</td>
@@ -117,6 +126,7 @@
                 @endforeach
             </tbody>
         </table>
+        @endforeach
 
         <div class="op-legend">
             @if(! empty($codes))
@@ -130,10 +140,11 @@
                 </div>
             @endif
             Kehadiran dari absen masuk akun operator:
-            <span class="op-mark op-mark-hadir">&#10003;</span> hadir
-            &nbsp;<span class="op-mark op-mark-terlambat">&#10003;</span> hadir terlambat
-            &nbsp;<span class="op-mark op-mark-tidak_hadir">&#10007;</span> tidak hadir (jadwal kerja tanpa absen)
-            &nbsp;<span class="op-mark op-mark-di_luar_jadwal">&#9679;</span> absen di luar jadwal.
+            <span class="op-js-key op-js-mark-hadir">&#10004;</span> hadir
+            &nbsp;<span class="op-js-key op-js-mark-terlambat">&#10004;</span> hadir terlambat
+            &nbsp;<span class="op-js-key op-js-mark-tidak_hadir">&#10008;</span> tidak hadir (jadwal kerja tanpa absen)
+            &nbsp;<span class="op-js-key op-js-mark-di_luar_jadwal">&#9679;</span> absen di luar jadwal
+            &nbsp;<span class="op-js-key op-js-mark-menunggu">&#8226;</span> hari ini, belum absen.
             % Hadir = jadwal kerja (P/S/M) yang diabsen &divide; jadwal kerja yang sudah lewat.
         </div>
     @endif

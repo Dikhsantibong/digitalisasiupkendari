@@ -8,6 +8,7 @@ import {
     Warehouse,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { ExportActions } from '@/components/export-actions';
 import { DayStrip } from '@/components/mobile/day-strip';
 import { OperasiSelect } from '@/components/operasi/filter-select';
 import { PageHeader } from '@/components/page-header';
@@ -185,22 +186,26 @@ export default function ResourcePembangkitInput({
                     title="Laporan Resource Pembangkit"
                     description="Pencatatan dan pemantauan harian stok awal, pemakaian, penerimaan, dan stok akhir BBM pembangkit."
                     actions={
-                        <div className="flex flex-wrap items-center gap-2">
-                            <Button variant="outline" onClick={handlePdf}>
-                                <Download className="size-4" />
-                                Cetak PDF
-                            </Button>
-                            {can_write && (
-                                <Button
-                                    onClick={handleSave}
-                                    disabled={saving || !isDirty}
-                                    className="gap-2"
-                                >
-                                    <Save className="size-4" />
-                                    {saving ? 'Menyimpan...' : 'Simpan Data'}
+                        compact && (
+                            <div className="flex flex-wrap items-center gap-2">
+                                <Button variant="outline" onClick={handlePdf}>
+                                    <Download className="size-4" />
+                                    Cetak PDF
                                 </Button>
-                            )}
-                        </div>
+                                {can_write && (
+                                    <Button
+                                        onClick={handleSave}
+                                        disabled={saving || !isDirty}
+                                        className="gap-2"
+                                    >
+                                        <Save className="size-4" />
+                                        {saving
+                                            ? 'Menyimpan...'
+                                            : 'Simpan Data'}
+                                    </Button>
+                                )}
+                            </div>
+                        )
                     }
                 />
 
@@ -233,6 +238,30 @@ export default function ResourcePembangkitInput({
                             label: String(y),
                         }))}
                     />
+                    <ExportActions
+                        pdfUrl={
+                            resourcePembangkitRoutes.pdf({
+                                query: {
+                                    unit_id: filters.unit_id,
+                                    month: filters.month,
+                                    year: filters.year,
+                                },
+                            }).url
+                        }
+                        name="Laporan Resource Pembangkit"
+                        dirty={isDirty}
+                    >
+                        {can_write && (
+                            <Button
+                                onClick={handleSave}
+                                disabled={saving || !isDirty}
+                                className="gap-2"
+                            >
+                                <Save className="size-4" />
+                                {saving ? 'Menyimpan...' : 'Simpan Data'}
+                            </Button>
+                        )}
+                    </ExportActions>
                 </div>
 
                 {/* KPI Cards */}

@@ -1,7 +1,8 @@
 import ExcelJS from 'exceljs';
 import contentCss from 'tinymce/skins/content/default/content.min.css?inline';
 import { downloadWorkbook } from '@/lib/jadwal-excel';
-import { reportBlocks, sheetName } from '@/lib/report-book';
+import { reportBlocks, sheetName, tabColor } from '@/lib/report-book';
+import type { ReportBlock } from '@/lib/report-book';
 
 /**
  * Excel of a laporan laid out exactly like its PDF (user, 2026-11-26: "format
@@ -11,16 +12,51 @@ import { reportBlocks, sheetName } from '@/lib/report-book';
  * chart is then measured and placed on the sheet at the same position: the
  * column / row edges are the edges of what is drawn, so a cell keeps its width,
  * height, merges, borders, fill, font size, bold, colour and alignment. One
- * sheet per lembar (Sampul, then each section — see reportBlocks), A4 with the
- * lembar's own orientation, fitted to the page width.
+ * sheet per lembar (Sampul, then each section — see reportBlocks), each with its
+ * own tab colour, A4 with the lembar's own orientation, fitted to the page width.
+ *
+ * What keeps it the same as the PDF (user, 2026-12-21):
+ * - the PDF font is DejaVu Sans, which PCs do not have; Verdana (Windows / Office
+ *   / Mac) has the same proportions, so the page is measured and written in it;
+ * - the cover is artwork with text over it, which cells cannot show: it is drawn
+ *   as one picture;
+ * - a text that fits one line in the PDF never wraps in its cell (it shrinks);
+ * - lines thinner than a row or column are drawn as cell borders.
  */
 
 /** The printable width of A4 at 96 dpi (10 mm margins): portrait / landscape. */
 const PORTRAIT_PX = 718;
 const LANDSCAPE_PX = 1047;
 const COVER_PX = 794;
+const COVER_HEIGHT_PX = 1123;
+/** The height A4 leaves for a lembar of that width. */
+const PORTRAIT_PAGE_PX = 1035;
+const LANDSCAPE_PAGE_PX = 702;
 /** Edges closer than this (px) are one column / row edge. */
-const SNAP_PX = 5;
+const SNAP_PX = 2.5;
+/** A filled box thinner than this (px) is a line, not a cell. */
+const LINE_PX = 4;
+/** Excel rows end at 409 pt; taller gaps are split. */
+const MAX_ROW_PX = 500;
+const FONT = 'Verdana';
+const MIN_FONT_PT = 3;
+
+/** The Excel font of a CSS font-family: the one it was measured in. */
+function excelFont(family: string): string {
+    const first = family.split(',')[0].replace(/["']/g, '').trim();
+
+    if (/courier|monospace/i.test(first)) {
+        return 'Courier New';
+    }
+
+    if (/^(arial|helvetica)/i.test(first)) {
+        return 'Arial';
+    }
+
+    return /^times/i.test(first) ? 'Times New Roman' : FONT;
+}
+/** Room Excel keeps left and right of a text, together. */
+const CELL_PADDING_PX = 8;
 const PX_TO_PT = 0.75;
 
 type Rect = { left: number; top: number; right: number; bottom: number };
@@ -36,13 +72,30 @@ type Decoration = {
     left: Side;
 };
 
-type TextBox = {
-    rect: Rect;
+type TextRun = {
     text: string;
     bold: boolean;
     italic: boolean;
     underline: boolean;
     size: number;
+    font: string;
+    color: string;
+};
+
+type TextBox = {
+    rect: Rect;
+    text: string;
+    /** Parts with their own colour / weight (a name with its badges); null = one style. */
+    runs: TextRun[] | null;
+    /** More than one line as drawn: the cell may wrap. */
+    multiline: boolean;
+    /** The sheet a Daftar Isi entry points at. */
+    link: string | null;
+    bold: boolean;
+    italic: boolean;
+    underline: boolean;
+    size: number;
+    font: string;
     color: string;
     align: 'left' | 'center' | 'right' | 'justify';
     valign: 'top' | 'middle' | 'bottom';
@@ -56,6 +109,10 @@ type Layout = {
     decorations: Decoration[];
     texts: TextBox[];
     pictures: Picture[];
+    /** Tops of the parts that start a new printed page. */
+    breaks: number[];
+    /** The header rows of the tables. */
+    heads: Rect[];
 };
 
 const SKIP_TAGS = new Set(['STYLE', 'SCRIPT', 'NOSCRIPT', 'TEMPLATE', 'HEAD']);
@@ -111,6 +168,17 @@ function side(style: CSSStyleDeclaration, name: string): Side {
     return { style: excelStyle, color };
 }
 
+/** The document's styles as the hidden page (and the cover picture) uses them. */
+function pageStyles(contentStyles: string): string {
+    return `${contentCss}
+        @font-face { font-family: 'DejaVu Sans'; src: local('Verdana'), local('DejaVu Sans'); }
+        @font-face { font-family: 'DejaVu Sans'; font-weight: bold; src: local('Verdana Bold'), local('Verdana-Bold'), local('DejaVu Sans Bold'); }
+        body { font-family: 'DejaVu Sans', Arial, sans-serif; font-size: 12px; color: #000; margin: 0; background: #fff; }
+        table { border-collapse: collapse; }
+        ${contentStyles.replace(/<\/?style[^>]*>/gi, '')}
+        .op-cover, .har-cover, .k3-cover { margin: 0; width: 210mm; height: 297mm; }`;
+}
+
 /** Lay the report out in a hidden page with the document's styles. */
 async function mountReport(
     html: string,
@@ -121,12 +189,7 @@ async function mountReport(
     frame.setAttribute('sandbox', 'allow-same-origin');
     frame.style.cssText =
         'position:fixed;left:-30000px;top:0;width:1400px;height:900px;opacity:0;pointer-events:none;border:0;';
-    frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><style>${contentCss}
-        body { font-family: 'DejaVu Sans', Arial, sans-serif; font-size: 12px; color: #000; margin: 0; background: #fff; }
-        table { border-collapse: collapse; }
-        ${contentStyles.replace(/<\/?style[^>]*>/gi, '')}
-        .op-cover, .har-cover, .k3-cover { margin: 0; width: 210mm; height: 297mm; }
-        </style></head><body><div id="__report">${html}</div></body></html>`;
+    frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><style>${pageStyles(contentStyles)}</style></head><body><div id="__report">${html}</div></body></html>`;
 
     await new Promise<void>((resolve) => {
         frame.addEventListener('load', () => resolve(), { once: true });
@@ -201,8 +264,60 @@ async function pictureUrl(
     }
 }
 
+/** A cover drawn as one picture (its artwork lies behind the text); null when the browser cannot. */
+async function coverPicture(
+    cover: Element,
+    contentStyles: string,
+): Promise<string | null> {
+    const copy = cover.cloneNode(true) as HTMLElement;
+    const originals = Array.from(cover.querySelectorAll('img'));
+    const urls = await Promise.all(
+        originals.map((image) => {
+            const box = image.getBoundingClientRect();
+
+            return pictureUrl(image, box.width, box.height);
+        }),
+    );
+
+    if (urls.includes(null)) {
+        return null;
+    }
+
+    copy.querySelectorAll('img').forEach((image, index) => {
+        image.src = urls[index] as string;
+    });
+
+    const page = document.createElement('div');
+    page.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
+    page.style.cssText = `width:${COVER_PX}px;height:${COVER_HEIGHT_PX}px;overflow:hidden;background:#fff;color:#000;font-family:'DejaVu Sans',Arial,sans-serif;font-size:12px;`;
+    const style = document.createElement('style');
+    style.textContent = pageStyles(contentStyles);
+    page.append(style, copy);
+
+    try {
+        const picture = new Image();
+        picture.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+            `<svg xmlns="http://www.w3.org/2000/svg" width="${COVER_PX}" height="${COVER_HEIGHT_PX}"><foreignObject width="100%" height="100%">${new XMLSerializer().serializeToString(page)}</foreignObject></svg>`,
+        )}`;
+        await picture.decode();
+        const canvas = document.createElement('canvas');
+        canvas.width = COVER_PX * 2;
+        canvas.height = COVER_HEIGHT_PX * 2;
+        canvas
+            .getContext('2d')
+            ?.drawImage(picture, 0, 0, canvas.width, canvas.height);
+
+        return canvas.toDataURL('image/png');
+    } catch {
+        return null;
+    }
+}
+
 /** Everything drawn in one lembar, in px relative to its top-left corner. */
-async function measure(block: Element): Promise<Layout> {
+async function measure(
+    block: Element,
+    sheetOf: (link: HTMLAnchorElement) => string | null,
+): Promise<Layout> {
     const win = block.ownerDocument.defaultView as Window;
     const origin = block.getBoundingClientRect();
     const rectOf = (rect: DOMRect): Rect => ({
@@ -217,6 +332,8 @@ async function measure(block: Element): Promise<Layout> {
         decorations: [],
         texts: [],
         pictures: [],
+        breaks: [],
+        heads: [],
     };
     const styles = new Map<Element, CSSStyleDeclaration>();
     const styleOf = (element: Element) => {
@@ -270,36 +387,189 @@ async function measure(block: Element): Promise<Layout> {
     };
     const pending: Promise<void>[] = [];
 
+    const textRun = (text: string, style: CSSStyleDeclaration): TextRun => ({
+        text,
+        bold: Number(style.fontWeight) >= 600 || style.fontWeight === 'bold',
+        italic: style.fontStyle === 'italic',
+        underline: style.textDecorationLine.includes('underline'),
+        size: Math.max(
+            MIN_FONT_PT,
+            Math.round(parseFloat(style.fontSize) * PX_TO_PT * 2) / 2,
+        ),
+        font: excelFont(style.fontFamily),
+        color: hexColor(style.color) ?? '000000',
+    });
+
+    /** The text of `nodes` in runs of one style each, white space as drawn. */
+    const textRuns = (nodes: Node[]): TextRun[] => {
+        const runs: TextRun[] = [];
+        const add = (text: string, element: Element) => {
+            const last = runs.at(-1);
+            const atLineStart = !last || /\s$/.test(last.text);
+            const value = atLineStart ? text.replace(/^ +/, '') : text;
+
+            if (value === '') {
+                return;
+            }
+
+            const run = textRun(value, styleOf(element));
+
+            // An underline set on a parent is drawn under its inline children too.
+            for (
+                let parent = element.parentElement;
+                !run.underline &&
+                parent &&
+                styleOf(element).display === 'inline';
+                parent =
+                    styleOf(parent).display === 'inline'
+                        ? parent.parentElement
+                        : null
+            ) {
+                run.underline =
+                    styleOf(parent).textDecorationLine.includes('underline');
+            }
+
+            if (
+                last &&
+                (value.trim() === '' ||
+                    (last.bold === run.bold &&
+                        last.italic === run.italic &&
+                        last.underline === run.underline &&
+                        last.size === run.size &&
+                        last.font === run.font &&
+                        last.color === run.color))
+            ) {
+                last.text += value;
+            } else {
+                runs.push(run);
+            }
+        };
+        const visit = (node: Node) => {
+            if (node.nodeType === 3) {
+                const parent = node.parentElement as Element;
+                const text = (node.textContent ?? '').replace(/\s+/g, ' ');
+                add(
+                    styleOf(parent).textTransform === 'uppercase'
+                        ? text.toUpperCase()
+                        : text,
+                    parent,
+                );
+            } else if (node.nodeType === 1) {
+                const element = node as Element;
+                const tag = element.tagName.toUpperCase();
+
+                if (tag === 'BR') {
+                    const last = runs.at(-1);
+
+                    if (last) {
+                        last.text = `${last.text.replace(/ +$/, '')}\n`;
+                    }
+                } else if (!SKIP_TAGS.has(tag) && !hidden(element)) {
+                    element.childNodes.forEach(visit);
+                }
+            }
+        };
+        nodes.forEach(visit);
+
+        while (runs.length > 0) {
+            const last = runs[runs.length - 1];
+            last.text = last.text.replace(/\s+$/, '');
+
+            if (last.text !== '') {
+                break;
+            }
+
+            runs.pop();
+        }
+
+        return runs;
+    };
+
+    /** How `range` is drawn: the number of lines and the width of the widest. */
+    const drawnLines = (range: Range): { count: number; widest: number } => {
+        const lines: {
+            top: number;
+            bottom: number;
+            left: number;
+            right: number;
+        }[] = [];
+
+        for (const rect of Array.from(range.getClientRects())) {
+            if (rect.width <= 0.5 || rect.height <= 0.5) {
+                continue;
+            }
+
+            const line = lines.find(
+                (known) =>
+                    rect.top < known.bottom - 1 && rect.bottom > known.top + 1,
+            );
+
+            if (line) {
+                line.left = Math.min(line.left, rect.left);
+                line.right = Math.max(line.right, rect.right);
+            } else {
+                lines.push({
+                    top: rect.top,
+                    bottom: rect.bottom,
+                    left: rect.left,
+                    right: rect.right,
+                });
+            }
+        }
+
+        return {
+            count: lines.length,
+            widest: Math.max(0, ...lines.map((line) => line.right - line.left)),
+        };
+    };
+
     const textBox = (
         rect: Rect,
-        text: string,
+        nodes: Node[],
         style: CSSStyleDeclaration,
         prefix = '',
     ) => {
-        const cleaned = text
-            .split('\n')
-            .map((line) => line.replace(/\s+/g, ' ').trim())
-            .filter((line) => line !== '')
-            .join('\n');
+        const runs = textRuns(nodes);
 
-        if (cleaned === '' || rect.right - rect.left < 1) {
+        if (runs.length === 0 || rect.right - rect.left < 1) {
             return;
+        }
+
+        runs[0].text = prefix + runs[0].text;
+        const range = block.ownerDocument.createRange();
+        range.setStartBefore(nodes[0]);
+        range.setEndAfter(nodes[nodes.length - 1]);
+        const holder = nodes[0].parentElement as Element;
+        const link =
+            nodes.length === 1 && (nodes[0] as Element).tagName === 'A'
+                ? (nodes[0] as HTMLAnchorElement)
+                : holder.querySelector<HTMLAnchorElement>('a[href^="#"]');
+        const drawn = drawnLines(range);
+        const multiline =
+            drawn.count > 1 || runs.some((run) => run.text.includes('\n'));
+        const room = rect.right - rect.left - CELL_PADDING_PX;
+
+        if (multiline && drawn.widest > room) {
+            // Excel keeps some room beside the text: a little smaller, so it breaks at the same words.
+            runs.forEach((run) => {
+                run.size = Math.max(
+                    MIN_FONT_PT,
+                    Math.floor(
+                        ((run.size * Math.max(room, 1)) / drawn.widest) * 4,
+                    ) / 4,
+                );
+            });
         }
 
         const align = style.textAlign;
         const valign = style.verticalAlign;
         layout.texts.push({
+            ...runs[0],
             rect,
-            text: prefix + cleaned,
-            bold:
-                Number(style.fontWeight) >= 600 || style.fontWeight === 'bold',
-            italic: style.fontStyle === 'italic',
-            underline: style.textDecorationLine.includes('underline'),
-            size: Math.max(
-                5,
-                Math.round(parseFloat(style.fontSize) * PX_TO_PT * 2) / 2,
-            ),
-            color: hexColor(style.color) ?? '000000',
+            text: runs.map((run) => run.text).join(''),
+            runs: runs.length > 1 ? runs : null,
+            multiline,
+            link: link ? sheetOf(link) : null,
             align:
                 align === 'center' || align === '-webkit-center'
                     ? 'center'
@@ -371,8 +641,12 @@ async function measure(block: Element): Promise<Layout> {
             left: side(style, 'left'),
         };
 
-        if (decoration.fill === 'FFFFFF') {
-            decoration.fill = null;
+        if (/page|always/.test(style.breakBefore) && rect.top > 1) {
+            layout.breaks.push(rect.top);
+        }
+
+        if (tag === 'THEAD') {
+            layout.heads.push(rect);
         }
 
         if (
@@ -386,12 +660,14 @@ async function measure(block: Element): Promise<Layout> {
         }
 
         if (!containsBlocks(element)) {
-            textBox(
-                rect,
-                (element as HTMLElement).innerText ?? element.textContent ?? '',
-                style,
-                listPrefix(element),
-            );
+            if (element.childNodes.length > 0) {
+                textBox(
+                    rect,
+                    Array.from(element.childNodes),
+                    style,
+                    listPrefix(element),
+                );
+            }
 
             return;
         }
@@ -407,12 +683,36 @@ async function measure(block: Element): Promise<Layout> {
             range.setStartBefore(run[0]);
             range.setEndAfter(run[run.length - 1]);
             const only = run.length === 1 && run[0].nodeType === 1;
+            const box = rectOf(range.getBoundingClientRect());
+            const alone = Array.from(element.children).every((child) => {
+                if (
+                    run.includes(child) ||
+                    SKIP_TAGS.has(child.tagName.toUpperCase()) ||
+                    hidden(child)
+                ) {
+                    return true;
+                }
+
+                const other = rectOf(child.getBoundingClientRect());
+
+                return (
+                    other.bottom <= box.top + 2 || other.top >= box.bottom - 2
+                );
+            });
+
+            // A line of its own has the whole width of its block (a shift code over its mark).
+            if (alone && style.display !== 'inline') {
+                box.left = rect.left + parseFloat(style.paddingLeft);
+                box.right = rect.right - parseFloat(style.paddingRight);
+            }
+
             textBox(
-                rectOf(range.getBoundingClientRect()),
-                only
-                    ? ((run[0] as HTMLElement).innerText ?? '')
-                    : range.toString(),
-                only ? styleOf(run[0] as Element) : style,
+                box,
+                run,
+                // An inline part lines up with the text of its block.
+                only && styleOf(run[0] as Element).display !== 'inline'
+                    ? styleOf(run[0] as Element)
+                    : style,
             );
             run = [];
         };
@@ -450,12 +750,8 @@ async function measure(block: Element): Promise<Layout> {
     Array.from(block.children).forEach(walk);
 
     // Text directly in the block (rare) is kept as well.
-    if (!containsBlocks(block)) {
-        textBox(
-            rectOf(origin),
-            (block as HTMLElement).innerText ?? '',
-            styleOf(block),
-        );
+    if (!containsBlocks(block) && block.childNodes.length > 0) {
+        textBox(rectOf(origin), Array.from(block.childNodes), styleOf(block));
     }
 
     await Promise.all(pending);
@@ -478,6 +774,15 @@ function edges(values: number[]): number[] {
             result.length === 0 ||
             value - result[result.length - 1] > SNAP_PX
         ) {
+            // Rows cannot be taller than Excel allows.
+            for (
+                let last = result.at(-1) ?? value;
+                value - last > MAX_ROW_PX;
+                last = result.at(-1) as number
+            ) {
+                result.push(last + MAX_ROW_PX);
+            }
+
             result.push(value);
         }
     }
@@ -507,24 +812,66 @@ function nearest(list: number[], value: number): number {
     return low;
 }
 
-/** Excel column width (characters of the default font) for a width in px. */
+/** The stored width of a column of `px` pixels (7 px per character of the default font). */
 const columnWidth = (px: number): number =>
-    Math.max(0.1, Math.round((px >= 12 ? (px - 5) / 7 : px / 12) * 100) / 100);
+    Math.max(0.1, Math.round((px / 7) * 100) / 100);
+
+/** The cover as one full A4 page. */
+function writeCover(
+    workbook: ExcelJS.Workbook,
+    dataUrl: string,
+    name: string,
+): void {
+    const sheet = workbook.addWorksheet(name, {
+        properties: {
+            tabColor: { argb: tabColor(workbook.worksheets.length) },
+        },
+        views: [{ showGridLines: false }],
+        pageSetup: {
+            paperSize: 9,
+            orientation: 'portrait',
+            fitToPage: true,
+            fitToWidth: 1,
+            fitToHeight: 1,
+            horizontalCentered: true,
+            margins: {
+                left: 0,
+                right: 0,
+                top: 0,
+                bottom: 0,
+                header: 0,
+                footer: 0,
+            },
+        },
+    });
+    sheet.addImage(workbook.addImage({ base64: dataUrl, extension: 'png' }), {
+        tl: { col: 0, row: 0 } as ExcelJS.Anchor,
+        ext: { width: COVER_PX, height: COVER_HEIGHT_PX },
+        editAs: 'absolute',
+    });
+}
 
 function writeLayout(
     workbook: ExcelJS.Workbook,
     layout: Layout,
     name: string,
     landscape: boolean,
+    imageIds: Map<string, number>,
 ): void {
+    const pageHeight = landscape ? LANDSCAPE_PAGE_PX : PORTRAIT_PAGE_PX;
+    const onePage =
+        layout.breaks.length === 0 && layout.height <= pageHeight * 1.12;
     const sheet = workbook.addWorksheet(name, {
+        properties: {
+            tabColor: { argb: tabColor(workbook.worksheets.length) },
+        },
         views: [{ showGridLines: false }],
         pageSetup: {
             paperSize: 9,
             orientation: landscape ? 'landscape' : 'portrait',
             fitToPage: true,
             fitToWidth: 1,
-            fitToHeight: 0,
+            fitToHeight: onePage ? 1 : 0,
             horizontalCentered: true,
             margins: {
                 left: 0.4,
@@ -588,12 +935,38 @@ function writeLayout(
             ? { style: value.style, color: { argb: `FF${value.color}` } }
             : undefined;
 
+    const filled = new Set<string>();
+
     for (const decoration of layout.decorations) {
         const { r1, c1, r2, c2 } = cellRange(decoration.rect);
+        const flat = decoration.rect.bottom - decoration.rect.top < LINE_PX;
+        const slim = decoration.rect.right - decoration.rect.left < LINE_PX;
+
+        if (decoration.fill && (flat || slim)) {
+            // A drawn line (the red "no data" line, a divider): a border, not a filled cell.
+            const drawn = line({ style: 'medium', color: decoration.fill });
+
+            for (let r = r1; r <= (flat ? r1 : r2); r++) {
+                for (let c = c1; c <= (slim ? c1 : c2); c++) {
+                    borderAt(r, c)[flat ? 'top' : 'left'] = drawn;
+                }
+            }
+
+            continue;
+        }
 
         if (decoration.fill) {
             for (let r = r1; r <= r2; r++) {
                 for (let c = c1; c <= c2; c++) {
+                    // White only matters over a coloured box.
+                    if (
+                        decoration.fill === 'FFFFFF' &&
+                        !filled.has(`${r}:${c}`)
+                    ) {
+                        continue;
+                    }
+
+                    filled.add(`${r}:${c}`);
                     sheet.getCell(r + 1, c + 1).fill = {
                         type: 'pattern',
                         pattern: 'solid',
@@ -650,19 +1023,38 @@ function writeLayout(
         }
 
         const target = sheet.getCell(r1 + 1, c1 + 1);
-        target.value = box.text;
-        target.font = {
-            name: 'Arial',
-            size: box.size,
-            bold: box.bold,
-            italic: box.italic,
-            underline: box.underline,
-            color: { argb: `FF${box.color}` },
-        };
+        const font = (run: TextRun): Partial<ExcelJS.Font> => ({
+            name: run.font,
+            size: run.size,
+            bold: run.bold,
+            italic: run.italic,
+            underline: run.underline,
+            color: { argb: `FF${run.color}` },
+        });
+        // Plain whole numbers stay numbers, so they can be summed.
+        const value =
+            !box.runs && /^-?(0|[1-9]\d{0,14})$/.test(box.text)
+                ? Number(box.text)
+                : box.text;
+        target.value = box.link
+            ? {
+                  text: box.text,
+                  hyperlink: `#'${box.link.replace(/'/g, "''")}'!A1`,
+              }
+            : box.runs
+              ? {
+                    richText: box.runs.map((run) => ({
+                        text: run.text,
+                        font: font(run),
+                    })),
+                }
+              : value;
+        target.font = font(box);
         target.alignment = {
             horizontal: box.align,
             vertical: box.valign,
-            wrapText: true,
+            wrapText: box.multiline,
+            shrinkToFit: !box.multiline,
         };
 
         if (free && (r2 > r1 || c2 > c1)) {
@@ -673,24 +1065,19 @@ function writeLayout(
             }
 
             try {
-                // Keep the merged range's border on every edge cell (ExcelJS keeps the top-left style only).
-                const kept = new Map<string, Partial<ExcelJS.Borders>>();
+                sheet.mergeCells(r1 + 1, c1 + 1, r2 + 1, c2 + 1);
+                const style = { ...target.style };
 
+                // ExcelJS gives merged cells one shared style object: each edge cell needs its own lines.
                 for (let r = r1; r <= r2; r++) {
                     for (let c = c1; c <= c2; c++) {
                         const border = borders.get(`${r}:${c}`);
-
-                        if (border) {
-                            kept.set(`${r}:${c}`, border);
-                        }
+                        sheet.getCell(r + 1, c + 1).style = {
+                            ...style,
+                            border: border ?? {},
+                        };
                     }
                 }
-
-                sheet.mergeCells(r1 + 1, c1 + 1, r2 + 1, c2 + 1);
-                kept.forEach((border, key) => {
-                    const [r, c] = key.split(':').map(Number);
-                    sheet.getCell(r + 1, c + 1).border = border;
-                });
             } catch {
                 // An overlapping range from irregular markup: the text stays in its first cell.
             }
@@ -701,10 +1088,11 @@ function writeLayout(
 
     for (const picture of layout.pictures) {
         const { r1, c1 } = cellRange(picture.rect);
-        const imageId = workbook.addImage({
-            base64: picture.dataUrl,
-            extension: 'png',
-        });
+        // The letterhead logos are on every sheet: one copy in the file.
+        const imageId =
+            imageIds.get(picture.dataUrl) ??
+            workbook.addImage({ base64: picture.dataUrl, extension: 'png' });
+        imageIds.set(picture.dataUrl, imageId);
         sheet.addImage(imageId, {
             tl: { col: c1, row: r1 } as ExcelJS.Anchor,
             ext: {
@@ -714,14 +1102,115 @@ function writeLayout(
             editAs: 'oneCell',
         });
     }
+
+    for (const top of layout.breaks) {
+        const row = nearest(ys, top);
+
+        if (row > 0) {
+            sheet.getRow(row).addPageBreak();
+        }
+    }
+
+    // A table over several pages repeats its header, as the PDF does.
+    if (!onePage && layout.heads.length === 1) {
+        const { r1, r2 } = cellRange(layout.heads[0]);
+        sheet.pageSetup.printTitlesRow = `${r1 + 1}:${r2 + 1}`;
+    }
+}
+
+/**
+ * The printed pages of one menu's PDF, each a lembar: split at every
+ * `page-break` element and at blocks that always start or end a page
+ * (`page-break-after: always`). Named by `data-sheet`, else by `name`.
+ */
+function printedPages(root: HTMLElement, name: string): ReportBlock[] {
+    const view = root.ownerDocument.defaultView as Window;
+    const pages: HTMLElement[][] = [[]];
+
+    for (const node of Array.from(root.children) as HTMLElement[]) {
+        if (SKIP_TAGS.has(node.tagName.toUpperCase())) {
+            continue;
+        }
+
+        const style = view.getComputedStyle(node);
+        const endsPage = /^(page|always)$/.test(style.breakAfter);
+
+        if (/^(page|always)$/.test(style.breakBefore)) {
+            pages.push([]);
+        }
+
+        // An empty element that only breaks the page is not content.
+        if (!(
+            endsPage &&
+            node.childElementCount === 0 &&
+            !node.textContent?.trim()
+        )) {
+            pages[pages.length - 1].push(node);
+        }
+
+        if (endsPage) {
+            pages.push([]);
+        }
+    }
+
+    const filled = pages.filter((nodes) => nodes.length > 0);
+
+    return filled.map((nodes, index) => {
+        const element = root.ownerDocument.createElement('div');
+        nodes[0].before(element);
+        element.append(...nodes);
+
+        return {
+            element,
+            name:
+                element.querySelector<HTMLElement>('[data-sheet]')?.dataset
+                    .sheet ??
+                (filled.length > 1
+                    ? `${name.slice(0, 27)} ${index + 1}`
+                    : name),
+            isCover: false,
+        };
+    });
+}
+
+/**
+ * Download one PDF page set — what a menu's PDF route answers to `?layout=1`
+ * (App\Http\Middleware\ExportPdfLayout) — as an .xlsx laid out like it.
+ */
+export function downloadPageLayoutWorkbook(
+    page: { html: string; styles: string; orientation: string },
+    name: string,
+    filename: string,
+): Promise<void> {
+    return writeLayoutWorkbook(page.html, page.styles, filename, {
+        blocksOf: (root) => printedPages(root, name),
+        landscape: page.orientation === 'landscape',
+    });
 }
 
 /** Download the report document as an .xlsx laid out like its PDF. */
-export async function downloadReportLayoutWorkbook(
+export function downloadReportLayoutWorkbook(
     html: string,
     contentStyles: string,
     filename: string,
 ): Promise<void> {
+    return writeLayoutWorkbook(html, contentStyles, filename, {
+        blocksOf: reportBlocks,
+    });
+}
+
+async function writeLayoutWorkbook(
+    html: string,
+    contentStyles: string,
+    filename: string,
+    options: {
+        blocksOf: (root: HTMLElement) => ReportBlock[];
+        /** The paper of every sheet; without it each lembar has its own. */
+        landscape?: boolean;
+    },
+): Promise<void> {
+    const landscapeOf = (element: Element): boolean =>
+        options.landscape ?? isLandscape(element);
     const mounted = await mountReport(html, contentStyles);
 
     try {
@@ -729,18 +1218,53 @@ export async function downloadReportLayoutWorkbook(
         workbook.creator = 'KIT-SIPP';
         workbook.created = new Date();
         const used = new Set<string>();
-        const blocks = reportBlocks(mounted.root);
+        const blocks = options.blocksOf(mounted.root);
 
         // Each lembar at its paper width, as the PDF prints it.
         blocks.forEach(({ element, isCover }) => {
             const target = element as HTMLElement;
             target.style.boxSizing = 'border-box';
-            target.style.width = `${isCover ? COVER_PX : isLandscape(element) ? LANDSCAPE_PX : PORTRAIT_PX}px`;
+            target.style.width = `${isCover ? COVER_PX : landscapeOf(element) ? LANDSCAPE_PX : PORTRAIT_PX}px`;
             target.style.margin = '0';
         });
 
-        for (const block of blocks) {
-            const layout = await measure(block.element);
+        // Daftar Isi: the sheet number instead of the page number, linked to that sheet.
+        const names = blocks.map((block) => sheetName(block.name, used));
+        const targetOf = (link: HTMLAnchorElement): number => {
+            const target = mounted.root.ownerDocument.getElementById(
+                (link.getAttribute('href') ?? '').slice(1),
+            );
+
+            return target
+                ? blocks.findIndex(({ element }) => element.contains(target))
+                : -1;
+        };
+        const links = Array.from(
+            mounted.root.querySelectorAll<HTMLAnchorElement>('a[href^="#"]'),
+        );
+        links.forEach((link) => {
+            if (/^[\s.…]*$/.test(link.textContent ?? '')) {
+                const index = targetOf(link);
+                link.textContent = index < 0 ? '-' : String(index + 1);
+            }
+        });
+        const imageIds = new Map<string, number>();
+
+        for (const [index, block] of blocks.entries()) {
+            const cover = block.isCover
+                ? await coverPicture(block.element, contentStyles)
+                : null;
+
+            if (cover) {
+                writeCover(workbook, cover, names[index]);
+
+                continue;
+            }
+
+            const layout = await measure(
+                block.element,
+                (link) => names[targetOf(link)] ?? null,
+            );
 
             if (layout.texts.length === 0 && layout.pictures.length === 0) {
                 continue;
@@ -749,8 +1273,9 @@ export async function downloadReportLayoutWorkbook(
             writeLayout(
                 workbook,
                 layout,
-                sheetName(block.name, used),
-                !block.isCover && isLandscape(block.element),
+                names[index],
+                !block.isCover && landscapeOf(block.element),
+                imageIds,
             );
         }
 

@@ -181,7 +181,9 @@ class PengusahaanResourcePembangkitController extends Controller
 
         $safeUnitName = str_replace(' ', '_', $ulLabel);
 
-        return $pdf->download("Laporan_Resource_BBM_{$safeUnitName}_{$month}_{$year}.pdf");
+        $filename = "Laporan_Resource_BBM_{$safeUnitName}_{$month}_{$year}.pdf";
+
+        return $request->boolean('download') ? $pdf->download($filename) : $pdf->stream($filename);
     }
 
     /**

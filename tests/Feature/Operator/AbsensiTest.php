@@ -610,4 +610,85 @@ class AbsensiTest extends TestCase
 
         $this->assertDatabaseCount('employee_presences', 0);
     }
+
+    public function test_super_admin_marks_many_cells_hadir_at_once_and_back_to_tidak_hadir(): void
+    {
+        $unit = Unit::factory()->create(['latitude' => '-3.9912340', 'longitude' => '122.5123450']);
+        $first = $this->shiftEmployee($unit);
+        $second = $this->shiftEmployee($unit, 'B');
+        $superAdmin = $this->userWithRole(RoleName::SuperAdmin);
+
+        $this->actingAs($superAdmin)->post(route('operator.absensi.store'), $this->target($unit, [
+            'cells' => [
+                ['employee_id' => $first->id, 'day' => 3, 'code' => 'P'],
+                ['employee_id' => $first->id, 'day' => 4, 'code' => 'P'],
+                ['employee_id' => $second->id, 'day' => 3, 'code' => 'S'],
+            ],
+        ]))->assertRedirect();
+
+        // An absen that already exists (late 20 minutes) is kept as it is by "Hadir".
+        $this->actingAs($superAdmin)->post(route('operator.absensi.presence'), $this->target($unit, [
+            'employee_id' => $first->id, 'day' => 4, 'status' => 'terlambat', 'check_in' => '08:20', 'late_minutes' => 20,
+        ]))->assertRedirect();
+
+        $this->actingAs($superAdmin)->post(route('operator.absensi.presence-batch'), $this->target($unit, [
+            'status' => 'hadir',
+            'entries' => [
+                ['employee_id' => $first->id, 'day' => 3],
+                ['employee_id' => $first->id, 'day' => 3],
+                ['employee_id' => $first->id, 'day' => 4],
+                ['employee_id' => $second->id, 'day' => 3],
+            ],
+        ]))->assertRedirect()->assertInertiaFlash('toast.message', '2 sel kehadiran diubah menjadi Hadir.');
+
+        $presence = EmployeePresence::query()->where('employee_id', $second->id)->whereDate('work_date', '2026-08-03')->firstOrFail();
+        $this->assertSame('S', $presence->shift_code);
+        $this->assertSame(0, $presence->late_minutes);
+        $this->assertSame('Diubah manual oleh Super Admin', $presence->check_in_note);
+        $this->assertSame(20, EmployeePresence::query()->where('employee_id', $first->id)->whereDate('work_date', '2026-08-04')->value('late_minutes'));
+
+        $roster = app(AbsensiDocumentBuilder::class)->build($unit, 8, 2026, ScheduleGroupType::Shift)['employees'];
+        $this->assertSame([3 => 'hadir', 4 => 'terlambat'], collect($roster)->firstWhere('nip', $first->nip)['status']);
+        $this->assertSame([3 => 'hadir'], collect($roster)->firstWhere('nip', $second->nip)['status']);
+
+        $this->actingAs($superAdmin)->post(route('operator.absensi.presence-batch'), $this->target($unit, [
+            'status' => 'tidak_hadir',
+            'entries' => [
+                ['employee_id' => $first->id, 'day' => 3],
+                ['employee_id' => $first->id, 'day' => 4],
+                ['employee_id' => $second->id, 'day' => 5],
+            ],
+        ]))->assertRedirect()->assertInertiaFlash('toast.message', '2 sel kehadiran diubah menjadi Tidak Hadir.');
+
+        $this->assertSame(0, EmployeePresence::query()->where('employee_id', $first->id)->count());
+        $this->assertSame(1, EmployeePresence::query()->where('employee_id', $second->id)->count());
+    }
+
+    public function test_presence_batch_is_super_admin_only_and_stays_inside_the_unit(): void
+    {
+        $unit = Unit::factory()->create();
+        $other = Unit::factory()->create();
+        $employee = $this->shiftEmployee($unit);
+        $stranger = $this->shiftEmployee($other);
+        $payload = fn (array $entries): array => $this->target($unit, ['status' => 'hadir', 'entries' => $entries]);
+
+        foreach ([RoleName::ProjectLeaderOperasi, RoleName::KoordinatorOperasi, RoleName::Operator] as $role) {
+            $this->actingAs($this->userWithRole($role, $unit))
+                ->post(route('operator.absensi.presence-batch'), $payload([['employee_id' => $employee->id, 'day' => 3]]))
+                ->assertForbidden();
+        }
+
+        $superAdmin = $this->userWithRole(RoleName::SuperAdmin);
+        $this->actingAs($superAdmin)
+            ->post(route('operator.absensi.presence-batch'), $payload([['employee_id' => $stranger->id, 'day' => 3]]))
+            ->assertRedirect();
+        $this->actingAs($superAdmin)
+            ->post(route('operator.absensi.presence-batch'), $payload([['employee_id' => $employee->id, 'day' => 32]]))
+            ->assertSessionHasErrors('entries.0.day');
+        $this->actingAs($superAdmin)
+            ->post(route('operator.absensi.presence-batch'), $this->target($unit, ['status' => 'terlambat', 'entries' => [['employee_id' => $employee->id, 'day' => 3]]]))
+            ->assertSessionHasErrors('status');
+
+        $this->assertDatabaseCount('employee_presences', 0);
+    }
 }

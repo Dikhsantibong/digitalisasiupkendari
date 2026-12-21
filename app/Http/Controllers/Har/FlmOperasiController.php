@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Har;
 
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
+use App\Http\Controllers\Concerns\RendersReportPdf;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\PublicMediaController;
 use App\Models\Employee;
@@ -11,8 +12,11 @@ use App\Models\OperasiFlmMonitoring;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Support\JadwalPdf;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -29,6 +33,8 @@ use Inertia\Response;
  */
 class FlmOperasiController extends Controller
 {
+    use RendersReportPdf;
+
     /** An open finding is reminded once it has been open this many days. */
     public const REMIND_AFTER_DAYS = 3;
 
@@ -37,19 +43,8 @@ class FlmOperasiController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
-        abort_unless(self::views($user), 403);
-
-        $units = Unit::query()->visibleTo($user)->where('is_active', true)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-        $unit = $units->firstWhere('id', $request->integer('unit_id')) ?? $units->first();
-        $status = in_array($request->string('status')->toString(), ['open', 'close', 'semua'], true) ? $request->string('status')->toString() : 'open';
-
+        [$units, $unit, $status, $rows] = $this->findings($request);
         $now = Carbon::now('Asia/Makassar');
-        $rows = OperasiFlmMonitoring::query()->where('unit_id', $unit->id)
-            ->when($status !== 'semua', fn ($q) => $q->where('status', $status))
-            // Open ones: oldest first; closed ones: latest closure first.
-            ->when($status === 'close', fn ($q) => $q->orderByDesc('closed_at'), fn ($q) => $q->orderBy('tanggal')->orderBy('id'))
-            ->limit(300)->get();
 
         return Inertia::render('har/flm-operasi/index', [
             'filters' => ['unit_id' => $unit->id, 'status' => $status],
@@ -87,6 +82,62 @@ class FlmOperasiController extends Controller
             'remind_after_days' => self::REMIND_AFTER_DAYS,
             'can_close' => self::closes($user),
         ]);
+    }
+
+    /**
+     * The listed findings (unit & status of the page) as a PDF, also read for the Excel.
+     */
+    public function pdf(Request $request): HttpResponse
+    {
+        [, $unit, $status, $rows] = $this->findings($request);
+        $now = Carbon::now('Asia/Makassar');
+
+        return $this->streamReportPdf($request, 'har.pengusahaan.daftar-pdf', [
+            'name' => 'FLM dari Operator',
+            'title' => 'FLM DARI OPERATOR — '.['open' => 'MASIH OPEN', 'close' => 'SUDAH CLOSE', 'semua' => 'SEMUA FLM'][$status],
+            'unitLabel' => strtoupper($unit->name),
+            'columns' => [
+                'MESIN / PERALATAN' => '13%', 'TANGGAL' => '7%', 'MASALAH' => null, 'TINDAKAN' => '12%', 'KONDISI AKHIR' => '12%',
+                'CATATAN' => '11%', 'STATUS' => '6%', 'PELAPOR' => '11%', 'DITUTUP' => '11%',
+            ],
+            'rows' => $rows->map(fn (OperasiFlmMonitoring $r): array => [
+                $r->mesin,
+                $r->tanggal?->format('d/m/Y'),
+                $r->masalah,
+                implode(', ', array_map(fn (string $k): string => OperasiFlmMonitoring::KONDISI_AWAL[$k] ?? $k, (array) ($r->kondisi_awal ?? []))),
+                $r->kondisi_akhir,
+                $r->catatan,
+                $r->status === 'open' ? 'Open '.($r->openDays($now) ?? 0).' hari' : 'Close',
+                trim($r->reporter_name.($r->reporter_shift ? " ({$r->reporter_shift})" : '')),
+                trim($r->closed_by_name.' '.$r->closed_at?->timezone('Asia/Makassar')->format('d/m/Y H:i')),
+            ])->values()->all(),
+            'centered' => [1, 6],
+            ...JadwalPdf::harLogos(),
+        ], sprintf('FLM_dari_Operator_%s_%s.pdf', str_replace(' ', '_', $unit->name), $status), 'landscape');
+    }
+
+    /**
+     * Gate a read (page or PDF) and take the findings of the picked unit & status.
+     *
+     * @return array{0: Collection<int, Unit>, 1: Unit, 2: string, 3: Collection<int, OperasiFlmMonitoring>}
+     */
+    private function findings(Request $request): array
+    {
+        $user = $request->user();
+        abort_unless(self::views($user), 403);
+
+        $units = Unit::query()->visibleTo($user)->where('is_active', true)->orderBy('name')->get(['id', 'name']);
+        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
+        $unit = $units->firstWhere('id', $request->integer('unit_id')) ?? $units->first();
+        $status = in_array($request->string('status')->toString(), ['open', 'close', 'semua'], true) ? $request->string('status')->toString() : 'open';
+
+        $rows = OperasiFlmMonitoring::query()->where('unit_id', $unit->id)
+            ->when($status !== 'semua', fn ($q) => $q->where('status', $status))
+            // Open ones: oldest first; closed ones: latest closure first.
+            ->when($status === 'close', fn ($q) => $q->orderByDesc('closed_at'), fn ($q) => $q->orderBy('tanggal')->orderBy('id'))
+            ->limit(300)->get();
+
+        return [$units, $unit, $status, $rows];
     }
 
     /**

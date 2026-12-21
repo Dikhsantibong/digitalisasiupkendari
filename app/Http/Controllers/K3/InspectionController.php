@@ -9,6 +9,7 @@ use App\Models\Inspection;
 use App\Models\InspectionChecklist;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\K3\InspectionText;
 use App\Services\K3\PengusahaanProjectSync;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -76,7 +77,7 @@ class InspectionController extends Controller
                 'item_ref' => $item->item_text,
                 'kondisi' => $result?->kondisi,
                 'tindak_lanjut' => $result?->tindak_lanjut,
-                'nilai' => $result?->nilai,
+                'nilai' => InspectionText::readable($result?->nilai),
                 'catatan' => $result?->catatan,
             ];
         })->all();
@@ -85,7 +86,7 @@ class InspectionController extends Controller
             'filters' => ['unit_id' => $unit->id, 'month' => $month, 'year' => $year, 'form_code' => $formCode],
             'header' => [
                 'inspection_date' => $inspection?->inspection_date?->format('Y-m-d'),
-                'inspector_team' => $inspection?->inspector_team,
+                'inspector_team' => InspectionText::readable($inspection?->inspector_team),
                 'ketua_tim' => $inspection?->ketua_tim,
                 'keterangan' => $inspection?->keterangan,
             ],

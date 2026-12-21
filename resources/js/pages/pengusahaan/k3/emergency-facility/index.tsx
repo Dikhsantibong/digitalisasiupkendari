@@ -3,13 +3,13 @@ import {
     ArrowLeft,
     Copy,
     Plus,
-    Printer,
     RotateCcw,
     Save,
     Sparkles,
     Trash2,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { ExportActions } from '@/components/export-actions';
 import {
     K3MobileActionRow,
     K3MobileFilterCard,
@@ -30,6 +30,7 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import k3Pengusahaan from '@/routes/k3/pengusahaan';
+import { pdf as k3PengusahaanPdf } from '@/routes/k3/pengusahaan';
 import k3PengusahaanEmergencyFacility from '@/routes/k3/pengusahaan/emergency-facility';
 import type { IdName } from '@/types';
 
@@ -360,7 +361,7 @@ export default function PengusahaanEmergencyFacilityPage(props: Props) {
         return (
             <>
                 <Head
-                    title={`Pemeriksaan Emergency Facility â€” ${filters.periode} ${monthName} ${filters.year}`}
+                    title={`Pemeriksaan Emergency Facility — ${filters.periode} ${monthName} ${filters.year}`}
                 />
                 <style>{PRINT_CSS}</style>
                 <div
@@ -477,7 +478,7 @@ export default function PengusahaanEmergencyFacilityPage(props: Props) {
                                             r.nama_peralatan || 'Peralatan baru'
                                         }
                                         subtitle={(r) =>
-                                            `Ready ${r.jml_ready || 0}/${r.jml_total || 0} Â· ${r.persen_kesiapan}`
+                                            `Ready ${r.jml_ready || 0}/${r.jml_total || 0} · ${r.persen_kesiapan}`
                                         }
                                         canWrite={can_write}
                                         removeLabel="Hapus peralatan"
@@ -505,11 +506,11 @@ export default function PengusahaanEmergencyFacilityPage(props: Props) {
                                             },
                                             {
                                                 key: 'jml_not_ready',
-                                                label: 'Not Ready Â· % Kesiapan',
+                                                label: 'Not Ready · % Kesiapan',
                                                 type: 'display',
                                                 span: 2,
                                                 display: (r) =>
-                                                    `${r.jml_not_ready || 0} Â· ${r.persen_kesiapan}`,
+                                                    `${r.jml_not_ready || 0} · ${r.persen_kesiapan}`,
                                             },
                                             {
                                                 key: 'lokasi',
@@ -550,7 +551,7 @@ export default function PengusahaanEmergencyFacilityPage(props: Props) {
                                             className="h-9 w-full justify-center gap-1.5 border-dashed text-xs"
                                         >
                                             <Plus className="size-4" />
-                                            Tambah â€” {grup}
+                                            Tambah — {grup}
                                         </Button>
                                     )}
                                 </div>
@@ -616,7 +617,7 @@ export default function PengusahaanEmergencyFacilityPage(props: Props) {
                                 className="gap-1.5"
                             >
                                 <Save className="size-4" />
-                                {saving ? 'Menyimpanâ€¦' : 'Simpan'}
+                                {saving ? 'Menyimpan…' : 'Simpan'}
                             </Button>
                         </StickyActionBar>
                     )}
@@ -628,7 +629,7 @@ export default function PengusahaanEmergencyFacilityPage(props: Props) {
     return (
         <>
             <Head
-                title={`Pemeriksaan Emergency Facility â€” ${filters.periode} ${monthName} ${filters.year}`}
+                title={`Pemeriksaan Emergency Facility — ${filters.periode} ${monthName} ${filters.year}`}
             />
             <style>{PRINT_CSS}</style>
 
@@ -668,76 +669,16 @@ export default function PengusahaanEmergencyFacilityPage(props: Props) {
                                 </Badge>
                             </div>
                             <p className="text-xs text-muted-foreground">
-                                Akses 2 â€” Matriks kesiapan fasilitas darurat per
+                                Akses 2 — Matriks kesiapan fasilitas darurat per
                                 periode mingguan (M1-M4) & Bulanan.
                             </p>
                         </div>
                     </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                        {can_write &&
-                            props.sample_rows &&
-                            props.sample_rows.length > 0 && (
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={loadSampleRows}
-                                    disabled={saving}
-                                    className="gap-1.5 text-xs text-amber-700 hover:text-amber-800 dark:text-amber-400"
-                                    title="Muat contoh data pemeriksaan sesuai dokumen fisik resmi SMT-FM-AK3"
-                                >
-                                    <Sparkles className="size-3.5 text-amber-500" />
-                                    Muat Contoh Dokumen
-                                </Button>
-                            )}
-                        {can_write && (
-                            <ProjectPullButton
-                                onPull={applyPull}
-                                dirty={dirty || has_saved}
-                            />
-                        )}
-                        {dirty && (
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={resetChanges}
-                                disabled={saving}
-                                className="gap-1.5 text-xs text-muted-foreground"
-                            >
-                                <RotateCcw className="size-3.5" />
-                                Reset
-                            </Button>
-                        )}
-                        {can_write && (
-                            <Button
-                                size="sm"
-                                onClick={handleSubmit}
-                                disabled={saving}
-                                className="gap-1.5 text-xs"
-                            >
-                                <Save className="size-3.5" />
-                                {saving
-                                    ? 'Menyimpan...'
-                                    : has_saved
-                                      ? 'Simpan Perubahan'
-                                      : 'Simpan Data'}
-                            </Button>
-                        )}
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => window.print()}
-                            className="gap-1.5 text-xs"
-                        >
-                            <Printer className="size-3.5" />
-                            Cetak (A4 Landscape)
-                        </Button>
-                    </div>
                 </div>
 
                 {/* Filter & Period Tabs */}
-                <Card className="no-print p-4">
-                    <div className="flex flex-wrap items-end justify-between gap-4">
+                <Card className="no-print p-3">
+                    <div className="flex flex-wrap items-end gap-4">
                         <div className="flex flex-wrap items-end gap-3">
                             <OperasiSelect
                                 label="Unit Layanan (UL)"
@@ -775,9 +716,66 @@ export default function PengusahaanEmergencyFacilityPage(props: Props) {
                                 }
                             />
                         </div>
+                        <ExportActions
+                            pdfUrl={
+                                k3PengusahaanPdf('emergency-facility', {
+                                    query: {
+                                        unit_id: filters.unit_id,
+                                        month: filters.month,
+                                        year: filters.year,
+                                        periode: filters.periode,
+                                    },
+                                }).url
+                            }
+                            name="Pemeriksaan Emergency Facility"
+                            dirty={dirty}
+                        >
+                            {can_write &&
+                                props.sample_rows &&
+                                props.sample_rows.length > 0 && (
+                                    <Button
+                                        variant="outline"
+                                        onClick={loadSampleRows}
+                                        disabled={saving}
+                                        className="gap-1.5 text-amber-700 hover:text-amber-800 dark:text-amber-400"
+                                        title="Muat contoh data pemeriksaan sesuai dokumen fisik resmi SMT-FM-AK3"
+                                    >
+                                        <Sparkles className="size-4 text-amber-500" />
+                                        Muat Contoh Dokumen
+                                    </Button>
+                                )}
+                            {can_write && (
+                                <ProjectPullButton
+                                    size="default"
+                                    onPull={applyPull}
+                                    dirty={dirty || has_saved}
+                                />
+                            )}
+                            {dirty && (
+                                <Button
+                                    variant="outline"
+                                    onClick={resetChanges}
+                                    disabled={saving}
+                                    className="gap-1.5 text-muted-foreground"
+                                >
+                                    <RotateCcw className="size-4" />
+                                    Reset
+                                </Button>
+                            )}
+                            {can_write && (
+                                <Button
+                                    onClick={handleSubmit}
+                                    disabled={saving}
+                                    className="gap-1.5"
+                                >
+                                    <Save className="size-4" />
+                                    {saving ? 'Menyimpan...' : 'Simpan'}
+                                </Button>
+                            )}
+                        </ExportActions>
 
                         {/* Periode Tab Buttons */}
-                        <div className="flex flex-col gap-1.5">
+                        <div className="flex w-full flex-col gap-1.5">
                             <span className="text-xs font-semibold text-muted-foreground">
                                 Pilih Periode Inspeksi:
                             </span>

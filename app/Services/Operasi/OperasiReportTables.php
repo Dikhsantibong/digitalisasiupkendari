@@ -71,7 +71,7 @@ class OperasiReportTables
 
     /**
      * @param  int  $engineDaysFilled  days of the month with an engine daily report
-     * @return array{tables: array<string, array{title: string, scope: string, body: string}>, styles: string, resume: array{rows: list<array{no: int, deskripsi: string, target: int, realisasi: int, analisa: string}>, summary: array{target: float, realisasi: float, analisa: string}, charts: array{pie: string, bar: string}}}
+     * @return array{tables: array<string, array{title: string, scope: string, body: string}>, styles: string, resume: array{rows: list<array{no: int, deskripsi: string, target: int, realisasi: int, analisa: string}>, summary: array{target: float, realisasi: float, analisa: string}, kesimpulan: string, charts: array{gauge: string, capaian: string}}}
      */
     public function build(Unit $unit, int $month, int $year, int $engineDaysFilled = 0): array
     {
@@ -240,7 +240,7 @@ class OperasiReportTables
      * Pembangkit" row and the 3D charts.
      *
      * @param  array<string, array<string, mixed>>  $payloads  table key => pdfView data
-     * @return array{rows: list<array{no: int, deskripsi: string, target: int, realisasi: int, analisa: string}>, summary: array{target: float, realisasi: float, analisa: string}, charts: array{pie: string, bar: string}}
+     * @return array{rows: list<array{no: int, deskripsi: string, target: int, realisasi: int, analisa: string}>, summary: array{target: float, realisasi: float, analisa: string}, kesimpulan: string, charts: array{gauge: string, capaian: string}}
      */
     private function resume(Unit $unit, array $payloads, int $month, int $year, int $engineDaysFilled): array
     {
@@ -320,7 +320,11 @@ class OperasiReportTables
         }
 
         $count = max(1, count($list));
-        $short = array_map(fn (array $r): string => str_replace(['Jadwal ', 'Pelaksanaan ', ' Mesin Pembangkit', ' Tools & Material Operasi'], ['', '', '', ''], $r['deskripsi']), $list);
+        $bars = array_map(fn (array $r): array => [
+            'label' => str_replace(['Jadwal ', 'Pelaksanaan ', ' (Harian, Mingguan, Bulanan & Non Rutin)'], '', $r['deskripsi']),
+            'target' => $r['target'],
+            'realisasi' => $r['realisasi'],
+        ], $list);
 
         return [
             'rows' => $list,
@@ -329,14 +333,37 @@ class OperasiReportTables
                 'realisasi' => round(array_sum(array_column($list, 'realisasi')) / $count, 1),
                 'analisa' => $percentages !== [] ? round(array_sum($percentages) / count($percentages)).'%' : '-',
             ],
+            'kesimpulan' => self::kesimpulan($bars),
             'charts' => [
-                'pie' => $this->charts->pie('Komposisi Realisasi Kegiatan Operasi', $short, array_column($list, 'realisasi')),
-                'bar' => $this->charts->bars('Target vs Realisasi Kegiatan Operasi', $short, [
-                    'Target' => array_column($list, 'target'),
-                    'Realisasi' => array_column($list, 'realisasi'),
-                ]),
+                'gauge' => $this->charts->capaianGauge('Rata-rata Capaian', $bars),
+                'capaian' => $this->charts->capaianBars('Capaian Setiap Kegiatan', $bars),
             ],
         ];
+    }
+
+    /**
+     * The resume in one or two sentences: best and weakest kegiatan this month.
+     *
+     * @param  list<array{label: string, target: int, realisasi: int}>  $rows
+     */
+    private static function kesimpulan(array $rows): string
+    {
+        $scheduled = array_values(array_filter($rows, fn (array $r): bool => $r['target'] > 0));
+        if ($scheduled === []) {
+            return 'Belum ada kegiatan operasi yang dijadwalkan bulan ini.';
+        }
+
+        $percent = fn (array $r): int => (int) round($r['realisasi'] / $r['target'] * 100);
+        usort($scheduled, fn (array $a, array $b): int => $b['realisasi'] / $b['target'] <=> $a['realisasi'] / $a['target']);
+        [$best, $worst] = [$scheduled[0], $scheduled[count($scheduled) - 1]];
+        $none = array_column(array_filter($scheduled, fn (array $r): bool => $r['realisasi'] <= 0), 'label');
+        if ($none !== [] && count($none) < count($scheduled)) {
+            return "Capaian tertinggi: {$best['label']} ({$percent($best)}%). Belum ada realisasi: ".(count($none) > 3 ? count($none).' kegiatan' : implode(', ', $none)).'.';
+        }
+
+        return $percent($best) === $percent($worst)
+            ? 'Capaian setiap kegiatan '.$percent($best).'%.'
+            : "Capaian tertinggi: {$best['label']} ({$percent($best)}%). Terendah: {$worst['label']} ({$percent($worst)}%).";
     }
 
     /**

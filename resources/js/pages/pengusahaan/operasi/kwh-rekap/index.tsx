@@ -1,7 +1,7 @@
 import { Head, router } from '@inertiajs/react';
-import { Download, Eye } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import { EmptyState } from '@/components/empty-state';
+import { ExportActions, PhoneExportActions } from '@/components/export-actions';
 import {
     MobileDaySheet,
     MobileMonthSummary,
@@ -93,6 +93,11 @@ export default function KwhRekapIndex({
         shown === 'all' ? blocks : blocks.filter((b) => b.key === shown);
     const span = machines.length + 1;
 
+    const exportProps = {
+        pdfUrl: kwhRekap.pdf({ query }).url,
+        name: 'kWh Rekap',
+    };
+
     return (
         <>
             <Head title="kWh Rekap" />
@@ -100,30 +105,7 @@ export default function KwhRekapIndex({
                 <PageHeader
                     title="kWh Rekap"
                     description={`kWh, kWh pemakaian sendiri dan kWh netto per mesin per hari — ${unit.name}, ${period_label}. Diambil dari Stand kWh Harian.`}
-                    actions={
-                        <>
-                            <Button variant="outline" asChild>
-                                <a
-                                    href={kwhRekap.pdf({ query }).url}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                >
-                                    <Eye className="size-4" /> Pratinjau PDF
-                                </a>
-                            </Button>
-                            <Button variant="outline" asChild>
-                                <a
-                                    href={
-                                        kwhRekap.pdf({
-                                            query: { ...query, download: 1 },
-                                        }).url
-                                    }
-                                >
-                                    <Download className="size-4" /> Unduh
-                                </a>
-                            </Button>
-                        </>
-                    }
+                    actions={<PhoneExportActions {...exportProps} />}
                 />
 
                 <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-secondary p-3">
@@ -175,6 +157,7 @@ export default function KwhRekapIndex({
                             Ubah di Stand kWh Harian
                         </a>
                     </Button>
+                    <ExportActions {...exportProps} />
                 </div>
 
                 {machines.length === 0 ? (

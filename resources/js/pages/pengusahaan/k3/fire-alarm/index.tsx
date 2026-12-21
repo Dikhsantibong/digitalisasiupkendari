@@ -5,13 +5,13 @@ import {
     Calendar,
     CheckCircle2,
     Plus,
-    Printer,
     RotateCcw,
     Save,
     Sparkles,
     Trash2,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { ExportActions } from '@/components/export-actions';
 import {
     K3MobileActionRow,
     K3MobileFilterCard,
@@ -35,6 +35,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import k3Pengusahaan from '@/routes/k3/pengusahaan';
+import { pdf as k3PengusahaanPdf } from '@/routes/k3/pengusahaan';
 import k3PengusahaanFireAlarm from '@/routes/k3/pengusahaan/fire-alarm';
 import type { IdName } from '@/types';
 
@@ -298,7 +299,7 @@ export default function PengusahaanFireAlarmPage(props: Props) {
     if (compact) {
         return (
             <>
-                <Head title={`Pemeriksaan Fire Alarm â€” ${unit.name}`} />
+                <Head title={`Pemeriksaan Fire Alarm — ${unit.name}`} />
                 <style>{PRINT_CSS}</style>
                 <div
                     className={`flex flex-1 flex-col gap-3 p-3 print:hidden ${can_write ? 'pb-24' : 'pb-16'}`}
@@ -376,7 +377,7 @@ export default function PengusahaanFireAlarmPage(props: Props) {
                         rowKey={(it) => it._key}
                         title={(it) => it.lokasi || 'Lokasi belum diisi'}
                         subtitle={(it) =>
-                            `${isoToDmy(it.tanggal_periksa) || '-'} Â· Kondisi ${it.kondisi || '-'} Â· Panel ${it.panel_indikator || '-'}`
+                            `${isoToDmy(it.tanggal_periksa) || '-'} · Kondisi ${it.kondisi || '-'} · Panel ${it.panel_indikator || '-'}`
                         }
                         canWrite={can_write}
                         removeLabel="Hapus titik"
@@ -473,7 +474,7 @@ export default function PengusahaanFireAlarmPage(props: Props) {
                                 }}
                                 rows={2}
                                 disabled={!can_write}
-                                placeholder="Catatan pemeriksaan fire alarmâ€¦"
+                                placeholder="Catatan pemeriksaan fire alarm…"
                                 className="text-xs"
                             />
                         </label>
@@ -488,7 +489,7 @@ export default function PengusahaanFireAlarmPage(props: Props) {
                                 className="gap-1.5"
                             >
                                 <Save className="size-4" />
-                                {saving ? 'Menyimpanâ€¦' : 'Simpan'}
+                                {saving ? 'Menyimpan…' : 'Simpan'}
                             </Button>
                         </StickyActionBar>
                     )}
@@ -501,7 +502,7 @@ export default function PengusahaanFireAlarmPage(props: Props) {
         <div className="space-y-6 p-6">
             <style>{PRINT_CSS}</style>
 
-            <Head title={`Pemeriksaan Fire Alarm â€” ${unit.name}`} />
+            <Head title={`Pemeriksaan Fire Alarm — ${unit.name}`} />
 
             {/* Back Button & Header Bar */}
             <div className="no-print flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -545,56 +546,12 @@ export default function PengusahaanFireAlarmPage(props: Props) {
                         </p>
                     </div>
                 </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => window.print()}
-                        className="gap-1.5"
-                    >
-                        <Printer className="size-4" />
-                        <span>Cetak Dokumen</span>
-                    </Button>
-
-                    {can_write && (
-                        <ProjectPullButton
-                            onPull={applyPull}
-                            dirty={dirty || has_saved}
-                        />
-                    )}
-                    {dirty && can_write && (
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={resetChanges}
-                            className="gap-1.5 text-muted-foreground"
-                        >
-                            <RotateCcw className="size-4" />
-                            <span>Reset</span>
-                        </Button>
-                    )}
-
-                    {can_write && (
-                        <Button
-                            size="sm"
-                            onClick={handleSubmit}
-                            disabled={saving}
-                            className="gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90"
-                        >
-                            <Save className="size-4" />
-                            <span>
-                                {saving ? 'Menyimpan...' : 'Simpan Data'}
-                            </span>
-                        </Button>
-                    )}
-                </div>
             </div>
 
             {/* Filter Card & Badges */}
-            <Card className="no-print p-4">
-                <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Card className="no-print p-3">
+                <div className="flex flex-wrap items-end gap-4">
+                    <div className="flex flex-wrap items-end gap-3">
                         <OperasiSelect
                             label="Unit Layanan (UL)"
                             value={String(filters.unit_id)}
@@ -627,9 +584,53 @@ export default function PengusahaanFireAlarmPage(props: Props) {
                             onChange={(val) => handleFilterChange('year', val)}
                         />
                     </div>
+                    <ExportActions
+                        pdfUrl={
+                            k3PengusahaanPdf('fire-alarm', {
+                                query: {
+                                    unit_id: filters.unit_id,
+                                    month: filters.month,
+                                    year: filters.year,
+                                },
+                            }).url
+                        }
+                        name="Pemeriksaan Fire Alarm"
+                        dirty={dirty}
+                    >
+                        {can_write && (
+                            <ProjectPullButton
+                                size="default"
+                                onPull={applyPull}
+                                dirty={dirty || has_saved}
+                            />
+                        )}
+                        {dirty && can_write && (
+                            <Button
+                                variant="ghost"
+                                onClick={resetChanges}
+                                className="gap-1.5 text-muted-foreground"
+                            >
+                                <RotateCcw className="size-4" />
+                                <span>Reset</span>
+                            </Button>
+                        )}
+
+                        {can_write && (
+                            <Button
+                                onClick={handleSubmit}
+                                disabled={saving}
+                                className="gap-1.5"
+                            >
+                                <Save className="size-4" />
+                                <span>
+                                    {saving ? 'Menyimpan...' : 'Simpan'}
+                                </span>
+                            </Button>
+                        )}
+                    </ExportActions>
 
                     {/* Quick summary badges */}
-                    <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="flex w-full flex-wrap items-center gap-2.5">
                         <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
                             <BellRing className="size-3.5 text-muted-foreground" />
                             <span>{stats.total} Titik Fire Alarm</span>

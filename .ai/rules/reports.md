@@ -117,3 +117,10 @@ Every Laporan Project (Operasi/Har/K3/Logistik/Pdm document) and Laporan per div
 
 ## The month's IK is part of each Laporan Project (2026-12-11)
 User (2026-12-11): BaseInstruksiKerjaController::monthDocs/monthPdfView = IK with tanggal in the month, or no tanggal and created_at in the month (same rule as the SLA "Dok. IK" realisasi in OperasiReportTables). Har/Logistik/PdM DocumentBuilder add it as the last 'input' part (key `instruksi-kerja`, portrait, only when there are IK); PdM adds it in build() only — embeddableParts (Laporan Pemeliharaan pengusahaan) keeps every IK as before, never both. Operasi: OperasiReportTables::lampiran adds `sec-lampiran-ik` (lampiran-section `portrait`), listed in the VI. Lampiran TOC and PDF_LAMPIRAN_IDS. K3 already attaches its period's Dokumen IK (K3ReportBuilder::dokumenIk).
+
+## Faster report PDFs (2026-12-21): what must stay
+- `SectionStyles` gives each section only the CSS rules that can match it; `SectionPdfRenderer::VERSION` = 3, up to 8 workers. A rule whose selector depends on something outside its section will not print.
+- `App\Support\PrintLogo` flattens kop logos onto white (covers keep transparency): alpha PNGs are what made dompdf slow.
+- `MergedReportPdf` writes identical streams of several sources once.
+- The waiting page polls the signed `report-pdf.status` link and opens `report-pdf.show` (`ReportPdfFileController`). Never poll the report URL itself: it rebuilds the whole report (~1 s) each time.
+- `BackgroundReportPdf::processEnvironment()` hands the system's variables + a writable TEMP to the render process: under `php artisan serve` on Windows they are lost, and the render then fails ("Path must not be empty", MySQL 2002).

@@ -4,12 +4,12 @@ import {
     Building2,
     Calendar,
     Clock,
-    Printer,
     RotateCcw,
     Save,
     Users,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { ExportActions } from '@/components/export-actions';
 import {
     K3MobileFilterCard,
     K3MobileHeader,
@@ -31,6 +31,7 @@ import {
 } from '@/hooks/use-mobile-module';
 import { dashboard } from '@/routes';
 import k3Pengusahaan from '@/routes/k3/pengusahaan';
+import { pdf as k3PengusahaanPdf } from '@/routes/k3/pengusahaan';
 import k3PengusahaanJamKerja from '@/routes/k3/pengusahaan/jam-kerja';
 import type { IdName } from '@/types';
 
@@ -312,7 +313,7 @@ export default function PengusahaanJamKerjaPage(props: Props) {
         return (
             <>
                 <Head
-                    title={`Laporan Hari Kerja & Jam Kerja Karyawan â€” ${unit.name}`}
+                    title={`Laporan Hari Kerja & Jam Kerja Karyawan — ${unit.name}`}
                 />
                 <style>{PRINT_CSS}</style>
                 <div
@@ -341,7 +342,7 @@ export default function PengusahaanJamKerjaPage(props: Props) {
                                 Tenaga Kerja &amp; Jam Kerja
                             </span>
                             <span className="text-xs font-bold text-primary">
-                                {calcs.totalKaryawan} org Â·{' '}
+                                {calcs.totalKaryawan} org ·{' '}
                                 {formatDec(calcs.totalJamSeluruh)} jam
                             </span>
                         </div>
@@ -521,7 +522,7 @@ export default function PengusahaanJamKerjaPage(props: Props) {
                                 }
                                 rows={2}
                                 disabled={!can_write}
-                                placeholder="Catatan jam kerja karyawanâ€¦"
+                                placeholder="Catatan jam kerja karyawan…"
                                 className="text-xs"
                             />
                         </label>
@@ -549,7 +550,7 @@ export default function PengusahaanJamKerjaPage(props: Props) {
                                 className="gap-1.5"
                             >
                                 <Save className="size-4" />
-                                {saving ? 'Menyimpanâ€¦' : 'Simpan'}
+                                {saving ? 'Menyimpan…' : 'Simpan'}
                             </Button>
                         </StickyActionBar>
                     )}
@@ -561,7 +562,7 @@ export default function PengusahaanJamKerjaPage(props: Props) {
     return (
         <>
             <Head
-                title={`Laporan Hari Kerja & Jam Kerja Karyawan â€” ${unit.name}`}
+                title={`Laporan Hari Kerja & Jam Kerja Karyawan — ${unit.name}`}
             />
             <style>{PRINT_CSS}</style>
 
@@ -595,47 +596,11 @@ export default function PengusahaanJamKerjaPage(props: Props) {
                                 </Badge>
                             </div>
                             <p className="text-xs text-muted-foreground">
-                                Akses 2 â€” Perhitungan hari kerja, jam reguler,
+                                Akses 2 — Perhitungan hari kerja, jam reguler,
                                 lembur, dan absensi seluruh karyawan unit
                                 (Formulir FMZ-08.4.4.10).
                             </p>
                         </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                        {dirty && (
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={resetChanges}
-                                disabled={saving}
-                                className="gap-1.5 text-xs text-muted-foreground"
-                            >
-                                <RotateCcw className="size-3.5" />
-                                Reset
-                            </Button>
-                        )}
-                        {can_write && (
-                            <Button
-                                size="sm"
-                                onClick={save}
-                                disabled={saving || !dirty}
-                                className="gap-1.5 text-xs"
-                            >
-                                <Save className="size-3.5" />
-                                {saving ? 'Menyimpanâ€¦' : 'Simpan'}
-                            </Button>
-                        )}
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => window.print()}
-                            className="gap-1.5 text-xs"
-                            title="Cetak Dokumen Potret A4"
-                        >
-                            <Printer className="size-3.5" />
-                            Cetak
-                        </Button>
                     </div>
                 </div>
 
@@ -680,6 +645,41 @@ export default function PengusahaanJamKerjaPage(props: Props) {
                             Ada perubahan belum disimpan
                         </div>
                     )}
+                    <ExportActions
+                        pdfUrl={
+                            k3PengusahaanPdf('jam-kerja', {
+                                query: {
+                                    unit_id: filters.unit_id,
+                                    month: filters.month,
+                                    year: filters.year,
+                                },
+                            }).url
+                        }
+                        name="Laporan Hari Kerja dan Jam Kerja Karyawan"
+                        dirty={dirty}
+                    >
+                        {dirty && (
+                            <Button
+                                variant="outline"
+                                onClick={resetChanges}
+                                disabled={saving}
+                                className="gap-1.5 text-muted-foreground"
+                            >
+                                <RotateCcw className="size-4" />
+                                Reset
+                            </Button>
+                        )}
+                        {can_write && (
+                            <Button
+                                onClick={save}
+                                disabled={saving || !dirty}
+                                className="gap-1.5"
+                            >
+                                <Save className="size-4" />
+                                {saving ? 'Menyimpan…' : 'Simpan'}
+                            </Button>
+                        )}
+                    </ExportActions>
                 </div>
 
                 {/* KPI Summary Tiles */}
@@ -1398,7 +1398,7 @@ export default function PengusahaanJamKerjaPage(props: Props) {
                             </div>
                             <div className="mt-2 flex flex-wrap items-center justify-between gap-3 pl-4">
                                 <span className="text-muted-foreground italic">
-                                    = Jumlah Jam Kerja Karyawan + Lembur â€“
+                                    = Jumlah Jam Kerja Karyawan + Lembur –
                                     Jumlah Absensi Karyawan =
                                 </span>
                                 <div className="flex items-center gap-2">

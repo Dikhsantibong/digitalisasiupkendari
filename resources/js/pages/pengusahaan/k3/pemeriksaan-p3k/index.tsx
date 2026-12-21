@@ -6,7 +6,6 @@ import {
     CheckCircle2,
     ChevronDown,
     Plus,
-    Printer,
     RotateCcw,
     Save,
     Sparkles,
@@ -14,6 +13,7 @@ import {
     X,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { ExportActions } from '@/components/export-actions';
 import {
     K3MobileActionRow,
     K3MobileFilterCard,
@@ -41,6 +41,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import k3Pengusahaan from '@/routes/k3/pengusahaan';
+import { pdf as k3PengusahaanPdf } from '@/routes/k3/pengusahaan';
 import k3PengusahaanPemeriksaanP3k from '@/routes/k3/pengusahaan/pemeriksaan-p3k';
 import type { IdName } from '@/types';
 
@@ -392,7 +393,7 @@ export default function PengusahaanPemeriksaanP3kPage(props: Props) {
 
         return (
             <>
-                <Head title={`Pemeriksaan P3K â€” ${unit.name}`} />
+                <Head title={`Pemeriksaan P3K — ${unit.name}`} />
                 <style>{PRINT_CSS}</style>
                 <div
                     className={`flex flex-1 flex-col gap-3 p-3 print:hidden ${can_write ? 'pb-24' : 'pb-16'}`}
@@ -464,7 +465,7 @@ export default function PengusahaanPemeriksaanP3kPage(props: Props) {
                                                     e.target.value,
                                                 )
                                             }
-                                            placeholder="Nama lokasi kotak P3K baruâ€¦"
+                                            placeholder="Nama lokasi kotak P3K baru…"
                                             className="h-9 flex-1 text-xs"
                                         />
                                         <Button
@@ -534,7 +535,7 @@ export default function PengusahaanPemeriksaanP3kPage(props: Props) {
                                             </span>
                                             <span className="block truncate text-[12px] text-muted-foreground">
                                                 Standar {item.standar_jumlah}{' '}
-                                                {item.satuan} Â·{' '}
+                                                {item.satuan} ·{' '}
                                                 {item.keterangan || '-'}
                                             </span>
                                         </span>
@@ -730,7 +731,7 @@ export default function PengusahaanPemeriksaanP3kPage(props: Props) {
                                 }}
                                 rows={2}
                                 disabled={!can_write}
-                                placeholder="Catatan pemeriksaan P3Kâ€¦"
+                                placeholder="Catatan pemeriksaan P3K…"
                                 className="text-xs"
                             />
                         </label>
@@ -745,7 +746,7 @@ export default function PengusahaanPemeriksaanP3kPage(props: Props) {
                                 className="gap-1.5"
                             >
                                 <Save className="size-4" />
-                                {saving ? 'Menyimpanâ€¦' : 'Simpan'}
+                                {saving ? 'Menyimpan…' : 'Simpan'}
                             </Button>
                         </StickyActionBar>
                     )}
@@ -758,7 +759,7 @@ export default function PengusahaanPemeriksaanP3kPage(props: Props) {
         <div className="space-y-6 p-6">
             <style>{PRINT_CSS}</style>
 
-            <Head title={`Pemeriksaan P3K â€” ${unit.name}`} />
+            <Head title={`Pemeriksaan P3K — ${unit.name}`} />
 
             {/* Back Button & Header Bar */}
             <div className="no-print flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -802,56 +803,12 @@ export default function PengusahaanPemeriksaanP3kPage(props: Props) {
                         </p>
                     </div>
                 </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => window.print()}
-                        className="gap-1.5"
-                    >
-                        <Printer className="size-4" />
-                        <span>Cetak Dokumen</span>
-                    </Button>
-
-                    {can_write && (
-                        <ProjectPullButton
-                            onPull={applyPull}
-                            dirty={dirty || has_saved}
-                        />
-                    )}
-                    {dirty && can_write && (
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={resetChanges}
-                            className="gap-1.5 text-muted-foreground"
-                        >
-                            <RotateCcw className="size-4" />
-                            <span>Reset</span>
-                        </Button>
-                    )}
-
-                    {can_write && (
-                        <Button
-                            size="sm"
-                            onClick={handleSubmit}
-                            disabled={saving}
-                            className="gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90"
-                        >
-                            <Save className="size-4" />
-                            <span>
-                                {saving ? 'Menyimpan...' : 'Simpan Data'}
-                            </span>
-                        </Button>
-                    )}
-                </div>
             </div>
 
             {/* Filter Card & Badges */}
-            <Card className="no-print p-4">
-                <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Card className="no-print p-3">
+                <div className="flex flex-wrap items-end gap-4">
+                    <div className="flex flex-wrap items-end gap-3">
                         <OperasiSelect
                             label="Unit Layanan (UL)"
                             value={String(filters.unit_id)}
@@ -884,9 +841,53 @@ export default function PengusahaanPemeriksaanP3kPage(props: Props) {
                             onChange={(val) => handleFilterChange('year', val)}
                         />
                     </div>
+                    <ExportActions
+                        pdfUrl={
+                            k3PengusahaanPdf('pemeriksaan-p3k', {
+                                query: {
+                                    unit_id: filters.unit_id,
+                                    month: filters.month,
+                                    year: filters.year,
+                                },
+                            }).url
+                        }
+                        name="Pemeriksaan Peralatan P3K"
+                        dirty={dirty}
+                    >
+                        {can_write && (
+                            <ProjectPullButton
+                                size="default"
+                                onPull={applyPull}
+                                dirty={dirty || has_saved}
+                            />
+                        )}
+                        {dirty && can_write && (
+                            <Button
+                                variant="ghost"
+                                onClick={resetChanges}
+                                className="gap-1.5 text-muted-foreground"
+                            >
+                                <RotateCcw className="size-4" />
+                                <span>Reset</span>
+                            </Button>
+                        )}
+
+                        {can_write && (
+                            <Button
+                                onClick={handleSubmit}
+                                disabled={saving}
+                                className="gap-1.5"
+                            >
+                                <Save className="size-4" />
+                                <span>
+                                    {saving ? 'Menyimpan...' : 'Simpan'}
+                                </span>
+                            </Button>
+                        )}
+                    </ExportActions>
 
                     {/* Quick summary badges */}
-                    <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="flex w-full flex-wrap items-center gap-2.5">
                         <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
                             <BriefcaseMedical className="size-3.5 text-muted-foreground" />
                             <span>{stats.totalBoxes} Titik Kotak P3K</span>
@@ -1159,7 +1160,7 @@ export default function PengusahaanPemeriksaanP3kPage(props: Props) {
                                                         className="no-print text-muted-foreground hover:text-rose-500"
                                                         title={`Hapus kolom ${loc}`}
                                                     >
-                                                        Ã—
+                                                        ×
                                                     </button>
                                                 )}
                                         </div>

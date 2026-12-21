@@ -9,53 +9,73 @@
         * { box-sizing: border-box; }
         html, body { margin: 0; height: 100%; }
         body {
-            display: flex; align-items: center; justify-content: center;
-            background: #f1f5f9; color: #0f172a; padding: 24px;
+            display: flex; flex-direction: column; overflow: hidden; background: #eef3f8; color: #0f172a;
             font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
         }
-        .card {
-            width: 100%; max-width: 440px; background: #fff; border: 1px solid #e2e8f0;
-            border-radius: 14px; padding: 28px 24px; text-align: center;
-            box-shadow: 0 10px 30px rgba(15, 23, 42, .06);
-        }
+        .bar { flex: none; position: relative; background: #fff; border-bottom: 1px solid #d7e3ee; padding: 12px 16px; }
+        .row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
         .spinner {
-            width: 44px; height: 44px; margin: 0 auto 16px; border-radius: 50%;
-            border: 4px solid #dbeafe; border-top-color: #1d4ed8; animation: spin 1s linear infinite;
+            flex: none; width: 16px; height: 16px; border-radius: 50%;
+            border: 2px solid #cfe2f0; border-top-color: #0b76b8; animation: spin 1s linear infinite;
         }
         @keyframes spin { to { transform: rotate(360deg); } }
-        @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
-        h1 { font-size: 17px; margin: 0 0 8px; }
-        p { font-size: 14px; line-height: 1.55; color: #475569; margin: 0 0 6px; }
-        .name { font-size: 12px; color: #64748b; word-break: break-all; }
-        .elapsed { font-variant-numeric: tabular-nums; font-size: 13px; color: #1d4ed8; margin-top: 10px; }
+        h1 { font-size: 13px; font-weight: 600; margin: 0; }
+        p { font-size: 12px; line-height: 1.5; color: #55677a; margin: 0; }
+        #pdf-message { margin-top: 4px; }
+        .name { word-break: break-all; }
+        .elapsed { margin-left: auto; font-variant-numeric: tabular-nums; }
         .error { color: #b91c1c; }
         .button {
-            display: inline-block; margin-top: 14px; padding: 9px 18px; border-radius: 8px;
-            background: #1d4ed8; color: #fff; text-decoration: none; font-size: 14px; font-weight: 600;
+            display: inline-block; margin-top: 10px; padding: 8px 16px; border-radius: 6px;
+            background: #0b76b8; color: #fff; text-decoration: none; font-size: 13px; font-weight: 600;
         }
-        .progress { height: 6px; margin: 12px auto 4px; max-width: 280px; border-radius: 999px; background: #dbeafe; overflow: hidden; }
-        .progress span { display: block; height: 100%; width: 0; background: #1d4ed8; transition: width .4s ease; }
+        .progress { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: #dcebf5; overflow: hidden; }
+        .progress span { display: block; height: 100%; width: 4%; background: #0b76b8; transition: width .3s ease; }
+        .sheets {
+            flex: 1; min-height: 0; overflow: hidden; display: grid; grid-auto-rows: max-content; gap: 16px; padding: 16px;
+            grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+        }
+        .sheet { background: #fff; border: 1px solid #d7e3ee; border-radius: 3px; padding: 20px; }
+        .sheet i { display: block; height: 10px; margin-bottom: 12px; border-radius: 4px; background: #e2edf5; animation: pulse 2s ease-in-out infinite; }
+        .sheet .kop { display: flex; gap: 12px; align-items: center; border-bottom: 1px solid #d7e3ee; padding-bottom: 12px; margin-bottom: 12px; }
+        .sheet .kop i { margin: 0; }
+        .sheet .kop i:first-child { flex: none; width: 36px; height: 36px; }
+        .sheet .kop i:last-child { flex: 1; max-width: 70%; }
+        .sheet .table { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+        .sheet .table i { height: 16px; margin: 0; }
+        @keyframes pulse { 50% { opacity: .5; } }
+        @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } .sheet i { animation: none; } }
         .hidden { display: none; }
     </style>
 </head>
 <body>
-    <main class="card" role="status" aria-live="polite">
-        <div id="pdf-spinner" class="spinner {{ $failed ? 'hidden' : '' }}" aria-hidden="true"></div>
-        <h1 id="pdf-title">{{ $failed ? 'PDF gagal dibuat' : 'Menyiapkan PDF laporan…' }}</h1>
-        <p id="pdf-message" class="{{ $failed ? 'error' : '' }}">
-            {{ $failed ?: 'Laporan dengan data banyak dibuat di latar belakang. Halaman ini akan menampilkan PDF otomatis begitu siap — tidak perlu dimuat ulang.' }}
-        </p>
+    <header class="bar" role="status" aria-live="polite">
+        <div class="row">
+            <div id="pdf-spinner" class="spinner {{ $failed ? 'hidden' : '' }}" aria-hidden="true"></div>
+            <h1 id="pdf-title">{{ $failed ? 'PDF gagal dibuat' : 'Menyiapkan PDF laporan…' }}</h1>
+            <p id="pdf-progress-text" class="hidden"></p>
+            <p id="pdf-elapsed" class="elapsed {{ $failed ? 'hidden' : '' }}">0 detik</p>
+        </div>
+        <p id="pdf-message" class="{{ $failed ? 'error' : '' }}">{{ $failed ?: 'PDF tampil otomatis begitu siap, tidak perlu dimuat ulang.' }}</p>
         <p class="name">{{ $filename }}</p>
-        <div id="pdf-progress" class="progress hidden" aria-hidden="true"><span id="pdf-progress-bar"></span></div>
-        <p id="pdf-progress-text" class="name hidden"></p>
-        <p id="pdf-elapsed" class="elapsed {{ $failed ? 'hidden' : '' }}">0 detik</p>
         <a id="pdf-retry" class="button {{ $failed ? '' : 'hidden' }}" href="{{ $retryUrl }}">Coba lagi</a>
-    </main>
+        <div id="pdf-progress" class="progress {{ $failed ? 'hidden' : '' }}" aria-hidden="true"><span id="pdf-progress-bar"></span></div>
+    </header>
+    <div id="pdf-sheets" class="sheets {{ $failed ? 'hidden' : '' }}" aria-hidden="true">
+        @for ($sheet = 0; $sheet < 8; $sheet++)
+            <div class="sheet">
+                <div class="kop"><i></i><i></i></div>
+                <i style="width: 50%; margin-left: auto; margin-right: auto"></i><i></i><i style="width: 90%"></i>
+                <div class="table">{!! str_repeat('<i></i>', 28) !!}</div>
+            </div>
+        @endfor
+    </div>
 
     <script>
         (function () {
             var statusUrl = @json($statusUrl);
             var readyUrl = @json($readyUrl);
+            var reloadUrl = @json($reloadUrl);
             var failed = @json((bool) $failed);
             var started = Date.now();
             var elapsed = document.getElementById('pdf-elapsed');
@@ -71,6 +91,9 @@
             function showFailure(message) {
                 document.getElementById('pdf-spinner').classList.add('hidden');
                 elapsed.classList.add('hidden');
+                document.getElementById('pdf-sheets').classList.add('hidden');
+                document.getElementById('pdf-progress').classList.add('hidden');
+                document.getElementById('pdf-progress-text').classList.add('hidden');
                 document.getElementById('pdf-title').textContent = 'PDF gagal dibuat';
                 var text = document.getElementById('pdf-message');
                 text.textContent = message;
@@ -93,27 +116,26 @@
                         }
                         if (status.state === 'idle') {
                             // The render stopped without a result (e.g. server restart): start it again.
-                            window.location.replace(readyUrl);
+                            window.location.replace(reloadUrl);
                             return;
                         }
                         if (status.total > 0) {
                             var percent = Math.min(100, Math.round((status.done / status.total) * 100));
-                            document.getElementById('pdf-progress').classList.remove('hidden');
-                            document.getElementById('pdf-progress-bar').style.width = percent + '%';
+                            document.getElementById('pdf-progress-bar').style.width = Math.max(4, percent) + '%';
                             var label = document.getElementById('pdf-progress-text');
                             label.classList.remove('hidden');
                             label.textContent = status.done >= status.total
                                 ? 'Menggabungkan halaman…'
                                 : 'Bagian ' + status.done + ' dari ' + status.total + ' selesai';
                         }
-                        timer = setTimeout(poll, 2000);
+                        timer = setTimeout(poll, 700);
                     })
-                    .catch(function () { timer = setTimeout(poll, 5000); });
+                    .catch(function () { timer = setTimeout(poll, 3000); });
             }
 
             if (!failed) {
                 setInterval(tick, 1000);
-                timer = setTimeout(poll, 2500);
+                timer = setTimeout(poll, 700);
             }
         })();
     </script>

@@ -423,6 +423,20 @@ class JadwalRealisasiSync
     }
 
     /**
+     * Days of the month with an Input Program 5S 5R Pemeliharaan (a filled program
+     * row or an eviden photo): the realisasi of the Jadwal 5S 5R Pemeliharaan.
+     *
+     * @return list<int>
+     */
+    public function har5s5rDays(int $unitId, int $year, int $month): array
+    {
+        return $this->unionDayLists(
+            $this->distinctDayColumn(HarProgram5s5rItem::query()->where('unit_id', $unitId)->where('year', $year)->where('month', $month)),
+            $this->distinctDayColumn(HarProgram5s5rEvidence::query()->where('unit_id', $unitId)->where('year', $year)->where('month', $month)),
+        );
+    }
+
+    /**
      * Auto-synced realisasi days per row for K3 Patrol Check, Pekerjaan Rutin K3L,
      * and Time Frame K3 matrices.
      *
@@ -663,10 +677,7 @@ class JadwalRealisasiSync
         array $absensiDays,
         array $ptwDays,
     ): array {
-        $s5rDays = $this->unionDayLists(
-            $this->distinctDayColumn(HarProgram5s5rItem::query()->where('unit_id', $unitId)->where('year', $year)->where('month', $month)),
-            $this->distinctDayColumn(HarProgram5s5rEvidence::query()->where('unit_id', $unitId)->where('year', $year)->where('month', $month)),
-        );
+        $s5rDays = $this->har5s5rDays($unitId, $year, $month);
         $meetingDays = $this->harMeetingDays($unitId, $year, $month);
         $patrolDays = $this->harPatrolAnyDays($unitId, $year, $month);
         $materialDays = $this->daysFromTimestampsInPeriod(

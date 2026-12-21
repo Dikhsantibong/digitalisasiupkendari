@@ -1,7 +1,8 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Download, Eye, Loader2, Save } from 'lucide-react';
+import { Loader2, Save } from 'lucide-react';
 import { useState } from 'react';
 import { EmptyState } from '@/components/empty-state';
+import { ExportActions, PhoneExportActions } from '@/components/export-actions';
 import { formatStamp } from '@/components/monitoring/shared';
 import {
     OPERASI_MONTHS,
@@ -176,6 +177,26 @@ export default function InventarisMesinIndex({
         );
     };
 
+    const exportProps = {
+        pdfUrl: inventaris.pdf({ query }).url,
+        name: 'Daftar Inventarisasi Mesin',
+        dirty,
+        children: (
+            <>
+                {can_write && (
+                    <Button onClick={save} disabled={saving || !dirty}>
+                        {saving ? (
+                            <Loader2 className="size-4 animate-spin" />
+                        ) : (
+                            <Save className="size-4" />
+                        )}
+                        Simpan
+                    </Button>
+                )}
+            </>
+        ),
+    };
+
     return (
         <>
             <Head title="Daftar Inventarisasi Mesin" />
@@ -183,43 +204,7 @@ export default function InventarisMesinIndex({
                 <PageHeader
                     title="Daftar Inventarisasi Mesin"
                     description={`${unit.name}, ${period_label}. Data penggerak & generator dari Master Mesin; daya mampu dan beban tertinggi dari menu Beban Tertinggi.`}
-                    actions={
-                        <>
-                            <Button variant="outline" asChild>
-                                <a
-                                    href={inventaris.pdf({ query }).url}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                >
-                                    <Eye className="size-4" /> Pratinjau PDF
-                                </a>
-                            </Button>
-                            <Button variant="outline" asChild>
-                                <a
-                                    href={
-                                        inventaris.pdf({
-                                            query: { ...query, download: 1 },
-                                        }).url
-                                    }
-                                >
-                                    <Download className="size-4" /> Unduh
-                                </a>
-                            </Button>
-                            {can_write && (
-                                <Button
-                                    onClick={save}
-                                    disabled={saving || !dirty}
-                                >
-                                    {saving ? (
-                                        <Loader2 className="size-4 animate-spin" />
-                                    ) : (
-                                        <Save className="size-4" />
-                                    )}
-                                    Simpan
-                                </Button>
-                            )}
-                        </>
-                    }
+                    actions={<PhoneExportActions {...exportProps} />}
                 />
 
                 <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-secondary p-3">
@@ -253,7 +238,7 @@ export default function InventarisMesinIndex({
                             label: String(y),
                         }))}
                     />
-                    <p className="ml-auto self-center text-[13px] text-muted-foreground">
+                    <p className="ml-auto self-center text-[13px] text-muted-foreground md:ml-0">
                         {dirty && can_write ? (
                             <span className="font-medium text-amber-700">
                                 Ada perubahan yang belum disimpan
@@ -264,6 +249,7 @@ export default function InventarisMesinIndex({
                             'Nilai otomatis'
                         )}
                     </p>
+                    <ExportActions {...exportProps} />
                 </div>
 
                 {missing > 0 && (

@@ -7,6 +7,7 @@ use App\Enums\PermissionName;
 use App\Enums\ServiceRequestStatus;
 use App\Enums\WorkOrderSource;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
+use App\Http\Controllers\Concerns\RendersReportPdf;
 use App\Http\Controllers\Controller;
 use App\Models\Machine;
 use App\Models\ReportPeriod;
@@ -16,9 +17,12 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\Notifications\EventNotifier;
+use App\Support\JadwalPdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -29,11 +33,59 @@ use Inertia\Response;
  */
 class ServiceRequestController extends Controller
 {
-    use AuthorizesFieldInput;
+    use AuthorizesFieldInput, RendersReportPdf;
 
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
     public function index(Request $request): Response
+    {
+        [$units, $unit, $month, $year, $requests] = $this->monthRequests($request);
+        $user = $request->user();
+
+        return Inertia::render('har/input/service-request/index', [
+            'filters' => ['unit_id' => $unit->id, 'month' => $month, 'year' => $year],
+            'rows' => $requests->map(fn (ServiceRequest $sr): array => [
+                'sr_number' => $sr->sr_number,
+                'description' => $sr->description,
+                'category_code' => $sr->category?->code,
+                'status' => $sr->status->value,
+                'engine_name' => $sr->engine?->name,
+            ])->all(),
+            'options' => [
+                'units' => $units->all(),
+                'years' => range($year - 3, $year + 1),
+                'categories' => SrCategory::query()->where('is_active', true)->orderBy('sort_order')->get(['code', 'name']),
+                'machines' => Machine::query()->where('unit_id', $unit->id)->where('is_active', true)->orderBy('name')->get(['id', 'name']),
+                'statuses' => collect(ServiceRequestStatus::cases())->map(fn (ServiceRequestStatus $s): array => ['value' => $s->value, 'label' => $s->label()])->all(),
+            ],
+            'can_write' => $this->canWrite($user),
+        ]);
+    }
+
+    /** The month's Service Request as a list. */
+    public function pdf(Request $request): HttpResponse
+    {
+        [, $unit, $month, $year, $requests] = $this->monthRequests($request);
+
+        return $this->streamReportPdf($request, 'har.pengusahaan.daftar-pdf', [
+            'name' => 'Service Request',
+            'title' => 'DAFTAR SERVICE REQUEST BULAN '.JadwalPdf::monthName($month).' '.$year,
+            'unitLabel' => strtoupper($unit->name),
+            'columns' => ['NO. SR' => '12%', 'DESKRIPSI' => null, 'KATEGORI' => '11%', 'STATUS' => '12%', 'MESIN' => '16%'],
+            'rows' => $requests->map(fn (ServiceRequest $sr): array => [
+                $sr->sr_number, $sr->description, $sr->category?->code, $sr->status->label(), $sr->engine?->name,
+            ])->values()->all(),
+            'centered' => [0, 2, 3, 4],
+            ...JadwalPdf::harLogos(),
+        ], sprintf('Service_Request_%s_%02d_%d.pdf', str_replace(' ', '_', $unit->name), $month, $year));
+    }
+
+    /**
+     * Gate a read (page or PDF) and take the month's Service Request of the unit.
+     *
+     * @return array{0: Collection<int, Unit>, 1: Unit, 2: int, 3: int, 4: Collection<int, ServiceRequest>}
+     */
+    private function monthRequests(Request $request): array
     {
         $user = $request->user();
         abort_unless($this->canView($user), 403);
@@ -56,24 +108,7 @@ class ServiceRequestController extends Controller
             ->orderBy('sr_number')
             ->get();
 
-        return Inertia::render('har/input/service-request/index', [
-            'filters' => ['unit_id' => $unit->id, 'month' => $month, 'year' => $year],
-            'rows' => $requests->map(fn (ServiceRequest $sr): array => [
-                'sr_number' => $sr->sr_number,
-                'description' => $sr->description,
-                'category_code' => $sr->category?->code,
-                'status' => $sr->status->value,
-                'engine_name' => $sr->engine?->name,
-            ])->all(),
-            'options' => [
-                'units' => $units->all(),
-                'years' => range($year - 3, $year + 1),
-                'categories' => SrCategory::query()->where('is_active', true)->orderBy('sort_order')->get(['code', 'name']),
-                'machines' => Machine::query()->where('unit_id', $unit->id)->where('is_active', true)->orderBy('name')->get(['id', 'name']),
-                'statuses' => collect(ServiceRequestStatus::cases())->map(fn (ServiceRequestStatus $s): array => ['value' => $s->value, 'label' => $s->label()])->all(),
-            ],
-            'can_write' => $this->canWrite($user),
-        ]);
+        return [$units, $unit, $month, $year, $requests];
     }
 
     public function store(Request $request, EventNotifier $events): RedirectResponse

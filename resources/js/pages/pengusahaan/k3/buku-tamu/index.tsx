@@ -5,7 +5,6 @@ import {
     CheckCircle2,
     Eye,
     Plus,
-    Printer,
     RotateCcw,
     Save,
     Sparkles,
@@ -13,6 +12,7 @@ import {
     Users,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { ExportActions } from '@/components/export-actions';
 import {
     K3MobileActionRow,
     K3MobileFilterCard,
@@ -32,6 +32,7 @@ import { Card } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import k3Pengusahaan from '@/routes/k3/pengusahaan';
+import { pdf as k3PengusahaanPdf } from '@/routes/k3/pengusahaan';
 import k3PengusahaanBukuTamu from '@/routes/k3/pengusahaan/buku-tamu';
 import type { IdName } from '@/types';
 
@@ -344,10 +345,6 @@ export default function PengusahaanBukuTamuPage(props: Props) {
         );
     };
 
-    const handlePrint = () => {
-        window.print();
-    };
-
     if (compact) {
         return (
             <>
@@ -399,7 +396,7 @@ export default function PengusahaanBukuTamuPage(props: Props) {
                             isoToDmy(it.tanggal) || `Hari #${it.no_urut}`
                         }
                         subtitle={(it) =>
-                            `Total ${it.jumlah_kehadiran_tamu} Â· PLN ${it.tamu_pln} Â· Inst ${it.instansi} Â· Kont ${it.kontraktor}`
+                            `Total ${it.jumlah_kehadiran_tamu} · PLN ${it.tamu_pln} · Inst ${it.instansi} · Kont ${it.kontraktor}`
                         }
                         canWrite={can_write}
                         removeLabel="Hapus baris"
@@ -500,7 +497,7 @@ export default function PengusahaanBukuTamuPage(props: Props) {
                                 }}
                                 rows={2}
                                 disabled={!can_write}
-                                placeholder="Catatan mutasi buku tamuâ€¦"
+                                placeholder="Catatan mutasi buku tamu…"
                                 className="text-xs"
                             />
                         </label>
@@ -515,7 +512,7 @@ export default function PengusahaanBukuTamuPage(props: Props) {
                                 className="gap-1.5"
                             >
                                 <Save className="size-4" />
-                                {saving ? 'Menyimpanâ€¦' : 'Simpan'}
+                                {saving ? 'Menyimpan…' : 'Simpan'}
                             </Button>
                         </StickyActionBar>
                     )}
@@ -580,73 +577,76 @@ export default function PengusahaanBukuTamuPage(props: Props) {
                             )}
                         </div>
                         <p className="text-xs text-muted-foreground sm:text-sm">
-                            Formulir No. {noDokumen} â€” Rekapitulasi mutasi dan
+                            Formulir No. {noDokumen} — Rekapitulasi mutasi dan
                             kehadiran tamu berkunjung ke unit pembangkit.
                         </p>
                     </div>
                 </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={handlePrint}
-                        className="gap-1.5 text-xs font-semibold"
-                    >
-                        <Printer className="size-3.5" />
-                        Cetak A4
-                    </Button>
-                    {can_write && (
-                        <Button
-                            size="sm"
-                            onClick={handleSave}
-                            disabled={saving}
-                            className="gap-1.5 bg-primary text-xs font-semibold text-primary-foreground hover:bg-primary/90"
-                        >
-                            <Save className="size-3.5" />
-                            {saving ? 'Menyimpan...' : 'Simpan Laporan'}
-                        </Button>
-                    )}
-                </div>
             </div>
 
             {/* FILTER BAR (NO PRINT) */}
-            <Card className="no-print border border-border p-4 shadow-xs">
+            <Card className="no-print border border-border p-3 shadow-xs">
                 <div className="space-y-4">
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                        <OperasiSelect
-                            label="Unit Layanan (UL)"
-                            value={String(filters.unit_id)}
-                            options={options.units.map((u) => ({
-                                value: String(u.id),
-                                label: u.name,
-                            }))}
-                            onChange={(val) =>
-                                handleFilterChange('unit_id', Number(val))
+                    <div className="flex flex-wrap items-end gap-4">
+                        <div className="flex flex-wrap items-end gap-3">
+                            <OperasiSelect
+                                label="Unit Layanan (UL)"
+                                value={String(filters.unit_id)}
+                                options={options.units.map((u) => ({
+                                    value: String(u.id),
+                                    label: u.name,
+                                }))}
+                                onChange={(val) =>
+                                    handleFilterChange('unit_id', Number(val))
+                                }
+                            />
+                            <OperasiSelect
+                                label="Bulan"
+                                value={String(filters.month)}
+                                options={OPERASI_MONTHS.map((label, idx) => ({
+                                    value: String(idx + 1),
+                                    label,
+                                }))}
+                                onChange={(val) =>
+                                    handleFilterChange('month', Number(val))
+                                }
+                            />
+                            <OperasiSelect
+                                label="Tahun"
+                                value={String(filters.year)}
+                                options={options.years.map((y) => ({
+                                    value: String(y),
+                                    label: String(y),
+                                }))}
+                                onChange={(val) =>
+                                    handleFilterChange('year', Number(val))
+                                }
+                            />
+                        </div>
+                        <ExportActions
+                            pdfUrl={
+                                k3PengusahaanPdf('buku-tamu', {
+                                    query: {
+                                        unit_id: filters.unit_id,
+                                        month: filters.month,
+                                        year: filters.year,
+                                    },
+                                }).url
                             }
-                        />
-                        <OperasiSelect
-                            label="Bulan"
-                            value={String(filters.month)}
-                            options={OPERASI_MONTHS.map((label, idx) => ({
-                                value: String(idx + 1),
-                                label,
-                            }))}
-                            onChange={(val) =>
-                                handleFilterChange('month', Number(val))
-                            }
-                        />
-                        <OperasiSelect
-                            label="Tahun"
-                            value={String(filters.year)}
-                            options={options.years.map((y) => ({
-                                value: String(y),
-                                label: String(y),
-                            }))}
-                            onChange={(val) =>
-                                handleFilterChange('year', Number(val))
-                            }
-                        />
+                            name="Laporan Mutasi Buku Tamu"
+                            dirty={dirty}
+                        >
+                            {can_write && (
+                                <Button
+                                    onClick={handleSave}
+                                    disabled={saving}
+                                    className="gap-1.5 font-semibold"
+                                >
+                                    <Save className="size-4" />
+                                    {saving ? 'Menyimpan...' : 'Simpan'}
+                                </Button>
+                            )}
+                        </ExportActions>
                     </div>
 
                     {/* Quick summary badges */}
@@ -952,7 +952,7 @@ export default function PengusahaanBukuTamuPage(props: Props) {
                                                 className="w-full bg-transparent text-center font-bold focus:bg-background focus:outline-none"
                                             />
                                         ) : (
-                                            it.jumlah_kehadiran_tamu || 'â€”'
+                                            it.jumlah_kehadiran_tamu || '—'
                                         )}
                                     </td>
 
@@ -1111,7 +1111,7 @@ export default function PengusahaanBukuTamuPage(props: Props) {
                                             />
                                         ) : (
                                             <div className="leading-snug whitespace-pre-wrap">
-                                                {it.keterangan || 'â€”'}
+                                                {it.keterangan || '—'}
                                             </div>
                                         )}
                                     </td>

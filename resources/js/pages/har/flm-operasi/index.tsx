@@ -7,6 +7,7 @@ import {
     Wrench,
 } from 'lucide-react';
 import { useState } from 'react';
+import { ExportActions } from '@/components/export-actions';
 import { OperasiSelect } from '@/components/operasi/filter-select';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
@@ -197,6 +198,10 @@ export default function FlmOperasiPage({
                             {counts.overdue} FLM open ≥ {remind_after_days} hari
                         </span>
                     )}
+                    <ExportActions
+                        pdfUrl={flmOperasi.pdf({ query: filters }).url}
+                        name="FLM dari Operator"
+                    />
                 </div>
 
                 {rows.length === 0 ? (

@@ -184,6 +184,9 @@
 .op-layout > tr > td, .op-layout td { vertical-align: top; }
 .op-legend { font-size: 8px; color: #475569; margin-top: 4px; }
 
+#sec-4-1 .op-kop { margin-bottom: 8px; }
+#sec-4-1 .op-kop-cell { padding: 2px 8px; line-height: 1.25; }
+
 /* 1. Jadwal Shift Operator: same look as the Operator > Jadwal Shift sheet */
 .op-js { width: 100%; border-collapse: collapse; table-layout: fixed; border: 1.5px solid #000; font-size: 6.5px; margin-top: 4px; }
 .op-js th, .op-js td { border: 1px solid #000; padding: 1.5px 1px; text-align: center; vertical-align: middle; }
@@ -209,8 +212,17 @@
 .op-js .op-js-leader { background: #fef3c7; color: #b45309; }
 .op-js td.op-js-off-weekend { background: #fffbeb; }
 .op-js td.op-js-off-holiday { background: #fef2f2; }
-.op-js td.op-js-absent { border: 1.2px solid #e11d48; }
-.op-js td.op-js-code { font-weight: bold; }
+.op-js td.op-js-absent { border: 1.5px solid #be123c; }
+.op-js td.op-js-code { font-weight: bold; font-size: 7px; }
+/* Kehadiran: a solid strip under the code, so the mark reads at a glance on every shift colour. */
+.op-js td.op-js-marked { padding: 1px 0 0; }
+.op-js-mark { font-family: 'DejaVu Sans', sans-serif; font-size: 9px; line-height: 1; font-weight: bold; text-align: center; margin-top: 1px; padding: 1px 0; border-top: 0.6px solid #000; color: #fff; }
+.op-js-mark-hadir { background: #047857; }
+.op-js-mark-terlambat { background: #fbbf24; color: #000; }
+.op-js-mark-tidak_hadir { background: #be123c; }
+.op-js-mark-menunggu { background: #e2e8f0; color: #0f172a; }
+.op-js-mark-di_luar_jadwal { background: #6d28d9; }
+.op-js-key { font-family: 'DejaVu Sans', sans-serif; display: inline-block; font-size: 8px; line-height: 1; font-weight: bold; padding: 1px 4px; color: #fff; }
 
 /* Day / month matrices on landscape pages */
 .op-grid { font-size: 7px; }
@@ -244,6 +256,19 @@ td.op-absent { background: #ffe4e6; border: 1.2px solid #e11d48; }
 .op-pengesahan-sign td { width: 50%; text-align: center; vertical-align: top; padding-bottom: 18px; }
 .op-sign-space { height: 70px; }
 .op-sign-space img { max-height: 66px; max-width: 150px; }
-.op-chart { text-align: center; margin-top: 8px; }
-.op-chart img { width: 100%; max-width: 430px; }
-.op-chart.op-chart-pie img { max-width: 330px; }
+/* The resume fits one landscape sheet, so its kop and table sit tighter than on the other pages. */
+#sec-3 .op-kop { margin-bottom: 8px; }
+#sec-3 .op-kop-cell { padding: 2px 8px; line-height: 1.25; }
+#sec-3 .op-period { margin-bottom: 1px; line-height: 1.2; }
+.op-resume-note { font-size: 9pt; line-height: 1.2; margin: 0 0 5px; }
+.op-resume-charts { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 0 0 6px; }
+.op-resume-charts td { padding: 0; vertical-align: top; }
+.op-resume-charts td + td { padding-left: 6px; }
+.op-resume-charts img { width: 100%; display: block; }
+.op-resume-bottom { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.op-resume-bottom > tbody > tr > td, .op-resume-bottom > tr > td { vertical-align: top; padding: 0; }
+.op-resume-bottom .op-data { margin-top: 0; font-size: 9px; line-height: 1.1; }
+.op-resume-bottom .op-data th, .op-resume-bottom .op-data td { padding: 1px 4px; }
+.op-resume-bottom .op-pengesahan-sign { margin-top: 0; font-size: 9.5pt; line-height: 1.3; }
+.op-resume-bottom .op-pengesahan-sign td { padding-bottom: 0; }
+.op-resume-bottom td.op-resume-sign { padding-left: 14px; }

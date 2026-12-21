@@ -1,15 +1,8 @@
 import { Head, router } from '@inertiajs/react';
-import {
-    ClipboardPaste,
-    Download,
-    Eye,
-    Loader2,
-    Save,
-    Timer,
-    Zap,
-} from 'lucide-react';
+import { ClipboardPaste, Loader2, Save, Timer, Zap } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { EmptyState } from '@/components/empty-state';
+import { ExportActions, PhoneExportActions } from '@/components/export-actions';
 import { DayStrip } from '@/components/mobile/day-strip';
 import { StickyActionBar } from '@/components/mobile/sticky-action-bar';
 import { formatStamp } from '@/components/monitoring/shared';
@@ -349,11 +342,18 @@ export function MesinHarianPage({
                 }
             }}
             className={cn(
-                'w-full px-2 text-right tabular-nums outline-none focus:bg-yellow-50 focus-visible:ring-0 dark:focus:bg-yellow-950/40 disabled:cursor-default disabled:opacity-100',
+                'w-full px-2 text-right tabular-nums outline-none focus:bg-yellow-50 focus-visible:ring-0 disabled:cursor-default disabled:opacity-100 dark:focus:bg-yellow-950/40',
                 className,
             )}
         />
     );
+
+    const exportProps = {
+        pdfUrl: config.routes.pdf({ query }).url,
+        name: config.title,
+        dirty,
+        children: <>{!compact && saveButton}</>,
+    };
 
     return (
         <>
@@ -365,81 +365,62 @@ export function MesinHarianPage({
                 )}
             >
                 {!compact && (
-                <PageHeader
-                    title={config.title}
-                    description={`${config.description} — ${unit.name}, ${period_label}.`}
-                    actions={
-                        <>
-                            <Button variant="outline" asChild>
-                                <a
-                                    href={config.routes.pdf({ query }).url}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                >
-                                    <Eye className="size-4" /> Pratinjau PDF
-                                </a>
-                            </Button>
-                            <Button variant="outline" asChild>
-                                <a
-                                    href={
-                                        config.routes.pdf({
-                                            query: { ...query, download: 1 },
-                                        }).url
-                                    }
-                                >
-                                    <Download className="size-4" /> Unduh
-                                </a>
-                            </Button>
-                            {!compact && saveButton}
-                        </>
-                    }
-                />
+                    <PageHeader
+                        title={config.title}
+                        description={`${config.description} — ${unit.name}, ${period_label}.`}
+                        actions={<PhoneExportActions {...exportProps} />}
+                    />
                 )}
 
                 {!compact && (
-                <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-secondary p-3">
-                    <OperasiSelect
-                        label="Unit Layanan (UL)"
-                        className="w-52"
-                        value={String(filters.unit_id)}
-                        onChange={(value) => visit({ unit_id: Number(value) })}
-                        options={units.map((u) => ({
-                            value: String(u.id),
-                            label: u.name,
-                        }))}
-                    />
-                    <OperasiSelect
-                        label="Bulan"
-                        className="w-36"
-                        value={String(filters.month)}
-                        onChange={(value) => visit({ month: Number(value) })}
-                        options={OPERASI_MONTHS.map((label, index) => ({
-                            value: String(index + 1),
-                            label,
-                        }))}
-                    />
-                    <OperasiSelect
-                        label="Tahun"
-                        className="w-28"
-                        value={String(filters.year)}
-                        onChange={(value) => visit({ year: Number(value) })}
-                        options={YEARS.map((y) => ({
-                            value: String(y),
-                            label: String(y),
-                        }))}
-                    />
-                    <p className="ml-auto self-center text-[13px] text-muted-foreground">
-                        {dirty && can_write ? (
-                            <span className="font-medium text-amber-700">
-                                Ada perubahan yang belum disimpan
-                            </span>
-                        ) : saved_at ? (
-                            `Tersimpan ${formatStamp(saved_at)}`
-                        ) : (
-                            'Belum pernah disimpan'
-                        )}
-                    </p>
-                </div>
+                    <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-secondary p-3">
+                        <OperasiSelect
+                            label="Unit Layanan (UL)"
+                            className="w-52"
+                            value={String(filters.unit_id)}
+                            onChange={(value) =>
+                                visit({ unit_id: Number(value) })
+                            }
+                            options={units.map((u) => ({
+                                value: String(u.id),
+                                label: u.name,
+                            }))}
+                        />
+                        <OperasiSelect
+                            label="Bulan"
+                            className="w-36"
+                            value={String(filters.month)}
+                            onChange={(value) =>
+                                visit({ month: Number(value) })
+                            }
+                            options={OPERASI_MONTHS.map((label, index) => ({
+                                value: String(index + 1),
+                                label,
+                            }))}
+                        />
+                        <OperasiSelect
+                            label="Tahun"
+                            className="w-28"
+                            value={String(filters.year)}
+                            onChange={(value) => visit({ year: Number(value) })}
+                            options={YEARS.map((y) => ({
+                                value: String(y),
+                                label: String(y),
+                            }))}
+                        />
+                        <p className="ml-auto self-center text-[13px] text-muted-foreground md:ml-0">
+                            {dirty && can_write ? (
+                                <span className="font-medium text-amber-700">
+                                    Ada perubahan yang belum disimpan
+                                </span>
+                            ) : saved_at ? (
+                                `Tersimpan ${formatStamp(saved_at)}`
+                            ) : (
+                                'Belum pernah disimpan'
+                            )}
+                        </p>
+                        <ExportActions {...exportProps} />
+                    </div>
                 )}
 
                 {machines.length === 0 ? (
@@ -451,7 +432,12 @@ export function MesinHarianPage({
                     </section>
                 ) : (
                     <>
-                        <div className={cn('grid grid-cols-2 gap-3 lg:grid-cols-4', compact && 'hidden')}>
+                        <div
+                            className={cn(
+                                'grid grid-cols-2 gap-3 lg:grid-cols-4',
+                                compact && 'hidden',
+                            )}
+                        >
                             <SummaryCard
                                 label={
                                     config.mode === 'max'
@@ -491,15 +477,27 @@ export function MesinHarianPage({
                                 <Zap className="size-4 shrink-0" />
                                 {from_logsheet ? (
                                     <span className="flex-1">
-                                        Beban tertinggi tiap mesin per hari diambil otomatis dari
-                                        <b> LOAD (kW) tertinggi di Logsheet Operator</b>. Nilai dapat
-                                        dikoreksi langsung di sini tanpa mengubah data Logsheet Operator.
+                                        Beban tertinggi tiap mesin per hari
+                                        diambil otomatis dari
+                                        <b>
+                                            {' '}
+                                            LOAD (kW) tertinggi di Logsheet
+                                            Operator
+                                        </b>
+                                        . Nilai dapat dikoreksi langsung di sini
+                                        tanpa mengubah data Logsheet Operator.
                                     </span>
                                 ) : (
                                     <span className="flex-1">
-                                        Jumlah gangguan tiap mesin per hari dihitung otomatis dari
-                                        <b> stop karena gangguan di Start Stop Engine / Logsheet Operator</b>.
-                                        Nilai dapat dikoreksi langsung di sini tanpa mengubah data Operator.
+                                        Jumlah gangguan tiap mesin per hari
+                                        dihitung otomatis dari
+                                        <b>
+                                            {' '}
+                                            stop karena gangguan di Start Stop
+                                            Engine / Logsheet Operator
+                                        </b>
+                                        . Nilai dapat dikoreksi langsung di sini
+                                        tanpa mengubah data Operator.
                                     </span>
                                 )}
                             </div>
@@ -585,78 +583,126 @@ export function MesinHarianPage({
                                     {automatic && !cellsEditable ? (
                                         <div className="flex flex-col gap-2">
                                             <p className="text-[12px] text-sky-700 dark:text-sky-300">
-                                                {from_logsheet ? 'Beban otomatis dari LOAD tertinggi Logsheet Operator.' : 'Jumlah otomatis dari stop gangguan di Start Stop Engine.'}
+                                                {from_logsheet
+                                                    ? 'Beban otomatis dari LOAD tertinggi Logsheet Operator.'
+                                                    : 'Jumlah otomatis dari stop gangguan di Start Stop Engine.'}
                                             </p>
                                             {machines.map((machine) => {
-                                                const beban = toNumber(readings[machine.id]?.[selectedDay]);
-                                                const cap = toNumber(mampu[machine.id]);
+                                                const beban = toNumber(
+                                                    readings[machine.id]?.[
+                                                        selectedDay
+                                                    ],
+                                                );
+                                                const cap = toNumber(
+                                                    mampu[machine.id],
+                                                );
 
                                                 return (
-                                                    <div key={machine.id} className="flex items-center gap-3 rounded-lg border border-border p-2.5">
+                                                    <div
+                                                        key={machine.id}
+                                                        className="flex items-center gap-3 rounded-lg border border-border p-2.5"
+                                                    >
                                                         <div className="min-w-0 flex-1">
-                                                            <p className="truncate text-[14px] font-semibold text-foreground">{machine.name}</p>
+                                                            <p className="truncate text-[14px] font-semibold text-foreground">
+                                                                {machine.name}
+                                                            </p>
                                                             <p className="text-[12px] text-muted-foreground">
                                                                 {from_start_stop
                                                                     ? beban > 0
                                                                         ? 'Dari Start Stop Engine'
                                                                         : 'Tidak ada gangguan'
-                                                                    : beban > 0 && cap > 0
+                                                                    : beban >
+                                                                            0 &&
+                                                                        cap > 0
                                                                       ? `${Math.round((beban / cap) * 100)}% dari daya mampu`
-                                                                      : beban > 0
+                                                                      : beban >
+                                                                          0
                                                                         ? 'Dari logsheet'
                                                                         : 'Belum ada logsheet'}
                                                             </p>
                                                         </div>
-                                                        <div className={cn('rounded-md px-2.5 py-1 text-right tabular-nums', beban > 0 ? 'bg-sky-100 text-sky-900 dark:bg-sky-950/50 dark:text-sky-100' : 'bg-muted text-muted-foreground')}>
-                                                            <span className="text-[17px] font-bold">{beban > 0 ? NUMBER.format(beban) : '–'}</span>
-                                                            <span className="ml-0.5 text-[11px]">{config.satuan}</span>
+                                                        <div
+                                                            className={cn(
+                                                                'rounded-md px-2.5 py-1 text-right tabular-nums',
+                                                                beban > 0
+                                                                    ? 'bg-sky-100 text-sky-900 dark:bg-sky-950/50 dark:text-sky-100'
+                                                                    : 'bg-muted text-muted-foreground',
+                                                            )}
+                                                        >
+                                                            <span className="text-[17px] font-bold">
+                                                                {beban > 0
+                                                                    ? NUMBER.format(
+                                                                          beban,
+                                                                      )
+                                                                    : '–'}
+                                                            </span>
+                                                            <span className="ml-0.5 text-[11px]">
+                                                                {config.satuan}
+                                                            </span>
                                                         </div>
                                                     </div>
                                                 );
                                             })}
                                         </div>
                                     ) : (
-                                    <div className="flex flex-col gap-2">
-                                        {automatic && (
-                                            <p className="text-[12px] text-sky-700 dark:text-sky-300">
-                                                {from_logsheet
-                                                    ? 'Otomatis dari Logsheet Operator (dapat dikoreksi tanpa mengubah data Operator).'
-                                                    : 'Otomatis dari Start Stop Engine / Logsheet Operator (dapat dikoreksi tanpa mengubah data Operator).'}
-                                            </p>
-                                        )}
-                                        <div className="grid grid-cols-2 gap-2">
-                                            {machines.map((machine) => (
-                                                <label
-                                                    key={machine.id}
-                                                    className="flex flex-col gap-1 text-[12px] text-muted-foreground"
-                                                >
-                                                    {machine.name}
-                                                    {input(
-                                                        machine,
-                                                        selectedDay,
-                                                        'h-10 rounded-md border border-border bg-background text-sm',
-                                                    )}
-                                                </label>
-                                            ))}
+                                        <div className="flex flex-col gap-2">
+                                            {automatic && (
+                                                <p className="text-[12px] text-sky-700 dark:text-sky-300">
+                                                    {from_logsheet
+                                                        ? 'Otomatis dari Logsheet Operator (dapat dikoreksi tanpa mengubah data Operator).'
+                                                        : 'Otomatis dari Start Stop Engine / Logsheet Operator (dapat dikoreksi tanpa mengubah data Operator).'}
+                                                </p>
+                                            )}
+                                            <div className="grid grid-cols-2 gap-2">
+                                                {machines.map((machine) => (
+                                                    <label
+                                                        key={machine.id}
+                                                        className="flex flex-col gap-1 text-[12px] text-muted-foreground"
+                                                    >
+                                                        {machine.name}
+                                                        {input(
+                                                            machine,
+                                                            selectedDay,
+                                                            'h-10 rounded-md border border-border bg-background text-sm',
+                                                        )}
+                                                    </label>
+                                                ))}
+                                            </div>
                                         </div>
-                                    </div>
                                     )}
                                 </div>
                                 {daya_mampu && (
                                     <div className="rounded-xl border border-orange-200 bg-orange-50 p-3 dark:border-orange-900 dark:bg-orange-950/30">
-                                        <h2 className="mb-2 text-sm font-semibold text-orange-950 dark:text-orange-100">Daya mampu (kW)</h2>
+                                        <h2 className="mb-2 text-sm font-semibold text-orange-950 dark:text-orange-100">
+                                            Daya mampu (kW)
+                                        </h2>
                                         <div className="grid grid-cols-2 gap-2">
                                             {machines.map((machine) => (
-                                                <label key={machine.id} className="flex flex-col gap-1 text-[12px] text-orange-900 dark:text-orange-200">
+                                                <label
+                                                    key={machine.id}
+                                                    className="flex flex-col gap-1 text-[12px] text-orange-900 dark:text-orange-200"
+                                                >
                                                     {machine.name}
                                                     <input
                                                         type="text"
                                                         inputMode="decimal"
-                                                        value={mampu[machine.id] ?? ''}
+                                                        value={
+                                                            mampu[machine.id] ??
+                                                            ''
+                                                        }
                                                         readOnly={!can_write}
                                                         onChange={(e) =>
-                                                            /^\d*([.,]\d{0,2})?$/.test(e.target.value) &&
-                                                            setMampu((current) => ({ ...current, [machine.id]: e.target.value }))
+                                                            /^\d*([.,]\d{0,2})?$/.test(
+                                                                e.target.value,
+                                                            ) &&
+                                                            setMampu(
+                                                                (current) => ({
+                                                                    ...current,
+                                                                    [machine.id]:
+                                                                        e.target
+                                                                            .value,
+                                                                }),
+                                                            )
                                                         }
                                                         className="h-10 w-full rounded-md border border-orange-200 bg-background px-2 text-right text-sm font-semibold tabular-nums outline-none focus:ring-2 focus:ring-primary dark:border-orange-900"
                                                         aria-label={`Daya mampu ${machine.name}`}
@@ -671,7 +717,7 @@ export function MesinHarianPage({
                             <section className="overflow-hidden rounded-md border border-border bg-card">
                                 <div className="overflow-x-auto">
                                     <table
-                                        className="w-full border-collapse border-2 border-black text-[13px] dark:border-white [&_td]:border-black [&_th]:border-black dark:[&_td]:border-white/60 dark:[&_th]:border-white"
+                                        className="w-full border-collapse border-2 border-black text-[13px] dark:border-white [&_td]:border-black dark:[&_td]:border-white/60 [&_th]:border-black dark:[&_th]:border-white"
                                         data-keep-table
                                     >
                                         <thead>
@@ -804,7 +850,13 @@ export function MesinHarianPage({
                                                             key={machine.id}
                                                             className={cn(
                                                                 'border border-border p-0',
-                                                                automatic && readings[machine.id]?.[day] !== undefined && 'bg-sky-50 dark:bg-sky-950/30',
+                                                                automatic &&
+                                                                    readings[
+                                                                        machine
+                                                                            .id
+                                                                    ]?.[day] !==
+                                                                        undefined &&
+                                                                    'bg-sky-50 dark:bg-sky-950/30',
                                                             )}
                                                         >
                                                             {input(

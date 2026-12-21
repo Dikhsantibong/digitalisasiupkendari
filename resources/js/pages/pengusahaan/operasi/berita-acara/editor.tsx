@@ -1,6 +1,7 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { ArrowLeft, Eye, Loader2, RotateCcw, Save } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
+import { ExportActions } from '@/components/export-actions';
 import { StickyActionBar } from '@/components/mobile/sticky-action-bar';
 import {
     OPERASI_MONTHS,
@@ -691,27 +692,29 @@ export default function BeritaAcaraEditor({
                     title={`${type.label} — ${unit.name}`}
                     description="Lengkapi formulir berita acara, simpan, lalu lihat hasil cetaknya di Pratinjau PDF."
                     actions={
-                        <>
-                            {can_create && (
+                        compact && (
+                            <>
+                                {can_create && (
+                                    <Button
+                                        variant="outline"
+                                        onClick={handleRecalculate}
+                                        title="Muat ulang angka dari data sistem"
+                                    >
+                                        <RotateCcw className="size-4" />
+                                        Hitung Ulang Data
+                                    </Button>
+                                )}
                                 <Button
                                     variant="outline"
-                                    onClick={handleRecalculate}
-                                    title="Muat ulang angka dari data sistem"
+                                    onClick={openPreview}
+                                    disabled={isSaving}
                                 >
-                                    <RotateCcw className="size-4" />
-                                    Hitung Ulang Data
+                                    <Eye className="size-4" />
+                                    Pratinjau PDF
                                 </Button>
-                            )}
-                            <Button
-                                variant="outline"
-                                onClick={openPreview}
-                                disabled={isSaving}
-                            >
-                                <Eye className="size-4" />
-                                Pratinjau PDF
-                            </Button>
-                            {!compact && saveButton}
-                        </>
+                                {!compact && saveButton}
+                            </>
+                        )
                     }
                 />
 
@@ -761,9 +764,29 @@ export default function BeritaAcaraEditor({
                             label: String(y),
                         }))}
                     />
-                    <p className="ml-auto self-center text-[13px] text-muted-foreground">
+                    <p className="ml-auto self-center text-[13px] text-muted-foreground md:ml-0">
                         {saved ? 'Tersimpan' : 'Belum pernah disimpan'}
                     </p>
+                    <ExportActions
+                        pdfUrl={pdf_url}
+                        name={type.label}
+                        onPdf={openPreview}
+                        beforeExcel={
+                            can_create ? (run) => handleSave(run) : undefined
+                        }
+                    >
+                        {can_create && (
+                            <Button
+                                variant="outline"
+                                onClick={handleRecalculate}
+                                title="Muat ulang angka dari data sistem"
+                            >
+                                <RotateCcw className="size-4" />
+                                Hitung Ulang Data
+                            </Button>
+                        )}
+                        {saveButton}
+                    </ExportActions>
                 </div>
 
                 <div className="flex flex-col gap-4">

@@ -218,7 +218,7 @@ class PengusahaanStandMeterController extends Controller
 
         $filename = "Stand_Flow_Meter_{$fuelName}_{$pdfUnit->name}_{$month}_{$year}.pdf";
 
-        return $pdf->download($filename);
+        return $request->boolean('download') ? $pdf->download($filename) : $pdf->stream($filename);
     }
 
     /**

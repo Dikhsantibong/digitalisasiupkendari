@@ -3,16 +3,15 @@ import {
     ArrowLeft,
     CheckCircle2,
     Filter,
-    Printer,
     RotateCcw,
     Save,
     Shield,
     Sparkles,
-    Trash2,
     UserCheck,
     Users,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { ExportActions } from '@/components/export-actions';
 import {
     K3MobileActionRow,
     K3MobileFilterCard,
@@ -39,6 +38,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import k3Pengusahaan from '@/routes/k3/pengusahaan';
+import { pdf as k3PengusahaanPdf } from '@/routes/k3/pengusahaan';
 import k3PengusahaanApelKeamanan from '@/routes/k3/pengusahaan/apel-keamanan';
 import type { IdName } from '@/types';
 
@@ -354,7 +354,7 @@ export default function PengusahaanApelKeamananPage(props: Props) {
     if (compact) {
         return (
             <>
-                <Head title={`Checklist Apel Keamanan â€” ${unit.name}`} />
+                <Head title={`Checklist Apel Keamanan — ${unit.name}`} />
                 <style>{PRINT_CSS}</style>
                 <div
                     className={`flex flex-1 flex-col gap-3 p-3 print:hidden ${can_write ? 'pb-24' : 'pb-16'}`}
@@ -391,11 +391,11 @@ export default function PengusahaanApelKeamananPage(props: Props) {
                                 }
                                 options={[
                                     { value: 'all', label: 'Semua Hari' },
-                                    { value: '1-10', label: 'Tgl 1 â€“ 10' },
-                                    { value: '11-20', label: 'Tgl 11 â€“ 20' },
+                                    { value: '1-10', label: 'Tgl 1 – 10' },
+                                    { value: '11-20', label: 'Tgl 11 – 20' },
                                     {
                                         value: '21-end',
-                                        label: 'Tgl 21 â€“ Akhir',
+                                        label: 'Tgl 21 – Akhir',
                                     },
                                 ]}
                                 className="w-full"
@@ -432,9 +432,9 @@ export default function PengusahaanApelKeamananPage(props: Props) {
                             tanggal: dmyToIso(it.tanggal) || it.tanggal,
                         }))}
                         rowKey={(it) => it._key}
-                        title={(it) => `Hari #${it.hari_ke} Â· ${it.shift}`}
+                        title={(it) => `Hari #${it.hari_ke} · ${it.shift}`}
                         subtitle={(it) =>
-                            `Regu ${it.tim_regu || '-'} Â· ${it.jumlah_personil} pers Â· ${it.kelengkapan_atribut}`
+                            `Regu ${it.tim_regu || '-'} · ${it.jumlah_personil} pers · ${it.kelengkapan_atribut}`
                         }
                         canWrite={can_write}
                         fields={[
@@ -444,7 +444,7 @@ export default function PengusahaanApelKeamananPage(props: Props) {
                                 type: 'display',
                                 span: 2,
                                 display: (it) =>
-                                    `Hari #${it.hari_ke}${it.tanggal ? ` Â· ${isoToDmy(it.tanggal)}` : ''}`,
+                                    `Hari #${it.hari_ke}${it.tanggal ? ` · ${isoToDmy(it.tanggal)}` : ''}`,
                             },
                             {
                                 key: 'tim_regu',
@@ -526,7 +526,7 @@ export default function PengusahaanApelKeamananPage(props: Props) {
                                 }}
                                 rows={2}
                                 disabled={!can_write}
-                                placeholder="Catatan apel keamananâ€¦"
+                                placeholder="Catatan apel keamanan…"
                                 className="text-xs"
                             />
                         </label>
@@ -554,7 +554,7 @@ export default function PengusahaanApelKeamananPage(props: Props) {
                                 className="gap-1.5"
                             >
                                 <Save className="size-4" />
-                                {saving ? 'Menyimpanâ€¦' : 'Simpan'}
+                                {saving ? 'Menyimpan…' : 'Simpan'}
                             </Button>
                         </StickyActionBar>
                     )}
@@ -567,7 +567,7 @@ export default function PengusahaanApelKeamananPage(props: Props) {
         <div className="space-y-6 p-6">
             <style>{PRINT_CSS}</style>
 
-            <Head title={`Laporan Apel Satuan Keamanan â€” ${unit.name}`} />
+            <Head title={`Laporan Apel Satuan Keamanan — ${unit.name}`} />
 
             {/* Back Button & Header Bar */}
             <div className="no-print flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -611,50 +611,12 @@ export default function PengusahaanApelKeamananPage(props: Props) {
                         </p>
                     </div>
                 </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => window.print()}
-                        className="gap-1.5"
-                    >
-                        <Printer className="size-4" />
-                        <span>Cetak Dokumen</span>
-                    </Button>
-
-                    {dirty && can_write && (
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={resetChanges}
-                            className="gap-1.5 text-muted-foreground"
-                        >
-                            <RotateCcw className="size-4" />
-                            <span>Reset</span>
-                        </Button>
-                    )}
-
-                    {can_write && (
-                        <Button
-                            size="sm"
-                            onClick={handleSubmit}
-                            disabled={saving}
-                            className="gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90"
-                        >
-                            <Save className="size-4" />
-                            <span>
-                                {saving ? 'Menyimpan...' : 'Simpan Data'}
-                            </span>
-                        </Button>
-                    )}
-                </div>
             </div>
 
             {/* Filter Card & Summary Stats */}
-            <Card className="no-print p-4">
-                <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Card className="no-print p-3">
+                <div className="flex flex-wrap items-end gap-4">
+                    <div className="flex flex-wrap items-end gap-3">
                         <OperasiSelect
                             label="Unit Layanan (UL)"
                             value={String(filters.unit_id)}
@@ -687,9 +649,46 @@ export default function PengusahaanApelKeamananPage(props: Props) {
                             onChange={(val) => handleFilterChange('year', val)}
                         />
                     </div>
+                    <ExportActions
+                        pdfUrl={
+                            k3PengusahaanPdf('apel-keamanan', {
+                                query: {
+                                    unit_id: filters.unit_id,
+                                    month: filters.month,
+                                    year: filters.year,
+                                },
+                            }).url
+                        }
+                        name="Laporan Apel Satuan Keamanan"
+                        dirty={dirty}
+                    >
+                        {dirty && can_write && (
+                            <Button
+                                variant="ghost"
+                                onClick={resetChanges}
+                                className="gap-1.5 text-muted-foreground"
+                            >
+                                <RotateCcw className="size-4" />
+                                <span>Reset</span>
+                            </Button>
+                        )}
+
+                        {can_write && (
+                            <Button
+                                onClick={handleSubmit}
+                                disabled={saving}
+                                className="gap-1.5"
+                            >
+                                <Save className="size-4" />
+                                <span>
+                                    {saving ? 'Menyimpan...' : 'Simpan'}
+                                </span>
+                            </Button>
+                        )}
+                    </ExportActions>
 
                     {/* Quick summary badges */}
-                    <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="flex w-full flex-wrap items-center gap-2.5">
                         <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
                             <Shield className="size-3.5 text-muted-foreground" />
                             <span>
@@ -765,7 +764,7 @@ export default function PengusahaanApelKeamananPage(props: Props) {
                                             : 'text-muted-foreground hover:text-foreground'
                                     }`}
                                 >
-                                    Tgl 1â€“10
+                                    Tgl 1–10
                                 </button>
                                 <button
                                     type="button"
@@ -776,7 +775,7 @@ export default function PengusahaanApelKeamananPage(props: Props) {
                                             : 'text-muted-foreground hover:text-foreground'
                                     }`}
                                 >
-                                    Tgl 11â€“20
+                                    Tgl 11–20
                                 </button>
                                 <button
                                     type="button"
@@ -787,7 +786,7 @@ export default function PengusahaanApelKeamananPage(props: Props) {
                                             : 'text-muted-foreground hover:text-foreground'
                                     }`}
                                 >
-                                    Tgl 21â€“{stats.totalDays}
+                                    Tgl 21–{stats.totalDays}
                                 </button>
                             </div>
                         </div>
@@ -1202,7 +1201,7 @@ export default function PengusahaanApelKeamananPage(props: Props) {
                                                 />
                                             ) : (
                                                 <span>
-                                                    {it.keterangan || 'â€”'}
+                                                    {it.keterangan || '—'}
                                                 </span>
                                             )}
                                         </td>

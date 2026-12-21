@@ -99,3 +99,8 @@ Monitoring FLM and Kondisi Abnormal cut off the Eviden columns: dompdf never shr
 
 ## Master pelumas per unit diisi lewat migrasi (rename di tempat)
 Data pelumas dari user (Poasia 2026-11-26, Langara 2026-12-18) masuk lewat migrasi idempoten: baris lama yang namanya diketahui di-rename di tempat (id tetap → riwayat `operasi_pemakaian_pelumas_items`, `machine_lubricant_type`, opname tetap tersambung), yang belum ada dibuat, unit yang tidak ada di-skip. Jangan pernah delete. "Tambahkan" = jangan menonaktifkan jenis lain; "ganti/ini datanya" = sisanya dinonaktifkan (is_active=false).
+
+## Laporan Operasi: IV Resume and V.1 Jadwal Shift (user, 2026-12-21)
+- `#sec-3` is ONE landscape sheet: kesimpulan sentence, `Chart3d::capaianGauge` + `capaianBars`, then table + signatures. Status limits live in `Chart3d::capaianStatus` (baik >= 90, cukup 60-89, kurang < 60, kosong = no target) and the status is always written out, never colour only.
+- `#sec-4-1` attendance marks are full-width colour strips (`op-js-mark-{status}`); over 20 people Non Shift starts on its own sheet. Only the report partial: the operator page keeps its own look.
+- Do NOT bump `LaporanDocumentController::BODY_VERSION` for a change of looks: saved documents of another version are ignored, which discards the user's edits. `#sec-4-1` is refreshed in saved documents anyway; `#sec-3` changes after "Muat Ulang dari Data".

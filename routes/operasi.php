@@ -251,6 +251,7 @@ Route::middleware(['auth', 'verified'])
 
         // Jam Pembangkit: the three typed sheets (and Jam Siap Ops) in one table — the menu the users open.
         Route::get('pengusahaan/jam-pembangkit', [PengusahaanJamPembangkitController::class, 'index'])->name('pengusahaan.jam-pembangkit.index');
+        Route::get('pengusahaan/jam-pembangkit/pdf', [PengusahaanJamPembangkitController::class, 'pdf'])->name('pengusahaan.jam-pembangkit.pdf');
         Route::post('pengusahaan/jam-pembangkit', [PengusahaanJamPembangkitController::class, 'store'])->name('pengusahaan.jam-pembangkit.store');
 
         // Jam Operasi / Jam Pemeliharaan / Jam Gangguan share one controller; Jam Siap Ops is derived from them.

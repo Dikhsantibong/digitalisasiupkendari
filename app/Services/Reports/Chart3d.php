@@ -99,65 +99,168 @@ class Chart3d
         return $this->dataUri($image);
     }
 
+    /** Ink and status colours of the capaian charts; the status is always written out too. */
+    private const CAPAIAN = [
+        'baik' => ['label' => 'Baik (90% ke atas)', 'rgb' => [22, 148, 74]],
+        'cukup' => ['label' => 'Cukup (60–89%)', 'rgb' => [245, 158, 11]],
+        'kurang' => ['label' => 'Perlu perhatian (di bawah 60%)', 'rgb' => [220, 38, 38]],
+        'kosong' => ['label' => 'Tidak dijadwalkan bulan ini', 'rgb' => [148, 163, 184]],
+    ];
+
+    /** The status of a capaian in percent; null = nothing was scheduled. */
+    public static function capaianStatus(?float $percent): string
+    {
+        return match (true) {
+            $percent === null => 'kosong',
+            round($percent) >= 90 => 'baik',
+            round($percent) >= 60 => 'cukup',
+            default => 'kurang',
+        };
+    }
+
     /**
-     * 3D clustered bars (one bar per series for each category) with value labels.
+     * Capaian of every kegiatan as a 3D horizontal bar: the pale track is the
+     * target (100 %), the coloured bar what was done, with the percentage and
+     * "realisasi / target" beside it. A kegiatan without a target says so
+     * instead of showing an empty 0 % bar.
      *
-     * @param  list<string>  $categories
-     * @param  array<string, list<int|float>>  $series  name => values per category
+     * @param  list<array{label: string, target: int|float, realisasi: int|float}>  $rows
      */
-    public function bars(string $title, array $categories, array $series, int $width = 1100, int $height = 460): string
+    public function capaianBars(string $title, array $rows, int $width = 1560, int $height = 560): string
     {
         $image = $this->canvas($width, $height);
-        $this->text($image, $title, 14, $width / 2, 26, [11, 37, 69], true, 'center');
+        [$ink, $muted] = [[15, 23, 42], [71, 85, 105]];
+        $this->text($image, $title, 18, 28, 40, [11, 37, 69], true);
 
-        $left = 60;
-        $right = $width - 30;
-        $top = 70;
-        $bottom = $height - 110;
-        $depth = 10;
-        $max = max(1, ...array_merge(...array_values(array_map(fn (array $v): array => array_map('floatval', $v), $series))));
-        $max = $this->niceMax($max);
+        $left = 500;
+        $right = $width - 330;
+        $percentX = $right + 120;
+        $countX = $width - 28;
+        $depth = 9;
+        $this->text($image, 'Capaian', 13, $percentX, 78, $muted, true, 'right');
+        $this->text($image, 'Realisasi / Target', 13, $countX, 78, $muted, true, 'right');
 
-        // Axis & grid.
-        $gridColor = imagecolorallocate($image, 226, 232, 240);
-        $axisColor = imagecolorallocate($image, 100, 116, 139);
-        for ($g = 0; $g <= 5; $g++) {
-            $y = (int) round($bottom - ($bottom - $top) * $g / 5);
-            imageline($image, $left, $y, $right, $y, $gridColor);
-            $this->text($image, (string) round($max * $g / 5), 9, $left - 8, $y + 4, [71, 85, 105], false, 'right');
+        $top = 92;
+        $bottom = $height - 52;
+        $step = ($bottom - $top) / max(1, count($rows));
+        $barHeight = (int) min(28, $step * 0.56);
+
+        // 0 / 50 / 100 % guides behind the bars.
+        $guide = imagecolorallocate($image, 203, 213, 225);
+        foreach ([0, 50, 100] as $mark) {
+            $x = (int) round($left + ($right - $left) * $mark / 100);
+            imageline($image, $x, $top - 6, $x, $bottom, $guide);
+            $this->text($image, $mark.'%', 12, $x, $top - 12, $muted, false, 'center');
         }
-        imageline($image, $left, $top, $left, $bottom, $axisColor);
-        imageline($image, $left, $bottom, $right, $bottom, $axisColor);
 
-        $count = max(1, count($categories));
-        $groupWidth = ($right - $left) / $count;
-        $seriesCount = max(1, count($series));
-        $barWidth = min(38, ($groupWidth * 0.7) / $seriesCount);
+        foreach ($rows as $i => $row) {
+            $target = (float) $row['target'];
+            $percent = $target > 0 ? (float) $row['realisasi'] / $target * 100 : null;
+            $status = self::CAPAIAN[self::capaianStatus($percent)];
+            $y = (int) round($top + $step * $i + ($step - $barHeight + $depth) / 2);
+            $textY = $y + $barHeight - 6;
+            $this->text($image, mb_strimwidth($row['label'], 0, 44, '…'), 14.5, $left - 18, $textY, $ink, false, 'right');
 
-        foreach ($categories as $c => $category) {
-            $groupLeft = $left + $groupWidth * $c + ($groupWidth - $barWidth * $seriesCount) / 2;
-            $s = 0;
-            foreach ($series as $values) {
-                $value = (float) ($values[$c] ?? 0);
-                $x1 = (int) round($groupLeft + $barWidth * $s);
-                $x2 = (int) round($x1 + $barWidth - 4);
-                $y = (int) round($bottom - ($bottom - $top) * $value / $max);
+            if ($percent === null) {
+                $this->text($image, 'Tidak dijadwalkan bulan ini', 13, $left + 14, $textY, [100, 116, 139]);
+                $this->text($image, '–', 16, $percentX, $textY, $muted, true, 'right');
+                $this->text($image, $this->short((float) $row['realisasi']).' / 0', 14, $countX, $textY, $muted, false, 'right');
 
-                if ($value > 0) {
-                    imagefilledpolygon($image, [$x2, $y, $x2 + $depth, $y - $depth, $x2 + $depth, $bottom - $depth, $x2, $bottom], $this->color($image, $s, 0.6));
-                    imagefilledpolygon($image, [$x1, $y, $x1 + $depth, $y - $depth, $x2 + $depth, $y - $depth, $x2, $y], $this->color($image, $s, 1.25));
-                    imagefilledrectangle($image, $x1, $y, $x2, $bottom, $this->color($image, $s));
-                }
-                $this->text($image, $this->format($value), 8, ($x1 + $x2) / 2 + $depth / 2, $y - $depth - 4, [30, 41, 59], true, 'center');
-                $s++;
+                continue;
             }
 
-            $this->wrapped($image, $category, 8, $left + $groupWidth * $c + $groupWidth / 2, $bottom + 16, (int) $groupWidth - 6);
+            $this->solidBox($image, $left, $y, $right, $y + $barHeight, $depth, [226, 232, 240]);
+            if ($percent > 0) {
+                $this->solidBox($image, $left, $y, max($left + 6, (int) round($left + ($right - $left) * min(100, $percent) / 100)), $y + $barHeight, $depth, $status['rgb']);
+            }
+            $this->text($image, round($percent).'%', 18, $percentX, $textY + 1, $ink, true, 'right');
+            $this->text($image, $this->short((float) $row['realisasi']).' / '.$this->short($target), 14, $countX, $textY, $ink, false, 'right');
         }
 
-        $this->legend($image, array_keys($series), array_fill(0, count($series), ''), $left, $height - 34, horizontal: true, maxWidth: $width - 40);
+        $x = 28;
+        foreach (self::CAPAIAN as $status) {
+            imagefilledrectangle($image, $x, $height - 34, $x + 18, $height - 16, imagecolorallocate($image, ...$status['rgb']));
+            $this->text($image, $status['label'], 13, $x + 28, $height - 18, [30, 41, 59]);
+            $x += 28 + $this->textWidth($status['label'], 13) + 40;
+        }
 
         return $this->dataUri($image);
+    }
+
+    /**
+     * The average capaian as one large 3D half-ring with its status in words and
+     * how many kegiatan are in each status.
+     *
+     * @param  list<array{label: string, target: int|float, realisasi: int|float}>  $rows
+     */
+    public function capaianGauge(string $title, array $rows, int $width = 760, int $height = 560): string
+    {
+        $image = $this->canvas($width, $height);
+        $this->text($image, $title, 18, $width / 2, 40, [11, 37, 69], true, 'center');
+
+        $percents = array_map(fn (array $r): ?float => (float) $r['target'] > 0 ? (float) $r['realisasi'] / (float) $r['target'] * 100 : null, $rows);
+        $scheduled = array_filter($percents, fn (?float $p): bool => $p !== null);
+        $average = $scheduled === [] ? null : array_sum($scheduled) / count($scheduled);
+        $status = self::CAPAIAN[self::capaianStatus($average)];
+
+        [$cx, $cy, $w, $h, $depth] = [(int) ($width / 2), 322, 540, 470, 34];
+        $end = (int) round(180 + 180 * min(100, (float) $average) / 100);
+        $shade = fn (array $rgb, float $s): int => imagecolorallocate($image, (int) ($rgb[0] * $s), (int) ($rgb[1] * $s), (int) ($rgb[2] * $s));
+        [$innerW, $innerH] = [(int) ($w * 0.6), (int) ($h * 0.6)];
+        for ($z = $depth; $z >= 0; $z--) {
+            $side = $z > 0;
+            imagefilledarc($image, $cx, $cy + $z, $w, $h, 180, 360, $side ? $shade([226, 232, 240], 0.75) : $shade([226, 232, 240], 1), IMG_ARC_PIE);
+            if ($average !== null && $end > 180) {
+                imagefilledarc($image, $cx, $cy + $z, $w, $h, 180, $end, $shade($status['rgb'], $side ? 0.62 : 1), IMG_ARC_PIE);
+            }
+        }
+        // The hole: its back wall shows the depth of the ring, then the white opening.
+        imagefilledarc($image, $cx, $cy, $innerW, $innerH, 180, 360, $shade([148, 163, 184], 1), IMG_ARC_PIE);
+        imagefilledarc($image, $cx, $cy + $depth, $innerW, $innerH, 180, 360, imagecolorallocate($image, 255, 255, 255), IMG_ARC_PIE);
+
+        $this->text($image, $average === null ? '–' : round($average).'%', 52, $cx, $cy + 14, [15, 23, 42], true, 'center');
+        $ring = ($w + $innerW) / 4;
+        $this->text($image, '0%', 13, $cx - $ring, $cy + $depth + 24, [71, 85, 105], false, 'center');
+        $this->text($image, '100%', 13, $cx + $ring, $cy + $depth + 24, [71, 85, 105], false, 'center');
+        $this->text($image, $average === null ? 'Belum ada jadwal bulan ini' : preg_replace('/\s*\(.*/', '', $status['label']), 20, $cx, $cy + 64, [15, 23, 42], true, 'center');
+
+        // How many kegiatan are in each status.
+        $counts = array_count_values(array_map(self::capaianStatus(...), $percents));
+        $names = ['baik' => 'Baik', 'cukup' => 'Cukup', 'kurang' => 'Perlu perhatian', 'kosong' => 'Tidak dijadwalkan'];
+        $slot = ($width - 40) / count($names);
+        $i = 0;
+        foreach ($names as $key => $name) {
+            $x1 = (int) round(20 + $slot * $i + 5);
+            $x2 = (int) round(20 + $slot * ($i + 1) - 5);
+            imagefilledrectangle($image, $x1, 434, $x2, 540, imagecolorallocate($image, 248, 250, 252));
+            imagefilledrectangle($image, $x1, 434, $x2, 442, imagecolorallocate($image, ...self::CAPAIAN[$key]['rgb']));
+            $this->text($image, (string) ($counts[$key] ?? 0), 28, ($x1 + $x2) / 2, 490, [15, 23, 42], true, 'center');
+            $this->text($image, $name, 12, ($x1 + $x2) / 2, 521, [51, 65, 85], false, 'center');
+            $i++;
+        }
+
+        return $this->dataUri($image);
+    }
+
+    /**
+     * A 3D box in one colour: front, darker side and lighter top.
+     *
+     * @param  array{0: int, 1: int, 2: int}  $rgb
+     */
+    private function solidBox(GdImage $image, int $x1, int $y, int $x2, int $base, int $depth, array $rgb): void
+    {
+        $dark = array_map(fn (int $c): int => (int) ($c * 0.68), $rgb);
+        $light = array_map(fn (int $c): int => (int) ($c + (255 - $c) * 0.35), $rgb);
+        imagefilledpolygon($image, [$x2, $y, $x2 + $depth, $y - $depth, $x2 + $depth, $base - $depth, $x2, $base], imagecolorallocate($image, ...$dark));
+        imagefilledpolygon($image, [$x1, $y, $x1 + $depth, $y - $depth, $x2 + $depth, $y - $depth, $x2, $y], imagecolorallocate($image, ...$light));
+        imagefilledrectangle($image, $x1, $y, $x2, $base, imagecolorallocate($image, ...$rgb));
+    }
+
+    private function textWidth(string $text, float $size): int
+    {
+        $box = imagettfbbox($size, 0, base_path('vendor/dompdf/dompdf/lib/fonts/DejaVuSans.ttf'), $text) ?: [0, 0, 0];
+
+        return $box[2] - $box[0];
     }
 
     /**

@@ -1,7 +1,8 @@
 import { Head, router } from '@inertiajs/react';
-import { Download, Eye, Loader2, Save } from 'lucide-react';
+import { Loader2, Save } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { EmptyState } from '@/components/empty-state';
+import { ExportActions, PhoneExportActions } from '@/components/export-actions';
 import { formatStamp } from '@/components/monitoring/shared';
 import {
     OPERASI_MONTHS,
@@ -175,6 +176,26 @@ export function RincianShell({
         );
     };
 
+    const exportProps = {
+        pdfUrl: routes.pdf({ query }).url,
+        name: title,
+        dirty,
+        children: (
+            <>
+                {props.can_write && (
+                    <Button onClick={onSave} disabled={saving || !dirty}>
+                        {saving ? (
+                            <Loader2 className="size-4 animate-spin" />
+                        ) : (
+                            <Save className="size-4" />
+                        )}
+                        Simpan
+                    </Button>
+                )}
+            </>
+        ),
+    };
+
     return (
         <>
             <Head title={title} />
@@ -182,43 +203,7 @@ export function RincianShell({
                 <PageHeader
                     title={title}
                     description={`${description} — ${unit.name}, ${period_label}.`}
-                    actions={
-                        <>
-                            <Button variant="outline" asChild>
-                                <a
-                                    href={routes.pdf({ query }).url}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                >
-                                    <Eye className="size-4" /> Pratinjau PDF
-                                </a>
-                            </Button>
-                            <Button variant="outline" asChild>
-                                <a
-                                    href={
-                                        routes.pdf({
-                                            query: { ...query, download: 1 },
-                                        }).url
-                                    }
-                                >
-                                    <Download className="size-4" /> Unduh
-                                </a>
-                            </Button>
-                            {props.can_write && (
-                                <Button
-                                    onClick={onSave}
-                                    disabled={saving || !dirty}
-                                >
-                                    {saving ? (
-                                        <Loader2 className="size-4 animate-spin" />
-                                    ) : (
-                                        <Save className="size-4" />
-                                    )}
-                                    Simpan
-                                </Button>
-                            )}
-                        </>
-                    }
+                    actions={<PhoneExportActions {...exportProps} />}
                 />
 
                 <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-secondary p-3">
@@ -253,7 +238,7 @@ export function RincianShell({
                         }))}
                     />
                     {filtersExtra}
-                    <p className="ml-auto self-center text-[13px] text-muted-foreground">
+                    <p className="ml-auto self-center text-[13px] text-muted-foreground md:ml-0">
                         {dirty ? (
                             <span className="font-medium text-amber-700">
                                 Ada perubahan yang belum disimpan
@@ -264,6 +249,7 @@ export function RincianShell({
                             'Belum pernah disimpan'
                         )}
                     </p>
+                    <ExportActions {...exportProps} />
                 </div>
 
                 {empty ? (

@@ -4,12 +4,12 @@ import {
     ArrowLeft,
     CheckCircle2,
     Plus,
-    Printer,
     RotateCcw,
     Save,
     Trash2,
 } from 'lucide-react';
 import { useState } from 'react';
+import { ExportActions } from '@/components/export-actions';
 import {
     K3MobileFilterCard,
     K3MobileHeader,
@@ -29,6 +29,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import k3Pengusahaan from '@/routes/k3/pengusahaan';
+import { pdf as k3PengusahaanPdf } from '@/routes/k3/pengusahaan';
 import k3PengusahaanKecelakaanInstalasi from '@/routes/k3/pengusahaan/kecelakaan-instalasi';
 import type { IdName } from '@/types';
 
@@ -227,7 +228,7 @@ export default function PengusahaanKecelakaanInstalasiPage(props: Props) {
         return (
             <>
                 <Head
-                    title={`Laporan Bulanan Kecelakaan Instalasi â€” ${unit.name}`}
+                    title={`Laporan Bulanan Kecelakaan Instalasi — ${unit.name}`}
                 />
                 <style>{PRINT_CSS}</style>
                 <div
@@ -299,7 +300,7 @@ export default function PengusahaanKecelakaanInstalasiPage(props: Props) {
                                 it.lokasi_kejadian || `Kejadian #${it.no_urut}`
                             }
                             subtitle={(it) =>
-                                `${it.tanggal_kejadian || '-'} Â· ${it.fungsi || '-'} Â· Rugi Rp ${formatCurrency(it.kerugian_material)}`
+                                `${it.tanggal_kejadian || '-'} · ${it.fungsi || '-'} · Rugi Rp ${formatCurrency(it.kerugian_material)}`
                             }
                             canWrite={can_write}
                             removeLabel="Hapus kejadian"
@@ -434,7 +435,7 @@ export default function PengusahaanKecelakaanInstalasiPage(props: Props) {
                                 className="gap-1.5"
                             >
                                 <Save className="size-4" />
-                                {saving ? 'Menyimpanâ€¦' : 'Simpan'}
+                                {saving ? 'Menyimpan…' : 'Simpan'}
                             </Button>
                         </StickyActionBar>
                     )}
@@ -446,7 +447,7 @@ export default function PengusahaanKecelakaanInstalasiPage(props: Props) {
     return (
         <>
             <Head
-                title={`Laporan Bulanan Kecelakaan Instalasi â€” ${unit.name}`}
+                title={`Laporan Bulanan Kecelakaan Instalasi — ${unit.name}`}
             />
             <style>{PRINT_CSS}</style>
 
@@ -490,62 +491,17 @@ export default function PengusahaanKecelakaanInstalasiPage(props: Props) {
                                 </Badge>
                             </div>
                             <p className="text-xs text-muted-foreground">
-                                Akses 2 â€” Laporan kejadian kecelakaan instalasi
+                                Akses 2 — Laporan kejadian kecelakaan instalasi
                                 dan kerugian material (Kepdir PT PLN No.
                                 0251.P/DIR/2016).
                             </p>
                         </div>
                     </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                        {can_write && (
-                            <ProjectPullButton
-                                onPull={applyPull}
-                                dirty={dirty || has_saved}
-                            />
-                        )}
-                        {dirty && (
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={resetChanges}
-                                disabled={saving}
-                                className="gap-1.5 text-xs text-muted-foreground"
-                            >
-                                <RotateCcw className="size-3.5" />
-                                Reset
-                            </Button>
-                        )}
-                        {can_write && (
-                            <Button
-                                size="sm"
-                                onClick={handleSubmit}
-                                disabled={saving}
-                                className="gap-1.5 text-xs"
-                            >
-                                <Save className="size-3.5" />
-                                {saving
-                                    ? 'Menyimpan...'
-                                    : has_saved
-                                      ? 'Simpan Perubahan'
-                                      : 'Simpan Data'}
-                            </Button>
-                        )}
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => window.print()}
-                            className="gap-1.5 text-xs"
-                        >
-                            <Printer className="size-3.5" />
-                            Cetak (A4 Landscape)
-                        </Button>
-                    </div>
                 </div>
 
                 {/* Filter and Status Switcher */}
-                <Card className="no-print p-4">
-                    <div className="flex flex-wrap items-end justify-between gap-4">
+                <Card className="no-print p-3">
+                    <div className="flex flex-wrap items-end gap-4">
                         <div className="flex flex-wrap items-end gap-3">
                             <OperasiSelect
                                 label="Unit Layanan (UL)"
@@ -583,10 +539,52 @@ export default function PengusahaanKecelakaanInstalasiPage(props: Props) {
                                 }
                             />
                         </div>
+                        <ExportActions
+                            pdfUrl={
+                                k3PengusahaanPdf('kecelakaan-instalasi', {
+                                    query: {
+                                        unit_id: filters.unit_id,
+                                        month: filters.month,
+                                        year: filters.year,
+                                    },
+                                }).url
+                            }
+                            name="Laporan Bulanan Kecelakaan Instalasi"
+                            dirty={dirty}
+                        >
+                            {can_write && (
+                                <ProjectPullButton
+                                    size="default"
+                                    onPull={applyPull}
+                                    dirty={dirty || has_saved}
+                                />
+                            )}
+                            {dirty && (
+                                <Button
+                                    variant="outline"
+                                    onClick={resetChanges}
+                                    disabled={saving}
+                                    className="gap-1.5 text-muted-foreground"
+                                >
+                                    <RotateCcw className="size-4" />
+                                    Reset
+                                </Button>
+                            )}
+                            {can_write && (
+                                <Button
+                                    onClick={handleSubmit}
+                                    disabled={saving}
+                                    className="gap-1.5"
+                                >
+                                    <Save className="size-4" />
+                                    {saving ? 'Menyimpan...' : 'Simpan'}
+                                </Button>
+                            )}
+                        </ExportActions>
 
                         {/* Status Toggle Buttons */}
                         {can_write && (
-                            <div className="flex flex-col gap-1.5">
+                            <div className="flex w-full flex-col gap-1.5">
                                 <span className="text-xs font-semibold text-muted-foreground">
                                     Kondisi Bulan Ini:
                                 </span>

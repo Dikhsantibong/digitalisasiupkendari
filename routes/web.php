@@ -14,6 +14,7 @@ use App\Http\Controllers\Portal\PortalController;
 use App\Http\Controllers\PublicMediaController;
 use App\Http\Controllers\PushSubscriptionController;
 use App\Http\Controllers\Reports\ReportAttachmentController;
+use App\Http\Controllers\Reports\ReportPdfFileController;
 use App\Http\Controllers\ReportWorkflowController;
 use App\Http\Controllers\SignatureVerificationController;
 use App\Http\Controllers\SlaController;
@@ -145,6 +146,15 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
             Route::post('setujui', [ReportWorkflowController::class, 'approve'])->name('approve');
             Route::post('sahkan', [ReportWorkflowController::class, 'ratify'])->name('ratify');
             Route::post('tolak', [ReportWorkflowController::class, 'reject'])->name('reject');
+        });
+
+    // Status & finished file of a report PDF rendered in the background (signed per account, see BackgroundReportPdf).
+    Route::prefix('laporan-pdf/{folder}/{key}')
+        ->name('report-pdf.')
+        ->where(['folder' => '[A-Za-z0-9_-]+', 'key' => '[a-f0-9]{40}'])
+        ->group(function (): void {
+            Route::get('status', [ReportPdfFileController::class, 'status'])->name('status');
+            Route::get('berkas/{filename}', [ReportPdfFileController::class, 'show'])->name('show');
         });
 
     // Supporting attachments (PDF / image) per report module + unit/UL + period, auto-merged into PDF export.

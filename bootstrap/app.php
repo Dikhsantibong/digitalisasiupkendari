@@ -4,6 +4,7 @@ use App\Http\Middleware\EnsureNotInMaintenance;
 use App\Http\Middleware\EnsureOperatorPengusahaanUnit;
 use App\Http\Middleware\EnsureReadOnlyAccess;
 use App\Http\Middleware\EnsureUserIsActive;
+use App\Http\Middleware\ExportPdfLayout;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleImpersonation;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -37,6 +38,7 @@ return Application::configure(basePath: dirname(__DIR__))
             EnsureReadOnlyAccess::class,
             EnsureOperatorPengusahaanUnit::class,
             StampDocumentAuditQr::class,
+            ExportPdfLayout::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

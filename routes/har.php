@@ -19,6 +19,7 @@ use App\Http\Controllers\Har\JadwalP0P5Controller;
 use App\Http\Controllers\Har\JadwalPatrolCheckController;
 use App\Http\Controllers\Har\JadwalPembuatanIkController;
 use App\Http\Controllers\Har\JadwalPiketOnCallController;
+use App\Http\Controllers\Har\JadwalProgram5s5rController;
 use App\Http\Controllers\Har\LaporanController;
 use App\Http\Controllers\Har\LaporanGangguanController;
 use App\Http\Controllers\Har\LaporanKegiatanController;
@@ -52,6 +53,7 @@ Route::middleware(['auth', 'verified'])
     ->group(function (): void {
         // FLM dari Operator: the operators' Monitoring FLM findings, closed by Pemeliharaan (user, 2026-11-24).
         Route::get('flm-operasi', [FlmOperasiController::class, 'index'])->name('flm-operasi.index');
+        Route::get('flm-operasi/pdf', [FlmOperasiController::class, 'pdf'])->name('flm-operasi.pdf');
         Route::post('flm-operasi/{flm}/close', [FlmOperasiController::class, 'close'])->whereNumber('flm')->name('flm-operasi.close');
         Route::get('jadwal', [JadwalController::class, 'index'])->name('jadwal.index');
         Route::get('jadwal/harian', [JadwalHarianController::class, 'index'])->name('jadwal.harian.index');
@@ -80,6 +82,9 @@ Route::middleware(['auth', 'verified'])
         Route::get('jadwal/meeting-pemeliharaan', [JadwalMeetingPemeliharaanController::class, 'index'])->name('jadwal.meeting-pemeliharaan.index');
         Route::post('jadwal/meeting-pemeliharaan', [JadwalMeetingPemeliharaanController::class, 'store'])->name('jadwal.meeting-pemeliharaan.store');
         Route::get('jadwal/meeting-pemeliharaan/pdf', [JadwalMeetingPemeliharaanController::class, 'pdf'])->name('jadwal.meeting-pemeliharaan.pdf');
+        Route::get('jadwal/program-5s-5r', [JadwalProgram5s5rController::class, 'index'])->name('jadwal.program-5s-5r.index');
+        Route::post('jadwal/program-5s-5r', [JadwalProgram5s5rController::class, 'store'])->name('jadwal.program-5s-5r.store');
+        Route::get('jadwal/program-5s-5r/pdf', [JadwalProgram5s5rController::class, 'pdf'])->name('jadwal.program-5s-5r.pdf');
         Route::get('jadwal/pembuatan-ik', [JadwalPembuatanIkController::class, 'index'])->name('jadwal.pembuatan-ik.index');
         Route::post('jadwal/pembuatan-ik', [JadwalPembuatanIkController::class, 'store'])->name('jadwal.pembuatan-ik.store');
         Route::get('jadwal/pembuatan-ik/pdf', [JadwalPembuatanIkController::class, 'pdf'])->name('jadwal.pembuatan-ik.pdf');
@@ -106,8 +111,10 @@ Route::middleware(['auth', 'verified'])
         Route::get('formulir/laporan-gangguan/{laporanGangguan}/pdf', [LaporanGangguanController::class, 'pdf'])->name('formulir.laporan-gangguan.pdf');
         // Akses 2 — Pengusahaan (TL & Staf): rencana & realisasi pemeliharaan rutin, pengukuran air & pelumas.
         Route::get('pengusahaan/rencana-realisasi', [ScheduleController::class, 'index'])->name('pengusahaan.rencana-realisasi.index');
+        Route::get('pengusahaan/rencana-realisasi/pdf', [ScheduleController::class, 'pdf'])->name('pengusahaan.rencana-realisasi.pdf');
         Route::post('pengusahaan/rencana-realisasi', [ScheduleController::class, 'store'])->name('pengusahaan.rencana-realisasi.store');
         Route::get('pengusahaan/laporan-kegiatan', [LaporanKegiatanController::class, 'index'])->name('pengusahaan.laporan-kegiatan.index');
+        Route::get('pengusahaan/laporan-kegiatan/pdf', [LaporanKegiatanController::class, 'pdf'])->name('pengusahaan.laporan-kegiatan.pdf');
         Route::post('pengusahaan/laporan-kegiatan', [LaporanKegiatanController::class, 'store'])->name('pengusahaan.laporan-kegiatan.store');
         // Akses 2 — Input Logistik (TL Pemeliharaan / TL Ophar & Staf, not the Project Leader or Koordinator).
         Route::get('pengusahaan/input-logistik', [InputLogistikController::class, 'index'])->name('pengusahaan.input-logistik.index');
@@ -134,9 +141,11 @@ Route::middleware(['auth', 'verified'])
         Route::get('input/p0-p5/pdf', [InspeksiP0P5Controller::class, 'pdf'])->name('input.p0-p5.pdf');
 
         Route::get('input/work-order', [WorkOrderController::class, 'index'])->name('input.work-order.index');
+        Route::get('input/work-order/pdf', [WorkOrderController::class, 'pdf'])->name('input.work-order.pdf');
         Route::post('input/work-order', [WorkOrderController::class, 'store'])->name('input.work-order.store');
 
         Route::get('input/service-request', [ServiceRequestController::class, 'index'])->name('input.service-request.index');
+        Route::get('input/service-request/pdf', [ServiceRequestController::class, 'pdf'])->name('input.service-request.pdf');
         Route::post('input/service-request', [ServiceRequestController::class, 'store'])->name('input.service-request.store');
 
         Route::get('input/activity', [ActivityController::class, 'index'])->name('input.activity.index');

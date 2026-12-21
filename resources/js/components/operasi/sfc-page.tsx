@@ -1,6 +1,6 @@
 import { Head, router } from '@inertiajs/react';
-import { Download, Eye } from 'lucide-react';
 import { EmptyState } from '@/components/empty-state';
+import { ExportActions, PhoneExportActions } from '@/components/export-actions';
 import {
     MobileDaySheet,
     MobileMonthSummary,
@@ -98,6 +98,11 @@ export function SfcPage({
     const machines = groups.flatMap((group) => group.machines);
     const fuelLabel = fuels.map((fuel) => fuel.code).join(' + ') || 'BBM';
 
+    const exportProps = {
+        pdfUrl: routes.pdf({ query }).url,
+        name: title,
+    };
+
     return (
         <>
             <Head title={title} />
@@ -105,30 +110,7 @@ export function SfcPage({
                 <PageHeader
                     title={title}
                     description={`Spesifik fuel consumption (liter/kWh) per mesin per hari — ${unit.name}, ${period_label}. Pemakaian ${fuelLabel} ÷ ${basisLabel}.`}
-                    actions={
-                        <>
-                            <Button variant="outline" asChild>
-                                <a
-                                    href={routes.pdf({ query }).url}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                >
-                                    <Eye className="size-4" /> Pratinjau PDF
-                                </a>
-                            </Button>
-                            <Button variant="outline" asChild>
-                                <a
-                                    href={
-                                        routes.pdf({
-                                            query: { ...query, download: 1 },
-                                        }).url
-                                    }
-                                >
-                                    <Download className="size-4" /> Unduh
-                                </a>
-                            </Button>
-                        </>
-                    }
+                    actions={<PhoneExportActions {...exportProps} />}
                 />
 
                 <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-secondary p-3">
@@ -174,6 +156,7 @@ export function SfcPage({
                             </a>
                         </Button>
                     </div>
+                    <ExportActions {...exportProps} />
                 </div>
 
                 {machines.length === 0 ? (

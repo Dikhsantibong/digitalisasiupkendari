@@ -39,6 +39,7 @@ use App\Models\Unit;
 use App\Models\WorkSchedule;
 use App\Models\WorkScheduleEntry;
 use App\Services\Operasi\OperasiReportTables;
+use App\Services\Reports\Chart3d;
 use App\Services\Reports\OrientationPdfMerger;
 use Database\Seeders\AttendanceCodeSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -177,7 +178,38 @@ class LaporanDocumentStructureTest extends TestCase
         $resume = $this->section($html, 'sec-3');
         $this->assertStringContainsString('Jadwal 5S5R', $resume);
         $this->assertStringContainsString('50%', $resume);
-        $this->assertSame(2, substr_count($resume, 'data:image/png;base64'), 'the 3D bar & pie charts');
+        $this->assertSame(2, substr_count($resume, 'data:image/png;base64'), 'the 3D gauge & capaian charts');
+        $this->assertMatchesRegularExpression('/<div class="op-section op-landscape" id="sec-3"/', $html);
+        $this->assertStringContainsString('op-resume-note', $resume);
+        $this->assertMatchesRegularExpression('/Capaian (tertinggi|setiap kegiatan)/', $resume);
+    }
+
+    public function test_the_resume_without_any_schedule_says_so_instead_of_showing_a_failure(): void
+    {
+        $kesimpulan = new \ReflectionMethod(OperasiReportTables::class, 'kesimpulan');
+
+        $this->assertSame('Belum ada kegiatan operasi yang dijadwalkan bulan ini.', $kesimpulan->invoke(null, [['label' => 'FLM', 'target' => 0, 'realisasi' => 0]]));
+        $this->assertSame('Capaian tertinggi: FLM (100%). Terendah: IK (50%).', $kesimpulan->invoke(null, [
+            ['label' => 'IK', 'target' => 4, 'realisasi' => 2], ['label' => 'FLM', 'target' => 2, 'realisasi' => 2],
+        ]));
+        $this->assertSame('Capaian tertinggi: FLM (100%). Belum ada realisasi: IK.', $kesimpulan->invoke(null, [
+            ['label' => 'IK', 'target' => 4, 'realisasi' => 0], ['label' => 'FLM', 'target' => 2, 'realisasi' => 2],
+        ]));
+        $this->assertSame(['kosong', 'kurang', 'kurang', 'cukup', 'cukup', 'baik'], array_map(Chart3d::capaianStatus(...), [null, 0.0, 59.4, 60.0, 89.4, 89.5]));
+    }
+
+    public function test_non_shift_starts_on_its_own_sheet_when_one_sheet_is_too_short(): void
+    {
+        [$unit, $engine] = $this->unitWithEngine();
+        $this->seed(AttendanceCodeSeeder::class);
+        Employee::factory()->count(3)->create(['unit_id' => $unit->id, 'is_active' => true, 'regu' => 'A', 'position' => 'Operator']);
+        Employee::factory()->create(['unit_id' => $unit->id, 'is_active' => true, 'regu' => null, 'position' => 'Project Leader']);
+
+        $this->assertSame(1, substr_count($this->section($this->content($unit, $engine), 'sec-4-1'), '<table class="op-js"'));
+
+        Employee::factory()->count(20)->create(['unit_id' => $unit->id, 'is_active' => true, 'regu' => 'B', 'position' => 'Operator']);
+
+        $this->assertSame(2, substr_count($this->section($this->content($unit, $engine), 'sec-4-1'), '<table class="op-js"'));
     }
 
     public function test_every_jadwal_and_input_source_renders_its_table(): void
@@ -254,8 +286,8 @@ class LaporanDocumentStructureTest extends TestCase
             $orientations .= $reader->getTemplateSize($reader->importPage($page))['orientation'];
         }
 
-        // Sampul, Daftar Isi, Pengesahan, Resume portrait; the 18 active points + monitoring/kegiatan landscape; Lampiran portrait.
-        $this->assertMatchesRegularExpression('/^P{4,}L{18,}P$/', $orientations);
+        // Sampul, Daftar Isi, Pengesahan portrait; Resume, the 18 active points + monitoring/kegiatan landscape; Lampiran portrait.
+        $this->assertMatchesRegularExpression('/^P{3,}L{19,}P$/', $orientations);
     }
 
     /**
@@ -552,7 +584,7 @@ class LaporanDocumentStructureTest extends TestCase
         $section = $this->section($this->content($unit, $engine), 'sec-4-1');
 
         $this->assertStringContainsString('% Hadir', $section);
-        $this->assertStringContainsString('op-mark-hadir', $section);
+        $this->assertStringContainsString('op-js-mark-hadir', $section);
         $this->assertStringContainsString('op-absent', $section);
         $this->assertStringContainsString('50,0%', $section);
     }

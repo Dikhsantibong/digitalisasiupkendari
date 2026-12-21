@@ -499,7 +499,7 @@ class PengusahaanProjectPull
                 $counts[$location] = null;
             }
 
-            foreach ((array) json_decode((string) $result?->nilai, true) as $code => $value) {
+            foreach (InspectionText::counts($result?->nilai) as $code => $value) {
                 $location = $locationOf[$code] ?? (string) $code;
                 $counts[$location] = is_numeric($value) ? (int) $value : null;
             }

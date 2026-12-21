@@ -205,12 +205,12 @@ class K3InputTables
                 ->where('unit_id', $unit->id)->where('form_code', $code)->where('is_active', true)
                 ->orderBy('sort_order')->orderBy('id')->get(['id', 'item_text']);
 
-            $rows = $items->values()->map(function (InspectionChecklist $item, int $i) use ($stored): array {
+            $rows = $items->values()->map(function (InspectionChecklist $item, int $i) use ($stored, $code): array {
                 $result = $stored->get((string) $item->id) ?? $stored->get($item->item_text);
 
                 return $this->row([
                     (string) ($i + 1), (string) $item->item_text, (string) ($result?->kondisi ?? ''), (string) ($result?->tindak_lanjut ?? ''),
-                    (string) ($result?->nilai ?? ''), (string) ($result?->catatan ?? ''),
+                    $code === 'isi-p3k' ? InspectionText::summary($result?->nilai) : (string) InspectionText::readable($result?->nilai), (string) ($result?->catatan ?? ''),
                 ]);
             })->all();
 
@@ -221,7 +221,7 @@ class K3InputTables
                 ['Form', strtoupper(str_replace('-', ' ', (string) $code))],
                 ['Tanggal Inspeksi', $this->date($inspection?->inspection_date)],
                 ['Ketua Tim', (string) ($inspection?->ketua_tim ?? '')],
-                ['Tim Pemeriksa', (string) ($inspection?->inspector_team ?? '')],
+                ['Tim Pemeriksa', (string) InspectionText::readable($inspection?->inspector_team)],
                 ['Keterangan', (string) ($inspection?->keterangan ?? '')],
             ]);
             $table['title'] .= ' — '.strtoupper(str_replace('-', ' ', (string) $code));

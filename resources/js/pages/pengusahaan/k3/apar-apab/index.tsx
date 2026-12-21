@@ -650,6 +650,7 @@ export default function PengusahaanAparApabPage({
                 ))}
             </datalist>
             <K3Sheet
+                page="apar-apab"
                 title="Kondisi APAR dan APAB"
                 formCode="SMT-FM-AK3-12.03"
                 description="Pemeriksaan fisik, tekanan, pin segel, dan masa kadaluarsa APAR & APAB"

@@ -146,7 +146,7 @@
                 </table>
             @endif
 
-            <p class="op-lampiran-note">Lembar harian Program 5S 5R Pengoperasian KIT (seluruh shift per hari@if(($totals['foto'] ?? 0) > 0) beserta {{ $totals['foto'] }} foto eviden@endif) dilampirkan pada bagian <strong>VI. Lampiran</strong> dan digabung otomatis saat dokumen diunduh sebagai PDF.</p>
+            <p class="op-lampiran-note">Lembar harian Program 5S 5R Pengoperasian KIT (seluruh shift per hari{{ ($totals['foto'] ?? 0) > 0 ? ' beserta '.$totals['foto'].' foto eviden' : '' }}) dilampirkan pada bagian <strong>VI. Lampiran</strong> dan digabung otomatis saat dokumen diunduh sebagai PDF.</p>
         @endif
     @endif
 </div>

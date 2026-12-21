@@ -1,7 +1,7 @@
 import { Head, router } from '@inertiajs/react';
-import { Download, Eye } from 'lucide-react';
 import { Fragment } from 'react';
 import { EmptyState } from '@/components/empty-state';
+import { ExportActions, PhoneExportActions } from '@/components/export-actions';
 import {
     MobileDaySheet,
     MobileMonthSummary,
@@ -99,6 +99,11 @@ export function EnergiPage({
         0,
     );
 
+    const exportProps = {
+        pdfUrl: routes.pdf({ query }).url,
+        name: title,
+    };
+
     return (
         <>
             <Head title={title} />
@@ -106,30 +111,7 @@ export function EnergiPage({
                 <PageHeader
                     title={title}
                     description={`${description} — ${unit.name}, ${period_label}. Dihitung dari Stand kWh Harian.`}
-                    actions={
-                        <>
-                            <Button variant="outline" asChild>
-                                <a
-                                    href={routes.pdf({ query }).url}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                >
-                                    <Eye className="size-4" /> Pratinjau PDF
-                                </a>
-                            </Button>
-                            <Button variant="outline" asChild>
-                                <a
-                                    href={
-                                        routes.pdf({
-                                            query: { ...query, download: 1 },
-                                        }).url
-                                    }
-                                >
-                                    <Download className="size-4" /> Unduh
-                                </a>
-                            </Button>
-                        </>
-                    }
+                    actions={<PhoneExportActions {...exportProps} />}
                 />
 
                 <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-secondary p-3">
@@ -166,13 +148,14 @@ export function EnergiPage({
                     <Button
                         variant="ghost"
                         size="sm"
-                        className="ml-auto self-center"
+                        className="ml-auto self-center md:ml-0"
                         asChild
                     >
                         <a href={standKwh.index({ query }).url}>
                             Ubah di Stand kWh Harian
                         </a>
                     </Button>
+                    <ExportActions {...exportProps} />
                 </div>
 
                 {machineCount === 0 ? (

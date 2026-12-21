@@ -1,6 +1,6 @@
 import ExcelJS from 'exceljs';
 import { applyStyle, downloadWorkbook } from '@/lib/jadwal-excel';
-import { sheetsOf } from '@/lib/report-book';
+import { sheetsOf, tabColor } from '@/lib/report-book';
 import type { DocumentGrid } from '@/lib/spreadsheet';
 
 /**
@@ -35,6 +35,9 @@ function writeSheet(
 ): void {
     const isCover = name === 'Sampul';
     const sheet = workbook.addWorksheet(name, {
+        properties: {
+            tabColor: { argb: tabColor(workbook.worksheets.length) },
+        },
         views: [{ showGridLines: !isCover }],
         pageSetup: {
             paperSize: 9,

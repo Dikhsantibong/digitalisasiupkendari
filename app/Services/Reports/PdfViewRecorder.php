@@ -14,10 +14,14 @@ use Illuminate\Support\Facades\App;
  * While {@see record()} runs, `Pdf::loadView()` (the dompdf facade resolves
  * `dompdf.wrapper` from the container on every call) returns this recorder;
  * `setPaper()` notes the orientation and `stream()` / `download()` return an
- * empty response. The real wrapper is restored afterwards.
+ * empty response that only names the file. The real wrapper (or the recorder of
+ * an outer recording) is restored afterwards.
  */
 class PdfViewRecorder
 {
+    /** The recorder of the running recording. */
+    private static ?self $active = null;
+
     private ?string $view = null;
 
     /** @var array<string, mixed> */
@@ -34,13 +38,19 @@ class PdfViewRecorder
      */
     public static function record(Closure $action): ?array
     {
-        $recorder = new self;
+        $outer = self::$active;
+        $recorder = self::$active = new self;
         App::instance('dompdf.wrapper', $recorder);
 
         try {
             $action();
         } finally {
+            self::$active = $outer;
             App::forgetInstance('dompdf.wrapper');
+
+            if ($outer !== null) {
+                App::instance('dompdf.wrapper', $outer);
+            }
         }
 
         return $recorder->view === null
@@ -58,6 +68,12 @@ class PdfViewRecorder
         $this->data = [...$data, ...$mergeData];
 
         return $this;
+    }
+
+    /** A page the controller rendered itself (Formulir PdM / Pemeliharaan, Instruksi Kerja …). */
+    public function loadHTML(string $html, ?string $encoding = null): static
+    {
+        return $this->loadView('reports.recorded-html', ['html' => $html]);
     }
 
     /**
@@ -88,12 +104,12 @@ class PdfViewRecorder
 
     public function stream(string $filename = 'document.pdf'): Response
     {
-        return new Response('');
+        return new Response('', 200, ['Content-Disposition' => 'inline; filename="'.$filename.'"']);
     }
 
     public function download(string $filename = 'document.pdf'): Response
     {
-        return new Response('');
+        return $this->stream($filename);
     }
 
     public function output(array $options = []): string

@@ -11,7 +11,7 @@ import {
     RotateCcw,
     Save,
 } from 'lucide-react';
-import { lazy, Suspense, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { DocumentReadView } from '@/components/document/document-read-view';
 import { ReportWorkflowPanel } from '@/components/document/report-workflow-panel';
 import type { ReportWorkflowState } from '@/components/document/report-workflow-panel';
@@ -21,7 +21,6 @@ import { PageHeader } from '@/components/page-header';
 import { PdfPreviewFrame } from '@/components/pdf-preview-frame';
 import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useInMobileShell } from '@/hooks/use-mobile-module';
 import { reportBook } from '@/lib/report-book';
@@ -85,87 +84,8 @@ const LETTERHEAD_STYLES = `
 .doc-letterhead .har-hr, .doc-letterhead .ba-hr { border: none; border-top: 1px solid #000; margin-top: 8px; }
 `;
 
-/** The props once the deferred document has loaded. */
-type LoadedDocumentEditorProps = Omit<
-    DocumentEditorProps,
-    'documentNumber' | 'content' | 'contentStyles' | 'letterhead' | 'grid'
-> & {
-    documentNumber: string;
-    content: string;
-    contentStyles: string;
-    letterhead: string;
-    grid: DocumentGrid;
-};
-
-function isLoaded(
-    props: DocumentEditorProps,
-): props is LoadedDocumentEditorProps {
-    return (
-        props.documentNumber !== undefined &&
-        props.content !== undefined &&
-        props.contentStyles !== undefined &&
-        props.letterhead !== undefined &&
-        props.grid !== undefined
-    );
-}
-
-/**
- * The page opens at once; the document body (deferred on the server, built
- * from every input of the month) shows a skeleton until it has loaded.
- */
-export function DocumentEditor(props: DocumentEditorProps) {
-    if (isLoaded(props)) {
-        return <LoadedDocumentEditor {...props} />;
-    }
-
-    return <DocumentEditorLoading {...props} />;
-}
-
-function DocumentEditorLoading({
-    title,
-    description,
-    backUrl,
-    backLabel,
-    workflow,
-    saveExtra,
-}: DocumentEditorProps) {
-    const inMobileShell = useInMobileShell();
-
-    return (
-        <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
-            <PageHeader
-                title={title}
-                description={description}
-                actions={
-                    !inMobileShell && (
-                        <Button
-                            variant="secondary"
-                            onClick={() => router.get(backUrl)}
-                        >
-                            <ArrowLeft className="size-4" />
-                            {backLabel}
-                        </Button>
-                    )
-                }
-            />
-            {workflow && (
-                <ReportWorkflowPanel workflow={workflow} target={saveExtra} />
-            )}
-            <div className="flex items-center gap-2 rounded-md border border-border bg-card p-3 text-[13px] text-muted-foreground">
-                <Loader2 className="size-4 animate-spin" />
-                Menyusun dokumen dari data bulan ini...
-            </div>
-            <div className="flex flex-col gap-3 rounded-md border border-border bg-card p-6">
-                <Skeleton className="mx-auto h-6 w-2/3" />
-                <Skeleton className="mx-auto h-4 w-1/2" />
-                <Skeleton className="mt-4 h-40 w-full" />
-                <Skeleton className="h-4 w-full" />
-                <Skeleton className="h-4 w-5/6" />
-                <Skeleton className="h-40 w-full" />
-            </div>
-        </div>
-    );
-}
+/** A document that has not arrived yet (Teks and Excel are closed until it has). */
+const EMPTY_GRID: DocumentGrid = { cols: 1, rows: [] };
 
 function EditorLoading() {
     return (
@@ -177,12 +97,63 @@ function EditorLoading() {
 }
 
 /**
+ * Says that the document body is still on its way (Teks and Excel open after
+ * it), or that it did not arrive, instead of waiting forever.
+ */
+function DocumentBodyLoading() {
+    const [failed, setFailed] = useState(false);
+
+    useEffect(() => {
+        const fail = () => setFailed(true);
+        const stopHttp = router.on('httpException', fail);
+        const stopNetwork = router.on('networkError', fail);
+
+        return () => {
+            stopHttp();
+            stopNetwork();
+        };
+    }, []);
+
+    if (failed) {
+        return (
+            <span role="alert" className="flex items-center gap-2">
+                <span className="text-destructive">
+                    Mode Teks &amp; Excel gagal dimuat.
+                </span>
+                <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => window.location.reload()}
+                >
+                    <RotateCcw className="size-4" />
+                    Muat Ulang
+                </Button>
+            </span>
+        );
+    }
+
+    return (
+        <span
+            role="status"
+            className="flex items-center gap-2 text-muted-foreground"
+        >
+            <Loader2 className="size-4 animate-spin" />
+            Menyiapkan mode Teks &amp; Excel…
+        </span>
+    );
+}
+
+/**
  * The shared dual-mode document editor: edit as rich text (Word-like, exported
  * to PDF) or as a spreadsheet (Excel-like, exported to .xlsx and PDF). Owns the
  * mode toggle, save state, and export actions; each module supplies its content,
  * letterhead, routes, and labels.
+ *
+ * The page opens at once on the PDF preview. The document body (deferred on the
+ * server, built from every input of the month) arrives meanwhile; only Teks,
+ * Excel and Unduh Excel wait for it.
  */
-function LoadedDocumentEditor({
+export function DocumentEditor({
     title,
     description,
     backUrl,
@@ -190,9 +161,9 @@ function LoadedDocumentEditor({
     numberLabel,
     documentNumber,
     content,
-    contentStyles,
-    letterhead,
-    grid,
+    contentStyles = '',
+    letterhead = '',
+    grid: loadedGrid,
     format,
     hasSaved,
     pdfUrl,
@@ -203,7 +174,9 @@ function LoadedDocumentEditor({
     regenerateUrl,
     workflow,
     canEdit: canEditProp,
-}: LoadedDocumentEditorProps) {
+}: DocumentEditorProps) {
+    const loaded = content !== undefined && loadedGrid !== undefined;
+    const grid = loadedGrid ?? EMPTY_GRID;
     const inMobileShell = useInMobileShell();
     const isMobile = useIsMobile();
     // A view-only account (kantor induk UP Kendari) never gets editing controls; the server refuses changes anyway.
@@ -213,15 +186,17 @@ function LoadedDocumentEditor({
     // Opens on the PDF preview (user, 2026-12-08): the heavy read view / editors
     // render only once Teks or Excel is chosen.
     const [mode, setModeState] = useState<ViewMode>('pdf');
-    const [html, setHtml] = useState(content);
+    // null = as the server sent it.
+    const [editedHtml, setHtml] = useState<string | null>(null);
+    const html = editedHtml ?? content ?? '';
     // Text mode opens as a light read view; TinyMCE is only loaded to edit.
     const [editingText, setEditingText] = useState(false);
     const readEditorHtml = useRef<(() => string) | null>(null);
     // Excel mode: built lazily on first switch to Excel tab so opening long reports
     // in Text mode never blocks on parsing the whole HTML into spreadsheet sheets.
-    const [gridState, setGridState] = useState<DocumentGrid | null>(() =>
-        hasSaved && format === 'grid' ? grid : null,
-    );
+    const [openedGrid, setGridState] = useState<DocumentGrid | null>(null);
+    const [savedAsGrid] = useState(hasSaved && format === 'grid');
+    const gridState = openedGrid ?? (savedAsGrid && loaded ? grid : null);
     const gridEditedRef = useRef(false);
     const [saving, setSaving] = useState(false);
     const [regenerating, setRegenerating] = useState(false);
@@ -433,7 +408,7 @@ function LoadedDocumentEditor({
                         <Button
                             variant="secondary"
                             onClick={downloadWorkbookXlsx}
-                            disabled={exporting}
+                            disabled={exporting || !loaded}
                         >
                             <FileSpreadsheet className="size-4" />
                             {exporting ? 'Menyiapkan…' : 'Unduh Excel'}
@@ -500,14 +475,16 @@ function LoadedDocumentEditor({
                     <button
                         type="button"
                         onClick={() => setMode('html')}
-                        className={`flex items-center justify-center gap-1 px-1.5 py-1.5 text-[12px] whitespace-nowrap sm:px-3 sm:text-[13px] ${mode === 'html' ? 'bg-primary text-primary-foreground' : 'bg-secondary'}`}
+                        disabled={!loaded}
+                        className={`flex items-center justify-center gap-1 px-1.5 py-1.5 text-[12px] whitespace-nowrap disabled:opacity-50 sm:px-3 sm:text-[13px] ${mode === 'html' ? 'bg-primary text-primary-foreground' : 'bg-secondary'}`}
                     >
                         <FileText className="size-4" /> Teks (PDF)
                     </button>
                     <button
                         type="button"
                         onClick={() => setMode('grid')}
-                        className={`flex items-center justify-center gap-1 px-1.5 py-1.5 text-[12px] whitespace-nowrap sm:px-3 sm:text-[13px] ${mode === 'grid' ? 'bg-primary text-primary-foreground' : 'bg-secondary'}`}
+                        disabled={!loaded}
+                        className={`flex items-center justify-center gap-1 px-1.5 py-1.5 text-[12px] whitespace-nowrap disabled:opacity-50 sm:px-3 sm:text-[13px] ${mode === 'grid' ? 'bg-primary text-primary-foreground' : 'bg-secondary'}`}
                     >
                         <FileSpreadsheet className="size-4" /> Excel
                     </button>
@@ -519,8 +496,16 @@ function LoadedDocumentEditor({
                         <Printer className="size-4" /> Pratinjau PDF
                     </button>
                 </div>
-                <span className="text-muted-foreground">{numberLabel}:</span>
-                <span className="font-medium">{documentNumber}</span>
+                {loaded ? (
+                    <>
+                        <span className="text-muted-foreground">
+                            {numberLabel}:
+                        </span>
+                        <span className="font-medium">{documentNumber}</span>
+                    </>
+                ) : (
+                    <DocumentBodyLoading />
+                )}
                 {savedFormat !== null ? (
                     <StatusBadge tone="success">
                         Tersimpan ({savedFormat === 'grid' ? 'Excel' : 'Teks'})

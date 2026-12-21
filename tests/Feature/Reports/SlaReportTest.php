@@ -3,6 +3,7 @@
 namespace Tests\Feature\Reports;
 
 use App\Enums\RoleName;
+use App\Models\DocumentAuditSnapshot;
 use App\Models\OperasiInstruksiKerja;
 use App\Models\PdmPermitToWork;
 use App\Models\Unit;
@@ -110,6 +111,10 @@ class SlaReportTest extends TestCase
         $reader->setSourceFile(StreamReader::createByString((string) $response->getContent()));
         $this->assertSame('L', $reader->getTemplateSize($reader->importPage(1))['orientation']);
 
+        // No audit barcode in the corner of an SLA (user, 2026-12-21), and no snapshot for it.
+        $response->assertHeaderMissing('X-Document-Audit-Code');
+        $this->assertSame(0, DocumentAuditSnapshot::query()->count());
+
         $this->actingAs($admin)->get(route('sla.show', ['divisi' => 'k3', 'unit_id' => $unit->id, 'tagihan' => -5]))->assertSessionHasErrors('tagihan');
         $this->actingAs($admin)->get('/sla/tidak-ada')->assertNotFound();
     }
@@ -151,6 +156,7 @@ class SlaReportTest extends TestCase
         // PDF: the cover (portrait) first, then every divisi and the Rekapitulasi (landscape).
         $response = $this->actingAs($admin)->get(route('sla.combined.pdf', $query + ['download' => 1]));
         $response->assertOk()->assertHeader('content-type', 'application/pdf');
+        $response->assertHeaderMissing('X-Document-Audit-Code');
         $this->assertStringContainsString('attachment; filename="laporan-sla-pltd-raha-8-2026.pdf"', (string) $response->headers->get('content-disposition'));
         $reader = new Fpdi;
         $pages = $reader->setSourceFile(StreamReader::createByString((string) $response->getContent()));

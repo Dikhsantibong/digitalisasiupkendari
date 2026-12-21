@@ -33,7 +33,7 @@
     ];
 @endphp
 @foreach ($pages as $page)
-    <div class="page">
+    <div class="page" data-sheet="{{ $loop->first ? 'Mesin Pembangkit' : 'Pemakaian Sendiri' }}">
         <table>
             <tr>
                 <td style="width: 70%; vertical-align: top;">@include('operasi.partials.kop-pengusahaan', ['unit' => $unit])</td>

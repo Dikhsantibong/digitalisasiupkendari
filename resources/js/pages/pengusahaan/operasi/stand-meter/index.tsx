@@ -1,7 +1,8 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Download, Eye, Loader2, Save } from 'lucide-react';
+import { Loader2, Save } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import { EmptyState } from '@/components/empty-state';
+import { ExportActions, PhoneExportActions } from '@/components/export-actions';
 import {
     MobileDaySheet,
     MobileMonthSummary,
@@ -393,6 +394,25 @@ export default function StandMeterIndex({
               ? `+${formatNum(value)}`
               : '-';
 
+    const exportProps = {
+        pdfUrl: standMeter.pdf({ query }).url,
+        name: `Stand Flow Meter BBM (${fuelName})`,
+        children: (
+            <>
+                {can_manage && (
+                    <Button onClick={handleSave} disabled={isSaving}>
+                        {isSaving ? (
+                            <Loader2 className="size-4 animate-spin" />
+                        ) : (
+                            <Save className="size-4" />
+                        )}
+                        Simpan
+                    </Button>
+                )}
+            </>
+        ),
+    };
+
     return (
         <>
             <Head title={`Stand Flow Meter BBM ${fuelName} - ${unit.name}`} />
@@ -405,43 +425,7 @@ export default function StandMeterIndex({
                 <PageHeader
                     title={`Stand Flow Meter BBM (${fuelName})`}
                     description={`Pencatatan harian stand meter BBM generator, pemakaian terkalibrasi, administrasi dan selisih terhadap realisasi sounding — ${unit.name}.`}
-                    actions={
-                        <>
-                            <Button variant="outline" asChild>
-                                <a
-                                    href={standMeter.pdf({ query }).url}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                >
-                                    <Eye className="size-4" /> Pratinjau PDF
-                                </a>
-                            </Button>
-                            <Button variant="outline" asChild>
-                                <a
-                                    href={
-                                        standMeter.pdf({
-                                            query: { ...query, download: 1 },
-                                        }).url
-                                    }
-                                >
-                                    <Download className="size-4" /> Unduh
-                                </a>
-                            </Button>
-                            {can_manage && (
-                                <Button
-                                    onClick={handleSave}
-                                    disabled={isSaving}
-                                >
-                                    {isSaving ? (
-                                        <Loader2 className="size-4 animate-spin" />
-                                    ) : (
-                                        <Save className="size-4" />
-                                    )}
-                                    Simpan
-                                </Button>
-                            )}
-                        </>
-                    }
+                    actions={<PhoneExportActions {...exportProps} />}
                 />
 
                 <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-secondary p-3">
@@ -487,13 +471,14 @@ export default function StandMeterIndex({
                             }))}
                         />
                     )}
-                    <p className="ml-auto self-center text-[13px] text-muted-foreground">
+                    <p className="ml-auto self-center text-[13px] text-muted-foreground md:ml-0">
                         {has_saved
                             ? 'Tersimpan'
                             : synced_from_source
                               ? 'Tersinkron otomatis (belum disimpan)'
                               : 'Belum pernah disimpan'}
                     </p>
+                    <ExportActions {...exportProps} />
                 </div>
 
                 {synced_from_source && (

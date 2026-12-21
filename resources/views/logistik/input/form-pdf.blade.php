@@ -32,6 +32,11 @@
 
         return is_float($value) ? rtrim(rtrim(number_format($value, 2, ',', '.'), '0'), ',') : (string) $value;
     };
+    // Widths wider than the paper are scaled down, so no column falls off the page (cell padding & border included).
+    $paperWidth = $form->orientation() === 'landscape' ? 1030 : 705;
+    $tableWidth = 24 + array_sum(array_map(fn (array $c): int => (int) ($c['width'] ?? 40) + ($form->compact() ? 1 : 7), $columns));
+    $scale = min(1, $paperWidth / $tableWidth);
+    $width = fn (array $c): int => (int) floor($c['width'] * $scale);
     // Header row 1: grouped columns share one cell.
     $headerCells = [];
     foreach ($columns as $column) {
@@ -105,7 +110,7 @@
                 <tr>
                     @foreach($columns as $column)
                         @if(isset($column['group']))
-                            <th @if(isset($column['width'])) style="width: {{ $column['width'] }}px;" @endif>{{ $column['label'] }}</th>
+                            <th @if(isset($column['width'])) style="width: {{ $width($column) }}px;" @endif>{{ $column['label'] }}</th>
                         @endif
                     @endforeach
                 </tr>
@@ -122,7 +127,7 @@
                     <tr>
                         <td class="c" style="text-align: center;">{{ $loop->iteration }}</td>
                         @foreach($columns as $column)
-                            <td class="{{ $heading && $loop->first ? 'strong' : '' }}" style="text-align: {{ $align($column) }}; @if(isset($column['width']) && ! isset($column['group'])) width: {{ $column['width'] }}px; @endif">
+                            <td class="{{ $heading && $loop->first ? 'strong' : '' }}" style="text-align: {{ $align($column) }}; @if(isset($column['width']) && ! isset($column['group'])) width: {{ $width($column) }}px; @endif">
                                 @if($column['type'] === 'image')
                                     @if(isset($row['image_urls'][$column['key']]))<img src="{{ $row['image_urls'][$column['key']] }}" alt="{{ $column['label'] }}">@endif
                                 @else

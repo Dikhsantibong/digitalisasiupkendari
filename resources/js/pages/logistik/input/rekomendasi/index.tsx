@@ -2,6 +2,7 @@ import { Head, router } from '@inertiajs/react';
 import { Download, FileSpreadsheet, Plus, Save, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { ExportActions } from '@/components/export-actions';
 import {
     CompactField,
     MobileCompactRows,
@@ -152,9 +153,9 @@ export default function LogistikRekomendasiInput({
             {
                 preserveScroll: true,
                 onSuccess: () => {
-                setDirty(false);
-                onSaved?.();
-            },
+                    setDirty(false);
+                    onSaved?.();
+                },
                 onFinish: () => setSaving(false),
             },
         );
@@ -231,7 +232,7 @@ export default function LogistikRekomendasiInput({
                         onSave={(done) => save(done)}
                         saving={saving}
                         dirty={dirty}
-                        formSubtitle={"Rekomendasi"}
+                        formSubtitle={'Rekomendasi'}
                         rows={rows.map((row, index) => ({
                             key: index,
                             index,
@@ -285,7 +286,11 @@ export default function LogistikRekomendasiInput({
                 </div>
                 {can_write && (
                     <StickyActionBar>
-                        <Button variant="outline" onClick={addRow} className="h-11 w-full gap-1.5">
+                        <Button
+                            variant="outline"
+                            onClick={addRow}
+                            className="h-11 w-full gap-1.5"
+                        >
                             <Plus className="size-4" />
                             Tambah
                         </Button>
@@ -314,8 +319,19 @@ export default function LogistikRekomendasiInput({
                 <PageHeader
                     title="Rekomendasi Logistik & Gudang"
                     description={`Kondisi existing, tindak lanjut, dan keterangan tiap uraian logistik & gudang — ${unit.name} · ${periodLabel}.`}
+                />
+
+                <PdmInputToolbar
+                    filters={filters}
+                    options={options}
+                    onChange={visit}
+                    dirty={dirty}
                     actions={
-                        <div className="flex flex-wrap gap-2">
+                        <ExportActions
+                            pdfUrl={rekomendasi.pdf({ query }).url}
+                            name="Rekomendasi Logistik"
+                            dirty={dirty}
+                        >
                             <Button
                                 variant="outline"
                                 onClick={() =>
@@ -323,28 +339,6 @@ export default function LogistikRekomendasiInput({
                                 }
                             >
                                 Kembali
-                            </Button>
-                            <Button
-                                variant="outline"
-                                onClick={exportExcel}
-                                disabled={exporting}
-                                className="gap-1.5"
-                            >
-                                <FileSpreadsheet className="size-4 text-emerald-600" />
-                                {exporting ? 'Menyiapkan…' : 'Excel'}
-                            </Button>
-                            <Button
-                                variant="outline"
-                                onClick={() =>
-                                    window.open(
-                                        rekomendasi.pdf({ query }).url,
-                                        '_blank',
-                                    )
-                                }
-                                className="gap-1.5"
-                            >
-                                <Download className="size-4 text-rose-600" />
-                                PDF
                             </Button>
                             {can_write && (
                                 <Button
@@ -356,15 +350,8 @@ export default function LogistikRekomendasiInput({
                                     {saving ? 'Menyimpan…' : 'Simpan'}
                                 </Button>
                             )}
-                        </div>
+                        </ExportActions>
                     }
-                />
-
-                <PdmInputToolbar
-                    filters={filters}
-                    options={options}
-                    onChange={visit}
-                    dirty={dirty}
                 />
 
                 {!has_saved && (

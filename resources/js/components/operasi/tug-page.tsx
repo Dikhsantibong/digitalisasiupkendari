@@ -1,6 +1,7 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { Download, Eye, Files, Loader2, Pencil, Save } from 'lucide-react';
 import { EmptyState } from '@/components/empty-state';
+import { ExportActions } from '@/components/export-actions';
 import InputError from '@/components/input-error';
 import {
     OPERASI_MONTHS,
@@ -121,6 +122,21 @@ export function TugPage({
         year: filters.year,
     };
     const isBbm = tug?.jenis === 'bbm';
+    const printAll = machines.length > 0 && (
+        <Button variant="outline" asChild>
+            <a
+                href={
+                    config.routes.pdf({
+                        query: { ...query, all: 1 },
+                    }).url
+                }
+                target="_blank"
+                rel="noreferrer"
+            >
+                <Files className="size-4" /> Cetak semua mesin
+            </a>
+        </Button>
+    );
 
     return (
         <>
@@ -129,24 +145,7 @@ export function TugPage({
                 <PageHeader
                     title={config.title}
                     description={`${config.description} — ${unit.name}. Angka diambil dari menu ${config.source.title}.`}
-                    actions={
-                        machines.length > 0 && (
-                            <Button variant="outline" asChild>
-                                <a
-                                    href={
-                                        config.routes.pdf({
-                                            query: { ...query, all: 1 },
-                                        }).url
-                                    }
-                                    target="_blank"
-                                    rel="noreferrer"
-                                >
-                                    <Files className="size-4" /> Cetak semua
-                                    mesin
-                                </a>
-                            </Button>
-                        )
-                    }
+                    actions={compact && printAll}
                 />
 
                 <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-secondary p-3">
@@ -197,6 +196,21 @@ export function TugPage({
                                     : m.name,
                             }))}
                         />
+                    )}
+                    {tug !== null && (
+                        <ExportActions
+                            pdfUrl={
+                                config.routes.pdf({
+                                    query: {
+                                        ...query,
+                                        machine_id: tug.machine.id,
+                                    },
+                                }).url
+                            }
+                            name={config.title}
+                        >
+                            {printAll}
+                        </ExportActions>
                     )}
                 </div>
 
@@ -286,37 +300,53 @@ export function TugPage({
                                         </span>
                                     )}
                                 </h2>
-                                <Button size="sm" variant="outline" asChild>
-                                    <a
-                                        href={
-                                            config.routes.pdf({
-                                                query: {
-                                                    ...query,
-                                                    machine_id: tug.machine.id,
-                                                },
-                                            }).url
-                                        }
-                                        target="_blank"
-                                        rel="noreferrer"
-                                    >
-                                        <Eye className="size-4" /> Pratinjau PDF
-                                    </a>
-                                </Button>
-                                <Button size="sm" variant="outline" asChild>
-                                    <a
-                                        href={
-                                            config.routes.pdf({
-                                                query: {
-                                                    ...query,
-                                                    machine_id: tug.machine.id,
-                                                    download: 1,
-                                                },
-                                            }).url
-                                        }
-                                    >
-                                        <Download className="size-4" /> Unduh
-                                    </a>
-                                </Button>
+                                {compact && (
+                                    <>
+                                        <Button
+                                            size="sm"
+                                            variant="outline"
+                                            asChild
+                                        >
+                                            <a
+                                                href={
+                                                    config.routes.pdf({
+                                                        query: {
+                                                            ...query,
+                                                            machine_id:
+                                                                tug.machine.id,
+                                                        },
+                                                    }).url
+                                                }
+                                                target="_blank"
+                                                rel="noreferrer"
+                                            >
+                                                <Eye className="size-4" />{' '}
+                                                Pratinjau PDF
+                                            </a>
+                                        </Button>
+                                        <Button
+                                            size="sm"
+                                            variant="outline"
+                                            asChild
+                                        >
+                                            <a
+                                                href={
+                                                    config.routes.pdf({
+                                                        query: {
+                                                            ...query,
+                                                            machine_id:
+                                                                tug.machine.id,
+                                                            download: 1,
+                                                        },
+                                                    }).url
+                                                }
+                                            >
+                                                <Download className="size-4" />{' '}
+                                                Unduh
+                                            </a>
+                                        </Button>
+                                    </>
+                                )}
                                 {can_write && (
                                     <Button size="sm" variant="ghost" asChild>
                                         <Link

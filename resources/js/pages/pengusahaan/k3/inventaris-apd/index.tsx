@@ -3,13 +3,13 @@ import {
     ArrowLeft,
     HardHat,
     Plus,
-    Printer,
     RotateCcw,
     Save,
     Shield,
     Trash2,
 } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
+import { ExportActions } from '@/components/export-actions';
 import {
     K3MobileFilterCard,
     K3MobileHeader,
@@ -27,6 +27,7 @@ import { Card } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import k3Pengusahaan from '@/routes/k3/pengusahaan';
+import { pdf as k3PengusahaanPdf } from '@/routes/k3/pengusahaan';
 import k3PengusahaanInventarisApd from '@/routes/k3/pengusahaan/inventaris-apd';
 import type { IdName } from '@/types';
 
@@ -270,7 +271,7 @@ export default function PengusahaanInventarisApdPage(props: Props) {
 
         return (
             <>
-                <Head title={`Inventaris APD â€” ${unit.name}`} />
+                <Head title={`Inventaris APD — ${unit.name}`} />
                 <style>{PRINT_CSS}</style>
                 <div
                     className={`flex flex-1 flex-col gap-3 p-3 print:hidden ${can_write ? 'pb-24' : 'pb-16'}`}
@@ -305,7 +306,7 @@ export default function PengusahaanInventarisApdPage(props: Props) {
                                         it.nama_alat || 'Nama APD belum diisi'
                                     }
                                     subtitle={(it) =>
-                                        `${it.jumlah || 0} unit Â· ${it.lokasi || '-'} Â· ${it.keterangan || '-'}`
+                                        `${it.jumlah || 0} unit · ${it.lokasi || '-'} · ${it.keterangan || '-'}`
                                     }
                                     canWrite={can_write}
                                     removeLabel="Hapus APD"
@@ -362,7 +363,7 @@ export default function PengusahaanInventarisApdPage(props: Props) {
                                         className="h-9 w-full justify-center gap-1.5 border-dashed text-xs"
                                     >
                                         <Plus className="size-4" />
-                                        Tambah â€”{' '}
+                                        Tambah —{' '}
                                         {grp.kat === 'I'
                                             ? 'APD Utama'
                                             : 'APD Pelengkap'}
@@ -402,7 +403,7 @@ export default function PengusahaanInventarisApdPage(props: Props) {
                                 }}
                                 rows={2}
                                 disabled={!can_write}
-                                placeholder="Catatan inventaris APDâ€¦"
+                                placeholder="Catatan inventaris APD…"
                                 className="text-xs"
                             />
                         </label>
@@ -430,7 +431,7 @@ export default function PengusahaanInventarisApdPage(props: Props) {
                                 className="gap-1.5"
                             >
                                 <Save className="size-4" />
-                                {saving ? 'Menyimpanâ€¦' : 'Simpan'}
+                                {saving ? 'Menyimpan…' : 'Simpan'}
                             </Button>
                         </StickyActionBar>
                     )}
@@ -443,7 +444,7 @@ export default function PengusahaanInventarisApdPage(props: Props) {
         <div className="space-y-6 p-6">
             <style>{PRINT_CSS}</style>
 
-            <Head title={`Inventaris APD â€” ${unit.name}`} />
+            <Head title={`Inventaris APD — ${unit.name}`} />
 
             {/* Back Button & Header Bar */}
             <div className="no-print flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -488,50 +489,12 @@ export default function PengusahaanInventarisApdPage(props: Props) {
                         </p>
                     </div>
                 </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => window.print()}
-                        className="gap-1.5"
-                    >
-                        <Printer className="size-4" />
-                        <span>Cetak Dokumen</span>
-                    </Button>
-
-                    {dirty && can_write && (
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={resetChanges}
-                            className="gap-1.5 text-muted-foreground"
-                        >
-                            <RotateCcw className="size-4" />
-                            <span>Reset</span>
-                        </Button>
-                    )}
-
-                    {can_write && (
-                        <Button
-                            size="sm"
-                            onClick={handleSubmit}
-                            disabled={saving}
-                            className="gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90"
-                        >
-                            <Save className="size-4" />
-                            <span>
-                                {saving ? 'Menyimpan...' : 'Simpan Data'}
-                            </span>
-                        </Button>
-                    )}
-                </div>
             </div>
 
             {/* Filter Card & Badges */}
-            <Card className="no-print p-4">
-                <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Card className="no-print p-3">
+                <div className="flex flex-wrap items-end gap-4">
+                    <div className="flex flex-wrap items-end gap-3">
                         <OperasiSelect
                             label="Unit Layanan (UL)"
                             value={String(filters.unit_id)}
@@ -564,9 +527,46 @@ export default function PengusahaanInventarisApdPage(props: Props) {
                             onChange={(val) => handleFilterChange('year', val)}
                         />
                     </div>
+                    <ExportActions
+                        pdfUrl={
+                            k3PengusahaanPdf('inventaris-apd', {
+                                query: {
+                                    unit_id: filters.unit_id,
+                                    month: filters.month,
+                                    year: filters.year,
+                                },
+                            }).url
+                        }
+                        name="Inventaris Alat Pelindung Diri"
+                        dirty={dirty}
+                    >
+                        {dirty && can_write && (
+                            <Button
+                                variant="ghost"
+                                onClick={resetChanges}
+                                className="gap-1.5 text-muted-foreground"
+                            >
+                                <RotateCcw className="size-4" />
+                                <span>Reset</span>
+                            </Button>
+                        )}
+
+                        {can_write && (
+                            <Button
+                                onClick={handleSubmit}
+                                disabled={saving}
+                                className="gap-1.5"
+                            >
+                                <Save className="size-4" />
+                                <span>
+                                    {saving ? 'Menyimpan...' : 'Simpan'}
+                                </span>
+                            </Button>
+                        )}
+                    </ExportActions>
 
                     {/* Quick summary badges */}
-                    <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="flex w-full flex-wrap items-center gap-2.5">
                         <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
                             <HardHat className="size-3.5 text-muted-foreground" />
                             <span>

@@ -6,6 +6,7 @@ use App\Enums\ActivityEvent;
 use App\Enums\JamMesinJenis;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
+use App\Http\Controllers\Concerns\RendersReportPdf;
 use App\Http\Controllers\Concerns\ResolvesOperasiUl;
 use App\Http\Controllers\Controller;
 use App\Models\OperasiJamMesin;
@@ -17,8 +18,10 @@ use App\Services\Reports\UlReportScope;
 use App\Support\Indonesian;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\View;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -34,6 +37,7 @@ use Inertia\Response;
 class PengusahaanJamPembangkitController extends Controller
 {
     use AuthorizesFieldInput;
+    use RendersReportPdf;
     use ResolvesOperasiUl;
 
     public function __construct(
@@ -94,6 +98,71 @@ class PengusahaanJamPembangkitController extends Controller
             'saved_at' => $savedAt,
             'can_write' => $this->canWrite($user),
         ]);
+    }
+
+    /**
+     * Every jam sheet in one PDF: the page each jenis prints on its own
+     * (Jam Operasi … Standby), then Jam Siap Operasi.
+     */
+    public function pdf(Request $request): HttpResponse
+    {
+        $user = $request->user();
+        abort_unless($this->canView($user), 403);
+
+        [$induk, , $ulLabel] = $this->resolveOperasiUl($request, $user, requireParam: true);
+        [$month, $year] = $this->period($request);
+        $unit = $this->displayUnitForPdf($induk, $ulLabel);
+
+        $sheets = UlReportScope::run($induk, function () use ($induk, $month, $year): array {
+            $machines = $this->sheet->machines($induk);
+            $sheets = [];
+
+            foreach (JamMesinJenis::cases() as $jenis) {
+                $readings = $this->sheet->readings($induk, $jenis, $month, $year, $machines);
+                $sheets[$jenis->label()] = [
+                    'title' => $jenis->title(),
+                    'machines' => $machines,
+                    'readings' => $readings,
+                    ...$this->sheet->summarize($readings, $machines),
+                    'blank_zero' => true,
+                    'catatan' => $this->sheet->record($induk, $jenis, $month, $year)?->catatan,
+                ];
+            }
+
+            $sheets['Jam Siap Operasi'] = [
+                'title' => 'JAM SIAP OPERASI',
+                'machines' => $machines,
+                ...$this->sheet->siapOperasi($induk, $month, $year, $machines),
+                'blank_zero' => false,
+                'catatan' => null,
+            ];
+
+            return $sheets;
+        });
+
+        $styles = '';
+        $pages = [];
+
+        foreach ($sheets as $name => $sheet) {
+            $html = View::make('operasi.jam-mesin.pdf', [
+                'unit' => $unit,
+                'period_label' => Indonesian::monthName($month).' '.$year,
+                'days_in_month' => Carbon::create($year, $month, 1)->daysInMonth,
+                ...$sheet,
+            ])->render();
+            // The pages share one stylesheet; @page is set by the combined view.
+            preg_match('#<style>(.*?)</style>#s', $html, $style);
+            preg_match('#<body>(.*)</body>#s', $html, $body);
+            $styles = (string) preg_replace('#@page\s*\{[^}]*\}#', '', $style[1] ?? '');
+            $pages[] = ['name' => $name, 'body' => $body[1] ?? ''];
+        }
+
+        return $this->streamReportPdf(
+            $request,
+            'operasi.jam-pembangkit.pdf',
+            ['pages' => $pages, 'styles' => $styles],
+            sprintf('Jam_Pembangkit_%s_%02d_%d.pdf', str_replace(' ', '_', $unit->name), $month, $year),
+        );
     }
 
     public function store(Request $request): RedirectResponse

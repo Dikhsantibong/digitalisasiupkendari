@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Har;
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
+use App\Http\Controllers\Concerns\RendersReportPdf;
 use App\Http\Controllers\Concerns\ResolvesPengusahaanUl;
 use App\Http\Controllers\Controller;
 use App\Models\HarLaporanKegiatan;
@@ -12,8 +13,10 @@ use App\Models\Machine;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Support\JadwalPdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -37,7 +40,7 @@ use Inertia\Response;
  */
 class LaporanKegiatanController extends Controller
 {
-    use AuthorizesFieldInput, ResolvesPengusahaanUl;
+    use AuthorizesFieldInput, RendersReportPdf, ResolvesPengusahaanUl;
 
     private const DOCUMENT = ['number' => 'FMKD-314-10.3.3-A3', 'revision' => '01', 'date' => '31 JULI 2024'];
 
@@ -59,12 +62,7 @@ class LaporanKegiatanController extends Controller
         $month = (int) ($request->integer('month') ?: $now->month);
         $year = (int) ($request->integer('year') ?: $now->year);
 
-        $entries = HarLaporanKegiatan::query()
-            ->whereIn('unit_id', $ulUnitIds)->where('year', $year)->where('month', $month)
-            ->when($ownUnitIds !== null, fn ($query) => $query->whereIn('source_unit_id', $ownUnitIds))
-            ->orderBy('unit_id')->orderBy('sort_order')->orderBy('id')
-            ->get()
-            ->groupBy('category');
+        $entries = $this->monthEntries($ulUnitIds, $ownUnitIds, $month, $year);
 
         return Inertia::render('pengusahaan/har/laporan-kegiatan/index', [
             'filters' => ['unit_id' => $induk->id, 'month' => $month, 'year' => $year],
@@ -82,6 +80,57 @@ class LaporanKegiatanController extends Controller
             ],
             'can_write' => $this->canWrite($user),
         ]);
+    }
+
+    /** Both reports, one page set each; `category` prints one. The same entries the page shows. */
+    public function pdf(Request $request): HttpResponse
+    {
+        $user = $request->user();
+        abort_unless($this->canView($user), 403);
+
+        [, , $ulLabel, $ulUnitIds] = $this->resolvePengusahaanUl($request, $user, forbidForeign: true);
+        $ownUnitIds = $this->ownUnitIds($user, $ulUnitIds);
+        $now = Carbon::now();
+        $month = max(1, min(12, (int) ($request->integer('month') ?: $now->month)));
+        $year = (int) ($request->integer('year') ?: $now->year);
+        $entries = $this->monthEntries($ulUnitIds, $ownUnitIds, $month, $year);
+
+        $sheets = collect([
+            HarLaporanKegiatan::MESIN => ['name' => 'Pemeliharaan Mesin', 'title' => 'LAPORAN KEGIATAN PEMELIHARAAN MESIN PEMBANGKIT', 'sr_label' => 'NO. SR', 'wo_label' => 'NO. WO'],
+            HarLaporanKegiatan::LISTRIK => ['name' => 'Pemeliharaan Listrik & Kontrol', 'title' => 'LAPORAN KEGIATAN PEMELIHARAAN LISTRIK & KONTROL PEMBANGKIT', 'sr_label' => 'NO. BA', 'wo_label' => 'NO. SPKI'],
+        ])
+            ->when(in_array($request->query('category'), [HarLaporanKegiatan::MESIN, HarLaporanKegiatan::LISTRIK], true), fn (Collection $all): Collection => $all->only([$request->query('category')]))
+            ->map(fn (array $sheet, string $category): array => [
+                ...$sheet,
+                'title' => $sheet['title'].' BULAN '.JadwalPdf::monthName($month).' '.$year,
+                'entries' => $this->entries($entries->get($category)),
+            ])
+            ->values()
+            ->all();
+
+        return $this->streamReportPdf($request, 'har.pengusahaan.laporan-kegiatan-pdf', [
+            'sheets' => $sheets,
+            'unitLabel' => strtoupper($ulLabel),
+            'document' => self::DOCUMENT,
+            ...JadwalPdf::harLogos(),
+        ], sprintf('Laporan_Kegiatan_Pemeliharaan_%s_%02d_%d.pdf', str_replace(' ', '_', $ulLabel), $month, $year), 'landscape');
+    }
+
+    /**
+     * The month's entries per category, in report order.
+     *
+     * @param  list<int>  $ulUnitIds
+     * @param  list<int>|null  $ownUnitIds
+     * @return Collection<string, Collection<int, HarLaporanKegiatan>>
+     */
+    private function monthEntries(array $ulUnitIds, ?array $ownUnitIds, int $month, int $year): Collection
+    {
+        return HarLaporanKegiatan::query()
+            ->whereIn('unit_id', $ulUnitIds)->where('year', $year)->where('month', $month)
+            ->when($ownUnitIds !== null, fn ($query) => $query->whereIn('source_unit_id', $ownUnitIds))
+            ->orderBy('unit_id')->orderBy('sort_order')->orderBy('id')
+            ->get()
+            ->groupBy('category');
     }
 
     public function store(Request $request): RedirectResponse

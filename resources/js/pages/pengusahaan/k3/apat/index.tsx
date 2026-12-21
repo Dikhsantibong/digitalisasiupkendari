@@ -468,6 +468,7 @@ export default function PengusahaanApatPage({
                 ))}
             </datalist>
             <K3Sheet
+                page="apat"
                 title="Kondisi Alat Pemadam Api Tradisional (APAT)"
                 formCode="SMT-FM-AK3-12.04"
                 description="Pemeriksaan dan monitoring kesiapan alat pemadam api tradisional"

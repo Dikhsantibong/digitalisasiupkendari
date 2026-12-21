@@ -2,12 +2,20 @@ import { Head, router } from '@inertiajs/react';
 import { ArrowLeft, Printer, RotateCcw, Save } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import type { ReactNode } from 'react';
+import { ExportActions } from '@/components/export-actions';
 import { MobileDayValuesForm } from '@/components/mobile/day-values-form';
 import type { DayValueField } from '@/components/mobile/day-values-form';
-import { EntryBadge, MobileEntryCard, MobileFormScreen } from '@/components/mobile/entry-flow';
+import {
+    EntryBadge,
+    MobileEntryCard,
+    MobileFormScreen,
+} from '@/components/mobile/entry-flow';
 import { StickyActionBar } from '@/components/mobile/sticky-action-bar';
 import { TimelineField } from '@/components/mobile/timeline-form';
-import { OPERASI_MONTHS, OperasiSelect } from '@/components/operasi/filter-select';
+import {
+    OPERASI_MONTHS,
+    OperasiSelect,
+} from '@/components/operasi/filter-select';
 import { PdmCellSelect } from '@/components/pdm/cell-select';
 import { Button } from '@/components/ui/button';
 import { useCompactLayout, useInMobileShell } from '@/hooks/use-mobile-module';
@@ -37,7 +45,12 @@ type MachineRow = {
     realisasi: Sheet;
 };
 
-type Day = { day: number; dow: string; is_red: boolean; holiday: string | null };
+type Day = {
+    day: number;
+    dow: string;
+    is_red: boolean;
+    holiday: string | null;
+};
 
 type Props = {
     filters: { unit_id: number; month: number; year: number };
@@ -56,44 +69,94 @@ type Tab = { key: string; scope: Scope; plan: Plan; label: string };
 
 /** The six sheets, in the order of the paper forms. */
 const TABS: Tab[] = [
-    { key: 'har-realisasi', scope: 'har', plan: 'realisasi', label: 'Realisasi Pemeliharaan' },
-    { key: 'har-rencana', scope: 'har', plan: 'rencana', label: 'Rencana Pemeliharaan' },
-    { key: 'air-rencana', scope: 'air', plan: 'rencana', label: 'Rencana Pengukuran Air' },
-    { key: 'air-realisasi', scope: 'air', plan: 'realisasi', label: 'Realisasi Pengukuran Air' },
-    { key: 'pelumas-rencana', scope: 'pelumas', plan: 'rencana', label: 'Rencana Monitoring Pelumas' },
-    { key: 'pelumas-realisasi', scope: 'pelumas', plan: 'realisasi', label: 'Realisasi Monitoring Pelumas' },
+    {
+        key: 'har-realisasi',
+        scope: 'har',
+        plan: 'realisasi',
+        label: 'Realisasi Pemeliharaan',
+    },
+    {
+        key: 'har-rencana',
+        scope: 'har',
+        plan: 'rencana',
+        label: 'Rencana Pemeliharaan',
+    },
+    {
+        key: 'air-rencana',
+        scope: 'air',
+        plan: 'rencana',
+        label: 'Rencana Pengukuran Air',
+    },
+    {
+        key: 'air-realisasi',
+        scope: 'air',
+        plan: 'realisasi',
+        label: 'Realisasi Pengukuran Air',
+    },
+    {
+        key: 'pelumas-rencana',
+        scope: 'pelumas',
+        plan: 'rencana',
+        label: 'Rencana Monitoring Pelumas',
+    },
+    {
+        key: 'pelumas-realisasi',
+        scope: 'pelumas',
+        plan: 'realisasi',
+        label: 'Realisasi Monitoring Pelumas',
+    },
 ];
 
 const HAR_CODES = ['P0', 'P1', 'P2', 'P3', 'P4', 'P5'];
 
-const HAR_LEGEND = ['P0 = 8 - 24 JAM', 'P1 = 125 JAM', 'P2 = 250 JAM', 'P3 = 500 JAM', 'P4 = 1.500 JAM', 'P5 = 3.000 JAM'];
+const HAR_LEGEND = [
+    'P0 = 8 - 24 JAM',
+    'P1 = 125 JAM',
+    'P2 = 250 JAM',
+    'P3 = 500 JAM',
+    'P4 = 1.500 JAM',
+    'P5 = 3.000 JAM',
+];
 
 /** Title bar colour and mark colour of each sheet family (as on the paper forms). */
-const SCOPE_STYLE: Record<Scope, { bar: string; mark: string; title: (plan: Plan, month: string, year: number) => string; heading: string }> = {
+const SCOPE_STYLE: Record<
+    Scope,
+    {
+        bar: string;
+        mark: string;
+        title: (plan: Plan, month: string, year: number) => string;
+        heading: string;
+    }
+> = {
     har: {
         bar: 'bg-[#92d050]',
         mark: '',
-        title: (plan, month, year) => `${plan === 'rencana' ? 'RENCANA' : 'REALISASI'} PEMELIHARAAN RUTIN BULAN ${month} ${year}`,
+        title: (plan, month, year) =>
+            `${plan === 'rencana' ? 'RENCANA' : 'REALISASI'} PEMELIHARAAN RUTIN BULAN ${month} ${year}`,
         heading: 'JENIS HAR',
     },
     air: {
         bar: 'bg-[#5b9bd5]',
         mark: 'bg-[#5b9bd5]',
-        title: (plan, month, year) => `${plan === 'rencana' ? 'RENCANA' : 'REALISASI'} PENGUKURAN AIR BULAN ${month} ${year}`,
+        title: (plan, month, year) =>
+            `${plan === 'rencana' ? 'RENCANA' : 'REALISASI'} PENGUKURAN AIR BULAN ${month} ${year}`,
         heading: 'TANGGAL PENGUKURAN KUALITAS AIR',
     },
     pelumas: {
         bar: 'bg-[#ffc000]',
         mark: 'bg-[#ffc000]',
-        title: (plan, month, year) => `${plan === 'rencana' ? 'RENCANA' : 'REALISASI'} MONITORING PELUMAS ${month} ${year}`,
+        title: (plan, month, year) =>
+            `${plan === 'rencana' ? 'RENCANA' : 'REALISASI'} MONITORING PELUMAS ${month} ${year}`,
         heading: 'TANGGAL PENGUKURAN KUALITAS PELUMAS',
     },
 };
 
 const RED = 'bg-[#ff0000]';
 const GREEN = 'bg-[#92d050]';
-const cell = 'border border-black p-0 text-center align-middle dark:border-neutral-500';
-const labelCell = 'border border-black px-1.5 py-0.5 text-[11px] whitespace-nowrap dark:border-neutral-500';
+const cell =
+    'border border-black p-0 text-center align-middle dark:border-neutral-500';
+const labelCell =
+    'border border-black px-1.5 py-0.5 text-[11px] whitespace-nowrap dark:border-neutral-500';
 
 const PRINT_CSS = `
 @media print {
@@ -107,15 +170,38 @@ const PRINT_CSS = `
 }
 `;
 
-const emptySheet = (): Sheet => ({ days: {}, durasi: {}, jam_operasi: '', keterangan: '', status_note: '' });
+const emptySheet = (): Sheet => ({
+    days: {},
+    durasi: {},
+    jam_operasi: '',
+    keterangan: '',
+    status_note: '',
+});
 
 const normalize = (scopes: Props['scopes']): Record<Scope, MachineRow[]> => {
-    const fix = (sheet: Partial<Sheet> | undefined): Sheet => ({ ...emptySheet(), ...sheet, days: { ...(sheet?.days ?? {}) }, durasi: { ...(sheet?.durasi ?? {}) } });
+    const fix = (sheet: Partial<Sheet> | undefined): Sheet => ({
+        ...emptySheet(),
+        ...sheet,
+        days: { ...(sheet?.days ?? {}) },
+        durasi: { ...(sheet?.durasi ?? {}) },
+    });
 
     return {
-        har: (scopes.har ?? []).map((r) => ({ ...r, rencana: fix(r.rencana), realisasi: fix(r.realisasi) })),
-        air: (scopes.air ?? []).map((r) => ({ ...r, rencana: fix(r.rencana), realisasi: fix(r.realisasi) })),
-        pelumas: (scopes.pelumas ?? []).map((r) => ({ ...r, rencana: fix(r.rencana), realisasi: fix(r.realisasi) })),
+        har: (scopes.har ?? []).map((r) => ({
+            ...r,
+            rencana: fix(r.rencana),
+            realisasi: fix(r.realisasi),
+        })),
+        air: (scopes.air ?? []).map((r) => ({
+            ...r,
+            rencana: fix(r.rencana),
+            realisasi: fix(r.realisasi),
+        })),
+        pelumas: (scopes.pelumas ?? []).map((r) => ({
+            ...r,
+            rencana: fix(r.rencana),
+            realisasi: fix(r.realisasi),
+        })),
     };
 };
 
@@ -125,7 +211,17 @@ const normalize = (scopes: Props['scopes']): Record<Scope, MachineRow[]> => {
  * forms; every sheet is edited in place and all are saved together. The
  * signatures come later with the Laporan.
  */
-export default function RencanaRealisasiPage({ filters, unit_label, days, scopes: initialScopes, document, options, can_write, jadwal, urls }: Props) {
+export default function RencanaRealisasiPage({
+    filters,
+    unit_label,
+    days,
+    scopes: initialScopes,
+    document,
+    options,
+    can_write,
+    jadwal,
+    urls,
+}: Props) {
     const compact = useCompactLayout();
     const inShell = useInMobileShell();
     // Jadwal mode: the rencana then realisasi sheet of one scope.
@@ -160,22 +256,44 @@ export default function RencanaRealisasiPage({ filters, unit_label, days, scopes
     const isHar = tab.scope === 'har';
 
     const visit = (patch: Partial<Props['filters']>) => {
-        if (dirty && !window.confirm('Ada perubahan belum disimpan. Yakin ingin berpindah periode?')) {
+        if (
+            dirty &&
+            !window.confirm(
+                'Ada perubahan belum disimpan. Yakin ingin berpindah periode?',
+            )
+        ) {
             return;
         }
 
-        router.get(pageUrls.index, { ...filters, ...patch }, { preserveScroll: true, replace: true });
+        router.get(
+            pageUrls.index,
+            { ...filters, ...patch },
+            { preserveScroll: true, replace: true },
+        );
     };
 
-    const updateSheet = (engineId: number, change: (sheet: Sheet) => Sheet, plan: Plan = tab.plan) => {
+    const updateSheet = (
+        engineId: number,
+        change: (sheet: Sheet) => Sheet,
+        plan: Plan = tab.plan,
+    ) => {
         setScopes((prev) => ({
             ...prev,
-            [tab.scope]: prev[tab.scope].map((row) => (row.engine_id === engineId ? { ...row, [plan]: change(row[plan]) } : row)),
+            [tab.scope]: prev[tab.scope].map((row) =>
+                row.engine_id === engineId
+                    ? { ...row, [plan]: change(row[plan]) }
+                    : row,
+            ),
         }));
         setDirty(true);
     };
 
-    const setDay = (engineId: number, field: 'days' | 'durasi', day: number, value: string) =>
+    const setDay = (
+        engineId: number,
+        field: 'days' | 'durasi',
+        day: number,
+        value: string,
+    ) =>
         updateSheet(engineId, (sheet) => {
             const next = { ...sheet[field] };
 
@@ -188,11 +306,18 @@ export default function RencanaRealisasiPage({ filters, unit_label, days, scopes
             return { ...sheet, [field]: next };
         });
 
-    const setText = (engineId: number, field: 'jam_operasi' | 'keterangan' | 'status_note', value: string) =>
-        updateSheet(engineId, (sheet) => ({ ...sheet, [field]: value }));
+    const setText = (
+        engineId: number,
+        field: 'jam_operasi' | 'keterangan' | 'status_note',
+        value: string,
+    ) => updateSheet(engineId, (sheet) => ({ ...sheet, [field]: value }));
 
     const reset = () => {
-        if (window.confirm('Batalkan seluruh perubahan dan kembalikan ke data tersimpan?')) {
+        if (
+            window.confirm(
+                'Batalkan seluruh perubahan dan kembalikan ke data tersimpan?',
+            )
+        ) {
             setScopes(normalize(initialScopes));
             setDirty(false);
         }
@@ -231,15 +356,29 @@ export default function RencanaRealisasiPage({ filters, unit_label, days, scopes
     };
 
     /** A code cell (P0–P5): editable select or plain text. */
-    const codeCell = (row: MachineRow, plan: Plan, day: Day, editable: boolean) => {
+    const codeCell = (
+        row: MachineRow,
+        plan: Plan,
+        day: Day,
+        editable: boolean,
+    ) => {
         const value = row[plan].days[String(day.day)] ?? '';
 
         return (
-            <td key={day.day} className={cn(cell, 'h-6 min-w-7 text-[10px] font-bold', day.is_red && RED)}>
+            <td
+                key={day.day}
+                className={cn(
+                    cell,
+                    'h-6 min-w-7 text-[10px] font-bold',
+                    day.is_red && RED,
+                )}
+            >
                 {editable && can_write ? (
                     <PdmCellSelect
                         value={value}
-                        onChange={(next) => setDay(row.engine_id, 'days', day.day, next)}
+                        onChange={(next) =>
+                            setDay(row.engine_id, 'days', day.day, next)
+                        }
                         options={[...HAR_CODES]}
                         className="h-6 justify-center px-0 text-[10px] font-bold [&>svg]:hidden"
                     />
@@ -251,16 +390,48 @@ export default function RencanaRealisasiPage({ filters, unit_label, days, scopes
     };
 
     /** A mark cell (air / pelumas): coloured when planned, ✓ when realised. */
-    const markCell = (row: MachineRow, plan: Plan, day: Day, editable: boolean) => {
+    const markCell = (
+        row: MachineRow,
+        plan: Plan,
+        day: Day,
+        editable: boolean,
+    ) => {
         const on = (row[plan].days[String(day.day)] ?? '') !== '';
-        const colour = on ? (plan === 'rencana' ? style.mark : GREEN) : day.is_red ? RED : '';
+        const colour = on
+            ? plan === 'rencana'
+                ? style.mark
+                : GREEN
+            : day.is_red
+              ? RED
+              : '';
 
         return (
             <td
                 key={day.day}
-                onClick={editable && can_write ? () => setDay(row.engine_id, 'days', day.day, on ? '' : 'v') : undefined}
-                className={cn(cell, 'h-7 min-w-7 text-[12px] font-bold select-none', colour, editable && can_write && 'cursor-pointer hover:ring-2 hover:ring-primary/60 hover:ring-inset')}
-                title={editable && can_write ? `Tanggal ${day.day}: klik untuk ${on ? 'hapus' : 'tandai'}` : undefined}
+                onClick={
+                    editable && can_write
+                        ? () =>
+                              setDay(
+                                  row.engine_id,
+                                  'days',
+                                  day.day,
+                                  on ? '' : 'v',
+                              )
+                        : undefined
+                }
+                className={cn(
+                    cell,
+                    'h-7 min-w-7 text-[12px] font-bold select-none',
+                    colour,
+                    editable &&
+                        can_write &&
+                        'cursor-pointer hover:ring-2 hover:ring-primary/60 hover:ring-inset',
+                )}
+                title={
+                    editable && can_write
+                        ? `Tanggal ${day.day}: klik untuk ${on ? 'hapus' : 'tandai'}`
+                        : undefined
+                }
             >
                 {on && plan === 'realisasi' ? '✓' : ''}
             </td>
@@ -268,7 +439,11 @@ export default function RencanaRealisasiPage({ filters, unit_label, days, scopes
     };
 
     const noteCell = (row: MachineRow, rowSpan: number) => (
-        <td colSpan={days.length} rowSpan={rowSpan} className={cn(cell, 'px-2 text-[11px] font-semibold uppercase')}>
+        <td
+            colSpan={days.length}
+            rowSpan={rowSpan}
+            className={cn(cell, 'px-2 text-[11px] font-semibold uppercase')}
+        >
             {row[tab.plan].status_note}
         </td>
     );
@@ -278,7 +453,9 @@ export default function RencanaRealisasiPage({ filters, unit_label, days, scopes
             {can_write ? (
                 <textarea
                     value={row[tab.plan].keterangan}
-                    onChange={(e) => setText(row.engine_id, 'keterangan', e.target.value)}
+                    onChange={(e) =>
+                        setText(row.engine_id, 'keterangan', e.target.value)
+                    }
                     rows={rowSpan}
                     className="w-full resize-none bg-transparent text-center text-[11px] uppercase focus:bg-background focus:outline-none"
                     aria-label={`Keterangan ${row.name}`}
@@ -293,24 +470,44 @@ export default function RencanaRealisasiPage({ filters, unit_label, days, scopes
         <table className="excel-sheet w-full border-collapse text-[11px]">
             <thead>
                 <tr className="font-bold">
-                    <th rowSpan={2} className={cn(labelCell, 'w-40 text-center')}>
+                    <th
+                        rowSpan={2}
+                        className={cn(labelCell, 'w-40 text-center')}
+                    >
                         MESIN /TIPE/S.N
                     </th>
-                    <th className={cn(labelCell, 'w-16 text-center')}>{monthName}</th>
-                    <th colSpan={days.length} className={cn(labelCell, 'text-center')}>
+                    <th className={cn(labelCell, 'w-16 text-center')}>
+                        {monthName}
+                    </th>
+                    <th
+                        colSpan={days.length}
+                        className={cn(labelCell, 'text-center')}
+                    >
                         {style.heading}
                     </th>
-                    <th rowSpan={2} className={cn(labelCell, 'w-24 text-center')}>
+                    <th
+                        rowSpan={2}
+                        className={cn(labelCell, 'w-24 text-center')}
+                    >
                         JAM OPERASI
                     </th>
-                    <th rowSpan={2} className={cn(labelCell, 'w-48 text-center')}>
+                    <th
+                        rowSpan={2}
+                        className={cn(labelCell, 'w-48 text-center')}
+                    >
                         KETERANGAN
                     </th>
                 </tr>
                 <tr className="font-bold">
-                    <th className={cn(labelCell, 'text-center')}>{filters.year}</th>
+                    <th className={cn(labelCell, 'text-center')}>
+                        {filters.year}
+                    </th>
                     {days.map((d) => (
-                        <th key={d.day} className={cn(cell, 'text-[10px]', d.is_red && RED)} title={d.holiday ?? d.dow}>
+                        <th
+                            key={d.day}
+                            className={cn(cell, 'text-[10px]', d.is_red && RED)}
+                            title={d.holiday ?? d.dow}
+                        >
                             {d.day}
                         </th>
                     ))}
@@ -323,17 +520,43 @@ export default function RencanaRealisasiPage({ filters, unit_label, days, scopes
                     return (
                         <Fragment key={row.engine_id}>
                             <tr>
-                                <td className={cn(labelCell, 'text-center font-bold')}>
+                                <td
+                                    className={cn(
+                                        labelCell,
+                                        'text-center font-bold',
+                                    )}
+                                >
                                     {row.name}
                                     {row.type ? ` / ${row.type}` : ''}
                                 </td>
-                                <td className={cn(labelCell, tab.plan === 'realisasi' && 'bg-neutral-300 dark:bg-neutral-700')}>RENC</td>
-                                {days.map((d) => codeCell(row, 'rencana', d, tab.plan === 'rencana'))}
+                                <td
+                                    className={cn(
+                                        labelCell,
+                                        tab.plan === 'realisasi' &&
+                                            'bg-neutral-300 dark:bg-neutral-700',
+                                    )}
+                                >
+                                    RENC
+                                </td>
+                                {days.map((d) =>
+                                    codeCell(
+                                        row,
+                                        'rencana',
+                                        d,
+                                        tab.plan === 'rencana',
+                                    ),
+                                )}
                                 <td rowSpan={3} className={cn(cell, 'p-1')}>
                                     {can_write ? (
                                         <input
                                             value={row[tab.plan].jam_operasi}
-                                            onChange={(e) => setText(row.engine_id, 'jam_operasi', e.target.value)}
+                                            onChange={(e) =>
+                                                setText(
+                                                    row.engine_id,
+                                                    'jam_operasi',
+                                                    e.target.value,
+                                                )
+                                            }
                                             placeholder="-"
                                             className="w-full bg-transparent text-center text-[11px] focus:bg-background focus:outline-none"
                                             aria-label={`Jam operasi ${row.name}`}
@@ -345,27 +568,78 @@ export default function RencanaRealisasiPage({ filters, unit_label, days, scopes
                                 {keteranganCell(row, 3)}
                             </tr>
                             <tr>
-                                <td className={cn(labelCell, 'text-center font-bold')}>{row.serial_number ? `s.n. ${row.serial_number}` : ''}</td>
-                                <td className={cn(labelCell, tab.plan === 'realisasi' && GREEN)}>REAL</td>
-                                {days.map((d) => codeCell(row, 'realisasi', d, tab.plan === 'realisasi'))}
+                                <td
+                                    className={cn(
+                                        labelCell,
+                                        'text-center font-bold',
+                                    )}
+                                >
+                                    {row.serial_number
+                                        ? `s.n. ${row.serial_number}`
+                                        : ''}
+                                </td>
+                                <td
+                                    className={cn(
+                                        labelCell,
+                                        tab.plan === 'realisasi' && GREEN,
+                                    )}
+                                >
+                                    REAL
+                                </td>
+                                {days.map((d) =>
+                                    codeCell(
+                                        row,
+                                        'realisasi',
+                                        d,
+                                        tab.plan === 'realisasi',
+                                    ),
+                                )}
                             </tr>
                             <tr>
-                                <td className={cn(labelCell, 'text-center font-bold')}>WAKTU</td>
+                                <td
+                                    className={cn(
+                                        labelCell,
+                                        'text-center font-bold',
+                                    )}
+                                >
+                                    WAKTU
+                                </td>
                                 <td className={labelCell}>DURASI</td>
                                 {note
                                     ? noteCell(row, 1)
                                     : days.map((d) => (
-                                          <td key={d.day} className={cn(cell, 'h-6 text-[10px]', d.is_red && RED)}>
-                                              {tab.plan === 'realisasi' && can_write ? (
+                                          <td
+                                              key={d.day}
+                                              className={cn(
+                                                  cell,
+                                                  'h-6 text-[10px]',
+                                                  d.is_red && RED,
+                                              )}
+                                          >
+                                              {tab.plan === 'realisasi' &&
+                                              can_write ? (
                                                   <input
-                                                      value={row.realisasi.durasi[String(d.day)] ?? ''}
-                                                      onChange={(e) => setDay(row.engine_id, 'durasi', d.day, e.target.value)}
+                                                      value={
+                                                          row.realisasi.durasi[
+                                                              String(d.day)
+                                                          ] ?? ''
+                                                      }
+                                                      onChange={(e) =>
+                                                          setDay(
+                                                              row.engine_id,
+                                                              'durasi',
+                                                              d.day,
+                                                              e.target.value,
+                                                          )
+                                                      }
                                                       inputMode="decimal"
                                                       className="h-6 w-full bg-transparent text-center text-[10px] focus:bg-background focus:outline-none"
                                                       aria-label={`Durasi ${row.name} tanggal ${d.day}`}
                                                   />
                                               ) : (
-                                                  (row.realisasi.durasi[String(d.day)] ?? '')
+                                                  (row.realisasi.durasi[
+                                                      String(d.day)
+                                                  ] ?? '')
                                               )}
                                           </td>
                                       ))}
@@ -381,19 +655,35 @@ export default function RencanaRealisasiPage({ filters, unit_label, days, scopes
         <table className="excel-sheet w-full border-collapse text-[11px]">
             <thead>
                 <tr className="font-bold">
-                    <th rowSpan={2} className={cn(labelCell, 'w-36 bg-neutral-400 text-center dark:bg-neutral-600')}>
+                    <th
+                        rowSpan={2}
+                        className={cn(
+                            labelCell,
+                            'w-36 bg-neutral-400 text-center dark:bg-neutral-600',
+                        )}
+                    >
                         MESIN
                     </th>
-                    <th colSpan={days.length} className={cn(labelCell, 'text-center')}>
+                    <th
+                        colSpan={days.length}
+                        className={cn(labelCell, 'text-center')}
+                    >
                         {style.heading}
                     </th>
-                    <th rowSpan={2} className={cn(labelCell, 'w-56 text-center')}>
+                    <th
+                        rowSpan={2}
+                        className={cn(labelCell, 'w-56 text-center')}
+                    >
                         KETERANGAN
                     </th>
                 </tr>
                 <tr className="font-bold">
                     {days.map((d) => (
-                        <th key={d.day} className={cn(cell, 'text-[10px]', d.is_red && RED)} title={d.holiday ?? d.dow}>
+                        <th
+                            key={d.day}
+                            className={cn(cell, 'text-[10px]', d.is_red && RED)}
+                            title={d.holiday ?? d.dow}
+                        >
                             {d.day}
                         </th>
                     ))}
@@ -406,13 +696,45 @@ export default function RencanaRealisasiPage({ filters, unit_label, days, scopes
                     return (
                         <Fragment key={row.engine_id}>
                             <tr>
-                                <td className={cn(labelCell, 'text-center font-medium uppercase')}>{row.name}</td>
-                                {note ? noteCell(row, 2) : days.map((d) => markCell(row, 'rencana', d, tab.plan === 'rencana'))}
+                                <td
+                                    className={cn(
+                                        labelCell,
+                                        'text-center font-medium uppercase',
+                                    )}
+                                >
+                                    {row.name}
+                                </td>
+                                {note
+                                    ? noteCell(row, 2)
+                                    : days.map((d) =>
+                                          markCell(
+                                              row,
+                                              'rencana',
+                                              d,
+                                              tab.plan === 'rencana',
+                                          ),
+                                      )}
                                 {keteranganCell(row, 2)}
                             </tr>
                             <tr>
-                                <td className={cn(labelCell, GREEN, 'text-center font-medium')}>REALISASI</td>
-                                {!note && days.map((d) => markCell(row, 'realisasi', d, tab.plan === 'realisasi'))}
+                                <td
+                                    className={cn(
+                                        labelCell,
+                                        GREEN,
+                                        'text-center font-medium',
+                                    )}
+                                >
+                                    REALISASI
+                                </td>
+                                {!note &&
+                                    days.map((d) =>
+                                        markCell(
+                                            row,
+                                            'realisasi',
+                                            d,
+                                            tab.plan === 'realisasi',
+                                        ),
+                                    )}
                             </tr>
                         </Fragment>
                     );
@@ -432,7 +754,13 @@ export default function RencanaRealisasiPage({ filters, unit_label, days, scopes
               },
               ...(tab.plan === 'realisasi'
                   ? [
-                        { key: 'realisasi', label: 'Realisasi', options: HAR_CODES, tone: () => 'border-emerald-600 bg-emerald-500 text-black' },
+                        {
+                            key: 'realisasi',
+                            label: 'Realisasi',
+                            options: HAR_CODES,
+                            tone: () =>
+                                'border-emerald-600 bg-emerald-500 text-black',
+                        },
                         { key: 'durasi', label: 'Durasi (jam)', numeric: true },
                     ]
                   : []),
@@ -444,29 +772,57 @@ export default function RencanaRealisasiPage({ filters, unit_label, days, scopes
                   options: ['v'],
                   labels: { v: 'Terjadwal' },
                   readOnly: tab.plan !== 'rencana',
-                  tone: () => (tab.scope === 'air' ? 'border-sky-600 bg-[#5b9bd5] text-white' : 'border-amber-500 bg-[#ffc000] text-black'),
+                  tone: () =>
+                      tab.scope === 'air'
+                          ? 'border-sky-600 bg-[#5b9bd5] text-white'
+                          : 'border-amber-500 bg-[#ffc000] text-black',
               },
               ...(tab.plan === 'realisasi'
-                  ? [{ key: 'realisasi', label: 'Realisasi', options: ['v'], labels: { v: '✓ Diukur' }, tone: () => 'border-emerald-600 bg-emerald-500 text-black' }]
+                  ? [
+                        {
+                            key: 'realisasi',
+                            label: 'Realisasi',
+                            options: ['v'],
+                            labels: { v: '✓ Diukur' },
+                            tone: () =>
+                                'border-emerald-600 bg-emerald-500 text-black',
+                        },
+                    ]
                   : []),
           ];
 
     const actions = (
         <>
             {dirty && (
-                <Button variant="outline" size={compact ? 'default' : 'sm'} onClick={reset} disabled={saving} className="gap-1.5">
+                <Button
+                    variant="outline"
+                    size={compact || !jadwal ? 'default' : 'sm'}
+                    onClick={reset}
+                    disabled={saving}
+                    className="gap-1.5"
+                >
                     <RotateCcw className="size-4" />
                     Reset
                 </Button>
             )}
-            {!compact && (
-                <Button variant="outline" size="sm" onClick={() => window.print()} className="gap-1.5">
+            {!compact && jadwal && (
+                <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => window.print()}
+                    className="gap-1.5"
+                >
                     <Printer className="size-4" />
                     Cetak
                 </Button>
             )}
             {can_write && (
-                <Button size={compact ? 'default' : 'sm'} onClick={() => save()} disabled={saving || !dirty} className="gap-1.5">
+                <Button
+                    size={compact || !jadwal ? 'default' : 'sm'}
+                    onClick={() => save()}
+                    disabled={saving || !dirty}
+                    className="gap-1.5"
+                >
                     <Save className="size-4" />
                     {saving ? 'Menyimpan…' : 'Simpan'}
                 </Button>
@@ -476,26 +832,46 @@ export default function RencanaRealisasiPage({ filters, unit_label, days, scopes
 
     return (
         <>
-            <Head title={`${jadwal?.title ?? 'Rencana & Realisasi Pemeliharaan'} — ${unit_label}`} />
+            <Head
+                title={`${jadwal?.title ?? 'Rencana & Realisasi Pemeliharaan'} — ${unit_label}`}
+            />
             <style>{PRINT_CSS}</style>
 
-            <div className={cn('flex flex-1 flex-col gap-4 p-4 md:p-6', compact && 'pb-28')}>
+            <div
+                className={cn(
+                    'flex flex-1 flex-col gap-4 p-4 md:p-6',
+                    compact && 'pb-28',
+                )}
+            >
                 <div className="no-print flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
                     <div className="flex min-w-0 items-start gap-3">
                         {!inShell && (
-                            <Button variant="outline" size="icon" onClick={() => router.get(pageUrls.back)} title={pageUrls.backLabel} className="shrink-0">
+                            <Button
+                                variant="outline"
+                                size="icon"
+                                onClick={() => router.get(pageUrls.back)}
+                                title={pageUrls.backLabel}
+                                className="shrink-0"
+                            >
                                 <ArrowLeft className="size-4" />
                             </Button>
                         )}
                         <div className="min-w-0">
-                            <h1 className="text-lg font-bold text-foreground md:text-xl">{jadwal?.title ?? 'Rencana & Realisasi Pemeliharaan'}</h1>
+                            <h1 className="text-lg font-bold text-foreground md:text-xl">
+                                {jadwal?.title ??
+                                    'Rencana & Realisasi Pemeliharaan'}
+                            </h1>
                             <p className="text-xs text-muted-foreground">
                                 {jadwal?.description ??
                                     'Pemeliharaan rutin (P0–P5, tarik awal dari Jadwal P0 - P5), pengukuran air dan monitoring pelumas per UL. Perubahan di halaman ini tidak mengubah data sumber.'}
                             </p>
                         </div>
                     </div>
-                    {!compact && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+                    {!compact && jadwal && (
+                        <div className="flex shrink-0 flex-wrap items-center gap-2">
+                            {actions}
+                        </div>
+                    )}
                 </div>
 
                 <div className="no-print flex flex-col gap-3 rounded-lg border border-border bg-card p-3 sm:flex-row sm:flex-wrap sm:items-end">
@@ -503,21 +879,30 @@ export default function RencanaRealisasiPage({ filters, unit_label, days, scopes
                         label={jadwal ? 'Unit Pembangkit' : 'Unit Layanan (UL)'}
                         value={String(filters.unit_id)}
                         onChange={(v) => visit({ unit_id: Number(v) })}
-                        options={options.units.map((u) => ({ value: String(u.id), label: u.name }))}
+                        options={options.units.map((u) => ({
+                            value: String(u.id),
+                            label: u.name,
+                        }))}
                         className="w-full sm:w-48"
                     />
                     <OperasiSelect
                         label="Bulan"
                         value={String(filters.month)}
                         onChange={(v) => visit({ month: Number(v) })}
-                        options={OPERASI_MONTHS.map((label, index) => ({ value: String(index + 1), label }))}
+                        options={OPERASI_MONTHS.map((label, index) => ({
+                            value: String(index + 1),
+                            label,
+                        }))}
                         className="w-full sm:w-40"
                     />
                     <OperasiSelect
                         label="Tahun"
                         value={String(filters.year)}
                         onChange={(v) => visit({ year: Number(v) })}
-                        options={options.years.map((y) => ({ value: String(y), label: String(y) }))}
+                        options={options.years.map((y) => ({
+                            value: String(y),
+                            label: String(y),
+                        }))}
                         className="w-full sm:w-32"
                     />
                     {dirty && (
@@ -525,6 +910,23 @@ export default function RencanaRealisasiPage({ filters, unit_label, days, scopes
                             <span className="size-2 animate-pulse rounded-full bg-amber-500" />
                             Ada perubahan belum disimpan
                         </div>
+                    )}
+                    {!jadwal && (
+                        <ExportActions
+                            pdfUrl={
+                                rencanaRealisasi.pdf({
+                                    query: {
+                                        unit_id: filters.unit_id,
+                                        month: filters.month,
+                                        year: filters.year,
+                                    },
+                                }).url
+                            }
+                            name="Rencana & Realisasi"
+                            dirty={dirty}
+                        >
+                            {actions}
+                        </ExportActions>
                     )}
                 </div>
 
@@ -537,7 +939,9 @@ export default function RencanaRealisasiPage({ filters, unit_label, days, scopes
                             onClick={() => setTabKey(t.key)}
                             className={cn(
                                 'shrink-0 rounded-lg border px-3 py-1.5 text-xs font-semibold transition',
-                                t.key === tab.key ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-foreground hover:bg-muted',
+                                t.key === tab.key
+                                    ? 'border-primary bg-primary text-primary-foreground'
+                                    : 'border-border bg-card text-foreground hover:bg-muted',
                             )}
                         >
                             {index + 1}. {t.label}
@@ -546,10 +950,14 @@ export default function RencanaRealisasiPage({ filters, unit_label, days, scopes
                 </div>
 
                 {rows.length === 0 ? (
-                    <p className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">Unit ini belum memiliki mesin aktif.</p>
+                    <p className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
+                        Unit ini belum memiliki mesin aktif.
+                    </p>
                 ) : compact ? (
                     <div className="flex flex-col gap-3">
-                        <p className="rounded-lg bg-muted/50 px-3 py-2 text-[12px] font-semibold text-foreground">{style.title(tab.plan, monthName, filters.year)}</p>
+                        <p className="rounded-lg bg-muted/50 px-3 py-2 text-[12px] font-semibold text-foreground">
+                            {style.title(tab.plan, monthName, filters.year)}
+                        </p>
                         {rows.map((row) => (
                             <MobileEntryCard
                                 key={row.engine_id}
@@ -560,8 +968,11 @@ export default function RencanaRealisasiPage({ filters, unit_label, days, scopes
                                         : `${Object.keys(row[tab.plan].days).length} tanggal terisi bulan ini`
                                 }
                                 badge={
-                                    Object.keys(row[tab.plan].days).length > 0 ? (
-                                        <EntryBadge tone="done">Terisi</EntryBadge>
+                                    Object.keys(row[tab.plan].days).length >
+                                    0 ? (
+                                        <EntryBadge tone="done">
+                                            Terisi
+                                        </EntryBadge>
                                     ) : (
                                         <EntryBadge>Kosong</EntryBadge>
                                     )
@@ -569,49 +980,122 @@ export default function RencanaRealisasiPage({ filters, unit_label, days, scopes
                                 onClick={() => setEditingEngine(row.engine_id)}
                             />
                         ))}
-                        {editingEngine !== null && rows.some((row) => row.engine_id === editingEngine) && (
-                            <MobileFormScreen
-                                title={rows.find((row) => row.engine_id === editingEngine)?.name ?? 'Mesin'}
-                                subtitle={tab.label}
-                                onBack={() => setEditingEngine(null)}
-                                canWrite={can_write}
-                                onSave={() => save(() => setEditingEngine(null))}
-                                saving={saving}
-                                saveDisabled={!dirty}
-                            >
-                                <MobileDayValuesForm<MachineRow>
-                                    key={tab.key}
-                                    days={days}
-                                    rows={rows.filter((row) => row.engine_id === editingEngine)}
-                                    rowKey={(row) => row.engine_id}
-                                    title={(row) => `${row.name}${row.type ? ` / ${row.type}` : ''}`}
-                                    fields={mobileFields}
-                                    value={(row, field, day) =>
-                                        field === 'durasi' ? (row.realisasi.durasi[String(day)] ?? '') : (row[field as Plan].days[String(day)] ?? '')
+                        {editingEngine !== null &&
+                            rows.some(
+                                (row) => row.engine_id === editingEngine,
+                            ) && (
+                                <MobileFormScreen
+                                    title={
+                                        rows.find(
+                                            (row) =>
+                                                row.engine_id === editingEngine,
+                                        )?.name ?? 'Mesin'
                                     }
-                                    onChange={(row, field, day, value) =>
-                                        field === 'durasi' ? setDay(row.engine_id, 'durasi', day, value) : setDay(row.engine_id, 'days', day, value)
+                                    subtitle={tab.label}
+                                    onBack={() => setEditingEngine(null)}
+                                    canWrite={can_write}
+                                    onSave={() =>
+                                        save(() => setEditingEngine(null))
                                     }
-                                    details={(row) => (
-                                        <>
-                                            <TimelineField
-                                                label="Kondisi mesin (jika tidak beroperasi)"
-                                                value={row[tab.plan].status_note}
-                                                onChange={(v) => setText(row.engine_id, 'status_note', v)}
-                                                readOnly={!can_write}
-                                                placeholder="mis. Gangguan crankshaft"
-                                            />
-                                            {isHar && (
-                                                <TimelineField label="Jam Operasi" value={row[tab.plan].jam_operasi} onChange={(v) => setText(row.engine_id, 'jam_operasi', v)} readOnly={!can_write} />
-                                            )}
-                                            <TimelineField label="Keterangan" value={row[tab.plan].keterangan} onChange={(v) => setText(row.engine_id, 'keterangan', v)} readOnly={!can_write} />
-                                        </>
-                                    )}
-                                    summary={(row) => (row[tab.plan].status_note ? `Tidak beroperasi: ${row[tab.plan].status_note}` : `${Object.keys(row[tab.plan].days).length} tanggal terisi bulan ini`)}
-                                    readOnly={!can_write}
-                                />
-                            </MobileFormScreen>
-                        )}
+                                    saving={saving}
+                                    saveDisabled={!dirty}
+                                >
+                                    <MobileDayValuesForm<MachineRow>
+                                        key={tab.key}
+                                        days={days}
+                                        rows={rows.filter(
+                                            (row) =>
+                                                row.engine_id === editingEngine,
+                                        )}
+                                        rowKey={(row) => row.engine_id}
+                                        title={(row) =>
+                                            `${row.name}${row.type ? ` / ${row.type}` : ''}`
+                                        }
+                                        fields={mobileFields}
+                                        value={(row, field, day) =>
+                                            field === 'durasi'
+                                                ? (row.realisasi.durasi[
+                                                      String(day)
+                                                  ] ?? '')
+                                                : (row[field as Plan].days[
+                                                      String(day)
+                                                  ] ?? '')
+                                        }
+                                        onChange={(row, field, day, value) =>
+                                            field === 'durasi'
+                                                ? setDay(
+                                                      row.engine_id,
+                                                      'durasi',
+                                                      day,
+                                                      value,
+                                                  )
+                                                : setDay(
+                                                      row.engine_id,
+                                                      'days',
+                                                      day,
+                                                      value,
+                                                  )
+                                        }
+                                        details={(row) => (
+                                            <>
+                                                <TimelineField
+                                                    label="Kondisi mesin (jika tidak beroperasi)"
+                                                    value={
+                                                        row[tab.plan]
+                                                            .status_note
+                                                    }
+                                                    onChange={(v) =>
+                                                        setText(
+                                                            row.engine_id,
+                                                            'status_note',
+                                                            v,
+                                                        )
+                                                    }
+                                                    readOnly={!can_write}
+                                                    placeholder="mis. Gangguan crankshaft"
+                                                />
+                                                {isHar && (
+                                                    <TimelineField
+                                                        label="Jam Operasi"
+                                                        value={
+                                                            row[tab.plan]
+                                                                .jam_operasi
+                                                        }
+                                                        onChange={(v) =>
+                                                            setText(
+                                                                row.engine_id,
+                                                                'jam_operasi',
+                                                                v,
+                                                            )
+                                                        }
+                                                        readOnly={!can_write}
+                                                    />
+                                                )}
+                                                <TimelineField
+                                                    label="Keterangan"
+                                                    value={
+                                                        row[tab.plan].keterangan
+                                                    }
+                                                    onChange={(v) =>
+                                                        setText(
+                                                            row.engine_id,
+                                                            'keterangan',
+                                                            v,
+                                                        )
+                                                    }
+                                                    readOnly={!can_write}
+                                                />
+                                            </>
+                                        )}
+                                        summary={(row) =>
+                                            row[tab.plan].status_note
+                                                ? `Tidak beroperasi: ${row[tab.plan].status_note}`
+                                                : `${Object.keys(row[tab.plan].days).length} tanggal terisi bulan ini`
+                                        }
+                                        readOnly={!can_write}
+                                    />
+                                </MobileFormScreen>
+                            )}
                     </div>
                 ) : (
                     <>
@@ -622,14 +1106,26 @@ export default function RencanaRealisasiPage({ filters, unit_label, days, scopes
                                     <tbody>
                                         <tr>
                                             <td className="w-48 border border-b-0 border-black p-2">
-                                                <img src="/logo/sidebar-logo.png" alt="PLN Nusantara Power" className="max-h-10 object-contain" />
+                                                <img
+                                                    src="/logo/sidebar-logo.png"
+                                                    alt="PLN Nusantara Power"
+                                                    className="max-h-10 object-contain"
+                                                />
                                             </td>
                                             <td className="border-y border-black p-2 text-center">
-                                                <div className="text-base font-bold">PT. PLN NUSANTARA POWER</div>
-                                                <div className="text-base font-bold">UNIT PEMBANGKITAN KENDARI</div>
+                                                <div className="text-base font-bold">
+                                                    PT. PLN NUSANTARA POWER
+                                                </div>
+                                                <div className="text-base font-bold">
+                                                    UNIT PEMBANGKITAN KENDARI
+                                                </div>
                                             </td>
                                             <td className="w-48 border border-b-0 border-black p-2 text-right">
-                                                <img src="/logo/k3.png" alt="K3" className="ml-auto max-h-10 object-contain" />
+                                                <img
+                                                    src="/logo/k3.png"
+                                                    alt="K3"
+                                                    className="ml-auto max-h-10 object-contain"
+                                                />
                                             </td>
                                         </tr>
                                     </tbody>
@@ -637,13 +1133,26 @@ export default function RencanaRealisasiPage({ filters, unit_label, days, scopes
                                 <table className="w-full border-collapse">
                                     <tbody>
                                         <tr>
-                                            <td className={cn('border border-black p-4 text-center text-base font-bold', style.bar)}>{style.title(tab.plan, monthName, filters.year)}</td>
+                                            <td
+                                                className={cn(
+                                                    'border border-black p-4 text-center text-base font-bold',
+                                                    style.bar,
+                                                )}
+                                            >
+                                                {style.title(
+                                                    tab.plan,
+                                                    monthName,
+                                                    filters.year,
+                                                )}
+                                            </td>
                                             <td className="w-72 border border-black p-2 text-[11px]">
                                                 <dl className="grid grid-cols-[88px_1fr] gap-y-0.5">
                                                     <dt>No. Dokumen</dt>
                                                     <dd>: {document.number}</dd>
                                                     <dt>No. revisi</dt>
-                                                    <dd>: {document.revision}</dd>
+                                                    <dd>
+                                                        : {document.revision}
+                                                    </dd>
                                                     <dt>Tanggal</dt>
                                                     <dd>: {document.date}</dd>
                                                     <dt>Halaman</dt>
@@ -652,8 +1161,13 @@ export default function RencanaRealisasiPage({ filters, unit_label, days, scopes
                                             </td>
                                         </tr>
                                         <tr>
-                                            <td colSpan={2} className="border border-black px-2 py-1.5 text-[12px] font-bold">
-                                                {isHar ? unit_label : `ULPLTD : ${unit_label.replace(/^ULPLTD\s*/, '')}`}
+                                            <td
+                                                colSpan={2}
+                                                className="border border-black px-2 py-1.5 text-[12px] font-bold"
+                                            >
+                                                {isHar
+                                                    ? unit_label
+                                                    : `ULPLTD : ${unit_label.replace(/^ULPLTD\s*/, '')}`}
                                             </td>
                                         </tr>
                                     </tbody>
@@ -664,7 +1178,9 @@ export default function RencanaRealisasiPage({ filters, unit_label, days, scopes
                                 <Legend>
                                     {isHar ? (
                                         <>
-                                            <span className="font-bold">KET :</span>
+                                            <span className="font-bold">
+                                                KET :
+                                            </span>
                                             {HAR_LEGEND.map((line) => (
                                                 <span key={line}>{line}</span>
                                             ))}
@@ -672,15 +1188,35 @@ export default function RencanaRealisasiPage({ filters, unit_label, days, scopes
                                     ) : (
                                         <>
                                             <span className="flex items-center gap-1.5">
-                                                <span className={cn('inline-block h-3 w-8 border border-black', style.mark)} /> : RENCANA
+                                                <span
+                                                    className={cn(
+                                                        'inline-block h-3 w-8 border border-black',
+                                                        style.mark,
+                                                    )}
+                                                />{' '}
+                                                : RENCANA
                                             </span>
                                             <span className="flex items-center gap-1.5">
-                                                <span className={cn('inline-block h-3 w-8 border border-black text-center text-[9px] leading-3', GREEN)}>✓</span> : REALISASI
+                                                <span
+                                                    className={cn(
+                                                        'inline-block h-3 w-8 border border-black text-center text-[9px] leading-3',
+                                                        GREEN,
+                                                    )}
+                                                >
+                                                    ✓
+                                                </span>{' '}
+                                                : REALISASI
                                             </span>
                                         </>
                                     )}
                                     <span className="flex items-center gap-1.5">
-                                        <span className={cn('inline-block h-3 w-8 border border-black', RED)} /> : Sabtu, Minggu &amp; Libur Nasional
+                                        <span
+                                            className={cn(
+                                                'inline-block h-3 w-8 border border-black',
+                                                RED,
+                                            )}
+                                        />{' '}
+                                        : Sabtu, Minggu &amp; Libur Nasional
                                     </span>
                                 </Legend>
                             </div>
@@ -688,17 +1224,30 @@ export default function RencanaRealisasiPage({ filters, unit_label, days, scopes
 
                         {/* Machine condition notes */}
                         <div className="no-print rounded-lg border border-border bg-card p-3">
-                            <h2 className="text-sm font-semibold text-foreground">Kondisi Mesin Tidak Beroperasi</h2>
+                            <h2 className="text-sm font-semibold text-foreground">
+                                Kondisi Mesin Tidak Beroperasi
+                            </h2>
                             <p className="text-xs text-muted-foreground">
-                                Jika diisi, baris tanggal mesin tersebut pada tab ini diganti catatan (mis. GANGGUAN CRANKSHAFT CYLINDER NO. 15 &amp; 16).
+                                Jika diisi, baris tanggal mesin tersebut pada
+                                tab ini diganti catatan (mis. GANGGUAN
+                                CRANKSHAFT CYLINDER NO. 15 &amp; 16).
                             </p>
                             <div className="mt-2 grid grid-cols-1 gap-2 md:grid-cols-2">
                                 {rows.map((row) => (
-                                    <label key={row.engine_id} className="flex flex-col gap-1 text-[12px] text-muted-foreground">
+                                    <label
+                                        key={row.engine_id}
+                                        className="flex flex-col gap-1 text-[12px] text-muted-foreground"
+                                    >
                                         {row.name}
                                         <input
                                             value={row[tab.plan].status_note}
-                                            onChange={(e) => setText(row.engine_id, 'status_note', e.target.value)}
+                                            onChange={(e) =>
+                                                setText(
+                                                    row.engine_id,
+                                                    'status_note',
+                                                    e.target.value,
+                                                )
+                                            }
                                             disabled={!can_write}
                                             placeholder="Kosongkan bila mesin beroperasi normal"
                                             className="h-9 rounded-md border border-input bg-background px-3 text-sm text-foreground uppercase placeholder:normal-case focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-60"
@@ -708,7 +1257,12 @@ export default function RencanaRealisasiPage({ filters, unit_label, days, scopes
                             </div>
                             {tab.plan === 'realisasi' && (
                                 <p className="mt-2 text-xs text-muted-foreground">
-                                    Baris RENC {isHar ? '' : '(warna rencana) '}diambil dari tab rencana ({other === 'rencana' ? 'Rencana' : 'Realisasi'}); ubah rencana di tab tersebut.
+                                    Baris RENC {isHar ? '' : '(warna rencana) '}
+                                    diambil dari tab rencana (
+                                    {other === 'rencana'
+                                        ? 'Rencana'
+                                        : 'Realisasi'}
+                                    ); ubah rencana di tab tersebut.
                                 </p>
                             )}
                         </div>
@@ -722,7 +1276,11 @@ export default function RencanaRealisasiPage({ filters, unit_label, days, scopes
 }
 
 function Legend({ children }: { children: ReactNode }) {
-    return <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px]">{children}</div>;
+    return (
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px]">
+            {children}
+        </div>
+    );
 }
 
 RencanaRealisasiPage.layout = {

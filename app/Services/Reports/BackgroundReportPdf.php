@@ -13,6 +13,8 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
 use Laravel\SerializableClosure\SerializableClosure;
 use Symfony\Component\Process\Process as SymfonyProcess;
 use Throwable;
@@ -34,9 +36,11 @@ use function Illuminate\Support\defer;
  *   the web process after the response (Laravel `defer()`).
  * - The render beats a heartbeat with its progress; a render whose heartbeat
  *   stops is dead: it is restarted once, then reported as failed.
- * - While rendering, the request gets a small waiting page that polls
- *   `?pdf_status=1` (with progress) and reloads into the PDF when it is ready
- *   (works in the preview iframe, a new tab and for downloads alike).
+ * - While rendering, the request gets a small waiting page that polls the status
+ *   (with progress) and goes on to the PDF when it is ready (works in the preview
+ *   iframe, a new tab and for downloads alike). Both are signed links to
+ *   ReportPdfFileController: the report's own URL builds the whole report on
+ *   every request, which slowed the render down and the finished PDF with it.
  * - One render per key at a time (a lock), however many people open it.
  * - config('reports.pdf_background') = false renders inline on every request and
  *   keeps nothing (tests).
@@ -55,6 +59,9 @@ class BackgroundReportPdf
     private const CLAIM_WAIT_SECONDS = 12;
 
     private const FAILED_SECONDS = 600;
+
+    /** How long the links of a waiting page work. */
+    private const LINK_HOURS = 6;
 
     /**
      * @param  list<string>  $keyParts  everything that changes the printed PDF
@@ -84,7 +91,11 @@ class BackgroundReportPdf
 
             $disk = Storage::disk('local');
             if ($disk->exists($path)) {
-                return $this->pdfResponse((string) $disk->get($path), $filename, $request->boolean('download'));
+                // Unchanged since the last visit: the browser still has it.
+                $response = $this->pdfResponse('', $filename, $request->boolean('download'))->setEtag($key)->setPrivate();
+                $response->headers->addCacheControlDirective('no-cache');
+
+                return $response->isNotModified($request) ? $response : $response->setContent((string) $disk->get($path));
             }
 
             if (! config('reports.pdf_background', true)) {
@@ -105,8 +116,8 @@ class BackgroundReportPdf
             return response()
                 ->view('reports.pdf-waiting', [
                     'filename' => $filename,
-                    'statusUrl' => $request->fullUrlWithQuery(['pdf_status' => 1, 'pdf_retry' => null]),
-                    'readyUrl' => $request->fullUrlWithQuery(['pdf_status' => null, 'pdf_retry' => null]),
+                    ...$this->links($request, $identity, $key, $filename),
+                    'reloadUrl' => $request->fullUrlWithQuery(['pdf_status' => null, 'pdf_retry' => null]),
                     'retryUrl' => $request->fullUrlWithQuery(['pdf_status' => null, 'pdf_retry' => 1]),
                     'failed' => $this->cache()->get(self::failedKey($key)),
                 ])
@@ -116,6 +127,45 @@ class BackgroundReportPdf
                 $cleanup();
             }
         }
+    }
+
+    /**
+     * Where the waiting page asks for the status and finds the finished PDF.
+     *
+     * @return array{statusUrl: string, readyUrl: string}
+     */
+    private function links(Request $request, string $identity, string $key, string $filename): array
+    {
+        $user = $request->user();
+
+        if ($user === null) {
+            return [
+                'statusUrl' => $request->fullUrlWithQuery(['pdf_status' => 1, 'pdf_retry' => null]),
+                'readyUrl' => $request->fullUrlWithQuery(['pdf_status' => null, 'pdf_retry' => null]),
+            ];
+        }
+
+        $link = fn (string $route, array $parameters = []): string => URL::temporarySignedRoute(
+            $route, now()->addHours(self::LINK_HOURS), ['folder' => self::folder($identity), 'key' => $key, 'user' => $user->id, ...$parameters], absolute: false,
+        );
+
+        return [
+            'statusUrl' => $link('report-pdf.status'),
+            'readyUrl' => $link('report-pdf.show', [
+                'filename' => $filename,
+                // The report it belongs to, for the audit barcode (StampDocumentAuditQr).
+                'from' => Str::after($request->fullUrlWithQuery(['pdf_status' => null, 'pdf_retry' => null]), $request->getSchemeAndHttpHost()),
+                ...($request->boolean('download') ? ['download' => 1] : []),
+            ]),
+        ];
+    }
+
+    /**
+     * @return array{state: string, done?: int, total?: int}
+     */
+    public function statusOf(string $folder, string $key): array
+    {
+        return $this->status(self::path($folder, $key), $key);
     }
 
     /**
@@ -164,9 +214,12 @@ class BackgroundReportPdf
 
     public static function path(string $identity, string $key): string
     {
-        $folder = trim((string) preg_replace('/[^A-Za-z0-9_-]+/', '-', $identity), '-');
+        return self::DIRECTORY.'/'.self::folder($identity).'/'.$key.'.pdf';
+    }
 
-        return self::DIRECTORY.'/'.$folder.'/'.$key.'.pdf';
+    private static function folder(string $identity): string
+    {
+        return trim((string) preg_replace('/[^A-Za-z0-9_-]+/', '-', $identity), '-');
     }
 
     /**
@@ -192,6 +245,25 @@ class BackgroundReportPdf
         });
 
         return true;
+    }
+
+    /**
+     * Under `php artisan serve` on Windows a started process loses the system's
+     * variables: without SYSTEMROOT it cannot reach MySQL, and without TEMP it
+     * writes to the Windows folder, where it may not. Both are handed on here.
+     *
+     * @return array<string, string>
+     */
+    private static function processEnvironment(): array
+    {
+        if (PHP_OS_FAMILY !== 'Windows') {
+            return [];
+        }
+
+        $folder = storage_path('app'.DIRECTORY_SEPARATOR.'pdf-tmp'.DIRECTORY_SEPARATOR.'temp');
+        File::ensureDirectoryExists($folder);
+
+        return [...getenv(), 'TEMP' => $folder, 'TMP' => $folder];
     }
 
     /**
@@ -223,7 +295,7 @@ class BackgroundReportPdf
                 ? 'start "" /B '.$command.' > NUL 2>&1'
                 : 'nohup '.$command.' > /dev/null 2>&1 &';
 
-            (SymfonyProcess::fromShellCommandline($detached, base_path()))->setTimeout(15)->run();
+            (SymfonyProcess::fromShellCommandline($detached, base_path(), self::processEnvironment()))->setTimeout(15)->run();
         } catch (Throwable $exception) {
             @unlink($file);
             Log::warning('Report PDF render process could not start; rendering in the web process.', ['identity' => $identity, 'error' => $exception->getMessage()]);
@@ -237,7 +309,7 @@ class BackgroundReportPdf
                 return true;
             }
 
-            usleep(250_000);
+            usleep(100_000);
         }
 
         // Nobody claimed it: take it back (a late process then finds no job file).

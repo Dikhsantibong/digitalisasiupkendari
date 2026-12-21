@@ -30,7 +30,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { downloadAbsensiWorkbook } from '@/lib/operator-absensi-excel';
-import { attendanceRecap, STATUS_META } from '@/lib/operator-attendance';
+import {
+    attendanceRecap,
+    dateOf,
+    STATUS_META,
+} from '@/lib/operator-attendance';
 import type { AttendanceStatus, Presence } from '@/lib/operator-attendance';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
@@ -193,6 +197,19 @@ function AbsensiSheet({
     const [presenceLate, setPresenceLate] = useState('15');
     const [presenceNote, setPresenceNote] = useState('');
     const [presenceSaving, setPresenceSaving] = useState(false);
+    /** "Ubah Kehadiran": what a click / drag over the cells sets. */
+    const [presenceBrush, setPresenceBrush] = useState<'hadir' | 'tidak_hadir'>(
+        'hadir',
+    );
+    /** Cells marked by the current click / drag, until the server answers. */
+    const [presencePending, setPresencePending] = useState<Set<string>>(
+        () => new Set(),
+    );
+    const presenceDragging = useRef(false);
+    const presenceQueue = useRef(
+        new Map<string, { employee_id: number; day: number }>(),
+    );
+    const flushPresenceRef = useRef<() => void>(() => {});
     const [saving, setSaving] = useState(false);
     const [generateOpen, setGenerateOpen] = useState(false);
     const [resetOpen, setResetOpen] = useState(false);
@@ -274,6 +291,11 @@ function AbsensiSheet({
     useEffect(() => {
         const stop = () => {
             painting.current = false;
+
+            if (presenceDragging.current) {
+                presenceDragging.current = false;
+                flushPresenceRef.current();
+            }
         };
         window.addEventListener('pointerup', stop);
 
@@ -513,6 +535,83 @@ function AbsensiSheet({
             return { ...current, [employeeId]: row };
         });
     };
+
+    /**
+     * Click / drag in "Ubah Kehadiran": Hadir fills past working shifts (P/S/M)
+     * without an absen; Tidak Hadir clears an existing absen. Other cells are
+     * skipped (right-click opens the detail dialog for them).
+     */
+    const canMarkPresence = (employee: Employee, d: Day) => {
+        if (dateOf(filters.year, filters.month, d.day) > today) {
+            return false;
+        }
+
+        const hasPresence = !!employee.presence?.[d.day];
+
+        if (presenceBrush === 'tidak_hadir') {
+            return hasPresence;
+        }
+
+        return (
+            !hasPresence &&
+            !!codeMap.get(cells[employee.id]?.[d.day] ?? '')?.hitung_hadir
+        );
+    };
+
+    const markPresence = (employee: Employee, d: Day) => {
+        const key = `${employee.id}-${d.day}`;
+
+        if (
+            !canMarkPresence(employee, d) ||
+            presenceQueue.current.has(key) ||
+            presencePending.has(key)
+        ) {
+            return;
+        }
+
+        presenceQueue.current.set(key, {
+            employee_id: employee.id,
+            day: d.day,
+        });
+        setPresencePending((current) => new Set(current).add(key));
+    };
+
+    // Unsaved schedule codes stay on screen (preserveState): only the absen is written.
+    const flushPresence = () => {
+        const queued = [...presenceQueue.current.entries()];
+        presenceQueue.current.clear();
+
+        if (queued.length === 0) {
+            return;
+        }
+
+        const keys = queued.map(([key]) => key);
+        const forget = () =>
+            setPresencePending((current) => {
+                const next = new Set(current);
+                keys.forEach((key) => next.delete(key));
+
+                return next;
+            });
+
+        router.post(
+            absensi.presenceBatch().url,
+            {
+                ...filters,
+                status: presenceBrush,
+                entries: queued.map(([, entry]) => entry),
+            },
+            {
+                preserveScroll: true,
+                preserveState: true,
+                onFinish: forget,
+            },
+        );
+    };
+
+    useEffect(() => {
+        flushPresenceRef.current = flushPresence;
+    });
 
     const openPresenceDialog = (employee: Employee, d: Day) => {
         if (!is_super_admin) {
@@ -1051,18 +1150,45 @@ function AbsensiSheet({
                                             ? 'border-emerald-600 bg-emerald-600 text-white ring-2 ring-emerald-600/30'
                                             : 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300',
                                     )}
-                                    title="Mode khusus Super Admin: klik sel tanggal untuk mengubah status Hadir / Tidak Hadir"
+                                    title="Mode khusus Super Admin: klik atau seret di sel tanggal untuk menandai Hadir / Tidak Hadir"
                                 >
                                     <UserCheck className="size-3.5" />
                                     Ubah Kehadiran
                                 </button>
                             </>
                         )}
+                        {is_super_admin && presenceMode && (
+                            <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50/60 p-0.5 dark:border-emerald-900 dark:bg-emerald-950/30">
+                                {(
+                                    [
+                                        ['hadir', '✓ Hadir'],
+                                        ['tidak_hadir', '✗ Tidak Hadir'],
+                                    ] as const
+                                ).map(([value, label]) => (
+                                    <button
+                                        key={value}
+                                        type="button"
+                                        onClick={() => setPresenceBrush(value)}
+                                        className={cn(
+                                            'rounded px-2 py-0.5 text-[12px] font-semibold transition',
+                                            presenceBrush === value
+                                                ? value === 'hadir'
+                                                    ? 'bg-emerald-600 text-white'
+                                                    : 'bg-rose-600 text-white'
+                                                : 'text-muted-foreground hover:bg-card',
+                                        )}
+                                    >
+                                        {label}
+                                    </button>
+                                ))}
+                            </span>
+                        )}
                         {presenceMode ? (
                             <span className="ml-auto px-1.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
-                                Mode Ubah Kehadiran (Super Admin): klik sel
-                                tanggal untuk mengubah status Hadir / Tidak
-                                Hadir
+                                {presenceBrush === 'hadir'
+                                    ? 'Klik atau seret di sel P/S/M yang sudah lewat untuk menandai Hadir'
+                                    : 'Klik atau seret di sel yang sudah absen untuk menandai Tidak Hadir'}{' '}
+                                · klik kanan untuk isi jam / terlambat
                             </span>
                         ) : (
                             <span className="ml-auto hidden px-1.5 text-[11px] text-muted-foreground lg:inline">
@@ -1287,7 +1413,16 @@ function AbsensiSheet({
                                                                                 presenceMode
                                                                             ) {
                                                                                 e.preventDefault();
-                                                                                openPresenceDialog(
+
+                                                                                if (
+                                                                                    e.button !==
+                                                                                    0
+                                                                                ) {
+                                                                                    return;
+                                                                                }
+
+                                                                                presenceDragging.current = true;
+                                                                                markPresence(
                                                                                     employee,
                                                                                     d,
                                                                                 );
@@ -1309,6 +1444,19 @@ function AbsensiSheet({
                                                                             );
                                                                         }}
                                                                         onPointerEnter={() => {
+                                                                            if (
+                                                                                is_super_admin &&
+                                                                                presenceMode &&
+                                                                                presenceDragging.current
+                                                                            ) {
+                                                                                markPresence(
+                                                                                    employee,
+                                                                                    d,
+                                                                                );
+
+                                                                                return;
+                                                                            }
+
                                                                             if (
                                                                                 can_write &&
                                                                                 !presenceMode &&
@@ -1356,10 +1504,20 @@ function AbsensiSheet({
                                                                                     : d.is_weekend
                                                                                       ? 'bg-amber-50'
                                                                                       : ''),
-                                                                            (can_write ||
-                                                                                (is_super_admin &&
-                                                                                    presenceMode)) &&
-                                                                                'cursor-pointer hover:outline-2 hover:-outline-offset-2 hover:outline-primary',
+                                                                            is_super_admin &&
+                                                                                presenceMode
+                                                                                ? canMarkPresence(
+                                                                                      employee,
+                                                                                      d,
+                                                                                  )
+                                                                                    ? 'cursor-pointer hover:outline-2 hover:-outline-offset-2 hover:outline-emerald-600'
+                                                                                    : 'cursor-not-allowed'
+                                                                                : can_write &&
+                                                                                      'cursor-pointer hover:outline-2 hover:-outline-offset-2 hover:outline-primary',
+                                                                            presencePending.has(
+                                                                                `${employee.id}-${d.day}`,
+                                                                            ) &&
+                                                                                'animate-pulse outline-2 -outline-offset-2 outline-emerald-500',
                                                                         )}
                                                                     >
                                                                         {code ??
@@ -2051,7 +2209,7 @@ function cellTitle(
 
     if (isSuperAdmin) {
         parts.push(
-            'Klik kanan atau aktifkan Ubah Kehadiran untuk ubah status (Super Admin)',
+            'Ubah Kehadiran: klik / seret untuk Hadir · klik kanan untuk isi jam (Super Admin)',
         );
     }
 

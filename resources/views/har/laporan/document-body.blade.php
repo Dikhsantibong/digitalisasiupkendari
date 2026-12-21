@@ -294,7 +294,7 @@
                 <th style="border:1px solid #000; padding:6px 4px; width:45px;">NO</th>
                 <th style="border:1px solid #000; padding:6px 8px; text-align:center;">DISKRIPSI</th>
                 <th style="border:1px solid #000; padding:6px 6px; width:75px;">TARGET</th>
-                <th style="border:1px solid #000; padding:6px 6px; width:85px; line-height:1.1;">REALISAS<br>I</th>
+                <th style="border:1px solid #000; padding:6px 2px; width:85px; line-height:1.1;">REALISASI</th>
                 <th style="border:1px solid #000; padding:6px 6px; width:90px; line-height:1.1;">ANALISA<br>KINERJA</th>
             </tr>
         </thead>

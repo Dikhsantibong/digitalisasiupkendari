@@ -3,6 +3,7 @@ import { Info, Loader2, RotateCcw, Save } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useMemo, useState } from 'react';
 import { EmptyState } from '@/components/empty-state';
+import { ExportActions } from '@/components/export-actions';
 import { formatStamp } from '@/components/monitoring/shared';
 import {
     OPERASI_MONTHS,
@@ -385,6 +386,27 @@ export default function IkhtisarSentralIndex({
         (path) => Math.abs(v(path) - auto[path]) > 0.005,
     ).length;
 
+    const pageActions = (
+        <>
+            {period.locked && (
+                <StatusBadge tone="warning">Periode dikunci</StatusBadge>
+            )}
+            {editable && (
+                <Button
+                    onClick={save}
+                    disabled={saving || (!dirty && saved_at !== null)}
+                >
+                    {saving ? (
+                        <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                        <Save className="size-4" />
+                    )}
+                    Simpan
+                </Button>
+            )}
+        </>
+    );
+
     return (
         <>
             <Head title={`Ikhtisar Sentral - ${unit.name}`} />
@@ -392,30 +414,7 @@ export default function IkhtisarSentralIndex({
                 <PageHeader
                     title="Ikhtisar Sentral"
                     description={`${unit.name}, ${OPERASI_MONTHS[filters.month - 1]} ${filters.year}. Terisi otomatis dari Stand kWh, Jam Operasi, Beban Tertinggi, Pemakaian Bahan Bakar, Pemakaian Pelumas, dan Penerimaan BBM — nilai bisa dikoreksi.`}
-                    actions={
-                        <>
-                            {period.locked && (
-                                <StatusBadge tone="warning">
-                                    Periode dikunci
-                                </StatusBadge>
-                            )}
-                            {editable && (
-                                <Button
-                                    onClick={save}
-                                    disabled={
-                                        saving || (!dirty && saved_at !== null)
-                                    }
-                                >
-                                    {saving ? (
-                                        <Loader2 className="size-4 animate-spin" />
-                                    ) : (
-                                        <Save className="size-4" />
-                                    )}
-                                    Simpan
-                                </Button>
-                            )}
-                        </>
-                    }
+                    actions={compact && pageActions}
                 />
 
                 <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-secondary p-3">
@@ -455,7 +454,7 @@ export default function IkhtisarSentralIndex({
                             label: String(y),
                         }))}
                     />
-                    <p className="ml-auto self-center text-[13px] text-muted-foreground">
+                    <p className="ml-auto self-center text-[13px] text-muted-foreground md:ml-0">
                         {dirty && editable ? (
                             <span className="font-medium text-amber-700">
                                 Ada perubahan yang belum disimpan
@@ -466,6 +465,21 @@ export default function IkhtisarSentralIndex({
                             'Belum disimpan — nilai otomatis'
                         )}
                     </p>
+                    <ExportActions
+                        pdfUrl={
+                            dailyReport.pdf({
+                                query: {
+                                    unit_id: filters.unit_id,
+                                    month: filters.month,
+                                    year: filters.year,
+                                },
+                            }).url
+                        }
+                        name="Ikhtisar Sentral"
+                        dirty={dirty}
+                    >
+                        {pageActions}
+                    </ExportActions>
                 </div>
 
                 <p className="flex items-start gap-2 rounded-md border border-border bg-card px-4 py-3 text-[13px] text-muted-foreground">

@@ -1,17 +1,9 @@
 import { Head, router } from '@inertiajs/react';
-import {
-    CalendarCheck,
-    Download,
-    FileSpreadsheet,
-    ImagePlus,
-    Plus,
-    Save,
-    Trash2,
-    X,
-} from 'lucide-react';
+import { CalendarCheck, ImagePlus, Plus, Save, Trash2, X } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
+import { ExportActions } from '@/components/export-actions';
 import { InputDraftNotice } from '@/components/input-draft-notice';
 import { EmployeePicPicker } from '@/components/jadwal/employee-picker';
 import type { EmployeeOption } from '@/components/jadwal/employee-picker';
@@ -1901,62 +1893,6 @@ export function LogistikJadwalSheetPage({
                 <PageHeader
                     title={sheet.title}
                     description={`${sheet.description} — ${unit.name} · ${periodLabel}.`}
-                    actions={
-                        <div className="flex flex-wrap gap-2">
-                            <Button
-                                variant="outline"
-                                onClick={() => router.get(menuIndex, query)}
-                            >
-                                Kembali
-                            </Button>
-                            <Button
-                                variant="outline"
-                                onClick={exportExcel}
-                                disabled={exporting}
-                                className="gap-1.5"
-                            >
-                                <FileSpreadsheet className="size-4 text-emerald-600" />
-                                {exporting ? 'Menyiapkan…' : 'Excel'}
-                            </Button>
-                            <Button
-                                variant="outline"
-                                onClick={() =>
-                                    window.open(
-                                        routes.pdf(sheet.key, { query }).url,
-                                        '_blank',
-                                    )
-                                }
-                                className="gap-1.5"
-                            >
-                                <Download className="size-4 text-rose-600" />
-                                PDF
-                            </Button>
-                            {editable && hasAutoFill && (
-                                <Button
-                                    variant="outline"
-                                    onClick={autoFill}
-                                    disabled={saving || autoFilling}
-                                    className="gap-1.5"
-                                    title="Isi otomatis RENCANA (R) setiap Senin & Jumat yang masuk Shift Pagi di Jadwal Shift"
-                                >
-                                    <CalendarCheck className="size-4 text-primary" />
-                                    {autoFilling
-                                        ? 'Mengisi…'
-                                        : 'Isi Otomatis (Senin & Jumat)'}
-                                </Button>
-                            )}
-                            {editable && (
-                                <Button
-                                    onClick={() => save()}
-                                    disabled={saving || autoFilling || !dirty}
-                                    className="gap-1.5"
-                                >
-                                    <Save className="size-4" />
-                                    {saving ? 'Menyimpan…' : 'Simpan'}
-                                </Button>
-                            )}
-                        </div>
-                    }
                 />
                 <InputDraftNotice draft={draft} />
 
@@ -1999,6 +1935,42 @@ export function LogistikJadwalSheetPage({
                             Ada perubahan belum disimpan.
                         </span>
                     )}
+                    <ExportActions
+                        pdfUrl={routes.pdf(sheet.key, { query }).url}
+                        name={sheet.title}
+                        dirty={dirty}
+                    >
+                        <Button
+                            variant="outline"
+                            onClick={() => router.get(menuIndex, query)}
+                        >
+                            Kembali
+                        </Button>
+                        {editable && hasAutoFill && (
+                            <Button
+                                variant="outline"
+                                onClick={autoFill}
+                                disabled={saving || autoFilling}
+                                className="gap-1.5"
+                                title="Isi otomatis RENCANA (R) setiap Senin & Jumat yang masuk Shift Pagi di Jadwal Shift"
+                            >
+                                <CalendarCheck className="size-4 text-primary" />
+                                {autoFilling
+                                    ? 'Mengisi…'
+                                    : 'Isi Otomatis (Senin & Jumat)'}
+                            </Button>
+                        )}
+                        {editable && (
+                            <Button
+                                onClick={() => save()}
+                                disabled={saving || autoFilling || !dirty}
+                                className="gap-1.5"
+                            >
+                                <Save className="size-4" />
+                                {saving ? 'Menyimpan…' : 'Simpan'}
+                            </Button>
+                        )}
+                    </ExportActions>
                 </div>
 
                 <p className="text-[13px] text-muted-foreground">

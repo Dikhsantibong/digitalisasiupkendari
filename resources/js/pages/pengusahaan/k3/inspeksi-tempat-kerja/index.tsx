@@ -3,7 +3,6 @@ import {
     ArrowLeft,
     Building2,
     CheckCircle2,
-    Printer,
     RotateCcw,
     Save,
     Sparkles,
@@ -11,6 +10,7 @@ import {
     XCircle,
 } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
+import { ExportActions } from '@/components/export-actions';
 import {
     K3MobileActionRow,
     K3MobileFilterCard,
@@ -38,6 +38,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import k3Pengusahaan from '@/routes/k3/pengusahaan';
+import { pdf as k3PengusahaanPdf } from '@/routes/k3/pengusahaan';
 import k3PengusahaanInspeksiTempatKerja from '@/routes/k3/pengusahaan/inspeksi-tempat-kerja';
 import type { IdName } from '@/types';
 
@@ -449,17 +450,17 @@ export default function PengusahaanInspeksiTempatKerjaPage(props: Props) {
                                                         </SelectTrigger>
                                                         <SelectContent>
                                                             <SelectItem value="unset">
-                                                                â€” Pilih â€”
+                                                                — Pilih —
                                                             </SelectItem>
                                                             <SelectItem value="Y">
-                                                                Y â€” Baik /
+                                                                Y — Baik /
                                                                 Sesuai
                                                             </SelectItem>
                                                             <SelectItem value="N">
-                                                                N â€” Tidak Baik
+                                                                N — Tidak Baik
                                                             </SelectItem>
                                                             <SelectItem value="NA">
-                                                                NA â€” Tidak
+                                                                NA — Tidak
                                                                 Relevan
                                                             </SelectItem>
                                                         </SelectContent>
@@ -472,7 +473,7 @@ export default function PengusahaanInspeksiTempatKerjaPage(props: Props) {
                                                                 e.target.value,
                                                             )
                                                         }
-                                                        placeholder="Komentar / Tindak lanjutâ€¦"
+                                                        placeholder="Komentar / Tindak lanjut…"
                                                         disabled={!can_write}
                                                         className="h-9 text-xs"
                                                     />
@@ -592,7 +593,7 @@ export default function PengusahaanInspeksiTempatKerjaPage(props: Props) {
                                 }}
                                 rows={2}
                                 disabled={!can_write}
-                                placeholder="Catatan inspeksi tempat kerjaâ€¦"
+                                placeholder="Catatan inspeksi tempat kerja…"
                                 className="text-xs"
                             />
                         </label>
@@ -607,7 +608,7 @@ export default function PengusahaanInspeksiTempatKerjaPage(props: Props) {
                                 className="gap-1.5"
                             >
                                 <Save className="size-4" />
-                                {saving ? 'Menyimpanâ€¦' : 'Simpan'}
+                                {saving ? 'Menyimpan…' : 'Simpan'}
                             </Button>
                         </StickyActionBar>
                     )}
@@ -661,73 +662,78 @@ export default function PengusahaanInspeksiTempatKerjaPage(props: Props) {
                         </p>
                     </div>
                 </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                    {can_write && (
-                        <ProjectPullButton
-                            onPull={applyPull}
-                            dirty={dirty || has_saved}
-                        />
-                    )}
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => window.print()}
-                        className="gap-1.5 text-xs font-semibold"
-                    >
-                        <Printer className="size-3.5" /> Cetak A4
-                    </Button>
-                    {can_write && (
-                        <Button
-                            size="sm"
-                            onClick={handleSave}
-                            disabled={saving}
-                            className="gap-1.5 text-xs font-semibold"
-                        >
-                            <Save className="size-3.5" />{' '}
-                            {saving ? 'Menyimpan...' : 'Simpan'}
-                        </Button>
-                    )}
-                </div>
             </div>
 
             {/* FILTER BAR */}
-            <Card className="no-print border border-border p-4 shadow-xs">
+            <Card className="no-print border border-border p-3 shadow-xs">
                 <div className="space-y-4">
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                        <OperasiSelect
-                            label="Unit Layanan (UL)"
-                            value={String(filters.unit_id)}
-                            options={options.units.map((u) => ({
-                                value: String(u.id),
-                                label: u.name,
-                            }))}
-                            onChange={(val) =>
-                                handleFilterChange('unit_id', Number(val))
+                    <div className="flex flex-wrap items-end gap-4">
+                        <div className="flex flex-wrap items-end gap-3">
+                            <OperasiSelect
+                                label="Unit Layanan (UL)"
+                                value={String(filters.unit_id)}
+                                options={options.units.map((u) => ({
+                                    value: String(u.id),
+                                    label: u.name,
+                                }))}
+                                onChange={(val) =>
+                                    handleFilterChange('unit_id', Number(val))
+                                }
+                            />
+                            <OperasiSelect
+                                label="Bulan"
+                                value={String(filters.month)}
+                                options={OPERASI_MONTHS.map((label, idx) => ({
+                                    value: String(idx + 1),
+                                    label,
+                                }))}
+                                onChange={(val) =>
+                                    handleFilterChange('month', Number(val))
+                                }
+                            />
+                            <OperasiSelect
+                                label="Tahun"
+                                value={String(filters.year)}
+                                options={options.years.map((y) => ({
+                                    value: String(y),
+                                    label: String(y),
+                                }))}
+                                onChange={(val) =>
+                                    handleFilterChange('year', Number(val))
+                                }
+                            />
+                        </div>
+                        <ExportActions
+                            pdfUrl={
+                                k3PengusahaanPdf('inspeksi-tempat-kerja', {
+                                    query: {
+                                        unit_id: filters.unit_id,
+                                        month: filters.month,
+                                        year: filters.year,
+                                    },
+                                }).url
                             }
-                        />
-                        <OperasiSelect
-                            label="Bulan"
-                            value={String(filters.month)}
-                            options={OPERASI_MONTHS.map((label, idx) => ({
-                                value: String(idx + 1),
-                                label,
-                            }))}
-                            onChange={(val) =>
-                                handleFilterChange('month', Number(val))
-                            }
-                        />
-                        <OperasiSelect
-                            label="Tahun"
-                            value={String(filters.year)}
-                            options={options.years.map((y) => ({
-                                value: String(y),
-                                label: String(y),
-                            }))}
-                            onChange={(val) =>
-                                handleFilterChange('year', Number(val))
-                            }
-                        />
+                            name="Inspeksi Tempat Kerja"
+                            dirty={dirty}
+                        >
+                            {can_write && (
+                                <ProjectPullButton
+                                    size="default"
+                                    onPull={applyPull}
+                                    dirty={dirty || has_saved}
+                                />
+                            )}
+                            {can_write && (
+                                <Button
+                                    onClick={handleSave}
+                                    disabled={saving}
+                                    className="gap-1.5 font-semibold"
+                                >
+                                    <Save className="size-4" />{' '}
+                                    {saving ? 'Menyimpan...' : 'Simpan'}
+                                </Button>
+                            )}
+                        </ExportActions>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2.5">
@@ -1091,10 +1097,10 @@ export default function PengusahaanInspeksiTempatKerjaPage(props: Props) {
                                                             {it.status ===
                                                             status
                                                                 ? can_write
-                                                                    ? 'â—'
+                                                                    ? '●'
                                                                     : 'x'
                                                                 : can_write
-                                                                  ? 'â—‹'
+                                                                  ? '○'
                                                                   : ''}
                                                         </td>
                                                     ),

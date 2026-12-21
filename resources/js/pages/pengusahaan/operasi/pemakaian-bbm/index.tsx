@@ -1,7 +1,8 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Download, Eye, Gauge, Loader2, Save } from 'lucide-react';
+import { Gauge, Loader2, Save } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { EmptyState } from '@/components/empty-state';
+import { ExportActions, PhoneExportActions } from '@/components/export-actions';
 import { DayStrip } from '@/components/mobile/day-strip';
 import { StickyActionBar } from '@/components/mobile/sticky-action-bar';
 import { formatStamp } from '@/components/monitoring/shared';
@@ -229,6 +230,13 @@ export default function PemakaianBbmIndex({
         </Button>
     );
 
+    const exportProps = {
+        pdfUrl: pemakaianBbm.pdf({ query }).url,
+        name: 'Pemakaian Bahan Bakar',
+        dirty,
+        children: <>{!compact && saveButton}</>,
+    };
+
     return (
         <>
             <Head title="Pemakaian Bahan Bakar" />
@@ -241,31 +249,7 @@ export default function PemakaianBbmIndex({
                 <PageHeader
                     title="Pemakaian Bahan Bakar"
                     description={`Pemakaian BBM harian (liter) per mesin — ${unit.name}, ${period_label}. Jenis BBM mengikuti Data Master unit.`}
-                    actions={
-                        <>
-                            <Button variant="outline" asChild>
-                                <a
-                                    href={pemakaianBbm.pdf({ query }).url}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                >
-                                    <Eye className="size-4" /> Pratinjau PDF
-                                </a>
-                            </Button>
-                            <Button variant="outline" asChild>
-                                <a
-                                    href={
-                                        pemakaianBbm.pdf({
-                                            query: { ...query, download: 1 },
-                                        }).url
-                                    }
-                                >
-                                    <Download className="size-4" /> Unduh
-                                </a>
-                            </Button>
-                            {!compact && saveButton}
-                        </>
-                    }
+                    actions={<PhoneExportActions {...exportProps} />}
                 />
 
                 <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-secondary p-3">
@@ -314,7 +298,7 @@ export default function PemakaianBbmIndex({
                             ]}
                         />
                     )}
-                    <p className="ml-auto self-center text-[13px] text-muted-foreground">
+                    <p className="ml-auto self-center text-[13px] text-muted-foreground md:ml-0">
                         {dirty ? (
                             <span className="font-medium text-amber-700">
                                 Ada perubahan yang belum disimpan
@@ -325,6 +309,7 @@ export default function PemakaianBbmIndex({
                             'Belum pernah disimpan'
                         )}
                     </p>
+                    <ExportActions {...exportProps} />
                 </div>
 
                 {fuels.length === 0 ? (

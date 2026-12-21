@@ -130,6 +130,27 @@ class DocumentAuditQrTest extends TestCase
             ->assertDontSee('Menyimpan Realisasi Prediktif PdM PLTD Poasia 8/2026');
     }
 
+    public function test_a_background_pdf_opened_by_its_quick_link_carries_the_barcode_of_its_report(): void
+    {
+        config(['reports.pdf_background' => true, 'cache.stores.file' => ['driver' => 'array']]);
+        Storage::fake('local');
+        $this->withoutDefer();
+        $unit = Unit::factory()->create(['name' => 'PLTD Poasia', 'is_active' => true]);
+        $user = $this->makeUser(RoleName::KoordinatorPdm, $unit, 'Budi PdM', 'budi.pdm@upkendari.co.id');
+
+        $page = (string) $this->actingAs($user)
+            ->get(route('pdm.laporan.document.pdf', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+            ->assertOk()->assertHeaderMissing('X-Document-Audit-Code')->getContent();
+        $this->assertSame(1, preg_match('/var readyUrl = (".+");/', $page, $match));
+        $link = (string) json_decode($match[1]);
+
+        $response = $this->actingAs($user)->get($link)->assertOk()->assertHeader('content-type', 'application/pdf');
+        $snapshot = DocumentAuditSnapshot::query()->where('code', (string) $response->headers->get('X-Document-Audit-Code'))->sole();
+        $this->assertSame('Laporan Project', $snapshot->category);
+        $this->assertSame($unit->id, $snapshot->unit_id);
+        $this->assertStringContainsString(app(DocumentAuditQrService::class)->verifyUrl($snapshot), (string) $response->getContent());
+    }
+
     public function test_laporan_pengusahaan_and_laporan_ul_pdfs_carry_audit_qr_and_metadata(): void
     {
         $ul = ServiceUnit::factory()->create(['name' => 'UL PLTD Poasia']);

@@ -1,12 +1,5 @@
 import { Head, router } from '@inertiajs/react';
-import {
-    Droplet,
-    FileCog,
-    Fuel,
-    Plus,
-    Printer,
-    Zap,
-} from 'lucide-react';
+import { Droplet, FileCog, Fuel, Plus, Printer, Zap } from 'lucide-react';
 import {
     OPERASI_MONTHS,
     OperasiSelect,
@@ -69,18 +62,6 @@ export default function BeritaAcaraIndex({ filters, types, options }: Props) {
                 <PageHeader
                     title="Berita Acara"
                     description="Pilih unit dan periode, lalu buat berita acara resmi atau pratinjau dokumen cetak PDF."
-                    actions={
-                        can('operasi.master.manage') && (
-                            <Button
-                                variant="outline"
-                                onClick={() => router.get(documentTemplate.index().url)}
-                                className="gap-2"
-                            >
-                                <FileCog className="size-4" />
-                                Kelola Template BA
-                            </Button>
-                        )
-                    }
                 />
 
                 {/* Filter Unit & Periode */}
@@ -89,20 +70,41 @@ export default function BeritaAcaraIndex({ filters, types, options }: Props) {
                         label="Unit Layanan (UL)"
                         value={String(filters.unit_id)}
                         onChange={(value) => visit({ unit_id: Number(value) })}
-                        options={options.units.map((u) => ({ value: String(u.id), label: u.name }))}
+                        options={options.units.map((u) => ({
+                            value: String(u.id),
+                            label: u.name,
+                        }))}
                     />
                     <OperasiSelect
                         label="Bulan"
                         value={String(filters.month)}
                         onChange={(value) => visit({ month: Number(value) })}
-                        options={OPERASI_MONTHS.map((label, index) => ({ value: String(index + 1), label }))}
+                        options={OPERASI_MONTHS.map((label, index) => ({
+                            value: String(index + 1),
+                            label,
+                        }))}
                     />
                     <OperasiSelect
                         label="Tahun"
                         value={String(filters.year)}
                         onChange={(value) => visit({ year: Number(value) })}
-                        options={options.years.map((y) => ({ value: String(y), label: String(y) }))}
+                        options={options.years.map((y) => ({
+                            value: String(y),
+                            label: String(y),
+                        }))}
                     />
+                    {can('operasi.master.manage') && (
+                        <Button
+                            variant="outline"
+                            onClick={() =>
+                                router.get(documentTemplate.index().url)
+                            }
+                            className="ml-auto gap-2"
+                        >
+                            <FileCog className="size-4" />
+                            Kelola Template BA
+                        </Button>
+                    )}
                 </div>
 
                 {/* Grid Dokumen Berita Acara matching Formulir layout */}
@@ -110,12 +112,16 @@ export default function BeritaAcaraIndex({ filters, types, options }: Props) {
                     {types.map((type) => {
                         const isLubricant = type.value === 'pelumas';
                         const isFeeder = type.value === 'feeder';
-                        const Icon = isFeeder ? Zap : isLubricant ? Droplet : Fuel;
+                        const Icon = isFeeder
+                            ? Zap
+                            : isLubricant
+                              ? Droplet
+                              : Fuel;
 
                         return (
                             <div
                                 key={type.value}
-                                className="flex flex-col justify-between gap-4 rounded-md border border-border bg-card p-4 transition-all hover:border-primary/50 shadow-xs"
+                                className="flex flex-col justify-between gap-4 rounded-md border border-border bg-card p-4 shadow-xs transition-all hover:border-primary/50"
                             >
                                 <div>
                                     <div className="mb-2 flex items-center justify-between gap-2">
@@ -132,12 +138,12 @@ export default function BeritaAcaraIndex({ filters, types, options }: Props) {
                                     <h2 className="text-base font-semibold text-foreground">
                                         {type.label}
                                     </h2>
-                                    <p className="mt-1 text-[13px] text-muted-foreground line-clamp-2">
+                                    <p className="mt-1 line-clamp-2 text-[13px] text-muted-foreground">
                                         {type.title}
                                     </p>
                                 </div>
 
-                                <div className="space-y-2 pt-2 border-t border-border">
+                                <div className="space-y-2 border-t border-border pt-2">
                                     <div className="grid grid-cols-2 gap-2">
                                         <Button
                                             onClick={() => open(type)}
@@ -148,7 +154,9 @@ export default function BeritaAcaraIndex({ filters, types, options }: Props) {
                                         </Button>
                                         <Button
                                             variant="outline"
-                                            onClick={() => handleOpenPreview(type)}
+                                            onClick={() =>
+                                                handleOpenPreview(type)
+                                            }
                                             className="w-full justify-center gap-1.5 text-xs"
                                         >
                                             <Printer className="size-3.5" />
@@ -156,7 +164,8 @@ export default function BeritaAcaraIndex({ filters, types, options }: Props) {
                                         </Button>
                                     </div>
                                     <p className="text-center text-[11px] text-muted-foreground">
-                                        Buat dokumen, sesuaikan data &amp; cetak PDF resmi
+                                        Buat dokumen, sesuaikan data &amp; cetak
+                                        PDF resmi
                                     </p>
                                 </div>
                             </div>

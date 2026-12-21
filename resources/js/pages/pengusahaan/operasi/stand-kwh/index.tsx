@@ -1,7 +1,8 @@
 import { Head, router } from '@inertiajs/react';
-import { Download, Eye, Loader2, Save } from 'lucide-react';
+import { Loader2, Save } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { EmptyState } from '@/components/empty-state';
+import { ExportActions, PhoneExportActions } from '@/components/export-actions';
 import { DayStrip } from '@/components/mobile/day-strip';
 import { StickyActionBar } from '@/components/mobile/sticky-action-bar';
 import {
@@ -320,6 +321,13 @@ export default function StandKwhIndex({
         </Button>
     );
 
+    const exportProps = {
+        pdfUrl: standKwh.pdf({ query }).url,
+        name: 'Stand kWh Harian',
+        dirty,
+        children: <>{!compact && saveButton}</>,
+    };
+
     return (
         <>
             <Head title="Stand kWh Harian" />
@@ -332,31 +340,7 @@ export default function StandKwhIndex({
                 <PageHeader
                     title="Stand kWh Harian"
                     description={`Stand kWh meter produksi (PROD) dan pemakaian sendiri (PS) per mesin per hari — ${unit.name}, ${period_label}. Menjadi sumber Transfer Pricing, Energi Dibangkit, dan Energi Pemakaian Sendiri.`}
-                    actions={
-                        <>
-                            <Button variant="outline" asChild>
-                                <a
-                                    href={standKwh.pdf({ query }).url}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                >
-                                    <Eye className="size-4" /> Pratinjau PDF
-                                </a>
-                            </Button>
-                            <Button variant="outline" asChild>
-                                <a
-                                    href={
-                                        standKwh.pdf({
-                                            query: { ...query, download: 1 },
-                                        }).url
-                                    }
-                                >
-                                    <Download className="size-4" /> Unduh
-                                </a>
-                            </Button>
-                            {!compact && saveButton}
-                        </>
-                    }
+                    actions={<PhoneExportActions {...exportProps} />}
                 />
 
                 <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-secondary p-3">
@@ -403,10 +387,11 @@ export default function StandKwhIndex({
                         />
                     )}
                     {dirty && (
-                        <p className="ml-auto self-center text-[13px] font-medium text-amber-700">
+                        <p className="ml-auto self-center text-[13px] font-medium text-amber-700 md:ml-0">
                             Ada perubahan yang belum disimpan
                         </p>
                     )}
+                    <ExportActions {...exportProps} />
                 </div>
 
                 {!sheet ? (

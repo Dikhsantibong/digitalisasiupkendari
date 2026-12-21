@@ -503,6 +503,7 @@ export default function PengusahaanHydrantPage({
 
     return (
         <K3Sheet
+            page="hydrant"
             title="Pemeriksaan Hydrant"
             formCode="SMT-FM-AK3-12.06"
             description="Pemeriksaan berkala kondisi hose, nozzle, box hydrant, dan tekanan air"

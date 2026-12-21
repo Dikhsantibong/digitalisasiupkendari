@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Concerns;
 
+use App\Services\Reports\PdfViewRecorder;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -52,6 +53,11 @@ trait RendersReportPdf
         @set_time_limit(180);
 
         $pdf = Pdf::loadView($view, $data)->setPaper('a4', $orientation);
+
+        // Excel of the same page (ExportPdfLayout): only the view is wanted.
+        if ($pdf instanceof PdfViewRecorder) {
+            return '';
+        }
 
         $dompdf = $pdf->getDomPDF();
         $dompdf->render();

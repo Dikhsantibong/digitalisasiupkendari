@@ -43,6 +43,32 @@ use Illuminate\Support\Carbon;
  */
 class K3PengusahaanReport
 {
+    /** Every sheet, by the key of its page (k3/pengusahaan/{key}). */
+    public const SHEETS = [
+        'time-frame',
+        'kecelakaan-instalasi',
+        'kecelakaan-masyarakat',
+        'jam-kerja',
+        'jam-kerja-bulanan',
+        'apar-apab',
+        'apat',
+        'hydrant',
+        'fire-alarm',
+        'alat-tanggap-darurat',
+        'emergency-facility',
+        'pemeriksaan-p3k',
+        'inventaris-apd',
+        'inspeksi-rambu',
+        'inspeksi-tempat-kerja',
+        'patrol-security',
+        'apel-keamanan',
+        'laporan-cctv',
+        'buku-tamu',
+        'certificate',
+        'metode-pengujian',
+        'evaluasi-pengujian',
+    ];
+
     private int $days = 31;
 
     /** @var list<int> */
@@ -53,37 +79,7 @@ class K3PengusahaanReport
      */
     public function sections(Unit $unit, int $month, int $year): array
     {
-        $start = Carbon::create($year, $month, 1);
-        $this->days = (int) $start->daysInMonth;
-        $this->redDays = collect(range(1, $this->days))
-            ->filter(fn (int $d): bool => Carbon::create($year, $month, $d)->isWeekend())
-            ->values()
-            ->all();
-
-        $sections = [
-            $this->timeFrame($unit, $month, $year),
-            $this->kecelakaan('kecelakaan-instalasi', 'Laporan Bulanan Kecelakaan Instalasi', K3PengusahaanKecelakaanInstalasi::class, $unit, $month, $year),
-            $this->kecelakaan('kecelakaan-masyarakat', 'Laporan Bulanan Kecelakaan Masyarakat Umum', K3PengusahaanKecelakaanMasyarakat::class, $unit, $month, $year),
-            $this->jamKerja($unit, $month, $year),
-            $this->jamKerjaBulanan($unit, $month, $year),
-            $this->aparApab($unit, $month, $year),
-            $this->apat($unit, $month, $year),
-            $this->hydrant($unit, $month, $year),
-            $this->fireAlarm($unit, $month, $year),
-            $this->alatTanggapDarurat($unit, $month, $year),
-            $this->emergencyFacility($unit, $month, $year),
-            $this->pemeriksaanP3k($unit, $month, $year),
-            $this->inventarisApd($unit, $month, $year),
-            $this->inspeksiRambu($unit, $month, $year),
-            $this->inspeksiTempatKerja($unit, $month, $year),
-            $this->patrolSecurity($unit, $month, $year),
-            $this->apelKeamanan($unit, $month, $year),
-            $this->laporanCctv($unit, $month, $year),
-            $this->bukuTamu($unit, $month, $year),
-            $this->certificates($unit),
-            $this->metodePengujian($unit, $month, $year),
-            $this->evaluasiPengujian($unit, $year),
-        ];
+        $sections = array_map(fn (string $key): array => $this->sheet($key, $unit, $month, $year), self::SHEETS);
 
         // Numbered in reading order: the PDF prints the portrait pages before the landscape ones.
         $sections = [
@@ -96,6 +92,45 @@ class K3PengusahaanReport
         unset($section);
 
         return [$this->recap($sections), ...$sections];
+    }
+
+    /**
+     * One sheet by its key — the page of the same name (k3/pengusahaan/{key}).
+     *
+     * @return array<string, mixed>
+     */
+    public function sheet(string $key, Unit $unit, int $month, int $year, ?string $periode = null): array
+    {
+        $this->days = (int) Carbon::create($year, $month, 1)->daysInMonth;
+        $this->redDays = collect(range(1, $this->days))
+            ->filter(fn (int $d): bool => Carbon::create($year, $month, $d)->isWeekend())
+            ->values()
+            ->all();
+
+        return match ($key) {
+            'time-frame' => $this->timeFrame($unit, $month, $year),
+            'kecelakaan-instalasi' => $this->kecelakaan($key, 'Laporan Bulanan Kecelakaan Instalasi', K3PengusahaanKecelakaanInstalasi::class, $unit, $month, $year),
+            'kecelakaan-masyarakat' => $this->kecelakaan($key, 'Laporan Bulanan Kecelakaan Masyarakat Umum', K3PengusahaanKecelakaanMasyarakat::class, $unit, $month, $year),
+            'jam-kerja' => $this->jamKerja($unit, $month, $year),
+            'jam-kerja-bulanan' => $this->jamKerjaBulanan($unit, $month, $year),
+            'apar-apab' => $this->aparApab($unit, $month, $year),
+            'apat' => $this->apat($unit, $month, $year),
+            'hydrant' => $this->hydrant($unit, $month, $year),
+            'fire-alarm' => $this->fireAlarm($unit, $month, $year),
+            'alat-tanggap-darurat' => $this->alatTanggapDarurat($unit, $month, $year),
+            'emergency-facility' => $this->emergencyFacility($unit, $month, $year, $periode),
+            'pemeriksaan-p3k' => $this->pemeriksaanP3k($unit, $month, $year),
+            'inventaris-apd' => $this->inventarisApd($unit, $month, $year),
+            'inspeksi-rambu' => $this->inspeksiRambu($unit, $month, $year),
+            'inspeksi-tempat-kerja' => $this->inspeksiTempatKerja($unit, $month, $year),
+            'patrol-security' => $this->patrolSecurity($unit, $month, $year),
+            'apel-keamanan' => $this->apelKeamanan($unit, $month, $year),
+            'laporan-cctv' => $this->laporanCctv($unit, $month, $year),
+            'buku-tamu' => $this->bukuTamu($unit, $month, $year),
+            'certificate' => $this->certificates($unit),
+            'metode-pengujian' => $this->metodePengujian($unit, $month, $year),
+            'evaluasi-pengujian' => $this->evaluasiPengujian($unit, $year),
+        };
     }
 
     /**
@@ -329,9 +364,10 @@ class K3PengusahaanReport
     }
 
     /** @return array<string, mixed> */
-    private function emergencyFacility(Unit $unit, int $month, int $year): array
+    private function emergencyFacility(Unit $unit, int $month, int $year, ?string $periode = null): array
     {
         $items = K3PengusahaanEmergencyFacility::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)
+            ->when($periode !== null, fn ($query) => $query->where('periode', $periode))
             ->orderByRaw("CASE periode WHEN 'M1' THEN 1 WHEN 'M2' THEN 2 WHEN 'M3' THEN 3 WHEN 'M4' THEN 4 ELSE 5 END")
             ->orderBy('sort_order')->orderBy('no_urut')->get();
 

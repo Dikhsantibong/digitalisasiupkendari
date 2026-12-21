@@ -1,7 +1,8 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Download, Eye, Loader2, Save } from 'lucide-react';
+import { Loader2, Save } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/empty-state';
+import { ExportActions, PhoneExportActions } from '@/components/export-actions';
 import { DayStrip } from '@/components/mobile/day-strip';
 import { StickyActionBar } from '@/components/mobile/sticky-action-bar';
 import { formatStamp } from '@/components/monitoring/shared';
@@ -260,6 +261,13 @@ export default function PemakaianPelumasIndex({
         </Button>
     );
 
+    const exportProps = {
+        pdfUrl: pemakaianPelumas.pdf({ query: pdfQuery }).url,
+        name: 'Pemakaian Pelumas',
+        dirty,
+        children: <>{!compact && saveButton}</>,
+    };
+
     return (
         <>
             <Head title="Pemakaian Pelumas" />
@@ -272,35 +280,7 @@ export default function PemakaianPelumasIndex({
                 <PageHeader
                     title="Pemakaian Pelumas"
                     description={`Pemakaian pelumas harian per jenis pelumas dan mesin — ${unit.name}, ${period_label}. Isi pelumas tambah dan pelumas ganti terpisah (pilih di "Isian"); pemakaian total = tambah + ganti.`}
-                    actions={
-                        <>
-                            <Button variant="outline" asChild>
-                                <a
-                                    href={
-                                        pemakaianPelumas.pdf({
-                                            query: pdfQuery,
-                                        }).url
-                                    }
-                                    target="_blank"
-                                    rel="noreferrer"
-                                >
-                                    <Eye className="size-4" /> Pratinjau PDF
-                                </a>
-                            </Button>
-                            <Button variant="outline" asChild>
-                                <a
-                                    href={
-                                        pemakaianPelumas.pdf({
-                                            query: { ...pdfQuery, download: 1 },
-                                        }).url
-                                    }
-                                >
-                                    <Download className="size-4" /> Unduh
-                                </a>
-                            </Button>
-                            {!compact && saveButton}
-                        </>
-                    }
+                    actions={<PhoneExportActions {...exportProps} />}
                 />
 
                 <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-secondary p-3">
@@ -355,7 +335,7 @@ export default function PemakaianPelumasIndex({
                             ))}
                         </div>
                     </div>
-                    <p className="ml-auto self-center text-[13px] text-muted-foreground">
+                    <p className="ml-auto self-center text-[13px] text-muted-foreground md:ml-0">
                         {dirty ? (
                             <span className="font-medium text-amber-700">
                                 Ada perubahan yang belum disimpan
@@ -366,6 +346,7 @@ export default function PemakaianPelumasIndex({
                             'Belum pernah disimpan'
                         )}
                     </p>
+                    <ExportActions {...exportProps} />
                 </div>
 
                 {lubricants.length === 0 ? (

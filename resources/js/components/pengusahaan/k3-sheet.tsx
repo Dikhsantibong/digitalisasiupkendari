@@ -1,6 +1,7 @@
 import { Head, router } from '@inertiajs/react';
-import { ArrowLeft, Plus, Printer, RotateCcw, Save } from 'lucide-react';
+import { ArrowLeft, Plus, RotateCcw, Save } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { ExportActions } from '@/components/export-actions';
 import {
     K3MobileFilterCard,
     K3MobileHeader,
@@ -18,7 +19,9 @@ import { Card } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { cn } from '@/lib/utils';
-import k3Pengusahaan from '@/routes/k3/pengusahaan';
+import k3Pengusahaan, {
+    pdf as k3PengusahaanPdf,
+} from '@/routes/k3/pengusahaan';
 import type { IdName } from '@/types';
 
 export type SheetFilters = { unit_id: number; month: number; year: number };
@@ -43,12 +46,13 @@ const STAT_TONE: Record<NonNullable<SheetStat['tone']>, string> = {
 
 /**
  * The frame of an Akses 2 — K3 input sheet (APAR/APAB, APAT,
- * Hydrant …): header with Simpan / Reset / Cetak, unit & period filter,
- * summary, the official kop with the document number, the sheet table and
+ * Hydrant …): header, unit & period filter with Reset / Simpan /
+ * Excel / PDF (ExportActions), summary, the official kop with the document number, the sheet table and
  * Catatan. On a phone (or inside the mobile shell) the table is swapped for
  * the page's card editor, with the actions pinned to the bottom.
  */
 export function K3Sheet({
+    page,
     title,
     formCode,
     description,
@@ -78,6 +82,8 @@ export function K3Sheet({
     onSave,
     printCss,
 }: {
+    /** The page slug (k3/pengusahaan/{page}), for its PDF & Excel. */
+    page: string;
     title: string;
     formCode: string;
     description: string;
@@ -115,11 +121,7 @@ export function K3Sheet({
     const compact = useCompactLayout();
     const monthName =
         OPERASI_MONTHS[filters.month - 1] ?? `Bulan ${filters.month}`;
-    const saveLabel = saving
-        ? 'Menyimpan…'
-        : hasSaved
-          ? 'Simpan Perubahan'
-          : 'Simpan Data';
+    const saveLabel = saving ? 'Menyimpan…' : 'Simpan';
 
     const filterFields = (width: string) => (
         <>
@@ -335,47 +337,50 @@ export function K3Sheet({
                             </p>
                         </div>
                     </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                        {dirty && (
-                            <Button
-                                variant="outline"
-                                onClick={onReset}
-                                disabled={saving}
-                                className="gap-1.5 text-muted-foreground"
-                            >
-                                <RotateCcw className="size-4" />
-                                Reset
-                            </Button>
-                        )}
-                        {canWrite && (
-                            <Button
-                                onClick={onSave}
-                                disabled={saving}
-                                className="gap-1.5"
-                            >
-                                <Save className="size-4" />
-                                {saveLabel}
-                            </Button>
-                        )}
-                        <Button
-                            variant="outline"
-                            onClick={() => window.print()}
-                            className="gap-1.5"
-                        >
-                            <Printer className="size-4" />
-                            Cetak (A4 Landscape)
-                        </Button>
-                    </div>
                 </div>
 
-                <Card className="no-print gap-0 p-4">
-                    <div className="flex flex-wrap items-end justify-between gap-4">
+                <Card className="no-print gap-0 p-3">
+                    <div className="flex flex-wrap items-end gap-4">
                         <div className="flex flex-wrap items-end gap-3">
                             {filterFields('w-44')}
                         </div>
+                        <ExportActions
+                            pdfUrl={
+                                k3PengusahaanPdf(page, {
+                                    query: {
+                                        unit_id: filters.unit_id,
+                                        month: filters.month,
+                                        year: filters.year,
+                                    },
+                                }).url
+                            }
+                            name={title}
+                            dirty={dirty}
+                        >
+                            {dirty && (
+                                <Button
+                                    variant="outline"
+                                    onClick={onReset}
+                                    disabled={saving}
+                                    className="gap-1.5 text-muted-foreground"
+                                >
+                                    <RotateCcw className="size-4" />
+                                    Reset
+                                </Button>
+                            )}
+                            {canWrite && (
+                                <Button
+                                    onClick={onSave}
+                                    disabled={saving}
+                                    className="gap-1.5"
+                                >
+                                    <Save className="size-4" />
+                                    {saveLabel}
+                                </Button>
+                            )}
+                        </ExportActions>
                         {canWrite && tools && (
-                            <div className="flex flex-wrap items-center gap-2">
+                            <div className="flex w-full flex-wrap items-center gap-2">
                                 {tools}
                             </div>
                         )}

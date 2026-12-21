@@ -6,6 +6,9 @@ use App\Enums\RoleName;
 use App\Models\Inspection;
 use App\Models\InspectionChecklist;
 use App\Models\Unit;
+use App\Services\K3\InspectionText;
+use App\Services\K3\K3InputTables;
+use App\Services\K3\PengusahaanProjectPull;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
@@ -170,5 +173,53 @@ class InspectionInputTest extends TestCase
             ->assertSessionHasErrors('removed.0');
 
         $this->assertTrue($foreign->fresh()->is_active);
+    }
+
+    public function test_json_values_are_shown_as_readable_text_and_still_feed_the_pengusahaan_after_a_save(): void
+    {
+        $unit = Unit::factory()->create();
+        $user = $this->userWithRole(RoleName::KoordinatorK3, $unit);
+        $period = ['unit_id' => $unit->id, 'year' => 2026, 'month' => 8, 'form_code' => 'isi-p3k'];
+        $items = collect(['Kasa steril', 'Perban', 'Gunting'])->map(fn (string $text, int $i): InspectionChecklist => InspectionChecklist::factory()
+            ->forUnit($unit)->create(['form_code' => 'isi-p3k', 'item_text' => $text, 'sort_order' => $i + 1]));
+        $inspection = Inspection::query()->create([...$period, 'inspector_team' => '["Dedi Kurniawan","Mahnan"]']);
+        foreach (['{"P3K-1":"2","P3K-2":"2"}', '{"P3K-1":"2","P3K-2":null}', 'Lengkap'] as $i => $nilai) {
+            $inspection->results()->create(['item_ref' => $items[$i]->item_text, 'nilai' => $nilai, 'sort_order' => $i]);
+        }
+
+        $this->actingAs($user)->get(route('k3.input.inspection.index', $period))
+            ->assertInertia(fn ($page) => $page
+                ->where('header.inspector_team', 'Dedi Kurniawan, Mahnan')
+                ->where('rows.0.nilai', 'P3K-1: 2, P3K-2: 2')
+                ->where('rows.1.nilai', 'P3K-1: 2, P3K-2: -')
+                ->where('rows.2.nilai', 'Lengkap'),
+            );
+        $this->assertSame('["Dedi Kurniawan","Mahnan"]', $inspection->fresh()->inspector_team, 'opening the page changes nothing');
+
+        $print = json_encode(app(K3InputTables::class)->tables('inspections', $unit, 8, 2026, ['form_code' => 'isi-p3k']), JSON_UNESCAPED_SLASHES);
+        $this->assertStringContainsString('Dedi Kurniawan, Mahnan', $print);
+        $this->assertStringContainsString('"2 per kotak"', $print);
+        $this->assertStringContainsString('"P3K-1: 2, P3K-2: -"', $print);
+        $this->assertStringNotContainsString('{\\"P3K', $print);
+
+        $this->actingAs($user)->post(route('k3.input.inspection.store'), [
+            ...$period,
+            'header' => ['inspector_team' => 'Dedi Kurniawan, Mahnan'],
+            'rows' => [['item_id' => $items[0]->id, 'item_ref' => 'Kasa steril', 'nilai' => 'P3K-1: 3, P3K-2: 2']],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $pulled = app(PengusahaanProjectPull::class)->for('pemeriksaan-p3k', $unit, 2026, 8);
+        $this->assertSame(['P3K-1' => 3, 'P3K-2' => 2], array_filter($pulled['items'][0]['kondisi_lokasi'], is_int(...)));
+    }
+
+    public function test_ordinary_text_is_never_taken_for_counts(): void
+    {
+        foreach ([null, '', 'Lengkap', '100', '100%', '2 buah, baik', 'a: b: c', '[1,2]', '{"a":{"b":1}}'] as $text) {
+            $this->assertSame([], InspectionText::counts($text), (string) $text);
+        }
+
+        foreach ([null, '', 'Lengkap', '100', 'S.T., M.T.', '{"a":{"b":1}}'] as $text) {
+            $this->assertSame($text, InspectionText::readable($text));
+        }
     }
 }

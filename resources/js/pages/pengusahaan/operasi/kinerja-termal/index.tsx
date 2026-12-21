@@ -1,7 +1,8 @@
 import { Head, router } from '@inertiajs/react';
-import { Download, Eye, Loader2, RotateCcw, Save } from 'lucide-react';
+import { Loader2, RotateCcw, Save } from 'lucide-react';
 import { useState } from 'react';
 import { EmptyState } from '@/components/empty-state';
+import { ExportActions, PhoneExportActions } from '@/components/export-actions';
 import { formatStamp } from '@/components/monitoring/shared';
 import {
     OPERASI_MONTHS,
@@ -215,6 +216,26 @@ export default function KinerjaTermalIndex({
         year: filters.year,
     };
 
+    const exportProps = {
+        pdfUrl: kinerjaTermal.pdf({ query }).url,
+        name: 'Data Kinerja Pembangkit Termal',
+        dirty,
+        children: (
+            <>
+                {can_write && (
+                    <Button onClick={save} disabled={saving || !dirty}>
+                        {saving ? (
+                            <Loader2 className="size-4 animate-spin" />
+                        ) : (
+                            <Save className="size-4" />
+                        )}
+                        Simpan
+                    </Button>
+                )}
+            </>
+        ),
+    };
+
     return (
         <>
             <Head title="Data Kinerja Pembangkit Termal" />
@@ -222,43 +243,7 @@ export default function KinerjaTermalIndex({
                 <PageHeader
                     title="Data Kinerja Pembangkit Termal"
                     description={`${unit.name}, ${period_label} (jam periode ${NUMBER.format(jam_periode)} jam). Dihitung dari Kinerja Unit Mesin, Stand kWh Harian, Pemakaian Bahan Bakar, dan Jumlah Kali Gangguan — angka bisa dikoreksi.`}
-                    actions={
-                        <>
-                            <Button variant="outline" asChild>
-                                <a
-                                    href={kinerjaTermal.pdf({ query }).url}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                >
-                                    <Eye className="size-4" /> Pratinjau PDF
-                                </a>
-                            </Button>
-                            <Button variant="outline" asChild>
-                                <a
-                                    href={
-                                        kinerjaTermal.pdf({
-                                            query: { ...query, download: 1 },
-                                        }).url
-                                    }
-                                >
-                                    <Download className="size-4" /> Unduh
-                                </a>
-                            </Button>
-                            {can_write && (
-                                <Button
-                                    onClick={save}
-                                    disabled={saving || !dirty}
-                                >
-                                    {saving ? (
-                                        <Loader2 className="size-4 animate-spin" />
-                                    ) : (
-                                        <Save className="size-4" />
-                                    )}
-                                    Simpan
-                                </Button>
-                            )}
-                        </>
-                    }
+                    actions={<PhoneExportActions {...exportProps} />}
                 />
 
                 <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-secondary p-3">
@@ -292,7 +277,7 @@ export default function KinerjaTermalIndex({
                             label: String(y),
                         }))}
                     />
-                    <p className="ml-auto self-center text-[13px] text-muted-foreground">
+                    <p className="ml-auto self-center text-[13px] text-muted-foreground md:ml-0">
                         {dirty && can_write ? (
                             <span className="font-medium text-amber-700">
                                 Ada perubahan yang belum disimpan
@@ -303,6 +288,7 @@ export default function KinerjaTermalIndex({
                             'Nilai otomatis'
                         )}
                     </p>
+                    <ExportActions {...exportProps} />
                 </div>
 
                 {rows.length === 0 ? (

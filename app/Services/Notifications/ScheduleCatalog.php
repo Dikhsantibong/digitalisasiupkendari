@@ -4,6 +4,7 @@ namespace App\Services\Notifications;
 
 use App\Enums\PermissionName;
 use App\Models\Employee;
+use App\Models\HarJadwal5s5r;
 use App\Models\HarJadwalHarian;
 use App\Models\HarJadwalInventaris;
 use App\Models\HarJadwalMeetingPemeliharaan;
@@ -243,6 +244,27 @@ class ScheduleCatalog
                     'route' => 'har.formulir.daily-meeting.index',
                     'permissions' => [PermissionName::HarLapanganDailyMeeting, PermissionName::HarInputWrite, PermissionName::HarInputView],
                     'label' => 'Buka Daily Meeting HAR',
+                ],
+                'title' => fn ($r): string => (string) $r->uraian,
+            ],
+            [
+                // Jadwal 5S 5R Pemeliharaan (user, 2026-12-21): a planned date is the PIC's task, or every
+                // Harmes / Harlist of the unit when no PIC is set, until the Input Program 5S 5R has that day.
+                'key' => 'har:5s-5r',
+                'module' => 'har',
+                'label' => '5S 5R',
+                'model' => HarJadwal5s5r::class,
+                'route' => 'har.jadwal.program-5s-5r.index',
+                'period' => 'month',
+                'cells' => ['rencana'],
+                'person' => 'employee_id',
+                'assign_employees' => fn (Unit $unit): Collection => app(HarFieldStaff::class)->forUnit($unit),
+                'requires_input' => true,
+                'action' => [
+                    'route' => 'har.input.program-5s5r.index',
+                    'permissions' => [PermissionName::HarLapanganProgram5s5r, PermissionName::HarInputWrite, PermissionName::HarInputView],
+                    'label' => 'Isi Program 5S 5R',
+                    'pass_day' => true,
                 ],
                 'title' => fn ($r): string => (string) $r->uraian,
             ],

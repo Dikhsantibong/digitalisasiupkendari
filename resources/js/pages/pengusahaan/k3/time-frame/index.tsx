@@ -4,12 +4,12 @@ import {
     CheckCheck,
     Info,
     Plus,
-    Printer,
     RotateCcw,
     Save,
     Trash2,
 } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
+import { ExportActions } from '@/components/export-actions';
 import {
     K3MobileActionRow,
     K3MobileFilterCard,
@@ -27,6 +27,7 @@ import { Input } from '@/components/ui/input';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { dashboard } from '@/routes';
 import k3Pengusahaan from '@/routes/k3/pengusahaan';
+import { pdf as k3PengusahaanPdf } from '@/routes/k3/pengusahaan';
 import k3PengusahaanTimeFrame from '@/routes/k3/pengusahaan/time-frame';
 import type { IdName } from '@/types';
 
@@ -272,9 +273,9 @@ export default function PengusahaanTimeFrameIndex({
                     className={`border border-black p-0 text-center text-[10px] font-bold transition-colors select-none ${bgClass} ${
                         can_write ? 'cursor-pointer hover:opacity-80' : ''
                     }`}
-                    title={`Tanggal ${d.day} (${d.dow})${d.holiday ? ` [Libur: ${d.holiday}]` : ''} â€” ${category === 'rencana' ? 'Rencana' : 'Realisasi'}: klik untuk ${on ? 'hapus' : 'tandai'}`}
+                    title={`Tanggal ${d.day} (${d.dow})${d.holiday ? ` [Libur: ${d.holiday}]` : ''} — ${category === 'rencana' ? 'Rencana' : 'Realisasi'}: klik untuk ${on ? 'hapus' : 'tandai'}`}
                 >
-                    {on ? 'âœ“' : ''}
+                    {on ? '✓' : ''}
                 </td>
             );
         });
@@ -283,7 +284,7 @@ export default function PengusahaanTimeFrameIndex({
         return (
             <>
                 <Head
-                    title={`Time Frame Kinerja K3 & Keamanan â€” ${unit.name}`}
+                    title={`Time Frame Kinerja K3 & Keamanan — ${unit.name}`}
                 />
                 <style>{PRINT_CSS}</style>
                 <div
@@ -370,13 +371,13 @@ export default function PengusahaanTimeFrameIndex({
                                                             e.target.value,
                                                         )
                                                     }
-                                                    placeholder="Uraian pelaporanâ€¦"
+                                                    placeholder="Uraian pelaporan…"
                                                     className="h-9 text-sm"
                                                 />
                                             ) : (
                                                 <p className="pt-1 text-[14px] font-medium text-foreground">
                                                     {row.uraian_pelaporan ||
-                                                        'â€”'}
+                                                        '—'}
                                                 </p>
                                             )}
                                         </div>
@@ -423,7 +424,7 @@ export default function PengusahaanTimeFrameIndex({
                                                             : 'border-border bg-background text-foreground'
                                                     }`}
                                                 >
-                                                    {on ? 'âœ“ ' : ''}
+                                                    {on ? '✓ ' : ''}
                                                     {category === 'rencana'
                                                         ? 'Rencana'
                                                         : 'Realisasi'}
@@ -465,7 +466,7 @@ export default function PengusahaanTimeFrameIndex({
                                     </div>
                                     <p className="text-[11.5px] text-muted-foreground">
                                         Bulan ini: rencana{' '}
-                                        {(row.rencana || []).length} hari Â·
+                                        {(row.rencana || []).length} hari ·
                                         realisasi {(row.realisasi || []).length}{' '}
                                         hari
                                     </p>
@@ -496,7 +497,7 @@ export default function PengusahaanTimeFrameIndex({
                                 className="gap-1.5"
                             >
                                 <Save className="size-4" />
-                                {saving ? 'Menyimpanâ€¦' : 'Simpan'}
+                                {saving ? 'Menyimpan…' : 'Simpan'}
                             </Button>
                         </StickyActionBar>
                     )}
@@ -507,7 +508,7 @@ export default function PengusahaanTimeFrameIndex({
 
     return (
         <>
-            <Head title={`Time Frame Kinerja K3 & Keamanan â€” ${unit.name}`} />
+            <Head title={`Time Frame Kinerja K3 & Keamanan — ${unit.name}`} />
             <style>{PRINT_CSS}</style>
 
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
@@ -541,64 +542,6 @@ export default function PengusahaanTimeFrameIndex({
                                 frame kinerja K3 dan keamanan bulanan.
                             </p>
                         </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                        {dirty && (
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={handleReset}
-                                disabled={saving}
-                                className="gap-1.5 text-xs text-muted-foreground"
-                            >
-                                <RotateCcw className="size-3.5" />
-                                Reset
-                            </Button>
-                        )}
-                        {can_write && (
-                            <>
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={handleAddRow}
-                                    className="gap-1.5 text-xs"
-                                    title="Tambah Baris Uraian"
-                                >
-                                    <Plus className="size-3.5" />
-                                    Tambah Baris
-                                </Button>
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={handleMarkPlanWorkingDays}
-                                    className="gap-1.5 text-xs"
-                                    title="Tandai seluruh hari kerja pada rencana"
-                                >
-                                    <CheckCheck className="size-3.5 text-primary" />
-                                    Tandai Hari Kerja
-                                </Button>
-                                <Button
-                                    size="sm"
-                                    onClick={handleSave}
-                                    disabled={saving || !dirty}
-                                    className="gap-1.5 text-xs"
-                                >
-                                    <Save className="size-3.5" />
-                                    {saving ? 'Menyimpanâ€¦' : 'Simpan'}
-                                </Button>
-                            </>
-                        )}
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => window.print()}
-                            className="gap-1.5 text-xs"
-                            title="Cetak Dokumen Lanskap"
-                        >
-                            <Printer className="size-3.5" />
-                            Cetak
-                        </Button>
                     </div>
                 </div>
 
@@ -637,6 +580,61 @@ export default function PengusahaanTimeFrameIndex({
                             Ada perubahan belum disimpan
                         </div>
                     )}
+                    <ExportActions
+                        pdfUrl={
+                            k3PengusahaanPdf('time-frame', {
+                                query: {
+                                    unit_id: filters.unit_id,
+                                    month: filters.month,
+                                    year: filters.year,
+                                },
+                            }).url
+                        }
+                        name="Time Frame K3 &amp; Keamanan"
+                        dirty={dirty}
+                    >
+                        {dirty && (
+                            <Button
+                                variant="outline"
+                                onClick={handleReset}
+                                disabled={saving}
+                                className="gap-1.5 text-muted-foreground"
+                            >
+                                <RotateCcw className="size-4" />
+                                Reset
+                            </Button>
+                        )}
+                        {can_write && (
+                            <>
+                                <Button
+                                    variant="outline"
+                                    onClick={handleAddRow}
+                                    className="gap-1.5"
+                                    title="Tambah Baris Uraian"
+                                >
+                                    <Plus className="size-4" />
+                                    Tambah Baris
+                                </Button>
+                                <Button
+                                    variant="outline"
+                                    onClick={handleMarkPlanWorkingDays}
+                                    className="gap-1.5"
+                                    title="Tandai seluruh hari kerja pada rencana"
+                                >
+                                    <CheckCheck className="size-4 text-primary" />
+                                    Tandai Hari Kerja
+                                </Button>
+                                <Button
+                                    onClick={handleSave}
+                                    disabled={saving || !dirty}
+                                    className="gap-1.5"
+                                >
+                                    <Save className="size-4" />
+                                    {saving ? 'Menyimpan…' : 'Simpan'}
+                                </Button>
+                            </>
+                        )}
+                    </ExportActions>
                 </div>
 
                 {/* Printable Document Box */}
@@ -748,13 +746,13 @@ export default function PengusahaanTimeFrameIndex({
                                                             e.target.value,
                                                         )
                                                     }
-                                                    placeholder="Uraian pelaporanâ€¦"
+                                                    placeholder="Uraian pelaporan…"
                                                     className="h-10 text-sm"
                                                 />
                                             ) : (
                                                 <p className="pt-1 text-[14px] font-medium text-foreground">
                                                     {row.uraian_pelaporan ||
-                                                        'â€”'}
+                                                        '—'}
                                                 </p>
                                             )}
                                         </div>
@@ -794,7 +792,7 @@ export default function PengusahaanTimeFrameIndex({
                                                     }
                                                     className={`min-h-11 rounded-lg border text-[13px] font-semibold transition active:scale-95 disabled:opacity-70 ${on ? (category === 'rencana' ? 'border-slate-900 bg-slate-900 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-black' : 'border-emerald-600 bg-emerald-500 text-black') : 'border-border bg-card text-foreground'}`}
                                                 >
-                                                    {on ? 'âœ“ ' : ''}
+                                                    {on ? '✓ ' : ''}
                                                     {category === 'rencana'
                                                         ? 'Rencana (RENC)'
                                                         : 'Realisasi (REAL)'}
@@ -836,7 +834,7 @@ export default function PengusahaanTimeFrameIndex({
                                     </div>
                                     <p className="text-[12px] text-muted-foreground">
                                         Bulan ini: rencana{' '}
-                                        {(row.rencana || []).length} hari Â·
+                                        {(row.rencana || []).length} hari ·
                                         realisasi {(row.realisasi || []).length}{' '}
                                         hari
                                     </p>
@@ -955,7 +953,7 @@ export default function PengusahaanTimeFrameIndex({
                                                                             .value,
                                                                     )
                                                                 }
-                                                                placeholder="Uraian pelaporanâ€¦"
+                                                                placeholder="Uraian pelaporan…"
                                                                 className="w-full bg-transparent px-1 py-0.5 text-xs focus:rounded focus:bg-background focus:ring-1 focus:ring-primary focus:outline-none"
                                                             />
                                                         ) : (
@@ -1021,7 +1019,7 @@ export default function PengusahaanTimeFrameIndex({
                                                                             .value,
                                                                     )
                                                                 }
-                                                                placeholder="Keteranganâ€¦"
+                                                                placeholder="Keterangan…"
                                                                 className="w-full bg-transparent px-1 py-0.5 text-xs focus:rounded focus:bg-background focus:ring-1 focus:ring-primary focus:outline-none"
                                                             />
                                                         ) : (

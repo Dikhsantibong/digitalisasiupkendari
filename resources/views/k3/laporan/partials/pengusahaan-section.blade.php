@@ -3,7 +3,8 @@
     input / formulir built by App\Services\K3\K3PengusahaanReport. Header & body
     cells: t (text), c (colspan), r (rowspan), w (width), a (l|c|r), b (bold),
     s (section row), i (italic), red (day off), fill (rencana|realisasi mark).
-    Also used by the Operasi report: optional $rightLogo / $rightLogoAlt and
+    `standalone`: the sheet printed on its own (PDF of its menu), without the
+    chapter number. Also used by the Operasi report: optional $rightLogo / $rightLogoAlt and
     $emptyText (defaults are the K3 ones).
 --}}
 @php
@@ -40,7 +41,9 @@
             </td>
             <td class="page-kop-meta">
                 <div>No. Dokumen: {{ $section['number'] }}</div>
-                <div>Halaman: {{ $section['no'] }}</div>
+                @if(empty($section['standalone']))
+                    <div>Halaman: {{ $section['no'] }}</div>
+                @endif
             </td>
             <td class="page-kop-logo-right">
                 <img src="{{ $rightLogo ?? '/logo/k3.png' }}" alt="{{ $rightLogoAlt ?? 'Logo K3' }}">
@@ -48,7 +51,9 @@
         </tr>
     </table>
 
-    <div class="section-title">{{ $section['no'] }}. {{ $section['title'] }}</div>
+    @if(empty($section['standalone']))
+        <div class="section-title">{{ $section['no'] }}. {{ $section['title'] }}</div>
+    @endif
 
     @if($section['meta'] !== [])
         <table style="width: 100%; border-collapse: collapse; margin-bottom: 6px; font-size: 9px;">
@@ -75,7 +80,13 @@
         </thead>
         <tbody>
             @forelse($section['rows'] as $line)
-                <tr>
+                {{-- Rows joined by a (short) rowspan stay on one page, e.g. RENC / REAL. --}}
+                @php
+                    $joined = ($joinedRows ?? 0) > 0;
+                    $span = (int) collect($line)->max(fn (array $cell): int => $cell['r'] ?? 1);
+                    $joinedRows = max(($joinedRows ?? 0) - 1, $span <= 4 ? $span - 1 : 0);
+                @endphp
+                <tr @if($joined) style="page-break-before: avoid;" @endif>
                     @foreach($line as $cell)
                         <td @if(($cell['c'] ?? 1) > 1) colspan="{{ $cell['c'] }}" @endif
                             @if(($cell['r'] ?? 1) > 1) rowspan="{{ $cell['r'] }}" @endif

@@ -7,6 +7,7 @@ use App\Enums\PermissionName;
 use App\Enums\WorkOrderSource;
 use App\Enums\WoWaitingReason;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
+use App\Http\Controllers\Concerns\RendersReportPdf;
 use App\Http\Controllers\Controller;
 use App\Models\Machine;
 use App\Models\MaintenanceCycle;
@@ -19,9 +20,12 @@ use App\Models\WorkOrder;
 use App\Models\WoStatus;
 use App\Services\ActivityLogger;
 use App\Services\Notifications\EventNotifier;
+use App\Support\JadwalPdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -33,32 +37,25 @@ use Inertia\Response;
  */
 class WorkOrderController extends Controller
 {
-    use AuthorizesFieldInput;
+    use AuthorizesFieldInput, RendersReportPdf;
 
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
+    /** The WO groups of the page (its tabs) and the title each one prints. */
+    private const GROUPS = [
+        'all' => 'DAFTAR WORK ORDER',
+        'PM' => 'DAFTAR WORK ORDER PREVENTIVE MAINTENANCE (PM)',
+        'PDM' => 'DAFTAR WORK ORDER PREDICTIVE MAINTENANCE (PDM)',
+        'CM' => 'DAFTAR WORK ORDER CORRECTIVE MAINTENANCE (CM)',
+        'ENJI' => 'DAFTAR WORK ORDER REKOMENDASI ENJINIRING',
+        'shutdown' => 'DAFTAR WORK ORDER WAITING SHUTDOWN',
+        'material' => 'DAFTAR WORK ORDER WAITING MATERIAL & JASA',
+    ];
+
     public function index(Request $request): Response
     {
+        [$units, $unit, $month, $year, $orders] = $this->monthOrders($request);
         $user = $request->user();
-        abort_unless($this->canView($user), 403);
-
-        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
-        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
-
-        $unit = $units->firstWhere('id', (int) $request->integer('unit_id')) ?? $units->first();
-        $now = Carbon::now();
-        $month = (int) ($request->integer('month') ?: $now->month);
-        $year = (int) ($request->integer('year') ?: $now->year);
-
-        $period = ReportPeriod::query()
-            ->where('unit_id', $unit->id)->where('month', $month)->where('year', $year)->first();
-
-        $orders = $period === null ? collect() : WorkOrder::query()
-            ->where('unit_id', $unit->id)
-            ->where('report_period_id', $period->id)
-            ->with(['engine:id,name', 'maintenanceType:id,code', 'workGroup:id,code', 'status:id,code', 'cycle:id,code'])
-            ->orderBy('report_date')
-            ->get();
 
         return Inertia::render('har/input/work-order/index', [
             'filters' => ['unit_id' => $unit->id, 'month' => $month, 'year' => $year],
@@ -91,6 +88,84 @@ class WorkOrderController extends Controller
             ],
             'can_write' => $this->canWrite($user),
         ]);
+    }
+
+    /** The month's Work Order as a list (`group`: one tab of the page). */
+    public function pdf(Request $request): HttpResponse
+    {
+        [, $unit, $month, $year, $orders] = $this->monthOrders($request);
+        $group = array_key_exists((string) $request->query('group'), self::GROUPS) ? (string) $request->query('group') : 'all';
+
+        $rows = $orders->filter(fn (WorkOrder $wo): bool => match ($group) {
+            'all' => true,
+            'shutdown' => $wo->waiting_reason === WoWaitingReason::Shutdown,
+            'material' => in_array($wo->waiting_reason, [WoWaitingReason::Material, WoWaitingReason::Jasa], true),
+            default => strtoupper((string) $wo->maintenanceType?->code) === $group,
+        })->map(fn (WorkOrder $wo): array => [
+            $wo->wonum,
+            $wo->description,
+            $wo->maintenanceType?->code,
+            $wo->engine?->name,
+            $wo->assetnum,
+            $wo->workGroup?->code,
+            $wo->owner_group,
+            $wo->status?->code,
+            $wo->cycle?->code,
+            $wo->report_date?->format('d/m/Y'),
+            $wo->sched_start?->format('d/m/Y'),
+            $wo->sched_finish?->format('d/m/Y'),
+            $wo->waiting_reason?->label(),
+            $wo->priority_text,
+            collect($wo->materials ?? [])
+                ->map(fn (array $line): string => implode(' · ', array_filter([$line['description'] ?? null, $line['stockcode'] ?? null, $line['amount'] ?? null])))
+                ->filter()
+                ->implode('; '),
+        ])->values()->all();
+
+        return $this->streamReportPdf($request, 'har.pengusahaan.daftar-pdf', [
+            'name' => 'Work Order',
+            'title' => self::GROUPS[$group].' BULAN '.JadwalPdf::monthName($month).' '.$year,
+            'unitLabel' => strtoupper($unit->name),
+            'columns' => [
+                'WONUM' => '6%', 'DESKRIPSI' => null, 'JENIS' => '4%', 'MESIN' => '7%', 'ASSETNUM' => '6%',
+                'WORK GROUP' => '5%', 'OWNER GROUP' => '5%', 'STATUS' => '5%', 'CYCLE' => '4%', 'REPORT DATE' => '6%',
+                'SCHED START' => '6%', 'SCHED FINISH' => '6%', 'WAITING' => '6%', 'PRIORITAS' => '5%', 'MATERIAL / JASA' => '11%',
+            ],
+            'rows' => $rows,
+            'centered' => [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
+            ...JadwalPdf::harLogos(),
+        ], sprintf('Work_Order_%s_%02d_%d.pdf', str_replace(' ', '_', $unit->name), $month, $year), 'landscape');
+    }
+
+    /**
+     * Gate a read (page or PDF) and take the month's Work Order of the unit.
+     *
+     * @return array{0: Collection<int, Unit>, 1: Unit, 2: int, 3: int, 4: Collection<int, WorkOrder>}
+     */
+    private function monthOrders(Request $request): array
+    {
+        $user = $request->user();
+        abort_unless($this->canView($user), 403);
+
+        $units = Unit::query()->visibleTo($user)->orderBy('name')->get(['id', 'name']);
+        abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
+
+        $unit = $units->firstWhere('id', (int) $request->integer('unit_id')) ?? $units->first();
+        $now = Carbon::now();
+        $month = (int) ($request->integer('month') ?: $now->month);
+        $year = (int) ($request->integer('year') ?: $now->year);
+
+        $period = ReportPeriod::query()
+            ->where('unit_id', $unit->id)->where('month', $month)->where('year', $year)->first();
+
+        $orders = $period === null ? collect() : WorkOrder::query()
+            ->where('unit_id', $unit->id)
+            ->where('report_period_id', $period->id)
+            ->with(['engine:id,name', 'maintenanceType:id,code', 'workGroup:id,code', 'status:id,code', 'cycle:id,code'])
+            ->orderBy('report_date')
+            ->get();
+
+        return [$units, $unit, $month, $year, $orders];
     }
 
     public function store(Request $request, EventNotifier $events): RedirectResponse

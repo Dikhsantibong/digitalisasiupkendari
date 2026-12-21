@@ -22,6 +22,22 @@ class JadwalPdf
         ];
     }
 
+    /**
+     * The letterhead of the Akses 2 Pemeliharaan sheets (har/pengusahaan/kop):
+     * the PLN and K3 logos their page shows.
+     *
+     * @return array{logoLeft: string|null, logoK3: string|null}
+     */
+    public static function harLogos(): array
+    {
+        $k3 = public_path('logo/k3.png');
+
+        return [
+            'logoLeft' => self::logos()['logoLeft'],
+            'logoK3' => file_exists($k3) ? 'data:image/png;base64,'.base64_encode((string) file_get_contents($k3)) : null,
+        ];
+    }
+
     public static function monthName(int $month): string
     {
         $names = [

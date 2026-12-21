@@ -47,12 +47,14 @@ use App\Http\Controllers\K3\PengusahaanKecelakaanMasyarakatController;
 use App\Http\Controllers\K3\PengusahaanLaporanCctvController;
 use App\Http\Controllers\K3\PengusahaanMetodePengujianController;
 use App\Http\Controllers\K3\PengusahaanPatrolSecurityController;
+use App\Http\Controllers\K3\PengusahaanPdfController;
 use App\Http\Controllers\K3\PengusahaanPemeriksaanP3kController;
 use App\Http\Controllers\K3\PengusahaanTimeFrameController;
 use App\Http\Controllers\K3\Program5s5rController;
 use App\Http\Controllers\K3\RambuInspectionController;
 use App\Http\Controllers\K3\Rekap5s5rController;
 use App\Http\Controllers\PengusahaanController;
+use App\Services\K3\K3PengusahaanReport;
 use App\Support\K3FormulirRegistry;
 use Illuminate\Support\Facades\Route;
 
@@ -208,6 +210,8 @@ Route::middleware(['auth', 'verified'])
         Route::post('pengusahaan/buku-tamu', [PengusahaanBukuTamuController::class, 'store'])->name('pengusahaan.buku-tamu.store');
         Route::get('pengusahaan/inspeksi-tempat-kerja', [PengusahaanInspeksiTempatKerjaController::class, 'index'])->name('pengusahaan.inspeksi-tempat-kerja.index');
         Route::post('pengusahaan/inspeksi-tempat-kerja', [PengusahaanInspeksiTempatKerjaController::class, 'store'])->name('pengusahaan.inspeksi-tempat-kerja.store');
+        // PDF (and Excel, ?layout=1) of each page above: its sheet of the Laporan K3 & KAM.
+        Route::get('pengusahaan/{page}/pdf', [PengusahaanPdfController::class, 'show'])->name('pengusahaan.pdf')->whereIn('page', K3PengusahaanReport::SHEETS);
         Route::get('pengusahaan/{section}', [PengusahaanController::class, 'index'])->name('pengusahaan.index')
             ->defaults('module', 'k3')->whereIn('section', array_keys(PengusahaanController::SECTIONS));
         Route::get('laporan', [LaporanController::class, 'index'])->name('laporan.index');

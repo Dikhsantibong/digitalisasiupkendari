@@ -1,7 +1,7 @@
 import { Head, router } from '@inertiajs/react';
-import { Download, Eye } from 'lucide-react';
 import { useState } from 'react';
 import { EmptyState } from '@/components/empty-state';
+import { ExportActions, PhoneExportActions } from '@/components/export-actions';
 import {
     OPERASI_MONTHS,
     OperasiSelect,
@@ -83,6 +83,11 @@ export default function KwhTransferPricingIndex({
     };
     const lines = tab === 'produksi' ? produksi : ps;
 
+    const exportProps = {
+        pdfUrl: kwhTp.pdf({ query }).url,
+        name: 'Stand kWh Meter untuk Transfer Pricing',
+    };
+
     return (
         <>
             <Head title="Stand kWh Meter Transfer Pricing" />
@@ -90,30 +95,7 @@ export default function KwhTransferPricingIndex({
                 <PageHeader
                     title="Stand kWh Meter untuk Transfer Pricing"
                     description={`Stand awal & akhir kWh meter mesin pembangkit dan pemakaian sendiri — ${unit.name}, ${period_label}. Dihitung dari Stand kWh Harian.`}
-                    actions={
-                        <>
-                            <Button variant="outline" asChild>
-                                <a
-                                    href={kwhTp.pdf({ query }).url}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                >
-                                    <Eye className="size-4" /> Pratinjau PDF
-                                </a>
-                            </Button>
-                            <Button variant="outline" asChild>
-                                <a
-                                    href={
-                                        kwhTp.pdf({
-                                            query: { ...query, download: 1 },
-                                        }).url
-                                    }
-                                >
-                                    <Download className="size-4" /> Unduh
-                                </a>
-                            </Button>
-                        </>
-                    }
+                    actions={<PhoneExportActions {...exportProps} />}
                 />
 
                 <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-secondary p-3">
@@ -150,13 +132,14 @@ export default function KwhTransferPricingIndex({
                     <Button
                         variant="ghost"
                         size="sm"
-                        className="ml-auto self-center"
+                        className="ml-auto self-center md:ml-0"
                         asChild
                     >
                         <a href={standKwh.index({ query }).url}>
                             Ubah di Stand kWh Harian
                         </a>
                     </Button>
+                    <ExportActions {...exportProps} />
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">

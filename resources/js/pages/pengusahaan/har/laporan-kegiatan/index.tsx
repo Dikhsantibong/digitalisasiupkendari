@@ -6,7 +6,6 @@ import {
     Copy,
     ListPlus,
     Plus,
-    Printer,
     RotateCcw,
     Save,
     Trash2,
@@ -14,6 +13,7 @@ import {
 } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import type { ReactNode } from 'react';
+import { ExportActions } from '@/components/export-actions';
 import { KegiatanPhotos } from '@/components/har/kegiatan-photos';
 import type { SavedPhoto } from '@/components/har/kegiatan-photos';
 import {
@@ -569,7 +569,6 @@ export default function LaporanKegiatanPage({
             {anyDirty && (
                 <Button
                     variant="outline"
-                    size="sm"
                     onClick={reset}
                     disabled={saving}
                     className="gap-1.5"
@@ -581,7 +580,6 @@ export default function LaporanKegiatanPage({
             {can_write && (
                 <Button
                     variant="outline"
-                    size="sm"
                     onClick={addEntry}
                     className="gap-1.5"
                 >
@@ -589,18 +587,8 @@ export default function LaporanKegiatanPage({
                     Tambah Kegiatan
                 </Button>
             )}
-            <Button
-                variant="outline"
-                size="sm"
-                onClick={() => window.print()}
-                className="gap-1.5"
-            >
-                <Printer className="size-4" />
-                Cetak
-            </Button>
             {can_write && (
                 <Button
-                    size="sm"
                     onClick={save}
                     disabled={saving || !anyDirty}
                     className="gap-1.5"
@@ -1328,9 +1316,6 @@ export default function LaporanKegiatanPage({
                             )}
                         </div>
                     </div>
-                    <div className="flex shrink-0 flex-wrap items-center gap-2">
-                        {actions}
-                    </div>
                 </div>
 
                 <div className="no-print flex flex-col gap-3 rounded-lg border border-border bg-card p-3 sm:flex-row sm:flex-wrap sm:items-end">
@@ -1370,6 +1355,21 @@ export default function LaporanKegiatanPage({
                             Ada perubahan belum disimpan
                         </div>
                     )}
+                    <ExportActions
+                        pdfUrl={
+                            laporanKegiatan.pdf({
+                                query: {
+                                    unit_id: filters.unit_id,
+                                    month: filters.month,
+                                    year: filters.year,
+                                },
+                            }).url
+                        }
+                        name="Laporan Kegiatan Pemeliharaan"
+                        dirty={anyDirty}
+                    >
+                        {actions}
+                    </ExportActions>
                 </div>
 
                 <div className="no-print flex gap-1.5 overflow-x-auto pb-1">

@@ -8,6 +8,8 @@ use App\Models\Employee;
 use App\Models\HarDailyMeeting;
 use App\Models\HarLembarRow;
 use App\Models\HarLubeQuality;
+use App\Models\HarProgram5s5rEvidence;
+use App\Models\HarProgram5s5rItem;
 use App\Models\LogistikJadwalRow;
 use App\Models\MaintenanceSchedule;
 use App\Models\Operasi5s5rJadwal;
@@ -27,6 +29,7 @@ use App\Services\Har\P0P5Formulir;
 use App\Services\Operasi\PatrolCheckJadwalSync;
 use App\Services\Operator\PresenceRecorder;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -897,6 +900,8 @@ class ScheduleTaskTracker
             // The Laporan P0 - P5 marks the realisasi of the planned date.
             'har:p0-p5' => isset($row->realisasi) && self::cellValue($row->realisasi, $day) !== null,
             'har:meeting-pemeliharaan' => $this->isHarMeetingCompleted($row, $unitId, $day, $dateString),
+            // Done when the Input Program 5S 5R Pemeliharaan has that day, or the realisasi is ticked on the jadwal.
+            'har:5s-5r' => $this->isHar5s5rCompleted($row, $unitId, $year, $month, $day),
             'har:pengukuran-air', 'har:monitoring-pelumas' => $this->isMaintenanceRealisasiCompleted($row, $year, $month, $day, $dateString),
             'pdm:patrol-check' => $this->isPdmPatrolCompleted($unitId, $year, $month, $dateString),
             'pdm:5s-5r' => $this->isPdm5s5rCompleted($row, $unitId, $year, $month, $day, $dateString),
@@ -934,6 +939,18 @@ class ScheduleTaskTracker
                 ->where('machine_id', $row->engine_id)
                 ->whereDate('test_date', $dateString)
                 ->exists();
+    }
+
+    private function isHar5s5rCompleted(Model $row, int $unitId, int $year, int $month, int $day): bool
+    {
+        if (isset($row->realisasi) && self::cellValue($row->realisasi, $day) !== null) {
+            return true;
+        }
+
+        $sameDay = fn (Builder $query): Builder => $query->where('unit_id', $unitId)->where('year', $year)->where('month', $month)->where('day', $day);
+
+        return $sameDay(HarProgram5s5rItem::query())->exists()
+            || $sameDay(HarProgram5s5rEvidence::query())->exists();
     }
 
     private function isHarMeetingCompleted(Model $row, int $unitId, int $day, string $dateString): bool

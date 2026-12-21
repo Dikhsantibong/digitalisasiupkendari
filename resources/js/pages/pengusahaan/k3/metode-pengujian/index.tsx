@@ -4,7 +4,6 @@ import {
     CheckCircle2,
     ClipboardCheck,
     Plus,
-    Printer,
     RotateCcw,
     Save,
     Trash2,
@@ -13,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
+import { ExportActions } from '@/components/export-actions';
 import {
     K3MobileFilterCard,
     K3MobileHeader,
@@ -45,6 +45,7 @@ import {
 } from '@/hooks/use-mobile-module';
 import { dashboard } from '@/routes';
 import k3Pengusahaan from '@/routes/k3/pengusahaan';
+import { pdf as k3PengusahaanPdf } from '@/routes/k3/pengusahaan';
 import k3PengusahaanMetodePengujian from '@/routes/k3/pengusahaan/metode-pengujian';
 import type { IdName } from '@/types';
 
@@ -321,7 +322,7 @@ export default function PengusahaanMetodePengujianPage(props: Props) {
         return (
             <>
                 <Head
-                    title={`Formulir Metode Pengujian Peralatan â€” ${unit.name}`}
+                    title={`Formulir Metode Pengujian Peralatan — ${unit.name}`}
                 />
                 <style>{PRINT_CSS}</style>
                 <div
@@ -358,7 +359,7 @@ export default function PengusahaanMetodePengujianPage(props: Props) {
                             r.nama_peralatan || `Peralatan #${r.no_urut}`
                         }
                         subtitle={(r) =>
-                            `${r.nama_kategori_alat || '-'} Â· ${r.uji_visual || '-'} Â· ${r.uji_fungsi || '-'}`
+                            `${r.nama_kategori_alat || '-'} · ${r.uji_visual || '-'} · ${r.uji_fungsi || '-'}`
                         }
                         canWrite={can_write}
                         removeLabel="Hapus baris"
@@ -455,7 +456,7 @@ export default function PengusahaanMetodePengujianPage(props: Props) {
                                 }
                                 rows={2}
                                 disabled={!can_write}
-                                placeholder="Catatan metode pengujianâ€¦"
+                                placeholder="Catatan metode pengujian…"
                                 className="text-xs"
                             />
                         </label>
@@ -470,7 +471,7 @@ export default function PengusahaanMetodePengujianPage(props: Props) {
                                 className="gap-1.5"
                             >
                                 <Save className="size-4" />
-                                {saving ? 'Menyimpanâ€¦' : 'Simpan'}
+                                {saving ? 'Menyimpan…' : 'Simpan'}
                             </Button>
                         </StickyActionBar>
                     )}
@@ -482,7 +483,7 @@ export default function PengusahaanMetodePengujianPage(props: Props) {
     return (
         <>
             <Head
-                title={`Formulir Metode Pengujian Peralatan â€” ${unit.name}`}
+                title={`Formulir Metode Pengujian Peralatan — ${unit.name}`}
             />
             <style>{PRINT_CSS}</style>
 
@@ -516,64 +517,11 @@ export default function PengusahaanMetodePengujianPage(props: Props) {
                                 </Badge>
                             </div>
                             <p className="text-xs text-muted-foreground">
-                                Akses 2 â€” Metode pemeriksaan, pengujian berkala,
+                                Akses 2 — Metode pemeriksaan, pengujian berkala,
                                 dan verifikasi sertifikasi peralatan keselamatan
                                 kerja.
                             </p>
                         </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                        {can_write && (
-                            <ProjectPullButton
-                                onPull={applyPull}
-                                dirty={dirty || props.has_saved}
-                            />
-                        )}
-                        {dirty && (
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={resetChanges}
-                                disabled={saving}
-                                className="gap-1.5 text-xs text-muted-foreground"
-                            >
-                                <RotateCcw className="size-3.5" />
-                                Reset
-                            </Button>
-                        )}
-                        {can_write && (
-                            <>
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={addRow}
-                                    className="gap-1.5 text-xs"
-                                >
-                                    <Plus className="size-3.5" />
-                                    Tambah Peralatan
-                                </Button>
-                                <Button
-                                    size="sm"
-                                    onClick={save}
-                                    disabled={saving || !dirty}
-                                    className="gap-1.5 text-xs"
-                                >
-                                    <Save className="size-3.5" />
-                                    {saving ? 'Menyimpanâ€¦' : 'Simpan'}
-                                </Button>
-                            </>
-                        )}
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => window.print()}
-                            className="gap-1.5 text-xs"
-                            title="Cetak Dokumen Lanskap"
-                        >
-                            <Printer className="size-3.5" />
-                            Cetak
-                        </Button>
                     </div>
                 </div>
 
@@ -618,6 +566,58 @@ export default function PengusahaanMetodePengujianPage(props: Props) {
                             Ada perubahan belum disimpan
                         </div>
                     )}
+                    <ExportActions
+                        pdfUrl={
+                            k3PengusahaanPdf('metode-pengujian', {
+                                query: {
+                                    unit_id: filters.unit_id,
+                                    month: filters.month,
+                                    year: filters.year,
+                                },
+                            }).url
+                        }
+                        name="Formulir Metode Pengujian Peralatan"
+                        dirty={dirty}
+                    >
+                        {can_write && (
+                            <ProjectPullButton
+                                size="default"
+                                onPull={applyPull}
+                                dirty={dirty || props.has_saved}
+                            />
+                        )}
+                        {dirty && (
+                            <Button
+                                variant="outline"
+                                onClick={resetChanges}
+                                disabled={saving}
+                                className="gap-1.5 text-muted-foreground"
+                            >
+                                <RotateCcw className="size-4" />
+                                Reset
+                            </Button>
+                        )}
+                        {can_write && (
+                            <>
+                                <Button
+                                    variant="outline"
+                                    onClick={addRow}
+                                    className="gap-1.5"
+                                >
+                                    <Plus className="size-4" />
+                                    Tambah Peralatan
+                                </Button>
+                                <Button
+                                    onClick={save}
+                                    disabled={saving || !dirty}
+                                    className="gap-1.5"
+                                >
+                                    <Save className="size-4" />
+                                    {saving ? 'Menyimpan…' : 'Simpan'}
+                                </Button>
+                            </>
+                        )}
+                    </ExportActions>
                 </div>
 
                 {/* KPI Summary Tiles */}

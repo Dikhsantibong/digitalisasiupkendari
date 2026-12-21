@@ -7,6 +7,7 @@ use App\Enums\MaintenanceScope;
 use App\Enums\PermissionName;
 use App\Enums\SchedulePlanType;
 use App\Http\Controllers\Concerns\AuthorizesFieldInput;
+use App\Http\Controllers\Concerns\RendersReportPdf;
 use App\Http\Controllers\Concerns\ResolvesPengusahaanUl;
 use App\Http\Controllers\Controller;
 use App\Models\HarJadwalP0P5;
@@ -19,8 +20,10 @@ use App\Services\ActivityLogger;
 use App\Services\Har\HarP0P5ScheduleSync;
 use App\Services\Har\PelumasRealisasiSync;
 use App\Services\Notifications\EventNotifier;
+use App\Support\JadwalPdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -43,7 +46,7 @@ use Inertia\Response;
  */
 class ScheduleController extends Controller
 {
-    use AuthorizesFieldInput, ResolvesPengusahaanUl;
+    use AuthorizesFieldInput, RendersReportPdf, ResolvesPengusahaanUl;
 
     /** Static kop of the six sheets (FMKD-314-10.3.1-A1). */
     private const DOCUMENT = ['number' => 'FMKD-314-10.3.1-A1', 'revision' => '01', 'date' => '31 JULI 2024'];
@@ -68,6 +71,53 @@ class ScheduleController extends Controller
         abort_unless($this->canView($user), 403);
 
         return Inertia::render('pengusahaan/har/rencana-realisasi/index', $this->pageProps($request, $this->canWrite($user), ulMode: true));
+    }
+
+    /** Title, heading and colour of each sheet, as on the page (SCOPE_STYLE). */
+    private const SHEETS = [
+        'har' => ['title' => 'PEMELIHARAAN RUTIN BULAN', 'heading' => 'JENIS HAR', 'colour' => '#92d050', 'name' => 'HAR'],
+        'air' => ['title' => 'PENGUKURAN AIR BULAN', 'heading' => 'TANGGAL PENGUKURAN KUALITAS AIR', 'colour' => '#5b9bd5', 'name' => 'Air'],
+        'pelumas' => ['title' => 'MONITORING PELUMAS', 'heading' => 'TANGGAL PENGUKURAN KUALITAS PELUMAS', 'colour' => '#ffc000', 'name' => 'Pelumas'],
+    ];
+
+    /** The six sheets in page order, one page each; `scope` / `plan` print one. */
+    public function pdf(Request $request): HttpResponse
+    {
+        $user = $request->user();
+        abort_unless($this->canView($user), 403);
+
+        $props = $this->pageProps($request, canWrite: false, ulMode: true);
+        ['month' => $month, 'year' => $year] = $props['filters'];
+        $monthName = JadwalPdf::monthName($month);
+        $sheets = [];
+
+        foreach (self::SHEETS as $scope => $sheet) {
+            foreach ($scope === 'har' ? ['realisasi', 'rencana'] : ['rencana', 'realisasi'] as $plan) {
+                if (in_array($request->query('scope'), [null, $scope], true) && in_array($request->query('plan'), [null, $plan], true)) {
+                    $sheets[] = [
+                        'scope' => $scope,
+                        'plan' => $plan,
+                        'name' => ucfirst($plan).' '.$sheet['name'],
+                        'title' => strtoupper($plan)." {$sheet['title']} {$monthName} {$year}",
+                        'heading' => $sheet['heading'],
+                        'colour' => $sheet['colour'],
+                        'rows' => $props['scopes'][$scope] ?? [],
+                    ];
+                }
+            }
+        }
+
+        abort_if($sheets === [], 404);
+
+        return $this->streamReportPdf($request, 'har.pengusahaan.rencana-realisasi-pdf', [
+            'sheets' => $sheets,
+            'days' => $props['days'],
+            'monthName' => $monthName,
+            'year' => $year,
+            'unitLabel' => $props['unit_label'],
+            'document' => self::DOCUMENT,
+            ...JadwalPdf::harLogos(),
+        ], sprintf('Rencana_Realisasi_%s_%02d_%d.pdf', str_replace(' ', '_', $props['unit_label']), $month, $year), 'landscape');
     }
 
     /**

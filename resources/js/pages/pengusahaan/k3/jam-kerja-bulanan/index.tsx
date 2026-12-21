@@ -7,13 +7,13 @@ import {
     Clock,
     ExternalLink,
     Info,
-    Printer,
     RefreshCw,
     RotateCcw,
     Save,
     Users,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { ExportActions } from '@/components/export-actions';
 import {
     K3MobileActionRow,
     K3MobileFilterCard,
@@ -35,6 +35,7 @@ import {
     useSimplifiedMobileInput,
 } from '@/hooks/use-mobile-module';
 import k3Pengusahaan from '@/routes/k3/pengusahaan';
+import { pdf as k3PengusahaanPdf } from '@/routes/k3/pengusahaan';
 import k3PengusahaanJamKerja from '@/routes/k3/pengusahaan/jam-kerja';
 import k3PengusahaanJamKerjaBulanan from '@/routes/k3/pengusahaan/jam-kerja-bulanan';
 import type { IdName } from '@/types';
@@ -109,7 +110,6 @@ export default function PengusahaanJamKerjaBulananPage(props: Props) {
         filters,
         options,
         record: initialRecord,
-        has_saved,
         has_detail_record,
         komulatif_lalu_suggested,
         history,
@@ -209,7 +209,7 @@ export default function PengusahaanJamKerjaBulananPage(props: Props) {
         return (
             <>
                 <Head
-                    title={`Laporan Bulanan Jumlah Jam Kerja Karyawan â€” ${unit.name}`}
+                    title={`Laporan Bulanan Jumlah Jam Kerja Karyawan — ${unit.name}`}
                 />
                 <style>{PRINT_CSS}</style>
                 <div
@@ -368,7 +368,7 @@ export default function PengusahaanJamKerjaBulananPage(props: Props) {
                                 />
                             </label>
                             <div className="flex flex-col gap-1 text-[11.5px] text-muted-foreground">
-                                Jam Standart (Hari Ã— 8)
+                                Jam Standart (Hari × 8)
                                 <span className="flex h-9 items-center rounded-md bg-muted/60 px-3 font-mono text-xs font-semibold text-foreground">
                                     {formatNumber(calcs.jamStandart)}
                                 </span>
@@ -505,7 +505,7 @@ export default function PengusahaanJamKerjaBulananPage(props: Props) {
                                 }
                                 rows={2}
                                 disabled={!can_write}
-                                placeholder="Catatan jam kerja bulananâ€¦"
+                                placeholder="Catatan jam kerja bulanan…"
                                 className="text-xs"
                             />
                         </label>
@@ -533,7 +533,7 @@ export default function PengusahaanJamKerjaBulananPage(props: Props) {
                                 className="gap-1.5"
                             >
                                 <Save className="size-4" />
-                                {saving ? 'Menyimpanâ€¦' : 'Simpan'}
+                                {saving ? 'Menyimpan…' : 'Simpan'}
                             </Button>
                         </StickyActionBar>
                     )}
@@ -545,7 +545,7 @@ export default function PengusahaanJamKerjaBulananPage(props: Props) {
     return (
         <>
             <Head
-                title={`Laporan Bulanan Jumlah Jam Kerja Karyawan â€” ${unit.name}`}
+                title={`Laporan Bulanan Jumlah Jam Kerja Karyawan — ${unit.name}`}
             />
             <style>{PRINT_CSS}</style>
 
@@ -579,56 +579,17 @@ export default function PengusahaanJamKerjaBulananPage(props: Props) {
                                 </Badge>
                             </div>
                             <p className="text-xs text-muted-foreground">
-                                Akses 2 â€” Ringkasan 14 uraian jam kerja standar,
+                                Akses 2 — Ringkasan 14 uraian jam kerja standar,
                                 lembur, absensi, realisasi, dan kumulatif
                                 bulanan (Formulir FMZ-08.4.4.11).
                             </p>
                         </div>
                     </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                        {dirty && (
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={resetChanges}
-                                disabled={saving}
-                                className="gap-1.5 text-xs text-muted-foreground"
-                            >
-                                <RotateCcw className="size-3.5" />
-                                Reset
-                            </Button>
-                        )}
-                        {can_write && (
-                            <Button
-                                size="sm"
-                                onClick={handleSubmit}
-                                disabled={saving}
-                                className="gap-1.5 text-xs"
-                            >
-                                <Save className="size-3.5" />
-                                {saving
-                                    ? 'Menyimpan...'
-                                    : has_saved
-                                      ? 'Simpan Perubahan'
-                                      : 'Simpan Data'}
-                            </Button>
-                        )}
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => window.print()}
-                            className="gap-1.5 text-xs"
-                        >
-                            <Printer className="size-3.5" />
-                            Cetak (A4)
-                        </Button>
-                    </div>
                 </div>
 
                 {/* Filter and Synchronization Bar */}
-                <Card className="no-print p-4">
-                    <div className="flex flex-wrap items-end justify-between gap-3">
+                <Card className="no-print p-3">
+                    <div className="flex flex-wrap items-end gap-4">
                         <div className="flex flex-wrap items-end gap-3">
                             <OperasiSelect
                                 label="Unit Layanan (UL)"
@@ -666,8 +627,43 @@ export default function PengusahaanJamKerjaBulananPage(props: Props) {
                                 }
                             />
                         </div>
+                        <ExportActions
+                            pdfUrl={
+                                k3PengusahaanPdf('jam-kerja-bulanan', {
+                                    query: {
+                                        unit_id: filters.unit_id,
+                                        month: filters.month,
+                                        year: filters.year,
+                                    },
+                                }).url
+                            }
+                            name="Laporan Bulanan Jumlah Jam Kerja Karyawan"
+                            dirty={dirty}
+                        >
+                            {dirty && (
+                                <Button
+                                    variant="outline"
+                                    onClick={resetChanges}
+                                    disabled={saving}
+                                    className="gap-1.5 text-muted-foreground"
+                                >
+                                    <RotateCcw className="size-4" />
+                                    Reset
+                                </Button>
+                            )}
+                            {can_write && (
+                                <Button
+                                    onClick={handleSubmit}
+                                    disabled={saving}
+                                    className="gap-1.5"
+                                >
+                                    <Save className="size-4" />
+                                    {saving ? 'Menyimpan...' : 'Simpan'}
+                                </Button>
+                            )}
+                        </ExportActions>
 
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex w-full flex-wrap items-center gap-2">
                             {has_detail_record ? (
                                 <div className="flex items-center gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-700 dark:text-emerald-300">
                                     <Info className="size-4 shrink-0" />

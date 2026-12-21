@@ -3,12 +3,12 @@ import {
     ArrowLeft,
     LifeBuoy,
     Plus,
-    Printer,
     RotateCcw,
     Save,
     Trash2,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { ExportActions } from '@/components/export-actions';
 import {
     K3MobileFilterCard,
     K3MobileHeader,
@@ -27,6 +27,7 @@ import { Card } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import k3Pengusahaan from '@/routes/k3/pengusahaan';
+import { pdf as k3PengusahaanPdf } from '@/routes/k3/pengusahaan';
 import k3PengusahaanAlatTanggapDarurat from '@/routes/k3/pengusahaan/alat-tanggap-darurat';
 import type { IdName } from '@/types';
 
@@ -237,7 +238,7 @@ export default function PengusahaanAlatTanggapDaruratPage(props: Props) {
     if (compact) {
         return (
             <>
-                <Head title={`Daftar Alat Tanggap Darurat â€” ${unit.name}`} />
+                <Head title={`Daftar Alat Tanggap Darurat — ${unit.name}`} />
                 <style>{PRINT_CSS}</style>
                 <div
                     className={`flex flex-1 flex-col gap-3 p-3 print:hidden ${can_write ? 'pb-24' : 'pb-16'}`}
@@ -267,7 +268,7 @@ export default function PengusahaanAlatTanggapDaruratPage(props: Props) {
                         rowKey={(it) => it._key}
                         title={(it) => it.jenis || 'Jenis alat belum diisi'}
                         subtitle={(it) =>
-                            `Siap ${it.siap_pakai || 0} Â· Kadal ${it.kadaluarsa || 0} Â· ${it.keterangan || '-'}`
+                            `Siap ${it.siap_pakai || 0} · Kadal ${it.kadaluarsa || 0} · ${it.keterangan || '-'}`
                         }
                         canWrite={can_write}
                         removeLabel="Hapus alat"
@@ -374,7 +375,7 @@ export default function PengusahaanAlatTanggapDaruratPage(props: Props) {
                                 }}
                                 rows={2}
                                 disabled={!can_write}
-                                placeholder="Catatan kondisi alat tanggap daruratâ€¦"
+                                placeholder="Catatan kondisi alat tanggap darurat…"
                                 className="text-xs"
                             />
                         </label>
@@ -389,7 +390,7 @@ export default function PengusahaanAlatTanggapDaruratPage(props: Props) {
                                 className="gap-1.5"
                             >
                                 <Save className="size-4" />
-                                {saving ? 'Menyimpanâ€¦' : 'Simpan'}
+                                {saving ? 'Menyimpan…' : 'Simpan'}
                             </Button>
                         </StickyActionBar>
                     )}
@@ -400,7 +401,7 @@ export default function PengusahaanAlatTanggapDaruratPage(props: Props) {
 
     return (
         <>
-            <Head title={`Daftar Alat Tanggap Darurat â€” ${unit.name}`} />
+            <Head title={`Daftar Alat Tanggap Darurat — ${unit.name}`} />
             <style>{PRINT_CSS}</style>
 
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
@@ -448,56 +449,17 @@ export default function PengusahaanAlatTanggapDaruratPage(props: Props) {
                                 )}
                             </div>
                             <p className="text-xs text-muted-foreground">
-                                Akses 2 â€” Daftar inventaris dan pemantauan
+                                Akses 2 — Daftar inventaris dan pemantauan
                                 kondisi kesiapan alat tanggap darurat
                                 (SMT-FM-AK3-03.03).
                             </p>
                         </div>
                     </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                        {dirty && (
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={resetChanges}
-                                disabled={saving}
-                                className="gap-1.5 text-xs text-muted-foreground"
-                            >
-                                <RotateCcw className="size-3.5" />
-                                Reset
-                            </Button>
-                        )}
-                        {can_write && (
-                            <Button
-                                size="sm"
-                                onClick={handleSubmit}
-                                disabled={saving}
-                                className="gap-1.5 text-xs"
-                            >
-                                <Save className="size-3.5" />
-                                {saving
-                                    ? 'Menyimpan...'
-                                    : has_saved
-                                      ? 'Simpan Perubahan'
-                                      : 'Simpan Data'}
-                            </Button>
-                        )}
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => window.print()}
-                            className="gap-1.5 text-xs"
-                        >
-                            <Printer className="size-3.5" />
-                            Cetak (A4 Landscape)
-                        </Button>
-                    </div>
                 </div>
 
                 {/* Filter and stats Card */}
-                <Card className="no-print p-4">
-                    <div className="flex flex-wrap items-end justify-between gap-4">
+                <Card className="no-print p-3">
+                    <div className="flex flex-wrap items-end gap-4">
                         <div className="flex flex-wrap items-end gap-3">
                             <OperasiSelect
                                 label="Unit Layanan (UL)"
@@ -535,9 +497,44 @@ export default function PengusahaanAlatTanggapDaruratPage(props: Props) {
                                 }
                             />
                         </div>
+                        <ExportActions
+                            pdfUrl={
+                                k3PengusahaanPdf('alat-tanggap-darurat', {
+                                    query: {
+                                        unit_id: filters.unit_id,
+                                        month: filters.month,
+                                        year: filters.year,
+                                    },
+                                }).url
+                            }
+                            name="Daftar Alat Tanggap Darurat"
+                            dirty={dirty}
+                        >
+                            {dirty && (
+                                <Button
+                                    variant="outline"
+                                    onClick={resetChanges}
+                                    disabled={saving}
+                                    className="gap-1.5 text-muted-foreground"
+                                >
+                                    <RotateCcw className="size-4" />
+                                    Reset
+                                </Button>
+                            )}
+                            {can_write && (
+                                <Button
+                                    onClick={handleSubmit}
+                                    disabled={saving}
+                                    className="gap-1.5"
+                                >
+                                    <Save className="size-4" />
+                                    {saving ? 'Menyimpan...' : 'Simpan'}
+                                </Button>
+                            )}
+                        </ExportActions>
 
                         {/* Quick summary badges */}
-                        <div className="flex flex-wrap items-center gap-3">
+                        <div className="flex w-full flex-wrap items-center gap-3">
                             <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
                                 <LifeBuoy className="size-3.5 text-muted-foreground" />
                                 <span>

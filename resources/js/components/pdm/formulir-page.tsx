@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import type { ReactNode } from 'react';
+import { ExportActions } from '@/components/export-actions';
 import {
     EntryBadge,
     formScreenOpen,
@@ -375,7 +376,6 @@ export function PdmFormulirPage({
             {dirty && (
                 <Button
                     variant="outline"
-                    size={compact ? 'default' : 'sm'}
                     onClick={reset}
                     disabled={saving}
                     className="gap-1.5"
@@ -384,19 +384,8 @@ export function PdmFormulirPage({
                     Reset
                 </Button>
             )}
-            <Button
-                variant="outline"
-                size={compact ? 'default' : 'sm'}
-                onClick={openPdf}
-                disabled={!filters.machine_id}
-                className="gap-1.5"
-            >
-                <FileDown className="size-4" />
-                PDF
-            </Button>
             {can_write && (
                 <Button
-                    size={compact ? 'default' : 'sm'}
                     onClick={save}
                     disabled={saving || !dirty || !filters.machine_id}
                     className="gap-1.5"
@@ -531,9 +520,7 @@ export function PdmFormulirPage({
                                 <Button
                                     variant="outline"
                                     size="icon"
-                                    onClick={() =>
-                                        router.get(hubUrl)
-                                    }
+                                    onClick={() => router.get(hubUrl)}
                                     title={`Kembali ke ${hubLabel}`}
                                     className="shrink-0"
                                 >
@@ -578,9 +565,6 @@ export function PdmFormulirPage({
                                 </p>
                             </div>
                         </div>
-                        <div className="flex shrink-0 flex-wrap items-center gap-2">
-                            {actions}
-                        </div>
                     </div>
                 ) : (
                     !inShell && (
@@ -588,9 +572,7 @@ export function PdmFormulirPage({
                             <Button
                                 variant="outline"
                                 size="icon"
-                                onClick={() =>
-                                    router.get(hubUrl)
-                                }
+                                onClick={() => router.get(hubUrl)}
                                 title="Kembali"
                                 className="size-8 shrink-0"
                             >
@@ -659,6 +641,14 @@ export function PdmFormulirPage({
                             Ada perubahan belum disimpan
                         </div>
                     )}
+                    <ExportActions
+                        pdfUrl={pdf_url}
+                        name={document.title}
+                        dirty={dirty}
+                        disabled={!filters.machine_id}
+                    >
+                        {actions}
+                    </ExportActions>
                 </div>
 
                 {!compact && history.length > 0 && (

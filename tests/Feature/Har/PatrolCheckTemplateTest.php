@@ -188,7 +188,7 @@ class PatrolCheckTemplateTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->component('har/patrol-check-template/index')
                 ->where('can_manage', true)
-                ->has('templates', 3), // default, PLTD Poasia, PLTD Wua-Wua
+                ->has('templates', 4), // default, PLTD Poasia, PLTD Wua-Wua, PLTD Langara
             );
 
         $this->actingAs($admin)
@@ -328,5 +328,53 @@ class PatrolCheckTemplateTest extends TestCase
                 ->has('rows', 29)
                 ->where('lembar.fields.0.label', 'PERALATAN')
             );
+    }
+
+    /** PLTD Langara uses a copy of the PLTD Wua-Wua items (user, 2026-12-21); PLTM Langara and saved months stay as they were. */
+    public function test_pltd_langara_machines_get_a_copy_of_the_wua_wua_items(): void
+    {
+        $wuaWua = HarPatrolCheckTemplate::query()->where('code', 'pltd-wua-wua')->firstOrFail();
+        $langara = HarPatrolCheckTemplate::query()->where('code', 'pltd-langara')->firstOrFail();
+        $this->assertNotSame($wuaWua->id, $langara->id);
+        $this->assertFalse($langara->is_default);
+        $this->assertSame($wuaWua->items, $langara->items);
+        $this->assertSame($wuaWua->item_label, $langara->item_label);
+        $this->assertSame('containerized-default', HarPatrolCheckTemplate::default()->code);
+
+        $default = HarPatrolCheckTemplate::default();
+        $pltd = Unit::factory()->create(['code' => 'PLTD-LANGARA', 'name' => 'PLTD Langara', 'is_active' => true]);
+        $pltm = Unit::factory()->create(['code' => 'PLTM-LANGARA', 'name' => 'PLTM Langara', 'is_active' => true]);
+        $cummins = Machine::factory()->forUnit($pltd)->create(['name' => 'CUMMINS #1', 'har_patrol_check_template_id' => null]);
+        $man = Machine::factory()->forUnit($pltd)->create(['name' => 'MAN #1', 'har_patrol_check_template_id' => $default->id]);
+        $hydro = Machine::factory()->forUnit($pltm)->create(['name' => 'Unit #1', 'har_patrol_check_template_id' => null]);
+        $user = $this->userWithRole(RoleName::KoordinatorPemeliharaan, $pltd);
+
+        // A month saved before (default format) keeps its 29 items after the switch.
+        HarLembarRow::query()->create([
+            'unit_id' => $pltd->id, 'lembar' => 'patrol-check-pemeliharaan', 'year' => 2026, 'month' => 11,
+            'subject' => (string) $cummins->id, 'section' => 'fuel', 'sort_order' => 0,
+            'fields' => ['peralatan' => 'PT Pump'], 'cells' => ['main' => ['d1' => 'N']],
+        ]);
+
+        $migration = require database_path('migrations/2026_12_21_033543_create_har_pltd_langara_patrol_check_template.php');
+        $migration->up();
+
+        $this->assertSame(1, HarPatrolCheckTemplate::query()->where('code', 'pltd-langara')->count());
+        $this->assertSame($langara->id, $cummins->fresh()->har_patrol_check_template_id);
+        $this->assertSame($langara->id, $man->fresh()->har_patrol_check_template_id);
+        $this->assertNull($hydro->fresh()->har_patrol_check_template_id);
+
+        $this->actingAs($user)
+            ->get($this->lembarUrl('index', ['unit_id' => $pltd->id, 'month' => 12, 'year' => 2026, 'machine_id' => $cummins->id]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('rows', 18)
+                ->where('rows.0.section', 'tindakan-perawatan')
+                ->where('rows.0.fields.peralatan', 'Memeriksa kebersihan mesin (lap mesin)')
+                ->where('rows.17.fields.peralatan', 'Memeriksa kondisi transfer pump BBM & filter ROT'));
+
+        $this->actingAs($user)
+            ->get($this->lembarUrl('index', ['unit_id' => $pltd->id, 'month' => 11, 'year' => 2026, 'machine_id' => $cummins->id]))
+            ->assertInertia(fn ($page) => $page->has('rows', 29));
     }
 }

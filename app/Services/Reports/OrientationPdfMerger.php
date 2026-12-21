@@ -10,7 +10,7 @@ use setasign\Fpdi\PdfParser\StreamReader;
 /**
  * Renders one report body as several orientation segments (dompdf cannot mix
  * portrait & landscape pages in a single document) and merges them into one PDF
- * using PDFium (pypdfium2) or FPDI, stamping a corporate footer + page numbers on every page.
+ * using FPDI, stamping a corporate footer + page numbers on every page.
  */
 class OrientationPdfMerger
 {
@@ -383,13 +383,6 @@ class OrientationPdfMerger
      */
     private function merge(array $pdfContents, string $footerLabel, int $unnumberedPages = 0, ?int $totalPages = null): string
     {
-        if ($this->hasPdfium()) {
-            $pdfiumMerged = $this->mergeWithPdfium($pdfContents);
-            if ($pdfiumMerged !== null) {
-                return $this->stampFooter($pdfiumMerged, $this->footerWriter($footerLabel, $unnumberedPages, $totalPages));
-            }
-        }
-
         return $this->mergeWithFpdi($pdfContents, $this->footerWriter($footerLabel, $unnumberedPages, $totalPages));
     }
 
@@ -407,87 +400,8 @@ class OrientationPdfMerger
     }
 
     /**
-     * Checks if pypdfium2 (PDFium) CLI is available on the host system.
-     */
-    private function hasPdfium(): bool
-    {
-        static $available = null;
-        if ($available === null) {
-            @exec('pypdfium2 --version', $output, $returnCode);
-            $available = ($returnCode === 0);
-        }
-
-        return $available;
-    }
-
-    /**
-     * Merges PDF byte strings using PDFium CLI.
-     *
-     * @param  list<string>  $pdfContents
-     */
-    private function mergeWithPdfium(array $pdfContents): ?string
-    {
-        $tempFiles = [];
-        $tempDir = sys_get_temp_dir();
-
-        try {
-            foreach ($pdfContents as $content) {
-                if ($content === '') {
-                    continue;
-                }
-                $file = tempnam($tempDir, 'pdf_seg_').'.pdf';
-                file_put_contents($file, $content);
-                $tempFiles[] = $file;
-            }
-
-            if ($tempFiles === []) {
-                return null;
-            }
-
-            $outputFile = tempnam($tempDir, 'pdf_out_').'.pdf';
-            $inputsArg = implode(' ', array_map('escapeshellarg', $tempFiles));
-            $cmd = 'pypdfium2 arrange '.$inputsArg.' -o '.escapeshellarg($outputFile);
-
-            @exec($cmd, $output, $returnCode);
-
-            if ($returnCode === 0 && file_exists($outputFile) && filesize($outputFile) > 0) {
-                $merged = (string) file_get_contents($outputFile);
-                @unlink($outputFile);
-
-                return $merged;
-            }
-
-            return null;
-        } catch (\Throwable) {
-            return null;
-        } finally {
-            foreach ($tempFiles as $f) {
-                @unlink($f);
-            }
-        }
-    }
-
-    /**
-     * Stamps corporate footer + page numbers across all pages.
-     */
-    private function stampFooter(string $pdfContent, MergedReportPdf $pdf): string
-    {
-        $pdf->SetAutoPageBreak(false);
-        $pdf->AliasNbPages();
-
-        $count = $pdf->setSourceFile(StreamReader::createByString($pdfContent));
-        for ($i = 1; $i <= $count; $i++) {
-            $tpl = $pdf->importPage($i);
-            $size = $pdf->getTemplateSize($tpl);
-            $pdf->AddPage($size['orientation'], [$size['width'], $size['height']]);
-            $pdf->useTemplate($tpl);
-        }
-
-        return (string) $pdf->Output('S');
-    }
-
-    /**
-     * Pure PHP fallback using FPDI to merge multiple PDFs and stamp footer.
+     * Merges the PDFs and stamps the footer in one pass (FPDI reads every page for the
+     * footer anyway, so merging with another tool first only added a step).
      *
      * @param  list<string>  $pdfContents
      */

@@ -71,6 +71,12 @@ const JADWAL_LIST: JadwalCard[] = [
         target: '/har/jadwal/meeting-pemeliharaan',
     },
     {
+        title: 'Jadwal Pelaksanaan 5S 5R Pemeliharaan',
+        description: 'Rencana & realisasi pelaksanaan 5S 5R oleh Harmes / Harlist; realisasi otomatis dari Input Program 5S 5R dan menjadi pengingat bagi PIC.',
+        icon: Sparkles,
+        target: '/har/jadwal/program-5s-5r',
+    },
+    {
         title: 'Jadwal Pembuatan IK Pemeliharaan',
         description: 'Penyusunan, review, standardisasi, dan pemutakhiran Instruksi Kerja (IK) teknis pemeliharaan.',
         icon: FileText,
@@ -154,6 +160,7 @@ export default function HarJadwalIndex({ filters, options }: Props) {
                             item.target === '/har/jadwal/pengukuran-air' ||
                             item.target === '/har/jadwal/monitoring-pelumas' ||
                             item.target === '/har/jadwal/meeting-pemeliharaan' ||
+                            item.target === '/har/jadwal/program-5s-5r' ||
                             item.target === '/har/jadwal/piket-on-call' ||
                             item.target === '/har/jadwal/pembuatan-ik';
                         const buttonLabel =
@@ -169,6 +176,8 @@ export default function HarJadwalIndex({ filters, options }: Props) {
                                     ? 'Buka Jadwal Monitoring Pelumas'
                                     : item.target === '/har/jadwal/patrol-check'
                                     ? 'Buka Jadwal Patrol Check'
+                                    : item.target === '/har/jadwal/program-5s-5r'
+                                    ? 'Buka Jadwal 5S 5R'
                                     : item.target === '/har/jadwal/meeting-pemeliharaan'
                                       ? 'Buka Jadwal Meeting'
                                       : item.target === '/har/jadwal/piket-on-call'

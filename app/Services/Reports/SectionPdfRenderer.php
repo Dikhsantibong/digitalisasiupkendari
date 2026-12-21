@@ -3,6 +3,7 @@
 namespace App\Services\Reports;
 
 use App\Enums\EmployeePosition;
+use App\Support\PrintLogo;
 use App\Support\SafeRegex;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Closure;
@@ -22,6 +23,8 @@ use Throwable;
  * - every section is one small dompdf document, kept on disk under the hash of
  *   exactly what it prints (CSS + HTML), so a report whose data changed in one
  *   point re-renders that point only;
+ * - a section carries only the CSS that can match it (SectionStyles) and its
+ *   letterhead logo without transparency (PrintLogo): both cost time in every section;
  * - the sections still to render are spread over several `php artisan
  *   reports:render-pdf-parts` processes running at the same time
  *   (config reports.pdf_workers), largest first; anything a worker did not
@@ -30,7 +33,7 @@ use Throwable;
 class SectionPdfRenderer
 {
     /** Bump when the rendering itself changes, so every kept part is rendered again. */
-    private const VERSION = 2;
+    private const VERSION = 3;
 
     /** Kept parts not used for this many days are deleted (checked now and then). */
     private const KEEP_DAYS = 21;
@@ -49,12 +52,16 @@ class SectionPdfRenderer
     public function renderMany(string $styles, array $parts): array
     {
         // Before the keys: a part kept with the former jabatan text is not reused.
-        $parts = array_map(fn (array $part): array => [...$part, 'html' => EmployeePosition::reportText($part['html'])], $parts);
+        $parts = array_map(function (array $part) use ($styles): array {
+            $html = PrintLogo::withoutTransparency(EmployeePosition::reportText($part['html']));
+
+            return [...$part, 'html' => $html, 'styles' => SectionStyles::for($styles, $html)];
+        }, $parts);
         $results = [];
         $missing = [];
 
         foreach ($parts as $index => $part) {
-            $key = $this->key($styles, $part);
+            $key = $this->key($part);
             $cached = $this->cached($key);
 
             if ($cached !== null) {
@@ -68,11 +75,11 @@ class SectionPdfRenderer
         self::reportProgress(count($results), $total);
 
         if ($missing !== []) {
-            $rendered = $this->renderInWorkers($styles, $parts, array_keys($missing), count($results));
+            $rendered = $this->renderInWorkers($parts, array_keys($missing), count($results));
 
             foreach ($missing as $index => $key) {
                 $results[$index] = $rendered[$index]
-                    ?? self::renderDocument(self::document($styles, $parts[$index]['html'], $parts[$index]['orientation']), $parts[$index]['orientation'], $parts[$index]['track']);
+                    ?? self::renderDocument(self::document($parts[$index]['styles'], $parts[$index]['html'], $parts[$index]['orientation']), $parts[$index]['orientation'], $parts[$index]['track']);
                 $this->remember($key, $results[$index]);
                 self::reportProgress(count($results), $total);
             }
@@ -138,18 +145,18 @@ class SectionPdfRenderer
             return max(1, (int) $configured);
         }
 
-        // The render runs after the response (BackgroundReportPdf), so it may use every core, up to 4.
-        return max(1, min(4, self::cpuCount()));
+        // The render runs after the response (BackgroundReportPdf), so it may use every core, up to 8.
+        return max(1, min(8, self::cpuCount()));
     }
 
     /**
      * Runs the worker command over the given parts; returns what the workers rendered.
      *
-     * @param  list<array{html: string, orientation: string, track: list<string>}>  $parts
+     * @param  list<array{html: string, styles: string, orientation: string, track: list<string>}>  $parts
      * @param  list<int>  $indexes
      * @return array<int, array{pdf: string, pages: int, anchors: array<string, int>}>
      */
-    private function renderInWorkers(string $styles, array $parts, array $indexes, int $alreadyDone): array
+    private function renderInWorkers(array $parts, array $indexes, int $alreadyDone): array
     {
         $workers = min(self::workers(), count($indexes));
         if ($workers < 2) {
@@ -170,7 +177,7 @@ class SectionPdfRenderer
                 $loads[$worker] += strlen($parts[$index]['html']);
 
                 $documentPath = $directory.DIRECTORY_SEPARATOR.$index.'.html';
-                file_put_contents($documentPath, self::document($styles, $parts[$index]['html'], $parts[$index]['orientation']));
+                file_put_contents($documentPath, self::document($parts[$index]['styles'], $parts[$index]['html'], $parts[$index]['orientation']));
 
                 $jobs[$worker][] = [
                     'index' => $index,
@@ -194,7 +201,7 @@ class SectionPdfRenderer
             // Heartbeat with the sections the workers have finished so far.
             while ($running->running()->isNotEmpty()) {
                 self::reportProgress($alreadyDone + count(glob($directory.DIRECTORY_SEPARATOR.'*.json') ?: []) - $workers, count($parts));
-                usleep(500_000);
+                usleep(100_000);
             }
 
             $results = $running->wait();
@@ -228,16 +235,16 @@ class SectionPdfRenderer
     }
 
     /**
-     * @param  array{html: string, orientation: string, track: list<string>}  $part
+     * @param  array{html: string, styles: string, orientation: string, track: list<string>}  $part
      */
-    private function key(string $styles, array $part): string
+    private function key(array $part): string
     {
         // Photos moved to per-render temp folders (…/pdf-tmp/<random>/<sha1>.jpg) keep their name.
         $html = SafeRegex::replace('#pdf-tmp[\\\\/][0-9a-f]{16}[\\\\/]#', 'pdf-tmp/', $part['html']);
         $track = $part['track'];
         sort($track);
 
-        return sha1(self::VERSION.'|'.$part['orientation'].'|'.sha1($styles).'|'.sha1($html).'|'.implode(',', $track));
+        return sha1(self::VERSION.'|'.$part['orientation'].'|'.sha1($part['styles']).'|'.sha1($html).'|'.implode(',', $track));
     }
 
     private function directory(): ?string

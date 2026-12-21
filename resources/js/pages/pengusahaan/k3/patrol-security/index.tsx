@@ -6,7 +6,6 @@ import {
     Eye,
     MapPin,
     Plus,
-    Printer,
     RotateCcw,
     Save,
     ShieldCheck,
@@ -14,6 +13,7 @@ import {
     Trash2,
 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
+import { ExportActions } from '@/components/export-actions';
 import {
     K3MobileFilterCard,
     K3MobileHeader,
@@ -43,6 +43,7 @@ import { showValidationErrors } from '@/lib/form-errors';
 import { prepareImageFiles } from '@/lib/image-upload';
 import { dashboard } from '@/routes';
 import k3Pengusahaan from '@/routes/k3/pengusahaan';
+import { pdf as k3PengusahaanPdf } from '@/routes/k3/pengusahaan';
 import k3PengusahaanPatrolSecurity from '@/routes/k3/pengusahaan/patrol-security';
 import type { IdName } from '@/types';
 
@@ -415,7 +416,7 @@ export default function PengusahaanPatrolSecurityPage(props: Props) {
             topCheckpoint:
                 maxRow && maxRow.total > 0
                     ? `${maxRow.lokasi_kode} (${maxRow.total})`
-                    : 'â€”',
+                    : '—',
         };
     }, [items, days_in_month]);
 
@@ -623,7 +624,7 @@ export default function PengusahaanPatrolSecurityPage(props: Props) {
     if (compact) {
         return (
             <>
-                <Head title={`Patrol Check Security â€” ${unit.name}`} />
+                <Head title={`Patrol Check Security — ${unit.name}`} />
                 <style>{PRINT_CSS}</style>
                 {previewDialog}
                 <div
@@ -702,7 +703,7 @@ export default function PengusahaanPatrolSecurityPage(props: Props) {
                             )
                         }
                         rowSub={(it) =>
-                            `Total: ${it.total} scan Â· ${calculation.grandTotal > 0 ? ((it.total / calculation.grandTotal) * 100).toFixed(1) : '0.0'}%`
+                            `Total: ${it.total} scan · ${calculation.grandTotal > 0 ? ((it.total / calculation.grandTotal) * 100).toFixed(1) : '0.0'}%`
                         }
                         value={(it, day) => {
                             const val = it.scans[day] ?? 0;
@@ -721,7 +722,7 @@ export default function PengusahaanPatrolSecurityPage(props: Props) {
                                 <span className="font-semibold text-foreground">
                                     {calculation.dailyTotals[Number(day)] ?? 0}
                                 </span>{' '}
-                                scan Â· Bulan ini {calculation.grandTotal} scan
+                                scan · Bulan ini {calculation.grandTotal} scan
                             </p>
                         )}
                     />
@@ -750,7 +751,7 @@ export default function PengusahaanPatrolSecurityPage(props: Props) {
                                 }}
                                 rows={2}
                                 disabled={!can_write}
-                                placeholder="Catatan patroli securityâ€¦"
+                                placeholder="Catatan patroli security…"
                                 className="text-xs"
                             />
                         </label>
@@ -767,7 +768,7 @@ export default function PengusahaanPatrolSecurityPage(props: Props) {
                                 className="gap-1.5"
                             >
                                 <Save className="size-4" />
-                                {saving ? 'Menyimpanâ€¦' : 'Simpan'}
+                                {saving ? 'Menyimpan…' : 'Simpan'}
                             </Button>
                         </StickyActionBar>
                     )}
@@ -781,7 +782,7 @@ export default function PengusahaanPatrolSecurityPage(props: Props) {
             <style>{PRINT_CSS}</style>
             {previewDialog}
 
-            <Head title={`Patrol Check Security â€” ${unit.name}`} />
+            <Head title={`Patrol Check Security — ${unit.name}`} />
 
             {/* Back Button & Header Bar */}
             <div className="no-print flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -825,56 +826,12 @@ export default function PengusahaanPatrolSecurityPage(props: Props) {
                         </p>
                     </div>
                 </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => window.print()}
-                        className="gap-1.5"
-                    >
-                        <Printer className="size-4" />
-                        <span>Cetak Dokumen</span>
-                    </Button>
-
-                    {can_write && (
-                        <ProjectPullButton
-                            onPull={applyPull}
-                            dirty={dirty || has_saved}
-                        />
-                    )}
-                    {dirty && can_write && (
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={resetChanges}
-                            className="gap-1.5 text-muted-foreground"
-                        >
-                            <RotateCcw className="size-4" />
-                            <span>Reset</span>
-                        </Button>
-                    )}
-
-                    {can_write && (
-                        <Button
-                            size="sm"
-                            onClick={handleSubmit}
-                            disabled={saving}
-                            className="gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90"
-                        >
-                            <Save className="size-4" />
-                            <span>
-                                {saving ? 'Menyimpan...' : 'Simpan Data'}
-                            </span>
-                        </Button>
-                    )}
-                </div>
             </div>
 
             {/* Filter Card & Summary Stats */}
-            <Card className="no-print p-4">
-                <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Card className="no-print p-3">
+                <div className="flex flex-wrap items-end gap-4">
+                    <div className="flex flex-wrap items-end gap-3">
                         <OperasiSelect
                             label="Unit Layanan (UL)"
                             value={String(filters.unit_id)}
@@ -907,9 +864,53 @@ export default function PengusahaanPatrolSecurityPage(props: Props) {
                             onChange={(val) => handleFilterChange('year', val)}
                         />
                     </div>
+                    <ExportActions
+                        pdfUrl={
+                            k3PengusahaanPdf('patrol-security', {
+                                query: {
+                                    unit_id: filters.unit_id,
+                                    month: filters.month,
+                                    year: filters.year,
+                                },
+                            }).url
+                        }
+                        name="Patrol Check Security"
+                        dirty={dirty}
+                    >
+                        {can_write && (
+                            <ProjectPullButton
+                                size="default"
+                                onPull={applyPull}
+                                dirty={dirty || has_saved}
+                            />
+                        )}
+                        {dirty && can_write && (
+                            <Button
+                                variant="ghost"
+                                onClick={resetChanges}
+                                className="gap-1.5 text-muted-foreground"
+                            >
+                                <RotateCcw className="size-4" />
+                                <span>Reset</span>
+                            </Button>
+                        )}
+
+                        {can_write && (
+                            <Button
+                                onClick={handleSubmit}
+                                disabled={saving}
+                                className="gap-1.5"
+                            >
+                                <Save className="size-4" />
+                                <span>
+                                    {saving ? 'Menyimpan...' : 'Simpan'}
+                                </span>
+                            </Button>
+                        )}
+                    </ExportActions>
 
                     {/* Quick summary badges */}
-                    <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="flex w-full flex-wrap items-center gap-2.5">
                         <div className="flex items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
                             <MapPin className="size-3.5 text-muted-foreground" />
                             <span>

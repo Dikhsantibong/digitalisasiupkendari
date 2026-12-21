@@ -1,13 +1,7 @@
 import { Head, router } from '@inertiajs/react';
-import {
-    ArrowLeft,
-    Plus,
-    Printer,
-    RotateCcw,
-    Save,
-    Trash2,
-} from 'lucide-react';
+import { ArrowLeft, Plus, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import { ExportActions } from '@/components/export-actions';
 import {
     K3MobileFilterCard,
     K3MobileHeader,
@@ -27,6 +21,7 @@ import {
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { dashboard } from '@/routes';
 import k3Pengusahaan from '@/routes/k3/pengusahaan';
+import { pdf as k3PengusahaanPdf } from '@/routes/k3/pengusahaan';
 import k3PengusahaanCertificate from '@/routes/k3/pengusahaan/certificate';
 import type { IdName } from '@/types';
 
@@ -250,7 +245,7 @@ export default function PengusahaanCertificateIndex({
         return (
             <>
                 <Head
-                    title={`Daftar Monitoring Sertifikasi Peralatan â€” ${unit.name}`}
+                    title={`Daftar Monitoring Sertifikasi Peralatan — ${unit.name}`}
                 />
                 <style>{PRINT_CSS}</style>
                 <div
@@ -284,7 +279,7 @@ export default function PengusahaanCertificateIndex({
                             )?.name ||
                             'Peralatan baru'
                         }
-                        subtitle={(r) => `${r.no_seri || '-'} Â· ${statusOf(r)}`}
+                        subtitle={(r) => `${r.no_seri || '-'} · ${statusOf(r)}`}
                         canWrite={can_write}
                         removeLabel="Hapus baris"
                         fields={[
@@ -420,7 +415,7 @@ export default function PengusahaanCertificateIndex({
                                 className="gap-1.5"
                             >
                                 <Save className="size-4" />
-                                {saving ? 'Menyimpanâ€¦' : 'Simpan'}
+                                {saving ? 'Menyimpan…' : 'Simpan'}
                             </Button>
                         </StickyActionBar>
                     )}
@@ -432,7 +427,7 @@ export default function PengusahaanCertificateIndex({
     return (
         <>
             <Head
-                title={`Daftar Monitoring Sertifikasi Peralatan â€” ${unit.name}`}
+                title={`Daftar Monitoring Sertifikasi Peralatan — ${unit.name}`}
             />
             <style>{PRINT_CSS}</style>
 
@@ -470,53 +465,6 @@ export default function PengusahaanCertificateIndex({
                             </p>
                         </div>
                     </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                        {dirty && (
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={handleReset}
-                                disabled={saving}
-                                className="gap-1.5 text-xs text-muted-foreground"
-                            >
-                                <RotateCcw className="size-3.5" />
-                                Reset
-                            </Button>
-                        )}
-                        {can_write && (
-                            <>
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={addRow}
-                                    className="gap-1.5 text-xs"
-                                >
-                                    <Plus className="size-3.5" />
-                                    Tambah Baris
-                                </Button>
-                                <Button
-                                    size="sm"
-                                    onClick={save}
-                                    disabled={saving || !dirty}
-                                    className="gap-1.5 text-xs"
-                                >
-                                    <Save className="size-3.5" />
-                                    {saving ? 'Menyimpanâ€¦' : 'Simpan'}
-                                </Button>
-                            </>
-                        )}
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => window.print()}
-                            className="gap-1.5 text-xs"
-                            title="Cetak Dokumen Lanskap"
-                        >
-                            <Printer className="size-3.5" />
-                            Cetak
-                        </Button>
-                    </div>
                 </div>
 
                 {/* Filter Unit */}
@@ -542,6 +490,47 @@ export default function PengusahaanCertificateIndex({
                             Ada perubahan belum disimpan
                         </div>
                     )}
+                    <ExportActions
+                        pdfUrl={
+                            k3PengusahaanPdf('certificate', {
+                                query: { unit_id: filters.unit_id },
+                            }).url
+                        }
+                        name="Daftar Monitoring Sertifikasi Peralatan"
+                        dirty={dirty}
+                    >
+                        {dirty && (
+                            <Button
+                                variant="outline"
+                                onClick={handleReset}
+                                disabled={saving}
+                                className="gap-1.5 text-muted-foreground"
+                            >
+                                <RotateCcw className="size-4" />
+                                Reset
+                            </Button>
+                        )}
+                        {can_write && (
+                            <>
+                                <Button
+                                    variant="outline"
+                                    onClick={addRow}
+                                    className="gap-1.5"
+                                >
+                                    <Plus className="size-4" />
+                                    Tambah Baris
+                                </Button>
+                                <Button
+                                    onClick={save}
+                                    disabled={saving || !dirty}
+                                    className="gap-1.5"
+                                >
+                                    <Save className="size-4" />
+                                    {saving ? 'Menyimpan…' : 'Simpan'}
+                                </Button>
+                            </>
+                        )}
+                    </ExportActions>
                 </div>
 
                 {/* Printable container */}
@@ -723,7 +712,7 @@ export default function PengusahaanCertificateIndex({
                                                                     value="__none__"
                                                                     className="text-xs text-muted-foreground"
                                                                 >
-                                                                    â€” pilih â€”
+                                                                    — pilih —
                                                                 </SelectItem>
                                                                 {options.categories.map(
                                                                     (c) => (
@@ -851,20 +840,20 @@ export default function PengusahaanCertificateIndex({
                             <span className="font-bold text-emerald-700 dark:text-emerald-400">
                                 AKTIF
                             </span>{' '}
-                            â€” Sudah tersertifikasi dan sertifikat masih berlaku.
+                            — Sudah tersertifikasi dan sertifikat masih berlaku.
                         </li>
                         <li>
                             <span className="font-bold text-rose-700 dark:text-rose-400">
                                 EXPIRED
                             </span>{' '}
-                            â€” Sudah tersertifikasi namun sertifikat sudah tidak
+                            — Sudah tersertifikasi namun sertifikat sudah tidak
                             berlaku.
                         </li>
                         <li>
                             <span className="font-bold text-amber-700 dark:text-amber-400">
                                 BELUM
                             </span>{' '}
-                            â€” Peralatan belum sama sekali dilakukan sertifikasi.
+                            — Peralatan belum sama sekali dilakukan sertifikasi.
                         </li>
                     </ul>
                     {options.categories.length > 0 && (

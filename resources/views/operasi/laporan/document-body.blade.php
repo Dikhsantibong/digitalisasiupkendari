@@ -3,7 +3,7 @@
      * Laporan Operasi Pembangkit — one `.op-section` block per Daftar Isi
      * point, in Daftar Isi order. Every section starts on a new page; a section
      * that also carries `.op-landscape` prints on landscape paper, the rest
-     * (sampul, daftar isi, resume, lampiran) portrait. The PDF export merges both
+     * (sampul, daftar isi, pengesahan, lampiran) portrait. The PDF export merges both
      * orientations into one document and fills the Daftar Isi page numbers
      * (see OrientationPdfMerger::renderSections). The jadwal & input points
      * embed their own PDF view (OperasiReportTables), so they always print the
@@ -252,45 +252,57 @@
 
 <div class="page-break"></div>
 
-{{-- ===================== IV. RESUME STATISTIK (portrait) ===================== --}}
-<div class="op-section" id="sec-3">
+{{-- ===================== IV. RESUME STATISTIK (landscape, one sheet: the charts first, then the figures) ===================== --}}
+<div class="op-section op-landscape" id="sec-3">
     @include('operasi.laporan.partials.kop', $kop + ['title' => 'RESUME STATISTIK OPERASI'])
 
     <div class="op-period">PERIODE &nbsp;: &nbsp;{{ strtoupper($periodLabel) }}</div>
-
-    <table class="op-data">
-        <tr>
-            <th style="width: 34px;">NO</th>
-            <th>DISKRIPSI</th>
-            <th style="width: 70px;">TARGET</th>
-            <th style="width: 80px;">REALISASI</th>
-            <th style="width: 100px;">ANALISA KINERJA</th>
-        </tr>
-        <tr class="op-group-row">
-            <td class="c">I</td>
-            <td>OPERASI PEMBANGKIT</td>
-            <td class="c">{{ $fmt($resume['summary']['target'] ?? null) }}</td>
-            <td class="c">{{ $fmt($resume['summary']['realisasi'] ?? null) }}</td>
-            <td class="c">{{ $resume['summary']['analisa'] ?? '-' }}</td>
-        </tr>
-        @foreach($resume['rows'] as $stat)
-            <tr>
-                <td class="c">{{ $stat['no'] }}</td>
-                <td>{{ $stat['deskripsi'] }}</td>
-                <td class="c">{{ $stat['target'] }}</td>
-                <td class="c">{{ $stat['realisasi'] }}</td>
-                <td class="c">{{ $stat['analisa'] }}</td>
-            </tr>
-        @endforeach
-    </table>
-
-    @if(! empty($resume['charts']))
-        <div class="op-chart"><img src="{{ $resume['charts']['bar'] }}" alt="Grafik batang 3D target vs realisasi"></div>
-        <div class="op-chart op-chart-pie"><img src="{{ $resume['charts']['pie'] }}" alt="Grafik lingkaran 3D komposisi realisasi"></div>
+    @if(! empty($resume['kesimpulan']))
+        <div class="op-resume-note">{{ $resume['kesimpulan'] }}</div>
     @endif
 
-    {{-- Tanda tangan laporan: Project Leader & Office Operasi --}}
-    {!! $pengesahan['blocks']['laporan'] !!}
+    @if(! empty($resume['charts']))
+        <table class="op-resume-charts">
+            <tr>
+                <td style="width: 32.6%;"><img src="{{ $resume['charts']['gauge'] }}" alt="Grafik 3D rata-rata capaian kegiatan operasi"></td>
+                <td style="width: 67.4%;"><img src="{{ $resume['charts']['capaian'] }}" alt="Grafik batang 3D capaian setiap kegiatan operasi"></td>
+            </tr>
+        </table>
+    @endif
+
+    <table class="op-resume-bottom">
+        <tr>
+            <td style="width: 62%;">
+            <table class="op-data">
+                <tr>
+                    <th style="width: 34px;">NO</th>
+                    <th>DISKRIPSI</th>
+                    <th style="width: 70px;">TARGET</th>
+                    <th style="width: 80px;">REALISASI</th>
+                    <th style="width: 100px;">ANALISA KINERJA</th>
+                </tr>
+                <tr class="op-group-row">
+                    <td class="c">I</td>
+                    <td>OPERASI PEMBANGKIT</td>
+                    <td class="c">{{ $fmt($resume['summary']['target'] ?? null) }}</td>
+                    <td class="c">{{ $fmt($resume['summary']['realisasi'] ?? null) }}</td>
+                    <td class="c">{{ $resume['summary']['analisa'] ?? '-' }}</td>
+                </tr>
+                @foreach($resume['rows'] as $stat)
+                    <tr>
+                        <td class="c">{{ $stat['no'] }}</td>
+                        <td>{{ $stat['deskripsi'] }}</td>
+                        <td class="c">{{ $stat['target'] }}</td>
+                        <td class="c">{{ $stat['realisasi'] }}</td>
+                        <td class="c">{{ $stat['analisa'] }}</td>
+                    </tr>
+                @endforeach
+            </table>
+            </td>
+            {{-- Tanda tangan laporan: Project Leader & Koordinator Operasi --}}
+            <td class="op-resume-sign">{!! $pengesahan['blocks']['laporan'] !!}</td>
+        </tr>
+    </table>
 </div>
 
 <div class="page-break"></div>

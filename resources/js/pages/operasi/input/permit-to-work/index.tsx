@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { ExportActions } from '@/components/export-actions';
 import { EntryBadge, entryDate, MobileRowFlow } from '@/components/mobile/entry-flow';
 import { MobileRowEditor } from '@/components/mobile/row-editor';
 import { StickyActionBar } from '@/components/mobile/sticky-action-bar';
@@ -352,7 +353,7 @@ export default function PermitToWorkInput({
                     title="Laporan Permit to Work (PTW) Pembangkit"
                     description="Pencatatan dan pemantauan status izin kerja (Permit to Work) untuk kegiatan pemeliharaan dan operasional pembangkit."
                     actions={
-                        <div className="flex flex-wrap items-center gap-2">
+                        can_write && <div className="flex flex-wrap items-center gap-2">
                             <Button variant="outline" onClick={handlePdf}>
                                 <Download className="size-4" />
                                 Cetak PDF
@@ -412,6 +413,13 @@ export default function PermitToWorkInput({
                             label: String(y),
                         }))}
                     />
+                    {/* Readers come from Akses 2 — Pemeliharaan (menu PTW Operasi): Excel & PDF sit here as on its other menus. */}
+                    {!can_write && (
+                        <ExportActions
+                            pdfUrl={permitToWorkRoutes.pdf({ query: { unit_id: filters.unit_id, month: filters.month, year: filters.year } }).url}
+                            name="PTW Operasi"
+                        />
+                    )}
                 </div>
 
                 {/* KPI Cards */}

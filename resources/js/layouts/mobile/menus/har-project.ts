@@ -1,4 +1,4 @@
-import { Activity, BatteryCharging, Boxes, CalendarClock, Droplet, FileBarChart, FileText, FlaskConical, PhoneCall, ShieldCheck, Wrench } from 'lucide-react';
+import { Activity, BatteryCharging, Boxes, CalendarClock, Droplet, FileBarChart, FileText, FlaskConical, PhoneCall, ShieldCheck, Sparkles, Wrench } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import {
     HAR_PENGUSAHAAN_INPUT_MENUS,
@@ -29,6 +29,7 @@ const JADWAL: Entry[] = [
     ['piket-on-call', 'Jadwal Piket Pemeliharaan (On Call)', 'Piket On Call', PhoneCall, harJadwal.piketOnCall.index().url, 'har/jadwal/piket-on-call/index'],
     ['patrol-check', 'Jadwal Piket Patrol Check Harian', 'Patrol Check', ShieldCheck, harJadwal.patrolCheck.index().url, 'har/jadwal/patrol-check/index'],
     ['meeting', 'Jadwal Meeting Pemeliharaan', 'Meeting', CalendarClock, harJadwal.meetingPemeliharaan.index().url, 'har/jadwal/meeting-pemeliharaan/index'],
+    ['program-5s-5r', 'Jadwal Pelaksanaan 5S 5R Pemeliharaan', '5S 5R', Sparkles, harJadwal.program5s5r.index().url, 'har/jadwal/program-5s-5r/index'],
     ['pembuatan-ik', 'Jadwal Pembuatan IK Pemeliharaan', 'Pembuatan IK', FileText, harJadwal.pembuatanIk.index().url, 'har/jadwal/pembuatan-ik/index'],
     ['pengukuran-air', 'Jadwal Pengukuran Kualitas Air', 'Pengukuran Air', Droplet, harJadwal.pengukuranAir.index().url, 'har/jadwal/pengukuran-air/index'],
     ['monitoring-pelumas', 'Jadwal Monitoring Pelumas', 'Monitoring Pelumas', FlaskConical, harJadwal.monitoringPelumas.index().url, 'har/jadwal/monitoring-pelumas/index'],

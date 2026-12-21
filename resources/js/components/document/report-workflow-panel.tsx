@@ -1,9 +1,9 @@
 import { router } from '@inertiajs/react';
 import {
     BadgeCheck,
+    Check,
     CheckCircle2,
     ChevronDown,
-    Circle,
     History,
     Send,
     ShieldCheck,
@@ -130,8 +130,6 @@ export function ReportWorkflowPanel({
     const [note, setNote] = useState('');
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [processing, setProcessing] = useState(false);
-    // Phones: the detail cards are folded so the document is not pushed far down.
-    const [showDetail, setShowDetail] = useState(false);
 
     const { can } = workflow;
     const resubmit = workflow.status === 'ditolak';
@@ -299,147 +297,28 @@ export function ReportWorkflowPanel({
                 </div>
             )}
 
-            {projectChain && (
-                <ApprovalLadder
-                    chain={chain}
-                    submitted={workflow.submitted !== null}
-                />
-            )}
+            <ApprovalLadder workflow={workflow} />
 
-            <button
-                type="button"
-                onClick={() => setShowDetail((value) => !value)}
-                className="flex items-center justify-between gap-2 rounded-md border border-border px-2.5 py-2 text-left text-xs md:hidden"
-                aria-expanded={showDetail}
-            >
-                <span className="min-w-0">
-                    <span className="font-medium">Tahap: </span>
-                    {(() => {
-                        const step =
-                            chain.find((s) => s.current) ??
-                            chain.find((s) => !s.signed);
-
-                        return step
-                            ? `${projectChain ? step.sequence + 1 : step.sequence}. ${step.caption} — ${step.position}`
-                            : 'Semua tahap selesai';
-                    })()}
-                </span>
-                <span className="flex shrink-0 items-center gap-1 text-muted-foreground">
-                    {showDetail ? 'Tutup' : 'Detail'}
-                    <ChevronDown
-                        className={cn(
-                            'size-3.5 transition-transform',
-                            showDetail && 'rotate-180',
-                        )}
-                    />
-                </span>
-            </button>
-
-            <div
-                className={cn(
-                    'gap-3 md:grid md:grid-cols-3',
-                    showDetail ? 'grid' : 'hidden',
-                )}
-            >
-                <div className="rounded-md border border-border p-2.5">
-                    <div className="mb-1 font-medium">
-                        Pengajuan & Verifikasi
-                    </div>
-                    <dl className="grid grid-cols-[88px_1fr] gap-x-2 gap-y-0.5 text-xs">
-                        <dt className="text-muted-foreground">Diajukan</dt>
-                        <dd>
-                            {workflow.submitted
-                                ? `${workflow.submitted.by ?? '-'} · ${formatDateTime(workflow.submitted.at)}`
-                                : 'Belum'}
-                        </dd>
-                        <dt className="text-muted-foreground">
-                            {projectChain ? 'Disetujui PL' : 'Diverifikasi'}
-                        </dt>
-                        <dd>
-                            {workflow.verification
-                                ? `${workflow.verification.by ?? '-'} · ${formatDateTime(workflow.verification.at)}`
-                                : 'Belum'}
-                        </dd>
-                        <dt className="text-muted-foreground">Catatan</dt>
-                        <dd>{workflow.verification?.note || '-'}</dd>
-                    </dl>
-                </div>
-                <div className="rounded-md border border-border p-2.5">
-                    <div className="mb-1 font-medium">
-                        {projectChain
-                            ? 'Disusun → Disetujui → Mengetahui'
-                            : 'Pemeriksaan → Persetujuan → Pengesahan'}
-                    </div>
-                    <ol className="flex flex-col gap-1 text-xs">
-                        {chain.map((step) => (
-                            <li
-                                key={`${step.stage}-${step.sequence}`}
-                                className={`flex items-start gap-1.5 rounded px-1 py-0.5 ${step.current ? 'bg-primary/10' : ''}`}
-                            >
-                                {step.signed ? (
-                                    <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-emerald-600" />
-                                ) : (
-                                    <Circle className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-                                )}
-                                <div className="min-w-0">
-                                    <div>
-                                        <span className="font-medium">
-                                            {projectChain
-                                                ? step.sequence + 1
-                                                : step.sequence}
-                                            . {step.caption}
-                                        </span>{' '}
-                                        — {step.position}
-                                    </div>
-                                    <div className="text-muted-foreground">
-                                        {step.name ?? (
-                                            <span className="text-destructive">
-                                                Belum ada pegawai dengan jabatan
-                                                ini
-                                            </span>
-                                        )}
-                                        {' · '}
-                                        {step.signed
-                                            ? `Sudah (${formatDateTime(step.signed_at)})`
-                                            : step.current
-                                              ? 'Menunggu'
-                                              : 'Belum'}
-                                    </div>
-                                </div>
+            {documentSigners.length > 0 && (
+                <div className="rounded-md border border-border px-3 py-2 text-xs">
+                    <span className="font-medium">Tanda Tangan Dokumen</span>
+                    <span className="text-muted-foreground">
+                        {' '}
+                        · tercetak setelah laporan FINAL
+                    </span>
+                    <ul className="mt-1 flex flex-col gap-x-6 gap-y-1 md:flex-row md:flex-wrap">
+                        {documentSigners.map((step) => (
+                            <li key={`${step.stage}-${step.sequence}`}>
+                                <span className="font-medium">
+                                    {step.caption}
+                                </span>{' '}
+                                — {step.position} ·{' '}
+                                <HolderName name={step.name} />
                             </li>
                         ))}
-                    </ol>
+                    </ul>
                 </div>
-                {documentSigners.length > 0 && (
-                    <div className="rounded-md border border-border p-2.5">
-                        <div className="mb-1 font-medium">
-                            Tanda Tangan Dokumen
-                        </div>
-                        <ul className="flex flex-col gap-1 text-xs">
-                            {documentSigners.map((step) => (
-                                <li key={`${step.stage}-${step.sequence}`}>
-                                    <span className="font-medium">
-                                        {step.caption}
-                                    </span>{' '}
-                                    — {step.position}
-                                    <div className="text-muted-foreground">
-                                        {step.name ?? (
-                                            <span className="text-destructive">
-                                                Belum ada pegawai dengan jabatan
-                                                ini
-                                            </span>
-                                        )}
-                                    </div>
-                                </li>
-                            ))}
-                        </ul>
-                        <p className="mt-1.5 text-[11px] text-muted-foreground">
-                            Tercetak di laporan setelah disahkan Manager UL
-                            (FINAL).
-                        </p>
-                    </div>
-                )}
-            </div>
+            )}
 
             {workflow.logs.length > 0 && (
                 <Collapsible>
@@ -571,105 +450,201 @@ export function ReportWorkflowPanel({
     );
 }
 
-/** What each rung of the Laporan Project chain means (2026-12-16). */
-const LADDER_HINT: Record<number, string> = {
-    0: 'Menyusun & mengajukan laporan',
-    1: 'Memeriksa & menyetujui isi laporan',
-    2: 'Mengetahui laporan',
-    3: 'Mengetahui laporan · tahap akhir (FINAL)',
+type Rung = {
+    key: string;
+    caption: string;
+    position: string;
+    /** undefined = nobody is named at this rung yet (the one who submits). */
+    name: string | null | undefined;
+    state: 'done' | 'current' | 'rejected' | 'waiting';
+    status: string;
+    note: string | null;
+};
+
+function HolderName({ name }: { name: string | null }) {
+    return (
+        name ?? (
+            <span className="text-destructive">
+                Belum ada pegawai dengan jabatan ini
+            </span>
+        )
+    );
+}
+
+/**
+ * The rungs of any report, the submission first: a Laporan Project starts with
+ * its own step 0 (Koordinator), the other chains (Pengusahaan, Laporan UL, the
+ * project reports of before 2026-12-16) get a "Diajukan" rung in front.
+ */
+function ladderRungs(workflow: ReportWorkflowState): Rung[] {
+    const rejected = workflow.rejection?.active ?? false;
+    const waitingToSubmit = workflow.submitted === null || rejected;
+    const steps = workflow.steps
+        .filter((step) => step.stage === 'pengesahan')
+        .sort((a, b) => a.sequence - b.sequence);
+
+    const submission = (): Pick<Rung, 'state' | 'status'> =>
+        rejected
+            ? { state: 'rejected', status: 'Perlu diperbaiki' }
+            : waitingToSubmit
+              ? { state: 'current', status: 'Belum diajukan' }
+              : {
+                    state: 'done',
+                    status: `Diajukan · ${formatDateTime(workflow.submitted?.at ?? null)}`,
+                };
+
+    const rungs = steps.map((step): Rung => {
+        const base = {
+            key: String(step.sequence),
+            caption: step.caption,
+            position: step.position,
+            name: step.name,
+            note:
+                step.sequence === 1 && step.signed && !rejected
+                    ? (workflow.verification?.note ?? null)
+                    : null,
+        };
+
+        if (step.sequence === 0) {
+            return { ...base, ...submission() };
+        }
+
+        if (step.signed && !rejected) {
+            return {
+                ...base,
+                state: 'done',
+                status: `Selesai · ${formatDateTime(step.signed_at)}`,
+            };
+        }
+
+        return step.current && !rejected
+            ? { ...base, state: 'current', status: 'Sedang menunggu' }
+            : { ...base, state: 'waiting', status: 'Belum' };
+    });
+
+    if (!steps.some((step) => step.sequence === 0)) {
+        rungs.unshift({
+            key: 'submission',
+            caption: 'Diajukan Oleh',
+            position: workflow.action_urls ? 'Admin UL' : 'Pembuat laporan',
+            name: workflow.submitted?.by ?? undefined,
+            note: null,
+            ...submission(),
+        });
+    }
+
+    return rungs;
+}
+
+/** Tailwind only builds classes it can read, hence the full names. */
+const LADDER_COLUMNS: Record<number, string> = {
+    2: 'lg:grid-cols-2',
+    3: 'lg:grid-cols-3',
+    4: 'lg:grid-cols-4',
+    5: 'lg:grid-cols-5',
 };
 
 /**
- * The approval ladder of a Laporan Project, always visible: 1 Disusun Oleh
- * Koordinator → 2 Disetujui Oleh Project Leader → 3 Mengetahui Team Leader →
- * 4 Mengetahui Manager UL, each with who holds it and where the report is.
+ * The approval ladder, the one place that shows who holds each step and where
+ * the report is: a line from left to right that fills the panel on a desktop,
+ * from top to bottom on a phone.
  */
-function ApprovalLadder({
-    chain,
-    submitted,
-}: {
-    chain: ReportWorkflowStep[];
-    submitted: boolean;
-}) {
-    const steps = [...chain].sort((a, b) => a.sequence - b.sequence);
+function ApprovalLadder({ workflow }: { workflow: ReportWorkflowState }) {
+    const rungs = ladderRungs(workflow);
+    const done = rungs.filter((rung) => rung.state === 'done').length;
 
     return (
-        <div className="rounded-md border border-border p-2.5">
-            <div className="mb-2 text-xs font-medium">
-                Jenjang Approval Laporan
+        <div className="rounded-md border border-border p-3">
+            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3 text-xs">
+                <span className="font-medium">Jenjang Approval</span>
+                <span className="text-muted-foreground">
+                    {done === rungs.length
+                        ? 'Semua tahap selesai'
+                        : `${done} dari ${rungs.length} tahap selesai`}
+                </span>
             </div>
-            <ol className="grid grid-cols-2 gap-2 md:grid-cols-4">
-                {steps.map((step, index) => {
-                    const state = step.signed
-                        ? 'done'
-                        : step.current
-                          ? 'current'
-                          : 'waiting';
+            <ol
+                className={cn(
+                    'grid grid-cols-1',
+                    LADDER_COLUMNS[rungs.length] ?? 'lg:grid-cols-4',
+                )}
+            >
+                {rungs.map((rung, index) => {
+                    const last = index === rungs.length - 1;
 
                     return (
                         <li
-                            key={`${step.stage}-${step.sequence}`}
+                            key={rung.key}
+                            aria-current={
+                                rung.state === 'current' ? 'step' : undefined
+                            }
                             className={cn(
-                                'relative flex items-start gap-2 rounded-md border px-2 py-1.5 text-xs',
-                                state === 'done' &&
-                                    'border-emerald-300 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/40',
-                                state === 'current' &&
-                                    'border-primary bg-primary/10',
-                                state === 'waiting' && 'border-border',
+                                'relative flex min-w-0 gap-3 text-xs lg:flex-col lg:gap-2 lg:pr-4',
+                                !last && 'pb-4 lg:pb-0',
                             )}
                         >
+                            {!last && (
+                                <span
+                                    aria-hidden
+                                    className={cn(
+                                        'absolute top-7 bottom-0 left-3.5 w-0.5 -translate-x-1/2 lg:top-3.5 lg:right-0 lg:bottom-auto lg:left-7 lg:h-0.5 lg:w-auto lg:translate-x-0 lg:-translate-y-1/2',
+                                        rung.state === 'done'
+                                            ? 'bg-emerald-600'
+                                            : 'bg-border',
+                                    )}
+                                />
+                            )}
                             <span
                                 className={cn(
-                                    'flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold',
-                                    state === 'done' &&
-                                        'bg-emerald-600 text-white',
-                                    state === 'current' &&
-                                        'bg-primary text-primary-foreground',
-                                    state === 'waiting' &&
-                                        'bg-muted text-muted-foreground',
+                                    'relative flex size-7 shrink-0 items-center justify-center rounded-full border-2 text-xs font-semibold',
+                                    rung.state === 'done' &&
+                                        'border-emerald-600 bg-emerald-600 text-white',
+                                    rung.state === 'current' &&
+                                        'border-primary bg-primary text-primary-foreground',
+                                    rung.state === 'rejected' &&
+                                        'border-destructive bg-destructive text-white',
+                                    rung.state === 'waiting' &&
+                                        'border-border bg-card text-muted-foreground',
                                 )}
                             >
-                                {state === 'done' ? (
-                                    <CheckCircle2 className="size-3.5" />
+                                {rung.state === 'done' ? (
+                                    <Check className="size-4" />
                                 ) : (
                                     index + 1
                                 )}
                             </span>
-                            <div className="min-w-0">
-                                <div className="font-semibold uppercase">
-                                    {step.caption}
-                                </div>
-                                <div className="font-medium">
-                                    {step.position}
-                                </div>
+                            <div className="min-w-0 flex-1 break-words">
                                 <div className="text-muted-foreground">
-                                    {step.name ?? (
-                                        <span className="text-destructive">
-                                            Belum ada pegawai dengan jabatan ini
-                                        </span>
-                                    )}
+                                    {rung.caption}
                                 </div>
-                                <div className="text-muted-foreground">
-                                    {LADDER_HINT[step.sequence]}
+                                <div className="text-[13px] font-semibold">
+                                    {rung.position}
                                 </div>
+                                {rung.name !== undefined && (
+                                    <div>
+                                        <HolderName name={rung.name} />
+                                    </div>
+                                )}
                                 <div
                                     className={cn(
                                         'mt-0.5 font-medium',
-                                        state === 'done' &&
+                                        rung.state === 'done' &&
                                             'text-emerald-700 dark:text-emerald-400',
-                                        state === 'current' && 'text-primary',
-                                        state === 'waiting' &&
+                                        rung.state === 'current' &&
+                                            'text-primary',
+                                        rung.state === 'rejected' &&
+                                            'text-destructive',
+                                        rung.state === 'waiting' &&
                                             'text-muted-foreground',
                                     )}
                                 >
-                                    {state === 'done'
-                                        ? `Selesai · ${formatDateTime(step.signed_at)}`
-                                        : state === 'current'
-                                          ? 'Sedang menunggu'
-                                          : !submitted && step.sequence === 0
-                                            ? 'Saat laporan diajukan'
-                                            : 'Belum'}
+                                    {rung.status}
                                 </div>
+                                {rung.note && (
+                                    <div className="mt-0.5 text-muted-foreground">
+                                        Catatan: {rung.note}
+                                    </div>
+                                )}
                             </div>
                         </li>
                     );

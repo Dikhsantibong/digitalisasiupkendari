@@ -7,3 +7,9 @@ paths:
 
 ## Per-unit switch: operators' Pengusahaan Operasi input (units.operator_pengusahaan)
 Whether a unit's operators/project leader fill the Pengusahaan Operasi inputs is a per-unit setting in Master Unit (section "Hak Akses Unit", units.operator_pengusahaan, default true; the containerized units start false). Enforced twice: AccessControl::resolvePermissionNames drops operasi.pengusahaan.input when none of the user's units allows it (menus disappear), and middleware EnsureOperatorPengusahaanUnit (web) refuses operasi.pengusahaan.* for the unit_id asked (or the default first visible active unit) when that unit is off — only for users without operasi.pengusahaan.view/.write (TL & Staf unaffected). Per-role grants stay in Role & Akses. Future per-unit access switches belong in that Master Unit section with the same two-layer enforcement.
+
+## Audit barcode (StampDocumentAuditQr): every PDF except SLA
+User (2026-12-21): the SLA documents (`sla.*`) never carry the corner audit barcode, and no snapshot is recorded for them. All other PDFs keep it. The middleware can only stamp a response with string content: never return a report PDF with `response()->file()`. `report-pdf.show` carries a signed `from` (the report's own URL) so the snapshot names the right report.
+
+## ExportPdfLayout: `?layout=1` on a PDF route
+Any GET with `layout=1` runs the action under `PdfViewRecorder` and answers the printed page as JSON (html, styles, orientation, filename) for the Excel. The action is untouched, so its 403/404 and filters apply. It must stay after StampDocumentAuditQr in the web group. Recordings can nest (the recorder keeps the outer one in a static); inside this class `App::` is a facade, so never call protected facade method names such as `App::resolved()`. `Pdf::loadHTML` pages are recorded too (view `reports.recorded-html`).

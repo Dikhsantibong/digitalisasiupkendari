@@ -7,13 +7,13 @@ import {
     Clock,
     FileSpreadsheet,
     Plus,
-    Printer,
     RotateCcw,
     Save,
     Trash2,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
+import { ExportActions } from '@/components/export-actions';
 import {
     K3MobileFilterCard,
     K3MobileHeader,
@@ -40,6 +40,7 @@ import {
 } from '@/hooks/use-mobile-module';
 import { dashboard } from '@/routes';
 import k3Pengusahaan from '@/routes/k3/pengusahaan';
+import { pdf as k3PengusahaanPdf } from '@/routes/k3/pengusahaan';
 import k3PengusahaanEvaluasiPengujian from '@/routes/k3/pengusahaan/evaluasi-pengujian';
 import type { IdName } from '@/types';
 
@@ -345,7 +346,7 @@ export default function PengusahaanEvaluasiPengujianPage(props: Props) {
         return (
             <>
                 <Head
-                    title={`Formulir Evaluasi Hasil Pengujian Peralatan â€” ${unit.name}`}
+                    title={`Formulir Evaluasi Hasil Pengujian Peralatan — ${unit.name}`}
                 />
                 <style>{PRINT_CSS}</style>
                 <div
@@ -397,8 +398,8 @@ export default function PengusahaanEvaluasiPengujianPage(props: Props) {
                                                     'Peralatan baru'}
                                             </span>
                                             <span className="block truncate text-[12px] text-muted-foreground">
-                                                {r.nama_kategori_alat || '-'} Â·{' '}
-                                                {r.progres_bulan.length} bln Â·{' '}
+                                                {r.nama_kategori_alat || '-'} ·{' '}
+                                                {r.progres_bulan.length} bln ·{' '}
                                                 {r.keterangan || '-'}
                                             </span>
                                         </span>
@@ -600,7 +601,7 @@ export default function PengusahaanEvaluasiPengujianPage(props: Props) {
                                 }
                                 rows={2}
                                 disabled={!can_write}
-                                placeholder="Catatan evaluasi pengujianâ€¦"
+                                placeholder="Catatan evaluasi pengujian…"
                                 className="text-xs"
                             />
                         </label>
@@ -615,7 +616,7 @@ export default function PengusahaanEvaluasiPengujianPage(props: Props) {
                                 className="gap-1.5"
                             >
                                 <Save className="size-4" />
-                                {saving ? 'Menyimpanâ€¦' : 'Simpan'}
+                                {saving ? 'Menyimpan…' : 'Simpan'}
                             </Button>
                         </StickyActionBar>
                     )}
@@ -627,7 +628,7 @@ export default function PengusahaanEvaluasiPengujianPage(props: Props) {
     return (
         <>
             <Head
-                title={`Formulir Evaluasi Hasil Pengujian Peralatan â€” ${unit.name}`}
+                title={`Formulir Evaluasi Hasil Pengujian Peralatan — ${unit.name}`}
             />
             <style>{PRINT_CSS}</style>
 
@@ -661,58 +662,11 @@ export default function PengusahaanEvaluasiPengujianPage(props: Props) {
                                 </Badge>
                             </div>
                             <p className="text-xs text-muted-foreground">
-                                Akses 2 â€” Evaluasi temuan dalam sertifikat
+                                Akses 2 — Evaluasi temuan dalam sertifikat
                                 pengujian peralatan dan pemantauan progres
                                 tindak lanjut tahunan.
                             </p>
                         </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                        {dirty && (
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={resetChanges}
-                                disabled={saving}
-                                className="gap-1.5 text-xs text-muted-foreground"
-                            >
-                                <RotateCcw className="size-3.5" />
-                                Reset
-                            </Button>
-                        )}
-                        {can_write && (
-                            <>
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={addRow}
-                                    className="gap-1.5 text-xs"
-                                >
-                                    <Plus className="size-3.5" />
-                                    Tambah Baris
-                                </Button>
-                                <Button
-                                    size="sm"
-                                    onClick={save}
-                                    disabled={saving || !dirty}
-                                    className="gap-1.5 text-xs"
-                                >
-                                    <Save className="size-3.5" />
-                                    {saving ? 'Menyimpanâ€¦' : 'Simpan'}
-                                </Button>
-                            </>
-                        )}
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => window.print()}
-                            className="gap-1.5 text-xs"
-                            title="Cetak Dokumen Lanskap"
-                        >
-                            <Printer className="size-3.5" />
-                            Cetak
-                        </Button>
                     </div>
                 </div>
 
@@ -746,6 +700,50 @@ export default function PengusahaanEvaluasiPengujianPage(props: Props) {
                             Ada perubahan belum disimpan
                         </div>
                     )}
+                    <ExportActions
+                        pdfUrl={
+                            k3PengusahaanPdf('evaluasi-pengujian', {
+                                query: {
+                                    unit_id: filters.unit_id,
+                                    year: filters.year,
+                                },
+                            }).url
+                        }
+                        name="Formulir Evaluasi Hasil Pengujian Peralatan"
+                        dirty={dirty}
+                    >
+                        {dirty && (
+                            <Button
+                                variant="outline"
+                                onClick={resetChanges}
+                                disabled={saving}
+                                className="gap-1.5 text-muted-foreground"
+                            >
+                                <RotateCcw className="size-4" />
+                                Reset
+                            </Button>
+                        )}
+                        {can_write && (
+                            <>
+                                <Button
+                                    variant="outline"
+                                    onClick={addRow}
+                                    className="gap-1.5"
+                                >
+                                    <Plus className="size-4" />
+                                    Tambah Baris
+                                </Button>
+                                <Button
+                                    onClick={save}
+                                    disabled={saving || !dirty}
+                                    className="gap-1.5"
+                                >
+                                    <Save className="size-4" />
+                                    {saving ? 'Menyimpan…' : 'Simpan'}
+                                </Button>
+                            </>
+                        )}
+                    </ExportActions>
                 </div>
 
                 {/* KPI Summary Tiles */}
@@ -1122,7 +1120,7 @@ export default function PengusahaanEvaluasiPengujianPage(props: Props) {
                                                             : undefined
                                                     }
                                                 >
-                                                    {isActive ? 'âœ“' : ''}
+                                                    {isActive ? '✓' : ''}
                                                 </td>
                                             );
                                         })}

@@ -1,8 +1,9 @@
 import { Head, router } from '@inertiajs/react';
-import { Download, Eye, Loader2, Save, Timer } from 'lucide-react';
+import { Loader2, Save, Timer } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useMemo, useState } from 'react';
 import { EmptyState } from '@/components/empty-state';
+import { ExportActions, PhoneExportActions } from '@/components/export-actions';
 import { DayStrip } from '@/components/mobile/day-strip';
 import { StickyActionBar } from '@/components/mobile/sticky-action-bar';
 import { formatStamp } from '@/components/monitoring/shared';
@@ -237,6 +238,13 @@ export function JamMesinPage({
         return editable && value === 0 ? '' : NUMBER.format(value);
     };
 
+    const exportProps = {
+        pdfUrl: routes.pdf({ query }).url,
+        name: title,
+        dirty,
+        children: <>{!compact && saveButton}</>,
+    };
+
     return (
         <>
             <Head title={title} />
@@ -249,31 +257,7 @@ export function JamMesinPage({
                 <PageHeader
                     title={title}
                     description={`${description} — ${unit.name}, ${period_label}.`}
-                    actions={
-                        <>
-                            <Button variant="outline" asChild>
-                                <a
-                                    href={routes.pdf({ query }).url}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                >
-                                    <Eye className="size-4" /> Pratinjau PDF
-                                </a>
-                            </Button>
-                            <Button variant="outline" asChild>
-                                <a
-                                    href={
-                                        routes.pdf({
-                                            query: { ...query, download: 1 },
-                                        }).url
-                                    }
-                                >
-                                    <Download className="size-4" /> Unduh
-                                </a>
-                            </Button>
-                            {!compact && saveButton}
-                        </>
-                    }
+                    actions={<PhoneExportActions {...exportProps} />}
                 />
 
                 <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-secondary p-3">
@@ -308,7 +292,7 @@ export function JamMesinPage({
                         }))}
                     />
                     {editable && (
-                        <p className="ml-auto self-center text-[13px] text-muted-foreground">
+                        <p className="ml-auto self-center text-[13px] text-muted-foreground md:ml-0">
                             {dirty && canWrite ? (
                                 <span className="font-medium text-amber-700">
                                     Ada perubahan yang belum disimpan
@@ -320,6 +304,7 @@ export function JamMesinPage({
                             )}
                         </p>
                     )}
+                    <ExportActions {...exportProps} />
                 </div>
 
                 {notice}

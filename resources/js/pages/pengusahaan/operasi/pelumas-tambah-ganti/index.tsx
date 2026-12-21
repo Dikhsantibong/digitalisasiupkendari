@@ -1,7 +1,7 @@
 import { Head, router } from '@inertiajs/react';
-import { Download, Eye } from 'lucide-react';
 import { useState } from 'react';
 import { EmptyState } from '@/components/empty-state';
+import { ExportActions, PhoneExportActions } from '@/components/export-actions';
 import {
     MobileDaySheet,
     MobileMonthSummary,
@@ -106,6 +106,11 @@ export default function PelumasTambahGantiIndex({
         ...(lubricant === 'all' ? {} : { lubricant: Number(lubricant) }),
     };
 
+    const exportProps = {
+        pdfUrl: tambahGanti.pdf({ query }).url,
+        name: 'Pelumas Tambah & Ganti',
+    };
+
     return (
         <>
             <Head title="Pelumas Tambah & Ganti" />
@@ -113,30 +118,7 @@ export default function PelumasTambahGantiIndex({
                 <PageHeader
                     title="Pelumas Tambah & Ganti"
                     description={`Rincian pemakaian pelumas tambah dan pelumas ganti per mesin per hari — ${unit.name}, ${period_label}. Diisi di menu Pemakaian Pelumas.`}
-                    actions={
-                        <>
-                            <Button variant="outline" asChild>
-                                <a
-                                    href={tambahGanti.pdf({ query }).url}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                >
-                                    <Eye className="size-4" /> Pratinjau PDF
-                                </a>
-                            </Button>
-                            <Button variant="outline" asChild>
-                                <a
-                                    href={
-                                        tambahGanti.pdf({
-                                            query: { ...query, download: 1 },
-                                        }).url
-                                    }
-                                >
-                                    <Download className="size-4" /> Unduh
-                                </a>
-                            </Button>
-                        </>
-                    }
+                    actions={<PhoneExportActions {...exportProps} />}
                 />
 
                 <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-secondary p-3">
@@ -210,6 +192,7 @@ export default function PelumasTambahGantiIndex({
                             Ubah di Pemakaian Pelumas
                         </a>
                     </Button>
+                    <ExportActions {...exportProps} />
                 </div>
 
                 {machines.length === 0 || lubricants.length === 0 ? (

@@ -20,5 +20,8 @@ DocumentEditor's Excel mode and "Unduh Excel" use lib/report-book.ts: the report
 ## Read view scroll: build once, let content-visibility skip off-screen sheets
 User (2026-12-08, "tidak berat saat di scroll"): DocumentReadView keeps a sheet mounted once built when the browser supports `content-visibility` (wrapper gets `content-visibility: auto; contain-intrinsic-size: auto <h>px`), builds the remaining sheets one per idle callback, and only falls back to mount/unmount virtualization on browsers without it. Images get `decoding=async` + `loading=lazy`. No `backdrop-blur` on the sticky toolbar (repaints every scroll frame). Keep these when changing the read view.
 
-## Document page opens on the PDF preview (user, 2026-12-08)
-LoadedDocumentEditor starts in mode 'pdf' (all modules); the read view / TinyMCE / spreadsheet render only after Teks or Excel is picked. Simpan stays hidden in pdf mode, so a saved grid is never overwritten by opening the page.
+## Document page opens on the PDF preview (user, 2026-12-08; one component since 2026-12-21)
+There is ONE `DocumentEditor` (no skeleton page, no LoadedDocumentEditor): the approval panel and the PDF iframe mount at once; Teks, Excel and Unduh Excel stay disabled with an inline "Menyiapkan mode Teks & Excel…" until the deferred `document` group is there (`loaded`). `editedHtml === null` means "as sent". Simpan stays hidden in pdf mode, so a saved grid is never overwritten by opening the page. Never put an empty or whole-page loading state back (user: "pastikan tidak ada halaman kosong").
+
+## Approval ladder: one ApprovalLadder in report-workflow-panel.tsx
+User (2026-12-21): the jenjang must be readable at a glance: horizontal stepper from lg, vertical below; number / check / cross, jabatan, nama, status + time, catatan. All modules use this panel: change it there, never per page.

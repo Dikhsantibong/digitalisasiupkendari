@@ -155,7 +155,13 @@ function headingOf(section: Element): string | null {
         }
     }
 
-    return null;
+    // A Dokumen IK form has no heading: its judul cell says "INSTRUKSI KERJA …".
+    return (
+        Array.from(section.querySelectorAll('td, div'))
+            .filter((element) => element.children.length === 0)
+            .map(firstLine)
+            .find((text) => /^INSTRUKSI KERJA\b/i.test(text)) ?? null
+    );
 }
 
 /** Short codes kept in capitals in sheet names. */
@@ -660,3 +666,23 @@ export function reportBook(html: string): DocumentGrid {
 /** The sheets of a grid: a book's sheets, or the single grid itself. */
 export const sheetsOf = (grid: DocumentGrid): DocumentGrid[] =>
     grid.sheets && grid.sheets.length > 0 ? grid.sheets : [grid];
+
+/** A tab colour of its own for every sheet: hues far apart, two shades in turn. */
+export function tabColor(index: number): string {
+    const hue = (205 + index * 137.508) % 360;
+    const lightness = index % 2 === 0 ? 0.42 : 0.6;
+    const channel = (n: number) => {
+        const k = (n + hue / 30) % 12;
+        const value =
+            lightness -
+            0.75 *
+                Math.min(lightness, 1 - lightness) *
+                Math.max(-1, Math.min(k - 3, 9 - k, 1));
+
+        return Math.round(value * 255)
+            .toString(16)
+            .padStart(2, '0');
+    };
+
+    return `FF${channel(0)}${channel(8)}${channel(4)}`.toUpperCase();
+}
