@@ -53,5 +53,23 @@ createInertiaApp({
 // This will set light / dark mode on load...
 initializeTheme();
 
+// Recover once if a browser hits a stale/broken lazy chunk after a deploy.
+window.addEventListener('vite:preloadError', (event) => {
+    try {
+        const key = `vite-preload-reload:${window.location.pathname}`;
+
+        if (sessionStorage.getItem(key)) {
+            return;
+        }
+
+        sessionStorage.setItem(key, '1');
+    } catch {
+        return;
+    }
+
+    event.preventDefault();
+    window.location.reload();
+});
+
 // The service worker that shows push notifications (pengingat jadwal & absen) on the device.
 void registerServiceWorker()?.catch(() => undefined);
