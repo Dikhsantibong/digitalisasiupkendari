@@ -11,7 +11,8 @@ import {
 } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 
-type ViolationCategory = 'logsheet' | 'jadwal' | 'penjadwalan' | 'mutasi';
+export type ViolationCategory =
+    'logsheet' | 'jadwal' | 'penjadwalan' | 'mutasi';
 
 export type ViolatorRow = {
     key: string;
@@ -26,6 +27,8 @@ export type ViolatorRow = {
     total: number;
     shifts: { label: string; count: number }[];
     details: { category: ViolationCategory; text: string }[];
+    /** Every finding in full (jam logsheet, nama jadwal, shift mutasi), for the WhatsApp message. */
+    findings?: { category: ViolationCategory; text: string }[];
 };
 
 export type ViolatorsData = {

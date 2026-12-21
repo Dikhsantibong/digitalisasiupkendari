@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\ActivityLogController;
 use App\Http\Controllers\Admin\AnnouncementBannerController;
 use App\Http\Controllers\Admin\AttendanceLocationController;
+use App\Http\Controllers\Admin\BroadcastController;
 use App\Http\Controllers\Admin\EmployeeController;
 use App\Http\Controllers\Admin\ImpersonationController;
 use App\Http\Controllers\Admin\MachineController;
@@ -75,6 +76,26 @@ Route::middleware(['auth', 'verified'])
         Route::put('banner-pemberitahuan/{banner}', [AnnouncementBannerController::class, 'update'])->name('announcements.update');
         Route::patch('banner-pemberitahuan/{banner}/toggle', [AnnouncementBannerController::class, 'toggle'])->name('announcements.toggle');
         Route::delete('banner-pemberitahuan/{banner}', [AnnouncementBannerController::class, 'destroy'])->name('announcements.destroy');
+
+        // Broadcast WhatsApp otomatis (Fonnte): template, tujuan grup, jadwal harian, riwayat & kirim manual.
+        Route::prefix('broadcast-whatsapp')->name('broadcast.')->group(function (): void {
+            Route::get('/', [BroadcastController::class, 'index'])->name('index');
+            Route::get('status', [BroadcastController::class, 'status'])->name('status');
+            Route::get('grup', [BroadcastController::class, 'groups'])->middleware('throttle:10,1')->name('groups');
+            Route::post('pratinjau', [BroadcastController::class, 'preview'])->name('preview');
+            Route::post('template', [BroadcastController::class, 'storeTemplate'])->name('templates.store');
+            Route::put('template/{template}', [BroadcastController::class, 'updateTemplate'])->name('templates.update');
+            Route::delete('template/{template}', [BroadcastController::class, 'destroyTemplate'])->name('templates.destroy');
+            Route::post('tujuan', [BroadcastController::class, 'storeTarget'])->name('targets.store');
+            Route::put('tujuan/{target}', [BroadcastController::class, 'updateTarget'])->name('targets.update');
+            Route::delete('tujuan/{target}', [BroadcastController::class, 'destroyTarget'])->name('targets.destroy');
+            Route::post('jadwal', [BroadcastController::class, 'storeSchedule'])->name('schedules.store');
+            Route::put('jadwal/{schedule}', [BroadcastController::class, 'updateSchedule'])->name('schedules.update');
+            Route::delete('jadwal/{schedule}', [BroadcastController::class, 'destroySchedule'])->name('schedules.destroy');
+            Route::post('jadwal/{schedule}/kirim-sekarang', [BroadcastController::class, 'runSchedule'])->middleware('throttle:6,1')->name('schedules.run');
+            Route::post('riwayat/{log}/kirim-ulang', [BroadcastController::class, 'retryLog'])->name('logs.retry');
+            Route::post('riwayat/{log}/sudah-manual', [BroadcastController::class, 'markManualDone'])->name('logs.manual-done');
+        });
     });
 
 // Back to the Super Admin from a "masuk sebagai" session (any signed-in user holding one).

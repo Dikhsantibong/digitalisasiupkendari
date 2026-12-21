@@ -48,3 +48,4 @@ Before planning or editing, find the row whose globs match the file's path and r
 | app/Services/Reports/** | .ai/rules/reports.md |
 | app/Http/Controllers/*/LaporanPengusahaanController.php, app/Http/Controllers/*/LaporanController.php, app/Http/Controllers/Concerns/ResolvesUlReport.php | .ai/rules/reports.md |
 | app/Services/Impersonation.php, app/Services/UnsafeConditionSync.php | .ai/rules/services.md |
+| app/Services/Broadcast/**, app/Http/Controllers/Admin/BroadcastController.php, resources/js/pages/admin/broadcast/** | .ai/rules/broadcast.md |

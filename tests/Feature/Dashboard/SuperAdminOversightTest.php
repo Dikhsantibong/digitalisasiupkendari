@@ -611,6 +611,16 @@ class SuperAdminOversightTest extends TestCase
         $this->assertSame(['Andi'], $reguA['members']);
         $this->assertSame(3, $reguA['counts']['logsheet']);
         $this->assertSame('Pagi', explode(' ', $reguA['shifts'][0]['label'])[0]);
+
+        // The WhatsApp message lists every finding in full: hours as ranges, a fully empty day said so.
+        $texts = array_column(array_filter($reguA['findings'], fn (array $f): bool => $f['category'] === 'logsheet'), 'text');
+        $this->assertContains('Sen, 14 Des · CUMMINS #2 · belum diinput sama sekali (3 jam)', $texts);
+        $this->assertContains('Sen, 14 Des · MIRRLEES #1 · belum diinput jam 09.00 (pagi)', $texts);
+        $this->assertContains('Sen, 14 Des · CUMMINS #1 · status mesin belum diperbarui (mesin stop) jam 08.00–10.00 (pagi)', $texts);
+        $this->assertSame(['08:00', '09:00', '10:00'], $responsible[0]['hours']);
+        $mutasi = array_values(array_filter($reguA['findings'], fn (array $f): bool => $f['category'] === 'mutasi'));
+        $this->assertNotEmpty($mutasi);
+        $this->assertMatchesRegularExpression('/^\w{3}, \d+ Des · shift (Pagi|Sore|Malam)(, (Sore|Malam))* · belum /', $mutasi[0]['text']);
         $this->assertNull($rows["team|{$unit->id}|no-shift"]['name']);
         $this->assertSame('Jadwal Shift belum diisi', $rows["team|{$unit->id}|no-shift"]['role']);
         // Each finding counts once: 3 machines × the 6 other days (9–13 and 15 Dec).

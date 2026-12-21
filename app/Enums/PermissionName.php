@@ -207,6 +207,9 @@ enum PermissionName: string
 
     case SettingManage = 'setting.manage';
 
+    /** Broadcast WhatsApp otomatis: template, tujuan grup, jadwal & riwayat (user, 2026-12-21). */
+    case BroadcastManage = 'broadcast.kelola';
+
     case MonitoringView = 'monitoring.view';
 
     case PortalView = 'portal.view';
@@ -390,6 +393,7 @@ enum PermissionName: string
             self::KeuanganSupplierManage => PermissionGroup::Keuangan,
 
             self::SettingManage => PermissionGroup::System,
+            self::BroadcastManage => PermissionGroup::System,
 
             self::MonitoringView => PermissionGroup::Monitoring,
 
@@ -573,6 +577,7 @@ enum PermissionName: string
             self::SlaGabungan => 'Mencetak Laporan SLA gabungan seluruh divisi (PDF & Excel) unit yang diakses',
 
             self::SettingManage => 'Mengelola pengaturan aplikasi',
+            self::BroadcastManage => 'Mengelola broadcast WhatsApp otomatis',
 
             self::MonitoringView => 'Melihat menu Monitoring (kelengkapan input & verifikasi laporan unit yang dapat diakses)',
 

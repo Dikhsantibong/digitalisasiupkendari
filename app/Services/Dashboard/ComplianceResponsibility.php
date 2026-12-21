@@ -102,7 +102,7 @@ class ComplianceResponsibility
      * The shifts (and their regu) the given logsheet hours of `$date` fall in.
      *
      * @param  list<string>  $slots  "HH:MM"
-     * @return list<array{date: string, shift: string, shift_label: string, slots: int, regus: list<array{regu: string, leader_name: string|null, members: list<string>}>}>
+     * @return list<array{date: string, shift: string, shift_label: string, slots: int, hours: list<string>, regus: list<array{regu: string, leader_name: string|null, members: list<string>}>}>
      */
     public function forSlots(int $unitId, string $date, array $slots): array
     {
@@ -112,13 +112,15 @@ class ComplianceResponsibility
             $shift = MutasiShiftWindow::shiftForHour($hour);
             $shiftDate = $shift === 'malam' && $hour < 8 ? Carbon::parse($date)->subDay()->toDateString() : $date;
             $key = $shiftDate.'|'.$shift;
-            $groups[$key] ??= ['date' => $shiftDate, 'shift' => $shift, 'slots' => 0];
+            $groups[$key] ??= ['date' => $shiftDate, 'shift' => $shift, 'slots' => 0, 'hours' => []];
             $groups[$key]['slots']++;
+            $groups[$key]['hours'][] = substr($slot, 0, 5);
         }
 
         return array_values(array_map(fn (array $group): array => [
             ...$this->shift($unitId, $group['date'], $group['shift']),
             'slots' => $group['slots'],
+            'hours' => $group['hours'],
         ], $groups));
     }
 
@@ -178,6 +180,11 @@ class ComplianceResponsibility
                 $rows[$key]['details'][] = ['category' => $category, 'text' => $detail];
             }
         };
+        // Every finding in full (no cap) for the WhatsApp message & reports: jam logsheet, nama jadwal, shift mutasi.
+        // A logsheet finding carries its machine apart, so machines with the same day & hours share one line.
+        $find = function (string $key, string $category, string $date, string $text, ?string $subject = null) use (&$rows): void {
+            $rows[$key]['findings'][] = ['category' => $category, 'date' => $date, 'text' => $text, 'subject' => $subject];
+        };
 
         $reguRow = fn (int $unitId, string $unitName, array $regu): array => [
             'kind' => 'regu',
@@ -207,15 +214,23 @@ class ComplianceResponsibility
                     : array_map(fn (array $regu): array => ["regu|{$item['unit_id']}|{$regu['regu']}", $reguRow($item['unit_id'], $item['unit_name'], $regu)], $shift['regus']);
 
                 foreach ($targets as [$key, $base]) {
-                    $perRow[$key] ??= ['base' => $base, 'shifts' => [], 'labels' => []];
+                    $perRow[$key] ??= ['base' => $base, 'shifts' => [], 'labels' => [], 'hours' => []];
                     $perRow[$key]['shifts'][] = $shift['slots'].' jam '.$shift['shift'];
                     $perRow[$key]['labels'][] = ucfirst($shift['shift']);
+                    $perRow[$key]['hours'][] = $this->hourRanges($shift['hours'] ?? []).' ('.$shift['shift'].')';
                 }
             }
 
             foreach ($perRow as $key => $target) {
                 $detail = $this->shortDate($item['date']).' · '.$item['machine_name'].' · '.$item['issue_label'].' ('.implode(', ', $target['shifts']).')';
                 $add($key, $target['base'], 'logsheet', $detail, $target['labels'][0]);
+                $wholeDay = count($perRow) === 1 && $item['expected_slots'] > 0 && $item['missing_slots_count'] >= $item['expected_slots'];
+                $what = match (true) {
+                    $item['issue_type'] === 'stop_tanpa_status' => 'status mesin belum diperbarui (mesin stop) jam '.implode('; ', $target['hours']),
+                    $wholeDay => 'belum diinput sama sekali ('.$item['expected_slots'].' jam)',
+                    default => 'belum diinput jam '.implode('; ', $target['hours']),
+                };
+                $find($key, 'logsheet', $item['date'], $what, $item['machine_name']);
                 foreach (array_slice(array_unique($target['labels']), 1) as $label) {
                     $rows[$key]['shifts'][$label] = ($rows[$key]['shifts'][$label] ?? 0) + 1;
                 }
@@ -229,20 +244,24 @@ class ComplianceResponsibility
 
             if ($responsible === null || $responsible['regus'] === []) {
                 $add("team|{$item['unit_id']}|no-shift", $teamRow($item['unit_id'], $item['unit_name'], 'Jadwal Shift belum diisi'), 'mutasi', $detail, $shiftLabel);
+                $find("team|{$item['unit_id']}|no-shift", 'mutasi', $item['date'], mb_strtolower($item['status_label']), ucfirst($item['shift']));
 
                 continue;
             }
 
             foreach ($responsible['regus'] as $regu) {
                 $add("regu|{$item['unit_id']}|{$regu['regu']}", $reguRow($item['unit_id'], $item['unit_name'], $regu), 'mutasi', $detail.' ('.strtolower($responsible['role']).')', $shiftLabel);
+                $find("regu|{$item['unit_id']}|{$regu['regu']}", 'mutasi', $item['date'], mb_strtolower($item['status_label']).' (sebagai '.strtolower($responsible['role']).')', ucfirst($item['shift']));
             }
         }
 
         foreach ($sections['missed_schedules']['items'] ?? [] as $item) {
             $detail = $this->shortDate($item['date']).' · '.$item['module_label'].' · '.$item['title'];
+            $findingText = $this->longDate($item['date']).' · '.$item['module_label'].' · '.$item['title'];
 
             if ($item['assignment_type'] === 'regu' && $item['regu']) {
                 $add("regu|{$item['unit_id']}|{$item['regu']}", $reguRow($item['unit_id'], $item['unit_name'], $this->regu($item['unit_id'], $item['regu'])), 'jadwal', $detail);
+                $find("regu|{$item['unit_id']}|{$item['regu']}", 'jadwal', $item['date'], $findingText);
             } elseif ($item['assignment_type'] === 'personal') {
                 $add("person|{$item['unit_id']}|{$item['assignee_label']}", [
                     'kind' => 'person',
@@ -253,8 +272,10 @@ class ComplianceResponsibility
                     'unit_id' => $item['unit_id'],
                     'unit_name' => $item['unit_name'],
                 ], 'jadwal', $detail);
+                $find("person|{$item['unit_id']}|{$item['assignee_label']}", 'jadwal', $item['date'], $findingText);
             } else {
                 $add("team|{$item['unit_id']}|{$item['module']}", $teamRow($item['unit_id'], $item['unit_name'], 'Tim '.$item['module_label'].' (tanpa PIC)'), 'jadwal', $detail);
+                $find("team|{$item['unit_id']}|{$item['module']}", 'jadwal', $item['date'], $findingText);
             }
         }
 
@@ -273,6 +294,9 @@ class ComplianceResponsibility
                 'unit_id' => $item['unit_id'],
                 'unit_name' => $item['unit_name'],
             ], 'penjadwalan', $detail);
+            foreach ($labels as $label) {
+                $find($key, 'penjadwalan', '', $item['module_label'].' · '.$label);
+            }
             // A coordinator owes every missing schedule, not one row.
             $rows[$key]['counts']['penjadwalan'] += $item['missing_count'] - 1;
             $rows[$key]['total'] += $item['missing_count'] - 1;
@@ -280,6 +304,7 @@ class ComplianceResponsibility
 
         $list = array_values(array_map(function (array $row): array {
             arsort($row['shifts']);
+            $row['findings'] = $this->mergeFindings($row['findings'] ?? []);
             $row['shifts'] = array_map(fn (string $label, int $count): array => ['label' => $label, 'count' => $count], array_keys($row['shifts']), $row['shifts']);
 
             return $row;
@@ -321,6 +346,74 @@ class ComplianceResponsibility
             'shift_label' => ucfirst($shift).' ('.(OperatorMutasi::SHIFTS[$shift] ?? '').')',
             'regus' => array_map(fn (string $code): array => $this->regu($unitId, $code), $codes),
         ];
+    }
+
+    /**
+     * Sorted by category & date; findings of one day with the same text become
+     * one line naming every machine (logsheet) or shift (mutasi, Pagi→Malam).
+     *
+     * @param  list<array{category: string, date: string, text: string, subject: string|null}>  $findings
+     * @return list<array{category: string, text: string}>
+     */
+    private function mergeFindings(array $findings): array
+    {
+        $merged = [];
+        foreach ($findings as $finding) {
+            $key = $finding['category'].'|'.$finding['date'].'|'.$finding['text'];
+            $merged[$key] ??= [...$finding, 'subjects' => []];
+            if ($finding['subject'] !== null) {
+                $merged[$key]['subjects'][] = $finding['subject'];
+            }
+        }
+
+        uasort($merged, fn (array $a, array $b): int => [$a['category'], $a['date']] <=> [$b['category'], $b['date']]);
+
+        $shiftOrder = ['Pagi' => 0, 'Sore' => 1, 'Malam' => 2];
+
+        return array_values(array_map(function (array $f) use ($shiftOrder): array {
+            if ($f['subjects'] === []) {
+                return ['category' => $f['category'], 'text' => $f['text']];
+            }
+
+            $subjects = array_values(array_unique($f['subjects']));
+            if ($f['category'] === 'mutasi') {
+                usort($subjects, fn (string $a, string $b): int => ($shiftOrder[$a] ?? 9) <=> ($shiftOrder[$b] ?? 9));
+            }
+            $subject = ($f['category'] === 'mutasi' ? 'shift ' : '').implode(', ', $subjects);
+
+            return ['category' => $f['category'], 'text' => $this->longDate($f['date']).' · '.$subject.' · '.$f['text']];
+        }, $merged));
+    }
+
+    /** "Sen, 14 Des". */
+    private function longDate(string $date): string
+    {
+        $carbon = Carbon::parse($date);
+
+        return mb_substr(Indonesian::dayName($carbon), 0, 3).', '.$this->shortDate($date);
+    }
+
+    /**
+     * Hourly slots as ranges: ["08:00","09:00","10:00","14:00"] → "08.00–10.00, 14.00".
+     *
+     * @param  list<string>  $hours
+     */
+    private function hourRanges(array $hours): string
+    {
+        $minutes = array_values(array_unique(array_map(fn (string $h): int => ((int) substr($h, 0, 2)) * 60 + (int) substr($h, 3, 2), $hours)));
+        sort($minutes);
+        $label = fn (int $m): string => sprintf('%02d.%02d', intdiv($m, 60), $m % 60);
+        $ranges = [];
+        foreach ($minutes as $minute) {
+            $last = count($ranges) - 1;
+            if ($last >= 0 && $minute - $ranges[$last][1] === 60) {
+                $ranges[$last][1] = $minute;
+            } else {
+                $ranges[] = [$minute, $minute];
+            }
+        }
+
+        return implode(', ', array_map(fn (array $r): string => $r[0] === $r[1] ? $label($r[0]) : $label($r[0]).'–'.$label($r[1]), $ranges));
     }
 
     private function shortDate(string $date): string

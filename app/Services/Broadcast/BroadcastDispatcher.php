@@ -1,0 +1,205 @@
+<?php
+
+namespace App\Services\Broadcast;
+
+use App\Enums\BroadcastStatus;
+use App\Models\BroadcastLog;
+use App\Models\BroadcastSchedule;
+use App\Models\BroadcastTarget;
+use App\Models\User;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Broadcast WhatsApp otomatis (user, 2026-12-21), run every minute by
+ * `broadcast:kirim` — no queue worker needed:
+ *
+ * 1. queueDue(): each active schedule due now (its time passed today, on its
+ *    weekdays, not yet run today) composes one message per active destination
+ *    into broadcast_logs. dedupe_key "jadwal|schedule|target|date" makes a
+ *    second run of the same day a no-op.
+ * 2. process(): sends the waiting messages, one by one with a pause between
+ *    them. Each is tried on the main number, then the backup number when the
+ *    main one is blocked. A temporary failure is retried later (5, 15 min);
+ *    when nothing can send it, it goes to the manual fallback.
+ */
+class BroadcastDispatcher
+{
+    public function __construct(
+        private readonly MessageComposer $composer,
+        private readonly BroadcastGateways $gateways,
+        private readonly BroadcastFallback $fallback,
+    ) {}
+
+    /**
+     * @return Collection<int, BroadcastLog> the messages queued
+     */
+    public function queueDue(Carbon $now): Collection
+    {
+        $queued = collect();
+
+        BroadcastSchedule::query()->where('is_active', true)->with(['template', 'targets.unit'])->get()
+            ->filter(fn (BroadcastSchedule $schedule): bool => $schedule->isDue($now))
+            ->each(function (BroadcastSchedule $schedule) use ($now, $queued): void {
+                $queued->push(...$this->queueSchedule($schedule, $now));
+                $schedule->update(['last_run_on' => $now->toDateString()]);
+            });
+
+        return $queued;
+    }
+
+    /**
+     * Messages of one schedule for its destinations. $manual (Kirim sekarang)
+     * gets its own key, so it does not block the day's automatic run.
+     *
+     * @return list<BroadcastLog>
+     */
+    public function queueSchedule(BroadcastSchedule $schedule, Carbon $now, ?User $by = null, bool $manual = false): array
+    {
+        if (! $schedule->template?->is_active) {
+            return [];
+        }
+
+        $date = $schedule->dataDate($now);
+        $logs = [];
+
+        foreach ($schedule->targets->where('is_active', true) as $target) {
+            /** @var BroadcastTarget $target */
+            $key = $manual
+                ? "manual|{$schedule->id}|{$target->id}|{$date->toDateString()}|".$now->format('YmdHis')
+                : "jadwal|{$schedule->id}|{$target->id}|{$date->toDateString()}";
+
+            $log = BroadcastLog::query()->firstOrCreate(['dedupe_key' => $key], [
+                'broadcast_schedule_id' => $schedule->id,
+                'broadcast_template_id' => $schedule->broadcast_template_id,
+                'broadcast_target_id' => $target->id,
+                'target_name' => $target->name,
+                'destination' => $target->destination,
+                'data_date' => $date->toDateString(),
+                'message' => $this->composer->compose($schedule->template, new BroadcastContext($date, $target->unit)),
+                'status' => BroadcastStatus::Pending,
+                'triggered_by' => $by?->id,
+            ]);
+
+            if ($log->wasRecentlyCreated) {
+                $logs[] = $log;
+            }
+        }
+
+        return $logs;
+    }
+
+    /**
+     * Sends the messages waiting now.
+     *
+     * @return array{sent: int, retry: int, manual: int}
+     */
+    public function process(Carbon $now, int $limit = 50): array
+    {
+        $counts = ['sent' => 0, 'retry' => 0, 'manual' => 0];
+        $handedOver = collect();
+        $numberBlocked = false;
+        $delay = max(0, (int) config('wa_broadcast.delay_seconds', 8));
+
+        $logs = BroadcastLog::query()
+            ->whereIn('status', [BroadcastStatus::Pending->value, BroadcastStatus::Retry->value])
+            ->where(fn ($query) => $query->whereNull('next_attempt_at')->orWhere('next_attempt_at', '<=', $this->stored($now)))
+            ->orderBy('id')
+            ->limit($limit)
+            ->get();
+
+        foreach ($logs as $index => $log) {
+            if ($index > 0 && $delay > 0) {
+                sleep($delay);
+            }
+
+            // Another run may have taken it meanwhile.
+            $claimed = DB::table('broadcast_logs')->where('id', $log->id)->where('status', $log->status->value)->where('attempts', $log->attempts)
+                ->update(['attempts' => $log->attempts + 1, 'updated_at' => now()]);
+            if ($claimed === 0) {
+                continue;
+            }
+            $log->attempts++;
+
+            $outcome = $this->deliver($log, $now);
+            $counts[$outcome['status']]++;
+            if ($outcome['status'] === 'manual') {
+                $handedOver->push($log);
+                $numberBlocked = $numberBlocked || $outcome['blocked'];
+            }
+        }
+
+        $this->fallback->notify($handedOver, $numberBlocked);
+
+        return $counts;
+    }
+
+    /**
+     * Tries the gateways in order for one message.
+     *
+     * @return array{status: 'sent'|'retry'|'manual', blocked: bool}
+     */
+    public function deliver(BroadcastLog $log, Carbon $now): array
+    {
+        $errors = [];
+        $allBlocked = true;
+
+        foreach ($this->gateways->chain() as $gateway) {
+            $result = $gateway->send($log->destination, $log->message);
+
+            if ($result->sent) {
+                $log->update([
+                    'status' => BroadcastStatus::Sent,
+                    'driver' => $this->gateways->driver(),
+                    'sent_via' => $gateway->name(),
+                    'provider_message_id' => $result->messageId,
+                    'error' => $errors === [] ? null : implode(' | ', $errors),
+                    'sent_at' => $this->stored($now),
+                    'next_attempt_at' => null,
+                ]);
+
+                return ['status' => 'sent', 'blocked' => false];
+            }
+
+            $errors[] = "[{$gateway->name()}] {$result->error}";
+
+            if ($result->permanent) {
+                $this->fallback->handOver($log, implode(' | ', $errors));
+
+                return ['status' => 'manual', 'blocked' => false];
+            }
+
+            // Only a blocked number moves on to the next one; a temporary error is retried later.
+            if (! $result->blocked) {
+                $allBlocked = false;
+                break;
+            }
+        }
+
+        $error = implode(' | ', $errors);
+
+        if ($allBlocked || $log->attempts >= max(1, (int) config('wa_broadcast.max_attempts', 3))) {
+            $this->fallback->handOver($log, $error);
+
+            return ['status' => 'manual', 'blocked' => $allBlocked];
+        }
+
+        $waits = (array) config('wa_broadcast.retry_minutes', [5, 15]);
+        $minutes = (int) ($waits[$log->attempts - 1] ?? end($waits) ?: 15);
+        $log->update([
+            'status' => BroadcastStatus::Retry,
+            'driver' => $this->gateways->driver(),
+            'error' => $error,
+            'next_attempt_at' => $this->stored($now->copy()->addMinutes($minutes)),
+        ]);
+
+        return ['status' => 'retry', 'blocked' => false];
+    }
+
+    /** Timestamps are stored in the app timezone (UTC); $now is WITA. */
+    private function stored(Carbon $moment): Carbon
+    {
+        return $moment->copy()->setTimezone(config('app.timezone'));
+    }
+}

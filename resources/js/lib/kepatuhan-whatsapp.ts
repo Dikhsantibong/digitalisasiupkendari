@@ -1,8 +1,22 @@
 import type { SuperAdminOversightData } from '@/components/dashboard/super-admin-oversight';
-import type { ViolatorsData } from '@/components/monitoring/kepatuhan-violators';
+import type {
+    ViolationCategory,
+    ViolatorsData,
+} from '@/components/monitoring/kepatuhan-violators';
 
 /** How many regu / orang the message names before "dan N lainnya" (a chat, not a report). */
 const MAX_ROWS = 30;
+
+/** Findings listed per category of one regu / orang before "dan N lainnya". */
+const MAX_FINDINGS = 15;
+
+/** The order and wording of the finding groups. */
+const CATEGORY_TITLES: [ViolationCategory, string][] = [
+    ['logsheet', 'Logsheet belum diinput'],
+    ['mutasi', 'Lembar mutasi belum lengkap'],
+    ['jadwal', 'Tugas terjadwal belum diinput'],
+    ['penjadwalan', 'Jadwal bulanan belum dibuat'],
+];
 
 /** "Selamat pagi/siang/sore/malam" by the reader's clock. */
 function greeting(now: Date): string {
@@ -78,32 +92,31 @@ export function kepatuhanWhatsappText(
             lines.push(`   Anggota: ${row.members.join(', ')}`);
         }
 
-        (
-            [
-                ['Logsheet belum diinput', row.counts.logsheet],
-                [
-                    'Lembar mutasi belum dibuat/diserahkan/diterima',
-                    row.counts.mutasi,
-                ],
-                ['Tugas terjadwal belum diinput', row.counts.jadwal],
-                ['Jadwal bulanan belum dibuat', row.counts.penjadwalan],
-            ] as const
-        )
-            .filter(([, count]) => count > 0)
-            .forEach(([label, count]) => lines.push(`   • ${label}: ${count}`));
+        const findings = row.findings ?? row.details;
 
-        if (row.shifts.length > 0) {
-            const order = ['pagi', 'sore', 'malam'];
-            const rank = (label: string) => {
-                const at = order.indexOf(label.split(' ')[0].toLowerCase());
+        CATEGORY_TITLES.forEach(([category, title]) => {
+            const items = findings.filter(
+                (finding) => finding.category === category,
+            );
+            const count = row.counts[category];
 
-                return at === -1 ? order.length : at;
-            };
-            const shifts = [...row.shifts]
-                .map((shift) => shift.label)
-                .sort((a, b) => rank(a) - rank(b));
-            lines.push(`   Shift: ${shifts.join(', ')}`);
-        }
+            if (count === 0) {
+                return;
+            }
+
+            lines.push(`   _${title} (${count}):_`);
+            items
+                .slice(0, MAX_FINDINGS)
+                .forEach((finding) => lines.push(`   - ${finding.text}`));
+
+            if (items.length > MAX_FINDINGS) {
+                lines.push(
+                    `   - … dan ${items.length - MAX_FINDINGS} lainnya (lihat aplikasi)`,
+                );
+            }
+        });
+
+        lines.push('');
     });
 
     if (rows.length > MAX_ROWS) {
@@ -113,7 +126,12 @@ export function kepatuhanWhatsappText(
     }
 
     const total = (value: number | undefined) => value ?? 0;
-    lines.push('', '*Ringkasan:*');
+
+    if (lines[lines.length - 1] !== '') {
+        lines.push('');
+    }
+
+    lines.push('*Ringkasan:*');
 
     if (oversight.logsheet_issues) {
         lines.push(

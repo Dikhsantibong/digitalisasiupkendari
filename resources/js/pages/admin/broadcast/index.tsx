@@ -1,0 +1,1594 @@
+import { Head, router } from '@inertiajs/react';
+import {
+    CheckCircle2,
+    Copy,
+    Eye,
+    Loader2,
+    Pencil,
+    Plus,
+    RefreshCw,
+    Send,
+    Trash2,
+    Users,
+    Wifi,
+} from 'lucide-react';
+import { Fragment, useState } from 'react';
+import type { ReactNode } from 'react';
+import { toast } from 'sonner';
+import { PageHeader } from '@/components/page-header';
+import { StatusBadge } from '@/components/status-badge';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from '@/components/ui/table';
+import { Textarea } from '@/components/ui/textarea';
+import { copyText } from '@/lib/kepatuhan-whatsapp';
+import { cn } from '@/lib/utils';
+import { dashboard } from '@/routes';
+import broadcast from '@/routes/admin/broadcast';
+import type { Tone } from '@/types';
+
+type TabKey = 'jadwal' | 'tujuan' | 'template' | 'riwayat';
+
+type Template = {
+    id: number;
+    name: string;
+    body: string;
+    description: string | null;
+    is_active: boolean;
+};
+
+type Target = {
+    id: number;
+    name: string;
+    type: 'group' | 'number';
+    destination: string;
+    unit_id: number | null;
+    unit_name: string | null;
+    is_active: boolean;
+};
+
+type Schedule = {
+    id: number;
+    name: string;
+    broadcast_template_id: number;
+    template_name: string | null;
+    send_time: string;
+    days: number[];
+    data_day: 'kemarin' | 'hari_ini';
+    target_ids: number[];
+    is_active: boolean;
+    last_run_on: string | null;
+};
+
+type LogStatus = 'pending' | 'retry' | 'sent' | 'manual' | 'manual_done';
+
+type Log = {
+    id: number;
+    target_name: string;
+    destination: string;
+    message: string;
+    attempts: number;
+    sent_via: string | null;
+    error: string | null;
+    data_date: string;
+    status: LogStatus;
+    status_label: string;
+    sent_at: string | null;
+    created_at: string | null;
+    next_attempt_at: string | null;
+};
+
+type GatewayNumber = {
+    label: string;
+    configured: boolean;
+    connected: boolean | null;
+    number?: string | null;
+    quota?: string | null;
+    expired?: string | null;
+    package?: string | null;
+    error: string | null;
+};
+
+type Gateway = { driver: string; numbers: GatewayNumber[] };
+
+type Props = {
+    tab: TabKey;
+    gateway: Gateway;
+    templates: Template[];
+    targets: Target[];
+    schedules: Schedule[];
+    logs: Log[];
+    units: { id: number; name: string }[];
+    blocks: { key: string; label: string; description: string }[];
+    placeholders: Record<string, string>;
+    day_labels: Record<string, string>;
+    data_days: Record<string, string>;
+    target_types: Record<string, string>;
+};
+
+const STATUS_TONE: Record<LogStatus, Tone> = {
+    pending: 'info',
+    retry: 'warning',
+    sent: 'success',
+    manual: 'danger',
+    manual_done: 'neutral',
+};
+
+const SELECT_CLASS =
+    'h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:border-ring focus-visible:outline-none';
+
+/** The Laravel XSRF cookie for a fetch POST (Inertia sends it the same way). */
+const xsrfToken = (): string =>
+    decodeURIComponent(
+        document.cookie
+            .split('; ')
+            .find((c) => c.startsWith('XSRF-TOKEN='))
+            ?.split('=')[1] ?? '',
+    );
+
+/**
+ * Broadcast WhatsApp otomatis (user, 2026-12-21): jadwal harian, tujuan grup,
+ * template chat dengan blok data, dan riwayat — pesan yang gagal dikirim
+ * (nomor diblokir/terputus) bisa disalin dan ditempel manual di sini.
+ */
+export default function BroadcastPage(props: Props) {
+    const [tab, setTab] = useState<TabKey>(props.tab);
+
+    const tabs: { key: TabKey; label: string; count?: number }[] = [
+        { key: 'jadwal', label: 'Jadwal', count: props.schedules.length },
+        { key: 'tujuan', label: 'Tujuan Grup', count: props.targets.length },
+        {
+            key: 'template',
+            label: 'Template Pesan',
+            count: props.templates.length,
+        },
+        {
+            key: 'riwayat',
+            label: 'Riwayat',
+            count:
+                props.logs.filter((log) => log.status === 'manual').length ||
+                undefined,
+        },
+    ];
+
+    return (
+        <>
+            <Head title="Broadcast WhatsApp" />
+            <div className="flex flex-1 flex-col gap-5 p-4 md:p-6">
+                <PageHeader
+                    title="Broadcast WhatsApp"
+                    description="Kirim laporan harian otomatis ke grup WhatsApp lewat Fonnte. Jika nomor diblokir atau terputus, pesan dialihkan ke nomor cadangan, lalu ke kirim manual."
+                />
+
+                <GatewayCard gateway={props.gateway} />
+
+                <div className="flex flex-wrap gap-1 border-b border-border">
+                    {tabs.map((item) => (
+                        <button
+                            key={item.key}
+                            type="button"
+                            onClick={() => setTab(item.key)}
+                            className={cn(
+                                '-mb-px cursor-pointer border-b-2 px-3 py-2 text-sm font-medium',
+                                tab === item.key
+                                    ? 'border-primary text-foreground'
+                                    : 'border-transparent text-muted-foreground hover:text-foreground',
+                            )}
+                        >
+                            {item.label}
+                            {item.count !== undefined && (
+                                <span
+                                    className={cn(
+                                        'ml-1.5 rounded px-1.5 text-xs',
+                                        item.key === 'riwayat'
+                                            ? 'bg-destructive/10 text-destructive'
+                                            : 'bg-muted text-muted-foreground',
+                                    )}
+                                >
+                                    {item.count}
+                                </span>
+                            )}
+                        </button>
+                    ))}
+                </div>
+
+                {tab === 'jadwal' && <SchedulesTab {...props} />}
+                {tab === 'tujuan' && <TargetsTab {...props} />}
+                {tab === 'template' && <TemplatesTab {...props} />}
+                {tab === 'riwayat' && <LogsTab logs={props.logs} />}
+            </div>
+        </>
+    );
+}
+
+function GatewayCard({ gateway: initial }: { gateway: Gateway }) {
+    const [gateway, setGateway] = useState(initial);
+    const [checking, setChecking] = useState(false);
+
+    const check = async () => {
+        setChecking(true);
+
+        try {
+            const response = await fetch(broadcast.status().url, {
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin',
+            });
+            setGateway((await response.json()) as Gateway);
+        } catch {
+            toast.error('Gagal membaca status. Coba lagi.');
+        } finally {
+            setChecking(false);
+        }
+    };
+
+    return (
+        <div className="flex flex-wrap items-start gap-4 rounded-md border border-border bg-card p-4">
+            <div className="min-w-48 flex-1">
+                <div className="text-xs font-medium text-muted-foreground">
+                    Pengirim
+                </div>
+                <div className="mt-1 text-sm font-semibold">
+                    {gateway.driver === 'fonnte'
+                        ? 'Fonnte (kirim sungguhan)'
+                        : 'Mode log — pesan hanya dicatat, tidak dikirim'}
+                </div>
+                {gateway.driver !== 'fonnte' && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                        Untuk mengirim sungguhan, isi
+                        WA_BROADCAST_DRIVER=fonnte, FONNTE_TOKEN dan
+                        (disarankan) FONNTE_BACKUP_TOKEN di .env server.
+                    </p>
+                )}
+            </div>
+            {gateway.numbers.map((number) => (
+                <div
+                    key={number.label}
+                    className="min-w-48 rounded-md border border-border px-3 py-2"
+                >
+                    <div className="text-xs font-medium text-muted-foreground capitalize">
+                        Nomor {number.label}
+                    </div>
+                    <div className="mt-1 flex items-center gap-2 text-sm">
+                        {!number.configured ? (
+                            <StatusBadge tone="neutral">
+                                Belum diatur
+                            </StatusBadge>
+                        ) : number.connected === true ? (
+                            <StatusBadge tone="success">Terhubung</StatusBadge>
+                        ) : number.connected === false ? (
+                            <StatusBadge tone="danger">Terputus</StatusBadge>
+                        ) : (
+                            <StatusBadge tone="info">Diatur</StatusBadge>
+                        )}
+                        {number.number && (
+                            <span className="text-muted-foreground">
+                                {number.number}
+                            </span>
+                        )}
+                    </div>
+                    {(number.quota || number.expired) && (
+                        <div className="mt-1 text-xs text-muted-foreground">
+                            {number.package && `${number.package} · `}
+                            {number.quota && `Kuota ${number.quota}`}
+                            {number.expired && ` · s.d. ${number.expired}`}
+                        </div>
+                    )}
+                    {number.error && (
+                        <div className="mt-1 max-w-64 text-xs text-destructive">
+                            {number.error}
+                        </div>
+                    )}
+                </div>
+            ))}
+            {gateway.driver === 'fonnte' && (
+                <Button
+                    type="button"
+                    variant="outline"
+                    onClick={check}
+                    disabled={checking}
+                    className="gap-1.5 self-center"
+                >
+                    {checking ? (
+                        <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                        <Wifi className="size-4" />
+                    )}
+                    Cek koneksi
+                </Button>
+            )}
+        </div>
+    );
+}
+
+function DeleteButton({ url, label }: { url: string; label: string }) {
+    return (
+        <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            title={`Hapus ${label}`}
+            onClick={() => {
+                if (
+                    window.confirm(
+                        `Hapus ${label}? Tindakan ini tidak dapat dibatalkan.`,
+                    )
+                ) {
+                    router.delete(url, { preserveScroll: true });
+                }
+            }}
+        >
+            <Trash2 className="size-4 text-destructive" />
+        </Button>
+    );
+}
+
+function EmptyRow({
+    colSpan,
+    children,
+}: {
+    colSpan: number;
+    children: ReactNode;
+}) {
+    return (
+        <TableRow>
+            <TableCell
+                colSpan={colSpan}
+                className="py-8 text-center text-sm text-muted-foreground"
+            >
+                {children}
+            </TableCell>
+        </TableRow>
+    );
+}
+
+/* ----------------------------------------------------------------- Jadwal */
+
+function SchedulesTab({
+    schedules,
+    templates,
+    targets,
+    day_labels,
+    data_days,
+}: Props) {
+    const [editing, setEditing] = useState<Schedule | 'new' | null>(null);
+    const targetName = (id: number) =>
+        targets.find((t) => t.id === id)?.name ?? `#${id}`;
+
+    return (
+        <section className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2">
+                <p className="text-sm text-muted-foreground">
+                    Jadwal dijalankan otomatis setiap hari pada jamnya (WITA).
+                    Jika server sempat mati di jam itu, pesan tetap dikirim
+                    sekali begitu server menyala di hari yang sama.
+                </p>
+                <Button
+                    type="button"
+                    onClick={() => setEditing('new')}
+                    disabled={templates.length === 0 || targets.length === 0}
+                    title={
+                        templates.length === 0 || targets.length === 0
+                            ? 'Buat template dan tujuan grup lebih dulu'
+                            : undefined
+                    }
+                    className="gap-1.5"
+                >
+                    <Plus className="size-4" /> Tambah Jadwal
+                </Button>
+            </div>
+            <div className="rounded-md border border-border">
+                <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead>Nama</TableHead>
+                            <TableHead>Jam</TableHead>
+                            <TableHead>Hari</TableHead>
+                            <TableHead>Template</TableHead>
+                            <TableHead>Tujuan</TableHead>
+                            <TableHead>Status</TableHead>
+                            <TableHead className="text-right">Aksi</TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {schedules.length === 0 && (
+                            <EmptyRow colSpan={7}>
+                                Belum ada jadwal. Buat template dan tujuan grup,
+                                lalu tambahkan jadwal.
+                            </EmptyRow>
+                        )}
+                        {schedules.map((schedule) => (
+                            <TableRow key={schedule.id}>
+                                <TableCell className="font-medium">
+                                    {schedule.name}
+                                    <div className="text-xs text-muted-foreground">
+                                        {data_days[schedule.data_day]}
+                                    </div>
+                                </TableCell>
+                                <TableCell>{schedule.send_time} WITA</TableCell>
+                                <TableCell className="text-xs">
+                                    {schedule.days.length === 0
+                                        ? 'Setiap hari'
+                                        : schedule.days
+                                              .map((d) =>
+                                                  day_labels[d]?.slice(0, 3),
+                                              )
+                                              .join(', ')}
+                                </TableCell>
+                                <TableCell>{schedule.template_name}</TableCell>
+                                <TableCell className="max-w-64 text-xs">
+                                    {schedule.target_ids
+                                        .map(targetName)
+                                        .join(', ')}
+                                </TableCell>
+                                <TableCell>
+                                    <StatusBadge
+                                        tone={
+                                            schedule.is_active
+                                                ? 'success'
+                                                : 'neutral'
+                                        }
+                                    >
+                                        {schedule.is_active
+                                            ? 'Aktif'
+                                            : 'Nonaktif'}
+                                    </StatusBadge>
+                                    {schedule.last_run_on && (
+                                        <div className="mt-1 text-xs text-muted-foreground">
+                                            Terakhir {schedule.last_run_on}
+                                        </div>
+                                    )}
+                                </TableCell>
+                                <TableCell className="text-right whitespace-nowrap">
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon"
+                                        title="Kirim sekarang"
+                                        onClick={() => {
+                                            if (
+                                                window.confirm(
+                                                    `Kirim "${schedule.name}" sekarang ke ${schedule.target_ids.length} tujuan?`,
+                                                )
+                                            ) {
+                                                router.post(
+                                                    broadcast.schedules.run(
+                                                        schedule.id,
+                                                    ).url,
+                                                );
+                                            }
+                                        }}
+                                    >
+                                        <Send className="size-4" />
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon"
+                                        title="Ubah"
+                                        onClick={() => setEditing(schedule)}
+                                    >
+                                        <Pencil className="size-4" />
+                                    </Button>
+                                    <DeleteButton
+                                        url={
+                                            broadcast.schedules.destroy(
+                                                schedule.id,
+                                            ).url
+                                        }
+                                        label={`jadwal ${schedule.name}`}
+                                    />
+                                </TableCell>
+                            </TableRow>
+                        ))}
+                    </TableBody>
+                </Table>
+            </div>
+            {editing && (
+                <ScheduleDialog
+                    schedule={editing === 'new' ? null : editing}
+                    templates={templates}
+                    targets={targets}
+                    dayLabels={day_labels}
+                    dataDays={data_days}
+                    onClose={() => setEditing(null)}
+                />
+            )}
+        </section>
+    );
+}
+
+function ScheduleDialog({
+    schedule,
+    templates,
+    targets,
+    dayLabels,
+    dataDays,
+    onClose,
+}: {
+    schedule: Schedule | null;
+    templates: Template[];
+    targets: Target[];
+    dayLabels: Record<string, string>;
+    dataDays: Record<string, string>;
+    onClose: () => void;
+}) {
+    const [form, setForm] = useState({
+        name: schedule?.name ?? '',
+        broadcast_template_id:
+            schedule?.broadcast_template_id ?? templates[0]?.id ?? 0,
+        send_time: schedule?.send_time ?? '07:00',
+        days: schedule?.days ?? [],
+        data_day: schedule?.data_day ?? 'kemarin',
+        target_ids: schedule?.target_ids ?? [],
+        is_active: schedule?.is_active ?? true,
+    });
+    const [errors, setErrors] = useState<Record<string, string>>({});
+    const [saving, setSaving] = useState(false);
+
+    const toggle = (list: number[], value: number) =>
+        list.includes(value)
+            ? list.filter((v) => v !== value)
+            : [...list, value];
+
+    const submit = () => {
+        setSaving(true);
+        const options = {
+            preserveScroll: true,
+            onError: (e: Record<string, string>) => setErrors(e),
+            onSuccess: onClose,
+            onFinish: () => setSaving(false),
+        };
+
+        if (schedule) {
+            router.put(
+                broadcast.schedules.update(schedule.id).url,
+                form,
+                options,
+            );
+        } else {
+            router.post(broadcast.schedules.store().url, form, options);
+        }
+    };
+
+    return (
+        <Dialog open onOpenChange={(open) => !open && onClose()}>
+            <DialogContent className="sm:max-w-xl">
+                <DialogHeader>
+                    <DialogTitle>
+                        {schedule ? 'Ubah Jadwal' : 'Tambah Jadwal'}
+                    </DialogTitle>
+                    <DialogDescription>
+                        Template dikirim ke tujuan yang dipilih setiap hari pada
+                        jam ini (WITA).
+                    </DialogDescription>
+                </DialogHeader>
+                <div className="grid gap-3">
+                    <Field label="Nama jadwal" error={errors.name}>
+                        <Input
+                            value={form.name}
+                            onChange={(e) =>
+                                setForm({ ...form, name: e.target.value })
+                            }
+                            placeholder="mis. Laporan harian pagi"
+                        />
+                    </Field>
+                    <div className="grid grid-cols-2 gap-3">
+                        <Field
+                            label="Template"
+                            error={errors.broadcast_template_id}
+                        >
+                            <select
+                                className={SELECT_CLASS}
+                                value={form.broadcast_template_id}
+                                onChange={(e) =>
+                                    setForm({
+                                        ...form,
+                                        broadcast_template_id: Number(
+                                            e.target.value,
+                                        ),
+                                    })
+                                }
+                            >
+                                {templates.map((t) => (
+                                    <option key={t.id} value={t.id}>
+                                        {t.name}
+                                        {t.is_active ? '' : ' (nonaktif)'}
+                                    </option>
+                                ))}
+                            </select>
+                        </Field>
+                        <Field
+                            label="Jam kirim (WITA)"
+                            error={errors.send_time}
+                        >
+                            <Input
+                                type="time"
+                                value={form.send_time}
+                                onChange={(e) =>
+                                    setForm({
+                                        ...form,
+                                        send_time: e.target.value,
+                                    })
+                                }
+                            />
+                        </Field>
+                    </div>
+                    <Field label="Data yang dikirim" error={errors.data_day}>
+                        <select
+                            className={SELECT_CLASS}
+                            value={form.data_day}
+                            onChange={(e) =>
+                                setForm({
+                                    ...form,
+                                    data_day: e.target
+                                        .value as Schedule['data_day'],
+                                })
+                            }
+                        >
+                            {Object.entries(dataDays).map(([value, label]) => (
+                                <option key={value} value={value}>
+                                    {label}
+                                </option>
+                            ))}
+                        </select>
+                    </Field>
+                    <Field
+                        label="Hari (kosongkan = setiap hari)"
+                        error={errors.days}
+                    >
+                        <div className="flex flex-wrap gap-3">
+                            {Object.entries(dayLabels).map(([value, label]) => (
+                                <label
+                                    key={value}
+                                    className="flex items-center gap-1.5 text-sm"
+                                >
+                                    <Checkbox
+                                        checked={form.days.includes(
+                                            Number(value),
+                                        )}
+                                        onCheckedChange={() =>
+                                            setForm({
+                                                ...form,
+                                                days: toggle(
+                                                    form.days,
+                                                    Number(value),
+                                                ),
+                                            })
+                                        }
+                                    />
+                                    {label}
+                                </label>
+                            ))}
+                        </div>
+                    </Field>
+                    <Field label="Tujuan" error={errors.target_ids}>
+                        <div className="grid max-h-44 gap-1.5 overflow-y-auto rounded-md border border-border p-2">
+                            {targets.map((target) => (
+                                <label
+                                    key={target.id}
+                                    className="flex items-center gap-2 text-sm"
+                                >
+                                    <Checkbox
+                                        checked={form.target_ids.includes(
+                                            target.id,
+                                        )}
+                                        onCheckedChange={() =>
+                                            setForm({
+                                                ...form,
+                                                target_ids: toggle(
+                                                    form.target_ids,
+                                                    target.id,
+                                                ),
+                                            })
+                                        }
+                                    />
+                                    {target.name}
+                                    <span className="text-xs text-muted-foreground">
+                                        {target.unit_name ?? 'Semua unit'}
+                                        {target.is_active ? '' : ' · nonaktif'}
+                                    </span>
+                                </label>
+                            ))}
+                        </div>
+                    </Field>
+                    <label className="flex items-center gap-2 text-sm">
+                        <Checkbox
+                            checked={form.is_active}
+                            onCheckedChange={(checked) =>
+                                setForm({
+                                    ...form,
+                                    is_active: checked === true,
+                                })
+                            }
+                        />
+                        Jadwal aktif
+                    </label>
+                </div>
+                <DialogFooter>
+                    <Button type="button" variant="outline" onClick={onClose}>
+                        Batal
+                    </Button>
+                    <Button type="button" onClick={submit} disabled={saving}>
+                        {saving && <Loader2 className="size-4 animate-spin" />}{' '}
+                        Simpan
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+/* ----------------------------------------------------------------- Tujuan */
+
+function TargetsTab({ targets, units, target_types, gateway }: Props) {
+    const [editing, setEditing] = useState<Target | 'new' | null>(null);
+
+    return (
+        <section className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2">
+                <p className="text-sm text-muted-foreground">
+                    Nomor broadcast (dan nomor cadangan) harus sudah menjadi
+                    anggota grup tujuan. Unit menentukan data unit mana yang
+                    dikirim ke grup ini.
+                </p>
+                <Button
+                    type="button"
+                    onClick={() => setEditing('new')}
+                    className="gap-1.5"
+                >
+                    <Plus className="size-4" /> Tambah Tujuan
+                </Button>
+            </div>
+            <div className="rounded-md border border-border">
+                <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead>Nama</TableHead>
+                            <TableHead>Jenis</TableHead>
+                            <TableHead>ID Grup / Nomor</TableHead>
+                            <TableHead>Data Unit</TableHead>
+                            <TableHead>Status</TableHead>
+                            <TableHead className="text-right">Aksi</TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {targets.length === 0 && (
+                            <EmptyRow colSpan={6}>
+                                Belum ada tujuan grup.
+                            </EmptyRow>
+                        )}
+                        {targets.map((target) => (
+                            <TableRow key={target.id}>
+                                <TableCell className="font-medium">
+                                    {target.name}
+                                </TableCell>
+                                <TableCell>
+                                    {target_types[target.type]}
+                                </TableCell>
+                                <TableCell className="font-mono text-xs">
+                                    {target.destination}
+                                </TableCell>
+                                <TableCell>
+                                    {target.unit_name ?? 'Semua unit'}
+                                </TableCell>
+                                <TableCell>
+                                    <StatusBadge
+                                        tone={
+                                            target.is_active
+                                                ? 'success'
+                                                : 'neutral'
+                                        }
+                                    >
+                                        {target.is_active
+                                            ? 'Aktif'
+                                            : 'Nonaktif'}
+                                    </StatusBadge>
+                                </TableCell>
+                                <TableCell className="text-right whitespace-nowrap">
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon"
+                                        title="Ubah"
+                                        onClick={() => setEditing(target)}
+                                    >
+                                        <Pencil className="size-4" />
+                                    </Button>
+                                    <DeleteButton
+                                        url={
+                                            broadcast.targets.destroy(target.id)
+                                                .url
+                                        }
+                                        label={`tujuan ${target.name}`}
+                                    />
+                                </TableCell>
+                            </TableRow>
+                        ))}
+                    </TableBody>
+                </Table>
+            </div>
+            {editing && (
+                <TargetDialog
+                    target={editing === 'new' ? null : editing}
+                    units={units}
+                    types={target_types}
+                    canFetchGroups={gateway.driver === 'fonnte'}
+                    onClose={() => setEditing(null)}
+                />
+            )}
+        </section>
+    );
+}
+
+function TargetDialog({
+    target,
+    units,
+    types,
+    canFetchGroups,
+    onClose,
+}: {
+    target: Target | null;
+    units: { id: number; name: string }[];
+    types: Record<string, string>;
+    canFetchGroups: boolean;
+    onClose: () => void;
+}) {
+    const [form, setForm] = useState({
+        name: target?.name ?? '',
+        type: target?.type ?? 'group',
+        destination: target?.destination ?? '',
+        unit_id: target?.unit_id ?? null,
+        is_active: target?.is_active ?? true,
+    });
+    const [errors, setErrors] = useState<Record<string, string>>({});
+    const [saving, setSaving] = useState(false);
+    const [groups, setGroups] = useState<{ id: string; name: string }[] | null>(
+        null,
+    );
+    const [loadingGroups, setLoadingGroups] = useState(false);
+
+    const fetchGroups = async () => {
+        setLoadingGroups(true);
+
+        try {
+            const response = await fetch(broadcast.groups().url, {
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin',
+            });
+            const data = (await response.json()) as {
+                groups: { id: string; name: string }[];
+                error?: string;
+            };
+
+            if (!response.ok) {
+                toast.error(data.error ?? 'Gagal mengambil daftar grup.');
+            } else {
+                setGroups(data.groups);
+            }
+        } catch {
+            toast.error('Gagal mengambil daftar grup.');
+        } finally {
+            setLoadingGroups(false);
+        }
+    };
+
+    const submit = () => {
+        setSaving(true);
+        const options = {
+            preserveScroll: true,
+            onError: (e: Record<string, string>) => setErrors(e),
+            onSuccess: onClose,
+            onFinish: () => setSaving(false),
+        };
+
+        if (target) {
+            router.put(broadcast.targets.update(target.id).url, form, options);
+        } else {
+            router.post(broadcast.targets.store().url, form, options);
+        }
+    };
+
+    return (
+        <Dialog open onOpenChange={(open) => !open && onClose()}>
+            <DialogContent className="sm:max-w-lg">
+                <DialogHeader>
+                    <DialogTitle>
+                        {target ? 'Ubah Tujuan' : 'Tambah Tujuan'}
+                    </DialogTitle>
+                    <DialogDescription>
+                        Grup WhatsApp memakai ID dari Fonnte (berakhiran @g.us).
+                    </DialogDescription>
+                </DialogHeader>
+                <div className="grid gap-3">
+                    <Field label="Nama" error={errors.name}>
+                        <Input
+                            value={form.name}
+                            onChange={(e) =>
+                                setForm({ ...form, name: e.target.value })
+                            }
+                            placeholder="mis. WAG Operasi PLTD Wua-Wua"
+                        />
+                    </Field>
+                    <Field label="Jenis" error={errors.type}>
+                        <select
+                            className={SELECT_CLASS}
+                            value={form.type}
+                            onChange={(e) =>
+                                setForm({
+                                    ...form,
+                                    type: e.target.value as Target['type'],
+                                })
+                            }
+                        >
+                            {Object.entries(types).map(([value, label]) => (
+                                <option key={value} value={value}>
+                                    {label}
+                                </option>
+                            ))}
+                        </select>
+                    </Field>
+                    <Field
+                        label={
+                            form.type === 'group' ? 'ID grup' : 'Nomor WhatsApp'
+                        }
+                        error={errors.destination}
+                    >
+                        <div className="flex gap-2">
+                            <Input
+                                value={form.destination}
+                                onChange={(e) =>
+                                    setForm({
+                                        ...form,
+                                        destination: e.target.value,
+                                    })
+                                }
+                                placeholder={
+                                    form.type === 'group'
+                                        ? '120363xxxxxxxx@g.us'
+                                        : '081234567890'
+                                }
+                                className="font-mono"
+                            />
+                            {form.type === 'group' && canFetchGroups && (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={fetchGroups}
+                                    disabled={loadingGroups}
+                                    className="shrink-0 gap-1.5"
+                                >
+                                    {loadingGroups ? (
+                                        <Loader2 className="size-4 animate-spin" />
+                                    ) : (
+                                        <Users className="size-4" />
+                                    )}
+                                    Ambil daftar grup
+                                </Button>
+                            )}
+                        </div>
+                        {groups && (
+                            <div className="mt-2 grid max-h-40 gap-1 overflow-y-auto rounded-md border border-border p-1">
+                                {groups.length === 0 && (
+                                    <div className="p-2 text-xs text-muted-foreground">
+                                        Nomor belum bergabung di grup mana pun.
+                                    </div>
+                                )}
+                                {groups.map((group) => (
+                                    <button
+                                        key={group.id}
+                                        type="button"
+                                        className="cursor-pointer rounded px-2 py-1 text-left text-sm hover:bg-muted"
+                                        onClick={() =>
+                                            setForm({
+                                                ...form,
+                                                destination: group.id,
+                                                name: form.name || group.name,
+                                            })
+                                        }
+                                    >
+                                        {group.name}
+                                        <span className="ml-2 font-mono text-xs text-muted-foreground">
+                                            {group.id}
+                                        </span>
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                    </Field>
+                    <Field label="Data unit" error={errors.unit_id}>
+                        <select
+                            className={SELECT_CLASS}
+                            value={form.unit_id ?? ''}
+                            onChange={(e) =>
+                                setForm({
+                                    ...form,
+                                    unit_id: e.target.value
+                                        ? Number(e.target.value)
+                                        : null,
+                                })
+                            }
+                        >
+                            <option value="">Semua unit</option>
+                            {units.map((unit) => (
+                                <option key={unit.id} value={unit.id}>
+                                    {unit.name}
+                                </option>
+                            ))}
+                        </select>
+                    </Field>
+                    <label className="flex items-center gap-2 text-sm">
+                        <Checkbox
+                            checked={form.is_active}
+                            onCheckedChange={(checked) =>
+                                setForm({
+                                    ...form,
+                                    is_active: checked === true,
+                                })
+                            }
+                        />
+                        Tujuan aktif
+                    </label>
+                </div>
+                <DialogFooter>
+                    <Button type="button" variant="outline" onClick={onClose}>
+                        Batal
+                    </Button>
+                    <Button type="button" onClick={submit} disabled={saving}>
+                        {saving && <Loader2 className="size-4 animate-spin" />}{' '}
+                        Simpan
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+/* --------------------------------------------------------------- Template */
+
+function TemplatesTab({ templates, units, blocks, placeholders }: Props) {
+    const [editing, setEditing] = useState<Template | 'new' | null>(null);
+
+    return (
+        <section className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2">
+                <p className="text-sm text-muted-foreground">
+                    Format chat memakai *tebal* dan _miring_ WhatsApp, nilai
+                    seperti
+                    {' {tanggal}'}, dan blok data seperti [[blok:status_mesin]].
+                </p>
+                <Button
+                    type="button"
+                    onClick={() => setEditing('new')}
+                    className="gap-1.5"
+                >
+                    <Plus className="size-4" /> Tambah Template
+                </Button>
+            </div>
+            <div className="rounded-md border border-border">
+                <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead>Nama</TableHead>
+                            <TableHead>Isi</TableHead>
+                            <TableHead>Status</TableHead>
+                            <TableHead className="text-right">Aksi</TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {templates.length === 0 && (
+                            <EmptyRow colSpan={4}>
+                                Belum ada template pesan.
+                            </EmptyRow>
+                        )}
+                        {templates.map((template) => (
+                            <TableRow key={template.id}>
+                                <TableCell className="font-medium">
+                                    {template.name}
+                                    {template.description && (
+                                        <div className="text-xs text-muted-foreground">
+                                            {template.description}
+                                        </div>
+                                    )}
+                                </TableCell>
+                                <TableCell className="max-w-96 truncate font-mono text-xs">
+                                    {template.body.split('\n')[0]}
+                                </TableCell>
+                                <TableCell>
+                                    <StatusBadge
+                                        tone={
+                                            template.is_active
+                                                ? 'success'
+                                                : 'neutral'
+                                        }
+                                    >
+                                        {template.is_active
+                                            ? 'Aktif'
+                                            : 'Nonaktif'}
+                                    </StatusBadge>
+                                </TableCell>
+                                <TableCell className="text-right whitespace-nowrap">
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon"
+                                        title="Ubah"
+                                        onClick={() => setEditing(template)}
+                                    >
+                                        <Pencil className="size-4" />
+                                    </Button>
+                                    <DeleteButton
+                                        url={
+                                            broadcast.templates.destroy(
+                                                template.id,
+                                            ).url
+                                        }
+                                        label={`template ${template.name} (jadwal yang memakainya ikut terhapus)`}
+                                    />
+                                </TableCell>
+                            </TableRow>
+                        ))}
+                    </TableBody>
+                </Table>
+            </div>
+            {editing && (
+                <TemplateDialog
+                    template={editing === 'new' ? null : editing}
+                    units={units}
+                    blocks={blocks}
+                    placeholders={placeholders}
+                    onClose={() => setEditing(null)}
+                />
+            )}
+        </section>
+    );
+}
+
+function TemplateDialog({
+    template,
+    units,
+    blocks,
+    placeholders,
+    onClose,
+}: {
+    template: Template | null;
+    units: { id: number; name: string }[];
+    blocks: Props['blocks'];
+    placeholders: Record<string, string>;
+    onClose: () => void;
+}) {
+    const [form, setForm] = useState({
+        name: template?.name ?? '',
+        body: template?.body ?? '',
+        description: template?.description ?? '',
+        is_active: template?.is_active ?? true,
+    });
+    const [errors, setErrors] = useState<Record<string, string>>({});
+    const [saving, setSaving] = useState(false);
+    const [previewUnit, setPreviewUnit] = useState<number | null>(null);
+    const [preview, setPreview] = useState<string | null>(null);
+    const [previewing, setPreviewing] = useState(false);
+
+    const insert = (text: string) =>
+        setForm({ ...form, body: `${form.body}${text}` });
+
+    const runPreview = async () => {
+        setPreviewing(true);
+
+        try {
+            const response = await fetch(broadcast.preview().url, {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-XSRF-TOKEN': xsrfToken(),
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify({ body: form.body, unit_id: previewUnit }),
+            });
+            const data = (await response.json()) as { message?: string };
+
+            if (!response.ok || data.message === undefined) {
+                toast.error('Isi template dulu untuk melihat pratinjau.');
+            } else {
+                setPreview(data.message);
+            }
+        } catch {
+            toast.error('Gagal membuat pratinjau.');
+        } finally {
+            setPreviewing(false);
+        }
+    };
+
+    const submit = () => {
+        setSaving(true);
+        const options = {
+            preserveScroll: true,
+            onError: (e: Record<string, string>) => setErrors(e),
+            onSuccess: onClose,
+            onFinish: () => setSaving(false),
+        };
+
+        if (template) {
+            router.put(
+                broadcast.templates.update(template.id).url,
+                form,
+                options,
+            );
+        } else {
+            router.post(broadcast.templates.store().url, form, options);
+        }
+    };
+
+    return (
+        <Dialog open onOpenChange={(open) => !open && onClose()}>
+            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
+                <DialogHeader>
+                    <DialogTitle>
+                        {template ? 'Ubah Template' : 'Tambah Template'}
+                    </DialogTitle>
+                    <DialogDescription>
+                        Klik nilai atau blok data untuk menambahkannya ke isi
+                        pesan.
+                    </DialogDescription>
+                </DialogHeader>
+                <div className="grid gap-4 md:grid-cols-2">
+                    <div className="grid content-start gap-3">
+                        <Field label="Nama template" error={errors.name}>
+                            <Input
+                                value={form.name}
+                                onChange={(e) =>
+                                    setForm({ ...form, name: e.target.value })
+                                }
+                                placeholder="mis. Laporan Harian Operasi"
+                            />
+                        </Field>
+                        <Field
+                            label="Keterangan (opsional)"
+                            error={errors.description}
+                        >
+                            <Input
+                                value={form.description}
+                                onChange={(e) =>
+                                    setForm({
+                                        ...form,
+                                        description: e.target.value,
+                                    })
+                                }
+                            />
+                        </Field>
+                        <Field label="Isi pesan" error={errors.body}>
+                            <Textarea
+                                value={form.body}
+                                onChange={(e) =>
+                                    setForm({ ...form, body: e.target.value })
+                                }
+                                rows={14}
+                                className="font-mono text-xs"
+                                placeholder={
+                                    '*LAPORAN HARIAN {unit}*\nTanggal: {tanggal_panjang}\n\n[[blok:status_mesin]]'
+                                }
+                            />
+                        </Field>
+                        <label className="flex items-center gap-2 text-sm">
+                            <Checkbox
+                                checked={form.is_active}
+                                onCheckedChange={(checked) =>
+                                    setForm({
+                                        ...form,
+                                        is_active: checked === true,
+                                    })
+                                }
+                            />
+                            Template aktif
+                        </label>
+                    </div>
+                    <div className="grid content-start gap-3">
+                        <div>
+                            <div className="mb-1 text-xs font-medium text-muted-foreground">
+                                Nilai
+                            </div>
+                            <div className="flex flex-wrap gap-1">
+                                {Object.entries(placeholders).map(
+                                    ([key, hint]) => (
+                                        <button
+                                            key={key}
+                                            type="button"
+                                            title={hint}
+                                            onClick={() => insert(key)}
+                                            className="cursor-pointer rounded border border-border px-1.5 py-0.5 font-mono text-xs hover:bg-muted"
+                                        >
+                                            {key}
+                                        </button>
+                                    ),
+                                )}
+                            </div>
+                        </div>
+                        <div>
+                            <div className="mb-1 text-xs font-medium text-muted-foreground">
+                                Blok data
+                            </div>
+                            <div className="grid gap-1">
+                                {blocks.map((block) => (
+                                    <button
+                                        key={block.key}
+                                        type="button"
+                                        onClick={() =>
+                                            insert(`[[blok:${block.key}]]`)
+                                        }
+                                        className="cursor-pointer rounded border border-border px-2 py-1 text-left text-xs hover:bg-muted"
+                                    >
+                                        <span className="font-mono">
+                                            [[blok:{block.key}]]
+                                        </span>
+                                        <span className="ml-2 text-muted-foreground">
+                                            {block.description}
+                                        </span>
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                        <div className="flex items-end gap-2">
+                            <div className="flex-1">
+                                <Label className="text-xs">
+                                    Pratinjau untuk unit
+                                </Label>
+                                <select
+                                    className={cn(SELECT_CLASS, 'mt-1')}
+                                    value={previewUnit ?? ''}
+                                    onChange={(e) =>
+                                        setPreviewUnit(
+                                            e.target.value
+                                                ? Number(e.target.value)
+                                                : null,
+                                        )
+                                    }
+                                >
+                                    <option value="">Semua unit</option>
+                                    {units.map((unit) => (
+                                        <option key={unit.id} value={unit.id}>
+                                            {unit.name}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={runPreview}
+                                disabled={previewing || form.body.trim() === ''}
+                                className="gap-1.5"
+                            >
+                                {previewing ? (
+                                    <Loader2 className="size-4 animate-spin" />
+                                ) : (
+                                    <Eye className="size-4" />
+                                )}
+                                Pratinjau
+                            </Button>
+                        </div>
+                        {preview !== null && (
+                            <pre className="max-h-72 overflow-y-auto rounded-md border border-border bg-secondary p-3 text-xs whitespace-pre-wrap">
+                                {preview}
+                            </pre>
+                        )}
+                        <p className="text-xs text-muted-foreground">
+                            Pratinjau memakai data kemarin.
+                        </p>
+                    </div>
+                </div>
+                <DialogFooter>
+                    <Button type="button" variant="outline" onClick={onClose}>
+                        Batal
+                    </Button>
+                    <Button type="button" onClick={submit} disabled={saving}>
+                        {saving && <Loader2 className="size-4 animate-spin" />}{' '}
+                        Simpan
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+/* ---------------------------------------------------------------- Riwayat */
+
+function LogsTab({ logs }: { logs: Log[] }) {
+    const [open, setOpen] = useState<number | null>(null);
+
+    const copy = async (log: Log) => {
+        if (await copyText(log.message)) {
+            toast.success(
+                `Pesan untuk ${log.target_name} disalin. Tempel di grupnya.`,
+            );
+        } else {
+            toast.error('Gagal menyalin. Coba lagi.');
+        }
+    };
+
+    return (
+        <section className="flex flex-col gap-3">
+            <p className="text-sm text-muted-foreground">
+                Pesan berstatus <b>Perlu dikirim manual</b> tidak dapat dikirim
+                otomatis. Salin pesannya, tempel di grup, lalu tandai sudah
+                dikirim. Setelah nomor tersambung lagi, pesan juga bisa dikirim
+                ulang. Daftar ini menampilkan 100 pesan terakhir.
+            </p>
+            <div className="rounded-md border border-border">
+                <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead>Disusun</TableHead>
+                            <TableHead>Tujuan</TableHead>
+                            <TableHead>Data</TableHead>
+                            <TableHead>Status</TableHead>
+                            <TableHead>Keterangan</TableHead>
+                            <TableHead className="text-right">Aksi</TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {logs.length === 0 && (
+                            <EmptyRow colSpan={6}>Belum ada pesan.</EmptyRow>
+                        )}
+                        {logs.map((log) => (
+                            <Fragment key={log.id}>
+                                <TableRow>
+                                    <TableCell className="text-xs whitespace-nowrap">
+                                        {log.created_at}
+                                    </TableCell>
+                                    <TableCell className="font-medium">
+                                        {log.target_name}
+                                    </TableCell>
+                                    <TableCell className="text-xs">
+                                        {log.data_date}
+                                    </TableCell>
+                                    <TableCell>
+                                        <StatusBadge
+                                            tone={STATUS_TONE[log.status]}
+                                        >
+                                            {log.status_label}
+                                        </StatusBadge>
+                                    </TableCell>
+                                    <TableCell className="max-w-80 text-xs text-muted-foreground">
+                                        {log.status === 'sent' &&
+                                            `Terkirim ${log.sent_at ?? ''} lewat nomor ${log.sent_via ?? '-'}`}
+                                        {log.status === 'retry' &&
+                                            `Percobaan ke-${log.attempts}, dicoba lagi ${log.next_attempt_at ?? ''}`}
+                                        {log.status === 'manual_done' &&
+                                            `Dikirim manual ${log.sent_at ?? ''}`}
+                                        {log.error && log.status !== 'sent' && (
+                                            <div className="text-destructive">
+                                                {log.error}
+                                            </div>
+                                        )}
+                                    </TableCell>
+                                    <TableCell className="text-right whitespace-nowrap">
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon"
+                                            title="Lihat pesan"
+                                            onClick={() =>
+                                                setOpen(
+                                                    open === log.id
+                                                        ? null
+                                                        : log.id,
+                                                )
+                                            }
+                                        >
+                                            <Eye className="size-4" />
+                                        </Button>
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon"
+                                            title="Salin pesan"
+                                            onClick={() => copy(log)}
+                                        >
+                                            <Copy className="size-4" />
+                                        </Button>
+                                        {log.status === 'manual' && (
+                                            <>
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    title="Kirim ulang otomatis"
+                                                    onClick={() =>
+                                                        router.post(
+                                                            broadcast.logs.retry(
+                                                                log.id,
+                                                            ).url,
+                                                            {},
+                                                            {
+                                                                preserveScroll: true,
+                                                            },
+                                                        )
+                                                    }
+                                                >
+                                                    <RefreshCw className="size-4" />
+                                                </Button>
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    title="Tandai sudah dikirim manual"
+                                                    onClick={() =>
+                                                        router.post(
+                                                            broadcast.logs.manualDone(
+                                                                log.id,
+                                                            ).url,
+                                                            {},
+                                                            {
+                                                                preserveScroll: true,
+                                                            },
+                                                        )
+                                                    }
+                                                >
+                                                    <CheckCircle2 className="size-4 text-emerald-600" />
+                                                </Button>
+                                            </>
+                                        )}
+                                    </TableCell>
+                                </TableRow>
+                                {open === log.id && (
+                                    <TableRow>
+                                        <TableCell
+                                            colSpan={6}
+                                            className="bg-secondary"
+                                        >
+                                            <pre className="text-xs whitespace-pre-wrap">
+                                                {log.message}
+                                            </pre>
+                                        </TableCell>
+                                    </TableRow>
+                                )}
+                            </Fragment>
+                        ))}
+                    </TableBody>
+                </Table>
+            </div>
+        </section>
+    );
+}
+
+function Field({
+    label,
+    error,
+    children,
+}: {
+    label: string;
+    error?: string;
+    children: ReactNode;
+}) {
+    return (
+        <div className="grid gap-1">
+            <Label className="text-xs">{label}</Label>
+            {children}
+            {error && <p className="text-xs text-destructive">{error}</p>}
+        </div>
+    );
+}
+
+BroadcastPage.layout = {
+    breadcrumbs: [
+        { title: 'Dashboard', href: dashboard() },
+        { title: 'Broadcast WhatsApp', href: broadcast.index() },
+    ],
+};

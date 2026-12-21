@@ -23,6 +23,7 @@ import {
     LayoutGrid,
     MapPin,
     Megaphone,
+    MessageCircle,
     NotebookPen,
     ShieldAlert,
     ShieldCheck,
@@ -77,6 +78,7 @@ import { dashboard } from '@/routes';
 import activityLogs from '@/routes/admin/activity-logs';
 import announcements from '@/routes/admin/announcements';
 import attendanceLocations from '@/routes/admin/attendance-locations';
+import broadcastRoutes from '@/routes/admin/broadcast';
 import employees from '@/routes/admin/employees';
 import machines from '@/routes/admin/machines';
 import maintenance from '@/routes/admin/maintenance';
@@ -778,6 +780,11 @@ export function AppSidebar() {
                     title: 'Banner Pemberitahuan',
                     href: announcements.index(),
                     icon: Megaphone,
+                },
+                can('broadcast.kelola') && {
+                    title: 'Broadcast WhatsApp',
+                    href: broadcastRoutes.index(),
+                    icon: MessageCircle,
                 },
                 isSuperAdmin && {
                     title: 'Mode Maintenance',
