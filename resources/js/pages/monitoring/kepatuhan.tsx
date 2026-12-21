@@ -63,7 +63,7 @@ export default function KepatuhanMonitoring({
         setCopying(false);
 
         if (copied) {
-            toast.success('Pesan WhatsApp disalin. Tempel di grup WhatsApp.');
+            toast.success('Pesan pengingat disalin. Tempel di grup WhatsApp.');
         } else {
             toast.error('Gagal menyalin. Coba lagi.');
         }
@@ -76,7 +76,7 @@ export default function KepatuhanMonitoring({
             onClick={copyWhatsapp}
             disabled={copying}
             className="gap-1.5"
-            title="Salin ringkasan kepatuhan sebagai pesan WhatsApp"
+            title="Salin pengingat input sebagai pesan WhatsApp"
         >
             {copying ? (
                 <Loader2 className="size-4 animate-spin" />
