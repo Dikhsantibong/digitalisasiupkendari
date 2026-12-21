@@ -115,11 +115,19 @@ export function useMobileModuleCandidate(
     const auth = page.props.auth as Auth | undefined;
     const roleNames = (auth?.roles ?? []).map((role) => role.name);
     const permissions = auth?.permissions ?? [];
-    const allowed = (permission: string | string[]) =>
-        (auth?.isSuperAdmin ?? false) ||
-        (Array.isArray(permission) ? permission : [permission]).some((name) =>
-            permissions.includes(name),
+    const allowed = (menu: MobileMenu) => {
+        if (menu.roles && menu.roles.length > 0) {
+            return menu.roles.some((role) => roleNames.includes(role));
+        }
+
+        return (
+            (auth?.isSuperAdmin ?? false) ||
+            (Array.isArray(menu.permission)
+                ? menu.permission
+                : [menu.permission]
+            ).some((name) => permissions.includes(name))
         );
+    };
 
     for (const module of MOBILE_MODULES) {
         if (
@@ -129,7 +137,7 @@ export function useMobileModuleCandidate(
             continue;
         }
 
-        const menus = module.menus.filter((menu) => allowed(menu.permission));
+        const menus = module.menus.filter((menu) => allowed(menu));
         const menu =
             menus.find((item) => item.component === page.component) ??
             SHELL_PAGES.find((item) => item.component === page.component) ??

@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\AnnouncementBannerController;
 use App\Http\Controllers\Admin\AttendanceLocationController;
 use App\Http\Controllers\Admin\BroadcastController;
 use App\Http\Controllers\Admin\EmployeeController;
+use App\Http\Controllers\Admin\FeedbackController;
 use App\Http\Controllers\Admin\ImpersonationController;
 use App\Http\Controllers\Admin\MachineController;
 use App\Http\Controllers\Admin\MaintenanceModeController;
@@ -76,6 +77,12 @@ Route::middleware(['auth', 'verified'])
         Route::put('banner-pemberitahuan/{banner}', [AnnouncementBannerController::class, 'update'])->name('announcements.update');
         Route::patch('banner-pemberitahuan/{banner}/toggle', [AnnouncementBannerController::class, 'toggle'])->name('announcements.toggle');
         Route::delete('banner-pemberitahuan/{banner}', [AnnouncementBannerController::class, 'destroy'])->name('announcements.destroy');
+
+        Route::prefix('feedback')->name('feedback.')->group(function (): void {
+            Route::get('/', [FeedbackController::class, 'index'])->name('index');
+            Route::patch('{feedback}', [FeedbackController::class, 'update'])->name('update');
+            Route::delete('{feedback}', [FeedbackController::class, 'destroy'])->name('destroy');
+        });
 
         // Broadcast WhatsApp otomatis (Fonnte): template, tujuan grup, jadwal harian, riwayat & kirim manual.
         Route::prefix('broadcast-whatsapp')->name('broadcast.')->group(function (): void {

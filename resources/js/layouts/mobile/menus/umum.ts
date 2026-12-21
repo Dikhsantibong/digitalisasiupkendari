@@ -6,10 +6,12 @@ import {
     Fingerprint,
     Fuel,
     Handshake,
+    MessageSquarePlus,
     Power,
     Zap,
 } from 'lucide-react';
 import type { MobileMenu } from '@/layouts/mobile/types';
+import feedbackRoutes from '@/routes/feedback';
 import logsheet from '@/routes/operator/logsheet';
 import mutasi from '@/routes/operator/mutasi';
 import opnameBbm from '@/routes/operator/opname-bbm';
@@ -19,6 +21,19 @@ import pengajuan from '@/routes/operator/pengajuan';
 import presensi from '@/routes/operator/presensi';
 import resume from '@/routes/operator/resume';
 import startStop from '@/routes/operator/start-stop';
+
+/** Roles allowed to submit Feedback & Tanggapan (Operator, Harmes, Harlist, and all Koordinator). */
+export const FEEDBACK_SUBMITTER_ROLES: string[] = [
+    'operator',
+    'harmes',
+    'harlist',
+    'koordinator_operasi',
+    'koordinator_pemeliharaan',
+    'koordinator_k3',
+    'koordinator_logistik',
+    'koordinator_pdm',
+    'koordinator_fuel_facility',
+];
 
 /** Menus of every field role: attendance, leave & shift-swap requests, the logbook mesin, the shift handover sheet and the personal resume. */
 export const UMUM_MENUS: MobileMenu[] = [
@@ -135,11 +150,25 @@ export const UMUM_MENUS: MobileMenu[] = [
         component: 'operator/resume/index',
         permission: ['operator.presensi', 'operator.absensi.view'],
     },
+    {
+        key: 'feedback',
+        group: 'umum',
+        title: 'Feedback & Tanggapan',
+        short: 'Feedback',
+        description: 'Kirim pertanyaan, saran & pantau status tanggapan',
+        icon: MessageSquarePlus,
+        tone: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400',
+        href: feedbackRoutes.index().url,
+        component: 'feedback/index',
+        permission: [],
+        roles: FEEDBACK_SUBMITTER_ROLES,
+    },
 ];
 
 /** Attendance subset of Umum menus for non-shift unit accounts (Koordinator, Office, PIC PdM, Staf). */
 export const NON_SHIFT_ATTENDANCE_MENUS: MobileMenu[] = UMUM_MENUS.filter(
-    (menu) => ['presensi', 'pengajuan', 'resume'].includes(menu.key),
+    (menu) =>
+        ['presensi', 'pengajuan', 'resume', 'feedback'].includes(menu.key),
 );
 
 /** Logsheet Operator card for Operasi leaders (Koordinator Operasi, TL Operasi, TL Ophar). */

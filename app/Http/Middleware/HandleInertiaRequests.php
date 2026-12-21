@@ -7,6 +7,7 @@ use App\Models\AnnouncementBanner;
 use App\Models\Role;
 use App\Models\Unit;
 use App\Models\User;
+use App\Models\UserFeedback;
 use App\Services\AccessControl;
 use App\Services\Impersonation;
 use App\Services\MaintenanceMode;
@@ -69,6 +70,8 @@ class HandleInertiaRequests extends Middleware
                 // Persetujuan menu: what waits for the user's decision (null = the account approves nothing).
                 // Super Admin: everything waiting in its units (read-only monitor, user 2026-12-11).
                 'approvals' => fn (): ?int => $user === null ? null : ($user->isSuperAdmin() ? app(SuperAdminApprovals::class)->pendingCount($user) : ApprovalInbox::pendingCount($user)),
+                // Open user feedbacks count for Super Admin badge.
+                'openFeedbacks' => fn (): ?int => $user?->isSuperAdmin() ? UserFeedback::query()->where('status', UserFeedback::STATUS_OPEN)->count() : null,
                 // Pindah Akun: the Super Admin behind a "masuk sebagai" session, and whether one may start.
                 'impersonator' => $this->impersonator($request),
                 'canImpersonate' => ($user?->isSuperAdmin() ?? false) && ! app(Impersonation::class)->isActive($request),

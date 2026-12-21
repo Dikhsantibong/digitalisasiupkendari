@@ -24,6 +24,8 @@ import {
     MapPin,
     Megaphone,
     MessageCircle,
+    MessageSquarePlus,
+    MessageSquareText,
     NotebookPen,
     ShieldAlert,
     ShieldCheck,
@@ -64,6 +66,7 @@ import {
     useSidebar,
 } from '@/components/ui/sidebar';
 import { usePermissions } from '@/hooks/use-permissions';
+import { FEEDBACK_SUBMITTER_ROLES } from '@/layouts/mobile/menus/umum';
 import { FIELD_MENUS } from '@/layouts/mobile/modules';
 import { MOBILE_MENU_GROUPS } from '@/layouts/mobile/types';
 import {
@@ -80,6 +83,7 @@ import announcements from '@/routes/admin/announcements';
 import attendanceLocations from '@/routes/admin/attendance-locations';
 import broadcastRoutes from '@/routes/admin/broadcast';
 import employees from '@/routes/admin/employees';
+import adminFeedbackRoutes from '@/routes/admin/feedback';
 import machines from '@/routes/admin/machines';
 import maintenance from '@/routes/admin/maintenance';
 import masterImport from '@/routes/admin/master-import';
@@ -89,6 +93,7 @@ import serviceUnits from '@/routes/admin/service-units';
 import units from '@/routes/admin/units';
 import users from '@/routes/admin/users';
 import approvals from '@/routes/approvals';
+import feedbackRoutes from '@/routes/feedback';
 import fuelFacilityInput from '@/routes/fuel-facility/input';
 import harFlmOperasi from '@/routes/har/flm-operasi';
 import harFormulir from '@/routes/har/formulir';
@@ -180,7 +185,12 @@ export function AppSidebar() {
         );
     };
 
-    const approvalCount = (usePage().props.auth as Auth).approvals ?? null;
+    const authProps = usePage().props.auth as Auth;
+    const approvalCount = authProps.approvals ?? null;
+    const openFeedbacks = authProps.openFeedbacks ?? null;
+    const canSubmitFeedback =
+        !isSuperAdmin &&
+        userRoles.some((role) => FEEDBACK_SUBMITTER_ROLES.includes(role.name));
     const attendancePending = useAttendancePending();
 
     // Akses 2 (TL & Staf) menus of a module, listed inside the module's own
@@ -241,6 +251,15 @@ export function AppSidebar() {
                                       : 'Persetujuan',
                               href: approvals.index(),
                               icon: BadgeCheck,
+                          },
+                      ]
+                    : []),
+                ...(canSubmitFeedback
+                    ? [
+                          {
+                              title: 'Feedback & Tanggapan',
+                              href: feedbackRoutes.index(),
+                              icon: MessageSquarePlus,
                           },
                       ]
                     : []),
@@ -780,6 +799,14 @@ export function AppSidebar() {
                     title: 'Banner Pemberitahuan',
                     href: announcements.index(),
                     icon: Megaphone,
+                },
+                isSuperAdmin && {
+                    title:
+                        openFeedbacks && openFeedbacks > 0
+                            ? `Feedback & Tanggapan (${openFeedbacks})`
+                            : 'Feedback & Tanggapan',
+                    href: adminFeedbackRoutes.index(),
+                    icon: MessageSquareText,
                 },
                 can('broadcast.kelola') && {
                     title: 'Broadcast WhatsApp',

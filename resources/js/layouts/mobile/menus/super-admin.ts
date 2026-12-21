@@ -1,4 +1,10 @@
-import { BadgeCheck, Building2, ClipboardList, History } from 'lucide-react';
+import {
+    BadgeCheck,
+    Building2,
+    ClipboardList,
+    History,
+    MessageSquareText,
+} from 'lucide-react';
 import { FUEL_FACILITY_MENUS } from '@/layouts/mobile/menus/fuel-facility';
 import { HAR_PENGUSAHAAN_MENUS } from '@/layouts/mobile/menus/har-pengusahaan';
 import { HAR_PROJECT_MENUS } from '@/layouts/mobile/menus/har-project';
@@ -18,6 +24,7 @@ import {
 import { OPERATOR_LOGSHEET_MENUS } from '@/layouts/mobile/menus/umum';
 import type { MobileMenu } from '@/layouts/mobile/types';
 import activityLogs from '@/routes/admin/activity-logs';
+import adminFeedback from '@/routes/admin/feedback';
 import approvals from '@/routes/approvals';
 import laporanUl from '@/routes/laporan-ul';
 
@@ -83,6 +90,19 @@ const REVIEW_MENUS: MobileMenu[] = [
         href: activityLogs.index().url,
         component: 'admin/activity-logs/index',
         permission: [],
+    },
+    {
+        key: 'sa-feedback',
+        group: 'sa-review',
+        title: 'Kelola Feedback & Tanggapan',
+        short: 'Feedback User',
+        description: 'Tanggapi pertanyaan, saran & kendala (Open / Close)',
+        icon: MessageSquareText,
+        tone: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400',
+        href: adminFeedback.index().url,
+        component: 'admin/feedback/index',
+        permission: [],
+        roles: ['super_admin'],
     },
 ];
 

@@ -101,6 +101,8 @@ export type MobileMenu = {
     component: string;
     /** Shown only when the user holds one of these permissions (set per role in Role & Akses). */
     permission: string | string[];
+    /** When set, shown only when the user holds one of these role names (presentation; server enforces access). */
+    roles?: string[];
     /**
      * For a module page opened to field staff: the permission of the roles
      * that already reach it from their own module menu. The desktop sidebar

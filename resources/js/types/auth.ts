@@ -35,6 +35,8 @@ export type Auth = {
     reviewer: boolean;
     /** Persetujuan menu: how many things wait for the user's decision; null when the account approves nothing. */
     approvals?: number | null;
+    /** Super Admin menu badge: number of open user feedback items awaiting follow-up. */
+    openFeedbacks?: number | null;
     /** Pindah Akun: the Super Admin working as this user, with the minutes left. */
     impersonator?: { id: number; name: string; minutes_left: number } | null;
     /** A Super Admin who may switch to another account now. */

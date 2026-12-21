@@ -5,6 +5,7 @@ use App\Http\Controllers\AnnouncementBannerViewController;
 use App\Http\Controllers\ApprovalController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentAuditVerificationController;
+use App\Http\Controllers\FeedbackController;
 use App\Http\Controllers\LaporanHubController;
 use App\Http\Controllers\LaporanUlController;
 use App\Http\Controllers\ModuleResumeController;
@@ -89,6 +90,14 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
     // Persetujuan: laporan di giliran akun (Koordinator / TL / Manager UL), pengajuan operator, laporan "Mengetahui".
     Route::get('persetujuan', [ApprovalController::class, 'index'])->name('approvals.index');
+
+    // Feedback & Tanggapan (Operator, Harmes, Harlist, dan seluruh Koordinator → dikelola Super Admin).
+    Route::prefix('feedback')->name('feedback.')->group(function (): void {
+        Route::get('/', [FeedbackController::class, 'index'])->name('index');
+        Route::post('/', [FeedbackController::class, 'store'])->name('store');
+        Route::get('{feedback}/lampiran', [FeedbackController::class, 'attachment'])->name('attachment');
+        Route::delete('{feedback}', [FeedbackController::class, 'destroy'])->name('destroy');
+    });
 
     // Resume Bulanan per modul (pratinjau, PDF; Excel diunduh dari pratinjau), dibuka dari menu Laporan tiap modul.
     Route::prefix('laporan/resume/{module}')
