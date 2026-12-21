@@ -64,6 +64,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::prefix('monitoring')->name('monitoring.')->group(function (): void {
         Route::get('/', [MonitoringController::class, 'index'])->name('index');
         Route::get('kepatuhan', [MonitoringController::class, 'kepatuhan'])->name('kepatuhan');
+        Route::get('kepatuhan/pdf', [MonitoringController::class, 'kepatuhanPdf'])->name('kepatuhan.pdf');
         Route::get('kehadiran', [MonitoringController::class, 'kehadiran'])->name('kehadiran');
         Route::get('logsheet', [MonitoringController::class, 'logsheet'])->name('logsheet');
         Route::get('patrol-check', [MonitoringController::class, 'patrolCheck'])->name('patrol-check');

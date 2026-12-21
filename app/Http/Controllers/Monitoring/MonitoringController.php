@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Monitoring;
 
 use App\Enums\PermissionName;
+use App\Http\Controllers\Concerns\RendersReportPdf;
 use App\Http\Controllers\Controller;
 use App\Models\ServiceUnit;
 use App\Models\Unit;
@@ -16,7 +17,9 @@ use App\Services\Monitoring\OperationalMonitoring;
 use App\Services\Monitoring\ReportMonitoring;
 use App\Services\Operator\PresenceRecorder;
 use App\Support\Indonesian;
+use App\Support\JadwalPdf;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Inertia\Inertia;
@@ -30,6 +33,8 @@ use Inertia\Response;
  */
 class MonitoringController extends Controller
 {
+    use RendersReportPdf;
+
     public function __construct(
         private readonly InputCompleteness $completeness,
         private readonly ReportMonitoring $reports,
@@ -78,6 +83,32 @@ class MonitoringController extends Controller
      */
     public function kepatuhan(Request $request): Response
     {
+        return Inertia::render('monitoring/kepatuhan', $this->kepatuhanData($request));
+    }
+
+    /**
+     * PDF of Kepatuhan & Pengawasan with the page's filters (user, 2026-12-21):
+     * who did not comply, then every finding. Its Excel is this page laid out
+     * on a sheet (`?layout=1`, App\Http\Middleware\ExportPdfLayout).
+     */
+    public function kepatuhanPdf(Request $request): HttpResponse
+    {
+        $data = $this->kepatuhanData($request);
+        $unitName = collect($data['options']['units'])->firstWhere('id', $data['filters']['unit_id'])['name'] ?? 'Semua Unit';
+
+        return $this->streamReportPdf($request, 'monitoring.kepatuhan-pdf', [
+            ...$data,
+            'unit_label' => $unitName,
+            'printed_at' => Carbon::now(PresenceRecorder::TIMEZONE)->format('d/m/Y H:i'),
+            ...JadwalPdf::logos(),
+        ], 'Kepatuhan_Pengawasan_'.str_replace(' ', '_', $data['period_label']).'.pdf', 'landscape');
+    }
+
+    /**
+     * @return array{filters: array<string, mixed>, options: array<string, mixed>, capabilities: array<string, bool>, period_label: string, oversight: array<string, mixed>}
+     */
+    private function kepatuhanData(Request $request): array
+    {
         $user = $request->user();
         [$units, $filters, $options] = $this->scope($request);
         $caps = $this->access->capabilities($user);
@@ -101,13 +132,13 @@ class MonitoringController extends Controller
             now: $now,
         );
 
-        return Inertia::render('monitoring/kepatuhan', [
+        return [
             'filters' => [...$filters, 'range' => $range],
             'options' => $options,
             'capabilities' => $caps,
             'period_label' => Indonesian::monthName($filters['month']).' '.$filters['year'],
             'oversight' => $oversight,
-        ]);
+        ];
     }
 
     public function kehadiran(Request $request): Response

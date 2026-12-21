@@ -1,6 +1,10 @@
 import { Head, router } from '@inertiajs/react';
+import { Loader2, MessageCircle } from 'lucide-react';
+import { useState } from 'react';
+import { toast } from 'sonner';
 import { SuperAdminOversightSection } from '@/components/dashboard/super-admin-oversight';
 import type { SuperAdminOversightData } from '@/components/dashboard/super-admin-oversight';
+import { ExportActions, PhoneExportActions } from '@/components/export-actions';
 import { KepatuhanViolators } from '@/components/monitoring/kepatuhan-violators';
 import type { ViolatorsData } from '@/components/monitoring/kepatuhan-violators';
 import {
@@ -14,6 +18,8 @@ import type {
     MonitoringOptions,
 } from '@/components/monitoring/shared';
 import { PageHeader } from '@/components/page-header';
+import { Button } from '@/components/ui/button';
+import { copyText, kepatuhanWhatsappText } from '@/lib/kepatuhan-whatsapp';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import monitoring from '@/routes/monitoring';
@@ -37,6 +43,50 @@ export default function KepatuhanMonitoring({
     period_label,
     oversight,
 }: Props) {
+    const [copying, setCopying] = useState(false);
+    const query = { ...filterQuery(filters), range: filters.range };
+    const pdfUrl = monitoring.kepatuhan.pdf({ query }).url;
+    const unitLabel =
+        options.units?.find((unit) => unit.id === filters.unit_id)?.name ??
+        'Semua Unit';
+
+    /** Kepatuhan as a WhatsApp message, copied to paste into a group. */
+    const copyWhatsapp = async () => {
+        setCopying(true);
+        const pageUrl = new URL(
+            monitoring.kepatuhan({ query }).url,
+            window.location.origin,
+        ).toString();
+        const copied = await copyText(
+            kepatuhanWhatsappText(oversight, unitLabel, pageUrl),
+        );
+        setCopying(false);
+
+        if (copied) {
+            toast.success('Pesan WhatsApp disalin. Tempel di grup WhatsApp.');
+        } else {
+            toast.error('Gagal menyalin. Coba lagi.');
+        }
+    };
+
+    const whatsappButton = (
+        <Button
+            type="button"
+            variant="outline"
+            onClick={copyWhatsapp}
+            disabled={copying}
+            className="gap-1.5"
+            title="Salin ringkasan kepatuhan sebagai pesan WhatsApp"
+        >
+            {copying ? (
+                <Loader2 className="size-4 animate-spin" />
+            ) : (
+                <MessageCircle className="size-4 text-green-600" />
+            )}
+            Salin WhatsApp
+        </Button>
+    );
+
     const changeRange = (nextRange: '7d' | 'month') => {
         if (nextRange === filters.range) {
             return;
@@ -64,6 +114,14 @@ export default function KepatuhanMonitoring({
                 <PageHeader
                     title="Monitoring Kepatuhan & Pengawasan"
                     description={`Audit shift regu, logsheet & status mesin, jadwal tugas belum diinput, koordinator belum menjadwalkan, dan serah terima mutasi — ${period_label}`}
+                    actions={
+                        <PhoneExportActions
+                            pdfUrl={pdfUrl}
+                            name="Kepatuhan & Pengawasan"
+                        >
+                            {whatsappButton}
+                        </PhoneExportActions>
+                    }
                 />
 
                 <MonitoringTabs filters={filters} capabilities={capabilities} />
@@ -100,6 +158,12 @@ export default function KepatuhanMonitoring({
                             ))}
                         </div>
                     </div>
+                    <ExportActions
+                        pdfUrl={pdfUrl}
+                        name="Kepatuhan & Pengawasan"
+                    >
+                        {whatsappButton}
+                    </ExportActions>
                 </MonitoringFilterBar>
 
                 {oversight.violators && (

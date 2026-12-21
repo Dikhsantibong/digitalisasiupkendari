@@ -620,4 +620,48 @@ class SuperAdminOversightTest extends TestCase
         // The dashboard (limited list) does not build the violators list.
         $this->actingAs($this->userWithRole(RoleName::SuperAdmin))->get(route('dashboard'))->assertOk();
     }
+
+    /**
+     * Kepatuhan PDF & Excel (user, 2026-12-21): the PDF names who did not comply with the page's
+     * filters; `?layout=1` (the Excel) answers the same page; the page's own access applies.
+     */
+    public function test_kepatuhan_pdf_and_excel_name_who_did_not_comply(): void
+    {
+        $this->seedAccessControl();
+        Carbon::setTestNow(Carbon::create(2026, 12, 15, 10, 0, 0, 'Asia/Makassar'));
+
+        $template = LogsheetTemplate::create(['code' => 'TEST_PDF', 'name' => 'Plain', 'time_slots' => ['08:00', '09:00'], 'is_default' => false]);
+        $unit = Unit::factory()->create(['name' => 'PLTD Poasia', 'is_active' => true]);
+        Machine::factory()->create(['unit_id' => $unit->id, 'name' => 'CUMMINS #2', 'is_active' => true, 'logsheet_template_id' => $template->id]);
+        $codeP = AttendanceCode::factory()->create(['code' => 'P', 'label' => 'Pagi', 'hitung_hadir' => true]);
+        $budi = Employee::factory()->create(['unit_id' => $unit->id, 'name' => 'Budi', 'regu' => 'A', 'is_shift_leader' => true, 'is_active' => true, 'position' => 'Operator']);
+        $andi = Employee::factory()->create(['unit_id' => $unit->id, 'name' => 'Andi', 'regu' => 'A', 'is_shift_leader' => false, 'is_active' => true, 'position' => 'Operator']);
+        $schedule = WorkSchedule::factory()->create(['unit_id' => $unit->id, 'year' => 2026, 'month' => 12, 'group_type' => ScheduleGroupType::Shift]);
+        foreach ([$budi, $andi] as $employee) {
+            WorkScheduleEntry::factory()->create(['work_schedule_id' => $schedule->id, 'employee_id' => $employee->id, 'work_date' => '2026-12-14', 'attendance_code_id' => $codeP->id, 'regu' => 'A']);
+        }
+
+        $admin = $this->userWithRole(RoleName::SuperAdmin);
+        $query = ['unit_id' => $unit->id, 'month' => 12, 'year' => 2026, 'range' => '7d'];
+
+        $this->actingAs($admin)->get(route('monitoring.kepatuhan.pdf', $query))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf')
+            ->assertHeader('Content-Disposition', 'inline; filename="Kepatuhan_Pengawasan_Desember_2026.pdf"');
+
+        $layout = $this->actingAs($admin)->getJson(route('monitoring.kepatuhan.pdf', [...$query, 'layout' => 1]))
+            ->assertOk()
+            ->assertJsonPath('orientation', 'landscape')
+            ->assertJsonPath('filename', 'Kepatuhan_Pengawasan_Desember_2026')
+            ->json('html');
+        $this->assertStringContainsString('MONITORING KEPATUHAN', $layout);
+        $this->assertStringContainsString('PLTD Poasia', $layout);
+        $this->assertStringContainsString('Regu A — Budi', $layout);
+        $this->assertStringContainsString('Andi', $layout);
+        $this->assertStringContainsString('CUMMINS #2', $layout);
+
+        $this->actingAs($this->userWithRole(RoleName::Operator, $unit))
+            ->get(route('monitoring.kepatuhan.pdf', $query))
+            ->assertForbidden();
+    }
 }
