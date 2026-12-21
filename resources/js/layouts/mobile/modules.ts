@@ -344,6 +344,17 @@ export const MOBILE_MODULES: MobileModule[] = [
             ...FUEL_FACILITY_MENUS,
         ],
     },
+    {
+        // Pegawai non-shift UP Kendari (user, 2026-12-21): Absensi, Pengajuan & Resume Saya only for now.
+        key: 'up-kendari',
+        enabled: true,
+        title: 'UP Kendari',
+        subtitle: 'Absensi, pengajuan & resume Anda',
+        roles: ['pegawai_up'],
+        homeComponents: ['dashboard'],
+        homeHref: dashboard().url,
+        menus: [...NON_SHIFT_ATTENDANCE_MENUS],
+    },
 ];
 
 /** Module pages opened to field staff, reused by the desktop sidebar (see MobileMenu.coveredBy). */

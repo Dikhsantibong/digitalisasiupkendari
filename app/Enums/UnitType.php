@@ -13,6 +13,9 @@ enum UnitType: string
     case Pltm = 'pltm';
     case Pltmg = 'pltmg';
 
+    // Kantor induk UP Kendari (user, 2026-12-21): tanpa mesin, mengelola data & laporan seluruh unit.
+    case Up = 'up';
+
     public function label(): string
     {
         return match ($this) {
@@ -21,6 +24,7 @@ enum UnitType: string
             self::Pltg => 'PLTG',
             self::Pltm => 'PLTM',
             self::Pltmg => 'PLTMG',
+            self::Up => 'UP',
         };
     }
 
@@ -32,6 +36,7 @@ enum UnitType: string
             self::Pltg => 'Pembangkit Listrik Tenaga Gas',
             self::Pltm => 'Pembangkit Listrik Tenaga Minihidro',
             self::Pltmg => 'Pembangkit Listrik Tenaga Mesin Gas',
+            self::Up => 'Unit Pelaksana (kantor induk, tanpa mesin pembangkit)',
         };
     }
 }

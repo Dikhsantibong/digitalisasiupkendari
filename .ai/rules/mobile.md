@@ -35,3 +35,6 @@ User (2026-11-26): MobileModule `allPages: true` (project-leader only) keeps any
 
 ## Super Admin phone shell (review)
 User (2026-12-11): `super-admin` is the first MobileModule (roles ['super_admin'], allPages, fullGroupLabels, menus from `layouts/mobile/menus/super-admin.ts`, `featured` = the large "Mulai Review" cards on MobileHome). It reuses the other modules' menus under `sa-*` keys (groups `sa-review`, `sa-laporan`, `sa-k3u-*`) and is excluded from FIELD_MENUS like project-leader — never let it change the desktop sidebar. Input pages drop their filters on a phone, so inside this shell `ReviewPeriodBar` (components/mobile/review-period-bar.tsx; `isReviewPeriodPage()` = INPUT_PAGE except operator/*) sits under the top bar and rewrites only `unit_id` / `month` / `year` (unit change drops machine_id/day/…); units come from the shared prop `reviewUnits` (HandleInertiaRequests, Super Admin only, null otherwise).
+
+## UP Kendari phone shell
+Keputusan user (2026-12-21): role pegawai_up gets shell `up-kendari` (layouts/mobile/modules.ts) with only NON_SHIFT_ATTENDANCE_MENUS; add new UP Kendari menus there when they arrive. On desktop the sidebar's Operator group is labelled "Absensi" for pegawai_up only (presentation).

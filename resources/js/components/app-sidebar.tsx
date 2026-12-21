@@ -417,7 +417,10 @@ export function AppSidebar() {
             ].filter(Boolean) as NavGroup['items'],
         },
         {
-            label: 'Operator',
+            // Pegawai non-shift UP Kendari see only their absen menus here (user, 2026-12-21).
+            label: userRoles.some((role) => role.name === 'pegawai_up')
+                ? 'Absensi'
+                : 'Operator',
             items: [
                 can('operator.presensi') && {
                     title: 'Absensi',

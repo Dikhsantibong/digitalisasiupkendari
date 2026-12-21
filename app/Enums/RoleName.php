@@ -60,6 +60,9 @@ enum RoleName: string
     case AsmanPemeliharaan = 'asman_pemeliharaan';
     case AsmanK3 = 'asman_k3';
 
+    // Pegawai non-shift unit UP Kendari (user, 2026-12-21): sementara hanya Absensi, Pengajuan Absensi & Resume Saya.
+    case PegawaiUp = 'pegawai_up';
+
     /**
      * Pemeliharaan inputs Harmes & Harlist do not fill, so their menus stay
      * hidden for them (user, 2026-12-11 & 2026-12-15): Log Kegiatan, Lampiran
@@ -109,6 +112,7 @@ enum RoleName: string
             self::AsmanOperasi => 'Asman Operasi',
             self::AsmanPemeliharaan => 'Asman Pemeliharaan',
             self::AsmanK3 => 'Asman K3 & Lingkungan',
+            self::PegawaiUp => 'Pegawai UP Kendari',
         };
     }
 
@@ -145,6 +149,7 @@ enum RoleName: string
             self::AsmanOperasi => 'Asisten Manager Operasi UP Kendari: memantau input, monitoring & laporan final bidang Operasi di semua unit. Hanya melihat.',
             self::AsmanPemeliharaan => 'Asisten Manager Pemeliharaan UP Kendari: memantau input, monitoring & laporan final bidang Pemeliharaan (termasuk Logistik & PdM) di semua unit. Hanya melihat.',
             self::AsmanK3 => 'Asisten Manager K3 & Lingkungan UP Kendari: memantau input, monitoring & laporan final bidang K3 & Lingkungan di semua unit. Hanya melihat.',
+            self::PegawaiUp => 'Pegawai non-shift unit UP Kendari: absen masuk/pulang, pengajuan absensi (cuti, sakit, izin, dll.) dan Resume Saya. Menu lain menyusul.',
         };
     }
 
@@ -180,6 +185,7 @@ enum RoleName: string
             self::Operator,
             self::Harmes,
             self::Harlist,
+            self::PegawaiUp,
             self::AkunUnit => RoleScope::Unit,
         };
     }
@@ -223,6 +229,7 @@ enum RoleName: string
             self::StafK3,
             self::Harmes,
             self::Harlist,
+            self::PegawaiUp,
         ];
     }
 
@@ -551,6 +558,11 @@ enum RoleName: string
                     PermissionName::harLapangan(),
                     fn (PermissionName $permission): bool => ! in_array($permission, self::HAR_FIELD_HIDDEN_INPUTS, true),
                 )),
+            ],
+
+            // Pegawai UP Kendari (non-shift): Absensi, Pengajuan Absensi & Resume Saya only (user, 2026-12-21).
+            self::PegawaiUp => [
+                PermissionName::OperatorPresensi,
             ],
 
             // A unit's own account: every divisi of that unit, view & input (no master data management, users or approvals).
