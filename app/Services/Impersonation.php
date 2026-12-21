@@ -143,7 +143,8 @@ class Impersonation
 
     public function signOut(Request $request): void
     {
-        Auth::guard('web')->logout();
+        // This device only: the borrowed account's "Ingat saya" on its own devices stays valid.
+        Auth::guard('web')->logoutCurrentDevice();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
     }

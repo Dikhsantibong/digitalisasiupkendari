@@ -17,6 +17,7 @@ use App\Http\Controllers\PushSubscriptionController;
 use App\Http\Controllers\Reports\ReportAttachmentController;
 use App\Http\Controllers\Reports\ReportPdfFileController;
 use App\Http\Controllers\ReportWorkflowController;
+use App\Http\Controllers\RiwayatController;
 use App\Http\Controllers\SignatureVerificationController;
 use App\Http\Controllers\SlaController;
 use App\Services\Reports\ModuleResume;
@@ -90,6 +91,9 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 
     // Persetujuan: laporan di giliran akun (Koordinator / TL / Manager UL), pengajuan operator, laporan "Mengetahui".
     Route::get('persetujuan', [ApprovalController::class, 'index'])->name('approvals.index');
+
+    // Riwayat: input & perubahan yang disimpan akun ini sendiri (tab footer di HP).
+    Route::get('riwayat', RiwayatController::class)->name('riwayat.index');
 
     // Feedback & Tanggapan (Operator, Harmes, Harlist, dan seluruh Koordinator → dikelola Super Admin).
     Route::prefix('feedback')->name('feedback.')->group(function (): void {

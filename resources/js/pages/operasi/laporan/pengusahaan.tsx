@@ -79,6 +79,7 @@ export default function OperasiLaporanPengusahaan({
                 saveUrl={pengusahaan.store().url}
                 regenerateUrl={pengusahaan.regenerate().url}
                 saveExtra={{ unit_id: filters.unit_id, month: filters.month, year: filters.year }}
+                allowGrid={false}
             />
         </>
     );

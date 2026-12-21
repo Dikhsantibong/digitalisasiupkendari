@@ -47,7 +47,7 @@ export default function K3LaporanPengusahaan({
             <Head title="Dokumen Laporan K3 & KAM" />
             <DocumentEditor
                 title={`Laporan K3 & KAM — ${filters.ul_name}`}
-                description="Laporan kinerja K3 & KAM terisi otomatis dari seluruh input & formulir K3 (Time Frame, APAR, Hydrant, Buku Tamu, Jam Kerja, P3K, Sertifikasi, dll.). Edit sebagai teks atau spreadsheet, simpan, lalu unduh PDF multi-orientasi (Portrait & Landscape). Dokumen yang sudah disimpan: tekan Muat Ulang dari Data untuk mengambil isi terbaru."
+                description="Laporan kinerja K3 & KAM terisi otomatis dari seluruh input & formulir K3 (Time Frame, APAR, Hydrant, Buku Tamu, Jam Kerja, P3K, Sertifikasi, dll.). Edit sebagai teks, simpan, lalu unduh PDF multi-orientasi (Portrait & Landscape). Dokumen yang sudah disimpan: tekan Muat Ulang dari Data untuk mengambil isi terbaru."
                 backUrl={laporan.index().url}
                 backLabel="Kembali"
                 numberLabel="No. Dokumen"
@@ -77,6 +77,7 @@ export default function K3LaporanPengusahaan({
                     month: filters.month,
                     year: filters.year,
                 }}
+                allowGrid={false}
             />
         </>
     );

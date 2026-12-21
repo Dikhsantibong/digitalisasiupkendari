@@ -917,13 +917,24 @@ const MENUS: PengusahaanMenu[] = [
 ];
 
 /**
+ * Operasi Input pages that belong to TL & Staf Operasi only (Akses 2), never
+ * to the operators — FJK Mesin (user, 2026-12-22). Their controller checks
+ * operasi.pengusahaan.view/write directly as well.
+ */
+const OPERASI_INPUT_NOT_FOR_OPERATORS = new Set([
+    'pengusahaan/operasi/fjk/index',
+]);
+
+/**
  * Every Akses 2 page. The Operasi Input pages are also open to the
- * operators (operasi.pengusahaan.input); the Berita Acara stays with TL & Staf.
+ * operators (operasi.pengusahaan.input), except OPERASI_INPUT_NOT_FOR_OPERATORS;
+ * the Berita Acara stays with TL & Staf.
  */
 export const PENGUSAHAAN_MENUS: PengusahaanMenu[] = MENUS.map((menu) =>
     menu.module === 'operasi' &&
     menu.section === 'input' &&
-    menu.permission === 'operasi.pengusahaan.view'
+    menu.permission === 'operasi.pengusahaan.view' &&
+    !OPERASI_INPUT_NOT_FOR_OPERATORS.has(menu.component ?? '')
         ? {
               ...menu,
               permission: [

@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Operasi;
 
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
-use App\Http\Controllers\Concerns\AuthorizesFieldInput;
 use App\Http\Controllers\Concerns\RendersReportPdf;
 use App\Http\Controllers\Concerns\ResolvesOperasiUl;
 use App\Http\Controllers\Controller;
@@ -28,7 +27,6 @@ use Inertia\Response;
  */
 class PengusahaanFjkController extends Controller
 {
-    use AuthorizesFieldInput;
     use RendersReportPdf;
     use ResolvesOperasiUl;
 
@@ -128,15 +126,19 @@ class PengusahaanFjkController extends Controller
         );
     }
 
+    /**
+     * FJK Mesin is TL & Staf Operasi's (Akses 2), not an operator input
+     * (user, 2026-12-22): operasi.pengusahaan.input does not open it.
+     */
     private function canView(User $user): bool
     {
-        return $this->allowsFieldInput($user, PermissionName::OperasiPengusahaanView)
+        return $user->hasPermissionTo(PermissionName::OperasiPengusahaanView)
             || $user->hasPermissionTo(PermissionName::OperasiLaporanView);
     }
 
     private function canWrite(User $user): bool
     {
-        return $this->allowsFieldInput($user, PermissionName::OperasiPengusahaanWrite);
+        return $user->hasPermissionTo(PermissionName::OperasiPengusahaanWrite);
     }
 
     /**

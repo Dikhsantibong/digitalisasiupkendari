@@ -87,7 +87,7 @@ class LaporanUlController extends Controller
                 return [
                     'document_number' => $data['document_number'],
                     'content' => $record?->content_html !== null
-                        ? $this->builder->withCurrentSignatures($record->content_html, $data['signatures'])
+                        ? $this->builder->savedBody($kind, $record->content_html, $data['signatures'])
                         : $this->builder->bodyHtml($data),
                     'content_styles' => $this->builder->contentStyles(),
                     'letterhead' => $this->builder->letterhead($data),
@@ -114,7 +114,7 @@ class LaporanUlController extends Controller
         $body = $isGrid
             ? $this->embedAssets($this->builder->letterhead($data).$this->grids->gridToHtml($record->content_grid))
             : $this->embedAssets($record?->content_html !== null
-                ? $this->builder->withCurrentSignatures($record->content_html, $data['signatures'])
+                ? $this->builder->savedBody($kind, $record->content_html, $data['signatures'])
                 : $this->builder->bodyHtml($data));
 
         $filename = sprintf('%s_%s_%02d_%d.pdf', str_replace(' ', '_', UlReport::KINDS[$kind][0]), str_replace(' ', '_', $ul->name), $month, $year);

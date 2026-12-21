@@ -1,5 +1,5 @@
 import { usePage } from '@inertiajs/react';
-import { BadgeCheck, Bell, ShieldCheck, UserCog } from 'lucide-react';
+import { BadgeCheck, Bell, History, ShieldCheck, UserCog } from 'lucide-react';
 import { createContext, useContext } from 'react';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { MOBILE_MODULES } from '@/layouts/mobile/modules';
@@ -29,6 +29,18 @@ const SHELL_PAGES: MobileMenu[] = [
         tone: 'bg-primary/10 text-primary',
         href: '/persetujuan',
         component: 'laporan/persetujuan',
+        permission: [],
+    },
+    {
+        // Every account: its own saved inputs & changes (footer tab "Aktivitas").
+        key: 'riwayat',
+        group: 'umum',
+        title: 'Aktivitas Saya',
+        description: 'Input & perubahan yang Anda simpan',
+        icon: History,
+        tone: 'bg-primary/10 text-primary',
+        href: '/riwayat',
+        component: 'riwayat/index',
         permission: [],
     },
     {

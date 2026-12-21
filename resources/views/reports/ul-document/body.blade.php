@@ -2,7 +2,8 @@
     /**
      * Dokumen Laporan UL (Pengusahaan Pembangkit, Logistik, K3L) — one
      * `.ul-section` per page group in Daftar Isi order: I. Sampul, II. Daftar
-     * Isi, III. Lembar Pengesahan (portrait), then one landscape section per
+     * Isi, III. Lembar Pengesahan (portrait; not in the Laporan Pengusahaan
+     * Pembangkit, user 2026-12-22), then one landscape section per
      * bagian (KPI akumulasi UL, arah data, perbandingan per unit, grafik 3D,
      * tabel rincian) and the Status Laporan & Kelengkapan Input. The PDF
      * export fills the Daftar Isi page numbers (OrientationPdfMerger::renderSections).
@@ -11,8 +12,9 @@
      */
     $report = $data['report'];
     $ulName = $report['ul']['name'];
-    $roman = ['IV.', 'V.', 'VI.', 'VII.', 'VIII.'];
-    $closing = $roman[count($report['parts'])] ?? 'IX.';
+    $withPengesahan = ($report['kind'] ?? '') !== 'pengusahaan';
+    $roman = $withPengesahan ? ['IV.', 'V.', 'VI.', 'VII.', 'VIII.'] : ['III.', 'IV.', 'V.', 'VI.', 'VII.'];
+    $closing = $roman[count($report['parts'])] ?? ($withPengesahan ? 'IX.' : 'VIII.');
 @endphp
 
 {{-- ===================== I. SAMPUL (portrait) ===================== --}}
@@ -92,7 +94,9 @@
         </tr>
         <tr><td class="n">I.</td><td style="font-weight: bold;">SAMPUL</td><td class="pg">&nbsp;</td></tr>
         <tr><td class="n">II.</td><td style="font-weight: bold;">DAFTAR ISI</td><td class="pg"><a href="#sec-2">…</a></td></tr>
-        <tr><td class="n">III.</td><td style="font-weight: bold;">LEMBAR PENGESAHAN</td><td class="pg"><a href="#sec-3">…</a></td></tr>
+        @if ($withPengesahan)
+            <tr><td class="n">III.</td><td style="font-weight: bold;">LEMBAR PENGESAHAN</td><td class="pg"><a href="#sec-3">…</a></td></tr>
+        @endif
         @foreach ($report['parts'] as $i => $part)
             <tr><td class="n">{{ $roman[$i] }}</td><td style="font-weight: bold;">{{ mb_strtoupper($part['title']) }}</td><td class="pg"><a href="#part-{{ $part['key'] }}">…</a></td></tr>
         @endforeach
@@ -101,6 +105,7 @@
 </div>
 
 {{-- ===================== III. LEMBAR PENGESAHAN (portrait) ===================== --}}
+@if ($withPengesahan)
 <div class="ul-section" id="sec-3">
     @include('reports.ul-document.kop', ['ulName' => $ulName, 'title' => 'LEMBAR PENGESAHAN'])
 
@@ -117,6 +122,7 @@
         {!! $data['signatures'] !!}
     </div>
 </div>
+@endif
 
 {{-- ===================== IV… BAGIAN LAPORAN (landscape) ===================== --}}
 @foreach ($report['parts'] as $i => $part)

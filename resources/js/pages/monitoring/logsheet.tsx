@@ -11,6 +11,7 @@ import {
     BarsChart,
     Donut,
     formatValue,
+    HBarsChart,
     LinesChart,
     Panel,
     SERIES,
@@ -294,8 +295,8 @@ function ChartModeToggle({
         >
             {(
                 [
-                    ['lines', 'Garis 3D'],
-                    ['bars', 'Batang 3D'],
+                    ['lines', 'Garis'],
+                    ['bars', 'Batang'],
                 ] as const
             ).map(([key, title]) => (
                 <button
@@ -399,7 +400,7 @@ function MetaStrip({
 
 /**
  * Monitoring Logsheet (Koordinator Operasi, TL Operasi, TL Ophar, Project
- * Leader, Koordinator & TL Pemeliharaan, Super Admin): grafik 3D perbandingan logsheet per jam vs logsheet
+ * Leader, Koordinator & TL Pemeliharaan, Super Admin): grafik perbandingan logsheet per jam vs logsheet
  * sebelumnya, tren harian bulan ini vs bulan lalu, perbandingan antar mesin,
  * dan distribusi shift pengisian.
  */
@@ -486,7 +487,7 @@ export default function MonitoringLogsheet({
             <div className="flex min-w-0 flex-1 flex-col gap-4 p-4 md:p-6">
                 <PageHeader
                     title="Monitoring Logsheet"
-                    description={`Grafik 3D kinerja logsheet operator & perbandingan terhadap logsheet sebelumnya — ${period_label}.`}
+                    description={`Grafik kinerja logsheet operator & perbandingan terhadap logsheet sebelumnya — ${period_label}.`}
                     actions={
                         can_open_logsheet ? (
                             <Button asChild size="sm" variant="outline">
@@ -912,34 +913,15 @@ export default function MonitoringLogsheet({
                                 pada periode ini.
                             </p>
                         ) : (
-                            <div className="overflow-x-auto pb-1 lg:overflow-visible">
-                                <div
-                                    className={cn(
-                                        machine_comparison.labels.length > 5 &&
-                                            'min-w-[680px] lg:min-w-0',
-                                    )}
-                                >
-                                    <BarsChart
-                                        data={activeMachineData}
-                                        mode="grouped"
-                                        format={
-                                            machineMetric === 'days_filled'
-                                                ? 'number'
-                                                : 'decimal'
-                                        }
-                                        colors={[SERIES[0], SERIES[1]]}
-                                        height="h-60"
-                                        viewWidth={Math.max(
-                                            600,
-                                            machine_comparison.labels.length *
-                                                96,
-                                        )}
-                                        rotateLabels={
-                                            machine_comparison.labels.length > 5
-                                        }
-                                    />
-                                </div>
-                            </div>
+                            <HBarsChart
+                                data={activeMachineData}
+                                format={
+                                    machineMetric === 'days_filled'
+                                        ? 'number'
+                                        : 'decimal'
+                                }
+                                colors={[SERIES[0], SERIES[1]]}
+                            />
                         )}
                     </Panel>
 

@@ -68,8 +68,9 @@ class LaporanUlWorkflowTest extends TestCase
             ->where('workflow.steps', fn ($steps): bool => collect($steps)->pluck('position')->all() === ['Team Leader Operasi', 'Manager UL']
                 && collect($steps)->pluck('caption')->all() === ['Membuat', 'Mengesahkan']
                 && collect($steps)->pluck('name')->all() === ['Adi Yusuf', 'Zulkifli'])
-            ->loadDeferredProps('document', fn ($page) => $page->where('content', fn (string $html): bool => str_contains($html, 'dibuat oleh Team Leader Operasi dan disahkan oleh Manager UL')
-                && str_contains($html, 'Dibuat Oleh,') && ! str_contains($html, 'Admin UL</div>'))));
+            // No Lembar Pengesahan in the Laporan Pengusahaan Pembangkit (user, 2026-12-22): the chain lives in the panel.
+            ->loadDeferredProps('document', fn ($page) => $page->where('content', fn (string $html): bool => ! str_contains($html, 'LEMBAR PENGESAHAN')
+                && ! str_contains($html, 'id="ul-ttd"') && ! str_contains($html, 'Admin UL</div>'))));
 
         // Save, then submit: the document is frozen.
         $this->actingAs($admin)->post(route('laporan-ul.store', $query), ['format' => 'html', 'content_html' => '<div class="ul-section"><p>Isi diedit Admin UL</p><table id="ul-ttd"><tr><td></td></tr></table></div>'])->assertRedirect();

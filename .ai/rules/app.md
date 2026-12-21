@@ -34,3 +34,6 @@ User 2026-12-20: `ResolvesOperasiUl` splits a UL with `UlReportScope::teamLeader
 
 ## Uploaded photos: serve through /media/public, never /storage
 - Build photo URLs with `PublicMediaController::url($path)` (and check `Storage::disk('public')->exists`), not `Storage::disk('public')->url()` — the `/storage` link 404s on the production server. A new upload folder must be added to `PublicMediaController::ALLOWED_PREFIXES` (e.g. `operasi-flm/` added 2026-12-05 for FLM eviden).
+
+## "Ingat saya": logout ends this device only, a new password ends all
+User (2026-12-22): the login checkbox "Ingat saya" (name `remember`, sent as `on`) issues Laravel's remember cookie, so reopening the app (`/`, `/login`, the PWA start `/dashboard`) goes straight to the dashboard without a password. Fortify's logout is replaced by App\Http\Controllers\Auth\AuthenticatedSessionController (bound over Fortify's in FortifyServiceProvider::register) which calls `logoutCurrentDevice()`: the default `logout()` cycles the account's single remember token and signs every other remembered device out (shared control-room PC → operator's phone). `User::booted` rotates `remember_token` whenever the password changes — that is how all devices are revoked. Never call `Auth::logout()` for a normal sign-out; deactivation (EnsureUserIsActive) still uses it on purpose.

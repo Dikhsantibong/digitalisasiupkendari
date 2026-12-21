@@ -39,7 +39,7 @@ export default function PdmLaporanDocument({
             <Head title="Dokumen Laporan PdM & Maturity Level Pembangkit" />
             <DocumentEditor
                 title="Dokumen Laporan PdM & Maturity Level Pembangkit"
-                description="Laporan penuh terisi otomatis dari jadwal & input PdM. Edit sebagai teks (seperti Word) atau spreadsheet (seperti Excel), simpan, lalu unduh PDF atau Excel."
+                description="Laporan penuh terisi otomatis dari jadwal & input PdM. Edit sebagai teks (seperti Word), simpan, lalu unduh PDF atau Excel."
                 backUrl={laporan.index({ query: filters }).url}
                 backLabel="Kembali"
                 numberLabel="No. Dokumen"

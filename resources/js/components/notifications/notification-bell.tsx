@@ -33,7 +33,7 @@ export function NotificationBell({ variant = 'default' }: { variant?: 'default' 
             <DropdownMenuTrigger
                 className={cn(
                     'relative flex size-10 shrink-0 items-center justify-center rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-95',
-                    variant === 'onDark' && 'bg-white/15 text-white ring-1 ring-white/25',
+                    variant === 'onDark' && 'bg-white/10 text-white ring-1 ring-white/20 backdrop-blur-md',
                     variant === 'muted' && 'bg-muted text-foreground',
                     variant === 'default' && 'size-9 text-foreground hover:bg-accent',
                 )}
@@ -44,7 +44,7 @@ export function NotificationBell({ variant = 'default' }: { variant?: 'default' 
                     <span
                         className={cn(
                             'absolute -top-1 -right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-500 px-1 text-[10.5px] leading-none font-bold text-white tabular-nums',
-                            variant === 'onDark' ? 'ring-2 ring-[#0b6aa2]' : 'ring-2 ring-background',
+                            variant === 'onDark' ? 'ring-2 ring-[#1584c6]' : 'ring-2 ring-background',
                         )}
                     >
                         {unread > 99 ? '99+' : unread}

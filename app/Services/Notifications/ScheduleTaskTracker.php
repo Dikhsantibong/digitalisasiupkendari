@@ -89,7 +89,55 @@ class ScheduleTaskTracker
         }
 
         $date = Carbon::instance($now)->timezone(PresenceRecorder::TIMEZONE)->startOfDay();
-        $unitId = (int) $employee->unit_id;
+
+        return $this->deduplicateAndSort($this->tasksOn($user, $date, (int) $employee->unit_id));
+    }
+
+    /**
+     * The account's scheduled inputs of the last `$days` days (today excluded)
+     * that are still not inputted — "Tugas terlewat" on the phone home — newest
+     * day first. Same assignment rules as forUser().
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function missedForUser(User $user, CarbonInterface $now, int $days = 7): array
+    {
+        if (! $user->is_active || $user->isSuperAdmin() || $user->usesPortal() || $user->isReadOnly()) {
+            return [];
+        }
+
+        $employee = Employee::query()
+            ->where('user_id', $user->id)
+            ->where('is_active', true)
+            ->first(['id', 'unit_id']);
+
+        if ($employee === null || $employee->unit_id === null || ! $user->canAccessUnit($employee->unit_id)) {
+            return [];
+        }
+
+        $today = Carbon::instance($now)->timezone(PresenceRecorder::TIMEZONE)->startOfDay();
+        $missed = [];
+
+        for ($daysAgo = 1; $daysAgo <= $days; $daysAgo++) {
+            $tasks = $this->deduplicateAndSort($this->tasksOn($user, $today->copy()->subDays($daysAgo), (int) $employee->unit_id));
+
+            foreach ($tasks as $task) {
+                if ($task['requires_input'] && ! $task['completed']) {
+                    $missed[] = $task;
+                }
+            }
+        }
+
+        return $missed;
+    }
+
+    /**
+     * The duties of every assignable jadwal table on one day that fall to this account.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function tasksOn(User $user, Carbon $date, int $unitId): array
+    {
         $tasks = [];
 
         foreach ($this->catalog->tables() as $table) {
@@ -104,7 +152,7 @@ class ScheduleTaskTracker
             }
         }
 
-        return $this->deduplicateAndSort($tasks);
+        return $tasks;
     }
 
     /**

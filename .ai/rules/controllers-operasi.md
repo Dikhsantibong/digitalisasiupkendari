@@ -122,3 +122,6 @@ User (2026-12-22): BBM PENERIMAAN = `PersediaanSheet::fuelFacilityPenerimaan` (F
 
 ## Jadwal pdfView must send `has_saved` (2026-12-22)
 `OperasiReportTables::resume()` treats a payload without `has_saved` as saved, so the default rows a jadwal prints before it is saved (e.g. 5S5R: one row per regu, target 4) would count in the Resume Statistik. Every jadwal controller's `pdfView()` used by `OperasiReportTables::TABLES` returns `'has_saved' => $saved->isNotEmpty()` (Program5s5rController fixed 2026-12-22).
+
+## FJK Mesin is TL & Staf only, not operators
+User (2026-12-22): FJK Mesin is Akses 2 Operasi (TL & Staf), not an operator input. PengusahaanFjkController checks operasi.pengusahaan.view / write (or operasi.laporan.view) directly — not `allowsFieldInput`, so operasi.pengusahaan.input does not open it — and `OPERASI_INPUT_NOT_FOR_OPERATORS` in resources/js/lib/pengusahaan-menus.ts keeps it out of the operators' phone menu and sidebar. Add another TL-only Operasi input the same way (both places).

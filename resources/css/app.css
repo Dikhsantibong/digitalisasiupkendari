@@ -68,6 +68,19 @@
     --color-info: var(--info);
     --color-info-foreground: var(--info-foreground);
 
+    /* Phone Beranda mascot (components/mobile/hero-mascot.tsx): a slow float on top of its own animation. */
+    --animate-hero-float: hero-float 4.5s ease-in-out infinite;
+
+    @keyframes hero-float {
+        0%,
+        100% {
+            transform: translateY(0);
+        }
+        50% {
+            transform: translateY(-4px);
+        }
+    }
+
     /* Indeterminate progress bar for PDF previews (components/pdf-preview-frame.tsx). */
     --animate-pdf-progress: pdf-progress 1.4s ease-in-out infinite;
 

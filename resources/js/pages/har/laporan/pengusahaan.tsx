@@ -47,7 +47,7 @@ export default function HarLaporanPengusahaan({
             <Head title="Dokumen Laporan Pemeliharaan" />
             <DocumentEditor
                 title={`Laporan Pemeliharaan — ${filters.ul_name}`}
-                description="Laporan bulanan terisi otomatis. Edit sebagai teks (seperti Word) atau spreadsheet (seperti Excel), simpan, lalu unduh PDF atau Excel."
+                description="Laporan bulanan terisi otomatis. Edit sebagai teks (seperti Word), simpan, lalu unduh PDF atau Excel."
                 backUrl={laporan.index().url}
                 backLabel="Kembali"
                 numberLabel="No. Dokumen"
@@ -70,6 +70,7 @@ export default function HarLaporanPengusahaan({
                 saveUrl={pengusahaan.store().url}
                 regenerateUrl={pengusahaan.regenerate().url}
                 saveExtra={{ unit_id: filters.unit_id, month: filters.month, year: filters.year }}
+                allowGrid={false}
             />
         </>
     );

@@ -17,3 +17,9 @@ User (2026-12-21): /monitoring/kepatuhan has PDF (monitoring.kepatuhan.pdf → M
 
 ## Kepatuhan findings (WhatsApp detail)
 User (2026-12-21): violators rows carry `findings` (every finding, uncapped; `details` stays capped at 6 for the table). Logsheet = date · machine(s) · empty hours as ranges per shift (`hourRanges`, "08.00–10.00 (pagi)"), a fully empty day "belum diinput sama sekali (N jam)"; mutasi = date · shift Pagi, Sore, Malam · status; same day + same text merge into one line (mergeFindings). lib/kepatuhan-whatsapp.ts groups them per category (max 15 lines each). Keep the wording polite: belum diinput / belum dibuat, never patuh.
+
+## Dashboard has no summary cards and no Pusat Pengawasan
+User (2026-12-22): the dashboard no longer shows the 4 summary cards (Unit Pembangkit / Unit Layanan / Kapasitas / Pengguna) nor the Pusat Pengawasan & Kepatuhan Operasional section; DashboardController sends neither `summary` nor `superAdminOversight` (scope has no `oversight`). That data lives only in Monitoring → Kepatuhan (`monitoring.kepatuhan`, prop `oversight`, same SuperAdminOversight service). Test the oversight builder via that route or `SuperAdminOversight::build()`, not the dashboard.
+
+## Phone Beranda summary is an optional prop
+User (2026-12-22): `beranda` on the dashboard is `Inertia::optional` → App\Services\Dashboard\MobileHomeSummary::build(): `missed` (ScheduleTaskTracker::missedForUser — scheduled inputs of the last 7 days, today excluded, requires_input && !completed; same assignment rules as forUser, via the shared private `tasksOn()`), `activity` (own ActivityLog per local WITA day, 7 days, no logged_in/out) and `attendance` (EmployeePresence days & late this month, null without employee). Only the phone home requests it; keep it out of the desktop page load. Date filters on `work_date` use whereDate (SQLite tests store a time part).

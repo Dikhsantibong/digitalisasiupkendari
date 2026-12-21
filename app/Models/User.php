@@ -6,6 +6,7 @@ namespace App\Models;
 use App\Enums\NotificationCategory;
 use App\Enums\PermissionName;
 use App\Enums\RoleName;
+use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Middleware\EnsureReadOnlyAccess;
 use App\Services\AccessControl;
 use Database\Factories\UserFactory;
@@ -18,6 +19,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
@@ -53,6 +55,20 @@ class User extends Authenticatable implements PasskeyUser
 
     /** Default time (WITA) of the morning schedule digest. */
     public const DEFAULT_DIGEST_TIME = '06:30';
+
+    /**
+     * A new password ends "Ingat saya" on every device: logout only signs the
+     * current device out ({@see AuthenticatedSessionController}),
+     * so the password is how a user (or an admin) revokes the other devices.
+     */
+    protected static function booted(): void
+    {
+        static::updating(function (User $user): void {
+            if ($user->isDirty('password')) {
+                $user->setRememberToken(Str::random(60));
+            }
+        });
+    }
 
     /**
      * Get the attributes that should be cast.

@@ -39,7 +39,7 @@ export default function HarLaporanDocument({
             <Head title="Dokumen Laporan HAR" />
             <DocumentEditor
                 title="Dokumen Laporan HAR"
-                description="Laporan bulanan terisi otomatis. Edit sebagai teks (seperti Word) atau spreadsheet (seperti Excel), simpan, lalu unduh PDF atau Excel."
+                description="Laporan bulanan terisi otomatis. Edit sebagai teks (seperti Word), simpan, lalu unduh PDF atau Excel."
                 backUrl={laporan.index().url}
                 backLabel="Kembali"
                 numberLabel="No. Dokumen"

@@ -454,7 +454,7 @@ class MonitoringTest extends TestCase
         }
     }
 
-    public function test_monitoring_logsheet_returns_3d_chart_series_and_compares_against_previous_logsheet_and_previous_month(): void
+    public function test_monitoring_logsheet_returns_chart_series_and_compares_against_previous_logsheet_and_previous_month(): void
     {
         $this->seed(LogsheetParameterSeeder::class);
         $loadParam = LogsheetParameter::query()->where('code', 'LOAD')->firstOrFail();
@@ -534,8 +534,16 @@ class MonitoringTest extends TestCase
                 ->where('hourly_comparison.avg_delta_percent', 23.1)
                 ->where('hourly_comparison.series.0.values.0', 1500)
                 ->where('hourly_comparison.series.1.values.0', 1200)
+                // 03:00 has no reading on either logsheet: null, so the line breaks instead of dropping to 0.
+                ->where('hourly_comparison.series.0.values.2', null)
+                ->where('hourly_comparison.series.1.values.2', null)
                 ->where('daily_comparison.has_data', true)
                 ->where('machine_comparison.labels', ['MESIN #1', 'MESIN #2'])
+                ->where('machine_comparison.metrics.avg_load.series.1.values.0', 1000)
+                // MESIN #2 has no logsheet in July: no average (null, shown as "—"), 0 days filled.
+                ->where('machine_comparison.metrics.avg_load.series.1.values.1', null)
+                ->where('machine_comparison.metrics.peak_load.series.1.values.1', null)
+                ->where('machine_comparison.metrics.days_filled.series.1.values.1', 0)
                 ->has('shift_distribution', 2)
                 ->has('machine_rows', 2));
 
@@ -586,6 +594,10 @@ class MonitoringTest extends TestCase
                 ->where('hourly_comparison.compare_meta.avg', 1000.5)
                 ->has('daily_comparison.labels', 31)
                 ->where('daily_comparison.metrics.avg.series.1.values.30', 1000.5)
+                // A day without any logsheet has no average/peak (null), but 0 filled hours.
+                ->where('daily_comparison.metrics.avg.series.0.values.0', null)
+                ->where('daily_comparison.metrics.peak.series.0.values.0', null)
+                ->where('daily_comparison.metrics.slots.series.0.values.0', 0)
                 ->where('kpis.avg_param', 1200.25));
     }
 

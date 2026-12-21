@@ -616,8 +616,9 @@ class LogsheetMonitoring
             }
         }
 
-        $currentSeriesValues = array_map(fn (string $s): float => $currentValuesBySlot[$s] ?? 0.0, $slotList);
-        $compareSeriesValues = array_map(fn (string $s): float => $compareValuesBySlot[$s] ?? 0.0, $slotList);
+        // An hour with no reading stays null (not 0) so the line chart breaks there instead of dropping to zero.
+        $currentSeriesValues = array_map(fn (string $s): ?float => $currentValuesBySlot[$s] ?? null, $slotList);
+        $compareSeriesValues = array_map(fn (string $s): ?float => $compareValuesBySlot[$s] ?? null, $slotList);
 
         $currentNonEmpty = array_values($currentValuesBySlot);
         $compareNonEmpty = array_values($compareValuesBySlot);
@@ -731,12 +732,13 @@ class LogsheetMonitoring
 
     /**
      * @param  Collection<int, OperatorLogsheet>  $logs
-     * @return array{avg: list<float>, peak: list<float>, slots: list<int>}
+     *                                                   A day without a reading keeps a null average/peak (the line chart breaks there instead of dropping to 0).
+     * @return array{avg: list<float|null>, peak: list<float|null>, slots: list<int>}
      */
     private function dailyStatsByDay(Collection $logs, ?int $parameterId, int $daysInMonth): array
     {
-        $avg = array_fill(0, $daysInMonth, 0.0);
-        $peak = array_fill(0, $daysInMonth, 0.0);
+        $avg = array_fill(0, $daysInMonth, null);
+        $peak = array_fill(0, $daysInMonth, null);
         $slots = array_fill(0, $daysInMonth, 0);
 
         if ($logs->isEmpty()) {
@@ -849,10 +851,11 @@ class LogsheetMonitoring
 
             $label = $multiUnit ? "{$machine->name} ({$machine->unit?->name})" : $machine->name;
             $labels[] = $label;
-            $avgCurr[] = $mCurrAvg ?? 0.0;
-            $avgPrev[] = $mPrevAvg ?? 0.0;
-            $peakCurr[] = $mCurrPeak ?? 0.0;
-            $peakPrev[] = $mPrevPeak ?? 0.0;
+            // No load reading in the period stays null, so the chart writes "—" instead of a misleading 0.
+            $avgCurr[] = $mCurrAvg;
+            $avgPrev[] = $mPrevAvg;
+            $peakCurr[] = $mCurrPeak;
+            $peakPrev[] = $mPrevPeak;
             $daysCurr[] = $mCurrDays;
             $daysPrev[] = $mPrevDays;
 

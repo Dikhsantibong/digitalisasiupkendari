@@ -3,10 +3,13 @@
 namespace Tests\Feature\Operasi;
 
 use App\Enums\JamMesinJenis;
+use App\Enums\PermissionName;
 use App\Enums\RoleName;
 use App\Models\Machine;
 use App\Models\OperasiJamMesin;
 use App\Models\OperasiRekap;
+use App\Models\Permission;
+use App\Models\Role;
 use App\Models\ServiceUnit;
 use App\Models\Unit;
 use App\Models\User;
@@ -126,6 +129,25 @@ class FjkTest extends TestCase
         // A typed opening wins.
         $this->save(1, ['jsmo_awal' => 0]);
         $this->assertEquals(0, $this->column(1, 2026)['openings']['jsmo_awal']);
+    }
+
+    public function test_operators_holding_the_operasi_input_permission_cannot_open_fjk(): void
+    {
+        // As in production (migration 2026_10_24_083235): the Operator role holds operasi.pengusahaan.input.
+        $permission = Permission::query()->firstOrCreate(
+            ['name' => PermissionName::OperasiPengusahaanInput->value],
+            ['group' => PermissionName::OperasiPengusahaanInput->group(), 'display_name' => PermissionName::OperasiPengusahaanInput->label()],
+        );
+        Role::query()->where('name', RoleName::Operator->value)->first()->permissions()->syncWithoutDetaching([$permission->getKey()]);
+        $operator = $this->userWithRole(RoleName::Operator, $this->unit);
+        $this->assertTrue($operator->hasPermissionTo(PermissionName::OperasiPengusahaanInput));
+
+        $this->actingAs($operator)
+            ->get(route('operasi.pengusahaan.fjk.index', ['unit_id' => $this->unit->id]))
+            ->assertForbidden();
+        $this->actingAs($operator)
+            ->post(route('operasi.pengusahaan.fjk.store'), ['unit_id' => $this->unit->id, 'month' => 1, 'year' => 2026, 'machines' => []])
+            ->assertForbidden();
     }
 
     public function test_access_and_the_pdf(): void

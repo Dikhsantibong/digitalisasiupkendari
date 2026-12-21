@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Actions\Fortify\CreateNewUser;
 use App\Actions\Fortify\ResetUserPassword;
+use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Models\ServiceUnit;
 use App\Models\User;
 use App\Support\AccountEmail;
@@ -17,6 +18,7 @@ use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Laravel\Fortify\Features;
 use Laravel\Fortify\Fortify;
+use Laravel\Fortify\Http\Controllers\AuthenticatedSessionController as FortifyAuthenticatedSessionController;
 
 class FortifyServiceProvider extends ServiceProvider
 {
@@ -25,7 +27,8 @@ class FortifyServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // "Keluar" signs out only this device, so "Ingat saya" on the user's other devices keeps working.
+        $this->app->bind(FortifyAuthenticatedSessionController::class, AuthenticatedSessionController::class);
     }
 
     /**

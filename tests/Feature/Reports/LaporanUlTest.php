@@ -4,6 +4,7 @@ namespace Tests\Feature\Reports;
 
 use App\Enums\RoleName;
 use App\Models\ServiceUnit;
+use App\Models\UlReportDocument;
 use App\Models\Unit;
 use App\Services\Reports\UlReport;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -100,7 +101,11 @@ class LaporanUlTest extends TestCase
                     ->where('workflow.action_urls.submit', fn (string $url): bool => str_contains($url, "/laporan-ul/{$kind}/ajukan"))
                     ->missing('content')
                     ->loadDeferredProps('document', fn ($page) => $page
-                        ->where('content', fn (string $html): bool => str_contains($html, 'LEMBAR PENGESAHAN') && str_contains($html, mb_strtoupper(UlReport::KINDS[$kind][0])) && str_contains($html, 'id="ul-ttd"')
+                        // The Laporan Pengusahaan Pembangkit has no Lembar Pengesahan (user, 2026-12-22).
+                        ->where('content', fn (string $html): bool => str_contains($html, mb_strtoupper(UlReport::KINDS[$kind][0]))
+                            && ($kind === 'pengusahaan'
+                                ? ! str_contains($html, 'LEMBAR PENGESAHAN') && ! str_contains($html, 'id="ul-ttd"') && ! str_contains($html, 'id="sec-3"')
+                                : str_contains($html, 'LEMBAR PENGESAHAN') && str_contains($html, 'id="ul-ttd"'))
                             // No MKP logo in the Laporan UL (user, 2026-11-18).
                             && ! str_contains($html, 'mkp.jpg'))
                         ->where('letterhead', fn (string $html): bool => ! str_contains($html, 'mkp.jpg'))
@@ -128,6 +133,55 @@ class LaporanUlTest extends TestCase
             ->assertJsonPath('reports.0.title', 'Laporan Pengusahaan Pembangkit')
             ->assertJsonPath('reports.1.title', 'Laporan Logistik')
             ->assertJsonPath('reports.2.title', 'Laporan K3 Lingkungan');
+    }
+
+    public function test_the_pengusahaan_report_has_no_lembar_pengesahan_even_when_saved_before(): void
+    {
+        $admin = $this->userWithRole(RoleName::AdminUl, $this->poasia);
+        $period = ['month' => 10, 'year' => 2026];
+
+        // Fresh document: the bagian start at III. right after the Daftar Isi.
+        $this->actingAs($admin)
+            ->get(route('laporan-ul.show', ['kind' => 'pengusahaan', ...$period]))
+            ->assertInertia(fn ($page) => $page->loadDeferredProps('document', fn ($page) => $page
+                ->where('content', fn (string $html): bool => str_contains($html, '<td class="n">III.</td><td style="font-weight: bold;">'.mb_strtoupper(UlReport::KINDS['pengusahaan'][1]['operasi']))
+                    && str_contains($html, 'III. '.mb_strtoupper(UlReport::KINDS['pengusahaan'][1]['operasi'])))));
+
+        // A document saved with the old page: shown without it, the saved HTML untouched.
+        $saved = '<div class="ul-section" id="sec-2"><table class="toc-table"><tr><td class="n">II.</td><td>DAFTAR ISI</td></tr>'
+            .'<tr><td class="n">III.</td><td style="font-weight: bold;">LEMBAR PENGESAHAN</td><td class="pg"><a href="#sec-3">…</a></td></tr>'
+            .'<tr><td class="n">IV.</td><td>BAGIAN</td></tr></table></div>'
+            .'<div class="ul-section" id="sec-3"><p>Lembar lama</p><table id="ul-ttd"><tr><td>ttd</td></tr></table></div>'
+            .'<div class="ul-section ul-landscape" id="part-operasi"><p>Isi bagian</p></div>';
+        foreach (['pengusahaan', 'logistik'] as $kind) {
+            $this->actingAs($admin)->post(route('laporan-ul.store', ['kind' => $kind, ...$period]), ['format' => 'html', 'content_html' => $saved])->assertRedirect();
+        }
+
+        $this->actingAs($admin)
+            ->get(route('laporan-ul.show', ['kind' => 'pengusahaan', ...$period]))
+            ->assertInertia(fn ($page) => $page->where('has_saved', true)->loadDeferredProps('document', fn ($page) => $page
+                ->where('content', fn (string $html): bool => ! str_contains($html, 'LEMBAR PENGESAHAN') && ! str_contains($html, 'Lembar lama')
+                    && str_contains($html, 'DAFTAR ISI') && str_contains($html, 'BAGIAN') && str_contains($html, 'Isi bagian'))));
+        $this->assertStringContainsString('Lembar lama', (string) UlReportDocument::query()->where('kind', 'pengusahaan')->sole()->content_html);
+
+        // The other Laporan UL keep their Lembar Pengesahan.
+        $this->actingAs($admin)
+            ->get(route('laporan-ul.show', ['kind' => 'logistik', ...$period]))
+            ->assertInertia(fn ($page) => $page->loadDeferredProps('document', fn ($page) => $page
+                ->where('content', fn (string $html): bool => str_contains($html, 'LEMBAR PENGESAHAN') && str_contains($html, 'Lembar lama'))));
+    }
+
+    public function test_the_pengusahaan_pdf_goes_from_the_daftar_isi_straight_to_the_landscape_parts(): void
+    {
+        $admin = $this->userWithRole(RoleName::AdminUl, $this->poasia);
+
+        $response = $this->actingAs($admin)->get(route('laporan-ul.pdf', ['kind' => 'pengusahaan', 'month' => 10, 'year' => 2026]));
+        $response->assertOk()->assertHeader('content-type', 'application/pdf');
+        $reader = new Fpdi;
+        $pages = $reader->setSourceFile(StreamReader::createByString((string) $response->getContent()));
+        $orientations = array_map(fn (int $page): string => $reader->getTemplateSize($reader->importPage($page))['orientation'], range(1, $pages));
+        // Sampul & Daftar Isi portrait, then the bagian landscape (no portrait Lembar Pengesahan).
+        $this->assertSame(['P', 'P', 'L'], array_slice($orientations, 0, 3));
     }
 
     public function test_only_the_admin_ul_of_that_ul_and_the_super_admin_get_in(): void

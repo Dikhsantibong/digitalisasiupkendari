@@ -39,7 +39,7 @@ export default function K3LaporanDocument({
             <Head title="Dokumen Laporan K3 Lingkungan Pembangkit" />
             <DocumentEditor
                 title="Dokumen Laporan K3 Lingkungan Pembangkit"
-                description="Laporan penuh terisi otomatis. Edit sebagai teks (seperti Word) atau spreadsheet (seperti Excel), simpan, lalu unduh PDF atau Excel."
+                description="Laporan penuh terisi otomatis. Edit sebagai teks (seperti Word), simpan, lalu unduh PDF atau Excel."
                 backUrl={laporan.index().url}
                 backLabel="Kembali"
                 numberLabel="No. Dokumen"

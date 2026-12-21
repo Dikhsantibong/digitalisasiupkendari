@@ -3,7 +3,6 @@ import {
     Activity,
     ArrowDownRight,
     ArrowUpRight,
-    ClipboardCheck,
     Factory,
     Package,
     ShieldCheck,
@@ -31,11 +30,6 @@ import type {
     MultiSeries,
     ValueFormat,
 } from '@/components/dashboard/charts';
-import {
-    SuperAdminOversightSection,
-    SuperAdminOversightSkeleton,
-} from '@/components/dashboard/super-admin-oversight';
-import type { SuperAdminOversightData } from '@/components/dashboard/super-admin-oversight';
 import { EmptyState } from '@/components/empty-state';
 import {
     MutasiQueue,
@@ -52,8 +46,6 @@ import type {
 import { TodayScheduleCard } from '@/components/notifications/schedule-tasks';
 import { PageHeader } from '@/components/page-header';
 import { StatusBadge } from '@/components/status-badge';
-import { SummaryCard } from '@/components/summary-card';
-import type { SummaryCardPalette } from '@/components/summary-card';
 import {
     Table,
     TableBody,
@@ -90,15 +82,8 @@ type Status = { status: string; status_tone: Tone };
 
 /** Module sections are deferred props: undefined until loaded, null when out of scope. */
 type Props = {
-    scope: Record<ModuleKey | 'units' | 'oversight', boolean>;
+    scope: Record<ModuleKey | 'units', boolean>;
     periodLabel: string;
-    summary: {
-        units: number;
-        serviceUnits: number;
-        activeUnits: number;
-        installedCapacity: number;
-        users: number | null;
-    };
     moduleHealth: {
         key: ModuleKey;
         label: string;
@@ -227,7 +212,6 @@ type Props = {
     } | null;
     /** Input menus of the viewer's modules still incomplete this month. */
     inputTodo: { label: string; group: string; percent: number; url: string }[];
-    superAdminOversight?: SuperAdminOversightData | null;
     recentActivity: {
         id: number;
         event?: string;
@@ -288,37 +272,6 @@ const STATUS_COLORS = [
     'text-rose-500',
     'text-slate-400',
 ];
-
-const SUMMARY_CARD_PALETTES: Record<
-    'units' | 'serviceUnits' | 'capacity' | 'users',
-    SummaryCardPalette
-> = {
-    units: {
-        card: 'border-[#B6D7EC] border-t-[3px] border-t-[#0C7DBB] bg-[#EAF4FB]',
-        label: 'text-[#0B5580]',
-        value: 'text-[#0E2F44]',
-        hint: 'text-[#2C5C7A]',
-    },
-    serviceUnits: {
-        card: 'border-[#B2DDD1] border-t-[3px] border-t-[#157F6B] bg-[#E9F6F2]',
-        label: 'text-[#0E594B]',
-        value: 'text-[#0D2E27]',
-        hint: 'text-[#2D6257]',
-    },
-    capacity: {
-        card: 'border-[#E8CE8E] border-t-[3px] border-t-[#C2820A] bg-[#FDF6E3]',
-        label: 'text-[#825107]',
-        value: 'text-[#3F2603]',
-        unit: 'text-[#734C10]',
-        hint: 'text-[#734C10]',
-    },
-    users: {
-        card: 'border-[#E5BFB7] border-t-[3px] border-t-[#B84A39] bg-[#FBF0EE]',
-        label: 'text-[#862E22]',
-        value: 'text-[#3D140E]',
-        hint: 'text-[#7A382E]',
-    },
-};
 
 const MODULE_ORDER: ModuleKey[] = ['operasi', 'har', 'k3', 'logistik', 'pdm'];
 
@@ -869,7 +822,6 @@ export default function Dashboard(props: Props) {
     const {
         scope,
         periodLabel,
-        summary,
         operasi,
         har,
         k3,
@@ -879,7 +831,6 @@ export default function Dashboard(props: Props) {
         recentActivity,
         approvals,
         inputTodo,
-        superAdminOversight,
     } = props;
     const unitRows = props.units;
     const { can, hasGlobalAccess, roles } = usePermissions();
@@ -901,43 +852,6 @@ export default function Dashboard(props: Props) {
                     }
                     description={`${hasGlobalAccess ? 'Ringkasan kinerja seluruh unit pembangkit' : 'Ringkasan sesuai penugasan Anda'}${roleLabel ? ` · ${roleLabel}` : ''} · Periode ${periodLabel}`}
                 />
-
-                <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                    <SummaryCard
-                        label="Unit Pembangkit"
-                        value={summary.units}
-                        hint={`${summary.activeUnits} unit aktif`}
-                        palette={SUMMARY_CARD_PALETTES.units}
-                    />
-                    <SummaryCard
-                        label="Unit Layanan"
-                        value={summary.serviceUnits}
-                        palette={SUMMARY_CARD_PALETTES.serviceUnits}
-                    />
-                    <SummaryCard
-                        label="Kapasitas Terpasang"
-                        value={summary.installedCapacity.toLocaleString(
-                            'id-ID',
-                        )}
-                        unit="MW"
-                        hint={
-                            summary.installedCapacity === 0
-                                ? 'Data kapasitas belum diisi'
-                                : undefined
-                        }
-                        palette={SUMMARY_CARD_PALETTES.capacity}
-                    />
-                    <SummaryCard
-                        label="Pengguna"
-                        value={summary.users ?? '—'}
-                        hint={
-                            summary.users === null
-                                ? 'Di luar hak akses Anda'
-                                : undefined
-                        }
-                        palette={SUMMARY_CARD_PALETTES.users}
-                    />
-                </div>
 
                 {/* Today's scheduled duties for the signed-in user (personal or regu). */}
                 <TodayScheduleCard variant="desktop" />
@@ -1057,35 +971,8 @@ export default function Dashboard(props: Props) {
                     />
                 )}
 
-                {scope.oversight && (
-                    <section id="modul-oversight" className="scroll-mt-20">
-                        <Deferred
-                            data="superAdminOversight"
-                            fallback={<SuperAdminOversightSkeleton />}
-                        >
-                            {() =>
-                                superAdminOversight && (
-                                    <SuperAdminOversightSection
-                                        data={superAdminOversight}
-                                        showMonitoringLink
-                                    />
-                                )
-                            }
-                        </Deferred>
-                    </section>
-                )}
-
                 {isExecutive && (
                     <nav className="sticky top-2 z-20 -my-1 flex gap-1.5 overflow-x-auto rounded-md border border-border bg-card p-1.5">
-                        {scope.oversight && (
-                            <a
-                                href="#modul-oversight"
-                                className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[12px] font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground"
-                            >
-                                <ClipboardCheck className="size-3.5 text-primary" />
-                                Pengawasan &amp; Kepatuhan
-                            </a>
-                        )}
                         {visibleModules.map((key) => {
                             const meta = MODULES[key];
                             const Icon = meta.icon;

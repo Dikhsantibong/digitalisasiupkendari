@@ -19,10 +19,14 @@ use App\Models\OperatorLogsheetReading;
 use App\Models\OperatorMutasi;
 use App\Models\OperatorStartStop;
 use App\Models\Unit;
+use App\Models\User;
 use App\Models\WorkSchedule;
 use App\Models\WorkScheduleEntry;
+use App\Services\Dashboard\SuperAdminOversight;
+use Closure;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Testing\Fluent\AssertableJson;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
@@ -36,73 +40,57 @@ class SuperAdminOversightTest extends TestCase
 
         $unitA = Unit::factory()->create(['name' => 'PLTD Alpha']);
         $unitB = Unit::factory()->create(['name' => 'PLTD Beta']);
+        $kepatuhan = fn (RoleName $role, ?Unit $unit = null) => $this->actingAs($this->userWithRole($role, $unit))
+            ->get(route('monitoring.kepatuhan'))
+            ->assertOk();
 
-        // Super Admin: melihat seluruh modul & seluruh unit.
+        // The dashboard no longer shows the Pusat Pengawasan & Kepatuhan nor the 4 summary cards (user, 2026-12-22).
         $this->actingAs($this->userWithRole(RoleName::SuperAdmin))
             ->get(route('dashboard'))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('scope.oversight', true)
-                ->loadDeferredProps('super_admin_oversight', fn ($reload) => $reload
-                    ->where('superAdminOversight.include_operasi_field', true)
-                    ->where('superAdminOversight.allowed_modules', ['operasi', 'har', 'k3', 'pdm', 'logistik'])
-                    ->has('superAdminOversight.units', 2)
-                    ->has('superAdminOversight.logsheet_issues.summary')
-                    ->has('superAdminOversight.mutasi_issues.summary')));
+                ->missing('superAdminOversight')
+                ->missing('summary')
+                ->missing('scope.oversight'));
+
+        // Super Admin: melihat seluruh modul & seluruh unit (Monitoring → Kepatuhan).
+        $kepatuhan(RoleName::SuperAdmin)->assertInertia(fn ($page) => $page
+            ->where('oversight.include_operasi_field', true)
+            ->where('oversight.allowed_modules', ['operasi', 'har', 'k3', 'pdm', 'logistik'])
+            ->has('oversight.units', 2)
+            ->has('oversight.logsheet_issues.summary')
+            ->has('oversight.mutasi_issues.summary'));
 
         // Project Leader: melihat seluruh modul pada unitnya saja.
-        $this->actingAs($this->userWithRole(RoleName::ProjectLeaderOperasi, $unitA))
-            ->get(route('dashboard'))
-            ->assertOk()
-            ->assertInertia(fn ($page) => $page
-                ->where('scope.oversight', true)
-                ->loadDeferredProps('super_admin_oversight', fn ($reload) => $reload
-                    ->where('superAdminOversight.include_operasi_field', true)
-                    ->where('superAdminOversight.allowed_modules', ['operasi', 'har', 'k3', 'pdm', 'logistik'])
-                    ->has('superAdminOversight.units', 1)
-                    ->where('superAdminOversight.units.0.id', $unitA->id)));
+        $kepatuhan(RoleName::ProjectLeaderOperasi, $unitA)->assertInertia(fn ($page) => $page
+            ->where('oversight.include_operasi_field', true)
+            ->where('oversight.allowed_modules', ['operasi', 'har', 'k3', 'pdm', 'logistik'])
+            ->has('oversight.units', 1)
+            ->where('oversight.units.0.id', $unitA->id));
 
         // TL Pemeliharaan: melihat har, pdm, logistik tanpa logsheet/mutasi operasi.
-        $this->actingAs($this->userWithRole(RoleName::TeamLeaderPemeliharaan, $unitA))
-            ->get(route('dashboard'))
-            ->assertOk()
-            ->assertInertia(fn ($page) => $page
-                ->where('scope.oversight', true)
-                ->loadDeferredProps('super_admin_oversight', fn ($reload) => $reload
-                    ->where('superAdminOversight.include_operasi_field', false)
-                    ->where('superAdminOversight.allowed_modules', ['har', 'pdm', 'logistik'])
-                    ->where('superAdminOversight.logsheet_issues', null)
-                    ->where('superAdminOversight.mutasi_issues', null)));
+        $kepatuhan(RoleName::TeamLeaderPemeliharaan, $unitA)->assertInertia(fn ($page) => $page
+            ->where('oversight.include_operasi_field', false)
+            ->where('oversight.allowed_modules', ['har', 'pdm', 'logistik'])
+            ->where('oversight.logsheet_issues', null)
+            ->where('oversight.mutasi_issues', null));
 
         // TL Ophar: melihat operasi, har, pdm, logistik termasuk logsheet & mutasi.
-        $this->actingAs($this->userWithRole(RoleName::TeamLeaderOphar, $unitA))
-            ->get(route('dashboard'))
-            ->assertOk()
-            ->assertInertia(fn ($page) => $page
-                ->where('scope.oversight', true)
-                ->loadDeferredProps('super_admin_oversight', fn ($reload) => $reload
-                    ->where('superAdminOversight.include_operasi_field', true)
-                    ->where('superAdminOversight.allowed_modules', ['operasi', 'har', 'pdm', 'logistik'])));
+        $kepatuhan(RoleName::TeamLeaderOphar, $unitA)->assertInertia(fn ($page) => $page
+            ->where('oversight.include_operasi_field', true)
+            ->where('oversight.allowed_modules', ['operasi', 'har', 'pdm', 'logistik']));
 
         // Koordinator K3: hanya divisi k3.
-        $this->actingAs($this->userWithRole(RoleName::KoordinatorK3, $unitB))
-            ->get(route('dashboard'))
-            ->assertOk()
-            ->assertInertia(fn ($page) => $page
-                ->where('scope.oversight', true)
-                ->loadDeferredProps('super_admin_oversight', fn ($reload) => $reload
-                    ->where('superAdminOversight.include_operasi_field', false)
-                    ->where('superAdminOversight.allowed_modules', ['k3'])
-                    ->where('superAdminOversight.units.0.id', $unitB->id)));
+        $kepatuhan(RoleName::KoordinatorK3, $unitB)->assertInertia(fn ($page) => $page
+            ->where('oversight.include_operasi_field', false)
+            ->where('oversight.allowed_modules', ['k3'])
+            ->where('oversight.units.0.id', $unitB->id));
 
         // Operator & Staf: tidak mendapat oversight.
         foreach ([RoleName::Operator, RoleName::StafOperasi, RoleName::Harmes] as $nonLeaderRole) {
             $this->actingAs($this->userWithRole($nonLeaderRole, $unitA))
-                ->get(route('dashboard'))
-                ->assertOk()
-                ->assertInertia(fn ($page) => $page
-                    ->where('scope.oversight', false)
-                    ->where('superAdminOversight', null));
+                ->get(route('monitoring.kepatuhan'))
+                ->assertForbidden();
         }
     }
 
@@ -176,20 +164,16 @@ class SuperAdminOversightTest extends TestCase
             'regu' => 'B',
         ]);
 
-        $this->actingAs($this->userWithRole(RoleName::SuperAdmin))
-            ->get(route('dashboard'))
-            ->assertOk()
-            ->assertInertia(fn ($page) => $page
-                ->loadDeferredProps('super_admin_oversight', fn ($reload) => $reload
-                    ->where('superAdminOversight.shift_roster.summary.total_regus', 2)
-                    ->where('superAdminOversight.shift_roster.summary.total_members', 3)
-                    ->where('superAdminOversight.shift_roster.units.0.has_shift_schedule', true)
-                    ->where('superAdminOversight.shift_roster.units.0.regus.0.regu', 'A')
-                    ->where('superAdminOversight.shift_roster.units.0.regus.0.leader_name', 'Edianto')
-                    ->where('superAdminOversight.shift_roster.units.0.regus.0.today_code', 'P')
-                    ->where('superAdminOversight.shift_roster.units.0.regus.0.member_count', 2)
-                    ->where('superAdminOversight.shift_roster.units.0.regus.1.regu', 'B')
-                    ->where('superAdminOversight.shift_roster.units.0.regus.1.today_code', 'S')));
+        $this->assertOversight($this->userWithRole(RoleName::SuperAdmin), fn (AssertableJson $reload) => $reload
+            ->where('superAdminOversight.shift_roster.summary.total_regus', 2)
+            ->where('superAdminOversight.shift_roster.summary.total_members', 3)
+            ->where('superAdminOversight.shift_roster.units.0.has_shift_schedule', true)
+            ->where('superAdminOversight.shift_roster.units.0.regus.0.regu', 'A')
+            ->where('superAdminOversight.shift_roster.units.0.regus.0.leader_name', 'Edianto')
+            ->where('superAdminOversight.shift_roster.units.0.regus.0.today_code', 'P')
+            ->where('superAdminOversight.shift_roster.units.0.regus.0.member_count', 2)
+            ->where('superAdminOversight.shift_roster.units.0.regus.1.regu', 'B')
+            ->where('superAdminOversight.shift_roster.units.0.regus.1.today_code', 'S'));
     }
 
     public function test_logsheet_issues_detects_missing_and_unmarked_machine_status(): void
@@ -311,33 +295,29 @@ class SuperAdminOversightTest extends TestCase
             }
         }
 
-        $this->actingAs($this->userWithRole(RoleName::SuperAdmin))
-            ->get(route('dashboard'))
-            ->assertOk()
-            ->assertInertia(fn ($page) => $page
-                ->loadDeferredProps('super_admin_oversight', fn ($reload) => $reload
-                    ->where('superAdminOversight.logsheet_issues.summary.total', 4)
-                    ->where('superAdminOversight.logsheet_issues.summary.tidak_input_tanpa_status', 1)
-                    ->where('superAdminOversight.logsheet_issues.summary.tanpa_status_mesin', 1)
-                    ->where('superAdminOversight.logsheet_issues.summary.ops_tanpa_input', 1)
-                    ->where('superAdminOversight.logsheet_issues.summary.ops_jam_kosong', 1)
-                    ->where('superAdminOversight.logsheet_issues.items', function ($items) use ($mMissing, $mNoStatusWithReadings, $mOpsNoInput, $mOpsPartial): bool {
-                        $collection = collect($items);
-                        $missingRow = $collection->firstWhere('machine_id', $mMissing->id);
-                        $partialRow = $collection->firstWhere('machine_id', $mOpsPartial->id);
+        $this->assertOversight($this->userWithRole(RoleName::SuperAdmin), fn (AssertableJson $reload) => $reload
+            ->where('superAdminOversight.logsheet_issues.summary.total', 4)
+            ->where('superAdminOversight.logsheet_issues.summary.tidak_input_tanpa_status', 1)
+            ->where('superAdminOversight.logsheet_issues.summary.tanpa_status_mesin', 1)
+            ->where('superAdminOversight.logsheet_issues.summary.ops_tanpa_input', 1)
+            ->where('superAdminOversight.logsheet_issues.summary.ops_jam_kosong', 1)
+            ->where('superAdminOversight.logsheet_issues.items', function ($items) use ($mMissing, $mNoStatusWithReadings, $mOpsNoInput, $mOpsPartial): bool {
+                $collection = collect($items);
+                $missingRow = $collection->firstWhere('machine_id', $mMissing->id);
+                $partialRow = $collection->firstWhere('machine_id', $mOpsPartial->id);
 
-                        return $missingRow !== null
-                            && $missingRow['issue_type'] === 'tidak_input_tanpa_status'
-                            && str_contains((string) $missingRow['url'], "engine_id={$mMissing->id}")
-                            && str_contains((string) $missingRow['url'], 'log_date=2026-12-15')
-                            && $collection->contains(fn ($i): bool => $i['machine_id'] === $mNoStatusWithReadings->id && $i['issue_type'] === 'tanpa_status_mesin')
-                            && $collection->contains(fn ($i): bool => $i['machine_id'] === $mOpsNoInput->id && $i['issue_type'] === 'ops_tanpa_input')
-                            && $partialRow !== null
-                            && $partialRow['issue_type'] === 'ops_jam_kosong'
-                            && $partialRow['filled_slots'] === 1
-                            && $partialRow['expected_slots'] === 3
-                            && $partialRow['missing_slots_count'] === 2;
-                    })));
+                return $missingRow !== null
+                    && $missingRow['issue_type'] === 'tidak_input_tanpa_status'
+                    && str_contains((string) $missingRow['url'], "engine_id={$mMissing->id}")
+                    && str_contains((string) $missingRow['url'], 'log_date=2026-12-15')
+                    && $collection->contains(fn ($i): bool => $i['machine_id'] === $mNoStatusWithReadings->id && $i['issue_type'] === 'tanpa_status_mesin')
+                    && $collection->contains(fn ($i): bool => $i['machine_id'] === $mOpsNoInput->id && $i['issue_type'] === 'ops_tanpa_input')
+                    && $partialRow !== null
+                    && $partialRow['issue_type'] === 'ops_jam_kosong'
+                    && $partialRow['filled_slots'] === 1
+                    && $partialRow['expected_slots'] === 3
+                    && $partialRow['missing_slots_count'] === 2;
+            }));
     }
 
     public function test_missed_schedules_and_unscheduled_coordinators_across_divisions(): void
@@ -390,32 +370,24 @@ class SuperAdminOversightTest extends TestCase
         ]);
 
         // Super Admin melihat 2 tugas terlewat (1 operasi, 1 k3) & koordinator K3 belum buat Kegiatan Rutin K3L.
-        $this->actingAs($this->userWithRole(RoleName::SuperAdmin))
-            ->get(route('dashboard'))
-            ->assertOk()
-            ->assertInertia(fn ($page) => $page
-                ->loadDeferredProps('super_admin_oversight', fn ($reload) => $reload
-                    ->where('superAdminOversight.missed_schedules.summary.total', 2)
-                    ->where('superAdminOversight.missed_schedules.summary.by_module.operasi', 1)
-                    ->where('superAdminOversight.missed_schedules.summary.by_module.k3', 1)
-                    ->where('superAdminOversight.unscheduled_coordinators.items', function ($items): bool {
-                        $k3Row = collect($items)->firstWhere('module', 'k3');
+        $this->assertOversight($this->userWithRole(RoleName::SuperAdmin), fn (AssertableJson $reload) => $reload
+            ->where('superAdminOversight.missed_schedules.summary.total', 2)
+            ->where('superAdminOversight.missed_schedules.summary.by_module.operasi', 1)
+            ->where('superAdminOversight.missed_schedules.summary.by_module.k3', 1)
+            ->where('superAdminOversight.unscheduled_coordinators.items', function ($items): bool {
+                $k3Row = collect($items)->firstWhere('module', 'k3');
 
-                        return $k3Row !== null
-                            && $k3Row['coordinator_name'] === 'Rahmat K3'
-                            && collect($k3Row['missing_schedules'])->contains('key', 'k3:kegiatan-rutin')
-                            && ! collect($k3Row['missing_schedules'])->contains('key', 'k3:patrol-check');
-                    })));
+                return $k3Row !== null
+                    && $k3Row['coordinator_name'] === 'Rahmat K3'
+                    && collect($k3Row['missing_schedules'])->contains('key', 'k3:kegiatan-rutin')
+                    && ! collect($k3Row['missing_schedules'])->contains('key', 'k3:patrol-check');
+            }));
 
         // TL K3 hanya melihat temuan divisi k3 (tidak melihat temuan operasi).
-        $this->actingAs($this->userWithRole(RoleName::TeamLeaderK3, $unit))
-            ->get(route('dashboard'))
-            ->assertOk()
-            ->assertInertia(fn ($page) => $page
-                ->loadDeferredProps('super_admin_oversight', fn ($reload) => $reload
-                    ->where('superAdminOversight.missed_schedules.summary.total', 1)
-                    ->where('superAdminOversight.missed_schedules.items.0.module', 'k3')
-                    ->where('superAdminOversight.missed_schedules.items.0.title', 'Cek APAR Area Mesin')));
+        $this->assertOversight($this->userWithRole(RoleName::TeamLeaderK3, $unit), fn (AssertableJson $reload) => $reload
+            ->where('superAdminOversight.missed_schedules.summary.total', 1)
+            ->where('superAdminOversight.missed_schedules.items.0.module', 'k3')
+            ->where('superAdminOversight.missed_schedules.items.0.title', 'Cek APAR Area Mesin'));
     }
 
     public function test_mutasi_issues_detects_missing_unhanded_and_unreceived_ended_shifts(): void
@@ -474,15 +446,11 @@ class SuperAdminOversightTest extends TestCase
             }
         }
 
-        $this->actingAs($this->userWithRole(RoleName::TeamLeaderOperasi, $unit))
-            ->get(route('dashboard'))
-            ->assertOk()
-            ->assertInertia(fn ($page) => $page
-                ->loadDeferredProps('super_admin_oversight', fn ($reload) => $reload
-                    ->where('superAdminOversight.mutasi_issues.summary.total', 3)
-                    ->where('superAdminOversight.mutasi_issues.summary.belum_dibuat', 1)
-                    ->where('superAdminOversight.mutasi_issues.summary.belum_diserahkan', 1)
-                    ->where('superAdminOversight.mutasi_issues.summary.belum_diterima', 1)));
+        $this->assertOversight($this->userWithRole(RoleName::TeamLeaderOperasi, $unit), fn (AssertableJson $reload) => $reload
+            ->where('superAdminOversight.mutasi_issues.summary.total', 3)
+            ->where('superAdminOversight.mutasi_issues.summary.belum_dibuat', 1)
+            ->where('superAdminOversight.mutasi_issues.summary.belum_diserahkan', 1)
+            ->where('superAdminOversight.mutasi_issues.summary.belum_diterima', 1));
     }
 
     public function test_monitoring_kepatuhan_page_works_for_leadership_roles_and_blocks_non_leaders(): void
@@ -673,5 +641,18 @@ class SuperAdminOversightTest extends TestCase
         $this->actingAs($this->userWithRole(RoleName::Operator, $unit))
             ->get(route('monitoring.kepatuhan.pdf', $query))
             ->assertForbidden();
+    }
+
+    /**
+     * The Pusat Pengawasan data the dashboard used to load ({@see SuperAdminOversight::build()}),
+     * asserted like the former deferred prop. The dashboard no longer shows it (user, 2026-12-22).
+     */
+    private function assertOversight(User $user, Closure $assert): void
+    {
+        $this->actingAs($user);
+        $units = Unit::query()->visibleTo($user)->with('serviceUnit:id,name')->orderBy('name')->get();
+        $data = app(SuperAdminOversight::class)->build($units, Carbon::now(), SuperAdminOversight::allowedModulesFor($user));
+
+        $assert(AssertableJson::fromArray(['superAdminOversight' => json_decode((string) json_encode($data), true)]));
     }
 }

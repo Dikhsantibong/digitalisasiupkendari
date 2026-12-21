@@ -41,7 +41,7 @@ export default function OperasiLaporanDocument({
             <Head title={`Dokumen ${report.title}`} />
             <DocumentEditor
                 title={`Dokumen ${report.title}`}
-                description="Laporan terisi otomatis. Edit sebagai teks (seperti Word) atau spreadsheet (seperti Excel), simpan, lalu unduh PDF atau Excel."
+                description="Laporan terisi otomatis. Edit sebagai teks (seperti Word), simpan, lalu unduh PDF atau Excel."
                 backUrl={laporan.index().url}
                 backLabel="Kembali"
                 numberLabel="No. Dokumen"

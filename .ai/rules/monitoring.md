@@ -13,3 +13,6 @@ Menu Monitoring (routes monitoring.{index,input,laporan}, MonitoringController) 
 
 ## Operasi Patrol Check monitoring reads both input formats
 `OperationalMonitoring::operasiPatrol` counts checklist entries and every monthly-format N/T mark (`OperasiPatrolCheckMesin::checkMark` normalizes N/NORMAL/V/✓ → N and T/TN/TIDAK NORMAL/ABNORMAL → T) and returns per-sheet `sheets` rows (Hasil Input Patrol Check Mesin table). Use checkMark instead of comparing raw `=== 'N'`.
+
+## Monitoring Logsheet charts: flat, empty = null
+User (2026-12-22): charts are flat 2D (no 3D labels "Garis 3D/Batang 3D"). An hour/day/machine without a reading is `null` in `hourly_comparison`, `daily_comparison.metrics.{avg,peak}` and `machine_comparison.metrics.{avg_load,peak_load}` (counts `slots` / `days_filled` stay 0), so lines break and labels show "—" instead of a misleading 0. "Perbandingan Antar Mesin" uses `HBarsChart` (one row per machine, sorted, value at bar end) — never a vertical bar chart with rotated machine names.

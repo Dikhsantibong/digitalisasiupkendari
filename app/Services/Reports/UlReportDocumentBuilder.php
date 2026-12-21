@@ -14,7 +14,8 @@ use Illuminate\Support\Facades\View;
 
 /**
  * The editable document of a Laporan UL: its data ({@see UlReport} plus the
- * signers), the text body (Sampul, Daftar Isi, Lembar Pengesahan, one
+ * signers), the text body (Sampul, Daftar Isi, Lembar Pengesahan — not in
+ * the Pengusahaan Pembangkit —, one
  * landscape page group per bagian, Status & Kelengkapan), the styles, the
  * spreadsheet letterhead & grid, and the signature block refreshed inside a
  * saved document.
@@ -107,6 +108,24 @@ class UlReportDocumentBuilder
             ['caption' => 'Dibuat Oleh', 'position' => 'Admin UL', 'name' => $maker, 'signed_at' => $format($document?->submitted_at)],
             ...$approvers,
         ]])->render();
+    }
+
+    /**
+     * A saved document as shown and printed: the Laporan Pengusahaan
+     * Pembangkit has no Lembar Pengesahan (user, 2026-12-22), so a document
+     * saved earlier is shown without that page and its Daftar Isi row (the
+     * saved HTML is not rewritten); the other kinds get their signature block
+     * brought up to date.
+     */
+    public function savedBody(string $kind, string $html, string $signatures): string
+    {
+        if ($kind === 'pengusahaan') {
+            $html = preg_replace('/<div\b[^>]*\bid="sec-3"[^>]*>.*?(?=<div\b[^>]*\bclass="ul-section\b)/s', '', $html, 1) ?? $html;
+
+            return preg_replace('/<tr>\s*<td class="n">[IVX]+\.<\/td>\s*<td[^>]*>\s*LEMBAR PENGESAHAN\s*<\/td>.*?<\/tr>\s*/s', '', $html, 1) ?? $html;
+        }
+
+        return $this->withCurrentSignatures($html, $signatures);
     }
 
     /**
