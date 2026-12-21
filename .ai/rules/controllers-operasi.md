@@ -104,3 +104,6 @@ Data pelumas dari user (Poasia 2026-11-26, Langara 2026-12-18) masuk lewat migra
 - `#sec-3` is ONE landscape sheet: kesimpulan sentence, `Chart3d::capaianGauge` + `capaianBars`, then table + signatures. Status limits live in `Chart3d::capaianStatus` (baik >= 90, cukup 60-89, kurang < 60, kosong = no target) and the status is always written out, never colour only.
 - `#sec-4-1` attendance marks are full-width colour strips (`op-js-mark-{status}`); over 20 people Non Shift starts on its own sheet. Only the report partial: the operator page keeps its own look.
 - Do NOT bump `LaporanDocumentController::BODY_VERSION` for a change of looks: saved documents of another version are ignored, which discards the user's edits. `#sec-4-1` is refreshed in saved documents anyway; `#sec-3` changes after "Muat Ulang dari Data".
+
+## Master feeder PLTD Langara (2026-12-21)
+User (2026-12-21): the feeders of PLTD Langara are **Munse** (sort 1) and **Langara** (sort 2), both outgoing, matching FEEDER MUNSE / FEEDER LANGARA in its Beban Mesin & Penyulang logsheet. Migration 2026_12_21_131555 renamed the DummyMasterAlignmentSeeder placeholders `Penyulang #1/#2 PLTD Langara` in place, so ids and readings are kept. Change another unit's master feeders the same way: a data migration that renames or creates rows, never dropping a feeder that has readings.
