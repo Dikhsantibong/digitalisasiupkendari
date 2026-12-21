@@ -78,6 +78,44 @@ class LogsheetMachineHours
     }
 
     /**
+     * The status the machine was in at a reading hour ("HH:MM"), by the same
+     * rules as {@see day()}: the latest status recorded at or before that time;
+     * before the first record of the day the status carried from the days
+     * before, else the first one of the day. Null when nothing is known.
+     *
+     * @param  array<string, string>  $statuses  "HH:MM" => status code
+     */
+    public static function statusAt(array $statuses, ?MachineStatus $carried, string $slot): ?MachineStatus
+    {
+        $at = self::minuteOf($slot);
+        $points = [];
+        foreach ($statuses as $time => $code) {
+            $status = MachineStatus::tryFrom((string) $code);
+            $minute = self::minuteOf((string) $time);
+            if ($status !== null && $minute !== null) {
+                $points[$minute] = $status;
+            }
+        }
+        ksort($points);
+
+        $current = null;
+        foreach ($points as $minute => $status) {
+            if ($at === null || $minute > $at) {
+                break;
+            }
+            $current = $status;
+        }
+
+        return $current ?? $carried ?? (reset($points) ?: null);
+    }
+
+    /** The status the machine was left in before a date: the last one recorded (up to 5 days back). */
+    public function statusBefore(int $engineId, string $date): ?MachineStatus
+    {
+        return $this->lastBefore($engineId, Carbon::parse($date));
+    }
+
+    /**
      * Minutes per Jam Pembangkit column as hours of 0.01 that add up to
      * exactly 24.00 (largest remainder).
      *

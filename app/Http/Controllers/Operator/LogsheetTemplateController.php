@@ -301,7 +301,8 @@ class LogsheetTemplateController extends Controller
     }
 
     /**
-     * Every slot a template may use: each half-hour of the day, 00:30 … 24:00.
+     * Every slot a template may use: each whole hour of the day, 01:00 … 24:00.
+     * No half-hour slots (user, 2026-12-21): the logsheet is filled per hour.
      *
      * @return list<string>
      */
@@ -309,7 +310,6 @@ class LogsheetTemplateController extends Controller
     {
         $slots = [];
         foreach (range(0, 23) as $hour) {
-            $slots[] = sprintf('%02d:30', $hour);
             $slots[] = sprintf('%02d:00', $hour + 1);
         }
 

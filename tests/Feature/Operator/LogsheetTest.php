@@ -79,8 +79,9 @@ class LogsheetTest extends TestCase
                 ->where('can_write', true)
                 ->where('is_submitted', false)
                 ->has('parameters', 22)
-                // Hourly slots + five evening half-hours = 29 rows.
-                ->has('rows', 29),
+                // Hourly slots only (no half-hour slots since 2026-12-21) = 24 rows.
+                ->has('rows', 24)
+                ->where('rows.17.time_slot', '18:00'),
             );
     }
 
@@ -250,7 +251,7 @@ class LogsheetTest extends TestCase
 
         // A past day is locked whole for the operator.
         $this->travelTo(Carbon::parse('2026-08-11 08:00', 'Asia/Makassar'));
-        $this->actingAs($operator)->get(route('operator.logsheet.index', $period))->assertInertia(fn ($page) => $page->has('locked_slots', 29)->where('can_correct', false));
+        $this->actingAs($operator)->get(route('operator.logsheet.index', $period))->assertInertia(fn ($page) => $page->has('locked_slots', 24)->where('can_correct', false));
 
         // TL Operasi, TL Ophar, Project Leader (and Super Admin) open locked hours to correct them (user, 2026-11-24);
         // Koordinator Operasi too since 2026-12-05.
@@ -259,7 +260,7 @@ class LogsheetTest extends TestCase
             $this->actingAs($corrector)->get(route('operator.logsheet.index', $period))
                 ->assertInertia(fn ($page) => $page->where('can_write', true)->where('can_correct', true)
                     // The page still shows the hours locked; "Buka Akses Koreksi" opens them (user, 2026-12-05).
-                    ->has('locked_slots', 29));
+                    ->has('locked_slots', 24));
             $this->actingAs($corrector)->post(route('operator.logsheet.store'), $period + ['time_slot' => '03:00', 'values' => ['p_'.$load => (string) (100 + $i)]])
                 ->assertSessionHasNoErrors();
         }

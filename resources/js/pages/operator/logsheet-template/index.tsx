@@ -1128,27 +1128,6 @@ function TemplateEditor({
                                     size="sm"
                                     onClick={() =>
                                         setSlots(
-                                            slotOptions.filter(
-                                                (s) =>
-                                                    s.endsWith(':00') ||
-                                                    [
-                                                        '17:30',
-                                                        '18:30',
-                                                        '19:30',
-                                                        '20:30',
-                                                        '21:30',
-                                                    ].includes(s),
-                                            ),
-                                        )
-                                    }
-                                >
-                                    Setiap jam + beban puncak
-                                </Button>
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() =>
-                                        setSlots(
                                             slotOptions.filter((s) => {
                                                 const hour = Number(
                                                     s.slice(0, 2),

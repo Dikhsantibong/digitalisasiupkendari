@@ -93,17 +93,8 @@ export type LogsheetExportPayload = {
 
 type Logos = { pln: string | null; mkp: string | null };
 
-const PEAK = [
-    '17:30',
-    '18:00',
-    '18:30',
-    '19:00',
-    '19:30',
-    '20:00',
-    '20:30',
-    '21:00',
-    '21:30',
-];
+/** Evening peak hours, highlighted (hourly only — no half-hour slots). */
+const PEAK = ['18:00', '19:00', '20:00', '21:00'];
 const CELL: StyleSpec = {
     align: 'center',
     valign: 'center',

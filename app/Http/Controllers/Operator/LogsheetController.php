@@ -19,6 +19,7 @@ use App\Models\User;
 use App\Models\WorkScheduleEntry;
 use App\Services\ActivityLogger;
 use App\Services\Operasi\LogsheetAggregator;
+use App\Services\Operasi\LogsheetMachineHours;
 use App\Services\Operator\LogsheetDailyReview;
 use App\Services\Operator\LogsheetExportBuilder;
 use Illuminate\Http\JsonResponse;
@@ -218,6 +219,9 @@ class LogsheetController extends Controller
             ],
             // Status mesin per jam (user, 2026-12-09): picked on every save, the source of Jam Pembangkit.
             'slot_statuses' => (object) ($logsheet?->slot_statuses ?? []),
+            // The status in effect at each reading hour (user, 2026-12-21): an empty hour of a
+            // machine not running shows its status, and the corrector re-marks hours left wrong.
+            'slot_status_at' => (object) $this->statusPerSlot($engine, $logsheet, $logDate, $slots),
             // Langkah 1 (user, 2026-12-09): the status of every machine that day — null = not picked
             // yet. An operator opening today's (or a later) logsheet first picks them all; then only
             // the OPS machines are offered for the readings. Reviewers skip Langkah 1.
@@ -848,6 +852,30 @@ class LogsheetController extends Controller
         throw ValidationException::withMessages([
             'machine_status' => "Mesin berstatus {$status->value} ({$status->label()}). Logsheet hanya dapat diisi saat status OPS.",
         ]);
+    }
+
+    /**
+     * The status mesin in effect at every reading hour of the day (null when
+     * nothing was ever recorded for the machine).
+     *
+     * @param  list<string>  $slots
+     * @return array<string, string|null>
+     */
+    private function statusPerSlot(?Machine $engine, ?OperatorLogsheet $logsheet, string $logDate, array $slots): array
+    {
+        if ($engine === null) {
+            return [];
+        }
+
+        $recorded = (array) ($logsheet?->slot_statuses ?? []);
+        if ($recorded === [] && $logsheet?->machine_status !== null) {
+            return array_fill_keys($slots, $logsheet->machine_status->value);
+        }
+        $carried = app(LogsheetMachineHours::class)->statusBefore($engine->id, $logDate);
+
+        return collect($slots)->mapWithKeys(fn (string $slot): array => [
+            $slot => LogsheetMachineHours::statusAt($recorded, $carried, $slot)?->value,
+        ])->all();
     }
 
     /**

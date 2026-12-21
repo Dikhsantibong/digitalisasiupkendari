@@ -12,7 +12,7 @@ namespace App\Services\Operasi;
  *
  * Planned aggregation once activated:
  *  - beban_puncak_pagi_kw  = MAX(Load) over the morning slots
- *  - beban_puncak_malam_kw = MAX(Load) over the evening slots (incl. 17:30–21:30)
+ *  - beban_puncak_malam_kw = MAX(Load) over the evening slots (hourly, 18:00–21:00)
  *  - kwh_produksi_stand_akhir = kWh Meter at the 24:00 slot
  *  - jam operasi           = derived from Hour meter / run duration
  *  - HSD usage             = Flow meter IN/OUT delta

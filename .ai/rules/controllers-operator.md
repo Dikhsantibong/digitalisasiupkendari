@@ -115,3 +115,25 @@ User (2026-12-21): the Resume Statistik must show each employee the same detail 
 - ResumeController's `kepatuhan_ringkas` adds mutasi {wajib, kosong} and the penjadwalan count.
 - The frontend builds the lines with `lib/resume-kepatuhan.ts` (`missedGroups`, `resumeWhatsappText`). Logsheet lines are one per day · shift · machines, with lembar sharing the same hours joined. Wording is polite: "belum diinput", never "patuh".
 - The PDF adds a section "Lembar mutasi & jadwal bulanan"; section numbers are computed (`$sectionLainnya`, `$sectionHarian`).
+
+## Logsheet slots are whole hours only (2026-12-21)
+User (2026-12-21): the logsheet is filled per hour (19:00, 20:00), never at a half-hour like 19:30.
+- `LogsheetTemplate::DEFAULT_SLOTS` is 01:00–24:00 hourly.
+- `LogsheetTemplateController::slotOptions()` offers only whole hours 01:00–24:00. Validation therefore refuses a half-hour in a template, and `Rule::in(slotsOf())` refuses it on store/sheet.
+- The template editor has no "beban puncak" (half-hour) preset.
+- Peak highlighting (logsheet-page.blade.php, lib/operator-logsheet-excel.ts PEAK) is 18:00–21:00.
+- Migration 2026_12_21_132746 stripped half-hours from stored templates, leaving readings untouched.
+- Never add a ":30" slot back.
+
+## Logsheet mode koreksi: status per jam & label jam kosong (2026-12-21)
+User (2026-12-21): past hours left wrong must be fixable, e.g. "OPS" but empty when the machine was really RSH or FO. A machine that is not running must show why its hours are empty.
+- The index sends `slot_status_at` (slot → code|null) from `LogsheetController::statusPerSlot()`.
+  - It uses `LogsheetMachineHours::statusAt(recorded, carried, slot)`, the same rules as `day()`, with `statusBefore()` providing the carried status.
+  - A legacy row with only machine_status fills every slot with it.
+- Frontend `correctionOpen = can_correct && correcting`.
+  - can_write no longer needs the day to be OPS in mode koreksi.
+  - Each JAM cell gets a ui `Select` for the status.
+  - "Jam kosong ditandai … Terapkan" marks every empty hour at once.
+  - saveGrid sends `statuses` for every dirty slot (`statusOf(slot) ?? 'OPS'`), but only in mode koreksi; the operator flow is unchanged.
+- An hour whose status does not allow readings (not OPS and not in the lembar's fill_statuses) and that has no values renders one colSpan cell: `MachineStatusBadge` plus "label · mesin tidak beroperasi", with a sticky text. On the phone the tile reads "FO · mesin tidak beroperasi" and is disabled.
+- Use the existing components (Select, MachineStatusBadge); no native selects, no loud colour blocks (user, 2026-12-21).

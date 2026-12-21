@@ -69,7 +69,8 @@ class LogsheetTemplateTest extends TestCase
             ->assertInertia(fn (AssertableInertia $page) => $page
                 ->where('template.is_default', true)
                 ->has('parameters', 22)
-                ->has('rows', 29));
+                // Hourly only, no half-hour slots (user, 2026-12-21).
+                ->has('rows', 24));
     }
 
     public function test_the_mirrlees_form_saves_numbers_choices_and_texts(): void
@@ -430,6 +431,50 @@ class LogsheetTemplateTest extends TestCase
         $template->refresh();
         $this->assertNull($template->sheets);
         $this->assertSame(['01:00'], $template->time_slots);
+    }
+
+    public function test_the_logsheet_is_filled_per_whole_hour_without_half_hour_slots(): void
+    {
+        // The default (Cummins) form and the template editor offer whole hours only.
+        $this->assertSame(array_map(fn (int $h): string => sprintf('%02d:00', $h), range(1, 24)), LogsheetTemplate::DEFAULT_SLOTS);
+        $admin = $this->userWithRole(RoleName::SuperAdmin);
+        $this->actingAs($admin)->get(route('operator.logsheet-template.index'))
+            ->assertInertia(fn (AssertableInertia $page) => $page->has('slot_options', 24)->where('slot_options.18', '19:00'));
+
+        $template = LogsheetTemplate::query()->create(['code' => 'uji-jam', 'name' => 'Uji Jam']);
+        $this->actingAs($admin)->put(route('operator.logsheet-template.update', $template), [
+            'name' => 'Uji Jam', 'time_slots' => ['19:00', '19:30'], 'machine_ids' => [],
+            'parameters' => [['name' => 'Beban', 'input_type' => 'number', 'is_active' => true]],
+        ])->assertSessionHasErrors('time_slots.1');
+
+        // An operator cannot save 19:30 on a machine of the default form.
+        $unit = Unit::factory()->create();
+        $cummins = Machine::factory()->create(['unit_id' => $unit->id, 'is_active' => true]);
+        $operator = $this->userWithRole(RoleName::Operator, $unit);
+        $this->travelTo(Carbon::parse('2026-11-20 19:40', 'Asia/Makassar'));
+        $this->actingAs($operator)->post(route('operator.logsheet.store'), [
+            'unit_id' => $unit->id, 'engine_id' => $cummins->id, 'log_date' => '2026-11-20', 'time_slot' => '19:30', 'values' => [],
+        ])->assertSessionHasErrors('time_slot');
+
+        // Templates saved earlier with half-hours lose them (data migration); readings stay.
+        $old = LogsheetTemplate::query()->create([
+            'code' => 'lama-setengah-jam', 'name' => 'Lama',
+            'time_slots' => ['17:00', '17:30', '18:00', '18:30'],
+            'sheets' => [['key' => 'utama', 'name' => 'Utama', 'interval' => null, 'slots' => ['19:00', '19:30', '20:00']]],
+        ]);
+        $sheet = OperatorLogsheet::query()->create(['unit_id' => $unit->id, 'engine_id' => $cummins->id, 'log_date' => '2026-11-19', 'status' => 'draft']);
+        $reading = $sheet->readings()->create(['time_slot' => '19:30', 'parameter_id' => LogsheetParameter::factory()->create(['template_id' => null, 'sheet_key' => null])->id, 'value' => 10]);
+
+        $migration = require database_path('migrations/2026_12_21_132746_remove_half_hour_slots_from_logsheet_templates.php');
+        $migration->up();
+        $migration->up();
+
+        $old->refresh();
+        $this->assertSame(['17:00', '18:00'], $old->time_slots);
+        $this->assertSame(['19:00', '20:00'], $old->sheets[0]['slots']);
+        $this->assertSame('Utama', $old->sheets[0]['name']);
+        $this->assertNotNull($reading->fresh());
+        $this->assertSame($this->mirrlees->fresh()->time_slots, $this->mirrlees->time_slots, 'hourly templates untouched');
     }
 
     public function test_only_super_admin_changes_templates(): void

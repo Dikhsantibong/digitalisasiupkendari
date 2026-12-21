@@ -120,6 +120,8 @@ type Props = {
     machine_status?: MachineStatusInfo;
     /** Status mesin per jam ("HH:MM" => OPS/FO/...). */
     slot_statuses?: Record<string, string>;
+    /** The status in effect at each reading hour (null = never recorded). */
+    slot_status_at?: Record<string, string | null>;
     /** Langkah 1: the status of every machine that day (code null = not picked yet). */
     machine_statuses?: MachineDayStatus[];
     /** Super Admin, TL Operasi, TL Ophar, Koordinator Operasi & viewers open in review mode. */
@@ -293,7 +295,7 @@ export default function LogsheetInput({
     options,
     can_write: canWritePermission,
     machine_status = DEFAULT_MACHINE_STATUS,
-    slot_statuses = {},
+    slot_status_at = {},
     machine_statuses = [],
     review_mode = false,
     status_required = false,
@@ -319,10 +321,29 @@ export default function LogsheetInput({
         machine_status.code === 'OPS' ||
         (active_sheet?.fill_statuses ?? []).includes(machine_status.code);
     const [correcting, setCorrecting] = useState(false);
+    // Mode koreksi (user, 2026-12-21): past hours are fixed whatever the day's status —
+    // each hour gets its own status mesin, readings only in the hours it ran.
+    const correctionOpen = can_correct && correcting;
     const [showEmptyReviewTable, setShowEmptyReviewTable] = useState(false);
     const can_write = isReview
-        ? canWritePermission && operating && can_correct && correcting
-        : canWritePermission && operating;
+        ? canWritePermission && correctionOpen
+        : canWritePermission && (operating || correctionOpen);
+    const [statusEdits, setStatusEdits] = useState<Record<string, string>>({});
+    const [bulkStatus, setBulkStatus] = useState('RSH');
+    const statusOf = (slotValue: string): string | null =>
+        statusEdits[slotValue] ?? slot_status_at[slotValue] ?? null;
+    // A lembar may stay fillable outside OPS (fill_statuses); an unknown status counts as running.
+    const slotRuns = (slotValue: string) => {
+        const code = statusOf(slotValue);
+
+        return (
+            code === null ||
+            code === 'OPS' ||
+            (active_sheet?.fill_statuses ?? []).includes(code)
+        );
+    };
+    const statusLabel = (code: string) =>
+        machine_status.options.find((o) => o.code === code)?.label ?? code;
     const defaultShift =
         !isReview && header.operator_shift
             ? header.operator_shift
@@ -376,7 +397,101 @@ export default function LogsheetInput({
         setDirtySlots([]);
         setErrors({});
         setShowEmptyReviewTable(false);
+        setStatusEdits({});
     }
+
+    const markDirty = (slotValue: string) =>
+        setDirtySlots((current) =>
+            current.includes(slotValue) ? current : [...current, slotValue],
+        );
+
+    /** Mode koreksi: re-mark the status mesin of an hour. */
+    const setSlotStatus = (slotValue: string, code: string) => {
+        setStatusEdits((current) => ({ ...current, [slotValue]: code }));
+        markDirty(slotValue);
+    };
+
+    const rowEmpty = (slotValue: string) =>
+        !Object.values(grid[slotValue] ?? {}).some((value) => value !== '');
+
+    /** Mode koreksi: give every empty hour the same status at once (e.g. RSH all day). */
+    const markEmptyHours = (code: string) => {
+        const targets = rows
+            .map((row) => row.time_slot)
+            .filter((slotValue) => rowEmpty(slotValue))
+            .filter((slotValue) => statusOf(slotValue) !== code);
+
+        if (targets.length === 0) {
+            toast.info('Tidak ada jam kosong yang perlu ditandai.');
+
+            return;
+        }
+
+        setStatusEdits((current) => ({
+            ...current,
+            ...Object.fromEntries(
+                targets.map((slotValue) => [slotValue, code]),
+            ),
+        }));
+        setDirtySlots((current) => [
+            ...current,
+            ...targets.filter((slotValue) => !current.includes(slotValue)),
+        ]);
+    };
+
+    /** The status of the hour: a picker in mode koreksi, else a tag when not OPS. */
+    const slotStatusMark = (slotValue: string) => {
+        const code = statusOf(slotValue);
+
+        if (correctionOpen && canWritePermission) {
+            return (
+                <Select
+                    value={code ?? undefined}
+                    onValueChange={(value) => setSlotStatus(slotValue, value)}
+                >
+                    <SelectTrigger
+                        size="sm"
+                        aria-label={`Status mesin jam ${slotValue}`}
+                        className="mt-0.5 w-full gap-1 px-1.5 text-[10.5px] font-semibold data-[size=sm]:h-6"
+                    >
+                        <SelectValue placeholder="Status">{code}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                        {machine_status.options.map((option) => (
+                            <SelectItem key={option.code} value={option.code}>
+                                {option.code} · {option.label}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+            );
+        }
+
+        return code !== null && code !== 'OPS' ? (
+            <MachineStatusBadge code={code} className="ml-1" />
+        ) : null;
+    };
+
+    /** One cell across the empty hour of a machine not running: why it is empty. */
+    const stoppedCell = (slotValue: string, span: number) => {
+        const code = statusOf(slotValue) ?? '';
+
+        return (
+            <td
+                colSpan={span}
+                className={cn(
+                    sheetTd,
+                    'bg-muted/40 text-left text-[11px] text-muted-foreground',
+                )}
+            >
+                {/* Stays in view next to JAM however wide the table scrolls. */}
+                <span className="sticky left-24 inline-flex items-center gap-1.5 px-1">
+                    <MachineStatusBadge code={code} />
+                    {statusLabel(code)} · mesin tidak beroperasi
+                </span>
+            </td>
+        );
+    };
 
     const setCell = (slotValue: string, key: string, value: string) => {
         setGrid((current) => ({
@@ -421,6 +536,17 @@ export default function LogsheetInput({
                 sheet: Object.fromEntries(
                     dirtySlots.map((slotValue) => [slotValue, grid[slotValue]]),
                 ),
+                // Mode koreksi: every corrected hour is saved with its status mesin.
+                ...(correctionOpen
+                    ? {
+                          statuses: Object.fromEntries(
+                              dirtySlots.map((slotValue) => [
+                                  slotValue,
+                                  statusOf(slotValue) ?? 'OPS',
+                              ]),
+                          ),
+                      }
+                    : {}),
             },
             {
                 preserveScroll: true,
@@ -428,6 +554,7 @@ export default function LogsheetInput({
                     const props = page.props as unknown as Props;
                     setGrid(gridOf(props.rows, props.parameters));
                     setDirtySlots([]);
+                    setStatusEdits({});
                     gridDraft.clear();
                 },
                 onError: (errs) => {
@@ -948,7 +1075,7 @@ export default function LogsheetInput({
                                             disimpan
                                         </span>
                                     )}
-                                {can_correct && correcting && operating && (
+                                {correctionOpen && (
                                     <Button
                                         onClick={saveGrid}
                                         disabled={
@@ -1624,6 +1751,57 @@ export default function LogsheetInput({
                         </div>
                     )}
 
+                {correctionOpen &&
+                    canWritePermission &&
+                    !noEngine &&
+                    !formHidden &&
+                    !compact && (
+                        <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted/30 px-3 py-2 text-[12px] text-muted-foreground">
+                            <span>
+                                Ubah status mesin per jam di kolom JAM. Jam
+                                tanpa isian saat mesin tidak beroperasi diberi
+                                keterangan statusnya.
+                            </span>
+                            <span className="ml-auto flex items-center gap-2">
+                                Jam kosong ditandai
+                                <Select
+                                    value={bulkStatus}
+                                    onValueChange={setBulkStatus}
+                                >
+                                    <SelectTrigger
+                                        size="sm"
+                                        aria-label="Status untuk jam kosong"
+                                        className="w-[210px] text-xs"
+                                    >
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {machine_status.options.map(
+                                            (option) => (
+                                                <SelectItem
+                                                    key={option.code}
+                                                    value={option.code}
+                                                >
+                                                    {option.code} ·{' '}
+                                                    {option.label}
+                                                </SelectItem>
+                                            ),
+                                        )}
+                                    </SelectContent>
+                                </Select>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-8 text-xs"
+                                    onClick={() => markEmptyHours(bulkStatus)}
+                                >
+                                    Terapkan
+                                </Button>
+                            </span>
+                        </div>
+                    )}
+
                 {!noEngine && !formHidden && multiSheet && !compact && (
                     <div
                         className={cn(
@@ -1831,8 +2009,16 @@ export default function LogsheetInput({
                             {rows.map((row) => {
                                 const filled = filledCount(row);
                                 const slotLocked = isLocked(row.time_slot);
+                                // An empty hour of a machine not running shows its status, not "belum diisi".
+                                const stoppedCode =
+                                    !row.filled && !slotRuns(row.time_slot)
+                                        ? statusOf(row.time_slot)
+                                        : null;
                                 const tileDisabled =
-                                    !row.filled && (!can_write || slotLocked);
+                                    !row.filled &&
+                                    (!can_write ||
+                                        slotLocked ||
+                                        stoppedCode !== null);
 
                                 return (
                                     <button
@@ -1882,9 +2068,11 @@ export default function LogsheetInput({
                                             >
                                                 {row.filled
                                                     ? `Sudah diisi · ${filled}/${parameters.length}`
-                                                    : isLocked(row.time_slot)
-                                                      ? 'Terkunci · lewat jam'
-                                                      : 'Belum diisi'}
+                                                    : stoppedCode !== null
+                                                      ? `${stoppedCode} · mesin tidak beroperasi`
+                                                      : isLocked(row.time_slot)
+                                                        ? 'Terkunci · lewat jam'
+                                                        : 'Belum diisi'}
                                                 {row.filled &&
                                                 isLocked(row.time_slot)
                                                     ? ' · terkunci'
@@ -2021,19 +2209,7 @@ export default function LogsheetInput({
                                                 )}
                                             >
                                                 {row.time_slot}
-                                                {slot_statuses[row.time_slot] &&
-                                                    slot_statuses[
-                                                        row.time_slot
-                                                    ] !== 'OPS' && (
-                                                        <span className="ml-1 rounded bg-amber-500/20 px-1 text-[9.5px] font-bold text-amber-800 dark:text-amber-300">
-                                                            {
-                                                                slot_statuses[
-                                                                    row
-                                                                        .time_slot
-                                                                ]
-                                                            }
-                                                        </span>
-                                                    )}
+                                                {slotStatusMark(row.time_slot)}
                                                 {dirtySlots.includes(
                                                     row.time_slot,
                                                 ) && (
@@ -2048,66 +2224,81 @@ export default function LogsheetInput({
                                                     />
                                                 )}
                                             </td>
-                                            {parameters.map((p) => {
-                                                const key = `p_${p.id}`;
-                                                const error =
-                                                    errors[
-                                                        `sheet.${row.time_slot}.${key}`
-                                                    ];
+                                            {!slotRuns(row.time_slot) &&
+                                            rowEmpty(row.time_slot)
+                                                ? stoppedCell(
+                                                      row.time_slot,
+                                                      parameters.length,
+                                                  )
+                                                : parameters.map((p) => {
+                                                      const key = `p_${p.id}`;
+                                                      const error =
+                                                          errors[
+                                                              `sheet.${row.time_slot}.${key}`
+                                                          ];
 
-                                                return (
-                                                    <td
-                                                        key={p.id}
-                                                        className={cn(
-                                                            sheetTd,
-                                                            'p-0',
-                                                            error &&
-                                                                'bg-destructive/10',
-                                                            isLocked(
-                                                                row.time_slot,
-                                                            ) && 'bg-muted/50',
-                                                        )}
-                                                        title={error}
-                                                    >
-                                                        {can_write &&
-                                                        !isLocked(
-                                                            row.time_slot,
-                                                        ) ? (
-                                                            <CellInput
-                                                                parameter={p}
-                                                                value={
-                                                                    grid[
-                                                                        row
-                                                                            .time_slot
-                                                                    ]?.[key] ??
-                                                                    ''
-                                                                }
-                                                                onChange={(
-                                                                    value,
-                                                                ) =>
-                                                                    setCell(
-                                                                        row.time_slot,
-                                                                        key,
-                                                                        value,
-                                                                    )
-                                                                }
-                                                                label={`${p.group_label ? `${p.group_label} ` : ''}${p.label} jam ${row.time_slot}`}
-                                                                className={
-                                                                    sheetInput
-                                                                }
-                                                            />
-                                                        ) : (
-                                                            <span className="block px-1.5 tabular-nums">
-                                                                {toStr(
-                                                                    row.values[
-                                                                        key
-                                                                    ],
-                                                                )}
-                                                            </span>
-                                                        )}
-                                                    </td>
-                                                );
-                                            })}
+                                                      return (
+                                                          <td
+                                                              key={p.id}
+                                                              className={cn(
+                                                                  sheetTd,
+                                                                  'p-0',
+                                                                  error &&
+                                                                      'bg-destructive/10',
+                                                                  isLocked(
+                                                                      row.time_slot,
+                                                                  ) &&
+                                                                      'bg-muted/50',
+                                                              )}
+                                                              title={error}
+                                                          >
+                                                              {can_write &&
+                                                              !isLocked(
+                                                                  row.time_slot,
+                                                              ) &&
+                                                              slotRuns(
+                                                                  row.time_slot,
+                                                              ) ? (
+                                                                  <CellInput
+                                                                      parameter={
+                                                                          p
+                                                                      }
+                                                                      value={
+                                                                          grid[
+                                                                              row
+                                                                                  .time_slot
+                                                                          ]?.[
+                                                                              key
+                                                                          ] ??
+                                                                          ''
+                                                                      }
+                                                                      onChange={(
+                                                                          value,
+                                                                      ) =>
+                                                                          setCell(
+                                                                              row.time_slot,
+                                                                              key,
+                                                                              value,
+                                                                          )
+                                                                      }
+                                                                      label={`${p.group_label ? `${p.group_label} ` : ''}${p.label} jam ${row.time_slot}`}
+                                                                      className={
+                                                                          sheetInput
+                                                                      }
+                                                                  />
+                                                              ) : (
+                                                                  <span className="block px-1.5 tabular-nums">
+                                                                      {toStr(
+                                                                          row
+                                                                              .values[
+                                                                              key
+                                                                          ],
+                                                                      )}
+                                                                  </span>
+                                                              )}
+                                                          </td>
+                                                      );
+                                                  })}
                                         </tr>
                                     );
                                 })}
@@ -2234,19 +2425,7 @@ export default function LogsheetInput({
                                                 )}
                                             >
                                                 {row.time_slot}
-                                                {slot_statuses[row.time_slot] &&
-                                                    slot_statuses[
-                                                        row.time_slot
-                                                    ] !== 'OPS' && (
-                                                        <span className="ml-1 rounded bg-amber-500/20 px-1 text-[9.5px] font-bold text-amber-800 dark:text-amber-300">
-                                                            {
-                                                                slot_statuses[
-                                                                    row
-                                                                        .time_slot
-                                                                ]
-                                                            }
-                                                        </span>
-                                                    )}
+                                                {slotStatusMark(row.time_slot)}
                                                 {dirtySlots.includes(
                                                     row.time_slot,
                                                 ) && (
@@ -2261,67 +2440,82 @@ export default function LogsheetInput({
                                                     />
                                                 )}
                                             </td>
-                                            {mainParameters.map((p) => {
-                                                const key = `p_${p.id}`;
-                                                const error =
-                                                    errors[
-                                                        `sheet.${row.time_slot}.${key}`
-                                                    ];
+                                            {!slotRuns(row.time_slot) &&
+                                            rowEmpty(row.time_slot)
+                                                ? stoppedCell(
+                                                      row.time_slot,
+                                                      mainParameters.length,
+                                                  )
+                                                : mainParameters.map((p) => {
+                                                      const key = `p_${p.id}`;
+                                                      const error =
+                                                          errors[
+                                                              `sheet.${row.time_slot}.${key}`
+                                                          ];
 
-                                                return (
-                                                    <td
-                                                        key={p.id}
-                                                        className={cn(
-                                                            sheetTd,
-                                                            'p-0',
-                                                            error &&
-                                                                'bg-destructive/10',
-                                                            isLocked(
-                                                                row.time_slot,
-                                                            ) && 'bg-muted/50',
-                                                        )}
-                                                        title={error}
-                                                    >
-                                                        {can_write &&
-                                                        !isLocked(
-                                                            row.time_slot,
-                                                        ) ? (
-                                                            <input
-                                                                inputMode="decimal"
-                                                                value={
-                                                                    grid[
-                                                                        row
-                                                                            .time_slot
-                                                                    ]?.[key] ??
-                                                                    ''
-                                                                }
-                                                                onChange={(e) =>
-                                                                    setCell(
-                                                                        row.time_slot,
-                                                                        key,
-                                                                        e.target.value.replace(
-                                                                            ',',
-                                                                            '.',
-                                                                        ),
-                                                                    )
-                                                                }
-                                                                aria-label={`${p.label} jam ${row.time_slot}`}
-                                                                className={
-                                                                    sheetInput
-                                                                }
-                                                            />
-                                                        ) : (
-                                                            <span className="block px-1.5 tabular-nums">
-                                                                {toStr(
-                                                                    row.values[
-                                                                        key
-                                                                    ],
-                                                                )}
-                                                            </span>
-                                                        )}
-                                                    </td>
-                                                );
-                                            })}
+                                                      return (
+                                                          <td
+                                                              key={p.id}
+                                                              className={cn(
+                                                                  sheetTd,
+                                                                  'p-0',
+                                                                  error &&
+                                                                      'bg-destructive/10',
+                                                                  isLocked(
+                                                                      row.time_slot,
+                                                                  ) &&
+                                                                      'bg-muted/50',
+                                                              )}
+                                                              title={error}
+                                                          >
+                                                              {can_write &&
+                                                              !isLocked(
+                                                                  row.time_slot,
+                                                              ) &&
+                                                              slotRuns(
+                                                                  row.time_slot,
+                                                              ) ? (
+                                                                  <input
+                                                                      inputMode="decimal"
+                                                                      value={
+                                                                          grid[
+                                                                              row
+                                                                                  .time_slot
+                                                                          ]?.[
+                                                                              key
+                                                                          ] ??
+                                                                          ''
+                                                                      }
+                                                                      onChange={(
+                                                                          e,
+                                                                      ) =>
+                                                                          setCell(
+                                                                              row.time_slot,
+                                                                              key,
+                                                                              e.target.value.replace(
+                                                                                  ',',
+                                                                                  '.',
+                                                                              ),
+                                                                          )
+                                                                      }
+                                                                      aria-label={`${p.label} jam ${row.time_slot}`}
+                                                                      className={
+                                                                          sheetInput
+                                                                      }
+                                                                  />
+                                                              ) : (
+                                                                  <span className="block px-1.5 tabular-nums">
+                                                                      {toStr(
+                                                                          row
+                                                                              .values[
+                                                                              key
+                                                                          ],
+                                                                      )}
+                                                                  </span>
+                                                              )}
+                                                          </td>
+                                                      );
+                                                  })}
                                         </tr>
                                     );
                                 })}

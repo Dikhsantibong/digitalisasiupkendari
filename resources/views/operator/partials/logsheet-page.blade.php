@@ -56,7 +56,7 @@
             </tr>
         @endforeach
         @foreach($rows as $row)
-            <tr class="{{ in_array($row['time_slot'], ['17:30', '18:00', '18:30', '19:00', '19:30', '20:00', '20:30', '21:00', '21:30'], true) ? 'peak' : '' }}">
+            <tr class="{{ in_array($row['time_slot'], ['18:00', '19:00', '20:00', '21:00'], true) ? 'peak' : '' }}">
                 <td class="jam">{{ $row['time_slot'] }}</td>
                 @foreach($parameters as $parameter)
                     <td>{{ $row['values']['p_'.$parameter->id] ?? '' }}</td>

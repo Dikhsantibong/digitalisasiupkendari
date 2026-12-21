@@ -70,6 +70,62 @@ class LogsheetSlotStatusTest extends TestCase
         ]);
     }
 
+    public function test_the_status_in_effect_at_each_hour_follows_the_recorded_times(): void
+    {
+        $this->assertNull(LogsheetMachineHours::statusAt([], null, '01:00'));
+        // Before the first record: carried from the day before, else the first one of the day.
+        $this->assertSame(MachineStatus::Ops, LogsheetMachineHours::statusAt(['07:57' => 'OPS'], null, '01:00'));
+        $this->assertSame(MachineStatus::Rsh, LogsheetMachineHours::statusAt(['07:57' => 'OPS'], MachineStatus::Rsh, '07:00'));
+        $this->assertSame(MachineStatus::Ops, LogsheetMachineHours::statusAt(['07:57' => 'OPS'], MachineStatus::Rsh, '08:00'));
+        $this->assertSame(MachineStatus::Fo, LogsheetMachineHours::statusAt(['05:00' => 'OPS', '20:00' => 'FO'], null, '24:00'));
+
+        // The page sends it per hour: the 9th ended in FO, the 10th ran from 05:00.
+        $this->sheetOn('2026-08-09', ['01:00' => 'OPS', '20:00' => 'FO']);
+        $this->sheetOn('2026-08-10', ['05:00' => 'OPS']);
+        $tl = $this->userWithRole(RoleName::TeamLeaderOperasi, $this->unit);
+        $this->actingAs($tl)->get(route('operator.logsheet.index', $this->period()))
+            ->assertInertia(fn ($page) => $page
+                ->where('slot_status_at.01:00', 'FO')
+                ->where('slot_status_at.04:00', 'FO')
+                ->where('slot_status_at.05:00', 'OPS')
+                ->where('slot_status_at.24:00', 'OPS'));
+    }
+
+    public function test_a_corrector_re_marks_past_empty_hours_and_fills_the_hours_the_machine_ran(): void
+    {
+        // A past day left "OPS" all day though the machine stood by until 03:00 (user, 2026-12-21).
+        $sheet = $this->sheetOn('2026-08-09', ['01:00' => 'OPS']);
+        $load = $this->loadParameter();
+        $tl = $this->userWithRole(RoleName::TeamLeaderOperasi, $this->unit);
+        $day = ['unit_id' => $this->unit->id, 'engine_id' => $this->engine->id, 'log_date' => '2026-08-09'];
+
+        $this->actingAs($tl)->post(route('operator.logsheet.sheet'), $day + [
+            'sheet' => ['01:00' => [], '02:00' => [], '03:00' => ['p_'.$load => '300']],
+            'statuses' => ['01:00' => 'RSH', '02:00' => 'RSH', '03:00' => 'OPS'],
+        ])->assertSessionHasNoErrors();
+
+        $sheet->refresh();
+        $this->assertSame(['01:00' => 'RSH', '02:00' => 'RSH', '03:00' => 'OPS'], $sheet->slot_statuses);
+        $this->assertSame(MachineStatus::Ops, $sheet->machine_status);
+        $this->assertSame(['03:00'], $sheet->readings()->pluck('time_slot')->map(fn ($t): string => substr((string) $t, 0, 5))->all());
+
+        // A whole day marked RSH afterwards (machine not running): saved although the day is not OPS.
+        $this->actingAs($tl)->post(route('operator.logsheet.sheet'), $day + [
+            'sheet' => ['04:00' => [], '24:00' => []],
+            'statuses' => ['04:00' => 'RSH', '24:00' => 'RSH'],
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(MachineStatus::Rsh, $sheet->fresh()->machine_status);
+        $this->assertSame(1, $sheet->readings()->count(), 'readings of a stopped hour are kept');
+        $this->actingAs($tl)->get(route('operator.logsheet.index', $day))
+            ->assertInertia(fn ($page) => $page->where('slot_status_at.02:00', 'RSH')->where('slot_status_at.03:00', 'OPS')->where('slot_status_at.12:00', 'RSH'));
+
+        // An operator cannot change a past hour.
+        $operator = $this->userWithRole(RoleName::Operator, $this->unit);
+        $this->actingAs($operator)->post(route('operator.logsheet.sheet'), $day + [
+            'sheet' => ['05:00' => []], 'statuses' => ['05:00' => 'FO'],
+        ])->assertSessionHasErrors('sheet');
+    }
+
     public function test_each_saved_hour_records_its_status_and_a_stop_keeps_the_readings(): void
     {
         $operator = $this->userWithRole(RoleName::Operator, $this->unit);
