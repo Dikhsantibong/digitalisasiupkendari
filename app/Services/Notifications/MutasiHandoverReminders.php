@@ -15,7 +15,9 @@ use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 
 /**
- * Lembar Mutasi handover reminder for the Leader Shift (user, 2026-12-11):
+ * Lembar Mutasi handover reminder for every operator on the shift (Leader Shift
+ * since 2026-12-11; all operators since 2026-12-21 — a non-leader's text says
+ * the handover is recorded as standing in for the Leader Shift):
  * from one hour before their Jadwal Shift ends — until the sheet of that shift
  * is handed over ("Serahkan"), at most HOURS_AFTER_END after the end. Shown
  * as a panel on every page (pendingFor → prop `mutasiAlert`) and pushed once
@@ -30,7 +32,7 @@ class MutasiHandoverReminders
     public function __construct(private ReminderSender $sender) {}
 
     /**
-     * Push the reminder once per shift to every Leader Shift who still owes it.
+     * Push the reminder once per shift to every operator on it who still owes it.
      */
     public function run(Carbon $now): int
     {
@@ -40,7 +42,7 @@ class MutasiHandoverReminders
             ->whereDate('work_date', '>=', $local->copy()->startOfDay()->subDay()->toDateString())
             ->whereDate('work_date', '<=', $local->toDateString())
             ->whereHas('attendanceCode', fn ($q) => $q->where('hitung_hadir', true)->whereNotNull('jam_mulai'))
-            ->whereHas('employee', fn ($q) => $q->where('is_active', true)->where('is_shift_leader', true)->whereNotNull('user_id'))
+            ->whereHas('employee', fn ($q) => $q->where('is_active', true)->whereNotNull('user_id'))
             ->with('employee:id,user_id')
             ->get()
             ->map(fn (WorkScheduleEntry $entry): int => (int) $entry->employee->user_id)
@@ -67,7 +69,7 @@ class MutasiHandoverReminders
     }
 
     /**
-     * The Lembar Mutasi the Leader Shift should hand over now, or null.
+     * The Lembar Mutasi the operator should hand over now, or null.
      *
      * @return array{unit_id: int, tanggal: string, shift: string, shift_label: string, ends_at: string, late: bool, saved: bool, title: string, message: string, url: string}|null
      */
@@ -77,7 +79,8 @@ class MutasiHandoverReminders
             return null;
         }
 
-        $employee = Employee::query()->where('user_id', $user->id)->where('is_active', true)->where('is_shift_leader', true)->first(['id', 'unit_id']);
+        $employee = Employee::query()->where('user_id', $user->id)->where('is_active', true)
+            ->orderByDesc('is_shift_leader')->orderBy('id')->first(['id', 'unit_id', 'regu', 'is_shift_leader']);
 
         if ($employee === null || $employee->unit_id === null) {
             return null;
@@ -115,6 +118,7 @@ class MutasiHandoverReminders
 
             $late = $local->greaterThanOrEqualTo($end);
             $shiftLabel = ucfirst($shift);
+            $standIn = $employee->is_shift_leader ? '' : ' Anda bukan Leader Shift: serah terima tercatat mewakili Leader Shift'.($employee->regu ? " Regu {$employee->regu}" : '').'.';
 
             return [
                 'unit_id' => (int) $employee->unit_id,
@@ -126,8 +130,8 @@ class MutasiHandoverReminders
                 'saved' => $mutasi !== null,
                 'title' => $late ? "Lembar Mutasi shift {$shiftLabel} belum diserahkan" : "Siapkan serah terima Lembar Mutasi shift {$shiftLabel}",
                 'message' => $late
-                    ? "Shift Anda selesai pukul {$end->format('H:i')}. Segera isi dan serahkan Lembar Mutasi ke regu berikutnya."
-                    : "Shift Anda selesai pukul {$end->format('H:i')} WITA. Isi Lembar Mutasi lalu tekan Serahkan sebelum pulang.",
+                    ? "Shift Anda selesai pukul {$end->format('H:i')}. Segera isi dan serahkan Lembar Mutasi ke regu berikutnya.{$standIn}"
+                    : "Shift Anda selesai pukul {$end->format('H:i')} WITA. Isi Lembar Mutasi lalu tekan Serahkan sebelum pulang.{$standIn}",
                 'url' => route('operator.mutasi.index', ['unit_id' => $employee->unit_id, 'tanggal' => $tanggal, 'shift' => $shift, 'form' => 1], false),
             ];
         }

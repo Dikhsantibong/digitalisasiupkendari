@@ -248,8 +248,9 @@ class EventNotifier
     }
 
     /**
-     * A Lembar Mutasi Operator was handed over: notify the receiving shift
-     * leaders (and Project Leaders) of the unit so they can accept with one click.
+     * A Lembar Mutasi Operator was handed over: notify the operators of the
+     * unit in another regu (every operator, not only the Leader Shift — user,
+     * 2026-12-21) and the Project Leaders so they can accept with one click.
      */
     public function mutasiHandedOver(OperatorMutasi $mutasi, User $actor): void
     {
@@ -257,7 +258,8 @@ class EventNotifier
         $unitName = $mutasi->unit?->name ?? 'Unit';
         $tanggal = $mutasi->tanggal->locale('id')->isoFormat('D MMM YYYY');
         $shift = ucfirst($mutasi->shift);
-        $from = 'Regu '.($mutasi->regu_penyerah ?: '-').($mutasi->penyerah_nama ? " ({$mutasi->penyerah_nama})" : '');
+        $from = 'Regu '.($mutasi->regu_penyerah ?: '-').($mutasi->penyerah_nama ? " ({$mutasi->penyerah_nama})" : '')
+            .(($note = $mutasi->mewakiliNote('penyerah')) ? ", {$note}" : '');
         $url = route('operator.mutasi.index', [
             'unit_id' => $mutasi->unit_id,
             'tanggal' => $mutasi->tanggal->toDateString(),
@@ -284,7 +286,7 @@ class EventNotifier
 
                 $employee = $user->employee;
 
-                return (bool) $employee?->is_shift_leader
+                return $employee !== null
                     && $employee->unit_id === $mutasi->unit_id
                     && ($mutasi->regu_penyerah === null || $employee->regu !== $mutasi->regu_penyerah);
             })
@@ -310,7 +312,8 @@ class EventNotifier
         $unitName = $mutasi->unit?->name ?? 'Unit';
         $tanggal = $mutasi->tanggal->locale('id')->isoFormat('D MMM YYYY');
         $shift = ucfirst($mutasi->shift);
-        $by = 'Regu '.($mutasi->regu_penerima ?: '-').($mutasi->penerima_nama ? " ({$mutasi->penerima_nama})" : '');
+        $by = 'Regu '.($mutasi->regu_penerima ?: '-').($mutasi->penerima_nama ? " ({$mutasi->penerima_nama})" : '')
+            .(($note = $mutasi->mewakiliNote('penerima')) ? ", {$note}" : '');
         $url = route('operator.mutasi.index', [
             'unit_id' => $mutasi->unit_id,
             'tanggal' => $mutasi->tanggal->toDateString(),

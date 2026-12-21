@@ -91,14 +91,14 @@ class SignatureVerificationController extends Controller
         $chain = [
             [
                 'caption' => 'Menyerahkan',
-                'position' => "Leader Shift (Regu {$reguPenyerah})",
+                'position' => $mutasi->penyerah_mewakili ? "Operator Regu {$reguPenyerah}, {$mutasi->mewakiliNote('penyerah')}" : "Leader Shift (Regu {$reguPenyerah})",
                 'name' => $mutasi->penyerah_nama ?: '—',
                 'signed' => $mutasi->diserahkan_at !== null,
                 'signed_at' => $mutasi->diserahkan_at?->timezone(config('app.timezone'))->format('d M Y, H:i'),
             ],
             [
                 'caption' => 'Menerima',
-                'position' => "Leader Shift (Regu {$reguPenerima})",
+                'position' => $mutasi->penerima_mewakili ? "Operator Regu {$reguPenerima}, {$mutasi->mewakiliNote('penerima')}" : "Leader Shift (Regu {$reguPenerima})",
                 'name' => $mutasi->penerima_nama ?: '—',
                 'signed' => $mutasi->diterima_at !== null,
                 'signed_at' => $mutasi->diterima_at?->timezone(config('app.timezone'))->format('d M Y, H:i'),
@@ -123,7 +123,8 @@ class SignatureVerificationController extends Controller
             'period' => Indonesian::dayName($tanggal).', '.Indonesian::longDate($tanggal)." · Shift {$shiftLabel}".($shiftHours ? " ({$shiftHours})" : ''),
             'workflowStatus' => $workflowStatus,
             'signerName' => $isPenerima ? ($mutasi->penerima_nama ?: '—') : ($mutasi->penyerah_nama ?: '—'),
-            'signerPosition' => 'Operator / Leader Shift (Regu '.($isPenerima ? $reguPenerima : $reguPenyerah).')',
+            'signerPosition' => 'Operator / Leader Shift (Regu '.($isPenerima ? $reguPenerima : $reguPenyerah).')'
+                .(($note = $mutasi->mewakiliNote($isPenerima ? 'penerima' : 'penyerah')) ? ", {$note}" : ''),
             'signerRole' => $isPenerima ? 'Regu Penerima' : 'Regu Penyerah',
             'signedAt' => $signedAt?->timezone(config('app.timezone'))->format('d M Y, H:i \W\I\T\A'),
             'note' => null,

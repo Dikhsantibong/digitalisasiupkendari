@@ -130,8 +130,13 @@ class SuperAdminApprovalsTest extends TestCase
 
     public function test_other_roles_keep_their_own_inbox(): void
     {
-        $operator = $this->userWithRole(RoleName::Operator, $this->unit);
+        $harmes = $this->userWithRole(RoleName::Harmes, $this->unit);
 
-        $this->actingAs($operator)->get(route('approvals.index'))->assertForbidden();
+        $this->actingAs($harmes)->get(route('approvals.index'))->assertForbidden();
+
+        // Every operator receives the Lembar Mutasi handover (user, 2026-12-21): their own inbox, not the monitor.
+        $operator = $this->userWithRole(RoleName::Operator, $this->unit);
+        $this->actingAs($operator)->get(route('approvals.index'))->assertOk()
+            ->assertInertia(fn ($page) => $page->where('receives_mutasi', true));
     }
 }

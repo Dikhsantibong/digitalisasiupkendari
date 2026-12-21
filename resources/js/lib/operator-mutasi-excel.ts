@@ -63,9 +63,12 @@ export type MutasiExcel = {
     catatan: string | null;
     regu_penyerah: string | null;
     penyerah_nama: string | null;
+    /** "mewakili Leader Shift Regu D (Budi)" when not the Leader Shift (user, 2026-12-21). */
+    penyerah_mewakili?: string | null;
     paraf_penyerah_url: string | null;
     regu_penerima: string | null;
     penerima_nama: string | null;
+    penerima_mewakili?: string | null;
     paraf_penerima_url: string | null;
 };
 
@@ -388,7 +391,7 @@ export async function downloadMutasiWorkbook(
         sheet,
         r,
         2,
-        `Paraf${data.penyerah_nama ? ` — ${data.penyerah_nama}` : ''}`,
+        `Paraf${data.penyerah_nama ? ` — ${data.penyerah_nama}` : ''}${data.penyerah_mewakili ? ` (${data.penyerah_mewakili})` : ''}`,
         { ...CELL, size: 8 },
     );
     block(sheet, r, 3, r, 5, '', CELL);
@@ -397,7 +400,7 @@ export async function downloadMutasiWorkbook(
         sheet,
         r,
         7,
-        `Paraf${data.penerima_nama ? ` — ${data.penerima_nama}` : ''}`,
+        `Paraf${data.penerima_nama ? ` — ${data.penerima_nama}` : ''}${data.penerima_mewakili ? ` (${data.penerima_mewakili})` : ''}`,
         { ...CELL, size: 8 },
     );
 

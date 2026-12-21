@@ -68,11 +68,16 @@ class ApprovalInboxTest extends TestCase
 
     public function test_accounts_that_approve_nothing_keep_their_screens(): void
     {
-        $operator = $this->userWithRole(RoleName::Operator, $this->unit);
+        $harmes = $this->userWithRole(RoleName::Harmes, $this->unit);
 
-        $this->actingAs($operator)->get(route('approvals.index'))->assertForbidden();
-        $this->actingAs($operator)->get(route('dashboard'))->assertOk()
+        $this->actingAs($harmes)->get(route('approvals.index'))->assertForbidden();
+        $this->actingAs($harmes)->get(route('dashboard'))->assertOk()
             ->assertInertia(fn ($page) => $page->where('auth.approvals', null)->where('approvals', null));
+
+        // Every operator now receives the Lembar Mutasi handover, so Persetujuan opens for them (user, 2026-12-21).
+        $operator = $this->userWithRole(RoleName::Operator, $this->unit);
+        $this->actingAs($operator)->get(route('approvals.index'))->assertOk()
+            ->assertInertia(fn ($page) => $page->where('receives_mutasi', true)->has('mutasi_handovers', 0));
 
         // Super Admin: no personal inbox on the dashboard; the Persetujuan menu is its read-only monitor (user, 2026-12-11).
         $admin = $this->userWithRole(RoleName::SuperAdmin);

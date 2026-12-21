@@ -90,6 +90,7 @@ class MutasiController extends Controller
                     'shift' => $m->shift,
                     'regu_penyerah' => $m->regu_penyerah,
                     'penyerah_nama' => $m->penyerah_nama,
+                    'penyerah_mewakili' => $m->mewakiliNote('penyerah'),
                     'diserahkan_at' => $m->diserahkan_at?->toIso8601String(),
                 ])
                 ->values()
@@ -120,7 +121,9 @@ class MutasiController extends Controller
                     'regu_penyerah' => $m->regu_penyerah,
                     'regu_penerima' => $m->regu_penerima,
                     'penyerah_nama' => $m->penyerah_nama,
+                    'penyerah_mewakili' => $m->mewakiliNote('penyerah'),
                     'penerima_nama' => $m->penerima_nama,
+                    'penerima_mewakili' => $m->mewakiliNote('penerima'),
                     'diserahkan_at' => $m->diserahkan_at?->toIso8601String(),
                     'diterima_at' => $m->diterima_at?->toIso8601String(),
                     'mesin_ops' => $mesinOps,
@@ -183,13 +186,15 @@ class MutasiController extends Controller
             'me' => [
                 'nama' => $employee?->name ?? $user->name,
                 'regu' => $employee?->regu,
+                // Not the Leader Shift: the page notes the handover / receipt is done on its behalf (user, 2026-12-21).
+                'is_shift_leader' => (bool) $employee?->is_shift_leader,
                 'signature_url' => $employee?->signatureUrl(),
                 'has_signature' => ! empty($employee?->signature_path),
             ],
             'can_write' => $canWrite && ! $mutasi?->isReceived(),
             'can_create' => $canWrite,
             'can_receive' => $canWrite && $mutasi !== null && $mutasi->diserahkan_at !== null && ! $mutasi->isReceived() && ! $isOwnHandover,
-            // An operator who is not the Leader Shift only reads the sheet.
+            // Kept for the page; always false since every operator writes (user, 2026-12-21).
             'leader_only' => $user->hasPermissionTo(PermissionName::OperatorMutasiWrite) && ! $canWrite,
         ]);
     }
@@ -286,6 +291,8 @@ class MutasiController extends Controller
 
         if ($serahkan) {
             $mutasi->diserahkan_at = now();
+            // Not the regu's Leader Shift: record whom they hand over for (user, 2026-12-21).
+            $mutasi->penyerah_mewakili = OperatorMutasi::standInFor($employee, $unit->id, $reguPenyerah);
         }
 
         $mutasi->save();
@@ -335,6 +342,8 @@ class MutasiController extends Controller
         $mutasi->fill([
             'regu_penerima' => $reguPenerima,
             'penerima_nama' => $this->text($validated['penerima_nama'] ?? null) ?? ($employee?->name ?? $user->name),
+            // Not the regu's Leader Shift: record whom they receive for (user, 2026-12-21).
+            'penerima_mewakili' => OperatorMutasi::standInFor($employee, $mutasi->unit_id, $reguPenerima),
             'diterima_at' => now(),
         ])->save();
 
@@ -506,11 +515,13 @@ class MutasiController extends Controller
             'catatan' => $mutasi->catatan,
             'regu_penyerah' => $mutasi->regu_penyerah,
             'penyerah_nama' => $mutasi->penyerah_nama,
+            'penyerah_mewakili' => $mutasi->mewakiliNote('penyerah'),
             'paraf_penyerah_url' => $penyerahSig['qr'],
             'verify_penyerah_url' => $penyerahSig['verify_url'],
             'diserahkan_at' => $mutasi->diserahkan_at?->toIso8601String(),
             'regu_penerima' => $mutasi->regu_penerima,
             'penerima_nama' => $mutasi->penerima_nama,
+            'penerima_mewakili' => $mutasi->mewakiliNote('penerima'),
             'paraf_penerima_url' => $penerimaSig['qr'],
             'verify_penerima_url' => $penerimaSig['verify_url'],
             'diterima_at' => $mutasi->diterima_at?->toIso8601String(),
@@ -623,19 +634,14 @@ class MutasiController extends Controller
     }
 
     /**
-     * Each shift has a Leader Shift, who fills, hands over and receives the
-     * sheet (user, 2026-10-30): an operator writes only as the Leader Shift
-     * of the unit; whoever manages the shift schedule (Project Leader, TL —
-     * operator.absensi.write) may too.
+     * Every operator of the unit fills, hands over and receives the sheet
+     * (user, 2026-12-21 — before, only the Leader Shift did): operator.mutasi.write
+     * is enough; the unit check is done by the caller and the regu rules
+     * (penerima ≠ penyerah, locked once received) still apply.
      */
     private function writes(User $user, Unit $unit): bool
     {
-        if (! $user->hasPermissionTo(PermissionName::OperatorMutasiWrite)) {
-            return false;
-        }
-
-        return $user->hasPermissionTo(PermissionName::OperatorAbsensiWrite)
-            || (bool) $this->employeeOf($user, $unit)?->is_shift_leader;
+        return $user->hasPermissionTo(PermissionName::OperatorMutasiWrite);
     }
 
     /**

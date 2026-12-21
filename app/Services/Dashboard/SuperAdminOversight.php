@@ -12,6 +12,7 @@ use App\Models\Machine;
 use App\Models\OperatorLogsheet;
 use App\Models\OperatorLogsheetReading;
 use App\Models\OperatorMutasi;
+use App\Models\OperatorStartStop;
 use App\Models\Unit;
 use App\Models\User;
 use App\Models\WorkSchedule;
@@ -58,6 +59,7 @@ class SuperAdminOversight
     public function __construct(
         private readonly ScheduleCatalog $catalog,
         private readonly ScheduleTaskTracker $tracker,
+        private readonly ComplianceResponsibility $responsibility,
     ) {}
 
     /**
@@ -208,6 +210,21 @@ class SuperAdminOversight
             $windowLabel = $windowStart->day.'–'.$auditEnd->day.' '.Indonesian::monthName($auditEnd->month).' '.$auditEnd->year.' ('.count($windowDates).' hari)';
         }
 
+        if ($windowDates !== []) {
+            $this->responsibility->load(
+                $activeUnits->pluck('id')->map(fn ($id): int => (int) $id)->all(),
+                $windowDates[0]->toDateString(),
+                $windowDates[count($windowDates) - 1]->toDateString(),
+            );
+        }
+
+        $sections = [
+            'logsheet_issues' => $includeOperasiField ? $this->buildLogsheetIssues($activeUnits, $windowDates, $auditRef, $maxItems) : null,
+            'missed_schedules' => $this->buildMissedSchedules($activeUnits, $windowDates, $allowedModules, $maxItems),
+            'unscheduled_coordinators' => $this->buildUnscheduledCoordinators($activeUnits, $rosterRef, $allowedModules),
+            'mutasi_issues' => $includeOperasiField ? $this->buildMutasiIssues($activeUnits, $windowDates, $auditRef, $maxItems) : null,
+        ];
+
         return [
             'window_label' => $windowLabel,
             'range' => $range === 'month' ? 'month' : '7d',
@@ -216,10 +233,9 @@ class SuperAdminOversight
             'include_operasi_field' => $includeOperasiField,
             'units' => $unitList,
             'shift_roster' => $this->buildShiftRoster($activeUnits, $rosterRef),
-            'logsheet_issues' => $includeOperasiField ? $this->buildLogsheetIssues($activeUnits, $windowDates, $auditRef, $maxItems) : null,
-            'missed_schedules' => $this->buildMissedSchedules($activeUnits, $windowDates, $allowedModules, $maxItems),
-            'unscheduled_coordinators' => $this->buildUnscheduledCoordinators($activeUnits, $rosterRef, $allowedModules),
-            'mutasi_issues' => $includeOperasiField ? $this->buildMutasiIssues($activeUnits, $windowDates, $auditRef, $maxItems) : null,
+            ...$sections,
+            // Who did not comply, by regu / name (user, 2026-12-21); only for the full list (Kepatuhan page).
+            'violators' => $maxItems === null ? $this->responsibility->violators($sections) : null,
         ];
     }
 
@@ -402,6 +418,7 @@ class SuperAdminOversight
             'ops_jam_kosong' => 0,
             'kosong_tanpa_status' => 0,
             'tanpa_status_mesin' => 0,
+            'stop_tanpa_status' => 0,
             'affected_units' => 0,
         ];
 
@@ -478,6 +495,9 @@ class SuperAdminOversight
             ->keyBy('engine_id');
 
         $onDutyRegus = $this->loadOnDutyRegusByUnitAndDate($unitIds, $startStr, $endStr);
+        // Start Stop Engine (user, 2026-12-21): an hour the machine was stopped is not "tidak input".
+        $stopEvents = $this->loadStartStopEvents($machineIds, $startStr, $endStr);
+        $standbySlotsByTemplate = [];
         $datesDesc = array_reverse($windowDates);
         $nowTimeStr = $localNow->format('H:i');
 
@@ -488,6 +508,7 @@ class SuperAdminOversight
             'ops_jam_kosong' => 0,
             'kosong_tanpa_status' => 0,
             'tanpa_status_mesin' => 0,
+            'stop_tanpa_status' => 0,
         ];
         $affectedUnitIds = [];
 
@@ -516,6 +537,13 @@ class SuperAdminOversight
                     $slotsByTemplateKey[$tplId] = $this->expectedSlotsForTemplate($tpl);
                 }
                 $expectedSlots = $slotsByTemplateKey[$tplId];
+                if (! isset($standbySlotsByTemplate[$tplId])) {
+                    /** @var LogsheetTemplate|null $tpl */
+                    $tpl = $machine->logsheet_template_id !== null
+                        ? ($templatesById->get($machine->logsheet_template_id) ?? $defaultTemplate)
+                        : $defaultTemplate;
+                    $standbySlotsByTemplate[$tplId] = $this->standbySlotsForTemplate($tpl);
+                }
                 $dueSlots = $isToday
                     ? array_values(array_filter($expectedSlots, fn (string $slot): bool => $slot <= $nowTimeStr))
                     : $expectedSlots;
@@ -563,6 +591,31 @@ class SuperAdminOversight
                     }
                 }
 
+                // Hours the Start Stop Engine shows the machine stopped are not missing input — unless a
+                // lembar is filled while standby (PLTD Poasia CCR 2, fill_statuses RSH): status not updated.
+                $stoppedSlots = [];
+                $stopEvent = null;
+                if (in_array($issueType, ['tidak_input_tanpa_status', 'kosong_tanpa_status', 'ops_tanpa_input', 'ops_jam_kosong'], true)) {
+                    foreach ($missingSlots as $slot) {
+                        if (isset($standbySlotsByTemplate[$tplId][$slot])) {
+                            continue;
+                        }
+                        $event = $this->stoppedAt($stopEvents[$machineId] ?? [], $this->slotMoment($dateStr, $slot));
+                        if ($event !== null) {
+                            $stoppedSlots[] = $slot;
+                            $stopEvent ??= $event;
+                        }
+                    }
+
+                    if ($stoppedSlots !== []) {
+                        $missingSlots = array_values(array_diff($missingSlots, $stoppedSlots));
+                        if ($missingSlots === []) {
+                            $issueType = 'stop_tanpa_status';
+                            $issueLabel = 'Mesin Stop (Start Stop) — Status Belum Diperbarui';
+                        }
+                    }
+                }
+
                 if ($issueType === null) {
                     continue;
                 }
@@ -592,6 +645,14 @@ class SuperAdminOversight
                     'expected_slots' => count($dueSlots),
                     'missing_slots_count' => count($missingSlots),
                     'missing_slots_sample' => array_slice($missingSlots, 0, 6),
+                    'stopped_slots_count' => count($stoppedSlots),
+                    'stop_note' => $stopEvent === null ? null : $this->stopNote($stopEvent),
+                    // Regu on duty in the shifts of the empty (or stopped) hours, with names.
+                    'responsible' => $this->responsibility->forSlots(
+                        $unitId,
+                        $dateStr,
+                        $missingSlots !== [] ? $missingSlots : ($stoppedSlots !== [] ? $stoppedSlots : $dueSlots),
+                    ),
                     'operator_name' => $sheet?->operator_name,
                     'on_duty_regus' => $reguDutyList,
                     'last_known_status' => $lastStatus,
@@ -599,6 +660,11 @@ class SuperAdminOversight
                         'unit_id' => $unitId,
                         'engine_id' => $machineId,
                         'log_date' => $dateStr,
+                    ], false),
+                    'start_stop_url' => $stopEvent === null ? null : route('operator.start-stop.index', [
+                        'unit_id' => $unitId,
+                        'month' => (int) substr($dateStr, 5, 2),
+                        'year' => (int) substr($dateStr, 0, 4),
                     ], false),
                 ];
             }
@@ -615,6 +681,7 @@ class SuperAdminOversight
                 'ops_jam_kosong' => $counts['ops_jam_kosong'],
                 'kosong_tanpa_status' => $counts['kosong_tanpa_status'],
                 'tanpa_status_mesin' => $counts['tanpa_status_mesin'],
+                'stop_tanpa_status' => $counts['stop_tanpa_status'],
                 'affected_units' => count($affectedUnitIds),
             ],
             'items' => $items,
@@ -1074,6 +1141,8 @@ class SuperAdminOversight
                     'leader_name' => $mutasi?->penyerah_nama ?: ($scheduled['leader_name'] ?? null),
                     'status' => $status,
                     'status_label' => $statusLabel,
+                    // The regu that owes it, with names (user, 2026-12-21).
+                    'responsible' => $this->responsibility->forMutasi($unitId, $dateStr, $shift, $status, $mutasi?->regu_penyerah),
                     'url' => route('operator.mutasi.index', [
                         'unit_id' => $unitId,
                         'tanggal' => $dateStr,
@@ -1224,6 +1293,133 @@ class SuperAdminOversight
         }
 
         return $map;
+    }
+
+    /**
+     * Start / stop events per machine, oldest first (14 days back so a machine
+     * stopped earlier is still known as stopped). A stop earlier than its start
+     * falls on the next day.
+     *
+     * @param  list<int>  $machineIds
+     * @return array<int, list<array{at: Carbon, type: string, cause: string|null}>>
+     */
+    private function loadStartStopEvents(array $machineIds, string $startStr, string $endStr): array
+    {
+        if ($machineIds === []) {
+            return [];
+        }
+
+        $records = OperatorStartStop::query()
+            ->whereIn('engine_id', $machineIds)
+            ->whereDate('tanggal', '>=', Carbon::parse($startStr)->subDays(14)->toDateString())
+            ->whereDate('tanggal', '<=', Carbon::parse($endStr)->addDay()->toDateString())
+            ->get(['id', 'engine_id', 'tanggal', 'start_time', 'stop_time', 'penyebab_stop', 'keterangan']);
+
+        $events = [];
+        foreach ($records as $record) {
+            $date = Carbon::parse($record->tanggal->toDateString(), PresenceRecorder::TIMEZONE);
+            $start = $this->timeOn($date, $record->start_time);
+            $stop = $this->timeOn($date, $record->stop_time);
+            if ($start !== null && $stop !== null && $stop->lessThan($start)) {
+                $stop = $stop->addDay();
+            }
+
+            if ($start !== null) {
+                $events[(int) $record->engine_id][] = ['at' => $start, 'type' => 'start', 'cause' => null];
+            }
+            if ($stop !== null) {
+                $cause = OperatorStartStop::PENYEBAB[$record->penyebab_stop] ?? $record->penyebab_stop;
+                $events[(int) $record->engine_id][] = ['at' => $stop, 'type' => 'stop', 'cause' => trim($cause.($record->keterangan ? ": {$record->keterangan}" : ''))];
+            }
+        }
+
+        foreach ($events as &$list) {
+            usort($list, fn (array $a, array $b): int => $a['at'] <=> $b['at']);
+        }
+
+        return $events;
+    }
+
+    /**
+     * The stop event when the machine was stopped at `$moment` (its last event
+     * before it is a stop), with the next start; null when running / unknown.
+     *
+     * @param  list<array{at: Carbon, type: string, cause: string|null}>  $events
+     * @return array{at: Carbon, cause: string|null, restart: Carbon|null}|null
+     */
+    private function stoppedAt(array $events, Carbon $moment): ?array
+    {
+        $last = null;
+        $restart = null;
+        foreach ($events as $event) {
+            if ($event['at']->lessThanOrEqualTo($moment)) {
+                $last = $event;
+
+                continue;
+            }
+            if ($event['type'] === 'start') {
+                $restart = $event['at'];
+                break;
+            }
+        }
+
+        return $last !== null && $last['type'] === 'stop'
+            ? ['at' => $last['at'], 'cause' => $last['cause'], 'restart' => $restart]
+            : null;
+    }
+
+    /**
+     * @param  array{at: Carbon, cause: string|null, restart: Carbon|null}  $event
+     */
+    private function stopNote(array $event): string
+    {
+        $note = 'Stop '.$event['at']->format('d/m H:i').($event['cause'] ? " ({$event['cause']})" : '');
+
+        return $note.($event['restart'] !== null ? ' · start lagi '.$event['restart']->format('d/m H:i') : ' · belum start lagi');
+    }
+
+    /** A logsheet hour of the log date ("24:00" = midnight after it). */
+    private function slotMoment(string $date, string $slot): Carbon
+    {
+        [$hour, $minute] = array_map('intval', array_pad(explode(':', $slot), 2, 0));
+
+        return Carbon::parse($date, PresenceRecorder::TIMEZONE)->startOfDay()->addHours($hour)->addMinutes($minute);
+    }
+
+    private function timeOn(Carbon $date, ?string $time): ?Carbon
+    {
+        if ($time === null || trim($time) === '') {
+            return null;
+        }
+
+        [$hour, $minute] = array_map('intval', array_pad(explode(':', $time), 2, 0));
+
+        return $date->copy()->setTime($hour, $minute);
+    }
+
+    /**
+     * Hours a lembar is filled even while the machine is standby (fill_statuses
+     * with RSH, e.g. PLTD Poasia CCR 2): a stop does not excuse those hours.
+     *
+     * @return array<string, true>
+     */
+    private function standbySlotsForTemplate(?LogsheetTemplate $template): array
+    {
+        if ($template === null || empty($template->sheets)) {
+            return [];
+        }
+
+        $slots = [];
+        foreach ($template->sheetList() as $sheet) {
+            if (! in_array(MachineStatus::Rsh->value, $sheet['fill_statuses'], true)) {
+                continue;
+            }
+            foreach ($sheet['slots'] as $slot) {
+                $slots[str_pad(substr((string) $slot, 0, 5), 5, '0', STR_PAD_LEFT)] = true;
+            }
+        }
+
+        return $slots;
     }
 
     private function shiftCodeLabel(?string $code): string

@@ -19,6 +19,7 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Services\Operator\MutasiAbnormalFindings;
 use App\Services\Operator\MutasiFlmFindings;
+use App\Support\JadwalPdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\InteractsWithAccessControl;
@@ -42,7 +43,16 @@ class MutasiTest extends TestCase
         Storage::fake('public');
     }
 
-    /** The Leader Shift of a regu on the unit: the one who fills the sheet. */
+    /** An ordinary operator (not the Leader Shift) of a regu on the unit. */
+    private function member(Unit $unit, string $regu): User
+    {
+        $user = $this->userWithRole(RoleName::Operator, $unit);
+        Employee::factory()->create(['user_id' => $user->id, 'unit_id' => $unit->id, 'regu' => $regu, 'is_shift_leader' => false, 'is_active' => true]);
+
+        return $user;
+    }
+
+    /** The Leader Shift of a regu on the unit. */
     private function leader(Unit $unit, string $regu = 'D', ?string $signaturePath = null): User
     {
         $user = $this->userWithRole(RoleName::Operator, $unit);
@@ -144,19 +154,19 @@ class MutasiTest extends TestCase
                 ->where('mutasi.mesin.2.status', 'FO'));
     }
 
-    public function test_only_the_leader_shift_fills_the_sheet_other_operators_read_it(): void
+    /** Every operator fills the sheet, not only the Leader Shift (user, 2026-12-21). */
+    public function test_every_operator_fills_the_sheet_not_only_the_leader_shift(): void
     {
         $unit = Unit::factory()->create(['is_active' => true]);
-        $member = $this->userWithRole(RoleName::Operator, $unit);
-        Employee::factory()->create(['user_id' => $member->id, 'unit_id' => $unit->id, 'regu' => 'D', 'is_shift_leader' => false, 'is_active' => true]);
+        $member = $this->member($unit, 'D');
 
         $this->actingAs($member)->get(route('operator.mutasi.index', ['unit_id' => $unit->id, 'tanggal' => '2026-09-09', 'shift' => 'sore']))
             ->assertOk()
-            ->assertInertia(fn ($page) => $page->where('can_write', false)->where('can_receive', false)->where('leader_only', true));
-        $this->actingAs($member)->post(route('operator.mutasi.store'), $this->payload($unit))->assertForbidden();
-        $this->assertSame(0, OperatorMutasi::query()->count());
+            ->assertInertia(fn ($page) => $page->where('can_write', true)->where('can_create', true)->where('can_receive', false)->where('leader_only', false));
+        $this->actingAs($member)->post(route('operator.mutasi.store'), $this->payload($unit))->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame(1, OperatorMutasi::query()->count());
 
-        // The Leader Shift saves it; the Project Leader (manages the schedule) may too.
+        // The Leader Shift still saves it; the Project Leader (manages the schedule) may too.
         $this->actingAs($this->leader($unit))->post(route('operator.mutasi.store'), $this->payload($unit))->assertRedirect()->assertSessionHasNoErrors();
         $this->actingAs($this->userWithRole(RoleName::ProjectLeaderOperasi, $unit))
             ->get(route('operator.mutasi.index', ['unit_id' => $unit->id, 'tanggal' => '2026-09-09', 'shift' => 'sore']))
@@ -772,22 +782,15 @@ class MutasiTest extends TestCase
                 ->where('can_create', true)
                 ->where('mutasi.status', 'diterima'));
 
-        // Non-leader operator still gets can_create: false and can_write: false.
-        $member = $this->userWithRole(RoleName::Operator, $unit);
-        Employee::factory()->create([
-            'user_id' => $member->id,
-            'unit_id' => $unit->id,
-            'regu' => 'B',
-            'is_shift_leader' => false,
-            'is_active' => true,
-        ]);
+        // A non-leader operator also keeps can_create on the received (locked) sheet (user, 2026-12-21).
+        $member = $this->member($unit, 'B');
 
         $this->actingAs($member)->get(route('operator.mutasi.index', ['unit_id' => $unit->id, 'tanggal' => '2026-09-09', 'shift' => 'pagi']))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('can_write', false)
-                ->where('can_create', false)
-                ->where('leader_only', true));
+                ->where('can_create', true)
+                ->where('leader_only', false));
     }
 
     public function test_leader_shift_lookup_prefers_active_leader_employee_row_and_supports_nip_fallback(): void
@@ -842,5 +845,102 @@ class MutasiTest extends TestCase
                 ->where('can_write', true)
                 ->where('me.regu', 'D')
                 ->where('leader_only', false));
+    }
+
+    /** An ordinary operator hands over, and an ordinary operator of another regu is notified and receives (user, 2026-12-21). */
+    public function test_ordinary_operators_hand_over_and_receive_the_sheet(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $penyerah = $this->member($unit, 'D');
+        $sameRegu = $this->member($unit, 'D');
+        $penerima = $this->member($unit, 'A');
+        $otherUnit = $this->member(Unit::factory()->create(['is_active' => true]), 'A');
+        $viewer = $this->userWithRole(RoleName::KoordinatorOperasi, $unit);
+
+        $this->actingAs($penyerah)->post(route('operator.mutasi.store'), $this->payload($unit, ['serahkan' => true]))->assertSessionHasNoErrors();
+        $mutasi = OperatorMutasi::query()->sole();
+        $this->assertNotNull($mutasi->diserahkan_at);
+        $this->assertSame('D', $mutasi->regu_penyerah);
+
+        // The receiving regu is notified and sees it in Persetujuan; the own regu, another unit and viewers are not.
+        $this->assertSame(1, $penerima->fresh()->unreadNotifications()->count());
+        $this->assertSame(0, $sameRegu->fresh()->unreadNotifications()->count());
+        $this->assertSame(0, $otherUnit->fresh()->unreadNotifications()->count());
+        $this->actingAs($penerima)->get(route('approvals.index'))->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('receives_mutasi', true)
+                ->has('mutasi_handovers', 1)
+                ->where('mutasi_handovers.0.default_regu_penerima', 'A'));
+        $this->actingAs($sameRegu)->get(route('approvals.index'))
+            ->assertInertia(fn ($page) => $page->has('mutasi_handovers', 0));
+
+        // The handing-over regu cannot receive its own sheet; a viewer cannot write.
+        $this->actingAs($penyerah)->get(route('operator.mutasi.index', ['unit_id' => $unit->id, 'tanggal' => '2026-09-09', 'shift' => 'sore']))
+            ->assertInertia(fn ($page) => $page->where('can_receive', false));
+        $this->actingAs($sameRegu)->post(route('operator.mutasi.terima', $mutasi))->assertSessionHasErrors('regu_penerima');
+        $this->actingAs($viewer)->post(route('operator.mutasi.terima', $mutasi), ['regu_penerima' => 'A'])->assertForbidden();
+
+        $this->actingAs($penerima)->get(route('operator.mutasi.index', ['unit_id' => $unit->id, 'tanggal' => '2026-09-09', 'shift' => 'sore']))
+            ->assertInertia(fn ($page) => $page->where('can_receive', true));
+        $this->actingAs($penerima)->post(route('operator.mutasi.terima', $mutasi))->assertSessionHasNoErrors();
+
+        $mutasi->refresh();
+        $this->assertTrue($mutasi->isReceived());
+        $this->assertSame('A', $mutasi->regu_penerima);
+        $this->assertSame(1, $penyerah->fresh()->unreadNotifications()->count());
+
+        // Locked once received.
+        $this->actingAs($penyerah)->post(route('operator.mutasi.store'), $this->payload($unit))->assertSessionHasErrors('shift');
+    }
+
+    /** A non-leader hands over / receives "mewakili Leader Shift" (user, 2026-12-21); the Leader Shift itself has no note. */
+    public function test_a_non_leader_is_recorded_as_standing_in_for_the_leader_shift(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $leaderD = $this->leader($unit, 'D');
+        $leaderD->employee()->update(['name' => 'Budi']);
+        $memberD = $this->member($unit, 'D');
+        $memberA = $this->member($unit, 'A'); // Regu A has no Leader Shift
+        $leaderB = $this->leader($unit, 'B');
+        $query = ['unit_id' => $unit->id, 'tanggal' => '2026-09-09', 'shift' => 'sore'];
+
+        $this->actingAs($memberD)->get(route('operator.mutasi.index', $query))
+            ->assertInertia(fn ($page) => $page->where('me.is_shift_leader', false));
+        $this->actingAs($leaderD)->get(route('operator.mutasi.index', $query))
+            ->assertInertia(fn ($page) => $page->where('me.is_shift_leader', true));
+
+        // A draft save records nothing; the handover by a non-leader does.
+        $this->actingAs($memberD)->post(route('operator.mutasi.store'), $this->payload($unit))->assertSessionHasNoErrors();
+        $this->assertNull(OperatorMutasi::query()->sole()->penyerah_mewakili);
+        $this->actingAs($memberD)->post(route('operator.mutasi.store'), $this->payload($unit, ['serahkan' => true]))->assertSessionHasNoErrors();
+        $mutasi = OperatorMutasi::query()->sole();
+        $this->assertSame('Leader Shift Regu D (Budi)', $mutasi->penyerah_mewakili);
+
+        // The receiver sees it in the notification and in Persetujuan.
+        $this->assertStringContainsString('mewakili Leader Shift Regu D (Budi)', $memberA->fresh()->unreadNotifications()->sole()->data['body']);
+        $this->actingAs($memberA)->get(route('approvals.index'))
+            ->assertInertia(fn ($page) => $page->where('mutasi_handovers.0.penyerah_mewakili', 'mewakili Leader Shift Regu D (Budi)'));
+
+        // Regu A has no Leader Shift: the note has no name.
+        $this->actingAs($memberA)->post(route('operator.mutasi.terima', $mutasi))->assertSessionHasNoErrors();
+        $mutasi->refresh();
+        $this->assertSame('Leader Shift Regu A', $mutasi->penerima_mewakili);
+
+        $this->actingAs($memberA)->get(route('operator.mutasi.index', $query))
+            ->assertInertia(fn ($page) => $page
+                ->where('mutasi.penyerah_mewakili', 'mewakili Leader Shift Regu D (Budi)')
+                ->where('mutasi.penerima_mewakili', 'mewakili Leader Shift Regu A')
+                ->where('riwayat.0.penyerah_mewakili', 'mewakili Leader Shift Regu D (Budi)'));
+
+        // PDF and the QR verification page carry it too.
+        $html = view('operator.mutasi-pdf', ['unit' => $unit, 'mutasi' => $mutasi, 'shifts' => OperatorMutasi::SHIFTS, 'hariTanggal' => '-', 'startStop' => [], 'logsheetStatus' => [], 'mesinRows' => [], 'patrolFindings' => [], 'flmFindings' => [], 'abnormalFindings' => [], ...JadwalPdf::logos()])->render();
+        $this->assertStringContainsString('mewakili Leader Shift Regu D (Budi)', $html);
+        $verify = $this->actingAs($memberA)->get(route('operator.mutasi.index', $query))->viewData('page')['props']['mutasi']['verify_penyerah_url'];
+        auth()->logout();
+        $this->get((string) $verify)->assertOk()->assertSee('mewakili Leader Shift Regu D (Budi)');
+
+        // The Leader Shift itself: no note.
+        $this->actingAs($leaderB)->post(route('operator.mutasi.store'), $this->payload($unit, ['shift' => 'malam', 'regu_penyerah' => 'B', 'serahkan' => true]))->assertSessionHasNoErrors();
+        $this->assertNull(OperatorMutasi::query()->where('shift', 'malam')->sole()->penyerah_mewakili);
     }
 }

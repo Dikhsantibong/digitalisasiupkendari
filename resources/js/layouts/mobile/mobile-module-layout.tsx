@@ -219,7 +219,7 @@ function MobileHome({ resolved }: { resolved: ResolvedMobileModule }) {
             {/* The logsheet reading hours still to fill while on duty (user, 2026-12-11). */}
             <LogsheetAlertBanner className="mx-0 mt-0 rounded-2xl p-3.5 shadow-sm" />
 
-            {/* Leader Shift: hand over the Lembar Mutasi, from 1 hour before the shift ends (user, 2026-12-11). */}
+            {/* Operator on shift (all operators since 2026-12-21): hand over the Lembar Mutasi, from 1 hour before the shift ends. */}
             <MutasiAlertBanner className="mx-0 mt-0 rounded-2xl p-3.5 shadow-sm" />
 
             {/* Koordinator: alert when monthly schedules in their division are still uncreated. */}

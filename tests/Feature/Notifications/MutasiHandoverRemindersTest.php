@@ -74,24 +74,39 @@ class MutasiHandoverRemindersTest extends TestCase
         $this->assertSame(['malam', '2026-10-05'], [$pending['shift'], $pending['tanggal']]);
     }
 
-    public function test_only_the_leader_shift_gets_it_and_the_push_goes_once(): void
+    /** Every operator on the shift gets it (user, 2026-12-21); a non-leader's text says it stands in for the Leader Shift. */
+    public function test_every_operator_on_the_shift_gets_it_and_the_push_goes_once(): void
     {
         $this->schedule('2026-10-05', '08:00', '16:00');
         $member = $this->userWithRole(RoleName::Operator, $this->unit);
         $memberEmployee = Employee::factory()->create(['unit_id' => $this->unit->id, 'user_id' => $member->id, 'position' => 'Operator', 'regu' => 'A', 'is_shift_leader' => false, 'is_active' => true]);
         $this->schedule('2026-10-05', '08:00', '16:00', $memberEmployee);
 
-        $this->assertNull(app(MutasiHandoverReminders::class)->pendingFor($member, $this->at('2026-10-05 15:10')));
+        $offShift = $this->userWithRole(RoleName::Operator, $this->unit);
+        Employee::factory()->create(['unit_id' => $this->unit->id, 'user_id' => $offShift->id, 'position' => 'Operator', 'regu' => 'B', 'is_shift_leader' => false, 'is_active' => true]);
+
+        $memberPending = app(MutasiHandoverReminders::class)->pendingFor($member, $this->at('2026-10-05 15:10'));
+        $this->assertSame('pagi', $memberPending['shift']);
+        $this->assertStringContainsString('mewakili Leader Shift Regu A', $memberPending['message']);
+        $this->assertStringNotContainsString('mewakili', $this->pending('2026-10-05 15:10')['message']);
+        $this->assertNull(app(MutasiHandoverReminders::class)->pendingFor($offShift, $this->at('2026-10-05 15:10')), 'not on the shift');
 
         $reminders = app(MutasiHandoverReminders::class);
-        $this->assertSame(1, $reminders->run($this->at('2026-10-05 15:05')));
+        $this->assertSame(2, $reminders->run($this->at('2026-10-05 15:05')));
         $this->assertSame(0, $reminders->run($this->at('2026-10-05 15:35')));
+        $this->assertSame(1, $member->fresh()->unreadNotifications()->count());
+        $this->assertSame(0, $offShift->fresh()->unreadNotifications()->count());
 
         Carbon::setTestNow($this->at('2026-10-05 15:10'));
         $this->actingAs($this->leader)->get(route('dashboard'))
             ->assertInertia(fn ($page) => $page->where('mutasiAlert.shift', 'pagi'));
         $this->actingAs($member)->get(route('dashboard'))
-            ->assertInertia(fn ($page) => $page->where('mutasiAlert', null));
+            ->assertInertia(fn ($page) => $page->where('mutasiAlert.shift', 'pagi'));
+
+        // Handed over by anyone: nobody is reminded any more.
+        OperatorMutasi::factory()->create(['unit_id' => $this->unit->id, 'tanggal' => '2026-10-05', 'shift' => 'pagi', 'diserahkan_at' => now(), 'diterima_at' => null]);
+        $this->assertNull(app(MutasiHandoverReminders::class)->pendingFor($member, $this->at('2026-10-05 15:10')));
+        $this->assertNull($this->pending('2026-10-05 15:10'));
     }
 
     /**

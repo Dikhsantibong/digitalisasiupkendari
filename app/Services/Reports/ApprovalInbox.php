@@ -60,15 +60,10 @@ class ApprovalInbox
         );
     }
 
-    /** Whether the user can accept handed-over Lembar Mutasi Operator sheets. */
+    /** Whether the user can accept handed-over Lembar Mutasi Operator sheets: every operator, not only the Leader Shift (user, 2026-12-21). */
     public static function receivesMutasi(User $user): bool
     {
-        if ($user->isReadOnly() || ! $user->hasPermissionTo(PermissionName::OperatorMutasiWrite)) {
-            return false;
-        }
-
-        return $user->hasPermissionTo(PermissionName::OperatorAbsensiWrite)
-            || (bool) $user->employee?->is_shift_leader;
+        return ! $user->isReadOnly() && $user->hasPermissionTo(PermissionName::OperatorMutasiWrite);
     }
 
     /** Whether the user reviews the daily Logsheet Operator (Koordinator Operasi, TL Operasi — user, 2026-12-11). */
@@ -140,6 +135,7 @@ class ApprovalInbox
                 'shift_jam' => OperatorMutasi::SHIFTS[$m->shift] ?? '',
                 'regu_penyerah' => $m->regu_penyerah,
                 'penyerah_nama' => $m->penyerah_nama,
+                'penyerah_mewakili' => $m->mewakiliNote('penyerah'),
                 'diserahkan_at' => $m->diserahkan_at?->toIso8601String(),
                 'default_regu_penerima' => ($ownRegu !== null && $ownRegu !== '' && $ownRegu !== $m->regu_penyerah) ? $ownRegu : null,
                 'default_penerima_nama' => $employee?->name ?? $user->name,

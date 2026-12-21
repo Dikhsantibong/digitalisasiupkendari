@@ -35,7 +35,7 @@ class SendReminders extends Command
         $flmOpen = $flm->run($now);
         // Every reading hour of the Logsheet Operator, to the operators on duty (user, 2026-12-11).
         $logsheetDue = $logsheet->run($now);
-        // Leader Shift: hand over the Lembar Mutasi, from 1 hour before the shift ends (user, 2026-12-11).
+        // Every operator on the shift (Leader Shift since 2026-12-11, all operators since 2026-12-21): hand over the Lembar Mutasi, from 1 hour before the shift ends.
         $mutasiDue = $mutasi->run($now);
         // Koordinator: remind when monthly schedules are still uncreated.
         $koordinatorJadwal = $coordinatorSchedules->run($now);

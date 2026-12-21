@@ -65,6 +65,22 @@ export type ShiftRosterUnit = {
     regus: ShiftRosterRegu[];
 };
 
+/** The regu on duty in a shift, with its names (user, 2026-12-21). */
+export type ResponsibleRegu = {
+    regu: string;
+    leader_name: string | null;
+    members: string[];
+};
+
+export type ResponsibleShift = {
+    date: string;
+    shift: 'pagi' | 'sore' | 'malam';
+    shift_label: string;
+    slots?: number;
+    role?: string;
+    regus: ResponsibleRegu[];
+};
+
 export type LogsheetIssueItem = {
     id: string;
     date: string;
@@ -77,7 +93,8 @@ export type LogsheetIssueItem = {
         | 'ops_tanpa_input'
         | 'ops_jam_kosong'
         | 'kosong_tanpa_status'
-        | 'tanpa_status_mesin';
+        | 'tanpa_status_mesin'
+        | 'stop_tanpa_status';
     issue_label: string;
     readings_count: number;
     filled_slots: number;
@@ -88,6 +105,11 @@ export type LogsheetIssueItem = {
     on_duty_regus: string[];
     last_known_status: string | null;
     url: string | null;
+    /** Hours the Start Stop Engine shows the machine stopped (not counted as missing). */
+    stopped_slots_count?: number;
+    stop_note?: string | null;
+    start_stop_url?: string | null;
+    responsible?: ResponsibleShift[];
 };
 
 export type MissedScheduleItem = {
@@ -137,6 +159,7 @@ export type MutasiIssueItem = {
     status: 'belum_dibuat' | 'belum_diserahkan' | 'belum_diterima';
     status_label: string;
     url: string | null;
+    responsible?: ResponsibleShift;
 };
 
 export type SuperAdminOversightData = {
@@ -163,6 +186,7 @@ export type SuperAdminOversightData = {
             ops_jam_kosong: number;
             kosong_tanpa_status: number;
             tanpa_status_mesin: number;
+            stop_tanpa_status?: number;
             affected_units: number;
         };
         items: LogsheetIssueItem[];
@@ -206,12 +230,10 @@ type LogsheetCategoryFilter =
     | 'ops_tanpa_input'
     | 'ops_jam_kosong'
     | 'kosong_tanpa_status'
-    | 'tanpa_status_mesin';
+    | 'tanpa_status_mesin'
+    | 'stop_tanpa_status';
 type MutasiStatusFilter =
-    | 'all'
-    | 'belum_dibuat'
-    | 'belum_diserahkan'
-    | 'belum_diterima';
+    'all' | 'belum_dibuat' | 'belum_diserahkan' | 'belum_diterima';
 
 const PAGE_SIZE = 25;
 
@@ -430,6 +452,9 @@ export function SuperAdminOversightSection({
                     .join(' ')
                     .toLowerCase()
                     .includes(normalizedSearch) ||
+                responsibleText(item.responsible ?? []).includes(
+                    normalizedSearch,
+                ) ||
                 (item.operator_name ?? '')
                     .toLowerCase()
                     .includes(normalizedSearch)
@@ -535,6 +560,9 @@ export function SuperAdminOversightSection({
                 (item.leader_name ?? '')
                     .toLowerCase()
                     .includes(normalizedSearch) ||
+                responsibleText(
+                    item.responsible ? [item.responsible] : [],
+                ).includes(normalizedSearch) ||
                 item.status_label.toLowerCase().includes(normalizedSearch)
             );
         });
@@ -595,7 +623,7 @@ export function SuperAdminOversightSection({
             subtitle:
                 (data.logsheet_issues?.summary.total ?? 0) === 0
                     ? 'Semua mesin terinput & berstatus'
-                    : `${data.logsheet_issues?.summary.tidak_input_tanpa_status ?? 0} belum ada · ${(data.logsheet_issues?.summary.ops_tanpa_input ?? 0) + (data.logsheet_issues?.summary.ops_jam_kosong ?? 0) + (data.logsheet_issues?.summary.kosong_tanpa_status ?? 0) + (data.logsheet_issues?.summary.tanpa_status_mesin ?? 0)} belum lengkap/status`,
+                    : `${data.logsheet_issues?.summary.tidak_input_tanpa_status ?? 0} belum ada · ${(data.logsheet_issues?.summary.ops_tanpa_input ?? 0) + (data.logsheet_issues?.summary.ops_jam_kosong ?? 0) + (data.logsheet_issues?.summary.kosong_tanpa_status ?? 0) + (data.logsheet_issues?.summary.tanpa_status_mesin ?? 0)} belum lengkap/status${(data.logsheet_issues?.summary.stop_tanpa_status ?? 0) > 0 ? ` · ${data.logsheet_issues?.summary.stop_tanpa_status} mesin stop` : ''}`,
             tone:
                 (data.logsheet_issues?.summary.total ?? 0) > 0
                     ? 'danger'
@@ -621,7 +649,8 @@ export function SuperAdminOversightSection({
         {
             key: 'coordinators',
             title: 'Jadwal Belum Dibuat',
-            value: data.unscheduled_coordinators.summary.total_missing_schedules,
+            value: data.unscheduled_coordinators.summary
+                .total_missing_schedules,
             unitText: 'Jadwal',
             subtitle:
                 data.unscheduled_coordinators.summary
@@ -673,7 +702,7 @@ export function SuperAdminOversightSection({
             'flex cursor-pointer flex-col justify-between rounded-md border p-3 text-left transition',
             base,
             selected
-                ? 'ring-2 ring-primary ring-offset-1 shadow-xs'
+                ? 'shadow-xs ring-2 ring-primary ring-offset-1'
                 : 'opacity-85 hover:opacity-100',
         );
     };
@@ -839,11 +868,18 @@ export function SuperAdminOversightSection({
                         {(
                             [
                                 ['all', 'Semua Kategori'],
-                                ['tidak_input_tanpa_status', 'Belum Ada Lembar'],
+                                [
+                                    'tidak_input_tanpa_status',
+                                    'Belum Ada Lembar',
+                                ],
                                 ['ops_tanpa_input', 'OPS Belum Input'],
                                 ['ops_jam_kosong', 'Jam Kosong'],
                                 ['kosong_tanpa_status', 'Kosong Tanpa Status'],
                                 ['tanpa_status_mesin', 'Tanpa Status Mesin'],
+                                [
+                                    'stop_tanpa_status',
+                                    'Mesin Stop, Status Belum Diperbarui',
+                                ],
                             ] as const
                         ).map(([key, label]) => (
                             <button
@@ -1040,7 +1076,7 @@ export function SuperAdminOversightSection({
                                                                                                 }
                                                                                             </span>
                                                                                             {member.is_shift_leader && (
-                                                                                                <span className="shrink-0 rounded bg-primary/10 px-1 py-0.2 text-[10px] font-semibold text-primary">
+                                                                                                <span className="py-0.2 shrink-0 rounded bg-primary/10 px-1 text-[10px] font-semibold text-primary">
                                                                                                     Leader
                                                                                                 </span>
                                                                                             )}
@@ -1108,7 +1144,7 @@ export function SuperAdminOversightSection({
                                     Temuan
                                 </TableHead>
                                 <TableHead className="text-xs uppercase">
-                                    Regu Jadwal
+                                    Penanggung Jawab (Regu Bertugas)
                                 </TableHead>
                                 <TableHead className="text-xs uppercase">
                                     Status Sblm
@@ -1176,18 +1212,52 @@ export function SuperAdminOversightSection({
                                                         item.issue_type ===
                                                             'ops_tanpa_input'
                                                             ? 'danger'
-                                                            : 'warning'
+                                                            : item.issue_type ===
+                                                                'stop_tanpa_status'
+                                                              ? 'neutral'
+                                                              : 'warning'
                                                     }
                                                 >
                                                     {item.issue_label}
                                                 </StatusBadge>
+                                                {item.stop_note && (
+                                                    <span className="mt-1 block text-[11px] text-muted-foreground">
+                                                        {item.stop_note}
+                                                        {item.issue_type !==
+                                                            'stop_tanpa_status' &&
+                                                        item.stopped_slots_count
+                                                            ? ` · ${item.stopped_slots_count} jam stop tidak dihitung`
+                                                            : ''}
+                                                    </span>
+                                                )}
+                                                {item.start_stop_url && (
+                                                    <Link
+                                                        href={
+                                                            item.start_stop_url
+                                                        }
+                                                        className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
+                                                    >
+                                                        Cek Start Stop
+                                                        <ExternalLink className="size-3" />
+                                                    </Link>
+                                                )}
                                             </TableCell>
                                             <TableCell className="text-[12px] text-muted-foreground">
-                                                {item.on_duty_regus.length > 0
-                                                    ? item.on_duty_regus.join(
-                                                          ', ',
-                                                      )
-                                                    : '—'}
+                                                {item.responsible &&
+                                                item.responsible.length > 0 ? (
+                                                    <ResponsibleList
+                                                        shifts={
+                                                            item.responsible
+                                                        }
+                                                    />
+                                                ) : item.on_duty_regus.length >
+                                                  0 ? (
+                                                    item.on_duty_regus.join(
+                                                        ', ',
+                                                    )
+                                                ) : (
+                                                    '—'
+                                                )}
                                             </TableCell>
                                             <TableCell className="text-[12px] text-muted-foreground tabular-nums">
                                                 {item.last_known_status ?? '—'}
@@ -1449,7 +1519,7 @@ export function SuperAdminOversightSection({
                                     Unit
                                 </TableHead>
                                 <TableHead className="text-xs uppercase">
-                                    Regu &amp; Leader Shift
+                                    Penanggung Jawab
                                 </TableHead>
                                 <TableHead className="text-xs uppercase">
                                     Status Serah Terima
@@ -1485,14 +1555,28 @@ export function SuperAdminOversightSection({
                                                 {item.unit_name}
                                             </TableCell>
                                             <TableCell className="text-[12px]">
-                                                <span className="font-medium text-foreground">
-                                                    {item.regu ?? '—'}
-                                                </span>
-                                                {item.leader_name && (
-                                                    <span className="block text-[11px] text-muted-foreground">
-                                                        Leader:{' '}
-                                                        {item.leader_name}
-                                                    </span>
+                                                {item.responsible &&
+                                                item.responsible.regus.length >
+                                                    0 ? (
+                                                    <ResponsibleList
+                                                        shifts={[
+                                                            item.responsible,
+                                                        ]}
+                                                    />
+                                                ) : (
+                                                    <>
+                                                        <span className="font-medium text-foreground">
+                                                            {item.regu ?? '—'}
+                                                        </span>
+                                                        {item.leader_name && (
+                                                            <span className="block text-[11px] text-muted-foreground">
+                                                                Leader:{' '}
+                                                                {
+                                                                    item.leader_name
+                                                                }
+                                                            </span>
+                                                        )}
+                                                    </>
                                                 )}
                                             </TableCell>
                                             <TableCell className="whitespace-nowrap">
@@ -1561,6 +1645,67 @@ export function SuperAdminOversightSection({
                     </div>
                 </div>
             )}
+        </div>
+    );
+}
+
+/** Lower-case names & regu of the responsible shifts, for the search box. */
+function responsibleText(shifts: ResponsibleShift[]): string {
+    return shifts
+        .flatMap((shift) =>
+            shift.regus.map(
+                (regu) =>
+                    `regu ${regu.regu} ${regu.leader_name ?? ''} ${regu.members.join(' ')}`,
+            ),
+        )
+        .join(' ')
+        .toLowerCase();
+}
+
+/** "Sore · Regu B — Budi (Leader Shift), Andi, Rudi" per shift (user, 2026-12-21). */
+function ResponsibleList({ shifts }: { shifts: ResponsibleShift[] }) {
+    return (
+        <div className="flex flex-col gap-1">
+            {shifts.map((shift) => (
+                <div key={`${shift.date}-${shift.shift}`}>
+                    <span className="text-[11px] text-muted-foreground">
+                        {shift.role ? `${shift.role} · ` : ''}
+                        Shift {shift.shift_label}
+                        {shift.slots ? ` · ${shift.slots} jam` : ''}
+                    </span>
+                    {shift.regus.length === 0 ? (
+                        <span className="block text-[12px] text-red-700 dark:text-red-400">
+                            Jadwal Shift belum diisi
+                        </span>
+                    ) : (
+                        shift.regus.map((regu) => (
+                            <span
+                                key={regu.regu}
+                                className="block text-[12px] text-foreground"
+                            >
+                                <span className="font-semibold">
+                                    Regu {regu.regu}
+                                </span>
+                                {' — '}
+                                {regu.leader_name ? (
+                                    <span className="font-medium">
+                                        {regu.leader_name} (Leader Shift)
+                                    </span>
+                                ) : (
+                                    <span className="text-muted-foreground">
+                                        Leader Shift belum ditetapkan
+                                    </span>
+                                )}
+                                {regu.members.length > 0 && (
+                                    <span className="text-muted-foreground">
+                                        , {regu.members.join(', ')}
+                                    </span>
+                                )}
+                            </span>
+                        ))
+                    )}
+                </div>
+            ))}
         </div>
     );
 }

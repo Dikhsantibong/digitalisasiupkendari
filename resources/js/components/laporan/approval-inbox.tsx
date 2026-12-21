@@ -104,6 +104,8 @@ export type MutasiHandoverItem = {
     shift_jam: string;
     regu_penyerah: string | null;
     penyerah_nama: string | null;
+    /** "mewakili Leader Shift Regu D (Budi)" when not handed over by the Leader Shift. */
+    penyerah_mewakili?: string | null;
     diserahkan_at: string | null;
     default_regu_penerima: string | null;
     default_penerima_nama: string;
@@ -612,6 +614,9 @@ export function MutasiQueue({
                                 diserahkan Regu {item.regu_penyerah ?? '-'}
                                 {item.penyerah_nama
                                     ? ` (${item.penyerah_nama})`
+                                    : ''}
+                                {item.penyerah_mewakili
+                                    ? `, ${item.penyerah_mewakili}`
                                     : ''}
                                 {item.diserahkan_at
                                     ? ` · ${formatStamp(item.diserahkan_at)}`

@@ -187,10 +187,10 @@
         <tr><td>Pukul {{ $shifts[$shiftKeys[2]] }} ( {!! $mutasi->shift === $shiftKeys[2] ? $check : '&nbsp;&nbsp;' !!} )</td></tr>
         <tr>
             <td class="c muted">Regu</td>
-            <td class="c muted">Paraf{{ $mutasi->penyerah_nama ? ' — '.$mutasi->penyerah_nama : '' }}</td>
+            <td class="c muted">Paraf{{ $mutasi->penyerah_nama ? ' — '.$mutasi->penyerah_nama : '' }}@if ($mutasi->mewakiliNote('penyerah'))<br><i>({{ $mutasi->mewakiliNote('penyerah') }})</i>@endif</td>
             <td></td>
             <td class="c muted">Regu</td>
-            <td class="c muted">Paraf{{ $mutasi->penerima_nama ? ' — '.$mutasi->penerima_nama : '' }}</td>
+            <td class="c muted">Paraf{{ $mutasi->penerima_nama ? ' — '.$mutasi->penerima_nama : '' }}@if ($mutasi->mewakiliNote('penerima'))<br><i>({{ $mutasi->mewakiliNote('penerima') }})</i>@endif</td>
         </tr>
     </table>
 </body>

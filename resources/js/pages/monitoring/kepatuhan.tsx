@@ -1,18 +1,18 @@
 import { Head, router } from '@inertiajs/react';
-import {
-    SuperAdminOversightSection
-    
-} from '@/components/dashboard/super-admin-oversight';
-import type {SuperAdminOversightData} from '@/components/dashboard/super-admin-oversight';
+import { SuperAdminOversightSection } from '@/components/dashboard/super-admin-oversight';
+import type { SuperAdminOversightData } from '@/components/dashboard/super-admin-oversight';
+import { KepatuhanViolators } from '@/components/monitoring/kepatuhan-violators';
+import type { ViolatorsData } from '@/components/monitoring/kepatuhan-violators';
 import {
     MonitoringFilterBar,
     MonitoringTabs,
-    filterQuery
-    
-    
-    
+    filterQuery,
 } from '@/components/monitoring/shared';
-import type {MonitoringCapabilities, MonitoringFilters, MonitoringOptions} from '@/components/monitoring/shared';
+import type {
+    MonitoringCapabilities,
+    MonitoringFilters,
+    MonitoringOptions,
+} from '@/components/monitoring/shared';
 import { PageHeader } from '@/components/page-header';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
@@ -27,7 +27,7 @@ type Props = {
     options: MonitoringOptions;
     capabilities?: MonitoringCapabilities;
     period_label: string;
-    oversight: SuperAdminOversightData;
+    oversight: SuperAdminOversightData & { violators?: ViolatorsData | null };
 };
 
 export default function KepatuhanMonitoring({
@@ -66,10 +66,7 @@ export default function KepatuhanMonitoring({
                     description={`Audit shift regu, logsheet & status mesin, jadwal tugas belum diinput, koordinator belum menjadwalkan, dan serah terima mutasi — ${period_label}`}
                 />
 
-                <MonitoringTabs
-                    filters={filters}
-                    capabilities={capabilities}
-                />
+                <MonitoringTabs filters={filters} capabilities={capabilities} />
 
                 <MonitoringFilterBar
                     url={monitoring.kepatuhan.url()}
@@ -104,6 +101,13 @@ export default function KepatuhanMonitoring({
                         </div>
                     </div>
                 </MonitoringFilterBar>
+
+                {oversight.violators && (
+                    <KepatuhanViolators
+                        data={oversight.violators}
+                        windowLabel={oversight.window_label}
+                    />
+                )}
 
                 <SuperAdminOversightSection
                     key={`${filters.service_unit_id ?? 'all'}-${filters.unit_id ?? 'all'}-${filters.month}-${filters.year}-${filters.range}`}

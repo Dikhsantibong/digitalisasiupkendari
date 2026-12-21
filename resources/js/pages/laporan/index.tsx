@@ -14,6 +14,15 @@ import {
 import { PageHeader } from '@/components/page-header';
 import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from '@/components/ui/table';
+import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { dashboard } from '@/routes';
 import laporan from '@/routes/laporan';
 import slaRoutes from '@/routes/sla';
@@ -32,15 +41,17 @@ type ReportItem = {
     download_url: string;
 };
 
+type ReportGroup = {
+    key: string;
+    title: string;
+    reports: ReportItem[];
+    resume_url: string | null;
+};
+
 type Props = {
     filters: Filters;
     options: { units: IdName[]; years: number[] };
-    groups: {
-        key: string;
-        title: string;
-        reports: ReportItem[];
-        resume_url: string | null;
-    }[];
+    groups: ReportGroup[];
     can_sla: boolean;
 };
 
@@ -55,6 +66,7 @@ export default function LaporanHub({
     groups,
     can_sla,
 }: Props) {
+    const compact = useCompactLayout();
     const visit = (patch: Partial<Filters>) =>
         router.get(
             laporan.hub().url,
@@ -123,47 +135,174 @@ export default function LaporanHub({
                     </p>
                 )}
 
-                {groups.map((group) => (
-                    <section
-                        key={group.key}
-                        className="flex flex-col gap-3 rounded-md border border-border bg-card p-4"
-                    >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                            <h2 className="text-base font-semibold text-foreground">
-                                {group.title}
-                            </h2>
-                            {group.resume_url && (
-                                <Button variant="outline" size="sm" asChild>
-                                    <Link href={group.resume_url}>
-                                        <ChartNoAxesCombined className="size-4" />
-                                        Resume Bulanan
-                                    </Link>
-                                </Button>
-                            )}
-                        </div>
-                        <div className="grid gap-3 md:grid-cols-2">
-                            {group.reports.map((report) => (
-                                <div
-                                    key={report.module}
-                                    className="flex flex-col justify-between gap-3 rounded-md border border-l-4 border-border border-l-primary p-4"
-                                >
-                                    <div>
-                                        <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-                                            {report.kind}
-                                        </p>
-                                        <h3 className="text-sm font-semibold text-foreground">
-                                            {report.title}
-                                        </h3>
-                                        <div className="mt-1.5">
-                                            <StatusBadge
-                                                tone={report.status_tone}
+                {!compact && groups.length > 0 && (
+                    <ReportTable groups={groups} filters={filters} />
+                )}
+
+                {compact &&
+                    groups.map((group) => (
+                        <section
+                            key={group.key}
+                            className="flex flex-col gap-3 rounded-md border border-border bg-card p-4"
+                        >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <h2 className="text-base font-semibold text-foreground">
+                                    {group.title}
+                                </h2>
+                                {group.resume_url && (
+                                    <Button variant="outline" size="sm" asChild>
+                                        <Link href={group.resume_url}>
+                                            <ChartNoAxesCombined className="size-4" />
+                                            Resume Bulanan
+                                        </Link>
+                                    </Button>
+                                )}
+                            </div>
+                            <div className="grid gap-3 md:grid-cols-2">
+                                {group.reports.map((report) => (
+                                    <div
+                                        key={report.module}
+                                        className="flex flex-col justify-between gap-3 rounded-md border border-l-4 border-border border-l-primary p-4"
+                                    >
+                                        <div>
+                                            <p className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+                                                {report.kind}
+                                            </p>
+                                            <h3 className="text-sm font-semibold text-foreground">
+                                                {report.title}
+                                            </h3>
+                                            <div className="mt-1.5">
+                                                <StatusBadge
+                                                    tone={report.status_tone}
+                                                >
+                                                    {report.status}
+                                                </StatusBadge>
+                                            </div>
+                                        </div>
+                                        <div className="flex flex-wrap gap-2">
+                                            <Button size="sm" asChild>
+                                                <Link
+                                                    href={report.document_url}
+                                                >
+                                                    <FilePenLine className="size-4" />
+                                                    Buka Dokumen
+                                                </Link>
+                                            </Button>
+                                            <Button
+                                                size="sm"
+                                                variant="outline"
+                                                asChild
                                             >
-                                                {report.status}
-                                            </StatusBadge>
+                                                <a
+                                                    href={report.pdf_url}
+                                                    target="_blank"
+                                                    rel="noreferrer"
+                                                >
+                                                    <FileText className="size-4" />
+                                                    PDF
+                                                </a>
+                                            </Button>
+                                            <Button
+                                                size="sm"
+                                                variant="outline"
+                                                asChild
+                                            >
+                                                <a href={report.download_url}>
+                                                    <Download className="size-4" />
+                                                    Unduh
+                                                </a>
+                                            </Button>
+                                            <ReportAttachmentsButton
+                                                module={report.module}
+                                                target={filters}
+                                                reportTitle={report.title}
+                                                size="sm"
+                                            />
                                         </div>
                                     </div>
-                                    <div className="flex flex-wrap gap-2">
-                                        <Button size="sm" asChild>
+                                ))}
+                            </div>
+                        </section>
+                    ))}
+            </div>
+        </>
+    );
+}
+
+/**
+ * Desktop (user, 2026-12-21): every report in one dense table — module cell
+ * spans its reports and carries the Resume Bulanan link — so no half-empty
+ * cards waste the page.
+ */
+function ReportTable({
+    groups,
+    filters,
+}: {
+    groups: ReportGroup[];
+    filters: Filters;
+}) {
+    return (
+        <div className="overflow-x-auto rounded-md border border-border bg-card">
+            <Table>
+                <TableHeader>
+                    <TableRow className="bg-muted/50 hover:bg-muted/50">
+                        <TableHead className="w-52 text-xs">Modul</TableHead>
+                        <TableHead className="text-xs">Laporan</TableHead>
+                        <TableHead className="w-36 text-xs">Jenis</TableHead>
+                        <TableHead className="w-40 text-xs">Status</TableHead>
+                        <TableHead className="text-right text-xs">
+                            Aksi
+                        </TableHead>
+                    </TableRow>
+                </TableHeader>
+                <TableBody>
+                    {groups.map((group) =>
+                        group.reports.map((report, index) => (
+                            <TableRow
+                                key={`${group.key}-${report.module}`}
+                                className={
+                                    index === 0
+                                        ? 'border-t-2 border-t-border'
+                                        : undefined
+                                }
+                            >
+                                {index === 0 && (
+                                    <TableCell
+                                        rowSpan={group.reports.length}
+                                        className="border-r border-border align-top"
+                                    >
+                                        <span className="block text-sm font-semibold text-foreground">
+                                            {group.title}
+                                        </span>
+                                        {group.resume_url && (
+                                            <Link
+                                                href={group.resume_url}
+                                                className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                                            >
+                                                <ChartNoAxesCombined className="size-3.5" />
+                                                Resume Bulanan
+                                            </Link>
+                                        )}
+                                    </TableCell>
+                                )}
+                                <TableCell className="text-sm font-medium text-foreground">
+                                    {report.title}
+                                </TableCell>
+                                <TableCell className="text-xs text-muted-foreground">
+                                    {report.kind}
+                                </TableCell>
+                                <TableCell>
+                                    <StatusBadge tone={report.status_tone}>
+                                        {report.status}
+                                    </StatusBadge>
+                                </TableCell>
+                                <TableCell>
+                                    <div className="flex flex-wrap justify-end gap-1.5">
+                                        <Button
+                                            size="sm"
+                                            className="h-8"
+                                            asChild
+                                        >
                                             <Link href={report.document_url}>
                                                 <FilePenLine className="size-4" />
                                                 Buka Dokumen
@@ -172,6 +311,7 @@ export default function LaporanHub({
                                         <Button
                                             size="sm"
                                             variant="outline"
+                                            className="h-8"
                                             asChild
                                         >
                                             <a
@@ -186,6 +326,7 @@ export default function LaporanHub({
                                         <Button
                                             size="sm"
                                             variant="outline"
+                                            className="h-8"
                                             asChild
                                         >
                                             <a href={report.download_url}>
@@ -200,13 +341,13 @@ export default function LaporanHub({
                                             size="sm"
                                         />
                                     </div>
-                                </div>
-                            ))}
-                        </div>
-                    </section>
-                ))}
-            </div>
-        </>
+                                </TableCell>
+                            </TableRow>
+                        )),
+                    )}
+                </TableBody>
+            </Table>
+        </div>
     );
 }
 

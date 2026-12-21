@@ -20,7 +20,7 @@ type MutasiAlert = {
 const REFRESH_MS = 5 * 60 * 1000;
 
 /**
- * Leader Shift reminder (user, 2026-12-11): from one hour before the Jadwal
+ * Handover reminder for every operator on the shift (user, 2026-12-11 / 2026-12-21): from one hour before the Jadwal
  * Shift ends, hand over the Lembar Mutasi of that shift — until "Serahkan" is
  * done. Computed by the server (MutasiHandoverReminders::pendingFor → prop
  * `mutasiAlert`); hidden on the Lembar Mutasi page itself. "Tutup" hides it

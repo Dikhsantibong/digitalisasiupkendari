@@ -83,7 +83,7 @@ class HandleInertiaRequests extends Middleware
             'attendanceAlert' => fn (): ?array => $user === null ? null : app(AttendanceReminders::class)->pendingFor($user, now()),
             // The logsheet hours the on-duty operator still has to fill (panel on every page; null when none) — user, 2026-12-11.
             'logsheetAlert' => fn (): ?array => $user === null ? null : app(LogsheetReminders::class)->pendingFor($user, now()),
-            // Leader Shift: the Lembar Mutasi to hand over, from 1 hour before the shift ends (user, 2026-12-11; null when none).
+            // Operator on shift (all operators since 2026-12-21): the Lembar Mutasi to hand over, from 1 hour before the shift ends (null when none).
             'mutasiAlert' => fn (): ?array => $user === null ? null : app(MutasiHandoverReminders::class)->pendingFor($user, now()),
             // Today's personal / regu schedule duties for the logged-in user (real-time, independent of cron).
             'scheduleTasks' => fn (): array => $user === null ? [] : app(ScheduleTaskTracker::class)->forUser($user, now()),

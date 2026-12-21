@@ -127,11 +127,14 @@ type Mutasi = {
     catatan: string | null;
     regu_penyerah: string | null;
     penyerah_nama: string | null;
+    /** "mewakili Leader Shift Regu D (Budi)" when not done by the Leader Shift (user, 2026-12-21). */
+    penyerah_mewakili?: string | null;
     paraf_penyerah_url: string | null;
     verify_penyerah_url?: string | null;
     diserahkan_at: string | null;
     regu_penerima: string | null;
     penerima_nama: string | null;
+    penerima_mewakili?: string | null;
     paraf_penerima_url: string | null;
     verify_penerima_url?: string | null;
     diterima_at: string | null;
@@ -180,20 +183,32 @@ type Props = {
         shift: string;
         regu_penyerah: string | null;
         penyerah_nama: string | null;
+        penyerah_mewakili?: string | null;
         diserahkan_at: string | null;
     }[];
     me: {
         nama: string;
         regu: string | null;
+        /** False: hand over / receive is recorded as standing in for the Leader Shift. */
+        is_shift_leader?: boolean;
         signature_url?: string | null;
         has_signature?: boolean;
     };
     can_write: boolean;
     can_create?: boolean;
     can_receive: boolean;
-    /** An operator who is not the Leader Shift: read only. */
+    /** Always false since every operator writes (user, 2026-12-21). */
     leader_only?: boolean;
 };
+
+/** Stand-in note: the handover / receipt was done on behalf of the Leader Shift (user, 2026-12-21). */
+function StandInNote({ children }: { children: ReactNode }) {
+    return (
+        <p className="rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+            {children}
+        </p>
+    );
+}
 
 const STATUS_LABEL: Record<Status, { label: string; tone: string }> = {
     baru: { label: 'Belum diisi', tone: 'bg-muted text-muted-foreground' },
@@ -494,9 +509,11 @@ function MutasiForm({
                     catatan: mutasi.catatan,
                     regu_penyerah: mutasi.regu_penyerah,
                     penyerah_nama: mutasi.penyerah_nama,
+                    penyerah_mewakili: mutasi.penyerah_mewakili,
                     paraf_penyerah_url: mutasi.paraf_penyerah_url,
                     regu_penerima: mutasi.regu_penerima,
                     penerima_nama: mutasi.penerima_nama,
+                    penerima_mewakili: mutasi.penerima_mewakili,
                     paraf_penerima_url: mutasi.paraf_penerima_url,
                 },
                 `Mutasi_Operator_${unit.name.replace(/\s+/g, '_')}_${mutasi.tanggal.replaceAll('-', '')}_${mutasi.shift}.xlsx`,
@@ -555,6 +572,9 @@ function MutasiForm({
                                                 {item.regu_penyerah ?? '-'}
                                                 {item.penyerah_nama
                                                     ? ` (${item.penyerah_nama})`
+                                                    : ''}
+                                                {item.penyerah_mewakili
+                                                    ? `, ${item.penyerah_mewakili}`
                                                     : ''}
                                             </p>
                                         </div>
@@ -884,6 +904,9 @@ function MutasiForm({
                                     {mutasi.regu_penyerah ?? '-'}
                                     {mutasi.penyerah_nama
                                         ? ` (${mutasi.penyerah_nama})`
+                                        : ''}
+                                    {mutasi.penyerah_mewakili
+                                        ? `, ${mutasi.penyerah_mewakili}`
                                         : ''}
                                     {mutasi.diserahkan_at
                                         ? ` · ${timeOf(mutasi.diserahkan_at)}`
@@ -2688,6 +2711,15 @@ function MutasiForm({
                                                         QR TTD
                                                     </span>
                                                 )}
+                                                {mutasi.penyerah_mewakili && (
+                                                    <div className="mt-0.5 text-[10px] leading-tight italic">
+                                                        (
+                                                        {
+                                                            mutasi.penyerah_mewakili
+                                                        }
+                                                        )
+                                                    </div>
+                                                )}
                                             </td>
                                             <td className={cn(paperTd, 'px-2')}>
                                                 {shiftRow(options.shifts[0])}
@@ -2740,6 +2772,15 @@ function MutasiForm({
                                                     <span className="text-muted-foreground">
                                                         QR TTD
                                                     </span>
+                                                )}
+                                                {mutasi.penerima_mewakili && (
+                                                    <div className="mt-0.5 text-[10px] leading-tight italic">
+                                                        (
+                                                        {
+                                                            mutasi.penerima_mewakili
+                                                        }
+                                                        )
+                                                    </div>
                                                 )}
                                             </td>
                                         </tr>
@@ -2800,6 +2841,24 @@ function MutasiForm({
                                 placeholder="Nama operator"
                                 className="h-10"
                             />
+                            {mutasi.penyerah_mewakili ? (
+                                <StandInNote>
+                                    Diserahkan {mutasi.penyerah_mewakili}
+                                </StandInNote>
+                            ) : (
+                                !mutasi.diserahkan_at &&
+                                !locked &&
+                                me.is_shift_leader === false && (
+                                    <StandInNote>
+                                        Anda bukan Leader Shift: serah terima
+                                        akan tercatat mewakili Leader Shift
+                                        {reguPenyerah
+                                            ? ` Regu ${reguPenyerah}`
+                                            : ''}
+                                        .
+                                    </StandInNote>
+                                )
+                            )}
                             {mutasi.diserahkan_at ? (
                                 mutasi.paraf_penyerah_url ? (
                                     <Signed
@@ -2833,6 +2892,11 @@ function MutasiForm({
                                             ? ` · ${mutasi.penerima_nama}`
                                             : ''}
                                     </p>
+                                    {mutasi.penerima_mewakili && (
+                                        <StandInNote>
+                                            Diterima {mutasi.penerima_mewakili}
+                                        </StandInNote>
+                                    )}
                                     {mutasi.paraf_penerima_url ? (
                                         <Signed
                                             url={mutasi.paraf_penerima_url}
@@ -2876,6 +2940,16 @@ function MutasiForm({
                                         placeholder="Nama operator penerima"
                                         className="h-10"
                                     />
+                                    {me.is_shift_leader === false && (
+                                        <StandInNote>
+                                            Anda bukan Leader Shift: penerimaan
+                                            akan tercatat mewakili Leader Shift
+                                            {reguPenerima
+                                                ? ` Regu ${reguPenerima}`
+                                                : ''}
+                                            .
+                                        </StandInNote>
+                                    )}
                                     <QrSignatureNotice />
                                     <Button
                                         onClick={() => terima()}

@@ -10,6 +10,7 @@ use App\Models\Machine;
 use App\Models\Unit;
 use App\Support\HarLembar\HarLembars;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
@@ -376,5 +377,46 @@ class PatrolCheckTemplateTest extends TestCase
         $this->actingAs($user)
             ->get($this->lembarUrl('index', ['unit_id' => $pltd->id, 'month' => 11, 'year' => 2026, 'machine_id' => $cummins->id]))
             ->assertInertia(fn ($page) => $page->has('rows', 29));
+    }
+
+    /** Saved PLTD Langara months move to the new 18 items, every filled day "N" (user, 2026-12-21); other units are untouched. */
+    public function test_saved_pltd_langara_months_move_to_the_new_items_as_normal(): void
+    {
+        Storage::fake('local');
+        $langaraTemplate = HarPatrolCheckTemplate::query()->where('code', 'pltd-langara')->firstOrFail();
+        $pltd = Unit::factory()->create(['code' => 'PLTD-LANGARA', 'name' => 'PLTD Langara', 'is_active' => true]);
+        $other = Unit::factory()->create(['code' => 'PLTD-LAIN', 'is_active' => true]);
+        $machine = Machine::factory()->forUnit($pltd)->create(['har_patrol_check_template_id' => $langaraTemplate->id]);
+        $otherMachine = Machine::factory()->forUnit($other)->create();
+        $legacy = fn (Unit $unit, Machine $m, string $section, string $peralatan, int $order, array $main): HarLembarRow => HarLembarRow::query()->create([
+            'unit_id' => $unit->id, 'lembar' => 'patrol-check-pemeliharaan', 'year' => 2026, 'month' => 11,
+            'subject' => (string) $m->id, 'section' => $section, 'sort_order' => $order,
+            'fields' => ['peralatan' => $peralatan], 'cells' => ['main' => $main],
+        ]);
+        $legacy($pltd, $machine, 'lubricating', 'Lube Oil Line Pipe', 0, ['d1' => 'N', 'd2' => 'N']);
+        $legacy($pltd, $machine, 'electrical', 'Battery', 1, ['d1' => 'N', 'd3' => 'N', 'd4' => '']);
+        $legacy($other, $otherMachine, 'fuel', 'PT Pump', 0, ['d1' => 'N']);
+
+        $migration = require database_path('migrations/2026_12_21_035623_align_pltd_langara_patrol_check_pemeliharaan_rows_to_new_template.php');
+        $migration->up();
+        $migration->up();
+
+        $rows = HarLembarRow::query()->where('unit_id', $pltd->id)->orderBy('sort_order')->get();
+        $this->assertCount(18, $rows);
+        $this->assertTrue($rows->every(fn (HarLembarRow $row): bool => $row->section === 'tindakan-perawatan'
+            && $row->cells['main'] === ['d1' => 'N', 'd2' => 'N', 'd3' => 'N']));
+        $this->assertSame('Memeriksa kebersihan mesin (lap mesin)', $rows[0]->fields['peralatan']);
+        $this->assertSame('PT Pump', HarLembarRow::query()->where('unit_id', $other->id)->sole()->fields['peralatan']);
+        $this->assertCount(1, Storage::disk('local')->files('migration-backups'));
+
+        $user = $this->userWithRole(RoleName::KoordinatorPemeliharaan, $pltd);
+        $this->actingAs($user)
+            ->get($this->lembarUrl('index', ['unit_id' => $pltd->id, 'month' => 11, 'year' => 2026, 'machine_id' => $machine->id]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('rows', 18)
+                ->where('rows.0.fields.peralatan', 'Memeriksa kebersihan mesin (lap mesin)')
+                ->where('rows.0.cells.main.d3', 'N')
+                ->where('lembar.fields.0.label', 'TINDAKAN PERAWATAN'));
     }
 }

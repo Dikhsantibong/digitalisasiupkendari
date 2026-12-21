@@ -26,17 +26,19 @@ use Illuminate\Support\Carbon;
  * @property string|null $catatan
  * @property string|null $regu_penyerah
  * @property string|null $penyerah_nama
+ * @property string|null $penyerah_mewakili the Leader Shift the penyerah stood in for, e.g. "Leader Shift Regu D (Budi)"; null = the Leader Shift itself
  * @property string|null $paraf_penyerah
  * @property Carbon|null $diserahkan_at
  * @property string|null $regu_penerima
  * @property string|null $penerima_nama
+ * @property string|null $penerima_mewakili the Leader Shift the penerima stood in for; null = the Leader Shift itself
  * @property string|null $paraf_penerima
  * @property Carbon|null $diterima_at
  */
 #[Fillable([
     'unit_id', 'tanggal', 'shift', 'mesin', 'tangki', 'peralatan', 'kejadian', 'gangguan_mesin', 'catatan',
-    'regu_penyerah', 'penyerah_nama', 'paraf_penyerah', 'diserahkan_at',
-    'regu_penerima', 'penerima_nama', 'paraf_penerima', 'diterima_at', 'input_by',
+    'regu_penyerah', 'penyerah_nama', 'penyerah_mewakili', 'paraf_penyerah', 'diserahkan_at',
+    'regu_penerima', 'penerima_nama', 'penerima_mewakili', 'paraf_penerima', 'diterima_at', 'input_by',
 ])]
 class OperatorMutasi extends Model
 {
@@ -87,6 +89,38 @@ class OperatorMutasi extends Model
     public function isReceived(): bool
     {
         return $this->diterima_at !== null;
+    }
+
+    /**
+     * Whom the actor stands in for when handing over / receiving for `$regu`
+     * (user, 2026-12-21): null when the actor is that regu's Leader Shift,
+     * else "Leader Shift Regu D (Budi)" — the name only when the unit has one.
+     */
+    public static function standInFor(?Employee $actor, int $unitId, ?string $regu): ?string
+    {
+        $regu = trim((string) $regu);
+
+        if ($actor !== null && $actor->is_shift_leader && $actor->unit_id === $unitId && $regu !== '' && $actor->regu === $regu) {
+            return null;
+        }
+
+        $leaderName = $regu === '' ? null : Employee::query()
+            ->where('unit_id', $unitId)
+            ->where('regu', $regu)
+            ->where('is_shift_leader', true)
+            ->where('is_active', true)
+            ->orderBy('id')
+            ->value('name');
+
+        return trim('Leader Shift'.($regu !== '' ? " Regu {$regu}" : '').($leaderName ? " ({$leaderName})" : ''));
+    }
+
+    /** "mewakili Leader Shift Regu D (Budi)" for the penyerah / penerima, or null when the Leader Shift did it. */
+    public function mewakiliNote(string $role): ?string
+    {
+        $standIn = $role === 'penerima' ? $this->penerima_mewakili : $this->penyerah_mewakili;
+
+        return $standIn ? "mewakili {$standIn}" : null;
     }
 
     /**
