@@ -82,6 +82,8 @@ class ResumeController extends Controller
             'kepatuhan_ringkas' => Inertia::defer(fn (): array => collect($kepatuhan())->map(fn (array $row): array => [
                 'jadwal' => collect($row['jadwal'])->only(['total', 'diinput', 'tidak', 'berjalan'])->all(),
                 'logsheet' => $row['logsheet'] === null ? null : collect($row['logsheet'])->only(['shifts', 'jam_wajib', 'jam_diisi', 'jam_kosong', 'status_wajib', 'status_kosong'])->all(),
+                'mutasi' => $row['mutasi'] === null ? null : collect($row['mutasi'])->only(['wajib', 'kosong'])->all(),
+                'penjadwalan' => count($row['penjadwalan']),
             ])->all(), 'kepatuhan'),
             'kepatuhan' => Inertia::defer(fn (): ?array => $detail !== null ? ($kepatuhan()[$detail->id] ?? null) : null, 'kepatuhan'),
         ]);

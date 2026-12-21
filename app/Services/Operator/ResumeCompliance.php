@@ -10,10 +10,12 @@ use App\Models\Employee;
 use App\Models\LogsheetTemplate;
 use App\Models\Machine;
 use App\Models\OperatorLogsheet;
+use App\Models\OperatorMutasi;
 use App\Models\Unit;
 use App\Models\User;
 use App\Models\WorkSchedule;
 use App\Models\WorkScheduleEntry;
+use App\Services\Dashboard\SuperAdminOversight;
 use App\Services\Notifications\AttendanceReminders;
 use App\Services\Notifications\ScheduleCatalog;
 use App\Services\Notifications\ScheduleTaskTracker;
@@ -35,6 +37,12 @@ use Illuminate\Support\Facades\DB;
  *   kept in that status) without a reading counts as not input. A shift in
  *   which a machine got no status mesin at any hour counts as status mesin
  *   tidak tercatat.
+ * - Lembar Mutasi (accounts holding operator.mutasi.write, user 2026-12-21):
+ *   each ended shift they worked whose lembar was not made / handed over
+ *   (as the handing-over regu), or handed over to their shift and not
+ *   received (as the receiving regu).
+ * - Jadwal bulanan (coordinators, current month only): the monthly jadwal
+ *   of their divisi not made yet ({@see SuperAdminOversight::missingMonthlySchedules}).
  */
 class ResumeCompliance
 {
@@ -42,6 +50,7 @@ class ResumeCompliance
         private readonly ScheduleCatalog $catalog,
         private readonly ScheduleTaskTracker $tracker,
         private readonly AttendanceReminders $attendance,
+        private readonly SuperAdminOversight $oversight,
     ) {}
 
     /**
@@ -63,11 +72,123 @@ class ResumeCompliance
 
         $jadwal = $this->jadwal($unit, $employees, $month, $year, $now);
         $logsheet = $this->logsheet($unit, $employees, $month, $year, $now);
+        $mutasi = $this->mutasi($unit, $employees, $month, $year, $now);
+        $penjadwalan = $this->penjadwalan($unit, $employees, $month, $year, $now);
 
         return $employees->mapWithKeys(fn (Employee $employee): array => [$employee->id => [
             'jadwal' => $jadwal[$employee->id] ?? $this->emptyJadwal(),
             'logsheet' => $logsheet[$employee->id] ?? null,
+            'mutasi' => $mutasi[$employee->id] ?? null,
+            'penjadwalan' => $penjadwalan[$employee->id] ?? [],
         ]])->all();
+    }
+
+    /**
+     * Lembar Mutasi owed by each operator: per ended shift they worked (the
+     * mutasi shift their start hour falls in; a night shift starting after
+     * midnight belongs to the previous date's "malam").
+     *
+     * @param  Collection<int, Employee>  $employees
+     * @return array<int, array{wajib: int, kosong: int, list: list<array{date: string, shift: string, status: string, status_label: string, role: string}>}>
+     */
+    private function mutasi(Unit $unit, Collection $employees, int $month, int $year, Carbon $now): array
+    {
+        $operators = $employees->filter(fn (Employee $e): bool => $e->user instanceof User
+            && ! $e->user->isSuperAdmin()
+            && $e->user->hasPermissionTo(PermissionName::OperatorMutasiWrite));
+        if ($operators->isEmpty()) {
+            return [];
+        }
+
+        [$from, $to] = $this->period($month, $year);
+        $codes = AttendanceCode::query()->get()->keyBy('id');
+        $schedules = WorkSchedule::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->pluck('id');
+        $entries = WorkScheduleEntry::query()->whereIn('work_schedule_id', $schedules)->whereIn('employee_id', $operators->keys())
+            ->orderBy('work_date')->get()
+            ->filter(fn (WorkScheduleEntry $entry): bool => ($code = $codes->get($entry->attendance_code_id)) !== null && $code->hitung_hadir && $code->jam_mulai !== null)
+            ->groupBy('employee_id');
+
+        $mutasis = OperatorMutasi::query()->where('unit_id', $unit->id)
+            ->whereDate('tanggal', '>=', $from->copy()->subDay()->toDateString())
+            ->whereDate('tanggal', '<=', $to->toDateString())
+            ->get(['id', 'tanggal', 'shift', 'diserahkan_at', 'diterima_at'])
+            ->keyBy(fn (OperatorMutasi $m): string => $m->tanggal->toDateString().'|'.$m->shift);
+
+        $previous = ['pagi' => ['malam', -1], 'sore' => ['pagi', 0], 'malam' => ['sore', 0]];
+        $result = [];
+
+        foreach ($operators as $employee) {
+            $row = ['wajib' => 0, 'kosong' => 0, 'list' => []];
+
+            foreach ($entries->get($employee->id, collect()) as $entry) {
+                [$start] = $this->attendance->shiftWindow($entry->work_date->toDateString(), $codes->get($entry->attendance_code_id));
+                $shift = MutasiShiftWindow::shiftForHour($start->hour);
+                $date = $shift === 'malam' && $start->hour < 8 ? $start->copy()->subDay()->toDateString() : $start->toDateString();
+                $bounds = MutasiShiftWindow::bounds($date, $shift);
+                if ($bounds === null || $bounds[1]->greaterThan($now)) {
+                    continue;
+                }
+
+                $row['wajib']++;
+                $own = $mutasis->get($date.'|'.$shift);
+                $owed = match (true) {
+                    $own === null => ['belum_dibuat', 'Belum dibuat & diserahkan', 'regu penyerah'],
+                    $own->diserahkan_at === null => ['belum_diserahkan', 'Draft, belum diserahkan', 'regu penyerah'],
+                    default => null,
+                };
+
+                // The shift before theirs handed over, waiting for them to receive it.
+                [$prevShift, $dayOffset] = $previous[$shift];
+                $prev = $mutasis->get(Carbon::parse($date)->addDays($dayOffset)->toDateString().'|'.$prevShift);
+                $toReceive = $prev !== null && $prev->diserahkan_at !== null && $prev->diterima_at === null;
+
+                if ($owed !== null) {
+                    $row['list'][] = ['date' => $date, 'shift' => $shift, 'status' => $owed[0], 'status_label' => $owed[1], 'role' => $owed[2]];
+                }
+                if ($toReceive) {
+                    $row['list'][] = ['date' => Carbon::parse($date)->addDays($dayOffset)->toDateString(), 'shift' => $prevShift, 'status' => 'belum_diterima', 'status_label' => 'Belum diterima', 'role' => 'regu penerima'];
+                }
+                if ($owed !== null || $toReceive) {
+                    $row['kosong']++;
+                }
+            }
+
+            $result[$employee->id] = $row;
+        }
+
+        return $result;
+    }
+
+    /**
+     * Monthly jadwal not made yet, for the employees who are their divisi's
+     * coordinator on the unit — only for the running month (the check reads
+     * the current period).
+     *
+     * @param  Collection<int, Employee>  $employees
+     * @return array<int, list<array{module: string, label: string}>>
+     */
+    private function penjadwalan(Unit $unit, Collection $employees, int $month, int $year, Carbon $now): array
+    {
+        if ($month !== $now->month || $year !== $now->year) {
+            return [];
+        }
+
+        $items = $this->oversight->missingMonthlySchedules(collect([$unit]), $now, array_keys(ScheduleCatalog::MODULES))['items'] ?? [];
+        $byName = $employees->keyBy(fn (Employee $e): string => mb_strtolower(trim((string) $e->name)));
+        $result = [];
+
+        foreach ($items as $item) {
+            $employee = $item['coordinator_name'] !== null ? $byName->get(mb_strtolower(trim((string) $item['coordinator_name']))) : null;
+            if ($employee === null) {
+                continue;
+            }
+
+            foreach ($item['missing_schedules'] as $schedule) {
+                $result[$employee->id][] = ['module' => (string) $item['module_label'], 'label' => (string) $schedule['label']];
+            }
+        }
+
+        return $result;
     }
 
     /**

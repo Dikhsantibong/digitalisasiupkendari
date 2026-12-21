@@ -10,15 +10,14 @@ import {
     ClipboardList,
     Download,
     Eye,
+    MessageCircle,
     Search,
     UserRound,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import {
-    MonitoringTabs
-    
-} from '@/components/monitoring/shared';
-import type {MonitoringCapabilities} from '@/components/monitoring/shared';
+import { toast } from 'sonner';
+import { MonitoringTabs } from '@/components/monitoring/shared';
+import type { MonitoringCapabilities } from '@/components/monitoring/shared';
 import {
     OPERASI_MONTHS,
     OperasiSelect,
@@ -28,6 +27,8 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
+import { copyText } from '@/lib/kepatuhan-whatsapp';
+import { missedGroups, resumeWhatsappText } from '@/lib/resume-kepatuhan';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import monitoring from '@/routes/monitoring';
@@ -124,11 +125,30 @@ type Kepatuhan = {
               status_list: { date: string; shift: string; machine: string }[];
           })
         | null;
+    /** Lembar Mutasi owed in the shifts worked (operators). */
+    mutasi?: {
+        wajib: number;
+        kosong: number;
+        list: {
+            date: string;
+            shift: string;
+            status: string;
+            status_label: string;
+            role: string;
+        }[];
+    } | null;
+    /** Monthly jadwal not made yet (coordinators, running month). */
+    penjadwalan?: { module: string; label: string }[];
 };
 
 type KepatuhanRingkas = Record<
     number,
-    { jadwal: JadwalRingkas; logsheet: LogsheetRingkas | null }
+    {
+        jadwal: JadwalRingkas;
+        logsheet: LogsheetRingkas | null;
+        mutasi?: { wajib: number; kosong: number } | null;
+        penjadwalan?: number;
+    }
 >;
 
 type DetailTab = 'kepatuhan' | 'input' | 'missed' | 'daily';
@@ -248,7 +268,10 @@ export default function OperatorResume({
                 onSuccess: () => {
                     document
                         .getElementById('detail-pegawai')
-                        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        ?.scrollIntoView({
+                            behavior: 'smooth',
+                            block: 'start',
+                        });
                 },
             },
         );
@@ -289,7 +312,9 @@ export default function OperatorResume({
             return (
                 emp.name.toLowerCase().includes(q) ||
                 (emp.position ?? '').toLowerCase().includes(q) ||
-                (emp.regu ? `regu ${emp.regu}` : '').toLowerCase().includes(q) ||
+                (emp.regu ? `regu ${emp.regu}` : '')
+                    .toLowerCase()
+                    .includes(q) ||
                 emp.bagian_label.toLowerCase().includes(q)
             );
         });
@@ -437,8 +462,7 @@ export default function OperatorResume({
                         )}
                         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
                             {rows.map((employee) => {
-                                const isSelected =
-                                    selected?.id === employee.id;
+                                const isSelected = selected?.id === employee.id;
                                 const pdfUrl = resume.pdf({
                                     query: {
                                         unit_id: filters.unit_id,
@@ -627,7 +651,9 @@ function SelectedEmployeeDetail({
             0) +
         (ringkas?.logsheet?.status_kosong ??
             kepatuhan?.logsheet?.status_kosong ??
-            0);
+            0) +
+        (ringkas?.mutasi?.kosong ?? kepatuhan?.mutasi?.kosong ?? 0) +
+        (ringkas?.penjadwalan ?? kepatuhan?.penjadwalan?.length ?? 0);
 
     const tabs: { key: DetailTab; label: string; count?: number }[] = [
         { key: 'kepatuhan', label: 'Ringkasan & Kepatuhan' },
@@ -680,8 +706,8 @@ function SelectedEmployeeDetail({
                         </p>
                         {!employee.has_account && (
                             <p className="mt-1 text-[12px] text-amber-600">
-                                Pegawai ini belum terhubung ke akun, jadi
-                                absen &amp; inputan pekerjaannya belum tercatat.
+                                Pegawai ini belum terhubung ke akun, jadi absen
+                                &amp; inputan pekerjaannya belum tercatat.
                             </p>
                         )}
                     </div>
@@ -711,7 +737,7 @@ function SelectedEmployeeDetail({
                             {t.count !== undefined && (
                                 <span
                                     className={cn(
-                                        'rounded px-1.5 py-0.2 text-[11px] tabular-nums',
+                                        'py-0.2 rounded px-1.5 text-[11px] tabular-nums',
                                         tab === t.key
                                             ? 'bg-primary-foreground/20 text-primary-foreground'
                                             : t.key === 'missed' && t.count > 0
@@ -752,8 +778,7 @@ function SelectedEmployeeDetail({
                                 <span className="rounded-md border border-violet-200 bg-violet-50 px-2.5 py-1 text-violet-800">
                                     Tukar shift: menggantikan{' '}
                                     {employee.tukar_shift.menggantikan} ·
-                                    digantikan{' '}
-                                    {employee.tukar_shift.digantikan}
+                                    digantikan {employee.tukar_shift.digantikan}
                                 </span>
                             )}
                         </div>
@@ -909,6 +934,19 @@ function SelectedEmployeeDetail({
                                 kepatuhan ? (
                                     <KepatuhanMissedSection
                                         kepatuhan={kepatuhan}
+                                        employeeName={employee.name}
+                                        unitName={unit.name}
+                                        periodLabel={periodLabel}
+                                        pageUrl={
+                                            resume.index({
+                                                query: {
+                                                    unit_id: filters.unit_id,
+                                                    month: filters.month,
+                                                    year: filters.year,
+                                                    employee_id: employee.id,
+                                                },
+                                            }).url
+                                        }
                                     />
                                 ) : null
                             }
@@ -1139,6 +1177,24 @@ function KepatuhanSummarySection({ kepatuhan }: { kepatuhan: Kepatuhan }) {
                   ],
               ] as [string, string, string][])
             : []),
+        ...(kepatuhan.mutasi
+            ? ([
+                  [
+                      'Lembar mutasi belum lengkap',
+                      String(kepatuhan.mutasi.kosong),
+                      `dari ${kepatuhan.mutasi.wajib} shift`,
+                  ],
+              ] as [string, string, string][])
+            : []),
+        ...((kepatuhan.penjadwalan?.length ?? 0) > 0
+            ? ([
+                  [
+                      'Jadwal bulanan belum dibuat',
+                      String(kepatuhan.penjadwalan?.length ?? 0),
+                      'bulan berjalan',
+                  ],
+              ] as [string, string, string][])
+            : []),
     ];
 
     return (
@@ -1237,111 +1293,111 @@ function KepatuhanSummarySection({ kepatuhan }: { kepatuhan: Kepatuhan }) {
     );
 }
 
-function KepatuhanMissedSection({ kepatuhan }: { kepatuhan: Kepatuhan }) {
-    const { jadwal, logsheet } = kepatuhan;
-    const statusRows = Object.values(
-        (logsheet?.status_list ?? []).reduce<
-            Record<string, { date: string; shift: string; machines: string[] }>
-        >((rows, row) => {
-            const key = `${row.date}|${row.shift}`;
-            rows[key] ??= { date: row.date, shift: row.shift, machines: [] };
-            rows[key].machines.push(row.machine);
+/**
+ * Yang belum diinput, in the Kepatuhan WhatsApp wording (user, 2026-12-21):
+ * hari · mesin · jam kosong as ranges (machines with the same hours on one
+ * line), status mesin, lembar mutasi per hari & shift, tugas jadwal and jadwal
+ * bulanan — with a button copying it as a personal WhatsApp reminder.
+ */
+function KepatuhanMissedSection({
+    kepatuhan,
+    employeeName,
+    unitName,
+    periodLabel,
+    pageUrl,
+}: {
+    kepatuhan: Kepatuhan;
+    employeeName: string;
+    unitName: string;
+    periodLabel: string;
+    pageUrl: string;
+}) {
+    const groups = useMemo(() => missedGroups(kepatuhan), [kepatuhan]);
+    const [copying, setCopying] = useState(false);
 
-            return rows;
-        }, {}),
-    );
+    const copy = async () => {
+        setCopying(true);
+        const copied = await copyText(
+            resumeWhatsappText(
+                employeeName,
+                unitName,
+                periodLabel,
+                groups,
+                new URL(pageUrl, window.location.origin).toString(),
+            ),
+        );
+        setCopying(false);
+
+        if (copied) {
+            toast.success('Rincian disalin. Tempel di WhatsApp.');
+        } else {
+            toast.error('Gagal menyalin. Coba lagi.');
+        }
+    };
 
     return (
         <div className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5">
-                <h3 className="text-[12px] font-semibold text-foreground uppercase">
-                    Jadwal tidak diinput ({jadwal.tidak_list.length})
-                </h3>
-                {jadwal.tidak_list.length === 0 ? (
-                    <p className="text-[12px] text-muted-foreground">
-                        Semua jadwal wajib yang sudah lewat telah diinput.
-                    </p>
-                ) : (
-                    <ul className="max-h-64 divide-y divide-border overflow-y-auto rounded-md border border-border text-[12px]">
-                        {jadwal.tidak_list.map((row, index) => (
-                            <li key={index} className="flex gap-3 px-3 py-1.5">
-                                <span className="w-16 shrink-0 text-muted-foreground tabular-nums">
-                                    {dateLabel(row.date)}
-                                </span>
-                                <span className="min-w-0 text-foreground">
-                                    {row.title}
-                                    <span className="text-muted-foreground">
-                                        {' '}
-                                        · {row.module}
-                                    </span>
-                                </span>
-                            </li>
-                        ))}
-                    </ul>
-                )}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[12px] text-muted-foreground">
+                    Rincian input yang belum diisi pada periode ini, per hari,
+                    shift dan jam.
+                </p>
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={copy}
+                    disabled={copying}
+                    className="gap-1.5"
+                    title="Salin rincian sebagai pesan pengingat WhatsApp"
+                >
+                    <MessageCircle className="size-4 text-green-600" />
+                    Salin WhatsApp
+                </Button>
             </div>
 
-            {logsheet && (
-                <div className="flex flex-col gap-1.5">
+            {groups.map((group) => (
+                <div key={group.key} className="flex flex-col gap-1.5">
                     <h3 className="text-[12px] font-semibold text-foreground uppercase">
-                        Jam logsheet tidak diisi ({logsheet.jam_kosong} jam)
+                        {group.title} ({group.count} {group.unit})
                     </h3>
-                    {logsheet.tidak_list.length === 0 ? (
+                    {group.lines.length === 0 ? (
                         <p className="text-[12px] text-muted-foreground">
-                            Semua jam logsheet selama shift sudah diisi.
+                            {group.count === 0
+                                ? 'Tidak ada, sudah lengkap.'
+                                : 'Rincian tidak tersedia.'}
                         </p>
                     ) : (
                         <ul className="max-h-64 divide-y divide-border overflow-y-auto rounded-md border border-border text-[12px]">
-                            {logsheet.tidak_list.map((row, index) => (
-                                <li
-                                    key={index}
-                                    className="flex gap-3 px-3 py-1.5"
-                                >
-                                    <span className="w-20 shrink-0 text-muted-foreground tabular-nums">
-                                        {dateLabel(row.date)} · {row.shift}
-                                    </span>
-                                    <span className="min-w-0 text-foreground">
-                                        {row.machine} — {row.sheet}:{' '}
-                                        <span className="text-muted-foreground">
-                                            {row.slots.join(', ')} (
-                                            {row.slots.length} jam)
-                                        </span>
-                                    </span>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                </div>
-            )}
+                            {group.lines.map((line, index) => {
+                                const [day, ...rest] = line.split(' · ');
 
-            {logsheet && (
-                <div className="flex flex-col gap-1.5">
-                    <h3 className="text-[12px] font-semibold text-foreground uppercase">
-                        Status mesin tidak tercatat ({logsheet.status_kosong})
-                    </h3>
-                    {statusRows.length === 0 ? (
-                        <p className="text-[12px] text-muted-foreground">
-                            Status mesin tercatat di setiap shift.
-                        </p>
-                    ) : (
-                        <ul className="max-h-64 divide-y divide-border overflow-y-auto rounded-md border border-border text-[12px]">
-                            {statusRows.map((row) => (
-                                <li
-                                    key={`${row.date}-${row.shift}`}
-                                    className="flex gap-3 px-3 py-1.5"
-                                >
-                                    <span className="w-20 shrink-0 text-muted-foreground tabular-nums">
-                                        {dateLabel(row.date)} · {row.shift}
-                                    </span>
-                                    <span className="min-w-0 text-foreground">
-                                        {row.machines.join(', ')}
-                                    </span>
-                                </li>
-                            ))}
+                                return (
+                                    <li
+                                        key={index}
+                                        className="flex gap-3 px-3 py-1.5"
+                                    >
+                                        {group.key === 'penjadwalan' ? (
+                                            <span className="min-w-0 text-foreground">
+                                                {line}
+                                            </span>
+                                        ) : (
+                                            <>
+                                                <span className="w-24 shrink-0 text-muted-foreground tabular-nums">
+                                                    {day}
+                                                </span>
+                                                <span className="min-w-0 text-foreground">
+                                                    {rest.join(' · ')}
+                                                </span>
+                                            </>
+                                        )}
+                                    </li>
+                                );
+                            })}
                         </ul>
                     )}
                 </div>
-            )}
+            ))}
         </div>
     );
 }
@@ -1509,6 +1565,20 @@ function EmployeeCard({
                                     alert={ringkas.logsheet.status_kosong > 0}
                                 />
                             </>
+                        )}
+                        {ringkas.mutasi && (
+                            <KepatuhanLine
+                                label="Mutasi belum lengkap"
+                                value={`${ringkas.mutasi.kosong}/${ringkas.mutasi.wajib}`}
+                                alert={ringkas.mutasi.kosong > 0}
+                            />
+                        )}
+                        {(ringkas.penjadwalan ?? 0) > 0 && (
+                            <KepatuhanLine
+                                label="Jadwal belum dibuat"
+                                value={String(ringkas.penjadwalan)}
+                                alert
+                            />
                         )}
                     </div>
                 ) : (

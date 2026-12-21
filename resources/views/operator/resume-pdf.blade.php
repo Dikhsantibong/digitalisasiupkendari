@@ -3,6 +3,13 @@
     $k = $employee['kehadiran'];
     $jadwal = $kepatuhan['jadwal'];
     $logsheet = $kepatuhan['logsheet'];
+    $mutasi = $kepatuhan['mutasi'] ?? null;
+    $penjadwalan = $kepatuhan['penjadwalan'] ?? [];
+    $hasLainnya = $mutasi !== null || $penjadwalan !== [];
+    // Section numbers after 3 shift with the optional sections.
+    $sectionLainnya = $logsheet !== null ? 5 : 4;
+    $sectionHarian = $sectionLainnya + ($hasLainnya ? 1 : 0);
+    $shiftName = ['pagi' => 'Pagi', 'sore' => 'Sore', 'malam' => 'Malam'];
     $date = fn (string $value): string => \Illuminate\Support\Carbon::parse($value)->format('d/m/Y');
     $statusLabel = [
         'hadir' => 'Hadir', 'terlambat' => 'Terlambat', 'tidak_hadir' => 'Tidak hadir',
@@ -265,8 +272,44 @@
         @endif
     @endif
 
-    {{-- 5. Realisasi harian --}}
-    <h2>{{ $logsheet !== null ? '5' : '4' }}. Realisasi harian</h2>
+    {{-- Lembar mutasi (operator) & jadwal bulanan belum dibuat (koordinator), user 2026-12-21 --}}
+    @if($hasLainnya)
+        <h2>{{ $sectionLainnya }}. Lembar mutasi &amp; jadwal bulanan</h2>
+        @if($mutasi !== null)
+            <h2 style="font-size: 8.5px; text-transform: none;">Lembar mutasi belum lengkap ({{ $mutasi['kosong'] }} dari {{ $mutasi['wajib'] }} shift)</h2>
+            @if($mutasi['list'] === [])
+                <div class="empty">Lembar mutasi setiap shift sudah dibuat, diserahkan dan diterima.</div>
+            @else
+                <table class="grid">
+                    <thead><tr><th style="width: 6%;">No</th><th style="width: 13%;">Tanggal</th><th style="width: 9%;">Shift</th><th>Keterangan</th></tr></thead>
+                    <tbody>
+                        @foreach($mutasi['list'] as $row)
+                            <tr>
+                                <td class="c">{{ $loop->iteration }}</td>
+                                <td class="c">{{ $date($row['date']) }}</td>
+                                <td class="c">{{ $shiftName[$row['shift']] ?? $row['shift'] }}</td>
+                                <td>{{ $row['status_label'] }} (sebagai {{ $row['role'] }})</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            @endif
+        @endif
+        @if($penjadwalan !== [])
+            <h2 style="font-size: 8.5px; text-transform: none;">Jadwal bulanan belum dibuat ({{ count($penjadwalan) }})</h2>
+            <table class="grid">
+                <thead><tr><th style="width: 6%;">No</th><th style="width: 22%;">Bagian</th><th>Jadwal</th></tr></thead>
+                <tbody>
+                    @foreach($penjadwalan as $row)
+                        <tr><td class="c">{{ $loop->iteration }}</td><td>{{ $row['module'] }}</td><td>{{ $row['label'] }}</td></tr>
+                    @endforeach
+                </tbody>
+            </table>
+        @endif
+    @endif
+
+    {{-- Realisasi harian --}}
+    <h2>{{ $sectionHarian }}. Realisasi harian</h2>
     <table class="grid">
         <thead>
             <tr><th style="width: 11%;">Tanggal</th><th style="width: 8%;">Hari</th><th style="width: 7%;">Jadwal</th><th style="width: 15%;">Kehadiran</th><th style="width: 8%;">Masuk</th><th style="width: 8%;">Pulang</th><th style="width: 9%;">Logsheet</th><th style="width: 9%;">Aktivitas</th><th>Keterangan</th></tr>
@@ -299,7 +342,7 @@
     @endphp
 
     {{-- Aktivitas & data yang diinput --}}
-    <h2>{{ $logsheet !== null ? '6' : '5' }}. Rincian aktivitas &amp; data yang diinput ({{ $activityRows->count() }} aktivitas)</h2>
+    <h2>{{ $sectionHarian + 1 }}. Rincian aktivitas &amp; data yang diinput ({{ $activityRows->count() }} aktivitas)</h2>
     @if($activityRows->isEmpty())
         <div class="empty">Belum ada aktivitas input tercatat pada periode ini.</div>
     @else

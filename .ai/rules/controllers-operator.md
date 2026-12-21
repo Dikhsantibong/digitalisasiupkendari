@@ -106,3 +106,12 @@ User (2026-12-21): historical logsheet data from a unit's Excel is imported by a
 
 ## Importing a Start Stop rekap (multi-day runs)
 User (2026-12-21): operator_start_stops has one tanggal per row, so an imported run (start tgl-jam → stop tgl-jam) is one row only when it stops the same day or the next day before its start time (overnight convention read by EngineRunState / MutasiStartStop); otherwise a start-only row on the start date + a stop-only row on the stop date (penyebab & keterangan on the stop row; trip/kerusakan = gangguan). Insert only, skip identical rows, never touch operator rows. Example: 2026_12_21_105937 (PLTD Wua-Wua 1–8 Des 2026).
+
+## Resume Statistik: rincian belum diinput, mutasi & jadwal bulanan (2026-12-21)
+User (2026-12-21): the Resume Statistik must show each employee the same detail as the Kepatuhan WhatsApp message.
+- `ResumeCompliance::forEmployees()` returns two more keys besides jadwal and logsheet.
+  - `mutasi`: holders of operator.mutasi.write. Per ended shift worked, the mutasi shift is `MutasiShiftWindow::shiftForHour(start)`; a start before 08:00 means the previous date's malam. Each entry is belum_dibuat or belum_diserahkan (as regu penyerah), or belum_diterima of the previous shift (as regu penerima). Fields: wajib, kosong, list.
+  - `penjadwalan`: coordinators matched by name from `SuperAdminOversight::missingMonthlySchedules`. Running month only.
+- ResumeController's `kepatuhan_ringkas` adds mutasi {wajib, kosong} and the penjadwalan count.
+- The frontend builds the lines with `lib/resume-kepatuhan.ts` (`missedGroups`, `resumeWhatsappText`). Logsheet lines are one per day · shift · machines, with lembar sharing the same hours joined. Wording is polite: "belum diinput", never "patuh".
+- The PDF adds a section "Lembar mutasi & jadwal bulanan"; section numbers are computed (`$sectionLainnya`, `$sectionHarian`).

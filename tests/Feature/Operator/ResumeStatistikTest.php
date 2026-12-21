@@ -17,6 +17,7 @@ use App\Models\Machine;
 use App\Models\OperasiFlmJadwal;
 use App\Models\OperasiFlmMonitoring;
 use App\Models\OperatorLogsheet;
+use App\Models\OperatorMutasi;
 use App\Models\Unit;
 use App\Models\User;
 use App\Models\WorkSchedule;
@@ -274,6 +275,59 @@ class ResumeStatistikTest extends TestCase
         // Without the operator module the PDF is refused too.
         $tlK3 = $this->userWithRole(RoleName::TeamLeaderK3, $this->unit);
         $this->actingAs($tlK3)->get(route('operator.resume.pdf', $this->period))->assertForbidden();
+    }
+
+    public function test_the_kepatuhan_names_the_lembar_mutasi_and_monthly_jadwal_not_done(): void
+    {
+        // Pagi on the 10th: no lembar at all. Sore on the 11th: its own handed over & received,
+        // but the pagi lembar it had to receive is still waiting. Malam (00:00 on the 13th =
+        // the "malam" of the 12th): only a draft. Pagi on the 25th: not ended yet, not counted.
+        $this->schedule($this->operatorA, ['2026-08-10' => 'P', '2026-08-11' => 'S', '2026-08-13' => 'M', '2026-08-25' => 'P']);
+        OperatorMutasi::factory()->create(['unit_id' => $this->unit->id, 'tanggal' => '2026-08-11', 'shift' => 'pagi', 'diserahkan_at' => now()]);
+        OperatorMutasi::factory()->received()->create(['unit_id' => $this->unit->id, 'tanggal' => '2026-08-11', 'shift' => 'sore']);
+        OperatorMutasi::factory()->create(['unit_id' => $this->unit->id, 'tanggal' => '2026-08-12', 'shift' => 'malam']);
+
+        // The unit's Koordinator Operasi has not made the Jadwal Shift of the running month.
+        $koordinator = $this->userWithRole(RoleName::KoordinatorOperasi, $this->unit);
+        $koordEmployee = Employee::factory()->create(['unit_id' => $this->unit->id, 'user_id' => $koordinator->id, 'is_active' => true, 'name' => 'Koord Ops', 'position' => 'Koordinator Operasi']);
+
+        $kepatuhan = app(ResumeCompliance::class)->forEmployees($this->unit, [$this->operatorA->id, $koordEmployee->id], 8, 2026);
+
+        $this->assertSame(['wajib' => 3, 'kosong' => 3], collect($kepatuhan[$this->operatorA->id]['mutasi'])->only(['wajib', 'kosong'])->all());
+        $this->assertSame([
+            ['date' => '2026-08-10', 'shift' => 'pagi', 'status' => 'belum_dibuat', 'status_label' => 'Belum dibuat & diserahkan', 'role' => 'regu penyerah'],
+            ['date' => '2026-08-11', 'shift' => 'pagi', 'status' => 'belum_diterima', 'status_label' => 'Belum diterima', 'role' => 'regu penerima'],
+            ['date' => '2026-08-12', 'shift' => 'malam', 'status' => 'belum_diserahkan', 'status_label' => 'Draft, belum diserahkan', 'role' => 'regu penyerah'],
+        ], $kepatuhan[$this->operatorA->id]['mutasi']['list']);
+        $this->assertSame([], $kepatuhan[$this->operatorA->id]['penjadwalan']);
+
+        // The Jadwal Shift exists (made above), the FLM jadwal of the month does not.
+        $this->assertContains(['module' => 'Operasi', 'label' => 'FLM'], $kepatuhan[$koordEmployee->id]['penjadwalan']);
+        $this->assertNotContains(['module' => 'Operasi', 'label' => 'Jadwal Shift Operator'], $kepatuhan[$koordEmployee->id]['penjadwalan']);
+        // Another month (not running) is never checked for missing monthly jadwal.
+        $this->assertSame([], app(ResumeCompliance::class)->forEmployees($this->unit, [$koordEmployee->id], 7, 2026)[$koordEmployee->id]['penjadwalan']);
+
+        // The page sends the counts per employee and the lists of the selected one.
+        $this->actingAs($koordinator)
+            ->get(route('operator.resume.index', $this->period + ['employee_id' => $this->operatorA->id]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->loadDeferredProps('kepatuhan', fn ($reload) => $reload
+                    ->where("kepatuhan_ringkas.{$this->operatorA->id}.mutasi", ['wajib' => 3, 'kosong' => 3])
+                    ->where("kepatuhan_ringkas.{$koordEmployee->id}.penjadwalan", count($kepatuhan[$koordEmployee->id]['penjadwalan']))
+                    ->where('kepatuhan.mutasi.list.0.status', 'belum_dibuat')));
+
+        // The PDF lists them too.
+        $html = view('operator.resume-pdf', [
+            'unit' => $this->unit, 'periodLabel' => 'Agustus 2026', 'printedAt' => '20/08/2026 09:00', 'logoLeft' => null, 'logoRight' => null,
+            'employee' => app(OperatorResume::class)->employees($this->unit, 8, 2026, $this->operatorA)[0],
+            'pekerjaan' => OperatorResume::PEKERJAAN, 'absen' => OperatorResume::ABSENCE_CODES,
+            'days' => [],
+            'kepatuhan' => $kepatuhan[$this->operatorA->id],
+        ])->render();
+        $this->assertStringContainsString('Lembar mutasi belum lengkap (3 dari 3 shift)', $html);
+        $this->assertStringContainsString('Draft, belum diserahkan (sebagai regu penyerah)', $html);
+        $this->assertStringContainsString('6. Realisasi harian', $html);
     }
 
     public function test_access_is_limited_to_the_operator_module_and_the_unit(): void
