@@ -60,7 +60,7 @@ class RincianBbmSheet
         $codes = array_column($fuels, 'key');
         $persediaanRecord = $this->persediaan->record($unit, $jenis, $month, $year);
         $opening = $this->persediaan->openingOf($persediaanRecord, $this->persediaan->carriedOpening($unit, $jenis, $month, $year, $fuels), $fuels);
-        $sheet = $this->persediaan->compute($jenis, $fuels, $opening, $persediaanRecord?->entries ?? [], $this->persediaan->pemakaian($unit, $jenis, $month, $year, $fuels), $daysInMonth);
+        $sheet = $this->persediaan->compute($jenis, $fuels, $opening, $this->persediaan->entries($unit, $jenis, $month, $year, $fuels, $persediaanRecord), $this->persediaan->pemakaian($unit, $jenis, $month, $year, $fuels), $daysInMonth);
         $periods = $this->persediaan->periods($jenis, $daysInMonth);
         $kirimFields = array_keys($this->persediaan->kirimColumns($jenis));
 

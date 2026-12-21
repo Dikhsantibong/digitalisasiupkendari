@@ -1,6 +1,5 @@
 import type { DocumentGrid } from '@/lib/spreadsheet';
 
-
 export type SignatoryOption = {
     id: number;
     name: string;
@@ -51,6 +50,42 @@ export type FeederTotals = {
     jumlah_export: number;
     jumlah_import: number;
     total_unit: number;
+};
+
+/** One kWh / kVarh meter of a mesin on the BA Transaksi Energi (null = not recorded). */
+export type EnergiReading = {
+    awal: number | null;
+    akhir: number | null;
+    f_kali: number | null;
+    hasil: number | null;
+};
+
+export const ENERGI_METERS = [
+    { key: 'kwh_out', label: 'kWh Out (Export)' },
+    { key: 'kvarh_out', label: 'kVarh Out (Export)' },
+    { key: 'kwh_in', label: 'kWh In (Import)' },
+    { key: 'kvarh_in', label: 'kVarh In (Import)' },
+] as const;
+
+export type EnergiMeter = (typeof ENERGI_METERS)[number]['key'];
+
+export type EnergiRow = {
+    machine_id?: number;
+    merk: string;
+    unit: string;
+} & Record<EnergiMeter, EnergiReading>;
+
+export type EnergiTotals = Record<EnergiMeter | 'kwh_ps' | 'nett', number>;
+
+export type EnergiPeriode = { bulan: string; pencatatan: string; jam: string };
+
+export type EnergiPihak = {
+    pembangkit: string;
+    ul: string;
+    pln_instansi: string;
+    pln_unit: string;
+    pln_nama: string;
+    pln_jabatan: string;
 };
 
 export type AttachmentItem = {
@@ -112,6 +147,13 @@ export type FormDataPayload = {
     selisih?: number;
     // Lubricant specific
     rows?: PelumasRow[];
+    // Transaksi energi specific
+    is_transaksi_energi?: boolean;
+    periode?: EnergiPeriode;
+    energi_rows?: EnergiRow[];
+    energi_ps?: number | null;
+    energi_totals?: EnergiTotals;
+    pihak?: EnergiPihak;
     // Feeder specific
     feeder_rows?: FeederRow[];
     totals?: FeederTotals;

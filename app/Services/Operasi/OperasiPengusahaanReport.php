@@ -542,7 +542,7 @@ class OperasiPengusahaanReport
             ];
         }, BeritaAcaraType::cases(), array_keys(BeritaAcaraType::cases()));
 
-        return $this->section('berita-acara', 'Status Berita Acara (BBM, Pelumas & Feeder)', 'portrait', [[
+        return $this->section('berita-acara', 'Status Berita Acara (BBM, Pelumas, Feeder & Transaksi Energi)', 'portrait', [[
             $this->h('No', w: '6%'), $this->h('Berita Acara'), $this->h('No. Dokumen', w: '26%'), $this->h('Status', w: '14%'), $this->h('Tgl Disetujui', w: '16%'),
         ]], $rows, $records->isNotEmpty(), 'Dokumen lengkap tiap Berita Acara dicetak dari menu Operasi → Berita Acara.', source: 'Berita Acara');
     }

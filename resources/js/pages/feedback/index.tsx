@@ -1,30 +1,29 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import {
-    CheckCircle2,
-    Clock,
-    Image as ImageIcon,
-    MessageSquarePlus,
-    MessageSquareText,
-    Plus,
-    Trash2,
-    Upload,
-    X,
-} from 'lucide-react';
+import { Image as ImageIcon, Plus, Upload, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
+import { ConfirmDeleteDialog } from '@/components/confirm-delete-dialog';
+import { EmptyState } from '@/components/empty-state';
+import { FilterBar, FilterSelect } from '@/components/filter-bar';
+import { FormField } from '@/components/form-field';
+import { ChoiceChips } from '@/components/mobile/choice-chips';
+import {
+    EntryBadge,
+    MobileEntryCard,
+    MobileEntryList,
+    MobileFormScreen,
+} from '@/components/mobile/entry-flow';
 import { PageHeader } from '@/components/page-header';
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import {
     Dialog,
     DialogContent,
     DialogDescription,
     DialogFooter,
-    DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import {
     Select,
     SelectContent,
@@ -32,10 +31,19 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
-import { cn } from '@/lib/utils';
+import { formatDateTime } from '@/lib/format';
 import feedbackRoutes from '@/routes/feedback';
+import type { Tone } from '@/types';
 
 type CategoryOption = {
     value: string;
@@ -69,38 +77,19 @@ type Props = {
     unit_name: string | null;
 };
 
-type StatusFilter = 'all' | 'open' | 'closed';
+const STATUS_OPTIONS = [
+    { value: 'open', label: 'Open' },
+    { value: 'closed', label: 'Closed' },
+];
 
-const formatDateTimeWita = (iso: string | null): string => {
-    if (!iso) {
-        return '-';
-    }
-
-    return `${new Intl.DateTimeFormat('id-ID', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        timeZone: 'Asia/Makassar',
-    }).format(new Date(iso))} WITA`;
-};
-
-const statusBadgeClass = (status: 'open' | 'closed') =>
-    status === 'open'
-        ? 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300'
-        : 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300';
-
-const categoryBadgeClass = (category: string) => {
+const categoryTone = (category: string): Tone => {
     switch (category) {
         case 'kendala':
-            return 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300';
+            return 'danger';
         case 'saran':
-            return 'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-300';
-        case 'pertanyaan':
-            return 'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-300';
+            return 'info';
         default:
-            return 'border-border bg-muted/60 text-muted-foreground';
+            return 'neutral';
     }
 };
 
@@ -113,9 +102,17 @@ export default function FeedbackIndex({
     const compact = useCompactLayout();
     const { errors } = usePage().props as { errors?: Record<string, string> };
 
-    const [filter, setFilter] = useState<StatusFilter>('all');
+    const [search, setSearch] = useState('');
+    const [statusFilter, setStatusFilter] = useState<string | undefined>(
+        undefined,
+    );
+    const [categoryFilter, setCategoryFilter] = useState<string | undefined>(
+        undefined,
+    );
+
     const [createOpen, setCreateOpen] = useState(false);
-    const [deleteTarget, setDeleteTarget] = useState<FeedbackItem | null>(null);
+    const [detailItem, setDetailItem] = useState<FeedbackItem | null>(null);
+    const [mobileDeleteOpen, setMobileDeleteOpen] = useState(false);
     const [previewImage, setPreviewImage] = useState<{
         url: string;
         title: string;
@@ -143,12 +140,40 @@ export default function FeedbackIndex({
     }, [attachmentPreview]);
 
     const filteredItems = useMemo(() => {
-        if (filter === 'all') {
-            return items;
-        }
+        const needle = search.trim().toLowerCase();
 
-        return items.filter((item) => item.status === filter);
-    }, [items, filter]);
+        return items.filter((item) => {
+            if (statusFilter && item.status !== statusFilter) {
+                return false;
+            }
+
+            if (categoryFilter && item.category !== categoryFilter) {
+                return false;
+            }
+
+            if (needle !== '') {
+                const haystack =
+                    `${item.subject} ${item.message} ${item.admin_reply ?? ''}`.toLowerCase();
+
+                if (!haystack.includes(needle)) {
+                    return false;
+                }
+            }
+
+            return true;
+        });
+    }, [items, search, statusFilter, categoryFilter]);
+
+    const isFiltered =
+        search.trim() !== '' ||
+        statusFilter !== undefined ||
+        categoryFilter !== undefined;
+
+    const resetFilters = () => {
+        setSearch('');
+        setStatusFilter(undefined);
+        setCategoryFilter(undefined);
+    };
 
     const resetForm = () => {
         setCategory(categories[0]?.value ?? 'pertanyaan');
@@ -176,8 +201,7 @@ export default function FeedbackIndex({
         setAttachmentPreview(file ? URL.createObjectURL(file) : null);
     };
 
-    const handleSubmit = (event: React.FormEvent) => {
-        event.preventDefault();
+    const submitCreate = () => {
         setSubmitting(true);
 
         router.post(
@@ -200,502 +224,650 @@ export default function FeedbackIndex({
         );
     };
 
-    const handleDelete = () => {
-        if (!deleteTarget) {
+    const handleFormSubmit = (event: FormEvent) => {
+        event.preventDefault();
+        submitCreate();
+    };
+
+    const confirmMobileDelete = () => {
+        if (!detailItem) {
             return;
         }
 
         setDeleting(true);
 
-        router.delete(feedbackRoutes.destroy(deleteTarget.id).url, {
+        router.delete(feedbackRoutes.destroy(detailItem.id).url, {
             preserveScroll: true,
-            onSuccess: () => setDeleteTarget(null),
+            onSuccess: () => {
+                setMobileDeleteOpen(false);
+                setDetailItem(null);
+            },
             onFinish: () => setDeleting(false),
         });
     };
 
+    const renderCreateFields = () => (
+        <div className="flex flex-col gap-3">
+            <FormField
+                label="Kategori"
+                htmlFor="fb-category"
+                required
+                error={errors?.category}
+            >
+                {compact ? (
+                    <ChoiceChips
+                        options={categories.map((c) => c.value)}
+                        value={category}
+                        onChange={(next) => {
+                            if (next) {
+                                setCategory(next);
+                            }
+                        }}
+                        labels={Object.fromEntries(
+                            categories.map((c) => [c.value, c.label]),
+                        )}
+                    />
+                ) : (
+                    <Select value={category} onValueChange={setCategory}>
+                        <SelectTrigger id="fb-category">
+                            <SelectValue placeholder="Pilih kategori" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {categories.map((opt) => (
+                                <SelectItem key={opt.value} value={opt.value}>
+                                    {opt.label}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                )}
+            </FormField>
+
+            <FormField
+                label="Judul"
+                htmlFor="fb-subject"
+                required
+                error={errors?.subject}
+            >
+                <Input
+                    id="fb-subject"
+                    value={subject}
+                    onChange={(event) => setSubject(event.target.value)}
+                    placeholder="Ringkasan pertanyaan, saran, atau kendala"
+                    maxLength={160}
+                    required
+                />
+            </FormField>
+
+            <FormField
+                label="Isi Pesan"
+                htmlFor="fb-message"
+                required
+                error={errors?.message}
+                hint={`${message.length}/3000 karakter`}
+            >
+                <Textarea
+                    id="fb-message"
+                    value={message}
+                    onChange={(event) => setMessage(event.target.value)}
+                    placeholder="Jelaskan halaman, kondisi, atau saran yang ingin disampaikan…"
+                    rows={compact ? 5 : 4}
+                    maxLength={3000}
+                    required
+                />
+            </FormField>
+
+            <FormField
+                label="Lampiran Foto / Screenshot (Opsional)"
+                htmlFor="fb-attachment"
+                error={errors?.attachment}
+            >
+                <input
+                    ref={fileInputRef}
+                    id="fb-attachment"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    onChange={(event) =>
+                        handleFileChange(event.target.files?.[0] ?? null)
+                    }
+                />
+                {attachmentPreview ? (
+                    <div className="relative inline-flex w-fit items-center gap-2 rounded-md border border-border bg-secondary/40 p-2">
+                        <img
+                            src={attachmentPreview}
+                            alt="Pratinjau lampiran"
+                            className="size-14 rounded object-cover"
+                        />
+                        <div className="pr-6 text-xs">
+                            <p className="max-w-[180px] truncate font-medium text-foreground">
+                                {attachment?.name}
+                            </p>
+                            <p className="text-muted-foreground">
+                                {attachment
+                                    ? `${Math.round(attachment.size / 1024)} KB`
+                                    : ''}
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => handleFileChange(null)}
+                            className="absolute top-1 right-1 rounded-full bg-background p-1 text-muted-foreground hover:text-foreground"
+                            aria-label="Hapus lampiran"
+                        >
+                            <X className="size-3.5" />
+                        </button>
+                    </div>
+                ) : (
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="w-full justify-center gap-2 border-dashed"
+                        onClick={() => fileInputRef.current?.click()}
+                    >
+                        <Upload className="size-4" />
+                        Pilih Foto (maks. 4 MB)
+                    </Button>
+                )}
+            </FormField>
+        </div>
+    );
+
+    const renderDetailBody = (item: FeedbackItem) => (
+        <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+                <StatusBadge
+                    tone={item.status === 'open' ? 'warning' : 'success'}
+                >
+                    {item.status === 'open' ? 'Open' : 'Closed'}
+                </StatusBadge>
+                <StatusBadge tone={categoryTone(item.category)}>
+                    {item.category_label}
+                </StatusBadge>
+                <span className="text-xs text-muted-foreground">
+                    {formatDateTime(item.created_at)}
+                </span>
+            </div>
+
+            <div className="rounded-md border border-border bg-secondary/50 p-3">
+                <p className="text-[13px] leading-relaxed whitespace-pre-wrap text-foreground">
+                    {item.message}
+                </p>
+            </div>
+
+            {item.attachment_url && (
+                <div>
+                    <button
+                        type="button"
+                        onClick={() =>
+                            setPreviewImage({
+                                url: item.attachment_url!,
+                                title: item.subject,
+                            })
+                        }
+                        className="inline-flex items-center gap-2 rounded-md border border-border bg-card p-1.5 pr-3 text-xs font-medium text-foreground hover:bg-secondary"
+                    >
+                        <img
+                            src={item.attachment_url}
+                            alt={item.subject}
+                            className="size-10 rounded object-cover"
+                        />
+                        <span className="inline-flex items-center gap-1">
+                            <ImageIcon className="size-3.5 text-muted-foreground" />
+                            Lihat Lampiran
+                        </span>
+                    </button>
+                </div>
+            )}
+
+            {item.admin_reply ? (
+                <div className="rounded-md border border-primary/25 bg-primary/5 p-3">
+                    <div className="mb-1 flex flex-wrap items-center justify-between gap-1 text-xs font-medium text-primary">
+                        <span>
+                            Tanggapan Pengelola
+                            {item.replied_by_name
+                                ? ` · ${item.replied_by_name}`
+                                : ''}
+                        </span>
+                        {item.replied_at && (
+                            <span className="font-normal text-muted-foreground">
+                                {formatDateTime(item.replied_at)}
+                            </span>
+                        )}
+                    </div>
+                    <p className="text-[13px] leading-relaxed whitespace-pre-wrap text-foreground">
+                        {item.admin_reply}
+                    </p>
+                </div>
+            ) : (
+                <p className="text-xs text-muted-foreground">
+                    Menunggu tanggapan dari pengelola aplikasi.
+                </p>
+            )}
+
+            {item.status === 'closed' && item.closed_at && (
+                <p className="text-xs text-emerald-700 dark:text-emerald-400">
+                    Ditutup {formatDateTime(item.closed_at)}
+                    {item.closed_by_name ? ` oleh ${item.closed_by_name}` : ''}.
+                </p>
+            )}
+        </div>
+    );
+
     return (
         <>
             <Head title="Feedback & Tanggapan" />
-            <div
-                className={cn(
-                    'flex flex-1 flex-col gap-4',
-                    compact ? 'px-3 pt-3 pb-8' : 'p-4 md:p-6',
-                )}
-            >
-                {compact ? (
-                    <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-3.5 shadow-sm">
-                        <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                                <p className="text-[15px] font-semibold text-foreground">
-                                    Feedback & Tanggapan
-                                </p>
-                                <p className="mt-0.5 text-[12px] text-muted-foreground">
-                                    Kirim pertanyaan, saran, atau kendala
-                                    langsung ke pengelola aplikasi
-                                    {unit_name ? ` · ${unit_name}` : ''}.
-                                </p>
-                            </div>
-                        </div>
-                        <Button
-                            type="button"
-                            onClick={() => setCreateOpen(true)}
-                            className="w-full gap-2"
+
+            {compact ? (
+                <>
+                    <MobileEntryList
+                        heading="Riwayat Feedback"
+                        count={filteredItems.length}
+                        canWrite
+                        onAdd={() => setCreateOpen(true)}
+                        addLabel="Kirim Feedback"
+                        empty={
+                            items.length === 0
+                                ? 'Belum ada feedback. Tekan Kirim Feedback untuk menyampaikan pertanyaan atau saran.'
+                                : 'Tidak ada feedback pada filter ini.'
+                        }
+                        above={
+                            <ChoiceChips
+                                options={['all', 'open', 'closed']}
+                                value={statusFilter ?? 'all'}
+                                onChange={(next) =>
+                                    setStatusFilter(
+                                        next === '' || next === 'all'
+                                            ? undefined
+                                            : next,
+                                    )
+                                }
+                                labels={{
+                                    all: `Semua (${counts.all})`,
+                                    open: `Open (${counts.open})`,
+                                    closed: `Closed (${counts.closed})`,
+                                }}
+                            />
+                        }
+                    >
+                        {filteredItems.map((item) => (
+                            <MobileEntryCard
+                                key={item.id}
+                                title={item.subject}
+                                subtitle={item.message}
+                                badge={
+                                    <EntryBadge
+                                        tone={
+                                            item.status === 'open'
+                                                ? 'open'
+                                                : 'done'
+                                        }
+                                    >
+                                        {item.status === 'open'
+                                            ? 'Open'
+                                            : 'Closed'}
+                                    </EntryBadge>
+                                }
+                                meta={[
+                                    ['Kategori', item.category_label],
+                                    ['Waktu', formatDateTime(item.created_at)],
+                                    [
+                                        'Tanggapan',
+                                        item.admin_reply
+                                            ? 'Sudah dibalas'
+                                            : 'Menunggu',
+                                    ],
+                                ]}
+                                onClick={() => setDetailItem(item)}
+                            />
+                        ))}
+                    </MobileEntryList>
+
+                    {createOpen && (
+                        <MobileFormScreen
+                            title="Kirim Feedback"
+                            subtitle={
+                                unit_name ?? 'Pertanyaan, saran, atau kendala'
+                            }
+                            onBack={() => {
+                                if (!submitting) {
+                                    setCreateOpen(false);
+                                    resetForm();
+                                }
+                            }}
+                            formId="mobile-feedback-form"
+                            saveLabel="Kirim Feedback"
+                            saving={submitting}
+                            canWrite
                         >
-                            <Plus className="size-4" />
-                            Kirim Feedback
-                        </Button>
-                    </div>
-                ) : (
+                            <form
+                                id="mobile-feedback-form"
+                                onSubmit={handleFormSubmit}
+                            >
+                                {renderCreateFields()}
+                            </form>
+                        </MobileFormScreen>
+                    )}
+
+                    {detailItem && (
+                        <MobileFormScreen
+                            title={detailItem.subject}
+                            subtitle={detailItem.category_label}
+                            onBack={() => setDetailItem(null)}
+                            canWrite={detailItem.can_delete}
+                            onDelete={
+                                detailItem.can_delete
+                                    ? () => setMobileDeleteOpen(true)
+                                    : undefined
+                            }
+                        >
+                            {renderDetailBody(detailItem)}
+                        </MobileFormScreen>
+                    )}
+                </>
+            ) : (
+                <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                     <PageHeader
                         title="Feedback & Tanggapan"
-                        description={`Kirim pertanyaan, saran, atau kendala aplikasi langsung ke pengelola (Super Admin) dan pantau statusnya${unit_name ? ` — ${unit_name}` : ''}.`}
+                        description={`Kirim pertanyaan, saran, atau kendala ke pengelola aplikasi${unit_name ? ` — ${unit_name}` : ''}.`}
                         actions={
-                            <Button
-                                type="button"
-                                onClick={() => setCreateOpen(true)}
-                                className="gap-2"
-                            >
-                                <MessageSquarePlus className="size-4" />
-                                Kirim Feedback
-                            </Button>
-                        }
-                    />
-                )}
-
-                <div className="grid grid-cols-3 gap-2.5 md:gap-4">
-                    <Card className="border-border/80">
-                        <CardContent className="p-3 md:p-4">
-                            <p className="text-[11px] font-medium text-muted-foreground md:text-xs">
-                                Total Kiriman
-                            </p>
-                            <p className="mt-1 text-xl font-bold text-foreground md:text-2xl">
-                                {counts.all}
-                            </p>
-                        </CardContent>
-                    </Card>
-                    <Card className="border-amber-200/80 bg-amber-50/40 dark:border-amber-500/30 dark:bg-amber-500/5">
-                        <CardContent className="p-3 md:p-4">
-                            <p className="text-[11px] font-medium text-amber-800 md:text-xs dark:text-amber-300">
-                                Open
-                            </p>
-                            <p className="mt-1 text-xl font-bold text-amber-700 md:text-2xl dark:text-amber-300">
-                                {counts.open}
-                            </p>
-                        </CardContent>
-                    </Card>
-                    <Card className="border-emerald-200/80 bg-emerald-50/40 dark:border-emerald-500/30 dark:bg-emerald-500/5">
-                        <CardContent className="p-3 md:p-4">
-                            <p className="text-[11px] font-medium text-emerald-800 md:text-xs dark:text-emerald-300">
-                                Closed
-                            </p>
-                            <p className="mt-1 text-xl font-bold text-emerald-700 md:text-2xl dark:text-emerald-300">
-                                {counts.closed}
-                            </p>
-                        </CardContent>
-                    </Card>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                    {(
-                        [
-                            { key: 'all', label: `Semua (${counts.all})` },
-                            { key: 'open', label: `Open (${counts.open})` },
-                            {
-                                key: 'closed',
-                                label: `Closed (${counts.closed})`,
-                            },
-                        ] as { key: StatusFilter; label: string }[]
-                    ).map((tab) => (
-                        <button
-                            key={tab.key}
-                            type="button"
-                            onClick={() => setFilter(tab.key)}
-                            className={cn(
-                                'rounded-full border px-3 py-1.5 text-xs font-medium transition',
-                                filter === tab.key
-                                    ? 'border-primary bg-primary text-primary-foreground'
-                                    : 'border-border bg-card text-foreground hover:bg-muted',
-                            )}
-                        >
-                            {tab.label}
-                        </button>
-                    ))}
-                </div>
-
-                {filteredItems.length === 0 ? (
-                    <Card className="border-dashed">
-                        <CardContent className="flex flex-col items-center justify-center px-4 py-12 text-center">
-                            <div className="mb-3 flex size-12 items-center justify-center rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
-                                <MessageSquareText className="size-6" />
-                            </div>
-                            <h3 className="text-sm font-semibold text-foreground md:text-base">
-                                {items.length === 0
-                                    ? 'Belum ada feedback yang dikirim'
-                                    : 'Tidak ada feedback pada status ini'}
-                            </h3>
-                            <p className="mt-1 max-w-sm text-xs text-muted-foreground md:text-sm">
-                                {items.length === 0
-                                    ? 'Sampaikan pertanyaan, saran fitur, atau kendala penggunaan aplikasi agar dapat segera ditindaklanjuti pengelola.'
-                                    : 'Pilih filter status lain untuk melihat riwayat kiriman Anda.'}
-                            </p>
-                            {items.length === 0 && (
+                            <div className="flex flex-wrap items-center gap-2">
+                                <StatusBadge tone="warning">
+                                    Open: {counts.open}
+                                </StatusBadge>
+                                <StatusBadge tone="success">
+                                    Closed: {counts.closed}
+                                </StatusBadge>
                                 <Button
                                     type="button"
                                     size="sm"
                                     onClick={() => setCreateOpen(true)}
-                                    className="mt-4 gap-1.5"
+                                    className="gap-1.5"
                                 >
                                     <Plus className="size-4" />
-                                    Kirim Feedback Pertama
+                                    Kirim Feedback
                                 </Button>
-                            )}
-                        </CardContent>
-                    </Card>
-                ) : (
-                    <div className="flex flex-col gap-3">
-                        {filteredItems.map((item) => (
-                            <Card
-                                key={item.id}
-                                className="overflow-hidden border-border/80"
-                            >
-                                <CardContent className="flex flex-col gap-3 p-4">
-                                    <div className="flex flex-wrap items-start justify-between gap-2">
-                                        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                                            <div className="flex flex-wrap items-center gap-1.5">
-                                                <Badge
-                                                    variant="outline"
-                                                    className={cn(
-                                                        'gap-1 text-[11px] font-semibold',
-                                                        statusBadgeClass(
-                                                            item.status,
-                                                        ),
-                                                    )}
+                            </div>
+                        }
+                    />
+
+                    <div className="overflow-hidden rounded-md border border-border bg-card">
+                        <FilterBar
+                            searchValue={search}
+                            onSearchChange={setSearch}
+                            searchPlaceholder="Cari judul, isi, atau tanggapan…"
+                            isFiltered={isFiltered}
+                            onReset={resetFilters}
+                        >
+                            <FilterSelect
+                                value={statusFilter}
+                                onChange={setStatusFilter}
+                                placeholder="Status"
+                                allLabel="Semua Status"
+                                options={STATUS_OPTIONS}
+                            />
+                            <FilterSelect
+                                value={categoryFilter}
+                                onChange={setCategoryFilter}
+                                placeholder="Kategori"
+                                allLabel="Semua Kategori"
+                                options={categories}
+                            />
+                        </FilterBar>
+
+                        {filteredItems.length === 0 ? (
+                            <EmptyState
+                                title={
+                                    items.length === 0
+                                        ? 'Belum ada feedback'
+                                        : 'Tidak ada hasil'
+                                }
+                                description={
+                                    items.length === 0
+                                        ? 'Sampaikan pertanyaan, saran, atau kendala agar segera ditindaklanjuti pengelola.'
+                                        : 'Ubah kata kunci pencarian atau filter yang digunakan.'
+                                }
+                                action={
+                                    items.length === 0 ? (
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            onClick={() => setCreateOpen(true)}
+                                        >
+                                            <Plus className="size-4" />
+                                            Kirim Feedback
+                                        </Button>
+                                    ) : (
+                                        <Button
+                                            type="button"
+                                            variant="secondary"
+                                            size="sm"
+                                            onClick={resetFilters}
+                                        >
+                                            Reset Filter
+                                        </Button>
+                                    )
+                                }
+                            />
+                        ) : (
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead className="w-[90px]">
+                                            Status
+                                        </TableHead>
+                                        <TableHead className="w-[125px]">
+                                            Kategori
+                                        </TableHead>
+                                        <TableHead className="min-w-[280px]">
+                                            Judul & Pesan
+                                        </TableHead>
+                                        <TableHead className="w-[155px]">
+                                            Waktu
+                                        </TableHead>
+                                        <TableHead className="w-[130px] text-right">
+                                            Aksi
+                                        </TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {filteredItems.map((item) => (
+                                        <TableRow key={item.id}>
+                                            <TableCell className="align-top">
+                                                <StatusBadge
+                                                    tone={
+                                                        item.status === 'open'
+                                                            ? 'warning'
+                                                            : 'success'
+                                                    }
                                                 >
-                                                    {item.status === 'open' ? (
-                                                        <Clock className="size-3" />
-                                                    ) : (
-                                                        <CheckCircle2 className="size-3" />
-                                                    )}
                                                     {item.status === 'open'
                                                         ? 'Open'
                                                         : 'Closed'}
-                                                </Badge>
-                                                <Badge
-                                                    variant="outline"
-                                                    className={cn(
-                                                        'text-[11px] font-medium',
-                                                        categoryBadgeClass(
-                                                            item.category,
-                                                        ),
+                                                </StatusBadge>
+                                            </TableCell>
+                                            <TableCell className="align-top">
+                                                <StatusBadge
+                                                    tone={categoryTone(
+                                                        item.category,
                                                     )}
                                                 >
                                                     {item.category_label}
-                                                </Badge>
-                                                <span className="text-[11px] text-muted-foreground">
-                                                    {formatDateTimeWita(
-                                                        item.created_at,
+                                                </StatusBadge>
+                                            </TableCell>
+                                            <TableCell className="align-top">
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setDetailItem(item)
+                                                    }
+                                                    className="text-left"
+                                                >
+                                                    <p className="font-medium text-foreground hover:text-primary">
+                                                        {item.subject}
+                                                    </p>
+                                                    <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
+                                                        {item.message}
+                                                    </p>
+                                                </button>
+                                                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+                                                    {item.attachment_url && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                setPreviewImage(
+                                                                    {
+                                                                        url: item.attachment_url!,
+                                                                        title: item.subject,
+                                                                    },
+                                                                )
+                                                            }
+                                                            className="inline-flex items-center gap-1 text-primary hover:underline"
+                                                        >
+                                                            <ImageIcon className="size-3" />
+                                                            Lampiran
+                                                        </button>
                                                     )}
-                                                </span>
-                                            </div>
-                                            <h3 className="text-sm font-semibold text-foreground md:text-[15px]">
-                                                {item.subject}
-                                            </h3>
-                                        </div>
-
-                                        {item.can_delete && (
-                                            <Button
-                                                type="button"
-                                                variant="ghost"
-                                                size="icon"
-                                                className="size-8 shrink-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                                                onClick={() =>
-                                                    setDeleteTarget(item)
-                                                }
-                                                title="Hapus feedback"
-                                                aria-label="Hapus feedback"
-                                            >
-                                                <Trash2 className="size-4" />
-                                            </Button>
-                                        )}
-                                    </div>
-
-                                    <p className="text-[13px] leading-relaxed whitespace-pre-wrap text-foreground/90">
-                                        {item.message}
-                                    </p>
-
-                                    {item.attachment_url && (
-                                        <div>
-                                            <button
-                                                type="button"
-                                                onClick={() =>
-                                                    setPreviewImage({
-                                                        url: item.attachment_url!,
-                                                        title: item.subject,
-                                                    })
-                                                }
-                                                className="inline-flex items-center gap-2 overflow-hidden rounded-lg border border-border bg-muted/30 p-1.5 pr-3 text-xs font-medium text-foreground transition hover:bg-muted"
-                                            >
-                                                <img
-                                                    src={item.attachment_url}
-                                                    alt={`Lampiran ${item.subject}`}
-                                                    className="size-10 rounded object-cover"
-                                                />
-                                                <span className="inline-flex items-center gap-1">
-                                                    <ImageIcon className="size-3.5 text-muted-foreground" />
-                                                    Lihat Lampiran
-                                                </span>
-                                            </button>
-                                        </div>
-                                    )}
-
-                                    {item.admin_reply ? (
-                                        <div className="rounded-xl border border-primary/25 bg-primary/5 p-3">
-                                            <div className="mb-1 flex flex-wrap items-center justify-between gap-1 text-[11px] font-semibold text-primary">
-                                                <span>
-                                                    Tanggapan Pengelola
-                                                    {item.replied_by_name
-                                                        ? ` · ${item.replied_by_name}`
-                                                        : ''}
-                                                </span>
-                                                {item.replied_at && (
-                                                    <span className="font-normal text-muted-foreground">
-                                                        {formatDateTimeWita(
-                                                            item.replied_at,
-                                                        )}
+                                                    <span
+                                                        className={
+                                                            item.admin_reply
+                                                                ? 'text-emerald-700 dark:text-emerald-400'
+                                                                : 'text-muted-foreground'
+                                                        }
+                                                    >
+                                                        {item.admin_reply
+                                                            ? 'Sudah ditanggapi'
+                                                            : 'Menunggu tanggapan'}
                                                     </span>
+                                                </div>
+                                            </TableCell>
+                                            <TableCell className="align-top text-xs text-muted-foreground tabular-nums">
+                                                {formatDateTime(
+                                                    item.created_at,
                                                 )}
-                                            </div>
-                                            <p className="text-[13px] leading-relaxed whitespace-pre-wrap text-foreground">
-                                                {item.admin_reply}
-                                            </p>
-                                        </div>
-                                    ) : (
-                                        <p className="text-[11px] text-muted-foreground italic">
-                                            Menunggu tanggapan dari pengelola
-                                            aplikasi.
-                                        </p>
-                                    )}
-
-                                    {item.status === 'closed' &&
-                                        item.closed_at && (
-                                            <p className="text-[11px] text-emerald-700 dark:text-emerald-400">
-                                                Ditutup pada{' '}
-                                                {formatDateTimeWita(
-                                                    item.closed_at,
-                                                )}
-                                                {item.closed_by_name
-                                                    ? ` oleh ${item.closed_by_name}`
-                                                    : ''}
-                                                .
-                                            </p>
-                                        )}
-                                </CardContent>
-                            </Card>
-                        ))}
+                                            </TableCell>
+                                            <TableCell className="text-right align-top">
+                                                <div className="inline-flex items-center justify-end gap-1">
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="secondary"
+                                                        onClick={() =>
+                                                            setDetailItem(item)
+                                                        }
+                                                    >
+                                                        Detail
+                                                    </Button>
+                                                    {item.can_delete && (
+                                                        <ConfirmDeleteDialog
+                                                            action={feedbackRoutes.destroy.form(
+                                                                item.id,
+                                                            )}
+                                                            title="Hapus Feedback?"
+                                                            description={`Feedback "${item.subject}" akan dihapus permanen.`}
+                                                        />
+                                                    )}
+                                                </div>
+                                            </TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        )}
                     </div>
-                )}
-            </div>
+                </div>
+            )}
 
-            {/* Modal Kirim Feedback */}
-            <Dialog
-                open={createOpen}
-                onOpenChange={(open) => {
-                    setCreateOpen(open);
+            {/* Desktop create dialog */}
+            {!compact && (
+                <Dialog
+                    open={createOpen}
+                    onOpenChange={(open) => {
+                        setCreateOpen(open);
 
-                    if (!open && !submitting) {
-                        resetForm();
-                    }
-                }}
-            >
-                <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
-                    <DialogHeader>
+                        if (!open && !submitting) {
+                            resetForm();
+                        }
+                    }}
+                >
+                    <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
                         <DialogTitle>Kirim Feedback & Tanggapan</DialogTitle>
                         <DialogDescription>
-                            Tuliskan pertanyaan, saran fitur, atau kendala
-                            aplikasi secara jelas agar pengelola cepat
-                            menindaklanjuti.
+                            Tuliskan pertanyaan, saran, atau kendala penggunaan
+                            aplikasi.
                         </DialogDescription>
-                    </DialogHeader>
+                        <form onSubmit={handleFormSubmit} className="space-y-4">
+                            {renderCreateFields()}
+                            <DialogFooter className="gap-2 pt-2">
+                                <Button
+                                    type="button"
+                                    variant="secondary"
+                                    onClick={() => setCreateOpen(false)}
+                                    disabled={submitting}
+                                >
+                                    Batal
+                                </Button>
+                                <Button type="submit" disabled={submitting}>
+                                    {submitting
+                                        ? 'Mengirim…'
+                                        : 'Kirim Feedback'}
+                                </Button>
+                            </DialogFooter>
+                        </form>
+                    </DialogContent>
+                </Dialog>
+            )}
 
-                    <form onSubmit={handleSubmit} className="space-y-4">
-                        <div className="space-y-1.5">
-                            <Label htmlFor="fb-category">Kategori</Label>
-                            <Select
-                                value={category}
-                                onValueChange={setCategory}
-                            >
-                                <SelectTrigger id="fb-category">
-                                    <SelectValue placeholder="Pilih kategori" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {categories.map((opt) => (
-                                        <SelectItem
-                                            key={opt.value}
-                                            value={opt.value}
-                                        >
-                                            {opt.label}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                            {errors?.category && (
-                                <p className="text-xs text-destructive">
-                                    {errors.category}
-                                </p>
-                            )}
-                        </div>
-
-                        <div className="space-y-1.5">
-                            <Label htmlFor="fb-subject">Judul Singkat</Label>
-                            <Input
-                                id="fb-subject"
-                                value={subject}
-                                onChange={(e) => setSubject(e.target.value)}
-                                placeholder="Contoh: Tombol simpan logsheet di HP kurang jelas"
-                                maxLength={160}
-                                required
-                            />
-                            {errors?.subject && (
-                                <p className="text-xs text-destructive">
-                                    {errors.subject}
-                                </p>
-                            )}
-                        </div>
-
-                        <div className="space-y-1.5">
-                            <Label htmlFor="fb-message">
-                                Isi Pertanyaan / Saran / Kendala
-                            </Label>
-                            <Textarea
-                                id="fb-message"
-                                value={message}
-                                onChange={(e) => setMessage(e.target.value)}
-                                placeholder="Jelaskan detail halaman, kondisi, atau saran yang diinginkan..."
-                                rows={5}
-                                maxLength={3000}
-                                required
-                            />
-                            <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                                <span>
-                                    {errors?.message ? (
-                                        <span className="text-destructive">
-                                            {errors.message}
-                                        </span>
-                                    ) : (
-                                        'Maksimal 3000 karakter.'
-                                    )}
-                                </span>
-                                <span>{message.length}/3000</span>
-                            </div>
-                        </div>
-
-                        <div className="space-y-1.5">
-                            <Label htmlFor="fb-attachment">
-                                Lampiran Screenshot / Foto (Opsional)
-                            </Label>
-                            <div className="flex flex-col gap-2">
-                                <input
-                                    ref={fileInputRef}
-                                    id="fb-attachment"
-                                    type="file"
-                                    accept="image/jpeg,image/png,image/webp"
-                                    className="hidden"
-                                    onChange={(e) =>
-                                        handleFileChange(
-                                            e.target.files?.[0] ?? null,
-                                        )
-                                    }
-                                />
-                                {attachmentPreview ? (
-                                    <div className="relative inline-flex w-fit items-center gap-2 rounded-lg border border-border bg-muted/30 p-2">
-                                        <img
-                                            src={attachmentPreview}
-                                            alt="Pratinjau lampiran"
-                                            className="size-16 rounded object-cover"
-                                        />
-                                        <div className="min-w-0 pr-6 text-xs">
-                                            <p className="max-w-[180px] truncate font-medium text-foreground">
-                                                {attachment?.name}
-                                            </p>
-                                            <p className="text-muted-foreground">
-                                                {attachment
-                                                    ? `${Math.round(attachment.size / 1024)} KB`
-                                                    : ''}
-                                            </p>
-                                        </div>
-                                        <button
-                                            type="button"
-                                            onClick={() =>
-                                                handleFileChange(null)
-                                            }
-                                            className="absolute top-1.5 right-1.5 rounded-full bg-background/90 p-1 text-muted-foreground hover:text-foreground"
-                                            aria-label="Hapus lampiran"
-                                        >
-                                            <X className="size-3.5" />
-                                        </button>
-                                    </div>
-                                ) : (
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        className="w-full justify-center gap-2 border-dashed"
-                                        onClick={() =>
-                                            fileInputRef.current?.click()
-                                        }
-                                    >
-                                        <Upload className="size-4" />
-                                        Pilih Foto / Screenshot (maks. 4 MB)
-                                    </Button>
-                                )}
-                                {errors?.attachment && (
-                                    <p className="text-xs text-destructive">
-                                        {errors.attachment}
-                                    </p>
-                                )}
-                            </div>
-                        </div>
-
-                        <DialogFooter className="gap-2 pt-2">
+            {/* Desktop detail dialog */}
+            {!compact && (
+                <Dialog
+                    open={detailItem !== null}
+                    onOpenChange={(open) => {
+                        if (!open) {
+                            setDetailItem(null);
+                        }
+                    }}
+                >
+                    <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+                        <DialogTitle>{detailItem?.subject}</DialogTitle>
+                        <DialogDescription>
+                            Detail kiriman dan tanggapan pengelola aplikasi.
+                        </DialogDescription>
+                        {detailItem && renderDetailBody(detailItem)}
+                        <DialogFooter>
                             <Button
                                 type="button"
-                                variant="outline"
-                                onClick={() => setCreateOpen(false)}
-                                disabled={submitting}
+                                variant="secondary"
+                                onClick={() => setDetailItem(null)}
                             >
-                                Batal
-                            </Button>
-                            <Button type="submit" disabled={submitting}>
-                                {submitting ? 'Mengirim…' : 'Kirim Feedback'}
+                                Tutup
                             </Button>
                         </DialogFooter>
-                    </form>
-                </DialogContent>
-            </Dialog>
+                    </DialogContent>
+                </Dialog>
+            )}
 
-            {/* Modal Konfirmasi Hapus */}
+            {/* Mobile delete confirmation */}
             <Dialog
-                open={deleteTarget !== null}
+                open={mobileDeleteOpen}
                 onOpenChange={(open) => {
                     if (!open && !deleting) {
-                        setDeleteTarget(null);
+                        setMobileDeleteOpen(false);
                     }
                 }}
             >
                 <DialogContent className="sm:max-w-md">
-                    <DialogHeader>
-                        <DialogTitle>Hapus Feedback?</DialogTitle>
-                        <DialogDescription>
-                            Feedback &ldquo;{deleteTarget?.subject}&rdquo; akan
-                            dihapus permanen. Hanya feedback berstatus Open yang
-                            belum ditanggapi yang dapat dihapus.
-                        </DialogDescription>
-                    </DialogHeader>
+                    <DialogTitle>Hapus Feedback?</DialogTitle>
+                    <DialogDescription>
+                        Feedback &ldquo;{detailItem?.subject}&rdquo; akan
+                        dihapus permanen.
+                    </DialogDescription>
                     <DialogFooter className="gap-2">
                         <Button
                             type="button"
-                            variant="outline"
-                            onClick={() => setDeleteTarget(null)}
+                            variant="secondary"
+                            onClick={() => setMobileDeleteOpen(false)}
                             disabled={deleting}
                         >
                             Batal
@@ -703,16 +875,16 @@ export default function FeedbackIndex({
                         <Button
                             type="button"
                             variant="destructive"
-                            onClick={handleDelete}
+                            onClick={confirmMobileDelete}
                             disabled={deleting}
                         >
-                            {deleting ? 'Menghapus…' : 'Ya, Hapus'}
+                            {deleting ? 'Menghapus…' : 'Hapus'}
                         </Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
 
-            {/* Modal Pratinjau Gambar */}
+            {/* Attachment preview dialog */}
             <Dialog
                 open={previewImage !== null}
                 onOpenChange={(open) => {
@@ -722,17 +894,15 @@ export default function FeedbackIndex({
                 }}
             >
                 <DialogContent className="sm:max-w-2xl">
-                    <DialogHeader>
-                        <DialogTitle className="truncate">
-                            Lampiran: {previewImage?.title}
-                        </DialogTitle>
-                    </DialogHeader>
+                    <DialogTitle className="truncate">
+                        Lampiran: {previewImage?.title}
+                    </DialogTitle>
                     {previewImage && (
-                        <div className="flex flex-col items-center gap-3">
+                        <div className="flex flex-col items-center gap-2">
                             <img
                                 src={previewImage.url}
                                 alt={previewImage.title}
-                                className="max-h-[70vh] w-auto rounded-lg border border-border object-contain"
+                                className="max-h-[70vh] w-auto rounded-md border border-border object-contain"
                             />
                             <a
                                 href={previewImage.url}
@@ -740,7 +910,7 @@ export default function FeedbackIndex({
                                 rel="noreferrer"
                                 className="text-xs font-medium text-primary hover:underline"
                             >
-                                Buka ukuran penuh di tab baru
+                                Buka di tab baru
                             </a>
                         </div>
                     )}

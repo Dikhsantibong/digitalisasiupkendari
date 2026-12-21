@@ -25,3 +25,6 @@ There is ONE `DocumentEditor` (no skeleton page, no LoadedDocumentEditor): the a
 
 ## Approval ladder: one ApprovalLadder in report-workflow-panel.tsx
 User (2026-12-21): the jenjang must be readable at a glance: horizontal stepper from lg, vertical below; number / check / cross, jabatan, nama, status + time, catatan. All modules use this panel: change it there, never per page.
+
+## Laporan Project: approvers review the PDF only (2026-12-22)
+User (2026-12-22): `ReportWorkflowService::present()` sends `review_only` = the user's employee holds pengesahan steps of a non-pengusahaan, non-earlier-chain workflow and none of them is sequence 0 (the Koordinator / penyusun). DocumentEditor then hides the mode toggle and opens Pratinjau PDF only (UI-level; endpoints keep their own checks). The Laporan Project pages (`pages/{operasi,har,k3,logistik,pdm}/laporan/document.tsx`) pass `allowGrid={false}`: no Excel edit mode there (Unduh Excel stays). Pengusahaan documents keep every mode.

@@ -533,4 +533,153 @@ class BeritaAcaraTest extends TestCase
                 ->assertSee('TIDAK VALID');
         }
     }
+
+    // BA Pengiriman/Transaksi Energi Listrik (user, 2026-12-22)
+
+    public function test_the_energy_transaction_document_takes_the_kwh_out_stands_of_the_month_per_mesin(): void
+    {
+        $serviceUnit = ServiceUnit::factory()->create(['name' => 'UL PLTD Wua Wua']);
+        $unit = Unit::factory()->create(['name' => 'PLTD Langara', 'service_unit_id' => $serviceUnit->id]);
+        $man = Machine::factory()->forUnit($unit)->create(['name' => 'MAN #2', 'merk' => 'MAN #2', 'kwh_faktor_kali_produksi' => 200, 'is_active' => true]);
+        $cat = Machine::factory()->forUnit($unit)->create(['name' => 'CATERPILLAR', 'merk' => 'CATERPILLAR', 'kwh_faktor_kali_produksi' => 1, 'is_active' => true]);
+
+        // Stand at the start of November (= the October closing stand) and the start of December.
+        DailyEngineReport::factory()->forEngineOnDate($man, '2026-10-31')->create(['kwh_produksi_stand_akhir' => 52284.5, 'kwh_pakai_sendiri_stand_akhir' => 100]);
+        DailyEngineReport::factory()->forEngineOnDate($man, '2026-11-30')->create(['kwh_produksi_stand_akhir' => 52362.9, 'kwh_pakai_sendiri_stand_akhir' => 140]);
+        DailyEngineReport::factory()->forEngineOnDate($cat, '2026-10-31')->create(['kwh_produksi_stand_akhir' => 5296540, 'kwh_pakai_sendiri_stand_akhir' => 0]);
+        DailyEngineReport::factory()->forEngineOnDate($cat, '2026-11-30')->create(['kwh_produksi_stand_akhir' => 5296711, 'kwh_pakai_sendiri_stand_akhir' => 0]);
+
+        $data = app(BeritaAcaraBuilder::class)->build($unit, BeritaAcaraType::TransaksiEnergi, 11, 2026);
+
+        $this->assertTrue($data['is_transaksi_energi']);
+        $this->assertSame('BERITA ACARA PENGIRIMAN/TRANSAKSI ENERGI LISTRIK', $data['document']['title']);
+        $this->assertSame('02', $data['document']['revision']);
+        $this->assertSame(['bulan' => 'NOVEMBER 2026', 'pencatatan' => '01 NOVEMBER 2026 - 01 DESEMBER 2026', 'jam' => '10:00'], $data['periode']);
+        $this->assertSame('Langara, 1 Desember 2026', $data['print_place_date']);
+        $this->assertSame(['PLTD LANGARA', 'UL PLTD WUA WUA'], [$data['pihak']['pembangkit'], $data['pihak']['ul']]);
+
+        $byMerk = collect($data['energi_rows'])->keyBy('merk');
+        $this->assertSame(['CATERPILLAR', '1'], [$byMerk['CATERPILLAR']['merk'], $byMerk['CATERPILLAR']['unit']]);
+        $this->assertSame(['MAN', '2'], [$byMerk['MAN']['merk'], $byMerk['MAN']['unit']]);
+        $this->assertSame(52284.5, $byMerk['MAN']['kwh_out']['awal']);
+        $this->assertSame(52362.9, $byMerk['MAN']['kwh_out']['akhir']);
+        $this->assertSame(200.0, $byMerk['MAN']['kwh_out']['f_kali']);
+        $this->assertSame(15680.0, $byMerk['MAN']['kwh_out']['hasil']);
+        $this->assertSame(171.0, $byMerk['CATERPILLAR']['kwh_out']['hasil']);
+        // Not recorded in the system: left for the user.
+        $this->assertSame(['awal' => null, 'akhir' => null, 'f_kali' => null, 'hasil' => null], $byMerk['MAN']['kvarh_out']);
+        $this->assertSame(['awal' => null, 'akhir' => null, 'f_kali' => null, 'hasil' => null], $byMerk['MAN']['kwh_in']);
+
+        $this->assertSame(40.0, $data['energi_ps']);
+        $this->assertSame(
+            ['kwh_out' => 15851.0, 'kvarh_out' => 0.0, 'kwh_in' => 0.0, 'kvarh_in' => 0.0, 'kwh_ps' => 40.0, 'nett' => 15811.0],
+            $data['energi_totals'],
+        );
+    }
+
+    public function test_saving_an_energy_transaction_recomputes_the_meter_transaksi_and_prints_the_form(): void
+    {
+        $unit = Unit::factory()->create(['name' => 'PLTD Langara']);
+        $user = $this->userWithRole(RoleName::TeamLeaderOperasi, $unit);
+        $reading = fn (?float $awal, ?float $akhir, ?float $kali, ?float $hasil): array => ['awal' => $awal, 'akhir' => $akhir, 'f_kali' => $kali, 'hasil' => $hasil];
+
+        $this->actingAs($user)
+            ->post(route('operasi.pengusahaan.berita-acara.store'), [
+                'unit_id' => $unit->id,
+                'type' => BeritaAcaraType::TransaksiEnergi->value,
+                'month' => 11,
+                'year' => 2026,
+                'format' => 'form',
+                'form_data' => [
+                    'energi_rows' => [[
+                        'merk' => 'MITSUBISHI',
+                        'unit' => '1',
+                        // A tampered hasil is recomputed: (7537.124 − 6960.38) × 1000.
+                        'kwh_out' => $reading(6960.38, 7537.124, 1000, 1),
+                        'kvarh_out' => $reading(10, 30, null, null),
+                        'kwh_in' => $reading(5, 7, 1, null),
+                        'kvarh_in' => $reading(null, null, null, 99),
+                    ]],
+                    'energi_ps' => 500,
+                    'energi_totals' => ['kwh_out' => 1, 'nett' => 1],
+                    'pihak' => ['pln_unit' => 'ULP BENU BENUA', 'pln_nama' => 'BONIFACIUS', 'pln_jabatan' => 'MANAGER'],
+                    'catatan' => 'KWH Meter MAN #1 dilakukan penggantian baru',
+                ],
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $record = DocumentRecord::query()->where('unit_id', $unit->id)->firstOrFail();
+        $this->assertSame(BeritaAcaraType::TransaksiEnergi, $record->type);
+        // Stored as JSON: whole numbers come back as int.
+        $row = $record->snapshot['energi_rows'][0];
+        $this->assertEquals(576744, $row['kwh_out']['hasil']);
+        $this->assertEquals(20, $row['kvarh_out']['hasil']);
+        $this->assertEquals(2, $row['kwh_in']['hasil']);
+        $this->assertNull($row['kvarh_in']['hasil']);
+        $this->assertEquals(
+            ['kwh_out' => 576744.0, 'kvarh_out' => 20.0, 'kwh_in' => 2.0, 'kvarh_in' => 0.0, 'kwh_ps' => 500.0, 'nett' => 576242.0],
+            $record->snapshot['energi_totals'],
+        );
+
+        $html = (string) $record->content_html;
+        foreach (['BERITA ACARA PENGIRIMAN/TRANSAKSI ENERGI LISTRIK', 'SMT-FM-KIT-01.09', 'PERIODE PENCATATAN 01 NOVEMBER 2026 - 01 DESEMBER 2026', 'PENCATATAN PKL 10:00 WITA', 'MITSUBISHI', 'kVarh In (Import)', '576.744,0', 'Total kWh (NETT)', '576.242,0', 'ULP BENU BENUA', 'BONIFACIUS', 'KWH Meter MAN #1 dilakukan penggantian baru'] as $text) {
+            $this->assertStringContainsString($text, $html);
+        }
+
+        $this->actingAs($user)
+            ->get(route('operasi.pengusahaan.berita-acara.show', ['type' => 'transaksi-energi', 'unit_id' => $unit->id, 'month' => 11, 'year' => 2026]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('pengusahaan/operasi/berita-acara/editor')
+                ->where('type.label', 'BA Transaksi Energi')
+                ->where('has_saved', true)
+                ->where('form_data.energi_rows.0.merk', 'MITSUBISHI')
+                ->where('form_data.pihak.pln_nama', 'BONIFACIUS'));
+    }
+
+    public function test_the_energy_transaction_is_listed_and_prints_with_verifiable_signatures(): void
+    {
+        $serviceUnit = ServiceUnit::factory()->create();
+        $unit = Unit::factory()->create(['service_unit_id' => $serviceUnit->id]);
+        Machine::factory()->forUnit($unit)->create(['name' => 'CUMMINS #1', 'is_active' => true]);
+        Employee::factory()->create(['service_unit_id' => $serviceUnit->id, 'name' => 'ANDI MANAGER', 'position' => EmployeePosition::ManagerUl->value, 'is_active' => true]);
+        Employee::factory()->create(['unit_id' => $unit->id, 'name' => 'BUDI TL OPERASI', 'position' => EmployeePosition::TeamLeaderOperasi->value, 'is_active' => true]);
+        $user = $this->userWithRole(RoleName::TeamLeaderOperasi, $unit);
+
+        $this->actingAs($user)
+            ->get(route('operasi.pengusahaan.berita-acara.index', ['unit_id' => $unit->id]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('types', fn ($types): bool => collect($types)->contains(fn (array $type): bool => $type['value'] === 'transaksi-energi' && $type['label'] === 'BA Transaksi Energi')));
+
+        $data = app(BeritaAcaraBuilder::class)->build($unit, BeritaAcaraType::TransaksiEnergi, 12, 2026);
+        $html = view('operasi.berita-acara.partials.transaksi-energi', ['data' => $data])->render();
+        $this->assertStringContainsString('/verifikasi-ttd/bamtransaksienergiu'.$unit->id.'p202612/', $html);
+        $this->assertStringContainsString('/verifikasi-ttd/battransaksienergiu'.$unit->id.'p202612/', $html);
+        $this->assertStringContainsString('CUMMINS', $html);
+
+        $this->actingAs($user)
+            ->get(route('operasi.pengusahaan.berita-acara.pdf', ['type' => 'transaksi-energi', 'unit_id' => $unit->id, 'month' => 12, 'year' => 2026]))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+
+        $qr = app(SignatureQrService::class);
+        $this->get($qr->verifyUrlForBeritaAcara('manager', 'transaksi-energi', $unit->id, 2026, 12))
+            ->assertOk()
+            ->assertSee('SAH & TERVERIFIKASI')
+            ->assertSee('Berita Acara Transaksi Energi')
+            ->assertSee('ANDI MANAGER');
+    }
+
+    public function test_only_the_energy_transaction_template_starts_at_revision_02(): void
+    {
+        $unit = Unit::factory()->create();
+        $templates = app(DocumentTemplateService::class);
+
+        $energy = $templates->resolve(BeritaAcaraType::TransaksiEnergi, $unit);
+        $this->assertSame(['025/OPS/BA-TRANSAKSI-ENERGI', '02', '2023-01-20'], [$energy->document_number, $energy->revision, $energy->revision_date?->toDateString()]);
+
+        $feeder = $templates->resolve(BeritaAcaraType::Feeder, $unit);
+        $this->assertSame(['00', null], [$feeder->revision, $feeder->revision_date]);
+    }
 }

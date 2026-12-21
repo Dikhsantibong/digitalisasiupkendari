@@ -25,6 +25,7 @@ class DocumentGridBuilder
             BeritaAcaraType::Hsd, BeritaAcaraType::Mfo => $this->fuelGrid($data),
             BeritaAcaraType::Pelumas => $this->lubricantGrid($data),
             BeritaAcaraType::Feeder => $this->feederGrid($data),
+            BeritaAcaraType::TransaksiEnergi => $this->energyTransactionGrid($data),
             BeritaAcaraType::Flowmeter => $this->flowmeterGrid($data),
         };
     }
@@ -170,6 +171,79 @@ class DocumentGridBuilder
             'name' => 'BA Opname Pelumas',
             'cols' => $cols,
             'col_widths' => [150, 80, 70, 70, 90, 70, 100, 80, 90],
+            'merges' => $merges,
+            'rows' => $rows,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function energyTransactionGrid(array $data): array
+    {
+        $cols = 7;
+        $rows = [];
+        $merges = [];
+        $push = function (array $row) use (&$rows): int {
+            $rows[] = $row;
+
+            return count($rows) - 1;
+        };
+
+        $stand = fn (mixed $v): string => $v === null || $v === '' ? '' : number_format((float) $v, 3, ',', '.');
+        $kali = fn (mixed $v): string => $v === null || $v === '' ? '' : number_format((float) $v, 2, ',', '.');
+        $hasil = fn (mixed $v): string => $v === null || (float) $v == 0.0 ? '-' : number_format((float) $v, 1, ',', '.');
+        $labels = ['kwh_out' => 'kWh Out (Export)', 'kvarh_out' => 'kVarh Out (Export)', 'kwh_in' => 'kWh In (Import)', 'kvarh_in' => 'kVarh In (Import)'];
+        $mergeRow = function (int $r) use (&$merges, $cols): void {
+            $merges[] = [$r, 0, $r, $cols - 1];
+        };
+
+        foreach ([$data['document']['title'], $data['pihak']['pembangkit'] ?? '', $data['periode']['bulan'] ?? '', 'PERIODE PENCATATAN '.($data['periode']['pencatatan'] ?? '')] as $line) {
+            $mergeRow($push(array_merge([$this->c((string) $line, true, 'c')], array_fill(0, $cols - 1, $this->c('')))));
+        }
+        $mergeRow($push(array_merge([$this->c('A. KWH MESIN PEMBANGKIT PENCATATAN PKL '.($data['periode']['jam'] ?? '10:00').' WITA', true)], array_fill(0, $cols - 1, $this->c('')))));
+
+        $push([$this->c('MERK', true, 'c'), $this->c('UNIT', true, 'c'), $this->c('JENIS', true, 'c'), $this->c('STAND AWAL', true, 'c'), $this->c('STAND AKHIR', true, 'c'), $this->c('FAKTOR KALI', true, 'c'), $this->c('METER TRANSAKSI (KWH)', true, 'c')]);
+
+        foreach ($data['energi_rows'] ?? [] as $row) {
+            $first = count($rows);
+            foreach ($labels as $meter => $label) {
+                $reading = $row[$meter] ?? [];
+                $push([
+                    $this->c($meter === 'kwh_out' ? (string) ($row['merk'] ?? '') : '', true, 'c'),
+                    $this->c($meter === 'kwh_out' ? (string) ($row['unit'] ?? '') : '', false, 'c'),
+                    $this->c($label),
+                    $this->c($stand($reading['awal'] ?? null), false, 'r'),
+                    $this->c($stand($reading['akhir'] ?? null), false, 'r'),
+                    $this->c($kali($reading['f_kali'] ?? null), false, 'c'),
+                    $this->c($hasil($reading['hasil'] ?? null), false, 'r'),
+                ]);
+            }
+            $merges[] = [$first, 0, $first + 3, 0];
+            $merges[] = [$first, 1, $first + 3, 1];
+        }
+        $push([$this->c('PS', true, 'c'), $this->c(''), $this->c('kWh'), $this->c(''), $this->c(''), $this->c(''), $this->c($hasil($data['energi_ps'] ?? null), false, 'r')]);
+
+        $totals = $data['energi_totals'] ?? [];
+        foreach ([
+            ['Jumlah kWh Out (Export)', 'kwh_out'],
+            ['Jumlah kVarh Out (Export)', 'kvarh_out'],
+            ['Jumlah kWh In (Import)', 'kwh_in'],
+            ['Jumlah kVarh In (Import)', 'kvarh_in'],
+            ['Jumlah kWh PS', 'kwh_ps'],
+            ['Total kWh (NETT)', 'nett'],
+        ] as [$label, $key]) {
+            $r = $push(array_merge([$this->c($label, true)], array_fill(0, $cols - 2, $this->c('')), [$this->c($hasil($totals[$key] ?? null), true, 'r')]));
+            $merges[] = [$r, 0, $r, $cols - 2];
+        }
+
+        $mergeRow($push(array_merge([$this->c('CATATAN: '.($data['catatan'] ?? ''))], array_fill(0, $cols - 1, $this->c('')))));
+
+        return [
+            'name' => 'BA Transaksi Energi',
+            'cols' => $cols,
+            'col_widths' => [110, 50, 130, 110, 110, 80, 120],
             'merges' => $merges,
             'rows' => $rows,
         ];

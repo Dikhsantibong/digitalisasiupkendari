@@ -52,8 +52,8 @@ class DocumentTemplateController extends Controller
                 'is_override' => $unitId !== null && $override !== null,
                 'document_number' => $effective?->document_number ?? $type->defaultDocumentNumber(),
                 'title' => $effective?->title ?? $type->documentTitle(),
-                'revision' => $effective?->revision ?? '00',
-                'revision_date' => $effective?->revision_date?->toDateString(),
+                'revision' => $effective?->revision ?? $type->defaultRevision(),
+                'revision_date' => $effective !== null ? $effective->revision_date?->toDateString() : $type->defaultRevisionDate(),
             ];
         })->all();
 

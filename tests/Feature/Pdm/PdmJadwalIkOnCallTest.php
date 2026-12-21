@@ -66,10 +66,11 @@ class PdmJadwalIkOnCallTest extends TestCase
             ->get(route('pdm.jadwal.piket-on-call.index', ['unit_id' => $this->unit->id, 'month' => 12, 'year' => 2026]))
             ->assertOk()
             ->assertInertia(fn ($page) => $page->component('pdm/jadwal/piket-on-call/index')
-                ->has('rows', 1)
-                ->where('rows.0.employee_id', $this->pdm->id)
-                ->where('rows.0.kategori', 'PDM')
-                ->has('options.personnel', 1));
+                // The PdM employee plus the unit's PdM user (pulled since 2026-12-12); never the Harmes.
+                ->has('rows', 2)
+                ->has('options.personnel', 2)
+                ->where('rows', fn ($rows): bool => collect($rows)->contains(fn (array $r): bool => $r['employee_id'] === $this->pdm->id && $r['kategori'] === 'PDM')
+                    && collect($rows)->doesntContain(fn (array $r): bool => strcasecmp((string) $r['nama'], 'Andi Harmes') === 0)));
 
         $this->actingAs($user)
             ->post(route('pdm.jadwal.piket-on-call.store'), [

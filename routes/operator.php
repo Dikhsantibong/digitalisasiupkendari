@@ -30,6 +30,8 @@ Route::middleware(['auth', 'verified'])
         Route::post('logsheet/lembar', [LogsheetController::class, 'storeSheet'])->name('logsheet.sheet');
         // Status mesin (OPS / RSH / FO / MO / PO / MB) per machine per day, every lembar (user, 2026-12-02).
         Route::post('logsheet/status-mesin', [LogsheetController::class, 'status'])->name('logsheet.status');
+        // Langkah 1: every machine's status confirmed and sent at once (user, 2026-12-22).
+        Route::post('logsheet/status-mesin/semua', [LogsheetController::class, 'statuses'])->name('logsheet.statuses');
         // Daily review: Koordinator Operasi, then TL Operasi (user, 2026-12-11).
         Route::post('logsheet/review', [LogsheetReviewController::class, 'store'])->name('logsheet.review');
         Route::get('logsheet/pdf', [LogsheetController::class, 'pdf'])->name('logsheet.pdf');

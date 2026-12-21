@@ -56,6 +56,11 @@ export type ReportWorkflowState = {
         active: boolean;
     } | null;
     steps: ReportWorkflowStep[];
+    /**
+     * Laporan Project: the user is the Project Leader / Team Leader / Manager UL
+     * of the chain — they review on the PDF preview only (no Teks / Excel).
+     */
+    review_only?: boolean;
     logs: {
         id: number;
         user: string | null;

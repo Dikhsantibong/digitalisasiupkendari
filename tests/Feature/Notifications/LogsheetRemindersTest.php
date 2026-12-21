@@ -132,18 +132,50 @@ class LogsheetRemindersTest extends TestCase
     {
         $reminders = app(LogsheetReminders::class);
 
-        $this->assertSame(1, $reminders->run($this->at('2026-10-05 09:05')));
+        // Each push also warns about the previous hour about to lock (user, 2026-12-22): 08:00 locks at 09:30.
+        $this->assertSame(2, $reminders->run($this->at('2026-10-05 09:05')));
         $this->assertSame(0, $reminders->run($this->at('2026-10-05 09:25')));
-        $this->assertSame(1, $reminders->run($this->at('2026-10-05 10:00')));
-        $this->assertSame(2, $this->operator->notifications()->count());
+        $this->assertSame(2, $reminders->run($this->at('2026-10-05 10:00')));
+        $this->assertSame(4, $this->operator->notifications()->count());
         $this->assertEqualsCanonicalizing(
-            ['Waktunya isi logsheet jam 09:00', 'Waktunya isi logsheet jam 10:00'],
+            ['Waktunya isi logsheet jam 09:00', 'Logsheet jam 08:00 segera terkunci pukul 09:30', 'Waktunya isi logsheet jam 10:00', 'Logsheet jam 09:00 segera terkunci pukul 10:30'],
             $this->operator->notifications()->get()->pluck('data.title')->all(),
         );
 
         Carbon::setTestNow($this->at('2026-10-05 09:10'));
         $this->actingAs($this->operator)->get(route('dashboard'))
             ->assertInertia(fn ($page) => $page->where('logsheetAlert.items.0.machine', 'MIRRLEES #1'));
+    }
+
+    public function test_an_hour_about_to_lock_warns_to_fill_it_or_update_the_status_mesin(): void
+    {
+        // 09:55: 09:00 locks at 10:30 — not yet within the last 30 minutes.
+        $this->assertNull($this->pending('2026-10-05 09:55')['closing']);
+
+        // 10:05: 09:00 (Lokal 01 & Lokal 03) locks at 10:30; 10:00 is just due.
+        $due = $this->pending('2026-10-05 10:05');
+        $this->assertSame('Waktunya isi logsheet jam 10:00', $due['title']);
+        $this->assertSame('Logsheet jam 09:00 segera terkunci pukul 10:30', $due['closing']['title']);
+        $this->assertStringContainsString('2 lembar jam 09:00 belum diisi (MIRRLEES #1)', $due['closing']['message']);
+        $this->assertStringContainsString('perbarui status mesin (RSH / FO / MO / PO / MB) bila mesin tidak beroperasi', $due['closing']['message']);
+        $this->assertSame([false, true, true], array_column($due['items'], 'closing'));
+
+        // One push for the new hour plus one warning per hour about to lock, each only once.
+        $reminders = app(LogsheetReminders::class);
+        $this->assertSame(2, $reminders->run($this->at('2026-10-05 10:05')));
+        $this->assertSame(0, $reminders->run($this->at('2026-10-05 10:15')));
+        $this->assertContains('Logsheet jam 09:00 segera terkunci pukul 10:30', $this->operator->notifications()->get()->pluck('data.title')->all());
+
+        // A lembar that never locks (always_open) is not warned about.
+        $template = $this->engine->logsheetTemplate;
+        $sheets = $template->sheets;
+        $sheets[1]['always_open'] = true;
+        $template->update(['sheets' => $sheets]);
+        $this->assertStringContainsString('1 lembar jam 09:00', $this->pending('2026-10-05 10:05')['closing']['message']);
+
+        // Once the status mesin is updated (machine not operating) the warning is gone.
+        OperatorLogsheet::query()->create(['unit_id' => $this->unit->id, 'engine_id' => $this->engine->id, 'log_date' => '2026-10-05', 'status' => LogsheetStatus::Draft, 'machine_status' => MachineStatus::Fo]);
+        $this->assertNull($this->pending('2026-10-05 10:05'));
     }
 
     /**

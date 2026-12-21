@@ -70,6 +70,11 @@ export type DocumentEditorProps = {
     regenerateUrl?: string;
     /** Optional: the verification & pengesahan workflow of a Laporan Pembangkit (target = saveExtra). */
     workflow?: ReportWorkflowState;
+    /**
+     * Whether the Excel (spreadsheet) edit mode is offered. Laporan Project
+     * pages turn it off (user, 2026-12-22): the Koordinator edits as text.
+     */
+    allowGrid?: boolean;
 };
 
 /** Scoped styling for the letterhead banner shown above the spreadsheet editor. */
@@ -174,6 +179,7 @@ export function DocumentEditor({
     regenerateUrl,
     workflow,
     canEdit: canEditProp,
+    allowGrid = true,
 }: DocumentEditorProps) {
     const loaded = content !== undefined && loadedGrid !== undefined;
     const grid = loadedGrid ?? EMPTY_GRID;
@@ -182,7 +188,9 @@ export function DocumentEditor({
     // A view-only account (kantor induk UP Kendari) never gets editing controls; the server refuses changes anyway.
     const readOnly =
         (usePage().props.auth as Auth | undefined)?.readOnly ?? false;
-    const canEdit = canEditProp && !readOnly;
+    // Laporan Project approvers (PL, TL, Manager UL) only review the PDF (user, 2026-12-22).
+    const reviewOnly = workflow?.review_only === true;
+    const canEdit = canEditProp && !readOnly && !reviewOnly;
     // Opens on the PDF preview (user, 2026-12-08): the heavy read view / editors
     // render only once Teks or Excel is chosen.
     const [mode, setModeState] = useState<ViewMode>('pdf');
@@ -471,31 +479,40 @@ export function DocumentEditor({
             )}
 
             <div className="flex flex-wrap items-center gap-3 rounded-md border border-border bg-card p-3 text-[13px]">
-                <div className="grid w-full grid-cols-3 overflow-hidden rounded-md border border-border sm:flex sm:w-auto">
-                    <button
-                        type="button"
-                        onClick={() => setMode('html')}
-                        disabled={!loaded}
-                        className={`flex items-center justify-center gap-1 px-1.5 py-1.5 text-[12px] whitespace-nowrap disabled:opacity-50 sm:px-3 sm:text-[13px] ${mode === 'html' ? 'bg-primary text-primary-foreground' : 'bg-secondary'}`}
+                {!reviewOnly && (
+                    <div
+                        className={cn(
+                            'grid w-full overflow-hidden rounded-md border border-border sm:flex sm:w-auto',
+                            allowGrid ? 'grid-cols-3' : 'grid-cols-2',
+                        )}
                     >
-                        <FileText className="size-4" /> Teks (PDF)
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => setMode('grid')}
-                        disabled={!loaded}
-                        className={`flex items-center justify-center gap-1 px-1.5 py-1.5 text-[12px] whitespace-nowrap disabled:opacity-50 sm:px-3 sm:text-[13px] ${mode === 'grid' ? 'bg-primary text-primary-foreground' : 'bg-secondary'}`}
-                    >
-                        <FileSpreadsheet className="size-4" /> Excel
-                    </button>
-                    <button
-                        type="button"
-                        onClick={openPreview}
-                        className={`flex items-center justify-center gap-1 px-1.5 py-1.5 text-[12px] whitespace-nowrap sm:px-3 sm:text-[13px] ${mode === 'pdf' ? 'bg-primary text-primary-foreground' : 'bg-secondary'}`}
-                    >
-                        <Printer className="size-4" /> Pratinjau PDF
-                    </button>
-                </div>
+                        <button
+                            type="button"
+                            onClick={() => setMode('html')}
+                            disabled={!loaded}
+                            className={`flex items-center justify-center gap-1 px-1.5 py-1.5 text-[12px] whitespace-nowrap disabled:opacity-50 sm:px-3 sm:text-[13px] ${mode === 'html' ? 'bg-primary text-primary-foreground' : 'bg-secondary'}`}
+                        >
+                            <FileText className="size-4" /> Teks (PDF)
+                        </button>
+                        {allowGrid && (
+                            <button
+                                type="button"
+                                onClick={() => setMode('grid')}
+                                disabled={!loaded}
+                                className={`flex items-center justify-center gap-1 px-1.5 py-1.5 text-[12px] whitespace-nowrap disabled:opacity-50 sm:px-3 sm:text-[13px] ${mode === 'grid' ? 'bg-primary text-primary-foreground' : 'bg-secondary'}`}
+                            >
+                                <FileSpreadsheet className="size-4" /> Excel
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            onClick={openPreview}
+                            className={`flex items-center justify-center gap-1 px-1.5 py-1.5 text-[12px] whitespace-nowrap sm:px-3 sm:text-[13px] ${mode === 'pdf' ? 'bg-primary text-primary-foreground' : 'bg-secondary'}`}
+                        >
+                            <Printer className="size-4" /> Pratinjau PDF
+                        </button>
+                    </div>
+                )}
                 {loaded ? (
                     <>
                         <span className="text-muted-foreground">
@@ -527,7 +544,9 @@ export function DocumentEditor({
                         {savedFormat === null
                             ? ' (belum ada — menampilkan hasil bawaan)'
                             : ''}
-                        ; simpan dulu agar perubahan ikut tampil.
+                        {reviewOnly
+                            ? '. Tinjau dokumen, lalu gunakan tombol persetujuan di panel Jenjang Approval.'
+                            : '; simpan dulu agar perubahan ikut tampil.'}
                     </span>
                 )}
             </div>

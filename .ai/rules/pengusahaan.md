@@ -23,3 +23,22 @@ User (2026-12-21): every Pengusahaan menu (Operasi, Pemeliharaan, Logistik, K3) 
 - Shared pages (Rencana & Realisasi also used by Akses 1 Jadwal, PTW Operasi) show it only in the Pengusahaan / read-only use.
 - Tested by tests/Feature/Reports/PengusahaanExportTest.php: add a new menu to its data provider.
 - Tables with `rowspan` pairs (RENC / REAL) must not break across PDF pages: dompdf shifts the second row. Give the joined rows `page-break-before: avoid` (see k3/laporan/partials/pengusahaan-section). Column widths in px must be scaled to the paper, or the last columns are cut (logistik/input/form-pdf).
+
+## Excel copy & paste on Input Operasi tables (2026-12-22)
+
+- `resources/js/components/sheet-clipboard.tsx` (logic in `resources/js/lib/sheet-clipboard.ts`) gives every hand-built `<table>` on `pengusahaan/operasi/*` Excel-style block select, Ctrl+C (TSV + HTML) and Ctrl+V. `AppLayout` wraps only those pages (`SHEET_CLIPBOARD_PAGES`), desktop only — the phone layout is untouched.
+- Paste runs in React's `onPaste` on the wrapper, so a whole block renders once; a page whose onChange reads the last render's rows is retried per field afterwards. Don't move paste back to a document listener with a `flushSync` per field: a 31×30 month took ~34 s that way.
+- It writes through the native value setter + `input`/`change` events, so pages need no changes. A cell without an enabled, non-readonly field (TOTAL, computed) is skipped. Opt a table out with `data-sheet-clipboard="off"`, a field with `data-copy-skip`.
+- `OperasiGrid` (react-data-grid) has its own block range + copy in `components/operasi/grid.tsx` (`useExcelPaste`), keyed by `aria-rowindex`/`aria-colindex`.
+- Pasting only fills the form: the user still presses Simpan. No backend change.
+
+## Start Stop Mesin & Persediaan BBM sources (2026-12-22)
+- `pengusahaan/operasi/start-stop-mesin/index.tsx` only wraps `components/operator/start-stop-sheet.tsx` (also the Operator page). Change the sheet there, and keep the operator page's props/behaviour identical; Akses 2 passes `pdfUrl` so Simpan/Excel/PDF sit in the filter card.
+- `components/operasi/persediaan-page.tsx` takes `penerimaan_source` (BBM): `entries` already include the Fuel Facility figures; cells show sky (from Fuel Facility) / amber (corrected) tones and "Samakan Penerimaan" resets them client-side. The save payload is unchanged — the server keeps only the differences.
+
+## Stand kWh Harian lists every machine on desktop (2026-12-22)
+User (2026-12-22): desktop has no Mesin filter — `AllMachinesSheet` in `pages/pengusahaan/operasi/stand-kwh/index.tsx` shows every machine side by side (7 columns each, sticky TGL, "Bln lalu" opening row, TOT row), like the PDF. Only the phone layout keeps the Mesin picker and the per-machine opening/faktor card. Save payload and props are unchanged.
+
+## Rekap Penerimaan BBM & FJK pages (2026-12-22)
+- `pengusahaan/operasi/rekap-penerimaan-bbm/index.tsx` is FIELDS-driven: a new column = add it to `FIELDS` + `LABELS` (+ `NUMBER_FIELDS` if numeric), the blank-row defaults and one `<th>`; the PHP `RekapPenerimaanBbmSheet::FIELDS` must list the same keys. Cells are plain `<input>`s in `<td>` so the global SheetClipboard copy/paste keeps working — do not wrap them in custom editors. Sky = Fuel Facility value, amber = corrected.
+- `pengusahaan/operasi/fjk/index.tsx`: transposed sheet (rows = Excel lines, 2 columns per machine); JK cells sky/amber vs Jam Operasi, "Samakan JK" resets; payload `machines[id]` with `openings` null when carried and unchanged.

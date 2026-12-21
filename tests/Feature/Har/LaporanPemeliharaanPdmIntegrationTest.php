@@ -294,8 +294,8 @@ class LaporanPemeliharaanPdmIntegrationTest extends TestCase
                             'PTW Pengambilan Sample Oli Panas',
                             'id="pdm-part-checklist-5s5r"',
                             'Alat vibrasi tertata rapi',
-                            'id="pdm-part-vibrasi-'.$this->machine2->id.'"',
-                            'Vibrasi input PdM normal',
+                            // Vibrasi PdM = one recap of the month's Formulir PdM (user, 2026-12-11), not a part per machine.
+                            'id="pdm-part-vibrasi"',
                             'id="pdm-part-realisasi-prediktif"',
                             'Thermography Panel Kubikel',
                             'id="pdm-part-instruksi-kerja"',

@@ -41,8 +41,9 @@ class DocumentTemplateTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->component('operasi/document-template/index')
                 ->where('scope.unit_id', null)
-                ->has('templates', 4)
-                ->where('templates.0.document_number', BeritaAcaraType::Hsd->defaultDocumentNumber()),
+                ->has('templates', 5)
+                ->where('templates.0.document_number', BeritaAcaraType::Hsd->defaultDocumentNumber())
+                ->where('templates.4.document_number', BeritaAcaraType::TransaksiEnergi->defaultDocumentNumber()),
             );
     }
 

@@ -115,6 +115,9 @@ class PengusahaanBeritaAcaraController extends Controller
             if (isset($record->snapshot['feeder_rows'])) {
                 $mergedData['feeder_rows'] = $record->snapshot['feeder_rows'];
             }
+            if (isset($record->snapshot['energi_rows'])) {
+                $mergedData['energi_rows'] = $record->snapshot['energi_rows'];
+            }
             if (isset($record->snapshot['totals'])) {
                 $mergedData['totals'] = $record->snapshot['totals'];
             }
@@ -343,12 +346,19 @@ class PengusahaanBeritaAcaraController extends Controller
             if (isset($validated['form_data']['feeder_rows'])) {
                 $data['feeder_rows'] = $validated['form_data']['feeder_rows'];
             }
+            if (isset($validated['form_data']['energi_rows'])) {
+                $data['energi_rows'] = $validated['form_data']['energi_rows'];
+            }
             if (isset($validated['form_data']['totals'])) {
                 $data['totals'] = $validated['form_data']['totals'];
             }
             if (isset($validated['form_data']['attachments'])) {
                 $data['attachments'] = $validated['form_data']['attachments'];
             }
+        }
+
+        if ($type->isEnergyTransaction()) {
+            $data = $this->builder->normalizeEnergyTransaction($data);
         }
 
         $period = ReportPeriod::query()
@@ -422,6 +432,7 @@ class PengusahaanBeritaAcaraController extends Controller
             BeritaAcaraType::Hsd, BeritaAcaraType::Mfo => 'operasi.berita-acara.partials.bbm',
             BeritaAcaraType::Pelumas => 'operasi.berita-acara.partials.pelumas',
             BeritaAcaraType::Feeder => 'operasi.berita-acara.partials.feeder',
+            BeritaAcaraType::TransaksiEnergi => 'operasi.berita-acara.partials.transaksi-energi',
         };
 
         return view($view, ['data' => $data])->render();

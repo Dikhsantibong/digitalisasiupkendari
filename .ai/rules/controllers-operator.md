@@ -137,3 +137,31 @@ User (2026-12-21): past hours left wrong must be fixable, e.g. "OPS" but empty w
   - saveGrid sends `statuses` for every dirty slot (`statusOf(slot) ?? 'OPS'`), but only in mode koreksi; the operator flow is unchanged.
 - An hour whose status does not allow readings (not OPS and not in the lembar's fill_statuses) and that has no values renders one colSpan cell: `MachineStatusBadge` plus "label · mesin tidak beroperasi", with a sticky text. On the phone the tile reads "FO · mesin tidak beroperasi" and is disabled.
 - Use the existing components (Select, MachineStatusBadge); no native selects, no loud colour blocks (user, 2026-12-21).
+
+## Lembar `always_open`: Logsheet CBM PLTD Langara (2026-12-21)
+User (2026-12-21): the CBM lembar of PLTD Langara are read only at 18:00–21:00. Those hours are always open and editable.
+- Sheet flag `always_open`:
+  - `LogsheetTemplate::sheetList()` carries it, like `min_max`;
+  - the template editor has a "Jam selalu terbuka" checkbox, which `LogsheetTemplateController::update` validates and keeps.
+- `LogsheetController`:
+  - an always_open active sheet sends `locked_slots: []`;
+  - `store` and `storeSheet` skip `lockedSlots()` when `$sheetDef['always_open']` is set.
+  - The machine-status rule (ensureOperating / sheetAllows) still applies.
+  - Other lembar keep the 90-minute time lock.
+- The data lives in migration `2026_12_21_151308_…`:
+  - cbm-1 and cbm-2 of man-1, man-2, caterpillar, cummins and mitsubishi `-pltd-langara` get slots 18:00–21:00, interval "Jam 18:00 - 21:00" and always_open true;
+  - down() restores 24 hourly slots.
+  - Don't change those slots back to 24 hours.
+
+## Logsheet Langkah 1: confirm, then save every status at once (2026-12-22)
+User (2026-12-22): pick the status of every machine first, confirm, then send them together. A tap must not save or navigate.
+- `MachineStatusStep` keeps a local `draft`. "Simpan Status" is enabled once every machine is picked and opens the existing ui `Dialog`, which lists name, old → new and a badge, with "Ubah" and "Konfirmasi & Kirim".
+- Confirming POSTs `operator.logsheet.statuses` with `{log_date, machines: [{unit_id, engine_id, machine_status}]}`; then `onSaved(fresh)` remembers every id and calls openRunning.
+- Backend `LogsheetController::statuses()`:
+  - checks `canAccessUnit` per machine (403) and that the machine belongs to its unit (404);
+  - saves everything in one DB transaction through `markStatus()`, which `status()` also uses.
+  - Keep both on markStatus.
+- The single-tap `status()` endpoint, with `silent`, stays for other callers.
+
+## Start Stop Engine sheet is shared with Akses 2 (2026-12-22)
+`App\Services\Operator\StartStopSheet` (rows + sync) is used by `Operator\StartStopController` (one unit) and `Operasi\PengusahaanStartStopMesinController` (every unit of the UL). Change validation or saving there only, never in one controller, so both pages keep the same rules.

@@ -187,7 +187,7 @@ class SignatureVerificationTest extends TestCase
         $this->assertSame(6, substr_count($textModeHtml, 'Ditandatangani secara elektronik'));
     }
 
-    public function test_operasi_pengusahaan_also_supports_verifiable_qr_signatures(): void
+    public function test_operasi_pengusahaan_is_approved_without_a_printed_lembar_pengesahan(): void
     {
         $target = ['unit_id' => $this->unit->id, 'month' => 11, 'year' => 2026];
 
@@ -213,23 +213,11 @@ class SignatureVerificationTest extends TestCase
                 });
             });
 
-        $this->assertStringContainsString('id="ttd-pengusahaan"', $html);
-        $this->assertSame(1, preg_match('/<table\b[^>]*id="ttd-pengusahaan".*?<\/table>/s', $html, $pgsTable));
-        $this->assertMatchesRegularExpression('/Disetujui Oleh:.*Team Leader Operasi.*Dibuat Oleh:.*Staf Operasi.*<td[^>]*colspan="2"[^>]*>.*Mengetahui:.*Manager UL/is', $pgsTable[0]);
-        // Submitted creator (staf) + approved TL = 2 QR codes; Manager UL remains pending.
-        $this->assertSame(2, $this->signatureImages($html));
-        $this->assertStringNotContainsString('Ditandatangani secara elektronik', $html);
-
-        $urls = $this->extractVerifyUrls($html);
-        $this->assertCount(2, $urls);
-
-        auth()->logout();
-        foreach ($urls as $url) {
-            $this->get($url)->assertOk()->assertSee('SAH &amp; TERVERIFIKASI', false);
-        }
-
-        $this->assertStringContainsString('alt="QR Verifikasi Team Leader Operasi"', $html);
-        $this->assertStringNotContainsString('alt="QR Verifikasi Manager UL"', $html);
+        // User 2026-12-22: the Laporan Operasi (non project) has no Lembar Pengesahan, so no
+        // signature block or QR is printed; the approval itself lives in the report workflow.
+        $this->assertStringNotContainsString('id="ttd-pengusahaan"', $html);
+        $this->assertStringNotContainsString('LEMBAR PENGESAHAN', $html);
+        $this->assertSame(0, $this->signatureImages($html));
 
         // Step 3 (Manager UL in Pengusahaan chain) remains unsigned until ratify.
         $step = ReportWorkflowStep::query()->where('report_workflow_id', $workflow->id)->where('sequence', 3)->firstOrFail();

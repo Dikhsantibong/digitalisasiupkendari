@@ -31,7 +31,8 @@ class DocumentTemplateService
                 'module_code' => 'operasi',
                 'title' => $type->documentTitle(),
                 'document_number' => $type->defaultDocumentNumber(),
-                'revision' => '00',
+                'revision' => $type->defaultRevision(),
+                'revision_date' => $type->defaultRevisionDate(),
             ],
         );
     }

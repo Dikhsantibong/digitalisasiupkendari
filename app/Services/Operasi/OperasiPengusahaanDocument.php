@@ -67,10 +67,14 @@ class OperasiPengusahaanDocument
     }
 
     /**
-     * Refresh the saved document's #ttd-pengusahaan block with current workflow signature marks.
+     * The saved document as shown and printed: without the Lembar Pengesahan
+     * page ({@see self::withoutPengesahan()}), any remaining #ttd-pengusahaan
+     * block refreshed with the current workflow signature marks.
      */
     public function refreshSignatureBlock(string $html, Unit $unit, int $month, int $year, User $user): string
     {
+        $html = self::withoutPengesahan($html);
+
         if (! str_contains($html, 'ttd-pengusahaan')) {
             return $html;
         }
@@ -80,6 +84,17 @@ class OperasiPengusahaanDocument
         ])->render();
 
         return preg_replace('/<table\b[^>]*\bid="ttd-pengusahaan"[^>]*>.*?<\/table>/s', $block, $html, 1) ?? $html;
+    }
+
+    /**
+     * User (2026-12-22): the Laporan Operasi (non project) has no Lembar
+     * Pengesahan. Documents saved earlier still hold that page (with its
+     * page break): it is left out when shown / printed; the saved HTML is
+     * not rewritten.
+     */
+    public static function withoutPengesahan(string $html): string
+    {
+        return preg_replace('/<div\b[^>]*\bid="bab-pengesahan"[^>]*>.*?(?=<div\b[^>]*\bid="bab-daftar-isi")/s', '', $html, 1) ?? $html;
     }
 
     /**

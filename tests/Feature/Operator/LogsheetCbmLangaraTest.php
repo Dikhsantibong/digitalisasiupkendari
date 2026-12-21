@@ -18,14 +18,19 @@ use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
 /**
- * Logsheet CBM per mesin of PLTD Langara (user, 2026-12-20): two hourly lembar
+ * Logsheet CBM per mesin of PLTD Langara (user, 2026-12-20): two lembar
  * added to the machine's own template, without touching any other template.
+ * Read only at 18:00–21:00 and never locked (user, 2026-12-21).
  */
 class LogsheetCbmLangaraTest extends TestCase
 {
     use InteractsWithAccessControl, RefreshDatabase;
 
     private const MIGRATION = 'migrations/2026_12_20_065259_add_cbm_logsheet_to_pltd_langara_templates.php';
+
+    private const PEAK_MIGRATION = 'migrations/2026_12_21_151308_set_pltd_langara_cbm_sheets_to_peak_hours_always_open.php';
+
+    private const PEAK_SLOTS = ['18:00', '19:00', '20:00', '21:00'];
 
     private const CBM_TEMPLATES = ['man-1-pltd-langara', 'man-2-pltd-langara', 'caterpillar-pltd-langara', 'cummins-pltd-langara', 'mitsubishi-pltd-langara'];
 
@@ -60,7 +65,7 @@ class LogsheetCbmLangaraTest extends TestCase
      * @param  array<string, int>  $secondHeads
      */
     #[DataProvider('forms')]
-    public function test_each_machine_has_two_hourly_cbm_lembar_with_the_columns_of_its_form(string $code, int $first, int $second, array $firstHeads, array $secondHeads): void
+    public function test_each_machine_has_two_cbm_lembar_read_at_18_to_21_with_the_columns_of_its_form(string $code, int $first, int $second, array $firstHeads, array $secondHeads): void
     {
         $template = LogsheetTemplate::query()->where('code', $code)->sole();
 
@@ -68,9 +73,10 @@ class LogsheetCbmLangaraTest extends TestCase
             $sheet = $template->sheet($key);
             $this->assertSame($key, $sheet['key']);
             $this->assertStringStartsWith('Logsheet CBM', $sheet['name']);
-            $this->assertSame('Setiap Jam', $sheet['interval']);
-            $this->assertSame(array_map(fn (int $h): string => sprintf('%02d:00', $h), range(1, 24)), $sheet['slots']);
+            $this->assertSame('Jam 18:00 - 21:00', $sheet['interval']);
+            $this->assertSame(self::PEAK_SLOTS, $sheet['slots']);
             $this->assertTrue($sheet['min_max']);
+            $this->assertTrue($sheet['always_open']);
             $this->assertFalse($sheet['summary'], 'A summary lembar would drop out of the hourly reminders.');
 
             $parameters = LogsheetParameter::query()->ofSheet($template, $key)->orderBy('sort_order')->get();
@@ -81,8 +87,10 @@ class LogsheetCbmLangaraTest extends TestCase
             }
         }
 
-        // The main logsheet stays first and keeps the only LOAD.
+        // The main logsheet stays first, hourly and time-locked, and keeps the only LOAD.
         $this->assertSame('logsheet-1', $template->sheetList()[0]['key']);
+        $this->assertCount(24, $template->sheet('logsheet-1')['slots']);
+        $this->assertFalse($template->sheet('logsheet-1')['always_open']);
         $this->assertSame(['logsheet-1'], LogsheetParameter::query()->where('template_id', $template->id)->where('code', 'LOAD')->pluck('sheet_key')->all());
     }
 
@@ -101,7 +109,7 @@ class LogsheetCbmLangaraTest extends TestCase
         ] as [$lembar, $values]) {
             $this->actingAs($operator)->post(route('operator.logsheet.sheet'), $period + [
                 'lembar' => $lembar,
-                'sheet' => ['01:00' => collect($values)->mapWithKeys(fn (string $value, string $code): array => ['p_'.$id[$code] => $value])->all()],
+                'sheet' => ['18:00' => collect($values)->mapWithKeys(fn (string $value, string $code): array => ['p_'.$id[$code] => $value])->all()],
             ])->assertSessionHasNoErrors();
         }
 
@@ -120,8 +128,9 @@ class LogsheetCbmLangaraTest extends TestCase
                 ->where('active_sheet.name', 'Logsheet CBM 1 (Temperatur)')
                 ->where('active_sheet.min_max', true)
                 ->where('stats', fn ($stats): bool => str_contains(json_encode($stats), '984'))
+                ->where('active_sheet.always_open', true)
                 ->has('parameters', 30)
-                ->has('rows', 24));
+                ->has('rows', 4));
 
         foreach (['cbm-1', 'cbm-2'] as $lembar) {
             $pdf = $this->actingAs($operator)->get(route('operator.logsheet.pdf', $period + ['lembar' => $lembar]))->assertOk();
@@ -195,6 +204,70 @@ class LogsheetCbmLangaraTest extends TestCase
 
         $this->assertTrue($template->refresh()->sheet('cbm-1')['min_max']);
         $this->assertFalse($template->sheet('logsheet-1')['min_max']);
+        $this->assertTrue($template->sheet('cbm-1')['always_open']);
+        $this->assertSame(self::PEAK_SLOTS, $template->sheet('cbm-1')['slots']);
+        $this->assertFalse($template->sheet('logsheet-1')['always_open']);
+    }
+
+    public function test_the_cbm_hours_stay_open_and_editable_after_they_pass_while_the_main_logsheet_locks(): void
+    {
+        $template = LogsheetTemplate::query()->where('code', 'man-1-pltd-langara')->sole();
+        $engine = $this->machine('MAN #1', $template);
+        $operator = $this->userWithRole(RoleName::Operator, $this->langara);
+        $period = ['unit_id' => $this->langara->id, 'engine_id' => $engine->id, 'log_date' => '2026-12-20'];
+        $load = LogsheetParameter::query()->ofSheet($template, 'cbm-1')->where('code', 'CBM_LOAD')->value('id');
+        $mainLoad = LogsheetParameter::query()->ofSheet($template, 'logsheet-1')->where('code', 'LOAD')->value('id');
+
+        // Two days later every hour of 2026-12-20 is long past.
+        $this->travelTo(Carbon::parse('2026-12-22 09:00', 'Asia/Makassar'));
+
+        $this->actingAs($operator)->get(route('operator.logsheet.index', $period + ['lembar' => 'cbm-1']))
+            ->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('slots', self::PEAK_SLOTS)
+                ->where('locked_slots', []));
+        $this->actingAs($operator)->get(route('operator.logsheet.index', $period + ['lembar' => 'logsheet-1']))
+            ->assertInertia(fn (AssertableInertia $page) => $page->has('locked_slots', 24));
+
+        // Filled, then edited again — the whole sheet and a single hour.
+        $this->actingAs($operator)->post(route('operator.logsheet.sheet'), $period + ['lembar' => 'cbm-1', 'sheet' => ['18:00' => ['p_'.$load => '410'], '21:00' => ['p_'.$load => '380']]])
+            ->assertSessionHasNoErrors();
+        $this->actingAs($operator)->post(route('operator.logsheet.sheet'), $period + ['lembar' => 'cbm-1', 'sheet' => ['18:00' => ['p_'.$load => '420']]])
+            ->assertSessionHasNoErrors();
+        $this->actingAs($operator)->post(route('operator.logsheet.store'), $period + ['lembar' => 'cbm-1', 'time_slot' => '21:00', 'values' => ['p_'.$load => '390']])
+            ->assertSessionHasNoErrors();
+
+        $readings = OperatorLogsheet::query()->where('engine_id', $engine->id)->sole()->readings()->where('parameter_id', $load)->pluck('value', 'time_slot');
+        $this->assertEquals(['18:00' => 420, '21:00' => 390], $readings->sortKeys()->all());
+
+        // Only 18:00–21:00 are CBM hours; the main logsheet keeps its time lock.
+        $this->actingAs($operator)->post(route('operator.logsheet.sheet'), $period + ['lembar' => 'cbm-1', 'sheet' => ['01:00' => ['p_'.$load => '1']]])
+            ->assertStatus(422);
+        $this->actingAs($operator)->post(route('operator.logsheet.sheet'), $period + ['lembar' => 'logsheet-1', 'sheet' => ['18:00' => ['p_'.$mainLoad => '500']]])
+            ->assertSessionHasErrors('sheet');
+    }
+
+    public function test_the_peak_hours_migration_only_changes_the_cbm_lembar_and_rolls_back(): void
+    {
+        $migration = require database_path(self::PEAK_MIGRATION);
+        $others = fn (): array => DB::table('logsheet_templates')->whereNotIn('code', self::CBM_TEMPLATES)->orderBy('id')->get()->toArray();
+        $mainLembar = fn (): array => collect(LogsheetTemplate::query()->whereIn('code', self::CBM_TEMPLATES)->orderBy('id')->get())
+            ->map(fn (LogsheetTemplate $t): array => array_values(array_filter($t->sheetList(), fn (array $sheet): bool => ! str_starts_with($sheet['key'], 'cbm-'))))->all();
+        $before = [$others(), $mainLembar()];
+
+        $migration->down();
+        $sheet = LogsheetTemplate::query()->where('code', 'cummins-pltd-langara')->sole()->sheet('cbm-2');
+        $this->assertCount(24, $sheet['slots']);
+        $this->assertSame('Setiap Jam', $sheet['interval']);
+        $this->assertFalse($sheet['always_open']);
+        $this->assertEquals($before, [$others(), $mainLembar()]);
+
+        $migration->up();
+        $migration->up();
+        $sheet = LogsheetTemplate::query()->where('code', 'cummins-pltd-langara')->sole()->sheet('cbm-2');
+        $this->assertSame(self::PEAK_SLOTS, $sheet['slots']);
+        $this->assertTrue($sheet['always_open']);
+        $this->assertEquals($before, [$others(), $mainLembar()]);
     }
 
     private function machine(string $name, LogsheetTemplate $template): Machine

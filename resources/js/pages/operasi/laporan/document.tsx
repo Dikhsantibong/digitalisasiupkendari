@@ -69,6 +69,7 @@ export default function OperasiLaporanDocument({
                     year: filters.year,
                 }}
                 workflow={workflow}
+                allowGrid={false}
             />
         </>
     );

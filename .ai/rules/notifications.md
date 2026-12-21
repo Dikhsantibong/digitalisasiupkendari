@@ -23,3 +23,18 @@ User (2026-12-11): `LogsheetReminders::pendingFor(user, now)` (prop `logsheetAle
 Standby machines (user, 2026-12-11): the logsheet reminder only covers OPS machines plus lembar with `fill_statuses` (Super Admin checkbox "Tetap diisi & diingatkan saat RSH"; today only CCR 2 PLTD Poasia). A day without a logsheet yet uses the machine's last logged status (latest earlier operator_logsheet), never an assumed OPS. Do not hardcode units — the template setting is the switch.
 
 `assign_employees` (user, 2026-12-11): a `ScheduleCatalog` entry may give `'assign_employees' => fn (Unit $unit): iterable<Employee>`. Rows with no PIC/assignee are then tasks for those employees (those with a user, and `is_active !== false`, because `PdmPersonnel::forUnit` selects no `is_active` column), not for every permission holder. Used by `pdm:5s-5r` (PdM personnel of the unit).
+
+## Patrol Check Operasi follows the status mesin (2026-12-22)
+- When `PatrolCheckMachineState::noMachineRunning(unit, date, shiftCode)` is true, `ScheduleTaskTracker::isOperasiPatrolCompleted` treats the patrol as done.
+  - This means every active machine of the unit is non-OPS during the shift window (P 08–16, S 16–22, M 22–08+1, none = whole day).
+  - Kepatuhan (`auditMissedTasksForTable`), Resume Statistik and the reminders then leave it out.
+- The status comes from the Logsheet slot_statuses through `LogsheetMachineHours::statusAt` and `statusBefore`.
+- Unknown status, or a unit without machines, still counts as due.
+- Don't change the Jadwal realisasi for this.
+
+## Logsheet reminder: warning before an hour locks (2026-12-22)
+- `LogsheetReminders::CLOSING_WITHIN_MINUTES` (30) sets `item.closing`, but not for `always_open` sheets.
+- `pendingFor()['closing']` is the earliest hour about to lock: its title, plus a message to fill it or update the status mesin.
+- `run()` sends one extra push with key `logsheet-closing:{due_at}`.
+- `LogsheetAlertBanner` shows the closing title and message in red, and the item reads "terkunci HH:MM".
+- An hourly run now sends 2 pushes when the previous hour is about to lock.

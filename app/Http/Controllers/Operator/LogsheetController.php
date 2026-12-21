@@ -191,13 +191,14 @@ class LogsheetController extends Controller
             ], $template->sheetList()),
             // The phone first asks which lembar (interval) to fill when the form has several.
             'lembar_dipilih' => $request->filled('lembar'),
-            'active_sheet' => $activeSheet === null ? null : ['key' => $activeSheet['key'], 'name' => $activeSheet['name'], 'interval' => $activeSheet['interval'], 'summary' => $activeSheet['summary'], 'min_max' => $activeSheet['min_max'], 'fill_statuses' => $activeSheet['fill_statuses']],
+            'active_sheet' => $activeSheet === null ? null : ['key' => $activeSheet['key'], 'name' => $activeSheet['name'], 'interval' => $activeSheet['interval'], 'summary' => $activeSheet['summary'], 'min_max' => $activeSheet['min_max'], 'always_open' => $activeSheet['always_open'], 'fill_statuses' => $activeSheet['fill_statuses']],
             'rows' => $rows,
             'slots' => $slots,
             // Hours already past (+ LOCK_AFTER_MINUTES): shown read-only and refused on save.
             // The hours whose time is over — shown locked to everyone; a corrector
             // opens them with "Buka Akses Koreksi" (user, 2026-12-05).
-            'locked_slots' => $this->pastSlots($logDate, $slots),
+            // A lembar marked always_open (Logsheet CBM PLTD Langara) never locks.
+            'locked_slots' => ($activeSheet['always_open'] ?? false) ? [] : $this->pastSlots($logDate, $slots),
             'lock_after_minutes' => self::LOCK_AFTER_MINUTES,
             'shifts' => self::SHIFTS,
             'options' => [
@@ -269,7 +270,7 @@ class LogsheetController extends Controller
             // A lembar filled outside OPS (CCR 2 while RSH) keeps the day's status instead of marking OPS.
             $slotStatus = $this->ensureOperating($engine->id, $validated['log_date'], $sheetDef);
         }
-        if (in_array($validated['time_slot'], $this->lockedSlots($validated['log_date'], [$validated['time_slot']], $user), true)) {
+        if (! ($sheetDef['always_open'] ?? false) && in_array($validated['time_slot'], $this->lockedSlots($validated['log_date'], [$validated['time_slot']], $user), true)) {
             throw ValidationException::withMessages(['time_slot' => "Jam {$validated['time_slot']} sudah lewat, tidak bisa diisi lagi."]);
         }
 
@@ -357,7 +358,7 @@ class LogsheetController extends Controller
             $defaultStatus = $this->ensureOperating($engine->id, $validated['log_date'], $sheetDef);
         }
         $statuses = array_map(fn (?MachineStatus $status): MachineStatus => $status ?? $defaultStatus, $statuses);
-        $locked = $this->lockedSlots($validated['log_date'], $slots, $user);
+        $locked = ($sheetDef['always_open'] ?? false) ? [] : $this->lockedSlots($validated['log_date'], $slots, $user);
         if ($locked !== []) {
             throw ValidationException::withMessages(['sheet' => 'Jam '.implode(', ', $locked).' sudah lewat, tidak bisa diisi lagi.']);
         }
@@ -406,26 +407,56 @@ class LogsheetController extends Controller
     }
 
     /**
-     * Mark the machine's status for the day (OPS / RSH / FO / MO / PO / MB) —
-     * one status for every lembar of that machine and date. Readings already
-     * typed stay; while the status is not OPS no reading can be saved.
+     * Langkah 1 confirmed at once (user, 2026-12-22): the operator picks the
+     * status of every machine first, confirms, and all of them are saved in
+     * one request — each exactly as {@see status()} saves one.
      */
-    public function status(Request $request): RedirectResponse
+    public function statuses(Request $request): RedirectResponse
     {
         $user = $request->user();
         abort_unless($this->writes($user), 403);
 
-        [$unit, $engine] = $this->resolveTarget($request);
         $validated = $request->validate([
             'log_date' => ['required', 'date'],
-            'machine_status' => ['required', Rule::enum(MachineStatus::class)],
-            'machine_status_note' => ['nullable', 'string', 'max:255'],
-            'silent' => ['nullable', 'boolean'],
+            'machines' => ['required', 'array', 'min:1', 'max:100'],
+            'machines.*.unit_id' => ['required', 'integer'],
+            'machines.*.engine_id' => ['required', 'integer', 'distinct'],
+            'machines.*.machine_status' => ['required', Rule::enum(MachineStatus::class)],
+        ], [
+            'machines.required' => 'Pilih status mesin terlebih dahulu.',
         ]);
 
         $logDate = Carbon::parse($validated['log_date'])->toDateString();
-        $status = MachineStatus::from($validated['machine_status']);
-        $note = trim((string) ($validated['machine_status_note'] ?? ''));
+        $targets = [];
+        foreach ($validated['machines'] as $row) {
+            $unit = Unit::query()->findOrFail((int) $row['unit_id']);
+            abort_unless($user->canAccessUnit($unit), 403);
+            $engine = Machine::query()->where('unit_id', $unit->id)->findOrFail((int) $row['engine_id']);
+            $targets[] = [$unit, $engine, MachineStatus::from($row['machine_status'])];
+        }
+
+        DB::transaction(function () use ($targets, $user, $logDate): void {
+            foreach ($targets as [$unit, $engine, $status]) {
+                $this->markStatus($user, $unit, $engine, $logDate, $status);
+            }
+        });
+
+        $running = collect($targets)->filter(fn (array $target): bool => $target[2]->allowsReadings())->count();
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => 'Status '.count($targets).' mesin tersimpan'.($running > 0 ? " — {$running} mesin OPS siap diisi logsheetnya." : '.'),
+        ]);
+
+        return back();
+    }
+
+    /**
+     * Save one machine's status for the day (also recorded at this minute
+     * when the date is today) and log it.
+     */
+    private function markStatus(User $user, Unit $unit, Machine $engine, string $logDate, MachineStatus $status, ?string $note = null): OperatorLogsheet
+    {
+        $note = trim((string) $note);
         $logsheet = $this->findOrNewSheet($engine->id, $logDate);
 
         // Marked today: the change is also recorded at this minute for Jam Pembangkit.
@@ -456,6 +487,31 @@ class LogsheetController extends Controller
             $logsheet,
             unit: $unit->id,
         );
+
+        return $logsheet;
+    }
+
+    /**
+     * Mark the machine's status for the day (OPS / RSH / FO / MO / PO / MB) —
+     * one status for every lembar of that machine and date. Readings already
+     * typed stay; while the status is not OPS no reading can be saved.
+     */
+    public function status(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($this->writes($user), 403);
+
+        [$unit, $engine] = $this->resolveTarget($request);
+        $validated = $request->validate([
+            'log_date' => ['required', 'date'],
+            'machine_status' => ['required', Rule::enum(MachineStatus::class)],
+            'machine_status_note' => ['nullable', 'string', 'max:255'],
+            'silent' => ['nullable', 'boolean'],
+        ]);
+
+        $logDate = Carbon::parse($validated['log_date'])->toDateString();
+        $status = MachineStatus::from($validated['machine_status']);
+        $this->markStatus($user, $unit, $engine, $logDate, $status, $validated['machine_status_note'] ?? null);
 
         // The Status Mesin list saves one tap at a time and shows the result itself: no toast.
         if ($request->boolean('silent')) {

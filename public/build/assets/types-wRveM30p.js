@@ -1,0 +1,1 @@
+var e=[{key:`kwh_out`,label:`kWh Out (Export)`},{key:`kvarh_out`,label:`kVarh Out (Export)`},{key:`kwh_in`,label:`kWh In (Import)`},{key:`kvarh_in`,label:`kVarh In (Import)`}],t=e=>{let t=Number(e)||0;return new Intl.NumberFormat(`id-ID`,{minimumFractionDigits:2,maximumFractionDigits:2}).format(t)};export{t as n,e as t};

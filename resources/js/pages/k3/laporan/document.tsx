@@ -74,6 +74,7 @@ export default function K3LaporanDocument({
                     year: filters.year,
                 }}
                 workflow={workflow}
+                allowGrid={false}
             />
         </>
     );

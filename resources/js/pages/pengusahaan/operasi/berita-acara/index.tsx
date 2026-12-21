@@ -1,5 +1,13 @@
 import { Head, router } from '@inertiajs/react';
-import { Droplet, FileCog, Fuel, Plus, Printer, Zap } from 'lucide-react';
+import {
+    Droplet,
+    FileCog,
+    Fuel,
+    PlugZap,
+    Plus,
+    Printer,
+    Zap,
+} from 'lucide-react';
 import {
     OPERASI_MONTHS,
     OperasiSelect,
@@ -112,11 +120,14 @@ export default function BeritaAcaraIndex({ filters, types, options }: Props) {
                     {types.map((type) => {
                         const isLubricant = type.value === 'pelumas';
                         const isFeeder = type.value === 'feeder';
-                        const Icon = isFeeder
-                            ? Zap
-                            : isLubricant
-                              ? Droplet
-                              : Fuel;
+                        const Icon =
+                            type.value === 'transaksi-energi'
+                                ? PlugZap
+                                : isFeeder
+                                  ? Zap
+                                  : isLubricant
+                                    ? Droplet
+                                    : Fuel;
 
                         return (
                             <div

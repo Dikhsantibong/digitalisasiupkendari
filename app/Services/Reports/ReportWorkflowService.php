@@ -257,6 +257,7 @@ class ReportWorkflowService
         $workflow = $this->find($module, $unit->id, $month, $year);
         $status = $this->status($workflow);
         $userName = fn (?User $u): ?string => $u?->name;
+        $steps = $this->signerRows($module, $unit, $workflow);
 
         return [
             'module' => $module->value,
@@ -277,7 +278,8 @@ class ReportWorkflowService
                 'reason' => $workflow->rejection_reason,
                 'active' => $status === ReportStatus::Ditolak,
             ] : null,
-            'steps' => $this->signerRows($module, $unit, $workflow),
+            'steps' => $steps,
+            'review_only' => $this->reviewsOnly($user, $module, $workflow, $steps),
             'logs' => $workflow?->logs->map(fn ($log): array => [
                 'id' => $log->id,
                 'user' => $log->user_name,
@@ -491,6 +493,30 @@ class ReportWorkflowService
             && $workflow !== null
             && $workflow->steps->isNotEmpty()
             && ! $workflow->steps->contains(fn (ReportWorkflowStep $s): bool => $s->isPengesahan() && $s->sequence === 0);
+    }
+
+    /**
+     * Laporan Project (user, 2026-12-22): the Project Leader ("Disetujui
+     * Oleh"), the Team Leader and the Manager UL ("Mengetahui") only review
+     * the report — they open it on the PDF preview, without Teks / Excel
+     * editing. The Koordinator who composes it ("Disusun Oleh") keeps editing.
+     * Only the editor's view: the endpoints keep their own permission checks.
+     *
+     * @param  list<array{stage: string, sequence: int, employee_id: int|null}>  $steps
+     */
+    private function reviewsOnly(User $user, ReportModule $module, ?ReportWorkflow $workflow, array $steps): bool
+    {
+        // A report diajukan under the earlier chain: its step 1 is the Koordinator, who still edits it.
+        $employee = $this->employeeOf($user);
+        if ($module->isPengusahaan() || $this->isEarlierChain($module, $workflow) || $employee === null) {
+            return false;
+        }
+
+        $sequences = collect($steps)
+            ->filter(fn (array $step): bool => $step['stage'] === ReportWorkflowStep::STAGE_PENGESAHAN && $step['employee_id'] === $employee->id)
+            ->pluck('sequence');
+
+        return $sequences->isNotEmpty() && ! $sequences->contains(0);
     }
 
     private function employeeOf(User $user): ?Employee

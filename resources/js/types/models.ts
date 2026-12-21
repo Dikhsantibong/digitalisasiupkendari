@@ -74,6 +74,16 @@ export type MachineRow = {
     engine_hp?: string | null;
     engine_rpm?: number | null;
     tahun_pembuatan?: number | null;
+    tahun_operasi?: number | null;
+    trafo_merk?: string | null;
+    trafo_tegangan?: string | null;
+    trafo_kapasitas_kva?: string | number | null;
+    sistem?: string | null;
+    tegangan_jaringan?: string | null;
+    daya_mampu_gross_kw?: string | number | null;
+    daya_mampu_netto_kw?: string | number | null;
+    status_pembangkit?: string | null;
+    slo_expired_at?: string | null;
     generator_merk?: string | null;
     generator_type?: string | null;
     generator_serial_number?: string | null;

@@ -120,6 +120,36 @@ class MachineManagementTest extends TestCase
         );
     }
 
+    public function test_a_machine_holds_the_data_pembangkit_of_the_laporan_operasi(): void
+    {
+        $unit = Unit::factory()->create();
+        $payload = [
+            'unit_id' => $unit->id, 'name' => 'MIRRLEES #4', 'is_active' => '1', 'capacity_kw' => '2000',
+            'tahun_operasi' => '1984', 'trafo_merk' => 'UNINDO', 'trafo_tegangan' => '20/6,3', 'trafo_kapasitas_kva' => '2500',
+            'sistem' => 'SUB SISTEM KENDARI', 'tegangan_jaringan' => 'TM', 'daya_mampu_gross_kw' => '1300', 'daya_mampu_netto_kw' => '1250',
+            'status_pembangkit' => 'NO', 'slo_expired_at' => '2027-03-31',
+        ];
+
+        $this->actingAs($this->userWithRole(RoleName::SuperAdmin))
+            ->post(route('admin.machines.store'), $payload)
+            ->assertRedirect(route('admin.machines.index'));
+
+        $machine = Machine::query()->where('name', 'MIRRLEES #4')->firstOrFail();
+        $this->assertSame([1984, 'UNINDO', '20/6,3', '2500.00', 'SUB SISTEM KENDARI', 'TM', '1300.00', '1250.00', 'NO', '2027-03-31'], [
+            $machine->tahun_operasi, $machine->trafo_merk, $machine->trafo_tegangan, $machine->trafo_kapasitas_kva, $machine->sistem,
+            $machine->tegangan_jaringan, $machine->daya_mampu_gross_kw, $machine->daya_mampu_netto_kw, $machine->status_pembangkit, $machine->slo_expired_at->toDateString(),
+        ]);
+
+        // All optional; a bad value is refused.
+        $this->actingAs($this->userWithRole(RoleName::SuperAdmin))
+            ->post(route('admin.machines.store'), [...$payload, 'name' => 'X', 'tahun_operasi' => '1800', 'daya_mampu_gross_kw' => '-1', 'slo_expired_at' => 'bukan tanggal'])
+            ->assertSessionHasErrors(['tahun_operasi', 'daya_mampu_gross_kw', 'slo_expired_at']);
+        $this->actingAs($this->userWithRole(RoleName::SuperAdmin))
+            ->post(route('admin.machines.store'), ['unit_id' => $unit->id, 'name' => 'MAK #9', 'is_active' => '1'])
+            ->assertSessionHasNoErrors();
+        $this->assertNull(Machine::query()->where('name', 'MAK #9')->sole()->slo_expired_at);
+    }
+
     public function test_a_machine_cannot_take_a_lubricant_type_from_another_unit(): void
     {
         $unit = Unit::factory()->create();

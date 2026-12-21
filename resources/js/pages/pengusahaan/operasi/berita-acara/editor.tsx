@@ -17,6 +17,11 @@ import { FeederEditorSection } from './feeder/FeederEditorSection';
 import { FuelEditorSection } from './fuel/FuelEditorSection';
 import { PelumasEditorSection } from './pelumas/PelumasEditorSection';
 import { DocumentMetadataCard } from './shared/DocumentMetadataCard';
+import {
+    energiTotals,
+    TransaksiEnergiEditorSection,
+} from './transaksi-energi/TransaksiEnergiEditorSection';
+import type { EnergiForm } from './transaksi-energi/TransaksiEnergiEditorSection';
 import type {
     AttachmentItem,
     EditorProps,
@@ -143,6 +148,28 @@ export default function BeritaAcaraEditor({
     // Lubricant State
     const [pelumasRows, setPelumasRows] = useState<PelumasRow[]>(
         () => form_data.rows || data.rows || [],
+    );
+
+    // BA Transaksi Energi state
+    const isEnergi = type.value === 'transaksi-energi';
+    const [energi, setEnergi] = useState<EnergiForm>(() => ({
+        periode: form_data.periode ??
+            data.periode ?? { bulan: '', pencatatan: '', jam: '10:00' },
+        rows: form_data.energi_rows ?? data.energi_rows ?? [],
+        ps: form_data.energi_ps ?? data.energi_ps ?? null,
+        pihak: form_data.pihak ??
+            data.pihak ?? {
+                pembangkit: unit.name.toUpperCase(),
+                ul: '',
+                pln_instansi: 'PT PLN (PERSERO) UID SULSELRABAR',
+                pln_unit: '',
+                pln_nama: '',
+                pln_jabatan: 'MANAGER',
+            },
+    }));
+    const energiTotal = useMemo(
+        () => energiTotals(energi.rows, energi.ps),
+        [energi.rows, energi.ps],
     );
 
     // Feeder State
@@ -575,34 +602,44 @@ export default function BeritaAcaraEditor({
                 tl_signature: selectedTl?.signature_url || undefined,
             },
             catatan,
-            ...(isFeeder
+            ...(isEnergi
                 ? {
                       is_fuel: false,
-                      is_feeder: true,
-                      feeder_rows: feederRows,
-                      totals: feederTotals,
-                      attachments: attachments,
+                      is_transaksi_energi: true,
+                      periode: energi.periode,
+                      energi_rows: energi.rows,
+                      energi_ps: energi.ps,
+                      energi_totals: energiTotal,
+                      pihak: energi.pihak,
                   }
-                : form_data.is_fuel
+                : isFeeder
                   ? {
-                        is_fuel: true,
-                        fuel_label: form_data.fuel_label,
-                        persediaan_awal: persediaanAwal,
-                        penerimaan_range: penerimaanRange,
-                        penerimaan_total: penerimaanTotal,
-                        jumlah_stock: jumlahStock,
-                        pemakaian: pemakaianList,
-                        pemakaian_total: pemakaianTotal,
-                        pengiriman: pengirimanTotal,
-                        administrasi: administrasiTotal,
-                        fisik: fisikList,
-                        fisik_total: fisikTotal,
-                        selisih: selisihTotal,
-                    }
-                  : {
                         is_fuel: false,
-                        rows: pelumasRows,
-                    }),
+                        is_feeder: true,
+                        feeder_rows: feederRows,
+                        totals: feederTotals,
+                        attachments: attachments,
+                    }
+                  : form_data.is_fuel
+                    ? {
+                          is_fuel: true,
+                          fuel_label: form_data.fuel_label,
+                          persediaan_awal: persediaanAwal,
+                          penerimaan_range: penerimaanRange,
+                          penerimaan_total: penerimaanTotal,
+                          jumlah_stock: jumlahStock,
+                          pemakaian: pemakaianList,
+                          pemakaian_total: pemakaianTotal,
+                          pengiriman: pengirimanTotal,
+                          administrasi: administrasiTotal,
+                          fisik: fisikList,
+                          fisik_total: fisikTotal,
+                          selisih: selisihTotal,
+                      }
+                    : {
+                          is_fuel: false,
+                          rows: pelumasRows,
+                      }),
         };
 
         router.post(
@@ -815,7 +852,15 @@ export default function BeritaAcaraEditor({
                     />
 
                     {/* DOMAIN SPECIFIC SECTIONS */}
-                    {isFeeder ? (
+                    {isEnergi ? (
+                        <TransaksiEnergiEditorSection
+                            value={energi}
+                            onChange={setEnergi}
+                            totals={energiTotal}
+                            catatan={catatan}
+                            setCatatan={setCatatan}
+                        />
+                    ) : isFeeder ? (
                         <FeederEditorSection
                             feederRows={feederRows}
                             feederTotals={feederTotals}

@@ -361,6 +361,174 @@ export function MachineForm({ action, machine, options, submitLabel }: Props) {
                     </section>
 
                     <section className="flex flex-col gap-4 rounded-md border border-border bg-card p-4">
+                        <div>
+                            <h2 className="text-base font-semibold text-foreground">
+                                Data Pembangkit
+                            </h2>
+                            <p className="text-[13px] text-muted-foreground">
+                                Untuk halaman Data-Data Pembangkit Tenaga
+                                Listrik di Laporan Operasi. Kapasitas terpasang
+                                memakai isian Kapasitas di atas.
+                            </p>
+                        </div>
+                        <div className="grid gap-4 sm:grid-cols-3">
+                            <FormField
+                                label="Tahun Awal Operasi"
+                                htmlFor="tahun_operasi"
+                                error={errors.tahun_operasi}
+                            >
+                                <Input
+                                    id="tahun_operasi"
+                                    name="tahun_operasi"
+                                    type="number"
+                                    step="any"
+                                    min="0"
+                                    defaultValue={machine?.tahun_operasi ?? ''}
+                                    autoComplete="off"
+                                />
+                            </FormField>
+                            <FormField
+                                label="Merk Trafo Step Up"
+                                htmlFor="trafo_merk"
+                                hint="Contoh: ASATA UTAMA"
+                                error={errors.trafo_merk}
+                            >
+                                <Input
+                                    id="trafo_merk"
+                                    name="trafo_merk"
+                                    type="text"
+                                    defaultValue={machine?.trafo_merk ?? ''}
+                                    autoComplete="off"
+                                />
+                            </FormField>
+                            <FormField
+                                label="Tegangan Trafo HV/LV (kV)"
+                                htmlFor="trafo_tegangan"
+                                hint="Contoh: 20/6,3"
+                                error={errors.trafo_tegangan}
+                            >
+                                <Input
+                                    id="trafo_tegangan"
+                                    name="trafo_tegangan"
+                                    type="text"
+                                    defaultValue={machine?.trafo_tegangan ?? ''}
+                                    autoComplete="off"
+                                />
+                            </FormField>
+                            <FormField
+                                label="Kapasitas Trafo (kVA)"
+                                htmlFor="trafo_kapasitas_kva"
+                                error={errors.trafo_kapasitas_kva}
+                            >
+                                <Input
+                                    id="trafo_kapasitas_kva"
+                                    name="trafo_kapasitas_kva"
+                                    type="number"
+                                    step="any"
+                                    min="0"
+                                    defaultValue={
+                                        machine?.trafo_kapasitas_kva ?? ''
+                                    }
+                                    autoComplete="off"
+                                />
+                            </FormField>
+                            <FormField
+                                label="Sistem"
+                                htmlFor="sistem"
+                                hint="Contoh: SUB SISTEM KENDARI"
+                                error={errors.sistem}
+                            >
+                                <Input
+                                    id="sistem"
+                                    name="sistem"
+                                    type="text"
+                                    defaultValue={machine?.sistem ?? ''}
+                                    autoComplete="off"
+                                />
+                            </FormField>
+                            <FormField
+                                label="Tegangan"
+                                htmlFor="tegangan_jaringan"
+                                hint="TM / TR / TT"
+                                error={errors.tegangan_jaringan}
+                            >
+                                <Input
+                                    id="tegangan_jaringan"
+                                    name="tegangan_jaringan"
+                                    type="text"
+                                    defaultValue={
+                                        machine?.tegangan_jaringan ?? ''
+                                    }
+                                    autoComplete="off"
+                                />
+                            </FormField>
+                            <FormField
+                                label="Daya Mampu Gross (kW)"
+                                htmlFor="daya_mampu_gross_kw"
+                                error={errors.daya_mampu_gross_kw}
+                            >
+                                <Input
+                                    id="daya_mampu_gross_kw"
+                                    name="daya_mampu_gross_kw"
+                                    type="number"
+                                    step="any"
+                                    min="0"
+                                    defaultValue={
+                                        machine?.daya_mampu_gross_kw ?? ''
+                                    }
+                                    autoComplete="off"
+                                />
+                            </FormField>
+                            <FormField
+                                label="Daya Mampu Netto / Pasok (kW)"
+                                htmlFor="daya_mampu_netto_kw"
+                                error={errors.daya_mampu_netto_kw}
+                            >
+                                <Input
+                                    id="daya_mampu_netto_kw"
+                                    name="daya_mampu_netto_kw"
+                                    type="number"
+                                    step="any"
+                                    min="0"
+                                    defaultValue={
+                                        machine?.daya_mampu_netto_kw ?? ''
+                                    }
+                                    autoComplete="off"
+                                />
+                            </FormField>
+                            <FormField
+                                label="Status"
+                                htmlFor="status_pembangkit"
+                                hint="Contoh: NO, MOH, PO, MB"
+                                error={errors.status_pembangkit}
+                            >
+                                <Input
+                                    id="status_pembangkit"
+                                    name="status_pembangkit"
+                                    type="text"
+                                    defaultValue={
+                                        machine?.status_pembangkit ?? ''
+                                    }
+                                    autoComplete="off"
+                                />
+                            </FormField>
+                            <FormField
+                                label="Expired SLO"
+                                htmlFor="slo_expired_at"
+                                error={errors.slo_expired_at}
+                            >
+                                <Input
+                                    id="slo_expired_at"
+                                    name="slo_expired_at"
+                                    type="date"
+                                    defaultValue={machine?.slo_expired_at ?? ''}
+                                    autoComplete="off"
+                                />
+                            </FormField>
+                        </div>
+                    </section>
+
+                    <section className="flex flex-col gap-4 rounded-md border border-border bg-card p-4">
                         <div className="flex flex-col gap-1">
                             <h2 className="text-base font-semibold text-foreground">
                                 Data Operasi

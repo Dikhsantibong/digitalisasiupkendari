@@ -14,6 +14,8 @@ type LogsheetAlertItem = {
     due_at: string;
     deadline: string;
     late: boolean;
+    /** Within the last 30 minutes before the hour locks. */
+    closing?: boolean;
     url: string;
 };
 
@@ -23,6 +25,15 @@ type LogsheetAlert = {
     url: string;
     late: boolean;
     key: string;
+    /** The hour about to lock: fill it or update the status mesin (user, 2026-12-22). */
+    closing?: {
+        title: string;
+        message: string;
+        url: string;
+        slot: string;
+        due_at: string;
+        deadline: string;
+    } | null;
     items: LogsheetAlertItem[];
 };
 
@@ -60,7 +71,11 @@ export function LogsheetAlertBanner({
         return null;
     }
 
-    const key = `logsheet-alert:${alert.key}:${alert.items.length}`;
+    // A closing warning gets its own key, so it shows again after the hourly panel was closed.
+    const closing = alert.closing ?? null;
+    const key = `logsheet-alert:${alert.key}:${alert.items.length}${closing ? `:closing:${closing.due_at}` : ''}`;
+    const title = closing?.title ?? alert.title;
+    const message = closing?.message ?? alert.message;
     let hidden = dismissed === key;
 
     try {
@@ -91,7 +106,7 @@ export function LogsheetAlertBanner({
             role="alert"
             className={cn(
                 'mx-4 mt-3 rounded-xl border px-3.5 py-3 text-[13px] shadow-xs sm:rounded-md sm:px-3 sm:py-2.5 md:mx-6',
-                alert.late
+                alert.late || closing
                     ? 'border-red-300 bg-red-50 text-red-950 dark:border-red-800 dark:bg-red-950/40 dark:text-red-100'
                     : 'border-sky-300 bg-sky-50 text-sky-950 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-100',
                 className,
@@ -101,7 +116,7 @@ export function LogsheetAlertBanner({
                 <span
                     className={cn(
                         'flex size-8 shrink-0 items-center justify-center rounded-lg',
-                        alert.late
+                        alert.late || closing
                             ? 'bg-red-500/15 text-red-700 dark:text-red-200'
                             : 'bg-sky-500/15 text-sky-700 dark:text-sky-200',
                     )}
@@ -110,10 +125,10 @@ export function LogsheetAlertBanner({
                 </span>
                 <div className="min-w-0 flex-1">
                     <p className="leading-snug font-semibold break-words">
-                        {alert.title}
+                        {title}
                     </p>
                     <p className="mt-0.5 leading-snug break-words opacity-90">
-                        {alert.message}
+                        {message}
                     </p>
                 </div>
                 <button
@@ -152,7 +167,13 @@ export function LogsheetAlertBanner({
                                 <span className="block text-[11.5px] break-words text-muted-foreground sm:truncate">
                                     {item.sheet}
                                     {item.interval ? ` · ${item.interval}` : ''}
-                                    {` · batas ${item.deadline}`}
+                                    {item.closing ? (
+                                        <span className="font-semibold text-red-700 dark:text-red-300">
+                                            {` · terkunci ${item.deadline}`}
+                                        </span>
+                                    ) : (
+                                        ` · batas ${item.deadline}`
+                                    )}
                                 </span>
                             </span>
                             <ChevronRight className="size-4 shrink-0 text-muted-foreground" />

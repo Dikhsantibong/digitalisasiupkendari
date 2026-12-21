@@ -1,6 +1,6 @@
 import { Head, router } from '@inertiajs/react';
 import { Loader2, Save } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { EmptyState } from '@/components/empty-state';
 import { ExportActions, PhoneExportActions } from '@/components/export-actions';
 import { DayStrip } from '@/components/mobile/day-strip';
@@ -218,32 +218,60 @@ export default function StandKwhIndex({
         }),
         { produksi: 0, ps: 0 },
     );
-    const unitNett = useMemo(
+    /** Every machine's live rows: desktop shows them side by side. */
+    const allRows = useMemo(
         () =>
-            sheets.reduce(
-                (total, item) =>
-                    total +
-                    computeRows(item, stands, openings, days_in_month).reduce(
-                        (sum, row) => sum + (row.nett ?? 0),
-                        0,
-                    ),
-                0,
+            Object.fromEntries(
+                sheets.map((item) => [
+                    item.machine.id,
+                    computeRows(item, stands, openings, days_in_month),
+                ]),
             ),
         [sheets, stands, openings, days_in_month],
     );
+    const unitTotals = useMemo(
+        () =>
+            Object.values(allRows)
+                .flat()
+                .reduce(
+                    (sum, row) => ({
+                        produksi: sum.produksi + (row.kwh.produksi ?? 0),
+                        ps: sum.ps + (row.kwh.ps ?? 0),
+                        nett: sum.nett + (row.nett ?? 0),
+                    }),
+                    { produksi: 0, ps: 0, nett: 0 },
+                ),
+        [allRows],
+    );
+    const unitNett = unitTotals.nett;
 
-    const setStand = (day: number, meter: Meter, value: string) =>
+    const setStandFor = (
+        id: number,
+        day: number,
+        meter: Meter,
+        value: string,
+    ) =>
         setStands((current) => ({
             ...current,
-            [sheet!.machine.id]: {
-                ...current[sheet!.machine.id],
+            [id]: {
+                ...current[id],
                 [day]: {
-                    ...(current[sheet!.machine.id]?.[day] ?? {
+                    ...(current[id]?.[day] ?? {
                         produksi: '',
                         ps: '',
                     }),
                     [meter]: value,
                 },
+            },
+        }));
+    const setStand = (day: number, meter: Meter, value: string) =>
+        setStandFor(sheet!.machine.id, day, meter, value);
+    const setOpening = (id: number, meter: Meter, value: string) =>
+        setOpenings((current) => ({
+            ...current,
+            [id]: {
+                ...(current[id] ?? { produksi: '', ps: '' }),
+                [meter]: value,
             },
         }));
 
@@ -374,7 +402,8 @@ export default function StandKwhIndex({
                             label: String(y),
                         }))}
                     />
-                    {sheets.length > 0 && (
+                    {/* Phone: one machine at a time; desktop lists every machine. */}
+                    {compact && sheets.length > 0 && (
                         <OperasiSelect
                             label="Mesin"
                             className="w-52"
@@ -403,98 +432,131 @@ export default function StandKwhIndex({
                     </section>
                 ) : (
                     <>
-                        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                            <SummaryCard
-                                label={`Produksi ${sheet.machine.name}`}
-                                value={KWH.format(totals.produksi)}
-                                unit="kWh"
-                            />
-                            <SummaryCard
-                                label={`Pemakaian sendiri ${sheet.machine.name}`}
-                                value={KWH.format(totals.ps)}
-                                unit="kWh"
-                            />
-                            <SummaryCard
-                                label={`kWh nett ${sheet.machine.name}`}
-                                value={KWH.format(totals.produksi - totals.ps)}
-                                unit="kWh"
-                            />
-                            <SummaryCard
-                                label="kWh nett unit"
-                                value={KWH.format(unitNett)}
-                                unit="kWh"
-                                hint={`${sheets.length} mesin`}
-                            />
-                        </div>
+                        {!compact && (
+                            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                                <SummaryCard
+                                    label="Produksi unit"
+                                    value={KWH.format(unitTotals.produksi)}
+                                    unit="kWh"
+                                />
+                                <SummaryCard
+                                    label="Pemakaian sendiri unit"
+                                    value={KWH.format(unitTotals.ps)}
+                                    unit="kWh"
+                                />
+                                <SummaryCard
+                                    label="kWh nett unit"
+                                    value={KWH.format(unitNett)}
+                                    unit="kWh"
+                                />
+                                <SummaryCard
+                                    label="Mesin"
+                                    value={String(sheets.length)}
+                                    unit="mesin"
+                                    hint="Stand awal bulan lalu diisi di baris Bln lalu"
+                                />
+                            </div>
+                        )}
+                        {compact && (
+                            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                                <SummaryCard
+                                    label={`Produksi ${sheet.machine.name}`}
+                                    value={KWH.format(totals.produksi)}
+                                    unit="kWh"
+                                />
+                                <SummaryCard
+                                    label={`Pemakaian sendiri ${sheet.machine.name}`}
+                                    value={KWH.format(totals.ps)}
+                                    unit="kWh"
+                                />
+                                <SummaryCard
+                                    label={`kWh nett ${sheet.machine.name}`}
+                                    value={KWH.format(
+                                        totals.produksi - totals.ps,
+                                    )}
+                                    unit="kWh"
+                                />
+                                <SummaryCard
+                                    label="kWh nett unit"
+                                    value={KWH.format(unitNett)}
+                                    unit="kWh"
+                                    hint={`${sheets.length} mesin`}
+                                />
+                            </div>
+                        )}
 
-                        <section className="grid gap-3 rounded-md border border-border bg-card p-4 text-[13px] sm:grid-cols-2 lg:grid-cols-4">
-                            {(['produksi', 'ps'] as const).map((meter) => (
-                                <label
-                                    key={meter}
-                                    className="flex flex-col gap-1"
-                                >
+                        {compact && (
+                            <section className="grid gap-3 rounded-md border border-border bg-card p-4 text-[13px] sm:grid-cols-2 lg:grid-cols-4">
+                                {(['produksi', 'ps'] as const).map((meter) => (
+                                    <label
+                                        key={meter}
+                                        className="flex flex-col gap-1"
+                                    >
+                                        <span className="font-medium text-foreground">
+                                            Stand awal bulan lalu —{' '}
+                                            {meter === 'produksi'
+                                                ? 'PROD'
+                                                : 'PS'}
+                                        </span>
+                                        <input
+                                            inputMode="decimal"
+                                            value={
+                                                openings[sheet.machine.id]?.[
+                                                    meter
+                                                ] ?? ''
+                                            }
+                                            readOnly={
+                                                !can_write || sheet.has_previous
+                                            }
+                                            onChange={(e) =>
+                                                setOpenings((current) => ({
+                                                    ...current,
+                                                    [sheet.machine.id]: {
+                                                        ...(current[
+                                                            sheet.machine.id
+                                                        ] ?? {
+                                                            produksi: '',
+                                                            ps: '',
+                                                        }),
+                                                        [meter]: e.target.value,
+                                                    },
+                                                }))
+                                            }
+                                            className="h-9 rounded-md border border-border bg-background px-3 text-right tabular-nums read-only:bg-secondary"
+                                        />
+                                        <span className="text-[12px] text-muted-foreground">
+                                            {sheet.has_previous
+                                                ? 'Diambil dari stand akhir bulan sebelumnya.'
+                                                : 'Belum ada data bulan lalu — isi stand akhir bulan lalu.'}
+                                        </span>
+                                    </label>
+                                ))}
+                                <div className="flex flex-col gap-1">
                                     <span className="font-medium text-foreground">
-                                        Stand awal bulan lalu —{' '}
-                                        {meter === 'produksi' ? 'PROD' : 'PS'}
+                                        Faktor koreksi
                                     </span>
-                                    <input
-                                        inputMode="decimal"
-                                        value={
-                                            openings[sheet.machine.id]?.[
-                                                meter
-                                            ] ?? ''
-                                        }
-                                        readOnly={
-                                            !can_write || sheet.has_previous
-                                        }
-                                        onChange={(e) =>
-                                            setOpenings((current) => ({
-                                                ...current,
-                                                [sheet.machine.id]: {
-                                                    ...(current[
-                                                        sheet.machine.id
-                                                    ] ?? {
-                                                        produksi: '',
-                                                        ps: '',
-                                                    }),
-                                                    [meter]: e.target.value,
-                                                },
-                                            }))
-                                        }
-                                        className="h-9 rounded-md border border-border bg-background px-3 text-right tabular-nums read-only:bg-secondary"
-                                    />
+                                    <span className="text-lg font-semibold tabular-nums">
+                                        {sheet.faktor_koreksi}
+                                    </span>
                                     <span className="text-[12px] text-muted-foreground">
-                                        {sheet.has_previous
-                                            ? 'Diambil dari stand akhir bulan sebelumnya.'
-                                            : 'Belum ada data bulan lalu — isi stand akhir bulan lalu.'}
+                                        Dari Faktor Kalibrasi kWh (Data Master
+                                        Operasi).
                                     </span>
-                                </label>
-                            ))}
-                            <div className="flex flex-col gap-1">
-                                <span className="font-medium text-foreground">
-                                    Faktor koreksi
-                                </span>
-                                <span className="text-lg font-semibold tabular-nums">
-                                    {sheet.faktor_koreksi}
-                                </span>
-                                <span className="text-[12px] text-muted-foreground">
-                                    Dari Faktor Kalibrasi kWh (Data Master
-                                    Operasi).
-                                </span>
-                            </div>
-                            <div className="flex flex-col gap-1">
-                                <span className="font-medium text-foreground">
-                                    Faktor kali PROD / PS
-                                </span>
-                                <span className="text-lg font-semibold tabular-nums">
-                                    {sheet.faktor_kali_produksi} /{' '}
-                                    {sheet.faktor_kali_ps}
-                                </span>
-                                <span className="text-[12px] text-muted-foreground">
-                                    Dari Master Mesin.
-                                </span>
-                            </div>
-                        </section>
+                                </div>
+                                <div className="flex flex-col gap-1">
+                                    <span className="font-medium text-foreground">
+                                        Faktor kali PROD / PS
+                                    </span>
+                                    <span className="text-lg font-semibold tabular-nums">
+                                        {sheet.faktor_kali_produksi} /{' '}
+                                        {sheet.faktor_kali_ps}
+                                    </span>
+                                    <span className="text-[12px] text-muted-foreground">
+                                        Dari Master Mesin.
+                                    </span>
+                                </div>
+                            </section>
+                        )}
 
                         {compact ? (
                             <section className="flex flex-col gap-3">
@@ -601,195 +663,15 @@ export default function StandKwhIndex({
                                     ))}
                             </section>
                         ) : (
-                            <section className="overflow-hidden rounded-md border border-border bg-card">
-                                <div className="overflow-x-auto">
-                                    <table
-                                        className="excel-sheet w-full border-collapse text-[13px]"
-                                        data-keep-table
-                                    >
-                                        <thead>
-                                            <tr className="bg-secondary text-[12px] text-foreground">
-                                                <th
-                                                    rowSpan={2}
-                                                    className="w-12 border-r border-b border-border px-2 py-2 font-semibold"
-                                                >
-                                                    TGL
-                                                </th>
-                                                <th
-                                                    colSpan={2}
-                                                    className="border-r border-b border-border px-2 py-1.5 font-semibold"
-                                                >
-                                                    STAND KWH PROD
-                                                </th>
-                                                <th
-                                                    rowSpan={2}
-                                                    className="border-r border-b border-border px-2 py-2 font-semibold"
-                                                >
-                                                    PRODUKSI
-                                                </th>
-                                                <th
-                                                    colSpan={2}
-                                                    className="border-r border-b border-border px-2 py-1.5 font-semibold"
-                                                >
-                                                    STAND KWH PS
-                                                </th>
-                                                <th
-                                                    rowSpan={2}
-                                                    className="border-r border-b border-border px-2 py-2 font-semibold"
-                                                >
-                                                    PEMAKAIAN SENDIRI
-                                                </th>
-                                                <th
-                                                    rowSpan={2}
-                                                    className="border-b border-border bg-emerald-50 px-2 py-2 font-semibold"
-                                                >
-                                                    KWH NETT
-                                                </th>
-                                            </tr>
-                                            <tr className="bg-secondary text-[12px] text-muted-foreground">
-                                                {[
-                                                    'AWAL',
-                                                    'AKHIR',
-                                                    'AWAL',
-                                                    'AKHIR',
-                                                ].map((label, index) => (
-                                                    <th
-                                                        key={index}
-                                                        className="min-w-32 border-r border-b border-border px-2 py-1 font-semibold"
-                                                    >
-                                                        {label}
-                                                    </th>
-                                                ))}
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {rows.map((row) => (
-                                                <tr
-                                                    key={row.day}
-                                                    className="hover:bg-muted/30"
-                                                >
-                                                    <td className="border-r border-b border-border px-2 text-center text-[12px] font-medium text-muted-foreground tabular-nums">
-                                                        {row.day}
-                                                    </td>
-                                                    {(
-                                                        [
-                                                            'produksi',
-                                                            'ps',
-                                                        ] as const
-                                                    ).map((meter) => (
-                                                        <Cells key={meter}>
-                                                            <td className="border-r border-b border-border px-2 text-right text-muted-foreground tabular-nums">
-                                                                {row.awal[
-                                                                    meter
-                                                                ] === null
-                                                                    ? ''
-                                                                    : STAND.format(
-                                                                          row
-                                                                              .awal[
-                                                                              meter
-                                                                          ]!,
-                                                                      )}
-                                                            </td>
-                                                            <td className="border-r border-b border-border p-0">
-                                                                <StandInput
-                                                                    value={
-                                                                        stands[
-                                                                            sheet
-                                                                                .machine
-                                                                                .id
-                                                                        ]?.[
-                                                                            row
-                                                                                .day
-                                                                        ]?.[
-                                                                            meter
-                                                                        ]
-                                                                    }
-                                                                    disabled={
-                                                                        !can_write
-                                                                    }
-                                                                    onChange={(
-                                                                        value,
-                                                                    ) =>
-                                                                        setStand(
-                                                                            row.day,
-                                                                            meter,
-                                                                            value,
-                                                                        )
-                                                                    }
-                                                                    className="h-7 border-0 bg-transparent focus:bg-primary/5"
-                                                                    label={`Stand akhir ${meter} tanggal ${row.day}`}
-                                                                />
-                                                            </td>
-                                                            <td
-                                                                className={cn(
-                                                                    'border-r border-b border-border bg-secondary/40 px-2 text-right font-medium tabular-nums',
-                                                                    (row.kwh[
-                                                                        meter
-                                                                    ] ?? 0) <
-                                                                        0 &&
-                                                                        'text-red-700',
-                                                                )}
-                                                            >
-                                                                {row.kwh[
-                                                                    meter
-                                                                ] === null
-                                                                    ? ''
-                                                                    : KWH.format(
-                                                                          row
-                                                                              .kwh[
-                                                                              meter
-                                                                          ]!,
-                                                                      )}
-                                                            </td>
-                                                        </Cells>
-                                                    ))}
-                                                    <td
-                                                        className={cn(
-                                                            'border-b border-border bg-emerald-50/60 px-2 text-right font-semibold tabular-nums',
-                                                            (row.nett ?? 0) <
-                                                                0 &&
-                                                                'text-red-700',
-                                                        )}
-                                                    >
-                                                        {row.nett === null
-                                                            ? ''
-                                                            : KWH.format(
-                                                                  row.nett,
-                                                              )}
-                                                    </td>
-                                                </tr>
-                                            ))}
-                                            <tr className="bg-secondary font-semibold">
-                                                <td className="border-r border-border px-2 py-1.5 text-center text-[12px]">
-                                                    TOT
-                                                </td>
-                                                <td
-                                                    colSpan={2}
-                                                    className="border-r border-border"
-                                                />
-                                                <td className="border-r border-border px-2 py-1.5 text-right tabular-nums">
-                                                    {KWH.format(
-                                                        totals.produksi,
-                                                    )}
-                                                </td>
-                                                <td
-                                                    colSpan={2}
-                                                    className="border-r border-border"
-                                                />
-                                                <td className="border-r border-border px-2 py-1.5 text-right tabular-nums">
-                                                    {KWH.format(totals.ps)}
-                                                </td>
-                                                <td className="px-2 py-1.5 text-right text-primary tabular-nums">
-                                                    {KWH.format(
-                                                        totals.produksi -
-                                                            totals.ps,
-                                                    )}
-                                                </td>
-                                            </tr>
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </section>
+                            <AllMachinesSheet
+                                sheets={sheets}
+                                rows={allRows}
+                                stands={stands}
+                                openings={openings}
+                                canWrite={can_write}
+                                onStand={setStandFor}
+                                onOpening={setOpening}
+                            />
                         )}
                     </>
                 )}
@@ -802,8 +684,340 @@ export default function StandKwhIndex({
     );
 }
 
-function Cells({ children }: { children: React.ReactNode }) {
-    return <>{children}</>;
+type MachineRows = ReturnType<typeof computeRows>;
+
+const METERS = ['produksi', 'ps'] as const;
+const th =
+    'border-r border-b border-border px-2 py-1 text-center text-[12px] font-semibold';
+const groupStart = 'border-l-2 border-l-primary/40';
+
+/**
+ * Desktop (user, 2026-12-22): every machine of the unit side by side in one
+ * sheet — per machine STAND KWH PROD awal/akhir, PRODUKSI, STAND KWH PS
+ * awal/akhir, PEMAKAIAN SENDIRI and KWH NETT — like the PDF, with TGL kept
+ * in view while scrolling. The "Bln lalu" row holds each machine's stand
+ * akhir bulan lalu (typed only while the machine has no earlier reading).
+ */
+function AllMachinesSheet({
+    sheets,
+    rows,
+    stands,
+    openings,
+    canWrite,
+    onStand,
+    onOpening,
+}: {
+    sheets: Sheet[];
+    rows: Record<number, MachineRows>;
+    stands: Stands;
+    openings: Openings;
+    canWrite: boolean;
+    onStand: (id: number, day: number, meter: Meter, value: string) => void;
+    onOpening: (id: number, meter: Meter, value: string) => void;
+}) {
+    const days = rows[sheets[0].machine.id] ?? [];
+    const totals = (id: number) =>
+        (rows[id] ?? []).reduce(
+            (sum, row) => ({
+                produksi: sum.produksi + (row.kwh.produksi ?? 0),
+                ps: sum.ps + (row.kwh.ps ?? 0),
+            }),
+            { produksi: 0, ps: 0 },
+        );
+    const tgl =
+        'sticky left-0 z-10 border-r border-b border-border bg-secondary px-2 text-center text-[12px] whitespace-nowrap';
+
+    return (
+        <section className="overflow-hidden rounded-md border border-border bg-card">
+            <div className="overflow-x-auto">
+                <table
+                    className="excel-sheet w-full border-collapse text-[13px]"
+                    data-keep-table
+                >
+                    <thead>
+                        <tr className="bg-secondary text-foreground">
+                            <th
+                                rowSpan={3}
+                                className={cn(tgl, 'w-12 py-2 font-semibold')}
+                            >
+                                TGL
+                            </th>
+                            {sheets.map((sheet, index) => (
+                                <th
+                                    key={sheet.machine.id}
+                                    colSpan={7}
+                                    className={cn(
+                                        th,
+                                        'py-1.5',
+                                        index > 0 && groupStart,
+                                    )}
+                                >
+                                    <span className="text-[13px] text-primary">
+                                        {sheet.machine.name}
+                                    </span>
+                                    <span className="ml-2 font-normal text-muted-foreground">
+                                        F. koreksi {sheet.faktor_koreksi} · F.
+                                        kali {sheet.faktor_kali_produksi} /{' '}
+                                        {sheet.faktor_kali_ps}
+                                    </span>
+                                </th>
+                            ))}
+                        </tr>
+                        <tr className="bg-secondary text-foreground">
+                            {sheets.map((sheet, index) => (
+                                <Fragment key={sheet.machine.id}>
+                                    <th
+                                        colSpan={2}
+                                        className={cn(
+                                            th,
+                                            index > 0 && groupStart,
+                                        )}
+                                    >
+                                        STAND KWH PROD
+                                    </th>
+                                    <th rowSpan={2} className={th}>
+                                        PRODUKSI
+                                    </th>
+                                    <th colSpan={2} className={th}>
+                                        STAND KWH PS
+                                    </th>
+                                    <th rowSpan={2} className={th}>
+                                        PEMAKAIAN SENDIRI
+                                    </th>
+                                    <th
+                                        rowSpan={2}
+                                        className={cn(
+                                            th,
+                                            'bg-emerald-50 dark:bg-emerald-950/40',
+                                        )}
+                                    >
+                                        KWH NETT
+                                    </th>
+                                </Fragment>
+                            ))}
+                        </tr>
+                        <tr className="bg-secondary text-muted-foreground">
+                            {sheets.map((sheet, index) =>
+                                ['AWAL', 'AKHIR', 'AWAL', 'AKHIR'].map(
+                                    (label, i) => (
+                                        <th
+                                            key={`${sheet.machine.id}-${i}`}
+                                            className={cn(
+                                                th,
+                                                'min-w-28',
+                                                i === 0 &&
+                                                    index > 0 &&
+                                                    groupStart,
+                                            )}
+                                        >
+                                            {label}
+                                        </th>
+                                    ),
+                                ),
+                            )}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr className="bg-muted/30">
+                            <td
+                                className={cn(
+                                    tgl,
+                                    'bg-muted font-medium text-muted-foreground',
+                                )}
+                            >
+                                Bln lalu
+                            </td>
+                            {sheets.map((sheet, index) => (
+                                <Fragment key={sheet.machine.id}>
+                                    {METERS.map((meter) => (
+                                        <Fragment key={meter}>
+                                            <td
+                                                className={cn(
+                                                    'border-r border-b border-border px-2 text-right text-[12px] text-muted-foreground',
+                                                    meter === 'produksi' &&
+                                                        index > 0 &&
+                                                        groupStart,
+                                                )}
+                                            >
+                                                Stand akhir
+                                            </td>
+                                            <td
+                                                className="border-r border-b border-border p-0"
+                                                title={
+                                                    sheet.has_previous
+                                                        ? 'Diambil dari stand akhir bulan sebelumnya.'
+                                                        : 'Belum ada data bulan lalu — isi stand akhir bulan lalu.'
+                                                }
+                                            >
+                                                <StandInput
+                                                    value={
+                                                        openings[
+                                                            sheet.machine.id
+                                                        ]?.[meter]
+                                                    }
+                                                    disabled={
+                                                        !canWrite ||
+                                                        sheet.has_previous
+                                                    }
+                                                    onChange={(value) =>
+                                                        onOpening(
+                                                            sheet.machine.id,
+                                                            meter,
+                                                            value,
+                                                        )
+                                                    }
+                                                    className={cn(
+                                                        'h-7 border-0 bg-transparent focus:bg-primary/5',
+                                                        sheet.has_previous &&
+                                                            'text-muted-foreground',
+                                                    )}
+                                                    label={`Stand akhir bulan lalu ${meter} ${sheet.machine.name}`}
+                                                />
+                                            </td>
+                                            <td className="border-r border-b border-border bg-secondary/40" />
+                                        </Fragment>
+                                    ))}
+                                    <td className="border-r border-b border-border bg-emerald-50/60 dark:bg-emerald-950/20" />
+                                </Fragment>
+                            ))}
+                        </tr>
+                        {days.map(({ day }) => (
+                            <tr key={day} className="hover:bg-muted/30">
+                                <td
+                                    className={cn(
+                                        tgl,
+                                        'bg-card font-medium text-muted-foreground tabular-nums',
+                                    )}
+                                >
+                                    {day}
+                                </td>
+                                {sheets.map((sheet, index) => {
+                                    const row =
+                                        rows[sheet.machine.id]?.[day - 1];
+
+                                    if (!row) {
+                                        return null;
+                                    }
+
+                                    return (
+                                        <Fragment key={sheet.machine.id}>
+                                            {METERS.map((meter) => (
+                                                <Fragment key={meter}>
+                                                    <td
+                                                        className={cn(
+                                                            'border-r border-b border-border px-2 text-right text-muted-foreground tabular-nums',
+                                                            meter ===
+                                                                'produksi' &&
+                                                                index > 0 &&
+                                                                groupStart,
+                                                        )}
+                                                    >
+                                                        {row.awal[meter] ===
+                                                        null
+                                                            ? ''
+                                                            : STAND.format(
+                                                                  row.awal[
+                                                                      meter
+                                                                  ]!,
+                                                              )}
+                                                    </td>
+                                                    <td className="border-r border-b border-border p-0">
+                                                        <StandInput
+                                                            value={
+                                                                stands[
+                                                                    sheet
+                                                                        .machine
+                                                                        .id
+                                                                ]?.[day]?.[
+                                                                    meter
+                                                                ]
+                                                            }
+                                                            disabled={!canWrite}
+                                                            onChange={(value) =>
+                                                                onStand(
+                                                                    sheet
+                                                                        .machine
+                                                                        .id,
+                                                                    day,
+                                                                    meter,
+                                                                    value,
+                                                                )
+                                                            }
+                                                            className="h-7 border-0 bg-transparent focus:bg-primary/5"
+                                                            label={`Stand akhir ${meter} ${sheet.machine.name} tanggal ${day}`}
+                                                        />
+                                                    </td>
+                                                    <td
+                                                        className={cn(
+                                                            'border-r border-b border-border bg-secondary/40 px-2 text-right font-medium tabular-nums',
+                                                            (row.kwh[meter] ??
+                                                                0) < 0 &&
+                                                                'text-red-700',
+                                                        )}
+                                                    >
+                                                        {row.kwh[meter] === null
+                                                            ? ''
+                                                            : KWH.format(
+                                                                  row.kwh[
+                                                                      meter
+                                                                  ]!,
+                                                              )}
+                                                    </td>
+                                                </Fragment>
+                                            ))}
+                                            <td
+                                                className={cn(
+                                                    'border-r border-b border-border bg-emerald-50/60 px-2 text-right font-semibold tabular-nums dark:bg-emerald-950/20',
+                                                    (row.nett ?? 0) < 0 &&
+                                                        'text-red-700',
+                                                )}
+                                            >
+                                                {row.nett === null
+                                                    ? ''
+                                                    : KWH.format(row.nett)}
+                                            </td>
+                                        </Fragment>
+                                    );
+                                })}
+                            </tr>
+                        ))}
+                        <tr className="bg-secondary font-semibold">
+                            <td className={cn(tgl, 'py-1.5')}>TOT</td>
+                            {sheets.map((sheet, index) => {
+                                const total = totals(sheet.machine.id);
+
+                                return (
+                                    <Fragment key={sheet.machine.id}>
+                                        {METERS.map((meter) => (
+                                            <Fragment key={meter}>
+                                                <td
+                                                    colSpan={2}
+                                                    className={cn(
+                                                        'border-r border-border',
+                                                        meter === 'produksi' &&
+                                                            index > 0 &&
+                                                            groupStart,
+                                                    )}
+                                                />
+                                                <td className="border-r border-border px-2 py-1.5 text-right tabular-nums">
+                                                    {KWH.format(total[meter])}
+                                                </td>
+                                            </Fragment>
+                                        ))}
+                                        <td className="border-r border-border px-2 py-1.5 text-right text-primary tabular-nums">
+                                            {KWH.format(
+                                                total.produksi - total.ps,
+                                            )}
+                                        </td>
+                                    </Fragment>
+                                );
+                            })}
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    );
 }
 
 /** A borderless meter-stand cell: digits with an optional decimal part. */

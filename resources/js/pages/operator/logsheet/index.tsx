@@ -169,6 +169,17 @@ function rememberPicked(key: string, id: number): number[] {
     return pickedThisVisit.ids;
 }
 
+/** Every machine confirmed at once in Langkah 1 (user, 2026-12-22). */
+function rememberPickedAll(key: string, ids: number[]): number[] {
+    let remembered = pickedIdsFor(key);
+
+    for (const id of ids) {
+        remembered = rememberPicked(key, id);
+    }
+
+    return remembered;
+}
+
 /** Pages rendered before the status existed (older props) behave as OPS. */
 const DEFAULT_MACHINE_STATUS: MachineStatusInfo = {
     code: 'OPS',
@@ -1574,15 +1585,14 @@ export default function LogsheetInput({
                         logDate={filters.log_date}
                         dateLabel={dateLabel}
                         compact={compact}
-                        onPicked={(machineId, fresh) => {
-                            const ids = rememberPicked(pickKey, machineId);
+                        onSaved={(fresh) => {
+                            const ids = rememberPickedAll(
+                                pickKey,
+                                fresh.map((m) => m.id),
+                            );
                             setPickedIds(ids);
 
-                            if (
-                                !statusListOpen &&
-                                fresh.length > 0 &&
-                                fresh.every((m) => ids.includes(m.id))
-                            ) {
+                            if (fresh.length > 0) {
                                 openRunning(fresh);
                             }
                         }}

@@ -27,7 +27,8 @@ use Inertia\Response;
  * Operasi — Persediaan Bahan Bakar and Persediaan Pelumas: the
  * daily stock per jenis, with the sheet passed as the route's `jenis` default.
  * Penerimaan and pengiriman (BBM: TUG 8, Pinjam THAS; pelumas: TUG 8, TUG 10,
- * Over Flow) are typed in, pemakaian comes from the Pemakaian
+ * Over Flow) are typed in — BBM penerimaan starts from Fuel Facility's
+ * Penerimaan BBM and only corrections are stored —, pemakaian comes from the Pemakaian
  * sheet and the opening stock is carried from last month (correctable).
  */
 class PengusahaanPersediaanController extends Controller
@@ -49,7 +50,7 @@ class PengusahaanPersediaanController extends Controller
         [$month, $year] = $this->period($request);
         $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
 
-        ['items' => $items, 'record' => $record, 'carried_opening' => $carriedOpening, 'pemakaian' => $pemakaian] = UlReportScope::run(
+        ['items' => $items, 'record' => $record, 'carried_opening' => $carriedOpening, 'pemakaian' => $pemakaian, 'penerimaan_source' => $penerimaanSource] = UlReportScope::run(
             $induk,
             function () use ($induk, $jenis, $month, $year): array {
                 $items = $this->sheet->items($induk, $jenis);
@@ -59,6 +60,7 @@ class PengusahaanPersediaanController extends Controller
                     'record' => $this->sheet->record($induk, $jenis, $month, $year),
                     'carried_opening' => $this->sheet->carriedOpening($induk, $jenis, $month, $year, $items),
                     'pemakaian' => $this->sheet->pemakaian($induk, $jenis, $month, $year, $items),
+                    'penerimaan_source' => $this->sheet->fuelFacilityPenerimaan($induk, $jenis, $month, $year, $items),
                 ];
             },
         );
@@ -72,7 +74,9 @@ class PengusahaanPersediaanController extends Controller
             'kirim_columns' => $this->sheet->kirimColumns($jenis),
             'periods' => $this->sheet->periods($jenis, $daysInMonth),
             'days_in_month' => $daysInMonth,
-            'entries' => (object) ($record?->entries ?? []),
+            // Stored corrections + Fuel Facility penerimaan on the other days.
+            'entries' => (object) $this->sheet->withPenerimaanSource($record?->entries ?? [], $penerimaanSource),
+            'penerimaan_source' => $jenis === PersediaanJenis::Bbm ? (object) $penerimaanSource : null,
             'opening' => (object) ($record?->opening ?? []),
             'carried_opening' => (object) $carriedOpening,
             'pemakaian' => (object) $pemakaian,
@@ -109,7 +113,7 @@ class PengusahaanPersediaanController extends Controller
         $year = (int) $validated['year'];
         $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
 
-        ['items' => $items, 'carried' => $carried, 'pemakaian' => $pemakaian] = UlReportScope::run(
+        ['items' => $items, 'carried' => $carried, 'pemakaian' => $pemakaian, 'source' => $source] = UlReportScope::run(
             $induk,
             function () use ($induk, $jenis, $month, $year): array {
                 $items = $this->sheet->items($induk, $jenis);
@@ -118,11 +122,13 @@ class PengusahaanPersediaanController extends Controller
                     'items' => $items,
                     'carried' => $this->sheet->carriedOpening($induk, $jenis, $month, $year, $items),
                     'pemakaian' => $this->sheet->pemakaian($induk, $jenis, $month, $year, $items),
+                    'source' => $this->sheet->fuelFacilityPenerimaan($induk, $jenis, $month, $year, $items),
                 ];
             },
         );
 
-        $entries = $this->sheet->sanitize($jenis, $validated['entries'] ?? [], $items, $daysInMonth);
+        // Only penerimaan that differs from Fuel Facility is stored; the receipts themselves are never touched.
+        $entries = $this->sheet->sanitize($jenis, $validated['entries'] ?? [], $items, $daysInMonth, $source);
 
         // Only an opening that differs from last month's saldo akhir is a correction worth keeping.
         $opening = [];
@@ -136,10 +142,10 @@ class PengusahaanPersediaanController extends Controller
 
         $otherIds = $this->otherUlUnitIds($induk);
 
-        $record = DB::transaction(function () use ($induk, $otherIds, $jenis, $month, $year, $opening, $entries, $validated, $user, $items, $carried, $pemakaian, $daysInMonth): OperasiPersediaan {
+        $record = DB::transaction(function () use ($induk, $otherIds, $jenis, $month, $year, $opening, $entries, $validated, $user, $items, $carried, $pemakaian, $daysInMonth, $source): OperasiPersediaan {
             $record = OperasiPersediaan::query()->firstOrNew(['unit_id' => $induk->id, 'jenis' => $jenis, 'month' => $month, 'year' => $year]);
             $record->fill(['opening' => $opening, 'entries' => $entries, 'catatan' => $validated['catatan'] ?? null, 'input_by' => $user->id]);
-            $computed = $this->sheet->compute($jenis, $items, $this->sheet->openingOf($record, $carried, $items), $entries, $pemakaian, $daysInMonth);
+            $computed = $this->sheet->compute($jenis, $items, $this->sheet->openingOf($record, $carried, $items), $this->sheet->withPenerimaanSource($entries, $source), $pemakaian, $daysInMonth);
             $record->closing = array_map(fn (array $block): float => $block['total']['akhir'], $computed);
             $record->save();
 
@@ -184,7 +190,7 @@ class PengusahaanPersediaanController extends Controller
                 return [
                     'items' => $items,
                     'record' => $record,
-                    'sheet_data' => $this->sheet->compute($jenis, $items, $opening, $record?->entries ?? [], $this->sheet->pemakaian($induk, $jenis, $month, $year, $items), $daysInMonth),
+                    'sheet_data' => $this->sheet->compute($jenis, $items, $opening, $this->sheet->entries($induk, $jenis, $month, $year, $items, $record), $this->sheet->pemakaian($induk, $jenis, $month, $year, $items), $daysInMonth),
                 ];
             },
         );

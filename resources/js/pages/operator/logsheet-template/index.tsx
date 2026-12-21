@@ -48,6 +48,8 @@ type SheetDef = {
     summary: boolean;
     /** MAX / MIN rows only; the lembar stays due every hour. */
     min_max?: boolean;
+    /** Past hours never lock: the lembar stays fillable and editable (Logsheet CBM PLTD Langara). */
+    always_open?: boolean;
     slots: string[];
     /** Status mesin besides OPS in which the lembar is still filled (user, 2026-12-11: CCR 2 while RSH). */
     fill_statuses?: string[];
@@ -512,6 +514,7 @@ function TemplateEditor({
                     interval: sheet.interval,
                     summary: sheet.summary,
                     min_max: sheet.min_max ?? false,
+                    always_open: sheet.always_open ?? false,
                     slots: sheet.slots,
                     fill_statuses: sheet.fill_statuses ?? [],
                 })),
@@ -1045,6 +1048,21 @@ function TemplateEditor({
                                     }
                                 />
                                 Baris MAX / MIN
+                            </label>
+                            <label
+                                className="flex h-9 items-center gap-2 text-[13px]"
+                                title="Jam yang sudah lewat tidak dikunci: lembar ini selalu dapat diisi dan diubah."
+                            >
+                                <Checkbox
+                                    checked={currentSheet.always_open ?? false}
+                                    disabled={readOnly}
+                                    onCheckedChange={(v) =>
+                                        updateSheet(currentSheet.key, {
+                                            always_open: v === true,
+                                        })
+                                    }
+                                />
+                                Jam selalu terbuka
                             </label>
                             <label
                                 className="flex h-9 items-center gap-2 text-[13px]"

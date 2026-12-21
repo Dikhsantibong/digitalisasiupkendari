@@ -269,7 +269,7 @@ class OperasiDashboard
 
             $record = $this->persediaan->record($unit, PersediaanJenis::Bbm, $month, $year);
             $opening = $this->persediaan->openingOf($record, $this->persediaan->carriedOpening($unit, PersediaanJenis::Bbm, $month, $year, $items), $items);
-            $sheet = $this->persediaan->compute(PersediaanJenis::Bbm, $items, $opening, $record?->entries ?? [], $this->persediaan->pemakaian($unit, PersediaanJenis::Bbm, $month, $year, $items), $daysInMonth);
+            $sheet = $this->persediaan->compute(PersediaanJenis::Bbm, $items, $opening, $this->persediaan->entries($unit, PersediaanJenis::Bbm, $month, $year, $items, $record), $this->persediaan->pemakaian($unit, PersediaanJenis::Bbm, $month, $year, $items), $daysInMonth);
 
             foreach ($sheet as $code => $block) {
                 $code = (string) $code;

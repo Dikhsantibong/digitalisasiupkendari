@@ -6,6 +6,7 @@ use App\Enums\FuelType;
 use App\Enums\RoleName;
 use App\Models\DailyEngineReport;
 use App\Models\Machine;
+use App\Models\Operasi5s5rJadwal;
 use App\Models\OperasiDataTeknis;
 use App\Models\OperasiInstruksiKerja;
 use App\Models\OperasiPembuatanIk;
@@ -53,6 +54,21 @@ class ResumeStatistikDataTest extends TestCase
 
         $this->assertSame(30, $rows['Input Data Aplikasi Pembangkit']['target']);
         $this->assertSame(0, $rows['Input Data Aplikasi Pembangkit']['realisasi']);
+    }
+
+    public function test_resume_counts_the_5s5r_jadwal_only_once_it_is_saved(): void
+    {
+        $unit = Unit::factory()->create();
+        $row = fn (): array => collect(app(OperasiReportTables::class)->build($unit, 11, 2026, 0)['resume']['rows'])->keyBy('deskripsi')['Jadwal 5S5R'];
+
+        // The default rows (one per regu, target 4) printed before saving do not count.
+        $this->assertSame([0, 0], [$row()['target'], $row()['realisasi']]);
+
+        Operasi5s5rJadwal::query()->create(['unit_id' => $unit->id, 'year' => 2026, 'month' => 11, 'pelaksana' => 'Regu A', 'shift' => 'A', 'rencana' => [3, 10], 'realisasi' => [3], 'target' => 4, 'sort_order' => 1]);
+        Operasi5s5rJadwal::query()->create(['unit_id' => $unit->id, 'year' => 2026, 'month' => 11, 'pelaksana' => 'Regu B', 'shift' => 'B', 'rencana' => [4, 11], 'realisasi' => [], 'target' => 0, 'sort_order' => 2]);
+
+        // Saved: target 4 (Regu A) + 2 planned days (Regu B, no target), realisasi 1.
+        $this->assertSame([6, 1], [$row()['target'], $row()['realisasi']]);
     }
 
     public function test_resume_pulls_genuine_engine_days_ik_data_teknis_and_performance_test_realisasi(): void

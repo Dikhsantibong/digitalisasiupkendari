@@ -27,6 +27,7 @@ use App\Models\User;
 use App\Models\WorkScheduleEntry;
 use App\Services\Har\P0P5Formulir;
 use App\Services\Operasi\PatrolCheckJadwalSync;
+use App\Services\Operasi\PatrolCheckMachineState;
 use App\Services\Operator\PresenceRecorder;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -44,6 +45,9 @@ use Illuminate\Support\Collection;
 class ScheduleTaskTracker
 {
     public function __construct(private readonly ScheduleCatalog $catalog) {}
+
+    /** Status mesin per shift for the Patrol Check Operasi (loaded on first use). */
+    private ?PatrolCheckMachineState $patrolMachineState = null;
 
     /**
      * All today's scheduled duties assigned to the given user (by employee_id or regu),
@@ -1108,7 +1112,14 @@ class ScheduleTaskTracker
 
         $code = $row instanceof OperasiPatrolCheckJadwal ? self::cellValue($row->rencana, $date->day) : null;
 
-        return app(PatrolCheckJadwalSync::class)->isDone($unitId, $date, $regu, $code);
+        if (app(PatrolCheckJadwalSync::class)->isDone($unitId, $date, $regu, $code)) {
+            return true;
+        }
+
+        // Not due while every machine of the unit was stopped during the shift (status mesin, user 2026-12-22).
+        $this->patrolMachineState ??= app(PatrolCheckMachineState::class);
+
+        return $this->patrolMachineState->noMachineRunning($unitId, $date, $code);
     }
 
     private function isOperasiFlmCompleted(

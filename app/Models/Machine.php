@@ -33,6 +33,16 @@ use Illuminate\Support\Carbon;
  * @property string|null $generator_kva
  * @property string|null $generator_cos_phi
  * @property string|null $capacity_kw
+ * @property int|null $tahun_operasi Tahun awal operasi (Data Pembangkit)
+ * @property string|null $trafo_merk Trafo step up
+ * @property string|null $trafo_tegangan Trafo step up HV/LV (kV), e.g. "20/6,3"
+ * @property string|null $trafo_kapasitas_kva
+ * @property string|null $sistem e.g. "SUB SISTEM KENDARI"
+ * @property string|null $tegangan_jaringan TM / TR / TT
+ * @property string|null $daya_mampu_gross_kw
+ * @property string|null $daya_mampu_netto_kw Daya mampu netto / pasok
+ * @property string|null $status_pembangkit e.g. NO, MOH, PO, MB
+ * @property Carbon|null $slo_expired_at
  * @property string $kwh_faktor_kali_produksi
  * @property string $kwh_faktor_kali_ps
  * @property bool $is_active
@@ -59,13 +69,23 @@ use Illuminate\Support\Carbon;
     'engine_hp',
     'engine_rpm',
     'tahun_pembuatan',
+    'tahun_operasi',
     'generator_merk',
     'generator_type',
     'generator_serial_number',
     'generator_volt',
     'generator_kva',
     'generator_cos_phi',
+    'trafo_merk',
+    'trafo_tegangan',
+    'trafo_kapasitas_kva',
+    'sistem',
+    'tegangan_jaringan',
     'capacity_kw',
+    'daya_mampu_gross_kw',
+    'daya_mampu_netto_kw',
+    'status_pembangkit',
+    'slo_expired_at',
     'kwh_faktor_kali_produksi',
     'kwh_faktor_kali_ps',
     'is_active',
@@ -86,6 +106,11 @@ class Machine extends Model
             'kwh_faktor_kali_ps' => 'decimal:4',
             'engine_rpm' => 'integer',
             'tahun_pembuatan' => 'integer',
+            'tahun_operasi' => 'integer',
+            'trafo_kapasitas_kva' => 'decimal:2',
+            'daya_mampu_gross_kw' => 'decimal:2',
+            'daya_mampu_netto_kw' => 'decimal:2',
+            'slo_expired_at' => 'date',
             'generator_volt' => 'integer',
             'generator_kva' => 'decimal:2',
             'generator_cos_phi' => 'decimal:2',

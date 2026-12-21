@@ -10,6 +10,7 @@ import { ScheduleTaskBanner } from '@/components/notifications/schedule-tasks';
 import { AttendanceAlertBanner } from '@/components/operator/attendance-alert-banner';
 import { LogsheetAlertBanner } from '@/components/operator/logsheet-alert-banner';
 import { MutasiAlertBanner } from '@/components/operator/mutasi-alert-banner';
+import { SheetClipboard } from '@/components/sheet-clipboard';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useMobileModuleCandidate } from '@/hooks/use-mobile-module';
 import AppLayoutTemplate from '@/layouts/app/app-sidebar-layout';
@@ -21,6 +22,9 @@ import { syncAuthState } from '@/lib/session-guard';
 import type { Auth, BreadcrumbItem } from '@/types';
 
 /** Pages whose hand-built input tables become cards on a phone (MobileTableCards). */
+/** Pages whose input tables copy & paste like Excel on the desktop (Input Operasi, Akses 2). */
+const SHEET_CLIPBOARD_PAGES = /^pengusahaan\/operasi\//;
+
 const TABLE_CARD_PAGES =
     /^(k3|pengusahaan\/(k3|har|operasi)|operasi\/(jadwal|input)|har\/(jadwal|input|formulir)|pdm\/(jadwal|input)|logistik\/(jadwal|input))\//;
 
@@ -71,7 +75,13 @@ function AppLayoutContent({
             <MobileTableCards
                 enabled={isMobile && TABLE_CARD_PAGES.test(component)}
             >
-                {children}
+                {SHEET_CLIPBOARD_PAGES.test(component) ? (
+                    <SheetClipboard enabled={!isMobile}>
+                        {children}
+                    </SheetClipboard>
+                ) : (
+                    children
+                )}
             </MobileTableCards>
         </>
     );

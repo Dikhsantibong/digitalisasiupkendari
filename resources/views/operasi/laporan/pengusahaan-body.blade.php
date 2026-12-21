@@ -1,7 +1,7 @@
 @php
     /**
-     * Laporan Operasi: sampul, lembar pengesahan,
-     * daftar isi, then every chapter of OperasiPengusahaanBook in the unit's
+     * Laporan Operasi: sampul, daftar isi (no Lembar Pengesahan — user
+     * 2026-12-22; the approvals stay in the report workflow), then every chapter of OperasiPengusahaanBook in the unit's
      * filing order. Each part is one `.op-p-section` block (with
      * `.op-p-landscape` when it prints landscape); the PDF export renders them
      * in order and merges the portrait and landscape pages
@@ -26,45 +26,6 @@
         'monthName' => $period['month_name'] ?? '',
         'year' => $period['year'] ?? '',
     ])
-</div>
-
-<div class="page-break"></div>
-
-<div class="op-p-section" id="bab-pengesahan">
-    <div class="section-box">
-        <table class="page-kop-table">
-            <tr>
-                <td class="page-kop-logo"><img src="/logo/sidebar-logo.png" alt="PLN"></td>
-                <td class="page-kop-center">
-                    <div class="pk-unit">PT PLN NUSANTARA POWER &bull; UP KENDARI</div>
-                    <div class="pk-title">LEMBAR PENGESAHAN LAPORAN OPERASI</div>
-                    <div style="font-size: 8.5px; color: #475569;">Unit: {{ $unit['name'] ?? '' }} &bull; Periode: {{ $period['label'] ?? '' }}</div>
-                </td>
-                <td class="page-kop-meta">
-                    <div>No. Dokumen: {{ $number }}</div>
-                    <div>Edisi / Revisi: 01 / 00</div>
-                </td>
-            </tr>
-        </table>
-
-        <div style="margin: 25px 0 20px 0; font-size: 9.5px; line-height: 1.6; text-align: justify;">
-            <p>
-                Dokumen <strong>Laporan Operasi</strong> ini memuat ikhtisar sentral, berita acara,
-                rekap dan rincian bahan bakar &amp; pelumas, neraca daya, beban, data kinerja, jam operasi / pemeliharaan / gangguan,
-                kWh, tara kalor, SFC dan TUG 9 pada <strong>{{ $unit['name'] ?? 'Unit Pembangkit' }}</strong> untuk periode
-                <strong>{{ $period['label'] ?? '' }}</strong>.
-            </p>
-            <p style="margin-top: 10px;">
-                Setiap bagian adalah lembar dari menu Operasi yang bersangkutan, telah diperiksa kebenarannya,
-                dan disahkan oleh pejabat yang berwenang di bawah ini.
-            </p>
-        </div>
-
-        <div style="margin-top: 40px;">
-            <div style="text-align: right; font-size: 9px; margin-bottom: 15px;">Kendari, {{ $period['formatted_date'] ?? '' }}</div>
-            @include('operasi.laporan.partials.pengusahaan-signatures', ['signatories' => $signatories])
-        </div>
-    </div>
 </div>
 
 <div class="page-break"></div>

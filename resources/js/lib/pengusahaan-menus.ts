@@ -27,11 +27,14 @@ import {
     NotebookPen,
     PackageSearch,
     Plug,
+    Power,
     ShieldAlert,
     ShieldCheck,
     Signpost,
     SquarePen,
     Timer,
+    Hourglass,
+    Truck,
     UserCheck,
     UserX,
     Wrench,
@@ -74,6 +77,7 @@ import operasiPengusahaanBeritaAcara from '@/routes/operasi/pengusahaan/berita-a
 import operasiPengusahaanDailyReport from '@/routes/operasi/pengusahaan/daily-report';
 import operasiPengusahaanEnergiDibangkit from '@/routes/operasi/pengusahaan/energi-dibangkit';
 import operasiPengusahaanEnergiPemakaianSendiri from '@/routes/operasi/pengusahaan/energi-pemakaian-sendiri';
+import operasiPengusahaanFjk from '@/routes/operasi/pengusahaan/fjk';
 import operasiPengusahaanInventarisMesin from '@/routes/operasi/pengusahaan/inventaris-mesin';
 import operasiPengusahaanJamPembangkit from '@/routes/operasi/pengusahaan/jam-pembangkit';
 import operasiPengusahaanKaliGangguan from '@/routes/operasi/pengusahaan/kali-gangguan';
@@ -90,10 +94,12 @@ import operasiPengusahaanPersediaanBbm from '@/routes/operasi/pengusahaan/persed
 import operasiPengusahaanPersediaanPelumas from '@/routes/operasi/pengusahaan/persediaan-pelumas';
 import operasiPengusahaanRekapBbm from '@/routes/operasi/pengusahaan/rekap-bbm';
 import operasiPengusahaanRekapPelumas from '@/routes/operasi/pengusahaan/rekap-pelumas';
+import operasiPengusahaanRekapPenerimaanBbm from '@/routes/operasi/pengusahaan/rekap-penerimaan-bbm';
 import operasiPengusahaanSfc from '@/routes/operasi/pengusahaan/sfc';
 import operasiPengusahaanSfcNetto from '@/routes/operasi/pengusahaan/sfc-netto';
 import operasiPengusahaanStandKwh from '@/routes/operasi/pengusahaan/stand-kwh';
 import operasiPengusahaanStandMeter from '@/routes/operasi/pengusahaan/stand-meter';
+import operasiPengusahaanStartStopMesin from '@/routes/operasi/pengusahaan/start-stop-mesin';
 import operasiPengusahaanTaraKalor from '@/routes/operasi/pengusahaan/tara-kalor';
 import operasiPengusahaanTugBbm from '@/routes/operasi/pengusahaan/tug-bbm';
 import operasiPengusahaanTugPelumas from '@/routes/operasi/pengusahaan/tug-pelumas';
@@ -316,6 +322,18 @@ const MENUS: PengusahaanMenu[] = [
         module: 'operasi',
         section: 'input',
         group: 'Bahan Bakar',
+        title: 'Rekap Penerimaan BBM',
+        description:
+            'Penerimaan BBM via mobil transportir & kapal dari inputan Fuel Facility; bisa dikoreksi dan ditambah tanpa mengubah data Fuel Facility.',
+        icon: Truck,
+        href: operasiPengusahaanRekapPenerimaanBbm.index().url,
+        permission: 'operasi.pengusahaan.view',
+        component: 'pengusahaan/operasi/rekap-penerimaan-bbm/index',
+    },
+    {
+        module: 'operasi',
+        section: 'input',
+        group: 'Bahan Bakar',
         title: 'Persediaan Bahan Bakar',
         description:
             'Persediaan awal, penerimaan, pemakaian, pengiriman dan saldo akhir BBM per hari, dengan rekap Periode I–IV.',
@@ -351,6 +369,17 @@ const MENUS: PengusahaanMenu[] = [
     {
         module: 'operasi',
         section: 'input',
+        title: 'Start Stop Mesin',
+        description:
+            'Jam start, CBG on, CBG off dan stop tiap mesin dari inputan Start Stop operator; bisa ditambah dan dikoreksi di sini.',
+        icon: Power,
+        href: operasiPengusahaanStartStopMesin.index().url,
+        permission: 'operasi.pengusahaan.view',
+        component: 'pengusahaan/operasi/start-stop-mesin/index',
+    },
+    {
+        module: 'operasi',
+        section: 'input',
         title: 'Jam Pembangkit',
         description:
             'Jam operasi, pemeliharaan (PO), gangguan dan siap operasi tiap mesin per hari dalam satu tabel; bisa diambil dari Star-Stop.',
@@ -358,6 +387,17 @@ const MENUS: PengusahaanMenu[] = [
         href: operasiPengusahaanJamPembangkit.index().url,
         permission: 'operasi.pengusahaan.view',
         component: 'pengusahaan/operasi/jam-pembangkit/index',
+    },
+    {
+        module: 'operasi',
+        section: 'input',
+        title: 'FJK Mesin',
+        description:
+            'Realisasi jam kerja bulanan tiap mesin (JK, JSMO, JSI, JSB, TO/SO/MO); JK dari Jam Pembangkit dan bisa dikoreksi.',
+        icon: Hourglass,
+        href: operasiPengusahaanFjk.index().url,
+        permission: 'operasi.pengusahaan.view',
+        component: 'pengusahaan/operasi/fjk/index',
     },
     {
         module: 'operasi',

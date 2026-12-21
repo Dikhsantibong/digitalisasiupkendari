@@ -28,11 +28,20 @@ use Illuminate\Support\Collection;
  * as the reading is not filled and the machine is OPS. Shown as a panel on
  * every page (pendingFor → prop `logsheetAlert`) and pushed once per hour by
  * notifications:send-reminders (run).
+ *
+ * In the last CLOSING_WITHIN_MINUTES before an hour locks (user, 2026-12-22)
+ * the panel and one more push warn that it is about to lock: fill it, or
+ * update the status mesin when the machine is not operating (a non-OPS status
+ * ends the reminder). A lembar that never locks (`always_open`) has no such
+ * warning.
  */
 class LogsheetReminders
 {
     /** After this many minutes the reading counts as late (the panel turns red). */
     public const LATE_AFTER_MINUTES = 30;
+
+    /** This many minutes before an hour locks, the reminder warns that it is about to lock. */
+    public const CLOSING_WITHIN_MINUTES = 30;
 
     public function __construct(private ReminderSender $sender) {}
 
@@ -77,6 +86,19 @@ class LogsheetReminders
             if ($this->sender->send($user, $reminder)) {
                 $sent++;
             }
+
+            // One more push per hour about to lock: fill it or update the status mesin.
+            $closing = $pending['closing'];
+            if ($closing !== null && $this->sender->send($user, new ReminderNotification(
+                NotificationCategory::Jadwal,
+                'operator',
+                $closing['title'],
+                $closing['message'],
+                $closing['url'],
+                "logsheet-closing:{$closing['due_at']}",
+            ))) {
+                $sent++;
+            }
         }
 
         return $sent;
@@ -92,7 +114,8 @@ class LogsheetReminders
      *     url: string,
      *     late: bool,
      *     key: string,
-     *     items: list<array{engine_id: int, machine: string, sheet_key: string, sheet: string, interval: string|null, slot: string, log_date: string, due_at: string, deadline: string, late: bool, url: string}>
+     *     closing: array{title: string, message: string, url: string, slot: string, due_at: string, deadline: string}|null,
+     *     items: list<array{engine_id: int, machine: string, sheet_key: string, sheet: string, interval: string|null, slot: string, log_date: string, due_at: string, deadline: string, late: bool, closing: bool, url: string}>
      * }|null
      */
     public function pendingFor(User $user, CarbonInterface $now): ?array
@@ -202,6 +225,8 @@ class LogsheetReminders
                 'due_at' => $d['at']->format('Y-m-d H:i'),
                 'deadline' => $d['deadline']->format('H:i'),
                 'late' => $local->greaterThanOrEqualTo($d['at']->copy()->addMinutes(self::LATE_AFTER_MINUTES)),
+                'closing' => ! ($d['sheet']['always_open'] ?? false)
+                    && $local->greaterThanOrEqualTo($d['deadline']->copy()->subMinutes(self::CLOSING_WITHIN_MINUTES)),
                 'url' => route('operator.logsheet.index', [
                     'unit_id' => $employee->unit_id,
                     'engine_id' => $d['machine']->id,
@@ -226,7 +251,36 @@ class LogsheetReminders
             'url' => $newest['url'],
             'late' => $late,
             'key' => $newest['due_at'],
+            'closing' => $this->closingWarning($items),
             'items' => $items,
+        ];
+    }
+
+    /**
+     * The warning for the hour that locks first, when it is within
+     * CLOSING_WITHIN_MINUTES of locking.
+     *
+     * @param  list<array{machine: string, slot: string, due_at: string, deadline: string, closing: bool, url: string}>  $items
+     * @return array{title: string, message: string, url: string, slot: string, due_at: string, deadline: string}|null
+     */
+    private function closingWarning(array $items): ?array
+    {
+        $closing = collect($items)->where('closing', true)->sortBy('due_at')->values();
+        if ($closing->isEmpty()) {
+            return null;
+        }
+
+        $first = $closing->first();
+        $sameHour = $closing->where('due_at', $first['due_at']);
+
+        return [
+            'title' => "Logsheet jam {$first['slot']} segera terkunci pukul {$first['deadline']}",
+            'message' => $sameHour->count().' lembar jam '.$first['slot'].' belum diisi ('.$sameHour->pluck('machine')->unique()->implode(', ').'). '
+                .'Isi logsheet-nya, atau perbarui status mesin (RSH / FO / MO / PO / MB) bila mesin tidak beroperasi, sebelum pukul '.$first['deadline'].' WITA.',
+            'url' => $first['url'],
+            'slot' => $first['slot'],
+            'due_at' => $first['due_at'],
+            'deadline' => $first['deadline'],
         ];
     }
 

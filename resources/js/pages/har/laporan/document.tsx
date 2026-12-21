@@ -62,6 +62,7 @@ export default function HarLaporanDocument({
                 regenerateUrl={document.regenerate().url}
                 saveExtra={{ unit_id: filters.unit_id, month: filters.month, year: filters.year }}
                 workflow={workflow}
+                allowGrid={false}
             />
         </>
     );

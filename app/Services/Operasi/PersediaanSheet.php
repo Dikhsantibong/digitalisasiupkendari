@@ -3,6 +3,7 @@
 namespace App\Services\Operasi;
 
 use App\Enums\PersediaanJenis;
+use App\Models\FuelFacilityBbmReceipt;
 use App\Models\OperasiPemakaianBbm;
 use App\Models\OperasiPemakaianPelumas;
 use App\Models\OperasiPersediaan;
@@ -19,8 +20,11 @@ use Illuminate\Support\Carbon;
  * three periods of Pemakaian Pelumas (1–10, 11–20, 21–end).
  *
  * PEMAKAIAN always comes from the month's Pemakaian sheet; the opening stock
- * is the previous month's saldo akhir unless it was corrected here. Every
- * figure is computed here, never trusted from the browser.
+ * is the previous month's saldo akhir unless it was corrected here. BBM
+ * PENERIMAAN comes from Fuel Facility's Penerimaan BBM (user, 2026-12-22);
+ * only the cells typed differently here are stored, as corrections, so the
+ * Fuel Facility receipts are never changed and stay in sync. Every figure is
+ * computed here, never trusted from the browser.
  */
 class PersediaanSheet
 {
@@ -139,6 +143,160 @@ class PersediaanSheet
     }
 
     /**
+     * Daily BBM PENERIMAAN per jenis BBM from Fuel Facility's Penerimaan BBM
+     * (Via Mobil / Via Kapal): `volume_angkut` liters on the receipt's tanggal,
+     * under the jenis BBM of its `tanki_storage` tank. A tank not in the master
+     * goes to the jenis named in it (e.g. "Tangki HSD"), else to the first jenis.
+     * Pelumas has no such source.
+     *
+     * @param  list<array{key: string, name?: string}>  $items
+     * @return array<string, array<int, float>>
+     */
+    public function fuelFacilityPenerimaan(Unit $unit, PersediaanJenis $jenis, int $month, int $year, array $items): array
+    {
+        if ($jenis !== PersediaanJenis::Bbm || $items === []) {
+            return [];
+        }
+
+        $receipts = FuelFacilityBbmReceipt::query()
+            ->where('unit_id', $unit->id)
+            ->whereYear('tanggal', $year)
+            ->whereMonth('tanggal', $month)
+            ->get(['id', 'unit_id', 'tanggal', 'volume_angkut', 'tanki_storage']);
+
+        if ($receipts->isEmpty()) {
+            return [];
+        }
+
+        $keys = array_column($items, 'key');
+        $tankCodes = $this->fuels->tankCodes($unit);
+        $received = [];
+
+        foreach ($receipts as $receipt) {
+            $liters = self::liters($receipt->volume_angkut);
+
+            if ($liters <= 0) {
+                continue;
+            }
+
+            $key = $this->itemOfTank((string) $receipt->tanki_storage, $tankCodes, $items) ?? $keys[0];
+            $day = (int) $receipt->tanggal->day;
+            $received[$key][$day] = round(($received[$key][$day] ?? 0) + $liters, 2);
+        }
+
+        foreach ($received as &$days) {
+            ksort($days);
+        }
+
+        return $received;
+    }
+
+    /**
+     * The entries the sheet runs on: the stored ones, plus the Fuel Facility
+     * PENERIMAAN on every day whose penerimaan was not corrected here.
+     *
+     * @param  array<array-key, mixed>  $stored
+     * @param  array<string, array<int, float>>  $source
+     * @return array<string, array<int, array<string, float>>>
+     */
+    public function withPenerimaanSource(array $stored, array $source): array
+    {
+        $entries = $stored;
+
+        foreach ($source as $key => $days) {
+            foreach ($days as $day => $amount) {
+                if (! is_array($entries[$key][$day] ?? null) || ! array_key_exists('penerimaan', $entries[$key][$day])) {
+                    $entries[$key][$day]['penerimaan'] = $amount;
+                }
+            }
+
+            ksort($entries[$key]);
+        }
+
+        return $entries;
+    }
+
+    /**
+     * {@see self::withPenerimaanSource()} for the stored record of the month.
+     *
+     * @param  list<array{key: string, name?: string}>  $items
+     * @return array<array-key, mixed>
+     */
+    public function entries(Unit $unit, PersediaanJenis $jenis, int $month, int $year, array $items, ?OperasiPersediaan $record): array
+    {
+        return $this->withPenerimaanSource($record?->entries ?? [], $this->fuelFacilityPenerimaan($unit, $jenis, $month, $year, $items));
+    }
+
+    /**
+     * Liters in a free-text volume: "16.000", "16000 L", "16.000,5", "16 KL"
+     * (a kilo liter figure below 1 000 is multiplied by 1 000).
+     */
+    public static function liters(?string $text): float
+    {
+        $text = trim((string) $text);
+        $number = (string) preg_replace('/[^\d.,]/', '', $text);
+
+        if ($number === '' || preg_match('/\d/', $number) !== 1) {
+            return 0.0;
+        }
+
+        $lastDot = strrpos($number, '.');
+        $lastComma = strrpos($number, ',');
+
+        if ($lastDot !== false && $lastComma !== false) {
+            // Both: the last one is the decimal separator.
+            $decimal = $lastComma > $lastDot ? ',' : '.';
+            $thousands = $decimal === ',' ? '.' : ',';
+            $number = str_replace([$thousands, $decimal], ['', '.'], $number);
+        } elseif ($lastDot !== false || $lastComma !== false) {
+            $separator = $lastDot !== false ? '.' : ',';
+            $number = preg_match('/^\d{1,3}('.preg_quote($separator, '/').'\d{3})+$/', $number) === 1
+                ? str_replace($separator, '', $number)
+                : str_replace($separator, '.', $number);
+        }
+
+        $liters = (float) $number;
+
+        if ($liters > 0 && $liters < 1000 && preg_match('/\bk\s*l\b|kilo/i', $text) === 1) {
+            $liters *= 1000;
+        }
+
+        return round($liters, 2);
+    }
+
+    /**
+     * @param  array<string, string>  $tankCodes  upper-case tank name => jenis BBM code
+     * @param  list<array{key: string, name?: string}>  $items
+     */
+    private function itemOfTank(string $tank, array $tankCodes, array $items): ?string
+    {
+        $keys = array_column($items, 'key');
+        $code = $tankCodes[strtoupper(trim($tank))] ?? null;
+
+        if ($code !== null) {
+            foreach ($keys as $key) {
+                if (strcasecmp($key, $code) === 0) {
+                    return $key;
+                }
+            }
+        }
+
+        if (count($keys) === 1) {
+            return $keys[0];
+        }
+
+        foreach ($items as $item) {
+            foreach (array_filter([$item['key'], $item['name'] ?? null]) as $label) {
+                if (preg_match('/\b'.preg_quote((string) $label, '/').'\b/i', $tank) === 1) {
+                    return $item['key'];
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * The opening stock per item carried from the previous month's saldo
      * akhir (null when that month has no sheet).
      *
@@ -155,7 +313,7 @@ class PersediaanSheet
         }
 
         $opening = $this->openingOf($record, $this->carriedOpening($unit, $jenis, $previous->month, $previous->year, $items, $depth + 1), $items);
-        $sheet = $this->compute($jenis, $items, $opening, $record->entries ?? [], $this->pemakaian($unit, $jenis, $previous->month, $previous->year, $items), $previous->daysInMonth);
+        $sheet = $this->compute($jenis, $items, $opening, $this->entries($unit, $jenis, $previous->month, $previous->year, $items, $record), $this->pemakaian($unit, $jenis, $previous->month, $previous->year, $items), $previous->daysInMonth);
 
         return array_map(fn (array $block): float => $block['total']['akhir'], $sheet);
     }
@@ -182,20 +340,26 @@ class PersediaanSheet
 
     /**
      * Keep only the typed-in cells of this sheet's items with a positive amount.
+     * With a PENERIMAAN source (Fuel Facility), a penerimaan is kept only where
+     * it differs from the source — a blank cell on a day the source has liters
+     * is kept as a 0 correction.
      *
      * @param  array<array-key, mixed>  $entries
      * @param  list<array{key: string}>  $items
+     * @param  array<string, array<int, float>>  $penerimaanSource
      * @return array<string, array<int, array<string, float>>>
      */
-    public function sanitize(PersediaanJenis $jenis, array $entries, array $items, int $daysInMonth): array
+    public function sanitize(PersediaanJenis $jenis, array $entries, array $items, int $daysInMonth, array $penerimaanSource = []): array
     {
         $clean = [];
 
         foreach ($items as $item) {
             $days = $entries[$item['key']] ?? null;
+            $source = $penerimaanSource[$item['key']] ?? [];
+            $days = is_array($days) ? $days : [];
 
-            if (! is_array($days)) {
-                continue;
+            foreach (array_keys($source) as $day) {
+                $days[$day] ??= [];
             }
 
             foreach ($days as $day => $fields) {
@@ -207,6 +371,14 @@ class PersediaanSheet
 
                 foreach ($this->fields($jenis) as $field) {
                     $amount = is_numeric($fields[$field] ?? null) ? round((float) $fields[$field], 2) : 0.0;
+
+                    if ($field === 'penerimaan' && $penerimaanSource !== []) {
+                        if ($amount !== round((float) ($source[$day] ?? 0), 2)) {
+                            $clean[$item['key']][$day][$field] = $amount;
+                        }
+
+                        continue;
+                    }
 
                     if ($amount > 0) {
                         $clean[$item['key']][$day][$field] = $amount;

@@ -49,7 +49,153 @@ class BeritaAcaraBuilder
             BeritaAcaraType::Hsd, BeritaAcaraType::Mfo => $this->buildFuel($unit, $type, $month, $year),
             BeritaAcaraType::Pelumas => $this->buildLubricant($unit, $month, $year),
             BeritaAcaraType::Feeder => $this->buildFeeder($unit, $month, $year),
+            BeritaAcaraType::TransaksiEnergi => $this->buildEnergyTransaction($unit, $month, $year),
         };
+    }
+
+    /** The kWh / kVarh meters of a mesin on the BA Transaksi Energi, in print order. */
+    public const ENERGY_METERS = ['kwh_out', 'kvarh_out', 'kwh_in', 'kvarh_in'];
+
+    /**
+     * BA Pengiriman/Transaksi Energi Listrik (user, 2026-12-22): per mesin the
+     * kWh Out (Export) stand at the start of the month and of the next month
+     * (pencatatan pkl 10:00), its faktor kali and meter transaksi — the
+     * production meter of Stand kWh Meter Transfer Pricing (KwhSheet). kVarh
+     * Out, kWh In and kVarh In are not recorded in the system: they stay
+     * empty for the user to fill. The PS row is the month's pemakaian sendiri
+     * meter; Total kWh (NETT) = kWh Out − kWh In − kWh PS.
+     *
+     * @return array<string, mixed>
+     */
+    private function buildEnergyTransaction(Unit $unit, int $month, int $year): array
+    {
+        $start = Carbon::create($year, $month, 1)->startOfDay();
+        $next = $start->copy()->addMonthNoOverflow();
+        $transfer = app(KwhSheet::class)->transferPricing($unit, $month, $year);
+        $empty = ['awal' => null, 'akhir' => null, 'f_kali' => null, 'hasil' => null];
+
+        $countByMerk = [];
+        $rows = [];
+        foreach ($transfer['produksi'] as $line) {
+            [$merk, $number] = $this->machineMerkAndNumber((string) $line['name'], $line['merk'] ?? null);
+            $countByMerk[$merk] = ($countByMerk[$merk] ?? 0) + 1;
+
+            $rows[] = [
+                'machine_id' => $line['id'],
+                'merk' => $merk,
+                'unit' => $number ?? (string) $countByMerk[$merk],
+                'kwh_out' => [
+                    'awal' => $line['stand_awal'],
+                    'akhir' => $line['stand_akhir'],
+                    'f_kali' => $line['faktor_kali'],
+                    'hasil' => $line['hasil'],
+                ],
+                'kvarh_out' => $empty,
+                'kwh_in' => $empty,
+                'kvarh_in' => $empty,
+            ];
+        }
+
+        $ps = $transfer['total_ps'];
+        $periodLabel = fn (Carbon $date): string => '01 '.Indonesian::monthName((int) $date->month).' '.$date->year;
+        $place = trim((string) preg_replace('/^(PLT[A-Z]*|UL)\s+/i', '', $unit->name)) ?: $unit->name;
+        $unit->loadMissing('serviceUnit:id,name');
+
+        return [
+            ...$this->commonPayload($unit, BeritaAcaraType::TransaksiEnergi, $month, $year),
+            'is_fuel' => false,
+            'is_feeder' => false,
+            'is_transaksi_energi' => true,
+            'print_place_date' => $place.', '.Indonesian::longDate($next),
+            'periode' => [
+                'bulan' => mb_strtoupper(Indonesian::monthName($month).' '.$year),
+                'pencatatan' => mb_strtoupper($periodLabel($start).' - '.$periodLabel($next)),
+                'jam' => '10:00',
+            ],
+            'energi_rows' => $rows,
+            'energi_ps' => $ps,
+            'energi_totals' => self::energyTotals($rows, $ps),
+            'pihak' => [
+                'pembangkit' => mb_strtoupper($unit->name),
+                'ul' => mb_strtoupper($unit->serviceUnit?->name ?? $unit->name),
+                'pln_instansi' => 'PT PLN (PERSERO) UID SULSELRABAR',
+                'pln_unit' => '',
+                'pln_nama' => '',
+                'pln_jabatan' => 'MANAGER',
+            ],
+            'catatan' => '',
+        ];
+    }
+
+    /**
+     * The JUMLAH rows of the BA Transaksi Energi.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return array{kwh_out: float, kvarh_out: float, kwh_in: float, kvarh_in: float, kwh_ps: float, nett: float}
+     */
+    public static function energyTotals(array $rows, float|int|string|null $ps): array
+    {
+        $sum = fn (string $meter): float => round(array_sum(array_map(fn (array $row): float => (float) ($row[$meter]['hasil'] ?? 0), $rows)), 2);
+        $totals = array_combine(self::ENERGY_METERS, array_map($sum, self::ENERGY_METERS));
+        $totals['kwh_ps'] = round((float) $ps, 2);
+        $totals['nett'] = round($totals['kwh_out'] - $totals['kwh_in'] - $totals['kwh_ps'], 2);
+
+        return $totals;
+    }
+
+    /**
+     * A BA Transaksi Energi as edited: each meter transaksi is (stand akhir −
+     * stand awal) × faktor kali (empty when a stand is missing), then the
+     * JUMLAH rows — so a saved form never prints figures that disagree.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function normalizeEnergyTransaction(array $data): array
+    {
+        $number = fn (mixed $value): ?float => is_numeric($value) ? (float) $value : null;
+
+        $data['energi_rows'] = array_values(array_map(function (mixed $row) use ($number): array {
+            $row = is_array($row) ? $row : [];
+            foreach (self::ENERGY_METERS as $meter) {
+                $reading = is_array($row[$meter] ?? null) ? $row[$meter] : [];
+                $awal = $number($reading['awal'] ?? null);
+                $akhir = $number($reading['akhir'] ?? null);
+                $kali = $number($reading['f_kali'] ?? null);
+                $row[$meter] = [
+                    'awal' => $awal,
+                    'akhir' => $akhir,
+                    'f_kali' => $kali,
+                    'hasil' => $awal === null || $akhir === null ? null : round(($akhir - $awal) * ($kali ?? 1.0), 2),
+                ];
+            }
+            $row['merk'] = (string) ($row['merk'] ?? '');
+            $row['unit'] = (string) ($row['unit'] ?? '');
+
+            return $row;
+        }, is_array($data['energi_rows'] ?? null) ? $data['energi_rows'] : []));
+
+        $data['energi_ps'] = $number($data['energi_ps'] ?? null);
+        $data['energi_totals'] = self::energyTotals($data['energi_rows'], $data['energi_ps']);
+
+        return $data;
+    }
+
+    /**
+     * "MAN #1" → ["MAN", "1"]; a name without a number keeps its merk and
+     * gets its place among the mesin of that merk.
+     *
+     * @return array{0: string, 1: string|null}
+     */
+    private function machineMerkAndNumber(string $name, ?string $merk): array
+    {
+        if (preg_match('/^(.*?)\s*#\s*(\S+)\s*$/u', $name, $matches) === 1 && trim($matches[1]) !== '') {
+            return [mb_strtoupper(trim($matches[1])), $matches[2]];
+        }
+
+        $base = trim((string) preg_replace('/\s*#\s*\S+\s*$/u', '', (string) $merk));
+
+        return [mb_strtoupper($base !== '' ? $base : $name), null];
     }
 
     /**

@@ -640,6 +640,34 @@ class ReportWorkflowTest extends TestCase
         }
     }
 
+    public function test_the_approvers_review_the_laporan_project_on_the_pdf_only_and_the_koordinator_keeps_editing(): void
+    {
+        $reviewOnly = function (User $user): bool {
+            $flag = null;
+            $this->actingAs($user)
+                ->get(route('har.laporan.document.edit', $this->target()))
+                ->assertOk()
+                ->assertInertia(function ($page) use (&$flag): void {
+                    $flag = $page->toArray()['props']['workflow']['review_only'];
+                });
+
+            return $flag;
+        };
+
+        // Draft: the Koordinator who composes it (and a maker without a jabatan) edit; the Project Leader only reviews.
+        $this->assertFalse($reviewOnly($this->signers[EmployeePosition::KoordinatorPemeliharaan->value]));
+        $this->assertFalse($reviewOnly($this->makers['har']));
+        $this->assertTrue($reviewOnly($this->signers[EmployeePosition::ProjectLeader->value]));
+
+        $this->submit('har');
+
+        // Disetujui Oleh (Project Leader) and Mengetahui (Team Leader, Manager UL): PDF preview only.
+        foreach ([EmployeePosition::ProjectLeader, EmployeePosition::TeamLeaderPemeliharaan, EmployeePosition::ManagerUl] as $position) {
+            $this->assertTrue($reviewOnly($this->signers[$position->value]), $position->value);
+        }
+        $this->assertFalse($reviewOnly($this->signers[EmployeePosition::KoordinatorPemeliharaan->value]));
+    }
+
     public function test_a_signer_without_the_module_permission_may_open_the_report_they_sign(): void
     {
         // TL Pemeliharaan approves (menyetujui) the PdM report without holding pdm.laporan.view.

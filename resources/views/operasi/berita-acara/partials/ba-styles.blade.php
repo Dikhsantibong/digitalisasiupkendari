@@ -39,3 +39,5 @@ body { font-size: 11px; color: #000; }
 .ba-flowmeter td.pemakaian, .ba-flowmeter th.pemakaian { background: #fff59d; }
 .ba-flowmeter tr.total td { font-weight: bold; background: #e0e0e0; }
 
+.ba-energi { font-size: 9.5px; }
+.ba-energi th, .ba-energi td { padding: 2px 4px; }

@@ -195,6 +195,29 @@ class ModuleResume
     }
 
     /**
+     * The Operasi figures of one unit for the Executive Summary of the Laporan
+     * Operasi (user, 2026-12-22): the same dashboard data as the resume — the
+     * formatted KPIs, the insight lines, the raw data and the machines — so
+     * the summary never re-derives a figure. Run inside the UL scope it covers
+     * the whole UL, like the report's chapters.
+     *
+     * @return array{kpis: list<array<string, mixed>>, insights: list<array<string, mixed>>, data: array<string, mixed>, machines: list<array<string, mixed>>}
+     */
+    public function operasiSummary(Unit $unit, int $month, int $year): array
+    {
+        $start = Carbon::create($year, $month, 1)->startOfDay();
+        $now = $start->isSameMonth(Carbon::now()) ? Carbon::now() : $start->copy()->endOfMonth();
+        $data = $this->operasi->build(new Collection([$unit]), $now, $this->fuels($unit), $this->lubricants($unit));
+
+        return [
+            'kpis' => $this->formatKpis($data['kpis']),
+            'insights' => $this->insights('operasi', $data),
+            'data' => $data,
+            'machines' => $this->operasiMachines($unit, $month, $year),
+        ];
+    }
+
+    /**
      * A value in the resume's number format (Laporan UL tables).
      */
     public function formatValue(float|int|null $value, string $format = 'number'): string

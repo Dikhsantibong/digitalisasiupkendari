@@ -8,15 +8,19 @@ use App\Enums\ScheduleGroupType;
 use App\Http\Controllers\Operasi\JadwalPatrolCheckController;
 use App\Models\AttendanceCode;
 use App\Models\Employee;
+use App\Models\Machine;
 use App\Models\OperasiPatrolCheckEntry;
 use App\Models\OperasiPatrolCheckJadwal;
 use App\Models\OperasiPatrolCheckMesin;
+use App\Models\OperatorLogsheet;
 use App\Models\Unit;
 use App\Models\User;
 use App\Models\WorkSchedule;
 use App\Models\WorkScheduleEntry;
+use App\Services\Notifications\ScheduleCatalog;
 use App\Services\Notifications\ScheduleReminders;
 use App\Services\Notifications\ScheduleTaskTracker;
+use App\Services\Operasi\PatrolCheckMachineState;
 use App\Services\Operator\PresenceRecorder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -226,6 +230,58 @@ class JadwalPatrolCheckTest extends TestCase
         app(ScheduleReminders::class)->run($later);
         $this->assertSame($beforeOp2, $operator2->notifications()->count());
         $this->assertGreaterThan($beforeOpB, $operatorB->notifications()->count());
+    }
+
+    public function test_kepatuhan_skips_the_patrol_check_of_a_shift_when_every_machine_was_not_operating(): void
+    {
+        $m1 = Machine::factory()->create(['unit_id' => $this->unit->id, 'is_active' => true, 'name' => 'MIRRLEES #1']);
+        $m2 = Machine::factory()->create(['unit_id' => $this->unit->id, 'is_active' => true, 'name' => 'MIRRLEES #2']);
+        Machine::factory()->create(['unit_id' => $this->unit->id, 'is_active' => false, 'name' => 'RUSAK']);
+
+        OperasiPatrolCheckJadwal::query()->create([
+            'unit_id' => $this->unit->id, 'year' => 2026, 'month' => 12, 'regu' => 'A',
+            'rencana' => ['10' => 'P', '11' => 'S', '12' => 'M', '15' => 'P'], 'realisasi' => [],
+        ]);
+        OperasiPatrolCheckJadwal::query()->create([
+            'unit_id' => $this->unit->id, 'year' => 2026, 'month' => 12, 'regu' => 'B',
+            'rencana' => ['10' => 'S', '11' => 'P'], 'realisasi' => [],
+        ]);
+
+        $status = fn (Machine $machine, string $date, array $statuses) => OperatorLogsheet::factory()->create([
+            'unit_id' => $this->unit->id, 'engine_id' => $machine->id, 'log_date' => $date,
+            'slot_statuses' => $statuses, 'machine_status' => end($statuses),
+        ]);
+        // 10th: both machines stopped all day (RSH / FO) -> no patrol check due.
+        $status($m1, '2026-12-10', ['01:00' => 'RSH']);
+        $status($m2, '2026-12-10', ['01:00' => 'FO']);
+        // 11th: MIRRLEES #1 goes OPS at 17:00 -> Sore (A) is due, Pagi (B) is not.
+        $status($m1, '2026-12-11', ['01:00' => 'RSH', '17:00' => 'OPS']);
+        $status($m2, '2026-12-11', ['01:00' => 'FO']);
+        // 12th Malam runs to 08:00 on the 13th; MIRRLEES #1 starts at 06:00 on the 13th -> due.
+        $status($m1, '2026-12-12', ['01:00' => 'RSH', '17:30' => 'RSH']);
+        $status($m2, '2026-12-12', ['01:00' => 'FO']);
+        $status($m1, '2026-12-13', ['06:00' => 'OPS']);
+        // 15th: MIRRLEES #1 MO; MIRRLEES #2 has no logsheet but stays FO from the days before -> not due.
+        $status($m1, '2026-12-15', ['01:00' => 'MO']);
+
+        $table = collect(app(ScheduleCatalog::class)->tables())->firstWhere('key', 'operasi:patrol-check');
+        $dates = collect([10, 11, 12, 15])->map(fn (int $day): Carbon => Carbon::create(2026, 12, $day, 0, 0, 0, PresenceRecorder::TIMEZONE))->all();
+        $missed = app(ScheduleTaskTracker::class)->auditMissedTasksForTable($table, $dates, [$this->unit->id], [$this->unit->id => $this->unit->name]);
+
+        $this->assertEqualsCanonicalizing(
+            ['2026-12-11|A', '2026-12-12|A'],
+            collect($missed)->map(fn (array $item): string => $item['date'].'|'.$item['regu'])->all(),
+        );
+
+        // The state service on its own.
+        $state = app(PatrolCheckMachineState::class);
+        $this->assertTrue($state->noMachineRunning($this->unit->id, Carbon::parse('2026-12-11'), 'P'));
+        $this->assertFalse($state->noMachineRunning($this->unit->id, Carbon::parse('2026-12-11'), 'S'));
+        $this->assertFalse($state->noMachineRunning($this->unit->id, Carbon::parse('2026-12-11'), null));
+        $this->assertFalse(app(PatrolCheckMachineState::class)->noMachineRunning(Unit::factory()->create()->id, Carbon::parse('2026-12-10'), 'P'), 'A unit without machines stays due.');
+        $unknown = Unit::factory()->create();
+        Machine::factory()->create(['unit_id' => $unknown->id, 'is_active' => true]);
+        $this->assertFalse(app(PatrolCheckMachineState::class)->noMachineRunning($unknown->id, Carbon::parse('2026-12-10'), 'P'), 'A machine without any status counts as operating.');
     }
 
     public function test_pdf_renders_the_plan_and_realisasi(): void

@@ -142,6 +142,68 @@ class LogsheetMachineStatusTest extends TestCase
         }
     }
 
+    public function test_langkah_1_saves_every_confirmed_status_at_once(): void
+    {
+        $operator = $this->userWithRole(RoleName::Operator, $this->unit);
+        $second = Machine::factory()->create(['unit_id' => $this->unit->id, 'is_active' => true]);
+        $this->travelTo(Carbon::parse('2026-08-10 07:45', 'Asia/Makassar'));
+
+        $this->actingAs($operator)->post(route('operator.logsheet.statuses'), [
+            'log_date' => '2026-08-10',
+            'machines' => [
+                ['unit_id' => $this->unit->id, 'engine_id' => $this->engine->id, 'machine_status' => 'OPS'],
+                ['unit_id' => $this->unit->id, 'engine_id' => $second->id, 'machine_status' => 'RSH'],
+            ],
+        ])->assertRedirect()->assertSessionHasNoErrors()
+            ->assertSessionHas('inertia.flash_data.toast.message', 'Status 2 mesin tersimpan — 1 mesin OPS siap diisi logsheetnya.');
+
+        $sheets = OperatorLogsheet::query()->get()->keyBy('engine_id');
+        $this->assertCount(2, $sheets);
+        $this->assertSame(MachineStatus::Ops, $sheets[$this->engine->id]->machine_status);
+        $this->assertSame(MachineStatus::Rsh, $sheets[$second->id]->machine_status);
+        // Recorded at this minute, like a single tap.
+        $this->assertSame(['07:45' => 'RSH'], $sheets[$second->id]->slot_statuses);
+        $this->assertSame($operator->id, $sheets[$second->id]->input_by);
+    }
+
+    public function test_langkah_1_at_once_is_all_or_nothing_and_refuses_other_units_and_readers(): void
+    {
+        $operator = $this->userWithRole(RoleName::Operator, $this->unit);
+        $otherUnit = Unit::factory()->create();
+        $foreign = Machine::factory()->create(['unit_id' => $otherUnit->id, 'is_active' => true]);
+
+        // A machine of a unit the operator cannot open: refused, nothing saved.
+        $this->actingAs($operator)->post(route('operator.logsheet.statuses'), [
+            'log_date' => '2026-08-10',
+            'machines' => [
+                ['unit_id' => $this->unit->id, 'engine_id' => $this->engine->id, 'machine_status' => 'FO'],
+                ['unit_id' => $otherUnit->id, 'engine_id' => $foreign->id, 'machine_status' => 'FO'],
+            ],
+        ])->assertForbidden();
+        $this->assertSame(0, OperatorLogsheet::query()->count());
+
+        // A machine of another unit sent under this unit: not found.
+        $this->actingAs($operator)->post(route('operator.logsheet.statuses'), [
+            'log_date' => '2026-08-10',
+            'machines' => [['unit_id' => $this->unit->id, 'engine_id' => $foreign->id, 'machine_status' => 'FO']],
+        ])->assertNotFound();
+
+        // Every machine needs a valid status; an empty list is refused.
+        $this->actingAs($operator)->post(route('operator.logsheet.statuses'), [
+            'log_date' => '2026-08-10',
+            'machines' => [['unit_id' => $this->unit->id, 'engine_id' => $this->engine->id, 'machine_status' => 'XX']],
+        ])->assertSessionHasErrors('machines.0.machine_status');
+        $this->actingAs($operator)->post(route('operator.logsheet.statuses'), ['log_date' => '2026-08-10', 'machines' => []])
+            ->assertSessionHasErrors('machines');
+        $this->assertSame(0, OperatorLogsheet::query()->count());
+
+        // Without logsheet write access.
+        $this->actingAs($this->userWithRole(RoleName::KoordinatorK3, $this->unit))->post(route('operator.logsheet.statuses'), [
+            'log_date' => '2026-08-10',
+            'machines' => [['unit_id' => $this->unit->id, 'engine_id' => $this->engine->id, 'machine_status' => 'OPS']],
+        ])->assertForbidden();
+    }
+
     public function test_only_writers_mark_the_status_and_the_value_is_validated(): void
     {
         // A view-only role (Koordinator Operasi corrects since 2026-12-05).

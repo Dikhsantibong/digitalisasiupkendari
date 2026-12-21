@@ -75,6 +75,8 @@ class PengusahaanWorkflowTest extends TestCase
                 ->where('workflow.status', 'draft')
                 ->where('workflow.can.submit', true)
                 ->where('can_write', true)
+                // The Laporan Pengusahaan keeps its editor for everyone (review-only is Laporan Project).
+                ->where('workflow.review_only', false)
                 // No Koordinator and no in-report signers: only Team Leader and Manager UL.
                 ->has('workflow.steps', 2)
                 ->where('workflow.steps.0.caption', 'Menyetujui')
@@ -136,7 +138,8 @@ class PengusahaanWorkflowTest extends TestCase
             ->where('workflow.can.reject', true)
             ->where('workflow.can.verify', false)
             ->where('workflow.can.ratify', false)
-            ->where('workflow.steps.0.current', true));
+            ->where('workflow.steps.0.current', true)
+            ->where('workflow.review_only', false));
         $edit($manager)->assertInertia(fn ($page) => $page->where('workflow.can.ratify', false)->where('workflow.can.reject', false));
         $edit($staf)->assertInertia(fn ($page) => $page->where('workflow.can.approve', false)->where('workflow.can.reject', false));
 

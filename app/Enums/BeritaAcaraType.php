@@ -3,9 +3,9 @@
 namespace App\Enums;
 
 /**
- * The three official Berita Acara documents produced by the operasi module.
- * The two fuel documents share a layout; the lubricant document uses its own
- * per-type table.
+ * The official Berita Acara documents produced by the operasi module. The two
+ * fuel documents share a layout; the lubricant, feeder and energy-transaction
+ * documents each use their own table.
  */
 enum BeritaAcaraType: string
 {
@@ -13,6 +13,7 @@ enum BeritaAcaraType: string
     case Mfo = 'mfo';
     case Pelumas = 'pelumas';
     case Feeder = 'feeder';
+    case TransaksiEnergi = 'transaksi-energi';
 
     public function label(): string
     {
@@ -21,6 +22,7 @@ enum BeritaAcaraType: string
             self::Mfo => 'BA BBM MFO',
             self::Pelumas => 'BA Opname Pelumas',
             self::Feeder => 'BA kWh Feeder',
+            self::TransaksiEnergi => 'BA Transaksi Energi',
         };
     }
 
@@ -32,6 +34,7 @@ enum BeritaAcaraType: string
             self::Mfo => 'BERITA ACARA PEMERIKSAAN BAHAN BAKAR MINYAK : MFO',
             self::Pelumas => 'BERITA ACARA INVENTARISASI PEMERIKSAAN FISIK PELUMAS',
             self::Feeder => 'BERITA ACARA PEMERIKSAAN KWH METER TERSALUR FEEDER',
+            self::TransaksiEnergi => 'BERITA ACARA PENGIRIMAN/TRANSAKSI ENERGI LISTRIK',
         };
     }
 
@@ -55,13 +58,19 @@ enum BeritaAcaraType: string
         return $this === self::Feeder;
     }
 
+    /** BA Pengiriman/Transaksi Energi Listrik: the month's kWh meter stands per mesin. */
+    public function isEnergyTransaction(): bool
+    {
+        return $this === self::TransaksiEnergi;
+    }
+
     /** The tank fuel type for a fuel document, or null for the lubricant/feeder one. */
     public function tankFuelType(): ?TankFuelType
     {
         return match ($this) {
             self::Hsd => TankFuelType::Hsd,
             self::Mfo => TankFuelType::Mfo,
-            self::Pelumas, self::Feeder => null,
+            self::Pelumas, self::Feeder, self::TransaksiEnergi => null,
         };
     }
 
@@ -73,6 +82,19 @@ enum BeritaAcaraType: string
             self::Mfo => '022/OPS/BA-MFO',
             self::Pelumas => '023/OPS/BA-PELUMAS',
             self::Feeder => '024/OPS/BA-FEEDER',
+            self::TransaksiEnergi => '025/OPS/BA-TRANSAKSI-ENERGI',
         };
+    }
+
+    /** The revision a new global template starts with (the printed form's own revision). */
+    public function defaultRevision(): string
+    {
+        return $this === self::TransaksiEnergi ? '02' : '00';
+    }
+
+    /** The revision date a new global template starts with, or null. */
+    public function defaultRevisionDate(): ?string
+    {
+        return $this === self::TransaksiEnergi ? '2023-01-20' : null;
     }
 }

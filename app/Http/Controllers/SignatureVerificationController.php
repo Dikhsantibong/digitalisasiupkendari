@@ -381,6 +381,7 @@ class SignatureVerificationController extends Controller
             'mfo' => 'Berita Acara BBM MFO',
             'pelumas' => 'Berita Acara Opname Pelumas',
             'feeder' => 'Berita Acara kWh Feeder',
+            'transaksienergi' => 'Berita Acara Transaksi Energi',
             'fisik' => 'BA Pemeriksaan Fisik Pelumas',
             'tugbbm' => 'TUG 9 BBM',
             'tugpelumas' => 'TUG 9 Pelumas',

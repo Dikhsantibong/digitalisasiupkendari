@@ -30,6 +30,7 @@ use App\Http\Controllers\Operasi\PengusahaanBaFisikPelumasController;
 use App\Http\Controllers\Operasi\PengusahaanBeritaAcaraController;
 use App\Http\Controllers\Operasi\PengusahaanDailyReportController;
 use App\Http\Controllers\Operasi\PengusahaanFeederReadingController;
+use App\Http\Controllers\Operasi\PengusahaanFjkController;
 use App\Http\Controllers\Operasi\PengusahaanFuelReceiptController;
 use App\Http\Controllers\Operasi\PengusahaanInventarisController;
 use App\Http\Controllers\Operasi\PengusahaanJamMesinController;
@@ -42,11 +43,13 @@ use App\Http\Controllers\Operasi\PengusahaanMesinHarianController;
 use App\Http\Controllers\Operasi\PengusahaanPemakaianBbmController;
 use App\Http\Controllers\Operasi\PengusahaanPemakaianPelumasController;
 use App\Http\Controllers\Operasi\PengusahaanPersediaanController;
+use App\Http\Controllers\Operasi\PengusahaanRekapPenerimaanBbmController;
 use App\Http\Controllers\Operasi\PengusahaanResourcePembangkitController;
 use App\Http\Controllers\Operasi\PengusahaanRincianBbmController;
 use App\Http\Controllers\Operasi\PengusahaanRincianPelumasController;
 use App\Http\Controllers\Operasi\PengusahaanStandMeterController;
 use App\Http\Controllers\Operasi\PengusahaanStarStopController;
+use App\Http\Controllers\Operasi\PengusahaanStartStopMesinController;
 use App\Http\Controllers\Operasi\PengusahaanTugBbmController;
 use App\Http\Controllers\Operasi\PengusahaanTugPelumasController;
 use App\Http\Controllers\Operasi\PermitToWorkController;
@@ -187,6 +190,21 @@ Route::middleware(['auth', 'verified'])
         Route::get('pengusahaan/star-stop', [PengusahaanStarStopController::class, 'index'])->name('pengusahaan.star-stop.index');
         Route::post('pengusahaan/star-stop', [PengusahaanStarStopController::class, 'store'])->name('pengusahaan.star-stop.store');
         Route::delete('pengusahaan/star-stop/{engineStatusLog}', [PengusahaanStarStopController::class, 'destroy'])->name('pengusahaan.star-stop.destroy');
+
+        // FJK — Realisasi Jam Kerja Bulanan Mesin (user, 2026-12-22), one sheet per UL and year.
+        Route::get('pengusahaan/fjk', [PengusahaanFjkController::class, 'index'])->name('pengusahaan.fjk.index');
+        Route::post('pengusahaan/fjk', [PengusahaanFjkController::class, 'store'])->name('pengusahaan.fjk.store');
+        Route::get('pengusahaan/fjk/pdf', [PengusahaanFjkController::class, 'pdf'])->name('pengusahaan.fjk.pdf');
+
+        // Rekap Penerimaan BBM (user, 2026-12-22): Fuel Facility's receipts, corrections stored apart.
+        Route::get('pengusahaan/rekap-penerimaan-bbm', [PengusahaanRekapPenerimaanBbmController::class, 'index'])->name('pengusahaan.rekap-penerimaan-bbm.index');
+        Route::post('pengusahaan/rekap-penerimaan-bbm', [PengusahaanRekapPenerimaanBbmController::class, 'store'])->name('pengusahaan.rekap-penerimaan-bbm.store');
+        Route::get('pengusahaan/rekap-penerimaan-bbm/pdf', [PengusahaanRekapPenerimaanBbmController::class, 'pdf'])->name('pengusahaan.rekap-penerimaan-bbm.pdf');
+
+        // Start Stop Mesin (user, 2026-12-22): the operators' Start Stop Engine runs, per UL.
+        Route::get('pengusahaan/start-stop-mesin', [PengusahaanStartStopMesinController::class, 'index'])->name('pengusahaan.start-stop-mesin.index');
+        Route::post('pengusahaan/start-stop-mesin', [PengusahaanStartStopMesinController::class, 'sync'])->name('pengusahaan.start-stop-mesin.sync');
+        Route::get('pengusahaan/start-stop-mesin/pdf', [PengusahaanStartStopMesinController::class, 'pdf'])->name('pengusahaan.start-stop-mesin.pdf');
 
         Route::get('pengusahaan/feeder', [PengusahaanFeederReadingController::class, 'index'])->name('pengusahaan.feeder.index');
         Route::post('pengusahaan/feeder', [PengusahaanFeederReadingController::class, 'store'])->name('pengusahaan.feeder.store');

@@ -376,6 +376,8 @@ class Program5s5rController extends Controller
         return ['operasi.jadwal.program-5s-5r-pdf', [
             'unit' => $unit, 'month' => $month, 'year' => $year, 'monthName' => JadwalPdf::monthName($month),
             'daysInMonth' => $daysInMonth, 'rows' => $rows, ...JadwalPdf::logos(),
+            // The Resume Statistik counts only a saved jadwal, not the default rows printed before it is saved.
+            'has_saved' => $saved->isNotEmpty(),
         ]];
     }
 

@@ -50,6 +50,12 @@ export type PersediaanPageProps = {
     carried_opening: Record<string, number | null>;
     /** item key → day → liters, from the Pemakaian sheet. */
     pemakaian: Record<string, Record<string, number>>;
+    /**
+     * BBM only: item key → day → liters received, from Fuel Facility's
+     * Penerimaan BBM. `entries` already holds them on the days not corrected
+     * here; a correction never changes the Fuel Facility receipt.
+     */
+    penerimaan_source?: Record<string, Record<string, number>> | null;
     catatan: string;
     saved_at: string | null;
     can_write: boolean;
@@ -75,6 +81,12 @@ const YEARS = Array.from(
     (_, i) => new Date().getFullYear() - 4 + i,
 );
 const groupStart = 'border-l-2 border-l-primary/30';
+/** Penerimaan cell: the Fuel Facility figure, or a correction of it. */
+const PENERIMAAN_TONE = {
+    source: 'bg-sky-50 dark:bg-sky-950/30',
+    edited: 'bg-amber-50 dark:bg-amber-950/30',
+    none: '',
+};
 
 /**
  * Persediaan Bahan Bakar / Pelumas: one wide table with a block per jenis
@@ -101,6 +113,7 @@ export function PersediaanPage({
     opening: savedOpening,
     carried_opening,
     pemakaian,
+    penerimaan_source: penerimaanSource = null,
     catatan: savedNote,
     saved_at,
     can_write,
@@ -230,6 +243,64 @@ export function PersediaanPage({
             };
         });
 
+    /** Fuel Facility liters of the cell, if any. */
+    const sourceOf = (key: string, day: number): number | undefined =>
+        penerimaanSource?.[key]?.[day];
+    /** Whether the penerimaan cell holds the Fuel Facility figure or a correction of it. */
+    const penerimaanState = (
+        key: string,
+        day: number,
+    ): 'source' | 'edited' | null => {
+        const source = sourceOf(key, day);
+
+        if (source === undefined) {
+            return null;
+        }
+
+        return toNumber(entries[key]?.[day]?.penerimaan) === source
+            ? 'source'
+            : 'edited';
+    };
+    const editedPenerimaan = penerimaanSource
+        ? Object.entries(penerimaanSource).reduce(
+              (count, [key, byDay]) =>
+                  count +
+                  Object.keys(byDay).filter(
+                      (day) => penerimaanState(key, Number(day)) === 'edited',
+                  ).length,
+              0,
+          )
+        : 0;
+    const penerimaanTitle = (key: string, day: number): string | undefined => {
+        const source = sourceOf(key, day);
+
+        if (source === undefined) {
+            return undefined;
+        }
+
+        return penerimaanState(key, day) === 'edited'
+            ? `Dikoreksi. Fuel Facility mencatat ${format(source, false)} liter (data Fuel Facility tidak berubah).`
+            : `Dari Penerimaan BBM Fuel Facility: ${format(source, false)} liter.`;
+    };
+    /** Every penerimaan back to the Fuel Facility figure (saved with Simpan). */
+    const resyncPenerimaan = () =>
+        setEntries((current) => {
+            const next = { ...current };
+
+            for (const [key, byDay] of Object.entries(penerimaanSource ?? {})) {
+                next[key] = { ...(next[key] ?? {}) };
+
+                for (const [day, amount] of Object.entries(byDay)) {
+                    next[key][day] = {
+                        ...(next[key][day] ?? {}),
+                        penerimaan: amount,
+                    };
+                }
+            }
+
+            return next;
+        });
+
     const visit = (patch: Partial<Filters>) => {
         if (
             dirty &&
@@ -357,7 +428,21 @@ export function PersediaanPage({
         pdfUrl: routes.pdf({ query }).url,
         name: title,
         dirty,
-        children: <>{!compact && saveButton}</>,
+        children: (
+            <>
+                {!compact && can_write && editedPenerimaan > 0 && (
+                    <Button
+                        variant="outline"
+                        onClick={resyncPenerimaan}
+                        title="Kembalikan kolom Penerimaan ke data Penerimaan BBM Fuel Facility"
+                    >
+                        <RotateCcw className="size-4" />
+                        Samakan Penerimaan ({editedPenerimaan})
+                    </Button>
+                )}
+                {!compact && saveButton}
+            </>
+        ),
     };
 
     return (
@@ -481,8 +566,25 @@ export function PersediaanPage({
 
                         <p className="text-[13px] text-muted-foreground">
                             Kolom <b>Pemakaian</b> diambil otomatis dari menu{' '}
-                            {pemakaianSource}. Persediaan awal bulan diambil
-                            dari saldo akhir bulan lalu dan bisa dikoreksi.
+                            {pemakaianSource}.
+                            {penerimaanSource && (
+                                <>
+                                    {' '}
+                                    Kolom <b>Penerimaan</b> diambil dari
+                                    Penerimaan BBM Fuel Facility (sel{' '}
+                                    <span className="rounded-sm bg-sky-100 px-1 text-sky-800 dark:bg-sky-950/60 dark:text-sky-200">
+                                        biru
+                                    </span>
+                                    ) dan bisa dikoreksi di sini (sel{' '}
+                                    <span className="rounded-sm bg-amber-100 px-1 text-amber-800 dark:bg-amber-950/60 dark:text-amber-200">
+                                        kuning
+                                    </span>
+                                    ); koreksi tidak mengubah data Fuel
+                                    Facility.
+                                </>
+                            )}{' '}
+                            Persediaan awal bulan diambil dari saldo akhir bulan
+                            lalu dan bisa dikoreksi.
                         </p>
 
                         {compact ? (
@@ -564,6 +666,33 @@ export function PersediaanPage({
                                                             : kirim_columns[
                                                                   field
                                                               ]}
+                                                        {field ===
+                                                            'penerimaan' &&
+                                                            penerimaanTitle(
+                                                                item.key,
+                                                                selectedDay,
+                                                            ) && (
+                                                                <span
+                                                                    className={cn(
+                                                                        'rounded-sm px-1 text-[11px]',
+                                                                        PENERIMAAN_TONE[
+                                                                            penerimaanState(
+                                                                                item.key,
+                                                                                selectedDay,
+                                                                            ) ??
+                                                                                'none'
+                                                                        ],
+                                                                    )}
+                                                                >
+                                                                    {penerimaanState(
+                                                                        item.key,
+                                                                        selectedDay,
+                                                                    ) ===
+                                                                    'edited'
+                                                                        ? `Dikoreksi · FF ${format(sourceOf(item.key, selectedDay) ?? 0, false)}`
+                                                                        : 'Fuel Facility'}
+                                                                </span>
+                                                            )}
                                                         <AmountInput
                                                             value={
                                                                 entries[
@@ -776,7 +905,27 @@ export function PersediaanPage({
                                                                                     key={
                                                                                         field
                                                                                     }
-                                                                                    className="border-r border-b border-border p-0"
+                                                                                    title={
+                                                                                        field ===
+                                                                                        'penerimaan'
+                                                                                            ? penerimaanTitle(
+                                                                                                  item.key,
+                                                                                                  day,
+                                                                                              )
+                                                                                            : undefined
+                                                                                    }
+                                                                                    className={cn(
+                                                                                        'border-r border-b border-border p-0',
+                                                                                        field ===
+                                                                                            'penerimaan' &&
+                                                                                            PENERIMAAN_TONE[
+                                                                                                penerimaanState(
+                                                                                                    item.key,
+                                                                                                    day,
+                                                                                                ) ??
+                                                                                                    'none'
+                                                                                            ],
+                                                                                    )}
                                                                                 >
                                                                                     <AmountInput
                                                                                         value={

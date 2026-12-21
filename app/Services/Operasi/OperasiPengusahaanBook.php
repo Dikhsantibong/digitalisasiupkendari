@@ -2,38 +2,22 @@
 
 namespace App\Services\Operasi;
 
-use App\Enums\BeritaAcaraType;
-use App\Enums\JamMesinJenis;
-use App\Enums\MesinHarianJenis;
-use App\Http\Controllers\Operasi\PengusahaanBaFisikPelumasController;
-use App\Http\Controllers\Operasi\PengusahaanBeritaAcaraController;
-use App\Http\Controllers\Operasi\PengusahaanDailyReportController;
-use App\Http\Controllers\Operasi\PengusahaanInventarisController;
-use App\Http\Controllers\Operasi\PengusahaanJamMesinController;
-use App\Http\Controllers\Operasi\PengusahaanKinerjaController;
-use App\Http\Controllers\Operasi\PengusahaanKinerjaTermalController;
-use App\Http\Controllers\Operasi\PengusahaanKwhController;
-use App\Http\Controllers\Operasi\PengusahaanMesinHarianController;
-use App\Http\Controllers\Operasi\PengusahaanPemakaianBbmController;
-use App\Http\Controllers\Operasi\PengusahaanPemakaianPelumasController;
-use App\Http\Controllers\Operasi\PengusahaanRincianBbmController;
-use App\Http\Controllers\Operasi\PengusahaanRincianPelumasController;
-use App\Http\Controllers\Operasi\PengusahaanTugBbmController;
-use App\Http\Controllers\Operasi\PengusahaanTugPelumasController;
 use App\Models\Unit;
 use App\Models\User;
+use App\Services\Reports\Chart3d;
+use App\Services\Reports\ModuleResume;
 use App\Services\Reports\PdfViewRecorder;
 use App\Services\Reports\ScopedHtmlFragment;
 use App\Support\Indonesian;
 use Closure;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\View;
-use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /**
- * The chapters of the Laporan Operasi, in the order
- * the unit files them (Ikhtisar Sentral … TUG 9). Each chapter is the PDF page
+ * The chapters of the Laporan Operasi. Since 2026-12-22 (user) only the
+ * Executive Summary and the unit's data sheets of {@see LaporanPembangkitPages}
+ * (Data Pembangkit … Rekap Pemakaian Pelumas); the menus' own pages that
+ * were chapters before are left out for now (git history). Each chapter is the PDF page
  * of its Pengusahaan menu itself — the controller's pdf action is run with a
  * {@see PdfViewRecorder} so the report prints exactly what the menu prints —
  * embedded as a scoped fragment in its own orientation; the PDF merges the
@@ -45,10 +29,18 @@ use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
  */
 class OperasiPengusahaanBook
 {
+    /**
+     * The Executive Summary of the report being built (its two pages share it).
+     *
+     * @var array{kpis: list<array<string, mixed>>, charts: list<array<string, mixed>>, insights: list<array<string, mixed>>}|null
+     */
+    private ?array $executive = null;
+
     public function __construct(
         private readonly ScopedHtmlFragment $fragments,
-        private readonly UnitFuelTypes $fuels,
-        private readonly RincianBbmSheet $rincianBbm,
+        private readonly LaporanPembangkitPages $pages,
+        private readonly ModuleResume $resume,
+        private readonly Chart3d $charts,
     ) {}
 
     /**
@@ -56,54 +48,38 @@ class OperasiPengusahaanBook
      */
     public function chapters(Unit $unit, int $month, int $year, User $user): array
     {
-        $fuels = $this->fuels->forUnit($unit);
-        $call = fn (string $controller, string $method, array $query = [], array $args = []): Closure => fn () => app($controller)->{$method}($this->request($unit, $month, $year, $user, $query), ...$args);
+        $this->executive = null;
+        $periodLabel = strtoupper(Indonesian::monthName($month)).' '.$year;
+        // A data page of LaporanPembangkitPages in its view under operasi.laporan.pembangkit (landscape).
+        $page = fn (string $view, Closure $data): Closure => fn (): array => [
+            'html' => View::make("operasi.laporan.pembangkit.{$view}", [...$data(), 'unit' => $unit, 'period_label' => $periodLabel])->render(),
+            'orientation' => 'landscape',
+        ];
 
         $specs = [
-            ['ikhtisar', 'IKHTISAR SENTRAL', [$call(PengusahaanDailyReportController::class, 'pdf')]],
-            ['ba-feeder', 'BERITA ACARA KWH FEEDER', [$call(PengusahaanBeritaAcaraController::class, 'pdf', [], [BeritaAcaraType::Feeder->value])]],
-            ['ba-fisik', 'BERITA ACARA PEMERIKSAAN FISIK BBM DAN PELUMAS', [
-                // The BBM berita acara exist per jenis the BA module knows; only the unit's own jenis are printed.
-                ...array_values(array_filter(array_map(
-                    fn (array $fuel): ?Closure => ($type = BeritaAcaraType::tryFrom(strtolower($fuel['code']))) !== null && $type->isFuel()
-                        ? $call(PengusahaanBeritaAcaraController::class, 'pdf', [], [$type->value])
-                        : null,
-                    $fuels,
-                ))),
-                $call(PengusahaanBaFisikPelumasController::class, 'pdf'),
+            // User 2026-12-22: the report opens with an Executive Summary in charts (landscape).
+            ['executive-summary', 'EXECUTIVE SUMMARY', [
+                fn (): array => $this->executivePage($unit, $month, $year, 1),
+                fn (): array => $this->executivePage($unit, $month, $year, 2),
             ]],
-            ['rekap-bbm-tahunan', 'REKAP BBM DARI JANUARI SAMPAI '.strtoupper(Indonesian::monthName($month)), [fn (): array => $this->rekapTahunan($unit, $month, $year, $fuels)]],
-            ['rekap-pelumas', 'REKAP PELUMAS', [$call(PengusahaanRincianPelumasController::class, 'pdf', [], ['rekap-pelumas'])]],
-            ['pelumas', 'PELUMAS', [$call(PengusahaanPemakaianPelumasController::class, 'pdf')]],
-            ...array_map(fn (array $fuel): array => [
-                'rincian-bbm-'.Str::slug($fuel['code']),
-                'RINCIAN BBM '.strtoupper($fuel['code']).' '.strtoupper($unit->name),
-                [$call(PengusahaanRincianBbmController::class, 'pdf', ['fuel' => $fuel['code']], ['perincian-bbm'])],
-            ], $fuels),
-            ['rincian-pelumas', 'RINCIAN PELUMAS', [$call(PengusahaanRincianPelumasController::class, 'pdf', [], ['perincian-pelumas'])]],
-            ['neraca-daya', 'NERACA DAYA & INVENTARISASI', [$call(PengusahaanKinerjaController::class, 'pdf'), $call(PengusahaanInventarisController::class, 'pdf')]],
-            ['beban-tinggi', 'BEBAN TINGGI', [$call(PengusahaanMesinHarianController::class, 'pdf', [], [MesinHarianJenis::BebanTinggi])]],
-            ['beban-harian', 'BEBAN HARIAN TERTINGGI', []],
-            ['indikator', 'INDIKATOR', []],
-            ['data-kinerja', 'DATA KINERJA', [$call(PengusahaanKinerjaTermalController::class, 'pdf')]],
-            ['jam-operasi', 'JAM OPERASI', [$call(PengusahaanJamMesinController::class, 'pdf', [], [JamMesinJenis::Operasi])]],
-            ['jam-har', 'JAM HAR', [$call(PengusahaanJamMesinController::class, 'pdf', [], [JamMesinJenis::Pemeliharaan])]],
-            ['jam-gangguan', 'JAM GANGGUAN', [$call(PengusahaanJamMesinController::class, 'pdf', [], [JamMesinJenis::Gangguan])]],
-            ['kali-gangguan', 'KALI GANGGUAN', [$call(PengusahaanMesinHarianController::class, 'pdf', [], [MesinHarianJenis::KaliGangguan])]],
-            ['fjk-mesin', 'FJK MESIN', []],
-            ['kwh-kit', 'KWH KIT', [$call(PengusahaanKwhController::class, 'energiPdf', [], ['dibangkit'])]],
-            ['kwh-ps', 'KWH PS', [$call(PengusahaanKwhController::class, 'energiPdf', [], ['pemakaian-sendiri'])]],
-            ['stand-kwh', 'STAND KWH METER', [$call(PengusahaanKwhController::class, 'transferPricingPdf')]],
-            ...array_map(fn (array $fuel): array => [
-                'bbm-'.Str::slug($fuel['code']),
-                'BBM ('.strtoupper($fuel['code']).')',
-                [$call(PengusahaanPemakaianBbmController::class, 'pdf', ['fuel' => $fuel['code']])],
-            ], $fuels),
-            ['rekap-bbm', 'REKAP BBM '.strtoupper($unit->name), [$call(PengusahaanRincianBbmController::class, 'pdf', [], ['rekap-bbm'])]],
-            ['tara-kalor', 'TARA KALOR', [$call(PengusahaanMesinHarianController::class, 'pdf', [], [MesinHarianJenis::TaraKalor])]],
-            ['sfc', 'SFC', [$call(PengusahaanKwhController::class, 'sfcPdf', [], ['sfc'])]],
-            ['gangguan-feeder', 'GANGGUAN FEEDER', []],
-            ['tug-9', 'TUG 9 BBM & PELUMAS', [$call(PengusahaanTugBbmController::class, 'pdf', ['all' => 1]), $call(PengusahaanTugPelumasController::class, 'pdf', ['all' => 1])]],
+            // User 2026-12-22: then only the sheets the unit gave, in its order (the other chapters are left out for now).
+            ['data-pembangkit', 'DATA - DATA PEMBANGKIT TENAGA LISTRIK', [$page('data-pembangkit', fn (): array => $this->pages->dataPembangkit($unit, $month, $year))]],
+            ['nerc-gads', 'DATA - DATA OPERASI (NERC - GADS)', [$page('nerc-gads', fn (): array => $this->pages->nercGads($unit, $month, $year))]],
+            ['heat-rate', 'HEAT RATE, EFISIENSI THERMAL DAN SFC', [$page('heat-rate', fn (): array => $this->pages->heatRate($unit, $month, $year))]],
+            ['pemeliharaan', 'DATA PEMELIHARAAN PEMBANGKIT', [$page('pemeliharaan', fn (): array => $this->pages->pemeliharaan($unit, $month, $year))]],
+            ['gangguan', 'DATA GANGGUAN PEMBANGKIT', [$page('gangguan', fn (): array => $this->pages->gangguan($unit, $month, $year))]],
+            ['penerimaan-bbm', 'REKAP PENERIMAAN BAHAN BAKAR MINYAK', [$page('penerimaan-bbm', fn (): array => $this->pages->penerimaanBbm($unit, $month, $year))]],
+            ['pemakaian-bbm', 'REKAP PEMAKAIAN BAHAN BAKAR MINYAK', [$page('pemakaian-harian', fn (): array => [
+                ...$this->pages->pemakaianBbm($unit, $month, $year),
+                'title' => 'REKAP PEMAKAIAN BAHAN BAKAR MINYAK',
+                'source' => 'Pemakaian Bahan Bakar',
+                'unit_label' => 'Liter',
+            ])]],
+            ['pemakaian-pelumas', 'REKAP PEMAKAIAN PELUMAS', [$page('pemakaian-harian', fn (): array => [
+                ...$this->pages->pemakaianPelumas($unit, $month, $year),
+                'title' => 'REKAP PEMAKAIAN PELUMAS',
+                'source' => 'Pemakaian Pelumas (tambah + ganti)',
+            ])]],
         ];
 
         $chapters = [];
@@ -174,43 +150,118 @@ class OperasiPengusahaanBook
     }
 
     /**
-     * Rekap BBM dari Januari sampai bulan ini: per bulan and jenis BBM the
-     * persediaan awal, penerimaan, pemakaian, pengiriman and sisa (the same
-     * figures as Perincian Bahan Bakar).
+     * Executive Summary (user, 2026-12-22): the month at a glance in charts on
+     * landscape pages — the KPI tiles and bar / circle charts of production,
+     * jam mesin, kWh per mesin, energy composition and the BBM balance, each
+     * with its key figures written out, then the "Ringkasan Arah Data" lines.
+     * Every figure comes from {@see ModuleResume::operasiSummary()} (the
+     * Operasi dashboard), the charts from {@see Chart3d}. Two pages: the
+     * KPIs with production and jam mesin, then the machines, energy, BBM and
+     * the notes.
      *
-     * @param  list<array{code: string, name: string}>  $fuels
      * @return array{html: string, orientation: string}
      */
-    private function rekapTahunan(Unit $unit, int $month, int $year, array $fuels): array
+    private function executivePage(Unit $unit, int $month, int $year, int $page): array
     {
-        $months = [];
-        for ($m = 1; $m <= $month; $m++) {
-            $months[$m] = $this->rincianBbm->totals($this->rincianBbm->build($unit, $m, $year));
-        }
+        $this->executive ??= $this->executiveSummary($unit, $month, $year);
 
         return [
-            'html' => View::make('operasi.laporan.rekap-bbm-tahunan', [
+            'html' => View::make('operasi.laporan.executive-summary', [
+                ...$this->executive,
                 'unit' => $unit,
-                'year' => $year,
-                'period_label' => 'JANUARI - '.strtoupper(Indonesian::monthName($month)).' '.$year,
-                'fuels' => $fuels,
-                'months' => $months,
+                'period_label' => strtoupper(Indonesian::monthName($month)).' '.$year,
+                'page' => $page,
             ])->render(),
             'orientation' => 'landscape',
         ];
     }
 
     /**
-     * A GET request for a menu's pdf action, as the user printing the report.
-     *
-     * @param  array<string, mixed>  $query
+     * @return array{kpis: list<array<string, mixed>>, charts: list<array{title: string, kind: string, image: string, facts: list<string>}>, insights: list<array<string, mixed>>}
      */
-    private function request(Unit $unit, int $month, int $year, User $user, array $query): Request
+    private function executiveSummary(Unit $unit, int $month, int $year): array
     {
-        $request = Request::create('/', 'GET', ['unit_id' => $unit->id, 'month' => $month, 'year' => $year, ...$query]);
-        $request->attributes->set('embedded_in_report', true);
-        $request->setUserResolver(fn (): User => $user);
+        $summary = $this->resume->operasiSummary($unit, $month, $year);
+        $d = $summary['data'];
+        $fmt = fn (float $value, string $format = 'decimal'): string => $this->resume->formatValue($value, $format);
 
-        return $request;
+        $daily = $d['daily'];
+        [$nett, $ps, $beban] = array_map(fn (array $serie): array => array_map('floatval', $serie['values']), $daily['series']);
+        $nettTotal = array_sum($nett);
+        $psTotal = array_sum($ps);
+        $produksi = $nettTotal + $psTotal;
+        $bestDay = $nettTotal > 0 ? array_keys($nett, max($nett))[0] : null;
+
+        $jam = array_values(array_filter($d['jam_mesin'], fn (array $row): bool => (float) $row['value'] > 0));
+        $jamTotal = array_sum(array_column($jam, 'value'));
+        $operasi = (float) (collect($d['jam_mesin'])->firstWhere('label', 'Operasi')['value'] ?? 0);
+
+        $machines = array_values(array_filter($summary['machines'], fn (array $m): bool => $m['name'] !== ''));
+        $topMachine = collect($machines)->sortByDesc('kwh')->first(fn (array $m): bool => $m['kwh'] > 0);
+
+        $fuels = array_values(array_filter($d['fuels'], fn (array $f): bool => $f['awal'] + $f['penerimaan'] + $f['pemakaian'] + $f['sisa'] > 0));
+        $kl = fn (float $liter): float => round($liter / 1000, 2);
+
+        $charts = [
+            [
+                'title' => 'Produksi Energi Harian',
+                'kind' => 'Grafik batang',
+                'image' => $this->charts->columns('', $daily['labels'], [
+                    'kWh Netto (MWh)' => $nett,
+                    'Pemakaian Sendiri (MWh)' => $ps,
+                    'Beban Tertinggi (MW)' => $beban,
+                ], lineLast: true),
+                'facts' => $nettTotal > 0 ? [
+                    'kWh netto '.$fmt($nettTotal).' MWh dari produksi '.$fmt($produksi).' MWh.',
+                    'Tertinggi tanggal '.$daily['labels'][$bestDay].' ('.$fmt($nett[$bestDay]).' MWh); beban puncak '.$fmt(max($beban)).' MW.',
+                ] : ['Belum ada stand kWh pada periode ini.'],
+            ],
+            [
+                'title' => 'Komposisi Jam Mesin',
+                'kind' => 'Grafik lingkaran',
+                'image' => $this->charts->pie('', array_column($jam, 'label'), array_column($jam, 'value')),
+                'facts' => $jamTotal > 0 ? [
+                    'Total '.$fmt($jamTotal).' jam mesin; operasi '.$fmt($operasi).' jam ('.$fmt($operasi / $jamTotal * 100).'%).',
+                    'Rincian: '.implode(' · ', array_map(fn (array $row): string => $row['label'].' '.$fmt((float) $row['value']).' jam', $jam)).'.',
+                ] : ['Belum ada jam mesin pada periode ini.'],
+            ],
+            [
+                'title' => 'Produksi kWh per Mesin',
+                'kind' => 'Grafik batang',
+                'image' => $this->charts->columns('', array_column($machines, 'name'), [
+                    'Produksi (MWh)' => array_map(fn (array $m): float => round($m['kwh'] / 1000, 2), $machines),
+                    'Jam Operasi (jam)' => array_map(fn (array $m): float => (float) $m['jam_operasi'], $machines),
+                    // Chart3d draws the line on a right axis only when it has points.
+                ], lineLast: $machines !== []),
+                'facts' => $topMachine !== null ? [
+                    count(array_filter($machines, fn (array $m): bool => $m['operating'])).' dari '.count($machines).' mesin beroperasi.',
+                    'Produksi terbesar '.$topMachine['name'].': '.$fmt($topMachine['kwh'] / 1000).' MWh dalam '.$fmt($topMachine['jam_operasi']).' jam operasi.',
+                ] : ['Belum ada produksi mesin pada periode ini.'],
+            ],
+            [
+                'title' => 'Komposisi Energi Dibangkitkan',
+                'kind' => 'Grafik lingkaran',
+                'image' => $this->charts->donut('', ['kWh Netto', 'Pemakaian Sendiri'], [round($nettTotal, 2), round($psTotal, 2)]),
+                'facts' => $produksi > 0 ? [
+                    'kWh netto '.$fmt($nettTotal / $produksi * 100).'% dan pemakaian sendiri '.$fmt($psTotal / $produksi * 100).'% dari energi dibangkitkan.',
+                ] : ['Belum ada energi dibangkitkan pada periode ini.'],
+            ],
+            [
+                'title' => 'Neraca BBM per Jenis (kL)',
+                'kind' => 'Grafik batang',
+                'image' => $this->charts->columns('', array_column($fuels, 'code'), [
+                    'Persediaan Awal' => array_map(fn (array $f): float => $kl($f['awal']), $fuels),
+                    'Penerimaan' => array_map(fn (array $f): float => $kl($f['penerimaan']), $fuels),
+                    'Pemakaian' => array_map(fn (array $f): float => $kl($f['pemakaian']), $fuels),
+                    'Sisa' => array_map(fn (array $f): float => $kl($f['sisa']), $fuels),
+                ]),
+                'facts' => $fuels !== [] ? array_map(
+                    fn (array $f): string => "{$f['code']}: awal {$fmt($kl($f['awal']))} kL, penerimaan {$fmt($kl($f['penerimaan']))} kL, pemakaian {$fmt($kl($f['pemakaian']))} kL, sisa {$fmt($kl($f['sisa']))} kL.",
+                    $fuels,
+                ) : ['Belum ada data persediaan BBM pada periode ini.'],
+            ],
+        ];
+
+        return ['kpis' => $summary['kpis'], 'charts' => $charts, 'insights' => $summary['insights']];
     }
 }
