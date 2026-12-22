@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { AnnouncementBannerModal } from '@/components/announcement-banner-modal';
 import { AccountSwitcher } from '@/components/impersonation/account-switcher';
 import { ImpersonationBanner } from '@/components/impersonation/impersonation-banner';
+import { LoginIntro } from '@/components/login-intro';
 import { MaintenanceBanner } from '@/components/maintenance-banner';
 import { MobileTableCards } from '@/components/mobile/table-cards';
 import { CoordinatorScheduleBanner } from '@/components/notifications/coordinator-schedule-banner';
@@ -35,6 +36,8 @@ export default function AppLayout(props: {
     // Pindah Akun: the banner while working as another user, and the Super Admin's switcher.
     return (
         <>
+            {/* The PLN logo animation once after login, before the Beranda. */}
+            <LoginIntro />
             <AnnouncementBannerModal />
             <ImpersonationBanner />
             <AccountSwitcher />

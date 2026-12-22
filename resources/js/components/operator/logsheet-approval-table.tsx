@@ -57,14 +57,12 @@ export type LogsheetReviewTableData = {
     rows: LogsheetReviewTableRow[];
     review_url: string;
     stage: 'koordinator' | 'tl' | null;
+    /** "TL Ophar" for a unit led by a TL Ophar (PLTD Langara), user 2026-12-22. */
+    tl_label?: string;
 };
 
 type ApprovalFilter =
-    | 'all'
-    | 'unapproved'
-    | 'waiting_koordinator'
-    | 'waiting_tl'
-    | 'approved';
+    'all' | 'unapproved' | 'waiting_koordinator' | 'waiting_tl' | 'approved';
 
 const FILTER_OPTIONS: { key: ApprovalFilter; label: string }[] = [
     { key: 'all', label: 'Semua' },
@@ -88,7 +86,9 @@ function ApprovalCell({
             <div className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300">
                 <BadgeCheck className="size-3.5 shrink-0" />
                 <div className="leading-tight">
-                    <div className="font-semibold">{mark.name ?? 'Disetujui'}</div>
+                    <div className="font-semibold">
+                        {mark.name ?? 'Disetujui'}
+                    </div>
                     {mark.at && (
                         <div className="text-[10px] text-muted-foreground tabular-nums">
                             {mark.at}
@@ -121,8 +121,10 @@ function ApprovalCell({
 
 function StatusBadge({
     state,
+    tlLabel,
 }: {
     state: LogsheetReviewTableRow['approval_state'];
+    tlLabel: string;
 }) {
     if (state === 'approved') {
         return (
@@ -137,7 +139,7 @@ function StatusBadge({
         return (
             <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
                 <Clock3 className="size-3" />
-                Belum TL Operasi
+                Belum {tlLabel}
             </span>
         );
     }
@@ -187,6 +189,7 @@ export function LogsheetApprovalTable({
     const [filter, setFilter] = useState<ApprovalFilter>('all');
     const [collapsed, setCollapsed] = useState(false);
     const [approvingDate, setApprovingDate] = useState<string | null>(null);
+    const tlLabel = table.tl_label ?? 'TL Operasi';
 
     const filterCounts: Record<ApprovalFilter, number> = useMemo(
         () => ({
@@ -386,7 +389,7 @@ export function LogsheetApprovalTable({
                                         Koordinator Operasi
                                     </th>
                                     <th className="px-3 py-2 whitespace-nowrap">
-                                        TL Operasi
+                                        {tlLabel}
                                     </th>
                                     <th className="px-3 py-2 whitespace-nowrap">
                                         Status Approval
@@ -398,7 +401,8 @@ export function LogsheetApprovalTable({
                             </thead>
                             <tbody className="divide-y divide-border/70">
                                 {visibleRows.map((row) => {
-                                    const active = row.log_date === selectedDate;
+                                    const active =
+                                        row.log_date === selectedDate;
                                     const isApproving =
                                         approvingDate === row.log_date;
 
@@ -426,9 +430,8 @@ export function LogsheetApprovalTable({
                                                         {row.date_label}
                                                     </span>
                                                     <span className="text-[10.5px] text-muted-foreground tabular-nums">
-                                                        (
-                                                        {row.reported_machines}/
-                                                        {row.total_machines}{' '}
+                                                        ({row.reported_machines}
+                                                        /{row.total_machines}{' '}
                                                         mesin)
                                                     </span>
                                                 </div>
@@ -485,6 +488,7 @@ export function LogsheetApprovalTable({
                                             <td className="px-3 py-2 whitespace-nowrap">
                                                 <StatusBadge
                                                     state={row.approval_state}
+                                                    tlLabel={tlLabel}
                                                 />
                                             </td>
                                             <td

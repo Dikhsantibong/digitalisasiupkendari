@@ -69,3 +69,10 @@ RoleName::HAR_FIELD_HIDDEN_INPUTS (Log Kegiatan, Lampiran Foto, Rekap Laporan Ga
 ## Laporan Kegiatan Pemeliharaan per pembangkit (2026-12-16)
 User (2026-12-16): har_laporan_kegiatans.source_unit_id = the pembangkit an entry belongs to (unit_id stays the UL induk). LaporanKegiatanController::ownUnitIds(): null (every unit of the resolved scope: the lingkup TL since 2026-12-20, see app.md) for Super Admin and every holder of har.pengusahaan.view (TL, Staf, Manager); Harmes / Harlist / Koordinator Pemeliharaan (only har.lapangan.laporan_kegiatan) get their assigned units of the UL (`isAssignedToUnit`, else employee unit; none → 403). Restricted users: index filters entries by source_unit_id and `machines` to their units (prop `scope_units`), store validates mesin ∈ own machines + 'UMUM' and deletes/recreates only their own source_unit_id entries. Each saved entry posts its `id` so its source_unit_id is kept; a new entry gets the single unit owning all its machines (else the user's first unit; TL: null when ambiguous — null entries are visible to the TL only). Never go back to deleting all UL entries on a restricted save. The factory defaults source_unit_id to unit_id.
 
+## Importing Laporan Kegiatan Pemeliharaan from a unit's Rencana Kerja
+User (2026-12-22): a unit's daily "Rencana Kerja" is imported into har_laporan_kegiatans by a data migration. Example: 2026_12_22_104144 (PLTD Wua-Wua, Des 2026).
+- One entry per tanggal and report: category mesin, plus listrik for the "Tim Listrik / Listrik" block.
+- Groups follow the message: a machine block (MAK #n, jenis_har P1/P5, the team as judul), or UMUM / PdM (empty jenis_har). Each task is one uraian line. Hasil, material and keterangan stay null.
+- unit_id = the first active non-ophar unit of the UL (by id), source_unit_id = the unit. New entries are appended after the month's max sort_order.
+- Skip an entry whose (tanggal, category, groups) already exists. Compare groups with keys sorted, because MySQL reorders JSON object keys.
+- down() removes only untouched imported rows (input_by, hasil, photos, material and numbers all null).

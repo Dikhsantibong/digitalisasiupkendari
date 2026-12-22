@@ -25,14 +25,11 @@ export type LogsheetDailyReviewStatus = {
     tl: { name: string; at: string } | null;
     can_review: boolean;
     stage: 'koordinator' | 'tl' | null;
+    /** "TL Ophar" on a unit led by a TL Ophar (PLTD Langara), user 2026-12-22. */
+    tl_label?: string;
     review_url: string;
     signers?: LogsheetSigner[];
 };
-
-const STAGE_LABEL = {
-    koordinator: 'Koordinator Operasi',
-    tl: 'TL Operasi',
-} as const;
 
 function Mark({
     label,
@@ -83,6 +80,10 @@ export function LogsheetDailyReview({
         return null;
     }
 
+    const tlLabel = review.tl_label ?? 'TL Operasi';
+    const stageLabel =
+        review.stage === 'koordinator' ? 'Koordinator Operasi' : tlLabel;
+
     const submit = () => {
         setBusy(true);
         router.post(
@@ -99,7 +100,7 @@ export function LogsheetDailyReview({
                     Review harian:
                 </span>
                 <Mark label="Koordinator Operasi" mark={review.koordinator} />
-                <Mark label="TL Operasi" mark={review.tl} />
+                <Mark label={tlLabel} mark={review.tl} />
             </div>
             {review.can_review && review.stage && (
                 <Button
@@ -111,7 +112,7 @@ export function LogsheetDailyReview({
                     <BadgeCheck className="size-3.5" />
                     {busy
                         ? 'Menyimpan…'
-                        : `Tandai Sudah Direview (${STAGE_LABEL[review.stage]})`}
+                        : `Tandai Sudah Direview (${stageLabel})`}
                 </Button>
             )}
         </div>

@@ -39,10 +39,13 @@ class LogsheetReviewController extends Controller
             ? array_values(array_unique(array_map('intval', $validated['unit_ids'])))
             : [(int) $validated['unit_id']];
 
-        $role = LogsheetDailyReview::stageOf($user) === LogsheetDailyReview::STAGE_KOORDINATOR ? 'Koordinator Operasi' : 'TL Operasi';
+        $isKoordinator = LogsheetDailyReview::stageOf($user) === LogsheetDailyReview::STAGE_KOORDINATOR;
         $day = Indonesian::longDate(Carbon::parse($validated['log_date']));
+        $role = 'TL Operasi';
 
         foreach ($unitIds as $uid) {
+            // TL Ophar on an Ophar unit such as PLTD Langara (user, 2026-12-22).
+            $role = $isKoordinator ? 'Koordinator Operasi' : $this->reviews->tlLabel($uid);
             $review = $this->reviews->review($user, $uid, $validated['log_date']);
             $this->activityLogger->log(ActivityEvent::Updated, "Mereview Logsheet Operator {$day} sebagai {$role}", $review, unit: $review->unit_id);
         }

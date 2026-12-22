@@ -17,6 +17,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
+import { clearLoginIntro, markLoginIntro } from '@/lib/login-intro';
 import {
     consumeSessionExpiredNotice,
     syncAuthState,
@@ -81,6 +82,8 @@ export default function Login({
 
     useEffect(() => {
         syncAuthState(false, 'auth/login');
+        // A logo animation left from an earlier attempt that never logged in.
+        clearLoginIntro();
     }, []);
 
     return (
@@ -168,6 +171,9 @@ export default function Login({
                             <Form
                                 {...store.form()}
                                 resetOnSuccess={['password']}
+                                // The PLN logo animation plays after a successful login (LoginIntro).
+                                onStart={markLoginIntro}
+                                onError={clearLoginIntro}
                                 className="flex flex-col gap-4"
                             >
                                 {({ processing, errors }) => (

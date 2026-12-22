@@ -25,6 +25,7 @@ Before planning or editing, find the row whose globs match the file's path and r
 | app/Services/Har/** | .ai/rules/har.md |
 | resources/js/lib/notifications.ts, app/Http/Controllers/NotificationController.php, app/Http/Controllers/PushSubscriptionController.php | .ai/rules/http-controllers-http-controllers.md |
 | resources/js/components/instruksi-kerja/**, resources/js/pages/k3/input/dokumen-ik/**, app/Http/Controllers/BaseInstruksiKerjaController.php, app/Http/Controllers/K3/DokumenIkController.php | .ai/rules/http-controllers-k3.md |
+| app/Services/Operator/**, app/Http/Controllers/Operator/** | .ai/rules/http-controllers-operator.md |
 | app/Services/Reports/**, app/Http/Controllers/LaporanUlController.php | .ai/rules/http-controllers.md |
 | resources/js/pages/k3/input/** | .ai/rules/input.md |
 | resources/js/pages/k3/jadwal/** | .ai/rules/jadwal.md |
@@ -32,6 +33,7 @@ Before planning or editing, find the row whose globs match the file's path and r
 | resources/js/** | .ai/rules/js.md |
 | app/Services/K3/** | .ai/rules/k3.md |
 | resources/js/lib/report-layout-workbook.ts, resources/js/lib/report-book.ts, resources/js/components/laporan/laporan-export-buttons.tsx | .ai/rules/laporan.md |
+| resources/js/components/login-intro.tsx, resources/js/lib/login-intro.ts, resources/js/pages/auth/login.tsx, resources/js/layouts/app-layout.tsx | .ai/rules/layouts.md |
 | resources/js/pages/*/laporan/index.tsx, resources/js/lib/report-book.ts | .ai/rules/lib.md |
 | app/Http/Controllers/Logistik/** | .ai/rules/logistik.md |
 | app/Http/Middleware/** | .ai/rules/middleware.md |

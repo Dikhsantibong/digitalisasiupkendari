@@ -261,7 +261,9 @@ class SuperAdminApprovals
                 ->get()
                 ->keyBy(fn (OperatorLogsheetReview $r): string => $r->unit_id.'|'.$r->log_date->toDateString());
 
-            return $days->map(function (Collection $sheets, string $key) use ($reviews): ?array {
+            $dailyReview = app(LogsheetDailyReview::class);
+
+            return $days->map(function (Collection $sheets, string $key) use ($reviews, $dailyReview): ?array {
                 [$unitId, $date] = explode('|', $key);
                 $review = $reviews->get($key);
                 if ($review?->tl_reviewed_at !== null) {
@@ -275,7 +277,8 @@ class SuperAdminApprovals
                     'title' => 'Logsheet '.Carbon::parse($date)->locale('id')->isoFormat('dddd, D MMMM Y'),
                     'detail' => $sheets->pluck('engine_id')->unique()->count().' mesin',
                     'log_date' => $date,
-                    'status' => $koordinatorDone ? 'Menunggu TL Operasi' : 'Menunggu Koordinator Operasi',
+                    // "TL Ophar" on a unit led by a TL Ophar such as PLTD Langara (user, 2026-12-22).
+                    'status' => $koordinatorDone ? 'Menunggu '.$dailyReview->tlLabel((int) $unitId) : 'Menunggu Koordinator Operasi',
                     'reviewed' => $koordinatorDone ? 'Koordinator: '.$review->koordinator_name : null,
                     'waiting_days' => $this->waitingDays(Carbon::parse($date)->addDay()),
                     'url' => route('operator.logsheet.index', ['unit_id' => (int) $unitId, 'log_date' => $date], false),
@@ -393,11 +396,13 @@ class SuperAdminApprovals
      */
     private function logsheetHistory(array $unitIds, Carbon $from, Carbon $to): Collection
     {
+        $dailyReview = app(LogsheetDailyReview::class);
+
         return OperatorLogsheetReview::query()
             ->whereIn('unit_id', $unitIds)
             ->where(fn ($q) => $q->whereBetween('koordinator_reviewed_at', [$from, $to])->orWhereBetween('tl_reviewed_at', [$from, $to]))
             ->get()
-            ->flatMap(function (OperatorLogsheetReview $r) use ($from, $to): array {
+            ->flatMap(function (OperatorLogsheetReview $r) use ($from, $to, $dailyReview): array {
                 $base = [
                     'type' => 'logsheet',
                     'unit' => $this->unitNames()[$r->unit_id] ?? '-',
@@ -411,7 +416,7 @@ class SuperAdminApprovals
                     $rows[] = [...$base, 'key' => 'lk-'.$r->id, 'at' => $r->koordinator_reviewed_at->toIso8601String(), 'action' => 'Direview Koordinator Operasi', 'by' => $r->koordinator_name ?? '-'];
                 }
                 if ($r->tl_reviewed_at?->between($from, $to)) {
-                    $rows[] = [...$base, 'key' => 'lt-'.$r->id, 'at' => $r->tl_reviewed_at->toIso8601String(), 'action' => 'Direview TL Operasi', 'by' => $r->tl_name ?? '-'];
+                    $rows[] = [...$base, 'key' => 'lt-'.$r->id, 'at' => $r->tl_reviewed_at->toIso8601String(), 'action' => 'Direview '.$dailyReview->tlLabel($r->unit_id), 'by' => $r->tl_name ?? '-'];
                 }
 
                 return $rows;

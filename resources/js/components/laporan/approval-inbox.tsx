@@ -785,6 +785,8 @@ export type LogsheetReviewItem = {
     log_date: string;
     machines: number;
     stage: 'koordinator' | 'tl';
+    /** "TL Ophar" on a unit led by a TL Ophar (PLTD Langara), user 2026-12-22. */
+    tl_label?: string;
     koordinator_name: string | null;
     koordinator_reviewed_at: string | null;
     url: string;
@@ -850,7 +852,7 @@ export function LogsheetReviewQueue({
                                 <StatusBadge tone="info">
                                     {item.stage === 'koordinator'
                                         ? 'Review Koordinator Operasi'
-                                        : 'Review TL Operasi'}
+                                        : `Review ${item.tl_label ?? 'TL Operasi'}`}
                                 </StatusBadge>
                             </div>
                             <p className="text-[13px] text-muted-foreground">

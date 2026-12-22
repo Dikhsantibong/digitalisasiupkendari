@@ -475,6 +475,61 @@ class LogsheetDailyReviewTest extends TestCase
         }
     }
 
+    public function test_a_unit_with_its_own_tl_ophar_is_approved_by_that_tl_ophar_and_not_by_the_tl_operasi_of_the_ul(): void
+    {
+        // UL Wua-Wua: PLTD Wua-Wua (Terpisah, TL Operasi) next to PLTD Langara (its own TL Ophar), user 2026-12-22.
+        $serviceUnit = ServiceUnit::factory()->create(['name' => 'UL Wua-Wua Uji']);
+        $wuaWua = Unit::factory()->forServiceUnit($serviceUnit)->create(['name' => 'PLTD Wua-Wua', 'tl_structure' => UnitTlStructure::Terpisah->value, 'is_active' => true]);
+        $langara = Unit::factory()->forServiceUnit($serviceUnit)->create(['name' => 'PLTD Langara', 'tl_structure' => UnitTlStructure::Ophar->value, 'is_active' => true]);
+        $langaraEngine = Machine::factory()->create(['unit_id' => $langara->id, 'is_active' => true]);
+        $wuaWuaEngine = Machine::factory()->create(['unit_id' => $wuaWua->id, 'is_active' => true]);
+        foreach ([$langaraEngine, $wuaWuaEngine] as $engine) {
+            OperatorLogsheet::query()->create(['unit_id' => $engine->unit_id, 'engine_id' => $engine->id, 'log_date' => '2026-12-12', 'status' => LogsheetStatus::Submitted]);
+        }
+
+        $koordinatorLangara = $this->userWithRole(RoleName::KoordinatorOperasi, $langara);
+        $tlOphar = $this->userWithRole(RoleName::TeamLeaderOphar, $langara);
+        $tlOperasiWuaWua = $this->userWithRole(RoleName::TeamLeaderOperasi, $wuaWua);
+        // Even a TL Operasi who can open Langara (another assignment there) is not its approver.
+        $tlOperasiWithUlView = $this->userWithRole(RoleName::TeamLeaderOperasi, $wuaWua);
+        $tlOperasiWithUlView->assignRole(RoleName::Operator, $langara);
+        app(AccessControl::class)->forget($tlOperasiWithUlView);
+        $this->assertTrue($tlOperasiWithUlView->fresh()->canAccessUnit($langara->id));
+
+        $this->actingAs($koordinatorLangara)->post(route('operator.logsheet.review'), ['unit_id' => $langara->id, 'log_date' => '2026-12-12'])->assertSessionHasNoErrors();
+
+        foreach ([$tlOperasiWuaWua, $tlOperasiWithUlView->fresh()] as $notTheApprover) {
+            $this->actingAs($notTheApprover)->get(route('approvals.index'))
+                ->assertInertia(fn ($page) => $page->where('logsheet_reviews', fn ($items): bool => collect($items)->doesntContain('unit_id', $langara->id)));
+            $this->actingAs($notTheApprover)->post(route('operator.logsheet.review'), ['unit_id' => $langara->id, 'log_date' => '2026-12-12'])
+                ->assertSessionHasErrors('log_date');
+            $this->assertFalse(app(LogsheetDailyReview::class)->status($langara, '2026-12-12', $notTheApprover)['can_review']);
+        }
+        $this->assertNull(OperatorLogsheetReview::query()->where('unit_id', $langara->id)->value('tl_reviewed_at'));
+
+        // The TL Ophar of Langara sees it as "TL Ophar" and approves it.
+        $this->actingAs($tlOphar)->get(route('approvals.index'))
+            ->assertInertia(fn ($page) => $page->has('logsheet_reviews', 1)
+                ->where('logsheet_reviews.0.unit_id', $langara->id)
+                ->where('logsheet_reviews.0.tl_label', 'TL Ophar'));
+        $this->actingAs($tlOphar)->get(route('operator.logsheet.index', ['unit_id' => $langara->id, 'engine_id' => $langaraEngine->id, 'log_date' => '2026-12-12']))
+            ->assertInertia(fn ($page) => $page
+                ->where('daily_review.can_review', true)
+                ->where('daily_review.tl_label', 'TL Ophar')
+                ->where('review_table.tl_label', 'TL Ophar')
+                ->where('review_table.rows.0.can_review', true));
+        $this->actingAs($tlOphar)->post(route('operator.logsheet.review'), ['unit_id' => $langara->id, 'log_date' => '2026-12-12'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame($tlOphar->id, OperatorLogsheetReview::query()->where('unit_id', $langara->id)->value('tl_user_id'));
+
+        // The TL Operasi still approves its own PLTD Wua-Wua, labelled "TL Operasi".
+        $this->actingAs($this->userWithRole(RoleName::KoordinatorOperasi, $wuaWua))->post(route('operator.logsheet.review'), ['unit_id' => $wuaWua->id, 'log_date' => '2026-12-12'])->assertSessionHasNoErrors();
+        $this->assertSame('TL Operasi', app(LogsheetDailyReview::class)->status($wuaWua, '2026-12-12', $tlOperasiWuaWua)['tl_label']);
+        $this->actingAs($tlOperasiWuaWua)->post(route('operator.logsheet.review'), ['unit_id' => $wuaWua->id, 'log_date' => '2026-12-12'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame($tlOperasiWuaWua->id, OperatorLogsheetReview::query()->where('unit_id', $wuaWua->id)->value('tl_user_id'));
+    }
+
     private function logsheet(string $date): void
     {
         OperatorLogsheet::query()->create(['unit_id' => $this->unit->id, 'engine_id' => $this->engine->id, 'log_date' => $date, 'status' => LogsheetStatus::Draft]);

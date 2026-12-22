@@ -6,6 +6,7 @@ use App\Enums\EmployeePosition;
 use App\Enums\MachineStatus;
 use App\Enums\RoleName;
 use App\Enums\SignatureMode;
+use App\Enums\UnitTlStructure;
 use App\Models\Employee;
 use App\Models\Machine;
 use App\Models\OperatorLogsheet;
@@ -28,6 +29,11 @@ use Illuminate\Validation\ValidationException;
  * day's logsheet, correct what is needed (operator.logsheet.correct) and mark
  * it reviewed; the sheet, its PDF and the Persetujuan inbox show the marks.
  * Reviewing changes no reading and locks nothing.
+ *
+ * Only the unit's own leaders review it (user, 2026-12-22): the Koordinator
+ * Operasi assigned to the unit, and as TL the TL Ophar of an Ophar unit (PLTD
+ * Langara) — never the TL Operasi of another unit of the UL — or the TL
+ * Operasi of a Terpisah unit and of the containerized units it leads.
  */
 class LogsheetDailyReview
 {
@@ -41,10 +47,71 @@ class LogsheetDailyReview
 
     public const STAGE_TL = 'tl';
 
+    /** @var array<string, bool> */
+    private array $reviewsUnit = [];
+
+    /** @var array<int, string> */
+    private array $tlLabels = [];
+
     public function __construct(
         private readonly SignatureQrService $qr,
         private readonly ReportSignatories $signatories,
     ) {}
+
+    /**
+     * Whether the user takes their review step on the unit: the Koordinator
+     * Operasi of the unit; as TL a TL Operasi / TL Ophar assigned to the unit
+     * itself (PLTD Langara: its TL Ophar), or the TL Operasi leading a
+     * containerized unit of its UL.
+     */
+    public function reviewsUnit(User $user, Unit|int $unit): bool
+    {
+        $stage = self::stageOf($user);
+        $unitModel = $unit instanceof Unit ? $unit : Unit::query()->find($unit, ['id', 'tl_structure']);
+
+        if ($stage === null || $unitModel === null) {
+            return false;
+        }
+
+        return $this->reviewsUnit[$user->id.'|'.$unitModel->id] ??= $this->decideReviewsUnit($user, $unitModel, $stage);
+    }
+
+    /** The name of the TL review step on the unit's sheets: "TL Ophar" in an Ophar unit. */
+    public function tlLabel(Unit|int $unit): string
+    {
+        $unitId = (int) ($unit instanceof Unit ? $unit->id : $unit);
+
+        return $this->tlLabels[$unitId] ??= (function () use ($unit): string {
+            $unitModel = $unit instanceof Unit ? $unit : Unit::query()->find($unit, ['id', 'tl_structure']);
+
+            return $unitModel !== null && $this->signatories->structureOf($unitModel) === UnitTlStructure::Ophar
+                ? 'TL Ophar'
+                : 'TL Operasi';
+        })();
+    }
+
+    private function decideReviewsUnit(User $user, Unit $unit, string $stage): bool
+    {
+        if (! $user->isAssignedToUnit($unit)) {
+            return false;
+        }
+
+        if ($stage === self::STAGE_KOORDINATOR) {
+            return $user->hasRole(RoleName::KoordinatorOperasi);
+        }
+
+        // A containerized unit has no TL of its own: the TL Operasi of its UL leads it (AccessControl).
+        if ($this->signatories->structureOf($unit) === UnitTlStructure::Containerized) {
+            return true;
+        }
+
+        // Otherwise only a TL assigned to the unit itself: the TL Ophar of PLTD Langara, never
+        // the TL Operasi of PLTD Wua-Wua next to it in the UL (user, 2026-12-22).
+        return $user->roleAssignments()
+            ->where('unit_id', $unit->id)
+            ->whereHas('role', fn ($query) => $query->whereIn('name', [RoleName::TeamLeaderOperasi->value, RoleName::TeamLeaderOphar->value]))
+            ->exists();
+    }
 
     /** The review step the account performs, or null when it reviews none. */
     public static function stageOf(User $user): ?string
@@ -63,7 +130,7 @@ class LogsheetDailyReview
     /**
      * Unit-days waiting for the user's review, newest first.
      *
-     * @return list<array{unit_id: int, unit: string, log_date: string, machines: int, stage: string, koordinator_name: string|null, koordinator_reviewed_at: string|null, url: string, review_url: string}>
+     * @return list<array{unit_id: int, unit: string, log_date: string, machines: int, stage: string, tl_label: string, koordinator_name: string|null, koordinator_reviewed_at: string|null, url: string, review_url: string}>
      */
     public function pending(User $user, ?Carbon $now = null): array
     {
@@ -73,7 +140,10 @@ class LogsheetDailyReview
             return [];
         }
 
-        $units = Unit::query()->visibleTo($user)->where('is_active', true)->pluck('name', 'id');
+        $units = Unit::query()->visibleTo($user)->where('is_active', true)->get(['id', 'name', 'tl_structure'])
+            ->filter(fn (Unit $unit): bool => $this->reviewsUnit($user, $unit));
+        $tlLabels = $units->mapWithKeys(fn (Unit $unit): array => [$unit->id => $this->tlLabel($unit)]);
+        $units = $units->pluck('name', 'id');
 
         if ($units->isEmpty()) {
             return [];
@@ -102,7 +172,7 @@ class LogsheetDailyReview
             ->keyBy(fn (OperatorLogsheetReview $r): string => $r->unit_id.'|'.$r->log_date->toDateString());
 
         return $days
-            ->map(function ($sheets, string $key) use ($reviews, $stage, $units): ?array {
+            ->map(function ($sheets, string $key) use ($reviews, $stage, $units, $tlLabels): ?array {
                 [$unitId, $date] = explode('|', $key);
                 $review = $reviews->get($key);
                 $waiting = $stage === self::STAGE_KOORDINATOR
@@ -119,6 +189,7 @@ class LogsheetDailyReview
                     'log_date' => $date,
                     'machines' => $sheets->pluck('engine_id')->unique()->count(),
                     'stage' => $stage,
+                    'tl_label' => (string) $tlLabels->get((int) $unitId),
                     'koordinator_name' => $review?->koordinator_name,
                     'koordinator_reviewed_at' => $review?->koordinator_reviewed_at?->toIso8601String(),
                     'url' => route('operator.logsheet.index', ['unit_id' => (int) $unitId, 'log_date' => $date], false),
@@ -142,7 +213,7 @@ class LogsheetDailyReview
         $now ??= Carbon::now();
         $today = $now->copy()->timezone(PresenceRecorder::TIMEZONE)->toDateString();
 
-        if ($stage === null || ! $user->canAccessUnit($unitId)) {
+        if ($stage === null || ! $this->reviewsUnit($user, $unitId)) {
             throw ValidationException::withMessages(['log_date' => 'Akun Anda tidak mereview logsheet unit ini.']);
         }
 
@@ -170,7 +241,7 @@ class LogsheetDailyReview
             }
 
             if ($review->tl_reviewed_at !== null) {
-                throw ValidationException::withMessages(['log_date' => 'Logsheet hari ini sudah direview TL Operasi.']);
+                throw ValidationException::withMessages(['log_date' => 'Logsheet hari ini sudah direview '.$this->tlLabel($unitId).'.']);
             }
 
             $review->fill(['tl_user_id' => $user->id, 'tl_name' => $name, 'tl_reviewed_at' => $now]);
@@ -185,7 +256,7 @@ class LogsheetDailyReview
      * The review marks of a unit-day for the sheet, and whether the user can
      * mark it now.
      *
-     * @return array{applies: bool, koordinator: array{name: string, at: string}|null, tl: array{name: string, at: string}|null, can_review: bool, stage: string|null, review_url: string, signers: list<array{key: string, caption: string, position: string, name: ?string, approved: bool, always_visible: bool, mode: ?string, qr: ?string, image: ?string, verify_url: ?string, signed_at: ?string, signed_at_label: ?string}>}
+     * @return array{applies: bool, koordinator: array{name: string, at: string}|null, tl: array{name: string, at: string}|null, can_review: bool, stage: string|null, tl_label: string, review_url: string, signers: list<array{key: string, caption: string, position: string, name: ?string, approved: bool, always_visible: bool, mode: ?string, qr: ?string, image: ?string, verify_url: ?string, signed_at: ?string, signed_at_label: ?string}>}
      */
     public function status(Unit|int $unit, string $logDate, ?User $user = null, ?Carbon $now = null): array
     {
@@ -203,7 +274,7 @@ class LogsheetDailyReview
         $canReview = $stage !== null
             && $logDate < $today
             && $logDate >= self::START_DATE
-            && $user->canAccessUnit($unitId)
+            && $this->reviewsUnit($user, $unitModel ?? $unitId)
             && match ($stage) {
                 self::STAGE_KOORDINATOR => $review?->koordinator_reviewed_at === null,
                 default => $review?->koordinator_reviewed_at !== null && $review->tl_reviewed_at === null,
@@ -216,6 +287,7 @@ class LogsheetDailyReview
             'tl' => $mark($review?->tl_name, $review?->tl_reviewed_at),
             'can_review' => $canReview,
             'stage' => $stage,
+            'tl_label' => $this->tlLabel($unitModel ?? $unitId),
             'review_url' => route('operator.logsheet.review', absolute: false),
             'signers' => $unitModel !== null ? $this->signers($unitModel, $logDate, $review, reviewLoaded: true) : [],
         ];
@@ -308,6 +380,7 @@ class LogsheetDailyReview
      *     rows: list<array<string, mixed>>,
      *     review_url: string,
      *     stage: string|null,
+     *     tl_label: string,
      * }
      */
     public function monthlyOverview(Unit|Collection $units, string $referenceDate, Collection $machines, ?User $user = null, ?Carbon $now = null): array
@@ -400,7 +473,7 @@ class LogsheetDailyReview
 
                 $unitCanReview = $stage !== null
                     && $user !== null
-                    && $user->canAccessUnit($uid)
+                    && $this->reviewsUnit($user, $unitList->firstWhere('id', $uid) ?? $uid)
                     && $date >= self::START_DATE
                     && $date < $today
                     && match ($stage) {
@@ -473,6 +546,8 @@ class LogsheetDailyReview
             'rows' => $rows,
             'review_url' => route('operator.logsheet.review', absolute: false),
             'stage' => $stage,
+            // "TL Ophar" when every unit of the table is led by a TL Ophar (PLTD Langara).
+            'tl_label' => $unitList->map(fn (Unit $unit): string => $this->tlLabel($unit))->unique()->sort()->implode(' / ') ?: 'TL Operasi',
         ];
     }
 
