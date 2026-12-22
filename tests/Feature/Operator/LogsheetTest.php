@@ -182,6 +182,38 @@ class LogsheetTest extends TestCase
             );
     }
 
+    /**
+     * The Super Admin phone shell picks the unit with ReviewPeriodBar (`unit_id`):
+     * the Logsheet must follow it instead of staying on the first unit by name.
+     */
+    public function test_the_super_admin_reviews_the_logsheet_of_the_unit_picked_in_the_review_bar(): void
+    {
+        $bauBau = Unit::factory()->create(['name' => 'PLTD Bau-Bau']);
+        Machine::factory()->create(['unit_id' => $bauBau->id, 'is_active' => true, 'name' => 'MAK #1']);
+        $poasia = Unit::factory()->create(['name' => 'PLTD Poasia']);
+        $poasiaMachine = Machine::factory()->create(['unit_id' => $poasia->id, 'is_active' => true, 'name' => 'Cummins #1']);
+
+        $superAdmin = $this->userWithRole(RoleName::SuperAdmin);
+
+        $this->actingAs($superAdmin)
+            ->get(route('operator.logsheet.index'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('filters.unit_id', $bauBau->id)
+                ->where('reviewUnits', fn ($units): bool => collect($units)->pluck('id')->contains($poasia->id)),
+            );
+
+        $this->actingAs($superAdmin)
+            ->get(route('operator.logsheet.index', ['unit_id' => $poasia->id]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('filters.unit_id', $poasia->id)
+                ->where('filters.engine_id', $poasiaMachine->id)
+                ->has('options.machines', 1)
+                ->where('options.machines.0.id', $poasiaMachine->id),
+            );
+    }
+
     public function test_an_invalid_shift_is_rejected(): void
     {
         $unit = Unit::factory()->create();

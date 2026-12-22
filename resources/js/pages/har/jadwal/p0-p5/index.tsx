@@ -5,12 +5,10 @@ import {
     Download,
     FileSpreadsheet,
     Info,
-    Palette,
     Printer,
     RotateCcw,
     Save,
     Trash2,
-    X,
 } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
 import { MobileDayValuesForm } from '@/components/mobile/day-values-form';
@@ -38,6 +36,7 @@ import {
     SPECS,
     XLSX_COLORS,
 } from '@/lib/jadwal-excel';
+import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import jadwal from '@/routes/har/jadwal';
 import p0P5 from '@/routes/har/jadwal/p0-p5';
@@ -52,7 +51,8 @@ type DayInfo = {
     holiday?: string | null;
 };
 
-type CellColor = 'yellow' | 'green' | '';
+/** 'none' = the user picked "Tanpa Warna" (no automatic P2/P3/realisasi colour); '' = not chosen. */
+type CellColor = 'yellow' | 'green' | 'none' | '';
 
 type MachineScheduleRow = {
     machine_id: number;
@@ -207,8 +207,8 @@ export default function HarJadwalP0P5Page({
         setRows((prev) =>
             prev.map((r) => {
                 if (r.machine_id !== machineId) {
-return r;
-}
+                    return r;
+                }
 
                 const nextCat = { ...r[category] };
                 const trimmed = value.trim().toUpperCase();
@@ -268,8 +268,8 @@ return r;
         setRows((prev) =>
             prev.map((r) => {
                 if (r.machine_id !== machineId) {
-return r;
-}
+                    return r;
+                }
 
                 const dayKey = String(day);
                 const nextWarna = {
@@ -300,8 +300,8 @@ return r;
         setRows((prev) =>
             prev.map((r) => {
                 if (r.machine_id !== machineId) {
-return r;
-}
+                    return r;
+                }
 
                 return { ...r, [field]: value };
             }),
@@ -311,8 +311,8 @@ return r;
 
     const handleSave = () => {
         if (!can_write) {
-return;
-}
+            return;
+        }
 
         setSaving(true);
         router.post(
@@ -451,6 +451,15 @@ return;
 
             if (color === 'green') {
                 return greenCell;
+            }
+
+            // "Tanpa Warna" chosen: no automatic colour.
+            if (color === 'none') {
+                if (value.trim() !== '') {
+                    return { ...SPECS.cell, bold: true };
+                }
+
+                return isRed ? redSoftCell : SPECS.cell;
             }
 
             if (value === 'P2') {
@@ -607,6 +616,17 @@ return;
 
         if (customColor === 'green') {
             return 'bg-[#92d050] text-black font-extrabold print-green-cell';
+        }
+
+        // "Tanpa Warna" chosen: no automatic colour.
+        if (customColor === 'none') {
+            if (val.trim() !== '') {
+                return 'font-bold text-foreground';
+            }
+
+            return isRedDay
+                ? 'bg-red-50 dark:bg-red-950/20 text-foreground print-red-cell'
+                : 'text-foreground';
         }
 
         // Automatic fallback
@@ -771,8 +791,13 @@ return;
 
                 {/* Main Printable Card */}
                 <div className="print-container overflow-hidden rounded-md border border-border bg-card shadow-xs">
-                    {/* Official Document Header (Matches Image) */}
-                    <div className="border-b border-border p-4">
+                    {/* Official Document Header (Matches Image); phone: kop & legend are for the printout. */}
+                    <div
+                        className={cn(
+                            'border-b border-border p-4',
+                            compact && 'hidden',
+                        )}
+                    >
                         <div className="flex flex-col items-center justify-between gap-3 border border-border/80 p-3 sm:flex-row">
                             {/* Left Logo: PLN Nusantara Power */}
                             <div className="flex w-36 items-center justify-center sm:justify-start">
@@ -873,21 +898,80 @@ return;
                                 days={days}
                                 rows={rows}
                                 rowKey={(row) => row.machine_id}
-                                title={(row) => `${row.name}${row.type ? ` · ${row.type}` : ''}`}
+                                title={(row) =>
+                                    `${row.name}${row.type ? ` · ${row.type}` : ''}`
+                                }
                                 fields={[
-                                    { key: 'rencana', label: 'Rencana', options: CYCLE_OPTIONS, tone: () => 'border-amber-500 bg-amber-400 text-black' },
-                                    { key: 'realisasi', label: 'Realisasi', options: CYCLE_OPTIONS, tone: () => 'border-emerald-600 bg-emerald-500 text-black' },
-                                    { key: 'durasi', label: 'Durasi (jam)', numeric: true },
+                                    {
+                                        key: 'rencana',
+                                        label: 'Rencana',
+                                        options: CYCLE_OPTIONS,
+                                        tone: () =>
+                                            'border-amber-500 bg-amber-400 text-black',
+                                    },
+                                    {
+                                        key: 'realisasi',
+                                        label: 'Realisasi',
+                                        options: CYCLE_OPTIONS,
+                                        tone: () =>
+                                            'border-emerald-600 bg-emerald-500 text-black',
+                                    },
+                                    {
+                                        key: 'durasi',
+                                        label: 'Durasi (jam)',
+                                        numeric: true,
+                                    },
                                 ]}
-                                value={(row, field, day) => String(row[field as 'rencana' | 'realisasi' | 'durasi'][String(day)] ?? '')}
-                                onChange={(row, field, day, value) => updateCell(row.machine_id, field as 'rencana' | 'realisasi' | 'durasi', day, value)}
+                                value={(row, field, day) =>
+                                    String(
+                                        row[
+                                            field as
+                                                | 'rencana'
+                                                | 'realisasi'
+                                                | 'durasi'
+                                        ][String(day)] ?? '',
+                                    )
+                                }
+                                onChange={(row, field, day, value) =>
+                                    updateCell(
+                                        row.machine_id,
+                                        field as
+                                            'rencana' | 'realisasi' | 'durasi',
+                                        day,
+                                        value,
+                                    )
+                                }
                                 details={(row) => (
                                     <>
-                                        <TimelineField label="Jam Operasi (EOH)" value={row.operating_hours || ''} onChange={(v) => updateTextField(row.machine_id, 'operating_hours', v)} readOnly={!can_write} />
-                                        <TimelineField label="Keterangan" value={row.keterangan || ''} onChange={(v) => updateTextField(row.machine_id, 'keterangan', v)} readOnly={!can_write} />
+                                        <TimelineField
+                                            label="Jam Operasi (EOH)"
+                                            value={row.operating_hours || ''}
+                                            onChange={(v) =>
+                                                updateTextField(
+                                                    row.machine_id,
+                                                    'operating_hours',
+                                                    v,
+                                                )
+                                            }
+                                            readOnly={!can_write}
+                                        />
+                                        <TimelineField
+                                            label="Keterangan"
+                                            value={row.keterangan || ''}
+                                            onChange={(v) =>
+                                                updateTextField(
+                                                    row.machine_id,
+                                                    'keterangan',
+                                                    v,
+                                                )
+                                            }
+                                            readOnly={!can_write}
+                                        />
                                     </>
                                 )}
-                                summary={(row) => `EOH ${row.operating_hours || '-'} · Rencana ${Object.keys(row.rencana).length} · Realisasi ${Object.keys(row.realisasi).length} hari`}
+                                summary={(row) =>
+                                    `EOH ${row.operating_hours || '-'} · Rencana ${Object.keys(row.rencana).length} · Realisasi ${Object.keys(row.realisasi).length} hari`
+                                }
                                 readOnly={!can_write}
                                 editing={mobileEditing}
                                 onEditingChange={setMobileEditing}
@@ -999,7 +1083,9 @@ return;
                                                         {row.serial_number && (
                                                             <div className="font-mono text-[10px] text-muted-foreground">
                                                                 SN.{' '}
-                                                                {row.serial_number}
+                                                                {
+                                                                    row.serial_number
+                                                                }
                                                             </div>
                                                         )}
                                                     </td>
@@ -1016,7 +1102,8 @@ return;
                                                                 String(d.day)
                                                             ] ?? '';
                                                         const customColor =
-                                                            row.warna?.rencana?.[
+                                                            row.warna
+                                                                ?.rencana?.[
                                                                 String(d.day)
                                                             ];
                                                         const colorClass =
@@ -1176,7 +1263,7 @@ return;
                                                                                                     row.machine_id,
                                                                                                     'rencana',
                                                                                                     d.day,
-                                                                                                    '',
+                                                                                                    'none',
                                                                                                 )
                                                                                             }
                                                                                         >
@@ -1185,6 +1272,10 @@ return;
                                                                                                 Tanpa
                                                                                                 Warna
                                                                                             </span>
+                                                                                            {customColor ===
+                                                                                                'none' && (
+                                                                                                <Check className="ml-auto size-3 text-primary" />
+                                                                                            )}
                                                                                         </button>
                                                                                     </div>
                                                                                 </div>
@@ -1295,7 +1386,8 @@ return;
                                                                 String(d.day)
                                                             ] ?? '';
                                                         const customColor =
-                                                            row.warna?.realisasi?.[
+                                                            row.warna
+                                                                ?.realisasi?.[
                                                                 String(d.day)
                                                             ];
                                                         const colorClass =
@@ -1458,7 +1550,7 @@ return;
                                                                                                     row.machine_id,
                                                                                                     'realisasi',
                                                                                                     d.day,
-                                                                                                    '',
+                                                                                                    'none',
                                                                                                 )
                                                                                             }
                                                                                         >
@@ -1467,6 +1559,10 @@ return;
                                                                                                 Tanpa
                                                                                                 Warna
                                                                                             </span>
+                                                                                            {customColor ===
+                                                                                                'none' && (
+                                                                                                <Check className="ml-auto size-3 text-primary" />
+                                                                                            )}
                                                                                         </button>
                                                                                     </div>
                                                                                 </div>
@@ -1532,7 +1628,9 @@ return;
                                                                 {can_write ? (
                                                                     <input
                                                                         type="text"
-                                                                        value={val}
+                                                                        value={
+                                                                            val
+                                                                        }
                                                                         onChange={(
                                                                             e,
                                                                         ) =>
@@ -1569,8 +1667,13 @@ return;
                     )}
                 </div>
 
-                {/* Helpful Instruction Note */}
-                <div className="no-print flex items-start gap-2 rounded-md border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
+                {/* Helpful Instruction Note (desktop grid only) */}
+                <div
+                    className={cn(
+                        'no-print flex items-start gap-2 rounded-md border border-border bg-muted/30 p-3 text-xs text-muted-foreground',
+                        compact && 'hidden',
+                    )}
+                >
                     <Info className="mt-0.5 size-4 shrink-0 text-primary" />
                     <div>
                         <span className="font-semibold text-foreground">

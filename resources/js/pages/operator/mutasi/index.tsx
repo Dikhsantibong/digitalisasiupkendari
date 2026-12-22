@@ -199,6 +199,8 @@ type Props = {
     can_receive: boolean;
     /** Always false since every operator writes (user, 2026-12-21). */
     leader_only?: boolean;
+    /** The shift running now (WITA; before 08:00 the night shift of yesterday). */
+    current_slot?: { tanggal: string; shift: string };
 };
 
 /** Stand-in note: the handover / receipt was done on behalf of the Leader Shift (user, 2026-12-21). */
@@ -260,22 +262,6 @@ const STATUS_MESIN_TONE: Record<string, string> = {
     MO: 'border-amber-500 bg-amber-500 text-white',
     PO: 'border-violet-600 bg-violet-600 text-white',
     MB: 'border-slate-500 bg-slate-500 text-white',
-};
-
-/** Shift tabs: Pagi kuning, Sore oranye, Malam biru gelap — the chosen one filled. */
-const SHIFT_TONE: Record<string, { active: string; idle: string }> = {
-    pagi: {
-        active: 'border-amber-500 bg-amber-400 text-amber-950',
-        idle: 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300',
-    },
-    sore: {
-        active: 'border-orange-600 bg-orange-500 text-white',
-        idle: 'border-orange-300 bg-orange-50 text-orange-800 hover:bg-orange-100 dark:border-orange-800 dark:bg-orange-950/40 dark:text-orange-300',
-    },
-    malam: {
-        active: 'border-indigo-800 bg-indigo-700 text-white',
-        idle: 'border-indigo-300 bg-indigo-50 text-indigo-800 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-300',
-    },
 };
 
 const DAYS = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
@@ -343,6 +329,7 @@ function MutasiForm({
     can_create,
     can_receive,
     leader_only = false,
+    current_slot,
     start_stop = [],
     patrol_findings = [],
     flm_findings = [],
@@ -788,106 +775,168 @@ function MutasiForm({
                     }
                 />
 
-                {/* Date + shift */}
-                <div className="flex flex-col gap-3 rounded-lg border border-border bg-card p-3 sm:flex-row sm:flex-wrap sm:items-end">
-                    {options.units.length > 1 && (
-                        <OperasiSelect
-                            label="Unit"
-                            value={String(filters.unit_id)}
-                            onChange={(v) => go({ unit_id: Number(v) })}
-                            options={options.units.map((u) => ({
-                                value: String(u.id),
-                                label: u.name,
-                            }))}
-                            className="w-full sm:w-52"
-                        />
-                    )}
-                    <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
-                        Tanggal
-                        <Input
-                            type="date"
-                            value={filters.tanggal}
-                            onChange={(e) =>
-                                e.target.value &&
-                                go({ tanggal: e.target.value })
+                {/* Phone (user, 2026-12-22): one plain card — date, a neutral shift switch that starts on the
+                    running shift (the screen title already says date, shift & status), and only the notes that matter. */}
+                {compact ? (
+                    <div className="flex flex-col gap-3 rounded-lg border border-border bg-card p-3.5">
+                        <label className="flex items-center justify-between gap-3 text-[13px] font-medium text-foreground">
+                            Tanggal
+                            <Input
+                                type="date"
+                                value={filters.tanggal}
+                                onChange={(e) =>
+                                    e.target.value &&
+                                    go({ tanggal: e.target.value })
+                                }
+                                className="h-10 w-44"
+                            />
+                        </label>
+                        <ShiftSwitch
+                            shifts={options.shifts}
+                            value={filters.shift}
+                            running={
+                                current_slot?.tanggal === filters.tanggal
+                                    ? current_slot.shift
+                                    : null
                             }
-                            className="h-10 w-full sm:w-44"
+                            onPick={(shift) => go({ shift })}
                         />
-                    </label>
-                    <div className="flex min-w-0 flex-col gap-1 text-xs font-medium text-muted-foreground">
-                        Shift
-                        <div className="grid grid-cols-3 gap-1.5">
-                            {options.shifts.map((s) => (
+                        {current_slot &&
+                            (current_slot.tanggal !== filters.tanggal ||
+                                current_slot.shift !== filters.shift) && (
                                 <button
-                                    key={s.value}
                                     type="button"
                                     onClick={() =>
-                                        s.value !== filters.shift &&
-                                        go({ shift: s.value })
+                                        go({
+                                            tanggal: current_slot.tanggal,
+                                            shift: current_slot.shift,
+                                        })
                                     }
+                                    className="-mt-1 self-start text-[12px] font-medium text-primary underline-offset-2 active:underline"
+                                >
+                                    Kembali ke shift sekarang (
+                                    {options.shifts.find(
+                                        (s) => s.value === current_slot.shift,
+                                    )?.label ?? current_slot.shift}
+                                    , {dateLabel(current_slot.tanggal)})
+                                </button>
+                            )}
+                        {(mutasi.carried_from ||
+                            leader_only ||
+                            (locked && mutasi.status === 'diterima')) && (
+                            <div className="flex flex-col gap-1 border-t border-border pt-2.5 text-[12px] leading-snug text-muted-foreground">
+                                {mutasi.carried_from && (
+                                    <p>
+                                        Tangki, peralatan & status mesin diambil
+                                        dari lembar {mutasi.carried_from}.
+                                    </p>
+                                )}
+                                {leader_only && (
+                                    <p className="flex items-center gap-1.5">
+                                        <Lock className="size-3.5 shrink-0" />
+                                        Hanya Leader Shift yang mengisi; Anda
+                                        dapat melihatnya saja.
+                                    </p>
+                                )}
+                                {locked && mutasi.status === 'diterima' && (
+                                    <p className="flex items-center gap-1.5 text-foreground">
+                                        <Lock className="size-3.5 shrink-0" />
+                                        Sudah diterima Regu{' '}
+                                        {mutasi.regu_penerima} — lembar
+                                        terkunci.
+                                    </p>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                ) : (
+                    <>
+                        {/* Date + shift */}
+                        <div className="flex flex-col gap-3 rounded-lg border border-border bg-card p-3 sm:flex-row sm:flex-wrap sm:items-end">
+                            {options.units.length > 1 && (
+                                <OperasiSelect
+                                    label="Unit"
+                                    value={String(filters.unit_id)}
+                                    onChange={(v) => go({ unit_id: Number(v) })}
+                                    options={options.units.map((u) => ({
+                                        value: String(u.id),
+                                        label: u.name,
+                                    }))}
+                                    className="w-full sm:w-52"
+                                />
+                            )}
+                            <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
+                                Tanggal
+                                <Input
+                                    type="date"
+                                    value={filters.tanggal}
+                                    onChange={(e) =>
+                                        e.target.value &&
+                                        go({ tanggal: e.target.value })
+                                    }
+                                    className="h-10 w-full sm:w-44"
+                                />
+                            </label>
+                            <div className="flex min-w-0 flex-col gap-1 text-xs font-medium text-muted-foreground">
+                                Shift
+                                <ShiftSwitch
+                                    shifts={options.shifts}
+                                    value={filters.shift}
+                                    running={
+                                        current_slot?.tanggal ===
+                                        filters.tanggal
+                                            ? current_slot.shift
+                                            : null
+                                    }
+                                    onPick={(shift) => go({ shift })}
+                                    className="sm:w-80"
+                                />
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+                                <span
                                     className={cn(
-                                        'flex min-w-0 flex-col items-center rounded-md border px-2 py-1.5 transition',
-                                        filters.shift === s.value
-                                            ? (SHIFT_TONE[s.value]?.active ??
-                                                  'bg-background text-foreground') +
-                                                  ' shadow-sm'
-                                            : (SHIFT_TONE[s.value]?.idle ??
-                                                  'border-transparent text-muted-foreground'),
+                                        'rounded-full px-2.5 py-1 text-xs font-medium',
+                                        status.tone,
                                     )}
                                 >
-                                    <span className="text-sm font-semibold">
-                                        {s.label}
-                                    </span>
-                                    <span className="truncate text-[10px]">
-                                        {s.jam
-                                            .replace(' WITA', '')
-                                            .replace(' s/d ', '–')}
-                                    </span>
-                                </button>
-                            ))}
+                                    {status.label}
+                                </span>
+                            </div>
                         </div>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
-                        <span
-                            className={cn(
-                                'rounded-full px-2.5 py-1 text-xs font-medium',
-                                status.tone,
-                            )}
-                        >
-                            {status.label}
-                        </span>
-                    </div>
-                </div>
 
-                <div className="rounded-lg border border-border bg-card px-4 py-3 text-sm">
-                    <span className="font-semibold text-foreground">
-                        {dateLabel(filters.tanggal)}
-                    </span>
-                    <span className="text-muted-foreground">
-                        {' '}
-                        · Shift {shiftInfo?.label} ({shiftInfo?.jam})
-                    </span>
-                    {mutasi.carried_from && (
-                        <p className="mt-1 text-xs text-muted-foreground">
-                            Lembar baru — daftar tangki, peralatan & status
-                            mesin diambil dari lembar {mutasi.carried_from}.
-                        </p>
-                    )}
-                    {leader_only && (
-                        <p className="mt-1 flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-400">
-                            <Lock className="size-3.5" />
-                            Lembar mutasi diisi, diserahkan dan diterima oleh
-                            Leader Shift. Anda dapat melihatnya saja.
-                        </p>
-                    )}
-                    {locked && mutasi.status === 'diterima' && (
-                        <p className="mt-1 flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-400">
-                            <Lock className="size-3.5" />
-                            Sudah diterima regu {mutasi.regu_penerima} — lembar
-                            terkunci.
-                        </p>
-                    )}
-                </div>
+                        <div className="rounded-lg border border-border bg-card px-4 py-3 text-sm">
+                            <span className="font-semibold text-foreground">
+                                {dateLabel(filters.tanggal)}
+                            </span>
+                            <span className="text-muted-foreground">
+                                {' '}
+                                · Shift {shiftInfo?.label} ({shiftInfo?.jam})
+                            </span>
+                            {mutasi.carried_from && (
+                                <p className="mt-1 text-xs text-muted-foreground">
+                                    Lembar baru — daftar tangki, peralatan &
+                                    status mesin diambil dari lembar{' '}
+                                    {mutasi.carried_from}.
+                                </p>
+                            )}
+                            {leader_only && (
+                                <p className="mt-1 flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-400">
+                                    <Lock className="size-3.5" />
+                                    Lembar mutasi diisi, diserahkan dan diterima
+                                    oleh Leader Shift. Anda dapat melihatnya
+                                    saja.
+                                </p>
+                            )}
+                            {locked && mutasi.status === 'diterima' && (
+                                <p className="mt-1 flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-400">
+                                    <Lock className="size-3.5" />
+                                    Sudah diterima regu {mutasi.regu_penerima} —
+                                    lembar terkunci.
+                                </p>
+                            )}
+                        </div>
+                    </>
+                )}
 
                 {can_receive && mutasi.status === 'diserahkan' && (
                     <div className="flex flex-col gap-3 rounded-xl border border-sky-300 bg-sky-50/90 p-3.5 text-sky-950 shadow-xs sm:flex-row sm:items-center sm:justify-between dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-100">
@@ -953,19 +1002,19 @@ function MutasiForm({
                                 </p>
                             )}
                             {compact ? (
-                                <div className="flex flex-col gap-3">
+                                <div className="flex flex-col divide-y divide-border">
                                     {mesin.map((m, i) => (
                                         <div
                                             key={`${m.machine_id}-${i}`}
-                                            className="flex flex-col gap-3 rounded-lg border border-border p-3"
+                                            className="flex flex-col gap-3 py-3.5 first:pt-1 last:pb-0"
                                         >
-                                            <p className="font-semibold text-foreground">
+                                            <p className="text-[15px] font-semibold text-foreground">
                                                 {m.nama}
                                                 {statusTag(m.machine_id)}
                                             </p>
                                             <div className="grid grid-cols-2 gap-2">
                                                 <FuelInput
-                                                    label="Level tangki BBM (cm)"
+                                                    label="Level BBM (cm)"
                                                     unit="cm"
                                                     value={m.level_bbm}
                                                     onChange={(v) =>
@@ -1007,6 +1056,9 @@ function MutasiForm({
                                                     tone={(o) =>
                                                         PELUMAS_TONE[o]
                                                     }
+                                                    columns={
+                                                        options.pelumas.length
+                                                    }
                                                 />
                                             </div>
                                             <div className="flex flex-col gap-1.5">
@@ -1036,6 +1088,10 @@ function MutasiForm({
                                                     labels={STATUS_MESIN_LABEL}
                                                     tone={(o) =>
                                                         STATUS_MESIN_TONE[o]
+                                                    }
+                                                    columns={
+                                                        options.status_mesin
+                                                            .length
                                                     }
                                                 />
                                             </div>
@@ -2825,6 +2881,9 @@ function MutasiForm({
                                 labels={Object.fromEntries(
                                     options.regu.map((r) => [r, `Regu ${r}`]),
                                 )}
+                                columns={
+                                    compact ? options.regu.length : undefined
+                                }
                             />
                             {errors.regu_penyerah && (
                                 <p className="text-sm text-destructive">
@@ -3502,6 +3561,67 @@ OperatorMutasiPage.layout = {
  * The sheet's frame: the page body on desktop, the phone form screen (own top
  * bar, Kembali / Simpan / Serahkan at the bottom) inside the mobile shell.
  */
+/**
+ * Pagi / Sore / Malam as one neutral segmented switch (user, 2026-12-22: no
+ * yellow / orange / indigo): the chosen shift is raised, the shift running
+ * now says "Sekarang" instead of its hours.
+ */
+function ShiftSwitch({
+    shifts,
+    value,
+    running,
+    onPick,
+    className,
+}: {
+    shifts: Props['options']['shifts'];
+    value: string;
+    running: string | null;
+    onPick: (shift: string) => void;
+    className?: string;
+}) {
+    return (
+        <div
+            role="radiogroup"
+            aria-label="Shift"
+            className={cn(
+                'grid grid-cols-3 gap-1 rounded-lg bg-muted p-1',
+                className,
+            )}
+        >
+            {shifts.map((s) => {
+                const active = value === s.value;
+
+                return (
+                    <button
+                        key={s.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => !active && onPick(s.value)}
+                        className={cn(
+                            'flex min-w-0 flex-col items-center rounded-md px-1 py-1.5 transition outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                            active
+                                ? 'bg-background text-foreground shadow-sm'
+                                : 'text-muted-foreground hover:text-foreground active:bg-background/60',
+                        )}
+                    >
+                        <span className="text-[13px] font-semibold">
+                            {s.label}
+                        </span>
+                        <span className="truncate text-[11px] tabular-nums">
+                            {running === s.value
+                                ? 'Sekarang'
+                                : s.jam
+                                      .replace(' WITA', '')
+                                      .replace(' s/d ', '–')}
+                        </span>
+                    </button>
+                );
+            })}
+        </div>
+    );
+}
+
 function MutasiFrame({
     phone,
     className,

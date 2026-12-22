@@ -41,8 +41,8 @@ class JadwalPembuatanIkController extends Controller
         $now = Carbon::now();
         $year = (int) ($request->integer('year') ?: $now->year);
 
-        // PIC Pembuat suggestions: only the unit's PdM personnel (user, 2026-12-11).
-        $employees = PdmPersonnel::forUnit($unit)->pluck('name')->all();
+        // PIC Pembuat suggestions: the unit's PdM personnel and Pemeliharaan staff (user, 2026-12-22).
+        $employees = PdmPersonnel::picCandidates($unit)->pluck('name')->all();
 
         $savedRecords = PdmJadwalPembuatanIk::query()
             ->where('unit_id', $unit->id)

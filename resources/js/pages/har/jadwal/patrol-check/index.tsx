@@ -32,6 +32,7 @@ import {
     SPECS,
     XLSX_COLORS,
 } from '@/lib/jadwal-excel';
+import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import jadwal from '@/routes/har/jadwal';
 import patrolCheck from '@/routes/har/jadwal/patrol-check';
@@ -781,8 +782,13 @@ export function PetugasJadwalSheet({
 
                 {/* Main Printable Card */}
                 <div className="print-container overflow-hidden rounded-md border border-border bg-card shadow-xs">
-                    {/* Official Document Header (Matches Image) */}
-                    <div className="border-b border-border p-4">
+                    {/* Official Document Header (Matches Image); phone: kop & legend are for the printout. */}
+                    <div
+                        className={cn(
+                            'border-b border-border p-4',
+                            compact && 'hidden',
+                        )}
+                    >
                         <div className="flex flex-col items-center justify-between gap-3 border border-border/80 p-3 sm:flex-row">
                             {/* Left Logo: PLN Nusantara Power */}
                             <div className="flex w-36 items-center justify-center sm:justify-start">
@@ -1222,7 +1228,12 @@ export function PetugasJadwalSheet({
                     )}
 
                     {/* Footer Legend matching user's image */}
-                    <div className="mt-2 space-y-1 text-xs">
+                    <div
+                        className={cn(
+                            'mt-2 space-y-1 text-xs',
+                            compact && 'hidden',
+                        )}
+                    >
                         <div className="flex items-start gap-4">
                             <span className="w-24 font-bold text-foreground">
                                 Keterangan:

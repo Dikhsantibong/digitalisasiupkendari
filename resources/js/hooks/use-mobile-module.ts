@@ -150,8 +150,14 @@ export function useMobileModuleCandidate(
         }
 
         const menus = module.menus.filter((menu) => allowed(menu));
+        // Menus sharing one page (BA HSD / MFO / Pelumas / Feeder → berita-acara/editor): the one of this URL.
+        const path = page.url.split('?')[0];
+        const sameComponent = menus.filter(
+            (item) => item.component === page.component,
+        );
         const menu =
-            menus.find((item) => item.component === page.component) ??
+            sameComponent.find((item) => item.href.split('?')[0] === path) ??
+            sameComponent[0] ??
             SHELL_PAGES.find((item) => item.component === page.component) ??
             null;
         // A page opened from a menu page (document editor, preview …) stays in the shell; back returns to that menu.
@@ -275,4 +281,14 @@ export function useSimplifiedMobileInput(): boolean {
  */
 export function isReviewPeriodPage(component: string): boolean {
     return INPUT_PAGE.test(component) && !component.startsWith('operator/');
+}
+
+/**
+ * Super Admin shell, operator pages (Logsheet, Mutasi, Absensi …): they drop
+ * their Unit filter on a phone too, so they get the ReviewPeriodBar with the
+ * unit, and Bulan / Tahun only when the page is monthly (user, 2026-12-22: the
+ * Logsheet stayed on the first unit, PLTD Bau-Bau).
+ */
+export function isReviewUnitPage(component: string): boolean {
+    return INPUT_PAGE.test(component) && component.startsWith('operator/');
 }

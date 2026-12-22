@@ -81,6 +81,57 @@
         }
     }
 
+    /*
+     * Phone Beranda entrance (user, 2026-12-22): menu icons pop in one after
+     * another, the activity bars grow from the baseline and the progress bar
+     * fills. Transform/opacity only; used with motion-safe: so a reduced-motion
+     * phone shows everything at once.
+     */
+    --animate-tile-pop: tile-pop 460ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+    --animate-tile-fade: tile-fade 360ms ease-out both;
+    --animate-bar-grow: bar-grow 720ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    --animate-bar-grow-x: bar-grow-x 720ms cubic-bezier(0.22, 1, 0.36, 1) both;
+
+    @keyframes tile-pop {
+        0% {
+            opacity: 0;
+            transform: translateY(8px) scale(0.55);
+        }
+        100% {
+            opacity: 1;
+            transform: none;
+        }
+    }
+
+    @keyframes tile-fade {
+        0% {
+            opacity: 0;
+            transform: translateY(3px);
+        }
+        100% {
+            opacity: 1;
+            transform: none;
+        }
+    }
+
+    @keyframes bar-grow {
+        0% {
+            transform: scaleY(0);
+        }
+        100% {
+            transform: scaleY(1);
+        }
+    }
+
+    @keyframes bar-grow-x {
+        0% {
+            transform: scaleX(0);
+        }
+        100% {
+            transform: scaleX(1);
+        }
+    }
+
     /* Indeterminate progress bar for PDF previews (components/pdf-preview-frame.tsx). */
     --animate-pdf-progress: pdf-progress 1.4s ease-in-out infinite;
 
@@ -253,6 +304,42 @@
  * but such markers is hidden as well. The markers never exist on the desktop.
  */
 :has(> [data-mobile-hidden]):not(:has(> :not([data-mobile-hidden]))) {
+    display: none !important;
+}
+
+/*
+ * Phone shell, Jadwal pages (user, 2026-12-22 "boros tempat"): the shell's top
+ * bar already names the page and has the back arrow, so the page's own title
+ * (h1, unit badge, description), its back button, the printed kop (PLN / MKP
+ * logos), the Excel button and Cetak (when a separate PDF button exists; PdM's
+ * "Cetak / PDF" stays) are left out; the schedule, its actions (Isi Otomatis,
+ * Tambah, Simpan) and the PDF stay. Entry screens (role=dialog) keep their back
+ * buttons. The shell (and `data-shell-page`) only exists on a phone, so the
+ * desktop is untouched.
+ */
+main[data-shell-page*='/jadwal/'] :is(h1, h1 ~ [data-slot='badge'], h1 ~ p),
+main[data-shell-page*='/jadwal/'] :is(div, header):has(> h1) ~ p,
+main[data-shell-page*='/jadwal/']
+    :is(div, header):has(> h1)
+    ~ [data-slot='badge'],
+main[data-shell-page*='/jadwal/']
+    :is(button, a):has(
+        > svg.lucide-arrow-left,
+        > button > svg.lucide-arrow-left
+    ):is(:has(~ h1), :has(~ * h1)):not([role='dialog'] *),
+main[data-shell-page*='/jadwal/']
+    :is(button, a):has(> svg.lucide-file-spreadsheet):not([role='dialog'] *),
+main[data-shell-page*='/jadwal/']
+    :has(> :is(a, button) svg.lucide-download)
+    > :is(button, a):has(> svg.lucide-printer),
+main[data-shell-page*='/jadwal/']
+    :is(div, section):has(> div > img[src$='/logo/mkp.jpg']):not(
+        :has(input, textarea, select, button, table)
+    ),
+main[data-shell-page*='/jadwal/']
+    div:has(> div > div > img[src$='/logo/mkp.jpg']):not(
+        :has(> :nth-child(2), input, textarea, select, button, table)
+    ) {
     display: none !important;
 }
 

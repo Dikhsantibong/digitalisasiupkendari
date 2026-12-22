@@ -29,6 +29,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import jadwal from '@/routes/operasi/jadwal';
 import blackstart from '@/routes/operasi/jadwal/blackstart';
@@ -535,10 +536,15 @@ count++;
                             label: String(y),
                         }))}
                     />
-                    <div className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
-                        <Info className="size-4" />
-                        <span>Klik pada kotak minggu untuk menandai &apos;1&apos; pada baris RENCANA (REN) atau REALISASI (REAL).</span>
-                    </div>
+                    {/* Desktop how-to (click the cells); the phone form explains itself. */}
+                    {compact ? (
+                        <span data-mobile-hidden hidden />
+                    ) : (
+                        <div className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
+                            <Info className="size-4" />
+                            <span>Klik pada kotak minggu untuk menandai &apos;1&apos; pada baris RENCANA (REN) atau REALISASI (REAL).</span>
+                        </div>
+                    )}
                 </div>
 
                 {/* Main Schedule Container */}
@@ -804,7 +810,13 @@ count++;
                     )}
 
                     {/* Table 2: Recap Kinerja Bawah Kiri (matching reference) */}
-                    <div className="mt-6 w-full max-w-lg">
+                    {/* Phone: the recap is the printed summary; each row already shows its counts. */}
+                    <div
+                        className={cn(
+                            'mt-6 w-full max-w-lg',
+                            compact && 'hidden',
+                        )}
+                    >
                         <table className="excel-sheet print-table w-full border-collapse border-2 border-black text-center text-xs dark:border-white">
                             <thead>
                                 <tr className="print-orange-header bg-[#ed7d31] text-black font-bold">

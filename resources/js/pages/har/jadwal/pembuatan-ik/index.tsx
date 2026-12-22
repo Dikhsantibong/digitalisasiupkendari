@@ -44,6 +44,7 @@ import {
     SPECS,
     XLSX_COLORS,
 } from '@/lib/jadwal-excel';
+import { cn } from '@/lib/utils';
 import jadwal from '@/routes/har/jadwal';
 import pembuatanIk from '@/routes/har/jadwal/pembuatan-ik';
 import type { IdName } from '@/types';
@@ -1054,8 +1055,13 @@ return;
                         </div>
                     )}
 
-                    {/* Bottom Section: Recap Table & Legends */}
-                    <div className="flex flex-col items-start justify-between gap-4 border-t border-border bg-muted/10 p-4 md:flex-row">
+                    {/* Bottom Section: Recap Table & Legends (phone: printout recap and desktop legend left out) */}
+                    <div
+                        className={cn(
+                            'flex flex-col items-start justify-between gap-4 border-t border-border bg-muted/10 p-4 md:flex-row',
+                            compact && 'hidden',
+                        )}
+                    >
                         {/* Recap Table (Matches image) */}
                         <div className="w-full overflow-hidden rounded-xs border border-black md:w-96">
                             <table className="excel-sheet w-full border-collapse text-xs">

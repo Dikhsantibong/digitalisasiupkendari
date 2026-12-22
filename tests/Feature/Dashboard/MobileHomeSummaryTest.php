@@ -3,9 +3,12 @@
 namespace Tests\Feature\Dashboard;
 
 use App\Enums\ActivityEvent;
+use App\Enums\RoleName;
 use App\Models\ActivityLog;
 use App\Models\Employee;
 use App\Models\EmployeePresence;
+use App\Models\OperasiFlmJadwal;
+use App\Models\OperasiFlmMonitoring;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\Dashboard\MobileHomeSummary;
@@ -13,11 +16,12 @@ use App\Services\Notifications\ScheduleTaskTracker;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
 class MobileHomeSummaryTest extends TestCase
 {
-    use RefreshDatabase;
+    use InteractsWithAccessControl, RefreshDatabase;
 
     protected function tearDown(): void
     {
@@ -93,5 +97,38 @@ class MobileHomeSummaryTest extends TestCase
 
         $this->assertSame([], app(ScheduleTaskTracker::class)->missedForUser($user, now()));
         $this->assertSame(['count' => 0, 'items' => []], app(MobileHomeSummary::class)->build($user, now())['missed']);
+    }
+
+    /**
+     * User (2026-12-22): "Isi" on a missed FLM task opens the Monitoring FLM of
+     * that month already on the missed day (?tanggal=), not just the month.
+     */
+    public function test_a_missed_flm_task_links_to_the_input_on_that_day(): void
+    {
+        $this->seedAccessControl();
+        Carbon::setTestNow(Carbon::parse('2026-12-22 02:00:00'));
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $user = $this->userWithRole(RoleName::Operator, $unit);
+        Employee::factory()->forUnit($unit)->create(['user_id' => $user->id, 'name' => 'Aswadi', 'position' => 'Operator', 'regu' => 'B', 'is_active' => true]);
+        OperasiFlmJadwal::query()->create([
+            'unit_id' => $unit->id, 'year' => 2026, 'month' => 12, 'section' => 'rutin', 'shift' => '',
+            'label' => '08:00 sd 15:00', 'row_type' => 'shift', 'days' => ['21' => 'B'], 'target' => 0, 'sort_order' => 1,
+        ]);
+
+        $missed = app(MobileHomeSummary::class)->build($user, now())['missed'];
+
+        $this->assertSame(1, $missed['count']);
+        $this->assertSame('2026-12-21', $missed['items'][0]['date']);
+        $this->assertStringStartsWith('/operasi/input/monitoring-flm?', (string) $missed['items'][0]['url']);
+        $this->assertStringContainsString('tanggal=2026-12-21', (string) $missed['items'][0]['url']);
+        $this->assertStringContainsString('month=12', (string) $missed['items'][0]['url']);
+
+        // Once that day's finding is saved the task is no longer missed.
+        OperasiFlmMonitoring::query()->create([
+            'unit_id' => $unit->id, 'year' => 2026, 'month' => 12, 'no_urut' => 1, 'mesin' => 'Mesin #1',
+            'tanggal' => '2026-12-21', 'masalah' => 'Rembesan oli', 'kondisi_awal' => ['bersihkan'], 'status' => 'open',
+            'reported_by' => $user->id, 'reporter_shift' => 'Pagi · Regu B', 'input_by' => $user->id,
+        ]);
+        $this->assertSame(0, app(MobileHomeSummary::class)->build($user, now())['missed']['count']);
     }
 }

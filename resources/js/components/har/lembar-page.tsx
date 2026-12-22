@@ -198,15 +198,22 @@ export function HarLembarPage({
     // Phone layout edits one grid column (a date / week) at a time; start on today's date when shown.
     const [selectedColumn, setSelectedColumn] = useState<string>(() => {
         const now = new Date();
+        const sameYear = now.getFullYear() === filters.year;
         const today =
-            now.getFullYear() === filters.year &&
-            now.getMonth() + 1 === filters.month
+            sameYear && now.getMonth() + 1 === filters.month
                 ? String(now.getDate())
                 : null;
+        // Yearly sheets (m{bulan}w{minggu} columns, e.g. Pemeriksaan Blackstart): this week, not January's first.
+        const thisWeek = sameYear
+            ? `m${now.getMonth() + 1}w${Math.min(4, Math.ceil(now.getDate() / 7))}`
+            : null;
 
         return (
-            (lembar.grid.find((c) => c.label === today) ?? lembar.grid[0])
-                ?.key ?? ''
+            (
+                lembar.grid.find((c) => c.key === thisWeek) ??
+                lembar.grid.find((c) => c.label === today) ??
+                lembar.grid[0]
+            )?.key ?? ''
         );
     });
 
@@ -1038,28 +1045,32 @@ export function HarLembarPage({
                             (lembar.per_machine && !filters.machine_id)
                         }
                     >
-                        <DayStrip
-                            items={lembar.grid.map((c) => ({
-                                key: c.key,
-                                label: c.label,
-                                sub: c.sub ?? c.group,
-                                isRed: c.is_red,
-                                done: rows.some((row) =>
-                                    lembar.lines.some(
-                                        (line) => row.cells[line.key]?.[c.key],
+                        {/* A daily sheet has no date strip (user, 2026-12-22): Tambah opens today, a card its own
+                            day and the title names it. Weekly / other columns keep the strip to pick one. */}
+                        {!lembar.grid.every((c) => /^\d+$/.test(c.label)) && (
+                            <DayStrip
+                                items={lembar.grid.map((c) => ({
+                                    key: c.key,
+                                    label: c.label,
+                                    sub: c.sub ?? c.group,
+                                    isRed: c.is_red,
+                                    done: rows.some((row) =>
+                                        lembar.lines.some(
+                                            (line) =>
+                                                row.cells[line.key]?.[c.key],
+                                        ),
                                     ),
-                                ),
-                            }))}
-                            value={column?.key ?? ''}
-                            onChange={setSelectedColumn}
-                        />
+                                }))}
+                                value={column?.key ?? ''}
+                                onChange={setSelectedColumn}
+                            />
+                        )}
 
                         {column && (
                             <>
                                 <div className="flex items-center justify-between gap-2 px-0.5">
-                                    <p className="text-[13px] font-semibold text-foreground">
-                                        {column.sub ? `${column.sub}, ` : ''}
-                                        {column.label} {periodLabel}
+                                    <p className="text-[12.5px] text-muted-foreground">
+                                        Tandai setiap item yang diperiksa
                                     </p>
                                     {can_write && (
                                         <Button

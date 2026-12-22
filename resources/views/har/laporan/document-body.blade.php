@@ -553,6 +553,9 @@
                                 $cellClass = 'cell-yellow';
                             } elseif ($customColor === 'green') {
                                 $cellClass = 'cell-green';
+                            } elseif ($customColor === 'none') {
+                                // "Tanpa Warna" chosen: no automatic colour.
+                                $cellClass = $val ? 'cell-bold' : ($d['is_red'] ? 'td-red' : '');
                             } elseif ($val === 'P2') {
                                 $cellClass = 'cell-yellow';
                             } elseif ($val === 'P3') {

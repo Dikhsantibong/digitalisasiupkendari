@@ -1,6 +1,6 @@
 import { Head, router } from '@inertiajs/react';
 import { Download, FileSpreadsheet, Plus, Save, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { ChoiceChips } from '@/components/mobile/choice-chips';
 import {
@@ -45,6 +45,8 @@ type Props = {
     rows: FlmMonitoringRow[];
     has_saved: boolean;
     can_write: boolean;
+    /** The day a to-do link opened (?tanggal), e.g. a missed FLM task on the Beranda. */
+    focus_date?: string | null;
 };
 
 const cellInput =
@@ -73,6 +75,56 @@ const blankRow = (no: number): FlmMonitoringRow => ({
 
 type PhotoColumn = (typeof FLM_PHOTOS)[number][0];
 
+/** No mesin, tanggal, masalah or photo: not a finding. */
+const isBlankRow = (row: FlmMonitoringRow) =>
+    row.mesin.trim() === '' &&
+    !row.tanggal &&
+    row.masalah.trim() === '' &&
+    FLM_PHOTOS.every(
+        ([column]) =>
+            !row[column] && !row[`${column}_url`] && !row[`${column}_file`],
+    );
+
+/**
+ * A to-do link's day (user, 2026-12-22): open that day's finding, or a new
+ * finding already dated that day (marked `prefilled` until the user edits it,
+ * so an untouched one is never saved).
+ */
+const openOnDate = (
+    rows: FlmMonitoringRow[],
+    date: string | null | undefined,
+    canWrite: boolean,
+): { rows: FlmMonitoringRow[]; open: number | null } => {
+    if (!date) {
+        return { rows, open: null };
+    }
+
+    const existing = rows.findIndex((r) => r.tanggal?.slice(0, 10) === date);
+
+    if (existing >= 0 || !canWrite) {
+        return { rows, open: existing >= 0 ? existing : null };
+    }
+
+    const blank = rows.findIndex((r) => isBlankRow(r) && !r.uid);
+
+    if (blank >= 0) {
+        return {
+            rows: rows.map((r, i) =>
+                i === blank ? { ...r, tanggal: date, prefilled: true } : r,
+            ),
+            open: blank,
+        };
+    }
+
+    return {
+        rows: [
+            ...rows,
+            { ...blankRow(rows.length + 1), tanggal: date, prefilled: true },
+        ],
+        open: rows.length,
+    };
+};
+
 /** "20 Agustus 2026". */
 const formatDate = (date: string) => {
     const [year, month, day] = date.split('-').map(Number);
@@ -92,14 +144,31 @@ export default function OperasiFlmMonitoringInput({
     rows: initialRows,
     has_saved,
     can_write,
+    focus_date,
 }: Props) {
-    const [rows, setRows] = useState<FlmMonitoringRow[]>(initialRows);
+    const [opened] = useState(() =>
+        openOnDate(initialRows, focus_date, can_write),
+    );
+    const [rows, setRows] = useState<FlmMonitoringRow[]>(opened.rows);
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
     const [exporting, setExporting] = useState(false);
-    const [openRow, setOpenRow] = useState<number | null>(has_saved ? null : 0);
+    const [openRow, setOpenRow] = useState<number | null>(
+        opened.open ?? (has_saved ? null : 0),
+    );
     const compact = useCompactLayout();
     const { can } = usePermissions();
+
+    // Desktop: the row a to-do link opened is scrolled into view (the phone opens its form instead).
+    useEffect(() => {
+        if (compact || opened.open === null) {
+            return;
+        }
+
+        document
+            .querySelector(`[data-flm-row="${opened.open}"]`)
+            ?.scrollIntoView({ block: 'center' });
+    }, [compact, opened.open]);
 
     const kondisi = Object.entries(options.kondisi_awal);
     const periodLabel = `${OPERASI_MONTHS[filters.month - 1]} ${filters.year}`;
@@ -126,7 +195,9 @@ export default function OperasiFlmMonitoringInput({
 
     const update = (index: number, patch: Partial<FlmMonitoringRow>) => {
         setRows((current) =>
-            current.map((row, i) => (i === index ? { ...row, ...patch } : row)),
+            current.map((row, i) =>
+                i === index ? { ...row, ...patch, prefilled: false } : row,
+            ),
         );
         setDirty(true);
     };
@@ -159,40 +230,42 @@ export default function OperasiFlmMonitoringInput({
             flmMonitoring.store().url,
             {
                 ...query,
-                rows: rows.map(
-                    ({
-                        uid,
-                        mesin,
-                        tanggal,
-                        jam,
-                        masalah,
-                        kondisi_awal,
-                        kondisi_akhir,
-                        catatan,
-                        status,
-                        kategori,
-                        foto_awal,
-                        foto_akhir,
-                        foto_awal_file,
-                        foto_akhir_file,
-                    }) => ({
-                        uid: uid ?? null,
-                        mesin,
-                        tanggal,
-                        jam: jam ?? null,
-                        masalah,
-                        kondisi_awal,
-                        kondisi_akhir,
-                        catatan,
-                        status,
-                        kategori: kategori ?? 'rutin',
-                        // The saved photo path is kept; a chosen file is uploaded (the request becomes multipart).
-                        foto_awal: foto_awal ?? null,
-                        foto_akhir: foto_akhir ?? null,
-                        ...(foto_awal_file ? { foto_awal_file } : {}),
-                        ...(foto_akhir_file ? { foto_akhir_file } : {}),
-                    }),
-                ),
+                rows: rows
+                    .filter((row) => !row.prefilled)
+                    .map(
+                        ({
+                            uid,
+                            mesin,
+                            tanggal,
+                            jam,
+                            masalah,
+                            kondisi_awal,
+                            kondisi_akhir,
+                            catatan,
+                            status,
+                            kategori,
+                            foto_awal,
+                            foto_akhir,
+                            foto_awal_file,
+                            foto_akhir_file,
+                        }) => ({
+                            uid: uid ?? null,
+                            mesin,
+                            tanggal,
+                            jam: jam ?? null,
+                            masalah,
+                            kondisi_awal,
+                            kondisi_akhir,
+                            catatan,
+                            status,
+                            kategori: kategori ?? 'rutin',
+                            // The saved photo path is kept; a chosen file is uploaded (the request becomes multipart).
+                            foto_awal: foto_awal ?? null,
+                            foto_akhir: foto_akhir ?? null,
+                            ...(foto_awal_file ? { foto_awal_file } : {}),
+                            ...(foto_akhir_file ? { foto_akhir_file } : {}),
+                        }),
+                    ),
             },
             {
                 preserveScroll: true,
@@ -226,7 +299,7 @@ export default function OperasiFlmMonitoringInput({
                 unit.name,
                 periodLabel,
                 options.kondisi_awal,
-                rows,
+                rows.filter((row) => !row.prefilled),
                 formatDate,
                 `Monitoring_FLM_${unit.name.replace(/\s+/g, '_')}_${filters.month}_${filters.year}.xlsx`,
             );
@@ -240,16 +313,9 @@ export default function OperasiFlmMonitoringInput({
     if (compact) {
         // Phone (user, 2026-11-26): the month's findings as cards; Tambah or a card opens its form on its own screen.
         // A finding with only a photo is kept too (the server keeps it), so its photo is never dropped.
+        // A finding only dated by a to-do link and untouched counts as empty too.
         const isBlank = (row: FlmMonitoringRow) =>
-            row.mesin.trim() === '' &&
-            !row.tanggal &&
-            row.masalah.trim() === '' &&
-            FLM_PHOTOS.every(
-                ([column]) =>
-                    !row[column] &&
-                    !row[`${column}_url`] &&
-                    !row[`${column}_file`],
-            );
+            isBlankRow(row) || row.prefilled === true;
         const listed = rows
             .map((row, index) => ({ row, index }))
             .filter(({ row, index }) => !isBlank(row) || index === openRow);
@@ -713,7 +779,15 @@ export default function OperasiFlmMonitoringInput({
                         </thead>
                         <tbody>
                             {rows.map((row, index) => (
-                                <tr key={index} className="hover:bg-muted/30">
+                                <tr
+                                    key={index}
+                                    data-flm-row={index}
+                                    className={
+                                        row.prefilled
+                                            ? 'bg-yellow-50 hover:bg-yellow-50 dark:bg-yellow-950/30'
+                                            : 'hover:bg-muted/30'
+                                    }
+                                >
                                     <td className={`${td} p-1 text-center`}>
                                         <div className="flex flex-col items-center gap-0.5">
                                             <span>{row.no_urut}</span>

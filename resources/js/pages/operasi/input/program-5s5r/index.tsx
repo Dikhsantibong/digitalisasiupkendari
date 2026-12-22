@@ -1,8 +1,7 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import {
     CalendarDays,
     Check,
-    CheckCircle2,
     ChevronLeft,
     ChevronRight,
     Clock,
@@ -18,7 +17,6 @@ import {
 import { useMemo, useState } from 'react';
 import { InputDraftNotice } from '@/components/input-draft-notice';
 import { ChoiceChips } from '@/components/mobile/choice-chips';
-import { DayStrip } from '@/components/mobile/day-strip';
 import {
     EntryBadge,
     MobileEntryCard,
@@ -163,8 +161,14 @@ export default function OperasiProgram5s5rInput({
     const [selectedDay, setSelectedDay] = useState<number>(
         filters.day || initialDays[0]?.day || 1,
     );
-    const [selectedShift, setSelectedShift] = useState<string>(
-        filters.shift || 'Pagi',
+    // A to-do link (?day=, e.g. a missed task on the Beranda) opens that day's form on the phone (user, 2026-12-22).
+    const linkQuery = new URLSearchParams(usePage().url.split('?')[1] ?? '');
+    const openedFromLink = linkQuery.has('day');
+    // Without an explicit shift the link opens the account's own shift that day (Jadwal Shift).
+    const [selectedShift, setSelectedShift] = useState<string>(() =>
+        openedFromLink && !linkQuery.has('shift')
+            ? user_context.shift
+            : filters.shift || 'Pagi',
     );
     const [uploads, setUploads] = useState<Record<string, File[]>>({});
     const [dirtySlots, setDirtySlots] = useState<Record<string, boolean>>({});
@@ -173,7 +177,7 @@ export default function OperasiProgram5s5rInput({
     const [exportingExcel, setExportingExcel] = useState(false);
     const compact = useCompactLayout();
     // Phone: the list of filled shifts, or one shift's form on its own screen.
-    const [formOpen, setFormOpen] = useState(false);
+    const [formOpen, setFormOpen] = useState(openedFromLink);
     const { can } = usePermissions();
 
     const periodLabel = `Bulan ${OPERASI_MONTHS[filters.month - 1]} ${filters.year}`;
@@ -660,7 +664,7 @@ export default function OperasiProgram5s5rInput({
                     <MobileFormScreen
                         title={
                             activeSlot
-                                ? `${activeSlot.date_label} · Shift ${activeSlot.shift}`
+                                ? `${activeSlot.weekday}, ${activeSlot.date_label} · Shift ${activeSlot.shift}`
                                 : 'Program 5S 5R'
                         }
                         subtitle="Program 5S 5R"
@@ -670,84 +674,15 @@ export default function OperasiProgram5s5rInput({
                         saving={saving}
                         saveDisabled={!dirty}
                     >
-                        <DayStrip
-                            items={days.map((d) => ({
-                                key: String(d.day),
-                                label: String(d.day),
-                                sub: d.weekday,
-                                done: d.shifts.some(
-                                    (s) =>
-                                        s.rows.some((r) => r.saved) ||
-                                        s.evidence.length > 0,
-                                ),
-                            }))}
-                            value={String(activeDayItem?.day ?? '')}
-                            onChange={(key) => setSelectedDay(Number(key))}
-                        />
-
-                        {/* Pilihan Shift Harian */}
-                        <div className="grid grid-cols-3 gap-2">
-                            {options.shifts.map((shiftName) => {
-                                const slot = activeDayItem?.shifts.find(
-                                    (s) => s.shift === shiftName,
-                                );
-                                const isSelected = selectedShift === shiftName;
-                                const isDone =
-                                    (slot?.rows.some((r) => r.saved) ??
-                                        false) ||
-                                    (slot?.evidence.length ?? 0) > 0;
-
-                                return (
-                                    <button
-                                        key={shiftName}
-                                        type="button"
-                                        onClick={() =>
-                                            setSelectedShift(shiftName)
-                                        }
-                                        className={`flex flex-col items-center justify-center rounded-xl border px-2.5 py-2 text-center transition active:scale-95 ${
-                                            isSelected
-                                                ? 'border-primary bg-primary text-primary-foreground shadow-xs'
-                                                : 'border-border bg-card text-foreground'
-                                        }`}
-                                    >
-                                        <span className="flex items-center gap-1 text-[13px] font-semibold">
-                                            Shift {shiftName}
-                                            {isDone && (
-                                                <CheckCircle2
-                                                    className={`size-3.5 ${
-                                                        isSelected
-                                                            ? 'text-primary-foreground'
-                                                            : 'text-emerald-600'
-                                                    }`}
-                                                />
-                                            )}
-                                        </span>
-                                        <span
-                                            className={`text-[11px] ${
-                                                isSelected
-                                                    ? 'text-primary-foreground/85'
-                                                    : 'text-muted-foreground'
-                                            }`}
-                                        >
-                                            {isDone
-                                                ? `${slot?.rows.filter((r) => r.saved).length ?? 0}/5 terisi`
-                                                : 'Belum diisi'}
-                                        </span>
-                                    </button>
-                                );
-                            })}
-                        </div>
-
+                        {/* No date strip / shift picker (user, 2026-12-22): Tambah opens today's own shift
+                            (Jadwal Shift), a card or a to-do link opens its own slot; the title names it. */}
                         {activeSlot && (
-                            <div className="flex items-center justify-between gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2">
+                            <div className="flex items-center justify-between gap-3 px-0.5">
                                 <div className="min-w-0">
-                                    <p className="text-[13px] font-semibold text-foreground">
-                                        {activeSlot.weekday},{' '}
-                                        {activeSlot.date_label} · Shift{' '}
-                                        {activeSlot.shift}
+                                    <p className="text-[12px] text-muted-foreground">
+                                        Petugas
                                     </p>
-                                    <p className="truncate text-[11px] text-muted-foreground">
-                                        Petugas:{' '}
+                                    <p className="truncate text-[14px] font-semibold text-foreground">
                                         {user_context.operator_name ||
                                             'Operator'}
                                         {user_context.regu
@@ -759,9 +694,9 @@ export default function OperasiProgram5s5rInput({
                                     <Button
                                         type="button"
                                         size="sm"
-                                        variant="secondary"
+                                        variant="outline"
                                         onClick={fillStandardForActiveSlot}
-                                        className="h-8 shrink-0 gap-1 text-xs"
+                                        className="h-9 shrink-0 gap-1.5"
                                     >
                                         <Sparkles className="size-3.5" />
                                         Isi Standar
@@ -778,15 +713,13 @@ export default function OperasiProgram5s5rInput({
                                     key={`${activeSlot.slot_key}-${row.program}`}
                                     className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3"
                                 >
-                                    <div className="flex items-center justify-between">
-                                        <div>
-                                            <p className="text-[14px] font-semibold text-foreground">
-                                                {program?.label}
-                                            </p>
-                                            <p className="text-[12px] text-muted-foreground italic">
-                                                ({program?.istilah})
-                                            </p>
-                                        </div>
+                                    <div className="flex items-center justify-between gap-2">
+                                        <p className="text-[15px] font-semibold text-foreground">
+                                            {program?.label}
+                                            <span className="ml-1.5 text-[12.5px] font-normal text-muted-foreground italic">
+                                                {program?.istilah}
+                                            </span>
+                                        </p>
                                         {row.saved && (
                                             <Badge
                                                 variant="secondary"
@@ -796,7 +729,7 @@ export default function OperasiProgram5s5rInput({
                                             </Badge>
                                         )}
                                     </div>
-                                    <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
+                                    <label className="flex flex-col gap-1.5 text-[12.5px] font-medium text-muted-foreground">
                                         Detail
                                         <Textarea
                                             value={row.detail ?? ''}
@@ -810,9 +743,10 @@ export default function OperasiProgram5s5rInput({
                                             }
                                             rows={2}
                                             disabled={!can_write}
+                                            className="[field-sizing:content] min-h-16"
                                         />
                                     </label>
-                                    <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
+                                    <label className="flex flex-col gap-1.5 text-[12.5px] font-medium text-muted-foreground">
                                         PIC / Pelaksana Shift
                                         <Input
                                             value={row.pic ?? ''}
@@ -827,7 +761,7 @@ export default function OperasiProgram5s5rInput({
                                             disabled={!can_write}
                                         />
                                     </label>
-                                    <div className="flex flex-col gap-1 text-[12px] text-muted-foreground">
+                                    <div className="flex flex-col gap-1.5 text-[12.5px] font-medium text-muted-foreground">
                                         Kondisi awal
                                         <ChoiceChips
                                             options={options.kondisi}
@@ -841,9 +775,10 @@ export default function OperasiProgram5s5rInput({
                                                 )
                                             }
                                             disabled={!can_write}
+                                            columns={options.kondisi.length}
                                         />
                                     </div>
-                                    <div className="flex flex-col gap-1 text-[12px] text-muted-foreground">
+                                    <div className="flex flex-col gap-1.5 text-[12.5px] font-medium text-muted-foreground">
                                         Tindakan
                                         <div className="flex flex-wrap gap-1.5">
                                             {options.tindakan.map((t) => (
@@ -878,7 +813,7 @@ export default function OperasiProgram5s5rInput({
                                             ))}
                                         </div>
                                     </div>
-                                    <div className="flex flex-col gap-1 text-[12px] text-muted-foreground">
+                                    <div className="flex flex-col gap-1.5 text-[12.5px] font-medium text-muted-foreground">
                                         Progres
                                         <ChoiceChips
                                             options={options.progres.map(
@@ -904,9 +839,10 @@ export default function OperasiProgram5s5rInput({
                                                 )
                                             }
                                             disabled={!can_write}
+                                            columns={2}
                                         />
                                     </div>
-                                    <div className="flex flex-col gap-1 text-[12px] text-muted-foreground">
+                                    <div className="flex flex-col gap-1.5 text-[12.5px] font-medium text-muted-foreground">
                                         Kondisi akhir
                                         <ChoiceChips
                                             options={options.kondisi}
@@ -923,10 +859,11 @@ export default function OperasiProgram5s5rInput({
                                                 )
                                             }
                                             disabled={!can_write}
+                                            columns={options.kondisi.length}
                                         />
                                     </div>
                                     <div className="grid gap-2">
-                                        <label className="flex flex-col gap-1 text-[12px] text-muted-foreground">
+                                        <label className="flex flex-col gap-1.5 text-[12.5px] font-medium text-muted-foreground">
                                             Keterangan
                                             <Input
                                                 value={row.keterangan ?? ''}

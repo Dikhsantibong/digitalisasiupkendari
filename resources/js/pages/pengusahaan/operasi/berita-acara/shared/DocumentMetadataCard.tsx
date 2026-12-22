@@ -1,5 +1,7 @@
 import React from 'react';
+import { DocField } from '@/components/mobile/document-form';
 import { Input } from '@/components/ui/input';
+import { useCompactLayout } from '@/hooks/use-mobile-module';
 
 type Props = {
     docNumber: string;
@@ -52,6 +54,116 @@ export function DocumentMetadataCard({
     printPlaceDate,
     setPrintPlaceDate,
 }: Props) {
+    const compact = useCompactLayout();
+
+    // Phone: stacked fields inside the editor's folded "Data dokumen" panel.
+    if (compact) {
+        const field = 'h-11 text-[14px]';
+
+        return (
+            <div className="flex flex-col gap-3">
+                <DocField label="Nomor dokumen">
+                    <Input
+                        value={docNumber}
+                        onChange={(e) => setDocNumber(e.target.value)}
+                        placeholder="Contoh: 021/OPS/BA-HSD"
+                        className={`${field} font-mono`}
+                    />
+                </DocField>
+                <DocField label="Judul dokumen">
+                    <Input
+                        value={docTitle}
+                        onChange={(e) => setDocTitle(e.target.value)}
+                        placeholder="BERITA ACARA PEMERIKSAAN..."
+                        className={field}
+                    />
+                </DocField>
+                <DocField label="Tanggal">
+                    <Input
+                        value={tanggalPenuh}
+                        onChange={(e) => setTanggalPenuh(e.target.value)}
+                        placeholder="01 Desember 2026"
+                        className={field}
+                    />
+                </DocField>
+                <DocField label="Tempat & tanggal cetak">
+                    <Input
+                        value={printPlaceDate}
+                        onChange={(e) => setPrintPlaceDate(e.target.value)}
+                        placeholder="Kendari, 01 Desember 2026"
+                        className={field}
+                    />
+                </DocField>
+                <details className="group rounded-lg border border-border">
+                    <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-3 text-[13px] font-medium text-muted-foreground [&::-webkit-details-marker]:hidden">
+                        Revisi &amp; tanggal terbilang
+                        <span className="text-[11.5px] group-open:hidden">
+                            Rev. {revision || '00'}
+                        </span>
+                    </summary>
+                    <div className="grid grid-cols-2 gap-3 border-t border-border p-3">
+                        <DocField label="Revisi">
+                            <Input
+                                value={revision}
+                                onChange={(e) => setRevision(e.target.value)}
+                                placeholder="00"
+                                className={field}
+                            />
+                        </DocField>
+                        <DocField label="Tgl revisi">
+                            <Input
+                                type="date"
+                                value={revisionDate}
+                                onChange={(e) =>
+                                    setRevisionDate(e.target.value)
+                                }
+                                className={field}
+                            />
+                        </DocField>
+                        <DocField label="Hari">
+                            <Input
+                                value={hari}
+                                onChange={(e) => setHari(e.target.value)}
+                                placeholder="Senin"
+                                className={field}
+                            />
+                        </DocField>
+                        <DocField label="Tgl terbilang">
+                            <Input
+                                value={tanggalTerbilang}
+                                onChange={(e) =>
+                                    setTanggalTerbilang(e.target.value)
+                                }
+                                placeholder="satu"
+                                className={field}
+                            />
+                        </DocField>
+                        <DocField label="Bulan">
+                            <Input
+                                value={bulanTerbilang}
+                                onChange={(e) =>
+                                    setBulanTerbilang(e.target.value)
+                                }
+                                placeholder="Desember"
+                                className={field}
+                            />
+                        </DocField>
+                        <DocField label="Tahun terbilang">
+                            <Input
+                                value={tahunTerbilang}
+                                onChange={(e) =>
+                                    setTahunTerbilang(e.target.value)
+                                }
+                                placeholder="dua ribu …"
+                                className={field}
+                            />
+                        </DocField>
+                    </div>
+                </details>
+            </div>
+        );
+    }
+
     return (
         <section className="flex flex-col gap-2">
             <div className="overflow-x-auto">

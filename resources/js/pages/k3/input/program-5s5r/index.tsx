@@ -1,4 +1,4 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import {
     CalendarDays,
     Check,
@@ -18,7 +18,6 @@ import {
 import { useMemo, useState } from 'react';
 import { InputDraftNotice } from '@/components/input-draft-notice';
 import { ChoiceChips } from '@/components/mobile/choice-chips';
-import { DayStrip } from '@/components/mobile/day-strip';
 import {
     EntryBadge,
     MobileEntryCard,
@@ -171,7 +170,11 @@ export default function K3Program5s5rInput({
     const [saving, setSaving] = useState(false);
     const [exportingExcel, setExportingExcel] = useState(false);
     const compact = useCompactLayout();
-    const [formOpen, setFormOpen] = useState(false);
+    // Phone: a to-do link (?day=, e.g. a missed task on the Beranda) opens that day's form (user, 2026-12-22).
+    const pageUrl = usePage().url;
+    const [formOpen, setFormOpen] = useState(() =>
+        new URLSearchParams(pageUrl.split('?')[1] ?? '').has('day'),
+    );
     const [openProgram, setOpenProgram] = useState<string | null>(null);
     const { can } = usePermissions();
 
@@ -654,7 +657,9 @@ export default function K3Program5s5rInput({
                 ) : (
                     <MobileFormScreen
                         title={
-                            activeSlot ? activeSlot.date_label : 'Program 5S 5R'
+                            activeSlot
+                                ? `${activeSlot.weekday}, ${activeSlot.date_label}`
+                                : 'Program 5S 5R'
                         }
                         subtitle="Program 5S 5R K3 & Keamanan"
                         onBack={() => setFormOpen(false)}
@@ -663,30 +668,14 @@ export default function K3Program5s5rInput({
                         saving={saving}
                         saveDisabled={!dirty}
                     >
-                        <DayStrip
-                            items={days.map((d) => ({
-                                key: String(d.day),
-                                label: String(d.day),
-                                sub: d.weekday,
-                                done: d.shifts.some(
-                                    (s) =>
-                                        s.rows.some((r) => r.saved) ||
-                                        s.evidence.length > 0,
-                                ),
-                            }))}
-                            value={String(activeDayItem?.day ?? '')}
-                            onChange={(key) => setSelectedDay(Number(key))}
-                        />
-
+                        {/* No date strip (user, 2026-12-22): Tambah opens today, a card or a to-do link its own day; the title names it. */}
                         {activeSlot && (
-                            <div className="flex items-center justify-between gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2">
+                            <div className="flex items-center justify-between gap-3 px-0.5">
                                 <div className="min-w-0">
-                                    <p className="text-[13px] font-semibold text-foreground">
-                                        {activeSlot.weekday},{' '}
-                                        {activeSlot.date_label}
+                                    <p className="text-[12px] text-muted-foreground">
+                                        Petugas
                                     </p>
-                                    <p className="truncate text-[11px] text-muted-foreground">
-                                        Petugas:{' '}
+                                    <p className="truncate text-[14px] font-semibold text-foreground">
                                         {user_context.operator_name ||
                                             'K3 & Keamanan'}
                                     </p>
@@ -695,9 +684,9 @@ export default function K3Program5s5rInput({
                                     <Button
                                         type="button"
                                         size="sm"
-                                        variant="secondary"
+                                        variant="outline"
                                         onClick={fillStandardForActiveSlot}
-                                        className="h-8 shrink-0 gap-1 text-xs"
+                                        className="h-9 shrink-0 gap-1.5"
                                     >
                                         <Sparkles className="size-3.5" />
                                         Isi Standar

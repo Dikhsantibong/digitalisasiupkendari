@@ -1,12 +1,33 @@
-import { ImagePlus, Loader2, Plus, Trash2, Upload } from 'lucide-react';
+import {
+    ChevronDown,
+    ImagePlus,
+    Loader2,
+    Plus,
+    Trash2,
+    Upload,
+} from 'lucide-react';
 import React from 'react';
+import {
+    DocAddButton,
+    DocCard,
+    DocField,
+    DocNotes,
+    DocNumberInput,
+    DocRow,
+} from '@/components/mobile/document-form';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { formatNum } from '../types';
-import type { AttachmentItem, FeederRow, FeederTotals } from '../types';
+import type {
+    AttachmentItem,
+    FeederReading,
+    FeederRow,
+    FeederTotals,
+} from '../types';
 
 type Props = {
     feederRows: FeederRow[];
@@ -57,6 +78,193 @@ export function FeederEditorSection({
     onUpdateAttachmentCaption,
     onRemoveAttachment,
 }: Props) {
+    const compact = useCompactLayout();
+
+    // Phone: one folded card per feeder (export / import readings), the totals, catatan and photos.
+    if (compact) {
+        return (
+            <div className="flex flex-col gap-3">
+                <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-[14px] font-semibold text-foreground">
+                        kWh meter feeder ({feederRows.length})
+                    </h2>
+                    <DocAddButton label="Feeder" onClick={onAddFeederRow} />
+                </div>
+
+                {feederRows.length === 0 ? (
+                    <p className="rounded-xl border border-dashed border-border p-4 text-center text-[12.5px] text-muted-foreground">
+                        Belum ada feeder. Ketuk + Feeder.
+                    </p>
+                ) : (
+                    feederRows.map((row, idx) => (
+                        <details
+                            key={idx}
+                            open={!row.feeder_name}
+                            className="group rounded-xl border border-border bg-card"
+                        >
+                            <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-3 py-2 [&::-webkit-details-marker]:hidden">
+                                <span className="flex min-w-0 flex-1 flex-col">
+                                    <span className="truncate text-[14px] font-semibold text-foreground">
+                                        {row.feeder_name || 'Feeder baru'}
+                                    </span>
+                                    <span className="text-[11.5px] text-muted-foreground">
+                                        Export {formatNum(row.export.hasil)} ·
+                                        Import {formatNum(row.import.hasil)}
+                                    </span>
+                                </span>
+                                <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+                            </summary>
+                            <div className="flex flex-col gap-3 border-t border-border p-3">
+                                <DocField label="Nama feeder">
+                                    <Input
+                                        value={row.feeder_name}
+                                        onChange={(e) =>
+                                            onUpdateFeederName(
+                                                idx,
+                                                e.target.value,
+                                            )
+                                        }
+                                        placeholder="Nama feeder"
+                                        className="h-10 text-[14px]"
+                                    />
+                                </DocField>
+                                {(['export', 'import'] as const).map(
+                                    (direction) => (
+                                        <FeederReadingFields
+                                            key={direction}
+                                            label={
+                                                direction === 'export'
+                                                    ? 'Export'
+                                                    : 'Import'
+                                            }
+                                            reading={row[direction]}
+                                            onChange={(field, value) =>
+                                                onUpdateFeederReading(
+                                                    idx,
+                                                    direction,
+                                                    field,
+                                                    value,
+                                                )
+                                            }
+                                        />
+                                    ),
+                                )}
+                                <DocField label="Keterangan">
+                                    <Input
+                                        value={row.keterangan || ''}
+                                        onChange={(e) =>
+                                            onUpdateFeederKeterangan(
+                                                idx,
+                                                e.target.value,
+                                            )
+                                        }
+                                        placeholder="Status / beban feeder"
+                                        className="h-10 text-[14px]"
+                                    />
+                                </DocField>
+                                <button
+                                    type="button"
+                                    onClick={() => onRemoveFeederRow(idx)}
+                                    className="inline-flex min-h-10 items-center justify-center gap-1.5 self-end rounded-lg px-3 text-[12.5px] font-medium text-destructive active:bg-destructive/10"
+                                >
+                                    <Trash2 className="size-3.5" />
+                                    Hapus feeder ini
+                                </button>
+                            </div>
+                        </details>
+                    ))
+                )}
+
+                {feederRows.length > 0 && (
+                    <DocCard title="Jumlah">
+                        <DocRow
+                            label="Jumlah export"
+                            display={formatNum(feederTotals.jumlah_export)}
+                        />
+                        <DocRow
+                            label="Jumlah import"
+                            display={formatNum(feederTotals.jumlah_import)}
+                        />
+                        <DocRow
+                            label="Total unit PLTD"
+                            display={formatNum(feederTotals.total_unit)}
+                            strong
+                            tone="text-primary"
+                        />
+                    </DocCard>
+                )}
+
+                <DocNotes
+                    title="Catatan tambahan feeder"
+                    value={catatan}
+                    onChange={setCatatan}
+                    placeholder="Catatan teknis kWh meter feeder bila ada"
+                />
+
+                <section className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3">
+                    <div className="flex items-center justify-between gap-2">
+                        <h2 className="text-[14px] font-semibold text-foreground">
+                            Foto kWh meter ({attachments.length})
+                        </h2>
+                    </div>
+                    <label className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-input text-[13px] text-muted-foreground active:bg-muted">
+                        <input
+                            type="file"
+                            multiple
+                            accept="image/png,image/jpeg,image/webp"
+                            className="hidden"
+                            onChange={onUploadImages}
+                            disabled={isUploading}
+                        />
+                        {isUploading ? (
+                            <Loader2 className="size-4 animate-spin" />
+                        ) : (
+                            <ImagePlus className="size-4" />
+                        )}
+                        {isUploading ? 'Mengunggah…' : 'Tambah foto'}
+                    </label>
+                    {uploadError && (
+                        <p className="rounded-md bg-destructive/10 p-2 text-[12px] text-destructive">
+                            {uploadError}
+                        </p>
+                    )}
+                    {attachments.map((item, idx) => (
+                        <div
+                            key={item.id || idx}
+                            className="flex items-center gap-2"
+                        >
+                            <img
+                                src={item.url}
+                                alt={item.caption || 'Lampiran'}
+                                className="size-14 shrink-0 rounded-md object-cover"
+                            />
+                            <Input
+                                value={item.caption}
+                                onChange={(e) =>
+                                    onUpdateAttachmentCaption(
+                                        idx,
+                                        e.target.value,
+                                    )
+                                }
+                                placeholder="Keterangan foto"
+                                aria-label="Keterangan foto"
+                                className="h-10 min-w-0 flex-1 text-[13.5px]"
+                            />
+                            <button
+                                type="button"
+                                onClick={() => onRemoveAttachment(idx)}
+                                aria-label="Hapus foto"
+                                className="flex size-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground active:bg-destructive/10 active:text-destructive"
+                            >
+                                <Trash2 className="size-4" />
+                            </button>
+                        </div>
+                    ))}
+                </section>
+            </div>
+        );
+    }
+
     return (
         <div className="space-y-4">
             {/* Section 1: Feeder Data Table */}
@@ -532,6 +740,48 @@ export function FeederEditorSection({
                         ))}
                     </div>
                 )}
+            </div>
+        </div>
+    );
+}
+
+/** Phone: one direction (Export / Import) of a feeder — stand awal, stand akhir, faktor kali and the result. */
+function FeederReadingFields({
+    label,
+    reading,
+    onChange,
+}: {
+    label: string;
+    reading: FeederReading;
+    onChange: (field: 'awal' | 'akhir' | 'f_kali', value: number) => void;
+}) {
+    const fields = [
+        ['awal', 'Stand awal'],
+        ['akhir', 'Stand akhir'],
+        ['f_kali', 'F. kali'],
+    ] as const;
+
+    return (
+        <div className="flex flex-col gap-2 rounded-lg bg-muted/40 p-2.5">
+            <div className="flex items-center justify-between text-[12.5px]">
+                <span className="font-semibold text-foreground">{label}</span>
+                <span className="font-mono font-semibold text-foreground">
+                    {reading.hasil > 0 ? formatNum(reading.hasil) : '–'}
+                </span>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+                {fields.map(([field, name]) => (
+                    <DocField key={field} label={name}>
+                        <DocNumberInput
+                            value={reading[field]}
+                            onChange={(value) =>
+                                onChange(field, Number(value) || 0)
+                            }
+                            label={`${label} ${name}`}
+                            className="w-full bg-background text-[13.5px]"
+                        />
+                    </DocField>
+                ))}
             </div>
         </div>
     );

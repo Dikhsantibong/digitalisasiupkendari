@@ -1,8 +1,13 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { ArrowLeft, Eye, Loader2, RotateCcw, Save } from 'lucide-react';
+import { ArrowLeft, Loader2, RotateCcw, Save } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import { ExportActions } from '@/components/export-actions';
-import { StickyActionBar } from '@/components/mobile/sticky-action-bar';
+import {
+    DocumentActionBar,
+    MobileDocumentFold,
+    MonthStepper,
+    pdfDownloadUrl,
+} from '@/components/mobile/document-form';
 import {
     OPERASI_MONTHS,
     OperasiSelect,
@@ -684,6 +689,21 @@ export default function BeritaAcaraEditor({
         });
     };
 
+    /** Phone: Unduh PDF saves the form first, then downloads the printed Berita Acara. */
+    const downloadPdf = () =>
+        handleSave(() => {
+            window.location.href = pdfDownloadUrl(pdf_url);
+        });
+
+    /** Phone month stepper: the same visit as the Bulan / Tahun filters. */
+    const handlePeriodChange = (month: number, year: number) => {
+        router.get(beritaAcara.show({ type: type.value }).url, {
+            unit_id: filters.unit_id,
+            month,
+            year,
+        });
+    };
+
     const handleRecalculate = () => {
         if (
             !confirm(
@@ -716,21 +736,142 @@ export default function BeritaAcaraEditor({
         </Button>
     );
 
+    const metadataCard = (
+        <DocumentMetadataCard
+            docNumber={docNumber}
+            setDocNumber={setDocNumber}
+            docTitle={docTitle}
+            setDocTitle={setDocTitle}
+            revision={revision}
+            setRevision={setRevision}
+            revisionDate={revisionDate}
+            setRevisionDate={setRevisionDate}
+            hari={hari}
+            setHari={setHari}
+            tanggalTerbilang={tanggalTerbilang}
+            setTanggalTerbilang={setTanggalTerbilang}
+            bulanTerbilang={bulanTerbilang}
+            setBulanTerbilang={setBulanTerbilang}
+            tahunTerbilang={tahunTerbilang}
+            setTahunTerbilang={setTahunTerbilang}
+            tanggalPenuh={tanggalPenuh}
+            setTanggalPenuh={setTanggalPenuh}
+            printPlaceDate={printPlaceDate}
+            setPrintPlaceDate={setPrintPlaceDate}
+        />
+    );
+
     return (
         <>
             <Head title={`${type.label} - ${unit.name}`} />
             <div
                 className={cn(
                     'flex min-w-0 flex-1 flex-col gap-4 p-4 md:p-6',
-                    compact && can_create && 'pb-28',
+                    compact && 'gap-3 pb-28',
                 )}
             >
-                <PageHeader
-                    title={`${type.label} — ${unit.name}`}
-                    description="Lengkapi formulir berita acara, simpan, lalu lihat hasil cetaknya di Pratinjau PDF."
-                    actions={
-                        compact && (
-                            <>
+                {compact ? (
+                    <>
+                        {/* Phone: the shell's top bar names the BA; no description, no unit filter (the account's UL). */}
+                        {!inMobileShell && (
+                            <h1 className="text-lg font-bold text-foreground">
+                                {type.label} — {unit.name}
+                            </h1>
+                        )}
+                        {!inMobileShell && units.length > 1 && (
+                            <OperasiSelect
+                                label="Unit Layanan (UL)"
+                                className="w-full"
+                                value={String(filters.unit_id)}
+                                onChange={handleUnitFilterChange}
+                                options={units.map((u) => ({
+                                    value: String(u.id),
+                                    label: u.name,
+                                }))}
+                            />
+                        )}
+                        <MonthStepper
+                            month={filters.month}
+                            year={filters.year}
+                            years={years}
+                            onChange={handlePeriodChange}
+                            status={
+                                saved ? 'Tersimpan' : 'Belum pernah disimpan'
+                            }
+                            onRecalculate={
+                                can_create ? handleRecalculate : undefined
+                            }
+                        />
+                    </>
+                ) : (
+                    <>
+                        <PageHeader
+                            title={`${type.label} — ${unit.name}`}
+                            description="Lengkapi formulir berita acara, simpan, lalu lihat hasil cetaknya di Pratinjau PDF."
+                        />
+
+                        <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-secondary p-3">
+                            {!inMobileShell && (
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="self-end text-muted-foreground"
+                                    asChild
+                                >
+                                    <Link
+                                        href={
+                                            operasiPengusahaan.index('formulir')
+                                                .url
+                                        }
+                                    >
+                                        <ArrowLeft className="size-4" />
+                                        Kembali
+                                    </Link>
+                                </Button>
+                            )}
+                            <OperasiSelect
+                                label="Unit Layanan (UL)"
+                                className="w-52"
+                                value={String(filters.unit_id)}
+                                onChange={handleUnitFilterChange}
+                                options={units.map((u) => ({
+                                    value: String(u.id),
+                                    label: u.name,
+                                }))}
+                            />
+                            <OperasiSelect
+                                label="Bulan"
+                                className="w-36"
+                                value={String(filters.month)}
+                                onChange={handleMonthFilterChange}
+                                options={OPERASI_MONTHS.map((label, index) => ({
+                                    value: String(index + 1),
+                                    label,
+                                }))}
+                            />
+                            <OperasiSelect
+                                label="Tahun"
+                                className="w-28"
+                                value={String(filters.year)}
+                                onChange={handleYearFilterChange}
+                                options={years.map((y) => ({
+                                    value: String(y),
+                                    label: String(y),
+                                }))}
+                            />
+                            <p className="ml-auto self-center text-[13px] text-muted-foreground md:ml-0">
+                                {saved ? 'Tersimpan' : 'Belum pernah disimpan'}
+                            </p>
+                            <ExportActions
+                                pdfUrl={pdf_url}
+                                name={type.label}
+                                onPdf={openPreview}
+                                beforeExcel={
+                                    can_create
+                                        ? (run) => handleSave(run)
+                                        : undefined
+                                }
+                            >
                                 {can_create && (
                                     <Button
                                         variant="outline"
@@ -741,115 +882,17 @@ export default function BeritaAcaraEditor({
                                         Hitung Ulang Data
                                     </Button>
                                 )}
-                                <Button
-                                    variant="outline"
-                                    onClick={openPreview}
-                                    disabled={isSaving}
-                                >
-                                    <Eye className="size-4" />
-                                    Pratinjau PDF
-                                </Button>
-                                {!compact && saveButton}
-                            </>
-                        )
-                    }
-                />
+                                {saveButton}
+                            </ExportActions>
+                        </div>
+                    </>
+                )}
 
-                <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-secondary p-3">
-                    {!inMobileShell && (
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            className="self-end text-muted-foreground"
-                            asChild
-                        >
-                            <Link
-                                href={operasiPengusahaan.index('formulir').url}
-                            >
-                                <ArrowLeft className="size-4" />
-                                Kembali
-                            </Link>
-                        </Button>
-                    )}
-                    <OperasiSelect
-                        label="Unit Layanan (UL)"
-                        className="w-52"
-                        value={String(filters.unit_id)}
-                        onChange={handleUnitFilterChange}
-                        options={units.map((u) => ({
-                            value: String(u.id),
-                            label: u.name,
-                        }))}
-                    />
-                    <OperasiSelect
-                        label="Bulan"
-                        className="w-36"
-                        value={String(filters.month)}
-                        onChange={handleMonthFilterChange}
-                        options={OPERASI_MONTHS.map((label, index) => ({
-                            value: String(index + 1),
-                            label,
-                        }))}
-                    />
-                    <OperasiSelect
-                        label="Tahun"
-                        className="w-28"
-                        value={String(filters.year)}
-                        onChange={handleYearFilterChange}
-                        options={years.map((y) => ({
-                            value: String(y),
-                            label: String(y),
-                        }))}
-                    />
-                    <p className="ml-auto self-center text-[13px] text-muted-foreground md:ml-0">
-                        {saved ? 'Tersimpan' : 'Belum pernah disimpan'}
-                    </p>
-                    <ExportActions
-                        pdfUrl={pdf_url}
-                        name={type.label}
-                        onPdf={openPreview}
-                        beforeExcel={
-                            can_create ? (run) => handleSave(run) : undefined
-                        }
-                    >
-                        {can_create && (
-                            <Button
-                                variant="outline"
-                                onClick={handleRecalculate}
-                                title="Muat ulang angka dari data sistem"
-                            >
-                                <RotateCcw className="size-4" />
-                                Hitung Ulang Data
-                            </Button>
-                        )}
-                        {saveButton}
-                    </ExportActions>
-                </div>
-
-                <div className="flex flex-col gap-4">
-                    {/* Shared Document Metadata */}
-                    <DocumentMetadataCard
-                        docNumber={docNumber}
-                        setDocNumber={setDocNumber}
-                        docTitle={docTitle}
-                        setDocTitle={setDocTitle}
-                        revision={revision}
-                        setRevision={setRevision}
-                        revisionDate={revisionDate}
-                        setRevisionDate={setRevisionDate}
-                        hari={hari}
-                        setHari={setHari}
-                        tanggalTerbilang={tanggalTerbilang}
-                        setTanggalTerbilang={setTanggalTerbilang}
-                        bulanTerbilang={bulanTerbilang}
-                        setBulanTerbilang={setBulanTerbilang}
-                        tahunTerbilang={tahunTerbilang}
-                        setTahunTerbilang={setTahunTerbilang}
-                        tanggalPenuh={tanggalPenuh}
-                        setTanggalPenuh={setTanggalPenuh}
-                        printPlaceDate={printPlaceDate}
-                        setPrintPlaceDate={setPrintPlaceDate}
-                    />
+                <div
+                    className={cn('flex flex-col', compact ? 'gap-3' : 'gap-4')}
+                >
+                    {/* Shared Document Metadata (phone: folded at the end) */}
+                    {!compact && metadataCard}
 
                     {/* DOMAIN SPECIFIC SECTIONS */}
                     {isEnergi ? (
@@ -921,6 +964,15 @@ export default function BeritaAcaraEditor({
                         />
                     )}
 
+                    {compact && (
+                        <MobileDocumentFold
+                            title="Data dokumen"
+                            hint={`${docNumber || 'Nomor belum diisi'} · ${tanggalPenuh || 'Tanggal belum diisi'}`}
+                        >
+                            {metadataCard}
+                        </MobileDocumentFold>
+                    )}
+
                     {/* Signatories (Desktop only, barcode generated automatically on PDF) */}
                     {!compact && (
                         <div className="rounded-md border border-dashed border-border bg-muted/20 p-3 text-xs text-muted-foreground">
@@ -952,8 +1004,13 @@ export default function BeritaAcaraEditor({
                 </div>
             </div>
 
-            {compact && can_create && (
-                <StickyActionBar>{saveButton}</StickyActionBar>
+            {compact && (
+                <DocumentActionBar
+                    pdfUrl={pdf_url}
+                    onPdf={can_create ? downloadPdf : undefined}
+                    onSave={can_create ? () => handleSave() : undefined}
+                    saving={isSaving}
+                />
             )}
         </>
     );

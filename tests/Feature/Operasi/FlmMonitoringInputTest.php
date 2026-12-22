@@ -42,6 +42,26 @@ class FlmMonitoringInputTest extends TestCase
             );
     }
 
+    /** User (2026-12-22): a to-do link's ?tanggal opens the input on that day (only a valid date of the shown month). */
+    public function test_a_todo_link_date_is_passed_to_the_page_only_inside_the_month(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $user = $this->userWithRole(RoleName::KoordinatorOperasi, $unit);
+        $open = fn (array $query) => $this->actingAs($user)
+            ->get(route('operasi.input.flm-monitoring.index', ['unit_id' => $unit->id, 'month' => 12, 'year' => 2026, ...$query]))
+            ->assertOk();
+
+        $open(['tanggal' => '2026-12-21'])->assertInertia(fn ($page) => $page->where('focus_date', '2026-12-21')->has('rows', 1));
+        $open([])->assertInertia(fn ($page) => $page->where('focus_date', null));
+        $open(['tanggal' => '2026-11-30'])->assertInertia(fn ($page) => $page->where('focus_date', null));
+        $open(['tanggal' => '2026-12-32'])->assertInertia(fn ($page) => $page->where('focus_date', null));
+        $open(['tanggal' => '21-12-2026'])->assertInertia(fn ($page) => $page->where('focus_date', null));
+        $open(['tanggal' => ['x']])->assertInertia(fn ($page) => $page->where('focus_date', null));
+
+        // Opening with a date saves nothing.
+        $this->assertSame(0, OperasiFlmMonitoring::query()->count());
+    }
+
     public function test_findings_are_saved_renumbered_and_blank_rows_skipped(): void
     {
         $unit = Unit::factory()->create(['is_active' => true]);

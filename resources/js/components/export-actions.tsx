@@ -154,7 +154,11 @@ export function ExportActions({
     );
 }
 
-/** The phone's buttons of the same page, where they always were (PageHeader). */
+/**
+ * The phone's buttons of the same page, where they always were (PageHeader):
+ * Pratinjau PDF and Unduh side by side, any extra (Salin WhatsApp) on a full
+ * row below (user, 2026-12-22: three stacked rows took the first screen).
+ */
 export function PhoneExportActions({ pdfUrl, children }: ExportActionsProps) {
     const compact = useCompactLayout();
 
@@ -165,7 +169,7 @@ export function PhoneExportActions({ pdfUrl, children }: ExportActionsProps) {
     const download = `${pdfUrl}${pdfUrl.includes('?') ? '&' : '?'}download=1`;
 
     return (
-        <>
+        <div className="grid grid-cols-2 gap-2 [&>*:nth-child(n+3)]:col-span-2">
             <Button variant="outline" asChild>
                 <a href={pdfUrl} target="_blank" rel="noreferrer">
                     <Eye className="size-4" /> Pratinjau PDF
@@ -177,6 +181,6 @@ export function PhoneExportActions({ pdfUrl, children }: ExportActionsProps) {
                 </a>
             </Button>
             {children}
-        </>
+        </div>
     );
 }

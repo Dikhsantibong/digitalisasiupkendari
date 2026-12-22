@@ -790,8 +790,8 @@ export default function HarJadwalMeetingPemeliharaanPage({
                         </div>
                     </div>
 
-                    {/* Instruction hint */}
-                    {can_write && (!compact || mobileEditing || dirty) && (
+                    {/* Instruction hint (desktop grid only; the phone form explains itself) */}
+                    {can_write && !compact && (
                         <div className="no-print flex items-center justify-between rounded-md bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
                             <div className="flex items-center gap-2">
                                 <Info className="size-4 text-[#ed7d31]" />

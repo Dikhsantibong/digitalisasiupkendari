@@ -159,6 +159,8 @@ class MutasiController extends Controller
         return Inertia::render('operator/mutasi/index', [
             'unit' => ['id' => $unit->id, 'name' => $unit->name],
             'filters' => ['unit_id' => $unit->id, 'tanggal' => $tanggal, 'shift' => $shift],
+            // The shift running now (WITA): the phone picker marks it and offers a way back to it (user, 2026-12-22).
+            'current_slot' => array_combine(['tanggal', 'shift'], $this->currentSlot()),
             'options' => [
                 'units' => $units->map(fn (Unit $u): array => ['id' => $u->id, 'name' => $u->name])->values()->all(),
                 'shifts' => collect(OperatorMutasi::SHIFTS)->map(fn (string $jam, string $key): array => ['value' => $key, 'label' => ucfirst($key), 'jam' => $jam])->values()->all(),
@@ -604,18 +606,30 @@ class MutasiController extends Controller
      */
     private function resolveSlot(Request $request): array
     {
+        [$currentDate, $currentShift] = $this->currentSlot();
+
+        $tanggal = $request->filled('tanggal') ? Carbon::parse($request->string('tanggal')->toString())->toDateString() : $currentDate;
+        $shift = in_array($request->string('shift')->toString(), array_keys(OperatorMutasi::SHIFTS), true) ? $request->string('shift')->toString() : $currentShift;
+
+        return [$tanggal, $shift];
+    }
+
+    /**
+     * The shift running now (WITA); before 08:00 the night shift still belongs
+     * to yesterday.
+     *
+     * @return array{0: string, 1: string}
+     */
+    private function currentSlot(): array
+    {
         $now = Carbon::now(self::TIMEZONE);
-        $currentShift = match (true) {
+        $shift = match (true) {
             $now->hour >= 8 && $now->hour < 16 => 'pagi',
             $now->hour >= 16 && $now->hour < 22 => 'sore',
             default => 'malam',
         };
-        $currentDate = $now->hour < 8 ? $now->copy()->subDay() : $now;
 
-        $tanggal = $request->filled('tanggal') ? Carbon::parse($request->string('tanggal')->toString())->toDateString() : $currentDate->toDateString();
-        $shift = in_array($request->string('shift')->toString(), array_keys(OperatorMutasi::SHIFTS), true) ? $request->string('shift')->toString() : $currentShift;
-
-        return [$tanggal, $shift];
+        return [($now->hour < 8 ? $now->copy()->subDay() : $now)->toDateString(), $shift];
     }
 
     /**

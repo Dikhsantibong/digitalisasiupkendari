@@ -92,8 +92,11 @@ function Figure({
                     aria-label={label}
                 >
                     <span
-                        className="block h-full rounded-full bg-[#1584c6]"
-                        style={{ width: `${Math.round(progress * 100)}%` }}
+                        className="block h-full origin-left rounded-full bg-[#1584c6] transition-[width] duration-500 ease-out motion-safe:animate-bar-grow-x"
+                        style={{
+                            width: `${Math.round(progress * 100)}%`,
+                            animationDelay: '120ms',
+                        }}
                     />
                 </span>
             ) : (
@@ -212,26 +215,33 @@ export function BerandaSummary({ today }: { today?: ReactNode }) {
                                 role="img"
                             >
                                 {isToday && (
-                                    <span className="text-[11px] leading-none font-semibold text-foreground tabular-nums">
+                                    <span
+                                        className="text-[11px] leading-none font-semibold text-foreground tabular-nums motion-safe:animate-tile-fade"
+                                        style={{
+                                            animationDelay: `${120 + index * 70 + 380}ms`,
+                                        }}
+                                    >
                                         {day.count}
                                     </span>
                                 )}
+                                {/* Bars grow from the baseline one after another; a new count eases to its height (user, 2026-12-22). */}
                                 <span
                                     className={cn(
-                                        'w-full max-w-7 rounded-t-[4px]',
+                                        'w-full max-w-7 origin-bottom rounded-t-[4px] transition-[height] duration-500 ease-out motion-safe:animate-bar-grow',
                                         day.count === 0
                                             ? 'h-[3px] bg-border'
                                             : isToday
                                               ? 'bg-[#1584c6]'
                                               : 'bg-[#1584c6]/35',
                                     )}
-                                    style={
-                                        day.count === 0
-                                            ? undefined
+                                    style={{
+                                        animationDelay: `${120 + index * 70}ms`,
+                                        ...(day.count === 0
+                                            ? {}
                                             : {
                                                   height: `${Math.max(8, (day.count / peak) * 56)}px`,
-                                              }
-                                    }
+                                              }),
+                                    }}
                                 />
                             </div>
                         );

@@ -1,5 +1,15 @@
 import { Head, router } from '@inertiajs/react';
-import { ArrowLeft, Printer, RotateCcw, Save } from 'lucide-react';
+import {
+    ArrowLeft,
+    ChevronLeft,
+    ChevronRight,
+    Droplet,
+    Printer,
+    RotateCcw,
+    Save,
+    Waves,
+    Wrench,
+} from 'lucide-react';
 import { Fragment, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ExportActions } from '@/components/export-actions';
@@ -151,6 +161,13 @@ const SCOPE_STYLE: Record<
     },
 };
 
+/** Phone tile icon of each sheet family. */
+const SCOPE_ICON: Record<Scope, typeof Wrench> = {
+    har: Wrench,
+    air: Waves,
+    pelumas: Droplet,
+};
+
 const RED = 'bg-[#ff0000]';
 const GREEN = 'bg-[#92d050]';
 const cell =
@@ -238,6 +255,8 @@ export default function RencanaRealisasiPage({
     const [saving, setSaving] = useState(false);
     // Phone: one machine's sheet on its own screen (the list shows every machine as a card).
     const [editingEngine, setEditingEngine] = useState<number | null>(null);
+    // Phone (user, 2026-12-22): a tile menu of the sheets first; a tile opens that sheet's machine list.
+    const [phoneSheetOpen, setPhoneSheetOpen] = useState(false);
 
     const signature = `${filters.unit_id}-${filters.month}-${filters.year}`;
     const [lastSignature, setLastSignature] = useState(signature);
@@ -843,7 +862,13 @@ export default function RencanaRealisasiPage({
                     compact && 'pb-28',
                 )}
             >
-                <div className="no-print flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                {/* Phone shell: its header already names the page — no title / description block (user, 2026-12-22). */}
+                <div
+                    className={cn(
+                        'no-print flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between',
+                        compact && inShell && 'hidden',
+                    )}
+                >
                     <div className="flex min-w-0 items-start gap-3">
                         {!inShell && (
                             <Button
@@ -930,26 +955,88 @@ export default function RencanaRealisasiPage({
                     )}
                 </div>
 
-                {/* Tabs */}
-                <div className="no-print -mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0">
-                    {tabs.map((t, index) => (
+                {/* Sheets: a tile menu on the phone, the tab row on the desktop */}
+                {compact ? (
+                    phoneSheetOpen ? (
                         <button
-                            key={t.key}
                             type="button"
-                            onClick={() => setTabKey(t.key)}
-                            className={cn(
-                                'shrink-0 rounded-lg border px-3 py-1.5 text-xs font-semibold transition',
-                                t.key === tab.key
-                                    ? 'border-primary bg-primary text-primary-foreground'
-                                    : 'border-border bg-card text-foreground hover:bg-muted',
-                            )}
+                            onClick={() => {
+                                setEditingEngine(null);
+                                setPhoneSheetOpen(false);
+                            }}
+                            className="no-print flex min-h-11 items-center gap-2 self-start rounded-lg pr-3 text-[13px] font-medium text-primary active:bg-muted"
                         >
-                            {index + 1}. {t.label}
+                            <ChevronLeft className="size-4" />
+                            Semua lembar
                         </button>
-                    ))}
-                </div>
+                    ) : (
+                        <div className="no-print grid grid-cols-2 gap-2.5">
+                            {tabs.map((t, index) => {
+                                const TileIcon = SCOPE_ICON[t.scope];
+                                const sheetRows = scopes[t.scope];
+                                const filled = sheetRows.filter(
+                                    (row) =>
+                                        Object.keys(row[t.plan].days).length >
+                                        0,
+                                ).length;
 
-                {rows.length === 0 ? (
+                                return (
+                                    <button
+                                        key={t.key}
+                                        type="button"
+                                        onClick={() => {
+                                            setTabKey(t.key);
+                                            setPhoneSheetOpen(true);
+                                        }}
+                                        className="flex min-h-28 flex-col items-start gap-2 rounded-xl border border-border bg-card p-3 text-left shadow-xs active:bg-muted"
+                                    >
+                                        <span className="flex w-full items-center justify-between">
+                                            <span
+                                                className={cn(
+                                                    'flex size-9 items-center justify-center rounded-lg text-white',
+                                                    SCOPE_STYLE[t.scope].bar,
+                                                )}
+                                            >
+                                                <TileIcon className="size-[18px]" />
+                                            </span>
+                                            <span className="text-[11px] font-semibold text-muted-foreground">
+                                                {index + 1}
+                                            </span>
+                                        </span>
+                                        <span className="text-[13.5px] leading-snug font-semibold text-foreground">
+                                            {t.label}
+                                        </span>
+                                        <span className="mt-auto flex w-full items-center justify-between text-[11.5px] text-muted-foreground">
+                                            {filled}/{sheetRows.length} mesin
+                                            terisi
+                                            <ChevronRight className="size-3.5" />
+                                        </span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    )
+                ) : (
+                    <div className="no-print -mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0">
+                        {tabs.map((t, index) => (
+                            <button
+                                key={t.key}
+                                type="button"
+                                onClick={() => setTabKey(t.key)}
+                                className={cn(
+                                    'shrink-0 rounded-lg border px-3 py-1.5 text-xs font-semibold transition',
+                                    t.key === tab.key
+                                        ? 'border-primary bg-primary text-primary-foreground'
+                                        : 'border-border bg-card text-foreground hover:bg-muted',
+                                )}
+                            >
+                                {index + 1}. {t.label}
+                            </button>
+                        ))}
+                    </div>
+                )}
+
+                {compact && !phoneSheetOpen ? null : rows.length === 0 ? (
                     <p className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
                         Unit ini belum memiliki mesin aktif.
                     </p>

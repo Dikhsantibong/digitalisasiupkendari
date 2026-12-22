@@ -1,29 +1,56 @@
 import { Eye, Pencil } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 
 /**
  * View / edit switch of the phone schedule layouts: the phone opens a
  * schedule read-only, and "Ubah Jadwal" switches to the input layout.
+ * One slim segmented control (user, 2026-12-22 "boros tempat"): the active
+ * edit segment turns amber, so no explanatory sentence is needed.
  */
-export function MobileModeBar({ editing, onChange }: { editing: boolean; onChange: (editing: boolean) => void }) {
+export function MobileModeBar({
+    editing,
+    onChange,
+}: {
+    editing: boolean;
+    onChange: (editing: boolean) => void;
+}) {
+    const segment =
+        'flex h-9 min-w-0 items-center justify-center gap-1.5 rounded-lg text-[13px] font-medium transition-colors';
+
     return (
         <div
-            className={`flex items-center gap-3 rounded-xl border px-3 py-2 ${editing ? 'border-amber-300 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-500/10' : 'border-border bg-muted/40'}`}
+            role="group"
+            aria-label="Mode jadwal"
+            className="grid grid-cols-2 gap-1 rounded-xl border border-border bg-muted/50 p-1"
         >
-            <p className="min-w-0 flex-1 text-[12px] text-muted-foreground">
-                {editing ? 'Mode ubah jadwal — perubahan disimpan dengan tombol Simpan.' : 'Menampilkan jadwal per tanggal.'}
-            </p>
-            {editing ? (
-                <Button type="button" variant="outline" size="sm" onClick={() => onChange(false)} className="shrink-0 gap-1.5">
-                    <Eye className="size-4" />
-                    Lihat Jadwal
-                </Button>
-            ) : (
-                <Button type="button" size="sm" onClick={() => onChange(true)} className="shrink-0 gap-1.5">
-                    <Pencil className="size-4" />
-                    Ubah Jadwal
-                </Button>
-            )}
+            <button
+                type="button"
+                aria-pressed={!editing}
+                onClick={() => onChange(false)}
+                className={cn(
+                    segment,
+                    editing
+                        ? 'text-muted-foreground active:bg-background/60'
+                        : 'bg-background text-foreground shadow-xs',
+                )}
+            >
+                <Eye className="size-4 shrink-0" />
+                Lihat Jadwal
+            </button>
+            <button
+                type="button"
+                aria-pressed={editing}
+                onClick={() => onChange(true)}
+                className={cn(
+                    segment,
+                    editing
+                        ? 'bg-amber-100 text-amber-900 shadow-xs ring-1 ring-amber-300 dark:bg-amber-500/15 dark:text-amber-200 dark:ring-amber-500/40'
+                        : 'text-muted-foreground active:bg-background/60',
+                )}
+            >
+                <Pencil className="size-4 shrink-0" />
+                Ubah Jadwal
+            </button>
         </div>
     );
 }

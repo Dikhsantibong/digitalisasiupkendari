@@ -52,7 +52,11 @@ class JadwalPiketPatrolCheckTest extends TestCase
                 ->has('rows', 4)
                 ->has('options.personnel', 3)
                 ->where('options.personnel.0.id', $koordinatorPdm->id)
-                ->where('options.personnel.0.group', 'I. PERSONIL PDM'));
+                ->where('options.personnel.0.group', 'I. PERSONIL PDM')
+                // A row's personil may also be picked from the Pemeliharaan staff (user, 2026-12-22).
+                ->has('options.pic_candidates', 5)
+                ->where('options.pic_candidates', fn ($c): bool => collect($c)->pluck('name')->intersect(['Citra Koordinator', 'Andi Harmes'])->count() === 2
+                    && collect($c)->doesntContain('name', 'Dodi Operator')));
     }
 
     public function test_a_personil_rolled_to_the_other_category_is_saved_there(): void

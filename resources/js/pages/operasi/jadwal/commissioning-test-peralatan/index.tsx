@@ -40,6 +40,7 @@ import {
     SPECS,
     XLSX_COLORS,
 } from '@/lib/jadwal-excel';
+import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import jadwal from '@/routes/operasi/jadwal';
 import commissioningTestPeralatan from '@/routes/operasi/jadwal/commissioning-test-peralatan';
@@ -695,13 +696,18 @@ count++;
                             label: String(y),
                         }))}
                     />
-                    <div className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
-                        <Info className="size-4" />
-                        <span>
-                            Klik pada kotak minggu untuk menandai &apos;1&apos;
-                            pada uji beban 50%, 75%, atau 100%.
-                        </span>
-                    </div>
+                    {/* Desktop how-to (click the cells); the phone form explains itself. */}
+                    {compact ? (
+                        <span data-mobile-hidden hidden />
+                    ) : (
+                        <div className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
+                            <Info className="size-4" />
+                            <span>
+                                Klik pada kotak minggu untuk menandai &apos;1&apos;
+                                pada uji beban 50%, 75%, atau 100%.
+                            </span>
+                        </div>
+                    )}
                 </div>
 
                 {/* Main Schedule Container */}
@@ -1055,7 +1061,13 @@ count++;
                     )}
 
                     {/* Table 2: Recap Table Bawah Kiri (matching reference) */}
-                    <div className="mt-6 w-full max-w-md">
+                    {/* Phone: the recap is the printed summary; each row already shows its counts. */}
+                    <div
+                        className={cn(
+                            'mt-6 w-full max-w-md',
+                            compact && 'hidden',
+                        )}
+                    >
                         <table className="excel-sheet print-table w-full border-collapse border-2 border-black text-center text-xs dark:border-white">
                             <thead>
                                 <tr className="print-orange-header bg-[#ed7d31] font-bold text-black">

@@ -1,6 +1,7 @@
 ---
 paths:
   - resources/js/components/app-sidebar.tsx
+  - 'resources/js/components/**'
 ---
 
 # Js Components
@@ -10,3 +11,10 @@ Keputusan user (2026-11-18): in the sidebar the Akses 2 (non-Project) menus are 
 
 ## Long menus become dropdown groups
 Keputusan user (2026-11-19): the Super Admin and any role whose flat menu would exceed LONG_MENU_ROWS (18 rows = group headings + items + sub-items, see app-sidebar.tsx `collapsibleGroups`) get NavCollapsible groups (except "Umum"; the group of the current page opens); short menus stay flat NavMain. Keep new groups counted by the same menuRows reduce.
+
+## Phone layouts: MonitoringFilterBar grid, PhoneExportActions row, Log Aktivitas cards
+Each is phone-only (useCompactLayout); the desktop markup must stay as it is.
+- MonitoringFilterBar (components/monitoring/shared.tsx): a 2-column grid. Select triggers and inputs are forced to w-full. A child `label` containing a search icon, or a child `div` containing buttons (Rentang Audit), spans both columns. Children keep their desktop width classes.
+- PhoneExportActions: a `grid-cols-2` wrapper; Pratinjau PDF and Unduh sit side by side and the 3rd child onward takes a full row.
+- admin/activity-logs: MobileEntryList + MobileEntryCard, as in admin/feedback.
+Do not stack these vertically again.

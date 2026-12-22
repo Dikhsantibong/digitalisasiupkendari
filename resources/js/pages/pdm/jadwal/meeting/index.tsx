@@ -16,9 +16,9 @@ import {
 } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { normalizeRencRealRows, toDayList } from '@/lib/day-list';
+import { EmployeePicPicker  } from '@/components/jadwal/employee-picker';
+import type {EmployeeOption} from '@/components/jadwal/employee-picker';
 import { MobileTimelineForm, RENC_REAL, TimelineField } from '@/components/mobile/timeline-form';
-import { EmployeePicPicker, type EmployeeOption } from '@/components/jadwal/employee-picker';
 import {
     OPERASI_MONTHS,
     OperasiSelect,
@@ -37,6 +37,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { normalizeRencRealRows, toDayList } from '@/lib/day-list';
 import {
     buildDocumentHeader,
     createSheet,
@@ -47,6 +48,7 @@ import {
     SPECS,
     XLSX_COLORS,
 } from '@/lib/jadwal-excel';
+import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import type { IdName } from '@/types';
 
@@ -717,7 +719,8 @@ return null;
                 </div>
 
                 {/* KPI Overview Cards */}
-                <div className="grid grid-cols-2 gap-3 md:grid-cols-4 no-print">
+                {/* Phone: the summary tiles are left out (the schedule comes first). */}
+                <div className={cn('grid grid-cols-2 gap-3 md:grid-cols-4 no-print', compact && 'hidden')}>
                     <Card className="py-2.5 px-3">
                         <div className="flex items-center gap-2">
                             <CalendarClock className="size-4 text-primary" />
@@ -755,7 +758,7 @@ return null;
                 {/* Main Table Wrapper */}
                 <div className="rounded-md border border-border bg-card shadow-xs overflow-hidden">
                     {/* Header in View */}
-                    <div className="border-b border-border p-4 text-center bg-muted/10">
+                    <div className={cn('border-b border-border p-4 text-center bg-muted/10', compact && 'hidden')}>
                         <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                             Jasa Pendukung Teknis UP Kendari 11 Site &amp; 6 Site -KIT
                         </div>

@@ -33,7 +33,7 @@ class PdmJadwalIkOnCallTest extends TestCase
         Employee::factory()->forUnit($this->unit)->create(['name' => 'Andi Harmes', 'position' => 'Harmes', 'is_active' => true]);
     }
 
-    public function test_the_pembuatan_ik_sheet_suggests_only_pdm_personnel_and_saves(): void
+    public function test_the_pembuatan_ik_sheet_suggests_pdm_then_pemeliharaan_staff_and_saves(): void
     {
         $user = $this->userWithRole(RoleName::KoordinatorPdm, $this->unit);
 
@@ -41,7 +41,8 @@ class PdmJadwalIkOnCallTest extends TestCase
             ->get(route('pdm.jadwal.pembuatan-ik.index', ['unit_id' => $this->unit->id, 'year' => 2026]))
             ->assertOk()
             ->assertInertia(fn ($page) => $page->component('pdm/jadwal/pembuatan-ik/index')
-                ->where('employees', ['Agung Officer'])
+                // PdM first, then the Pemeliharaan staff (user, 2026-12-22).
+                ->where('employees', ['Agung Officer', 'Andi Harmes'])
                 ->has('rows', 30));
 
         $this->actingAs($user)
@@ -69,6 +70,9 @@ class PdmJadwalIkOnCallTest extends TestCase
                 // The PdM employee plus the unit's PdM user (pulled since 2026-12-12); never the Harmes.
                 ->has('rows', 2)
                 ->has('options.personnel', 2)
+                // "Tambah Personil" may also pick the Pemeliharaan staff (user, 2026-12-22).
+                ->has('options.pic_candidates', 3)
+                ->where('options.pic_candidates.2.name', 'Andi Harmes')
                 ->where('rows', fn ($rows): bool => collect($rows)->contains(fn (array $r): bool => $r['employee_id'] === $this->pdm->id && $r['kategori'] === 'PDM')
                     && collect($rows)->doesntContain(fn (array $r): bool => strcasecmp((string) $r['nama'], 'Andi Harmes') === 0)));
 

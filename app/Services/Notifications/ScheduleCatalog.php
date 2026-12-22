@@ -179,6 +179,8 @@ class ScheduleCatalog
                     'route' => 'operasi.input.flm-monitoring.index',
                     'permissions' => [PermissionName::OperasiLapanganFlmMonitoring, PermissionName::OperasiInputWrite, PermissionName::OperasiInputView],
                     'label' => 'Isi Monitoring FLM',
+                    // Opens a new finding on that day (a missed task on Beranda; user, 2026-12-22).
+                    'pass_date' => true,
                 ],
                 'title' => fn ($r): string => (string) $r->label,
             ],

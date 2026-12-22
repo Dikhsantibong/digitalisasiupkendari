@@ -34,6 +34,8 @@ export type FlmMonitoringRow = {
     status: 'open' | 'close';
     kategori?: 'rutin' | 'non_rutin';
     from_patrol?: boolean;
+    /** Only the day a to-do link opened (?tanggal) and untouched: never saved or exported. */
+    prefilled?: boolean;
     /** The finding's key (keeps its reporter & closure across saves) and who reported / closed it. */
     uid?: string | null;
     reporter_name?: string | null;

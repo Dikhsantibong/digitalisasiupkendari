@@ -1,6 +1,12 @@
 import { router } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
 import {
+    DocCard,
+    DocField,
+    DocRow,
+    MobileDocumentFold,
+} from '@/components/mobile/document-form';
+import {
     AmountCell,
     NO_PELUMAS,
     RincianShell,
@@ -196,177 +202,370 @@ export default function BaFisikPelumasIndex(props: Props) {
             note={note}
             setNote={setNote}
         >
-            <div className="overflow-x-auto">
-                <table className="w-full table-fixed border-collapse border-2 border-black text-xs dark:border-white">
-                    <tbody>
-                        <tr>
-                            {cellField('Nomor BA', 'nomor')}
-                            {cellField(
-                                'Tanggal Pemeriksaan',
-                                'tanggal',
-                                'date',
-                            )}
-                            {cellField('Pukul (Wita)', 'pukul')}
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
+            {compact ? (
+                <>
+                    {lubricants.map((l) => {
+                        const row = rows[l.key];
+                        const count = form.counts[l.key];
+                        const selisih =
+                            count.liter === ''
+                                ? null
+                                : toNumber(count.liter) - row.administrasi;
 
-            <section className="overflow-hidden rounded-md border border-border bg-card">
-                <div className="overflow-x-auto">
-                    <table
-                        className="excel-sheet w-full border-collapse text-[13px]"
-                        data-keep-table={compact ? undefined : true}
-                    >
-                        <thead className="text-[12px]">
-                            <tr className="bg-secondary">
-                                <th
-                                    rowSpan={2}
-                                    className="border-r border-b border-border px-3 py-2 text-left font-semibold"
-                                >
-                                    Jenis pelumas
-                                </th>
-                                {COLUMNS.map(([key, label]) => (
-                                    <th
-                                        key={key}
-                                        rowSpan={2}
-                                        className="min-w-24 border-r border-b border-border px-2 py-2 font-semibold"
-                                    >
-                                        {label}
-                                    </th>
-                                ))}
-                                <th
-                                    colSpan={3}
-                                    className="border-r border-b border-border px-2 py-1.5 font-semibold"
-                                >
-                                    Stock fisik
-                                </th>
-                                <th
-                                    rowSpan={2}
-                                    className="min-w-24 border-b border-border px-2 py-2 font-semibold"
-                                >
-                                    Selisih fisik − administrasi
-                                </th>
-                            </tr>
-                            <tr className="bg-secondary">
-                                {['drum', 'cm', 'liter'].map((unit) => (
-                                    <th
-                                        key={unit}
-                                        className="min-w-20 border-r border-b border-border px-2 py-1 font-normal"
-                                    >
-                                        {unit}
-                                    </th>
-                                ))}
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {lubricants.map((l) => {
-                                const row = rows[l.key];
-                                const count = form.counts[l.key];
-                                const selisih =
-                                    count.liter === ''
-                                        ? null
-                                        : toNumber(count.liter) -
-                                          row.administrasi;
-
-                                return (
-                                    <tr key={l.key}>
-                                        <td className="border-b border-border px-3 py-1.5 font-medium whitespace-nowrap">
+                        return (
+                            <section
+                                key={l.key}
+                                className="flex flex-col gap-2.5 rounded-xl border border-border bg-card p-3"
+                            >
+                                <div className="flex items-start justify-between gap-2">
+                                    <div className="min-w-0">
+                                        <p className="text-[14px] leading-snug font-semibold text-foreground">
                                             {l.name}
                                             {l.code && (
-                                                <span className="ml-1 text-muted-foreground">
+                                                <span className="ml-1 font-normal text-muted-foreground">
                                                     {l.code}
                                                 </span>
                                             )}
+                                        </p>
+                                        <p className="text-[11.5px] text-muted-foreground">
+                                            Administrasi{' '}
+                                            {formatAmount(row.administrasi)}{' '}
+                                            liter
+                                        </p>
+                                    </div>
+                                    <span
+                                        className={cn(
+                                            'shrink-0 text-right font-mono text-[13px] font-semibold',
+                                            selisih !== null && selisih !== 0
+                                                ? 'text-destructive'
+                                                : 'text-muted-foreground',
+                                        )}
+                                    >
+                                        {selisih === null
+                                            ? 'Belum diisi'
+                                            : `Selisih ${formatAmount(selisih)}`}
+                                    </span>
+                                </div>
+                                <div className="grid grid-cols-3 gap-2">
+                                    {(['drum', 'cm', 'liter'] as const).map(
+                                        (unit) => (
+                                            <DocField
+                                                key={unit}
+                                                label={
+                                                    unit === 'liter'
+                                                        ? 'Liter (fisik)'
+                                                        : unit === 'cm'
+                                                          ? 'cm'
+                                                          : 'Drum'
+                                                }
+                                            >
+                                                <AmountCell
+                                                    value={count[unit]}
+                                                    placeholder={
+                                                        unit === 'liter'
+                                                            ? formatAmount(
+                                                                  row.administrasi,
+                                                              )
+                                                            : undefined
+                                                    }
+                                                    disabled={!can_write}
+                                                    label={`${unit} ${l.name}`}
+                                                    onChange={(value) =>
+                                                        setCount(
+                                                            l.key,
+                                                            unit,
+                                                            value,
+                                                        )
+                                                    }
+                                                    className="h-10 rounded-md border border-input bg-background text-[14px] text-foreground"
+                                                />
+                                            </DocField>
+                                        ),
+                                    )}
+                                </div>
+                                <details className="group">
+                                    <summary className="cursor-pointer list-none text-[12px] font-medium text-primary [&::-webkit-details-marker]:hidden">
+                                        <span className="group-open:hidden">
+                                            Lihat rincian administrasi
+                                        </span>
+                                        <span className="hidden group-open:inline">
+                                            Tutup rincian
+                                        </span>
+                                    </summary>
+                                    <div className="mt-1 flex flex-col divide-y divide-border">
+                                        {COLUMNS.map(([key, label]) => (
+                                            <DocRow
+                                                key={key}
+                                                label={label}
+                                                display={formatAmount(row[key])}
+                                                strong={key === 'administrasi'}
+                                            />
+                                        ))}
+                                    </div>
+                                </details>
+                            </section>
+                        );
+                    })}
+
+                    {lubricants.length > 0 && (
+                        <DocCard
+                            title="Jumlah total"
+                            hint="Liter yang diisi menjadi sisa fisik di Perincian & Rekap Pelumas"
+                        >
+                            <DocRow
+                                label="Persediaan administrasi"
+                                display={formatAmount(sum('administrasi'))}
+                            />
+                            <DocRow
+                                label="Stock fisik"
+                                display={
+                                    counted.length === 0
+                                        ? '—'
+                                        : formatAmount(literTotal)
+                                }
+                                strong
+                                tone="text-primary"
+                            />
+                            <DocRow
+                                label="Selisih fisik − administrasi"
+                                display={
+                                    counted.length === 0
+                                        ? '—'
+                                        : formatAmount(selisihTotal)
+                                }
+                                strong
+                                tone={
+                                    counted.length > 0 && selisihTotal !== 0
+                                        ? 'text-destructive'
+                                        : undefined
+                                }
+                            />
+                        </DocCard>
+                    )}
+
+                    <MobileDocumentFold
+                        title="Data BA"
+                        hint={`${form.header.nomor || 'Nomor belum diisi'} · ${form.header.tanggal || '—'} · ${form.header.pukul || '—'}`}
+                    >
+                        <DocField label="Nomor BA">
+                            <Input
+                                value={form.header.nomor}
+                                disabled={!can_write}
+                                onChange={(e) =>
+                                    setHeader('nomor', e.target.value)
+                                }
+                                className="h-11 text-[14px]"
+                            />
+                        </DocField>
+                        <div className="grid grid-cols-2 gap-2">
+                            <DocField label="Tanggal pemeriksaan">
+                                <Input
+                                    type="date"
+                                    value={form.header.tanggal}
+                                    disabled={!can_write}
+                                    onChange={(e) =>
+                                        setHeader('tanggal', e.target.value)
+                                    }
+                                    className="h-11 text-[14px]"
+                                />
+                            </DocField>
+                            <DocField label="Pukul (Wita)">
+                                <Input
+                                    value={form.header.pukul}
+                                    disabled={!can_write}
+                                    onChange={(e) =>
+                                        setHeader('pukul', e.target.value)
+                                    }
+                                    className="h-11 text-[14px]"
+                                />
+                            </DocField>
+                        </div>
+                    </MobileDocumentFold>
+                </>
+            ) : (
+                <>
+                    <div className="overflow-x-auto">
+                        <table className="w-full table-fixed border-collapse border-2 border-black text-xs dark:border-white">
+                            <tbody>
+                                <tr>
+                                    {cellField('Nomor BA', 'nomor')}
+                                    {cellField(
+                                        'Tanggal Pemeriksaan',
+                                        'tanggal',
+                                        'date',
+                                    )}
+                                    {cellField('Pukul (Wita)', 'pukul')}
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <section className="overflow-hidden rounded-md border border-border bg-card">
+                        <div className="overflow-x-auto">
+                            <table
+                                className="excel-sheet w-full border-collapse text-[13px]"
+                                data-keep-table={compact ? undefined : true}
+                            >
+                                <thead className="text-[12px]">
+                                    <tr className="bg-secondary">
+                                        <th
+                                            rowSpan={2}
+                                            className="border-r border-b border-border px-3 py-2 text-left font-semibold"
+                                        >
+                                            Jenis pelumas
+                                        </th>
+                                        {COLUMNS.map(([key, label]) => (
+                                            <th
+                                                key={key}
+                                                rowSpan={2}
+                                                className="min-w-24 border-r border-b border-border px-2 py-2 font-semibold"
+                                            >
+                                                {label}
+                                            </th>
+                                        ))}
+                                        <th
+                                            colSpan={3}
+                                            className="border-r border-b border-border px-2 py-1.5 font-semibold"
+                                        >
+                                            Stock fisik
+                                        </th>
+                                        <th
+                                            rowSpan={2}
+                                            className="min-w-24 border-b border-border px-2 py-2 font-semibold"
+                                        >
+                                            Selisih fisik − administrasi
+                                        </th>
+                                    </tr>
+                                    <tr className="bg-secondary">
+                                        {['drum', 'cm', 'liter'].map((unit) => (
+                                            <th
+                                                key={unit}
+                                                className="min-w-20 border-r border-b border-border px-2 py-1 font-normal"
+                                            >
+                                                {unit}
+                                            </th>
+                                        ))}
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {lubricants.map((l) => {
+                                        const row = rows[l.key];
+                                        const count = form.counts[l.key];
+                                        const selisih =
+                                            count.liter === ''
+                                                ? null
+                                                : toNumber(count.liter) -
+                                                  row.administrasi;
+
+                                        return (
+                                            <tr key={l.key}>
+                                                <td className="border-b border-border px-3 py-1.5 font-medium whitespace-nowrap">
+                                                    {l.name}
+                                                    {l.code && (
+                                                        <span className="ml-1 text-muted-foreground">
+                                                            {l.code}
+                                                        </span>
+                                                    )}
+                                                </td>
+                                                {COLUMNS.map(([key]) => (
+                                                    <td
+                                                        key={key}
+                                                        className={cn(
+                                                            'border-b border-l border-border px-2 py-1.5 text-right tabular-nums',
+                                                            key ===
+                                                                'administrasi'
+                                                                ? 'font-semibold'
+                                                                : 'text-muted-foreground',
+                                                        )}
+                                                    >
+                                                        {formatAmount(row[key])}
+                                                    </td>
+                                                ))}
+                                                {(
+                                                    [
+                                                        'drum',
+                                                        'cm',
+                                                        'liter',
+                                                    ] as const
+                                                ).map((unit) => (
+                                                    <td
+                                                        key={unit}
+                                                        className="border-b border-l border-border p-0"
+                                                    >
+                                                        <AmountCell
+                                                            value={count[unit]}
+                                                            placeholder={
+                                                                unit === 'liter'
+                                                                    ? formatAmount(
+                                                                          row.administrasi,
+                                                                      )
+                                                                    : undefined
+                                                            }
+                                                            disabled={
+                                                                !can_write
+                                                            }
+                                                            label={`${unit} ${l.name}`}
+                                                            onChange={(value) =>
+                                                                setCount(
+                                                                    l.key,
+                                                                    unit,
+                                                                    value,
+                                                                )
+                                                            }
+                                                        />
+                                                    </td>
+                                                ))}
+                                                <td
+                                                    className={cn(
+                                                        'border-b border-l border-border px-2 py-1.5 text-right font-semibold tabular-nums',
+                                                        selisih !== null &&
+                                                            selisih !== 0 &&
+                                                            'text-destructive',
+                                                    )}
+                                                >
+                                                    {selisih === null
+                                                        ? '—'
+                                                        : formatAmount(selisih)}
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                    <tr className="bg-secondary font-semibold">
+                                        <td className="px-3 py-1.5">
+                                            JUMLAH TOTAL
                                         </td>
                                         {COLUMNS.map(([key]) => (
                                             <td
                                                 key={key}
-                                                className={cn(
-                                                    'border-b border-l border-border px-2 py-1.5 text-right tabular-nums',
-                                                    key === 'administrasi'
-                                                        ? 'font-semibold'
-                                                        : 'text-muted-foreground',
-                                                )}
+                                                className="border-l border-border px-2 py-1.5 text-right tabular-nums"
                                             >
-                                                {formatAmount(row[key])}
+                                                {formatAmount(sum(key))}
                                             </td>
                                         ))}
-                                        {(['drum', 'cm', 'liter'] as const).map(
-                                            (unit) => (
-                                                <td
-                                                    key={unit}
-                                                    className="border-b border-l border-border p-0"
-                                                >
-                                                    <AmountCell
-                                                        value={count[unit]}
-                                                        placeholder={
-                                                            unit === 'liter'
-                                                                ? formatAmount(
-                                                                      row.administrasi,
-                                                                  )
-                                                                : undefined
-                                                        }
-                                                        disabled={!can_write}
-                                                        label={`${unit} ${l.name}`}
-                                                        onChange={(value) =>
-                                                            setCount(
-                                                                l.key,
-                                                                unit,
-                                                                value,
-                                                            )
-                                                        }
-                                                    />
-                                                </td>
-                                            ),
-                                        )}
-                                        <td
-                                            className={cn(
-                                                'border-b border-l border-border px-2 py-1.5 text-right font-semibold tabular-nums',
-                                                selisih !== null &&
-                                                    selisih !== 0 &&
-                                                    'text-destructive',
-                                            )}
-                                        >
-                                            {selisih === null
+                                        <td className="border-l border-border bg-muted" />
+                                        <td className="border-l border-border bg-muted" />
+                                        <td className="border-l border-border px-2 py-1.5 text-right tabular-nums">
+                                            {counted.length === 0
                                                 ? '—'
-                                                : formatAmount(selisih)}
+                                                : formatAmount(literTotal)}
+                                        </td>
+                                        <td className="border-l border-border px-2 py-1.5 text-right tabular-nums">
+                                            {counted.length === 0
+                                                ? '—'
+                                                : formatAmount(selisihTotal)}
                                         </td>
                                     </tr>
-                                );
-                            })}
-                            <tr className="bg-secondary font-semibold">
-                                <td className="px-3 py-1.5">JUMLAH TOTAL</td>
-                                {COLUMNS.map(([key]) => (
-                                    <td
-                                        key={key}
-                                        className="border-l border-border px-2 py-1.5 text-right tabular-nums"
-                                    >
-                                        {formatAmount(sum(key))}
-                                    </td>
-                                ))}
-                                <td className="border-l border-border bg-muted" />
-                                <td className="border-l border-border bg-muted" />
-                                <td className="border-l border-border px-2 py-1.5 text-right tabular-nums">
-                                    {counted.length === 0
-                                        ? '—'
-                                        : formatAmount(literTotal)}
-                                </td>
-                                <td className="border-l border-border px-2 py-1.5 text-right tabular-nums">
-                                    {counted.length === 0
-                                        ? '—'
-                                        : formatAmount(selisihTotal)}
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-                <p className="border-t border-border px-4 py-2 text-[12px] text-muted-foreground">
-                    Isi stock fisik (liter) hasil pemeriksaan; drum dan cm
-                    sebagai keterangan. Liter yang diisi menjadi sisa fisik di
-                    Perincian Minyak Pelumas dan Rekap Pelumas.
-                </p>
-            </section>
+                                </tbody>
+                            </table>
+                        </div>
+                        <p className="border-t border-border px-4 py-2 text-[12px] text-muted-foreground">
+                            Isi stock fisik (liter) hasil pemeriksaan; drum dan
+                            cm sebagai keterangan. Liter yang diisi menjadi sisa
+                            fisik di Perincian Minyak Pelumas dan Rekap Pelumas.
+                        </p>
+                    </section>
+                </>
+            )}
 
             {!compact && (
                 <div className="rounded-md border border-dashed border-border bg-muted/20 p-3 text-xs text-muted-foreground">

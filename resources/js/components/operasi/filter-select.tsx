@@ -8,7 +8,15 @@ import {
 import { useSimplifiedMobileInput } from '@/hooks/use-mobile-module';
 
 /** The unit & period filters a phone input page goes without (the account's unit, the current period). */
-const PERIOD_FILTERS = ['Unit', 'Unit Pembangkit', 'Bulan', 'Tahun'];
+const PERIOD_FILTERS = [
+    'Unit',
+    'Unit Pembangkit',
+    'Unit Layanan',
+    'Unit Layanan (UL)',
+    'Bulan',
+    'Bulan (rekap)',
+    'Tahun',
+];
 
 /**
  * A labelled dropdown used by the operasi input toolbars (unit / mesin / bulan
@@ -59,6 +67,16 @@ export function OperasiSelect({
 }
 
 export const OPERASI_MONTHS = [
-    'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+    'Januari',
+    'Februari',
+    'Maret',
+    'April',
+    'Mei',
+    'Juni',
+    'Juli',
+    'Agustus',
+    'September',
+    'Oktober',
+    'November',
+    'Desember',
 ];

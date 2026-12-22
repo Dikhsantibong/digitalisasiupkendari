@@ -39,6 +39,7 @@ import {
     SPECS,
     XLSX_COLORS,
 } from '@/lib/jadwal-excel';
+import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import jadwal from '@/routes/operasi/jadwal';
 import performanceTest from '@/routes/operasi/jadwal/performance-test';
@@ -786,14 +787,19 @@ return;
                             label: String(y),
                         }))}
                     />
-                    <div className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
-                        <Info className="size-4" />
-                        <span>
-                            Klik kotak bulan untuk menandai &apos;1&apos; pada uji
-                            beban (UJI BBN) 50%, 75%, atau 100% — satu kali per
-                            bulan; memilih beban lain menggantikan yang lama.
-                        </span>
-                    </div>
+                    {/* Desktop how-to (click the cells); the phone form explains itself. */}
+                    {compact ? (
+                        <span data-mobile-hidden hidden />
+                    ) : (
+                        <div className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
+                            <Info className="size-4" />
+                            <span>
+                                Klik kotak bulan untuk menandai &apos;1&apos; pada uji
+                                beban (UJI BBN) 50%, 75%, atau 100% — satu kali per
+                                bulan; memilih beban lain menggantikan yang lama.
+                            </span>
+                        </div>
+                    )}
                 </div>
 
                 {/* Main Schedule Container */}
@@ -1208,7 +1214,13 @@ return;
                     )}
 
                     {/* Table 2: Recap Table Bawah Kiri (matching reference) */}
-                    <div className="mt-6 w-full max-w-md">
+                    {/* Phone: the recap is the printed summary; each row already shows its counts. */}
+                    <div
+                        className={cn(
+                            'mt-6 w-full max-w-md',
+                            compact && 'hidden',
+                        )}
+                    >
                         <table className="excel-sheet print-table w-full border-collapse border-2 border-black text-center text-xs dark:border-white">
                             <thead>
                                 <tr className="print-orange-header bg-[#ed7d31] font-bold text-black">

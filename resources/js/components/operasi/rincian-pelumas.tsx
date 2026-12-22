@@ -1,8 +1,15 @@
 import { Head, router } from '@inertiajs/react';
 import { Loader2, Save } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { toast } from 'sonner';
 import { EmptyState } from '@/components/empty-state';
-import { ExportActions, PhoneExportActions } from '@/components/export-actions';
+import { ExportActions } from '@/components/export-actions';
+import {
+    DocNotes,
+    DocumentActionBar,
+    MonthStepper,
+    pdfDownloadUrl,
+} from '@/components/mobile/document-form';
 import { formatStamp } from '@/components/monitoring/shared';
 import {
     OPERASI_MONTHS,
@@ -11,6 +18,11 @@ import {
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import {
+    useCompactLayout,
+    useInMobileShell,
+    useSimplifiedMobileInput,
+} from '@/hooks/use-mobile-module';
 import { cn } from '@/lib/utils';
 import type { RouteQueryOptions } from '@/wayfinder';
 
@@ -154,6 +166,10 @@ export function RincianShell({
     children: ReactNode;
 }) {
     const { title, unit, units, filters, period_label } = props;
+    const compact = useCompactLayout();
+    const inMobileShell = useInMobileShell();
+    // Perincian / Rekap on a phone: the current period (no stepper); the BA Fisik keeps it.
+    const simplified = useSimplifiedMobileInput();
     const query = {
         unit_id: filters.unit_id,
         month: filters.month,
@@ -196,6 +212,104 @@ export function RincianShell({
         ),
     };
 
+    const status = dirty ? (
+        <span className="font-medium text-amber-700">
+            Ada perubahan yang belum disimpan
+        </span>
+    ) : props.saved_at ? (
+        `Tersimpan ${formatStamp(props.saved_at)}`
+    ) : (
+        'Belum pernah disimpan'
+    );
+
+    // Phone (user, 2026-12-22): the sheet first, Simpan / Unduh PDF in the bottom bar — like the Berita Acara.
+    if (compact) {
+        return (
+            <>
+                <Head title={title} />
+                <div className="flex min-w-0 flex-col gap-3 p-4 pb-28">
+                    {!inMobileShell && (
+                        <h1 className="text-lg font-bold text-foreground">
+                            {title}
+                        </h1>
+                    )}
+                    {!inMobileShell && units.length > 1 && (
+                        <OperasiSelect
+                            label="Unit Layanan (UL)"
+                            className="w-full"
+                            value={String(filters.unit_id)}
+                            onChange={(value) =>
+                                visit({ unit_id: Number(value) })
+                            }
+                            options={units.map((u) => ({
+                                value: String(u.id),
+                                label: u.name,
+                            }))}
+                        />
+                    )}
+                    {simplified ? (
+                        <p className="text-center text-[11.5px] text-muted-foreground">
+                            {period_label} · {status}
+                        </p>
+                    ) : (
+                        <MonthStepper
+                            month={filters.month}
+                            year={filters.year}
+                            years={YEARS}
+                            onChange={(month, year) => visit({ month, year })}
+                            status={status}
+                        />
+                    )}
+                    {filtersExtra && (
+                        <div className="flex flex-col gap-2 [&_button]:w-full">
+                            {filtersExtra}
+                        </div>
+                    )}
+
+                    {empty ? (
+                        <section className="rounded-xl border border-border bg-card">
+                            <EmptyState
+                                title={empty.title}
+                                description={empty.description}
+                            />
+                        </section>
+                    ) : (
+                        children
+                    )}
+
+                    <DocNotes
+                        value={note}
+                        onChange={setNote}
+                        readOnly={!props.can_write}
+                        placeholder={
+                            props.can_write
+                                ? 'Catatan tambahan (opsional)'
+                                : 'Tidak ada catatan'
+                        }
+                    />
+                </div>
+                <DocumentActionBar
+                    pdfUrl={exportProps.pdfUrl}
+                    onPdf={
+                        dirty
+                            ? () => {
+                                  toast.info(
+                                      'Perubahan yang belum disimpan tidak ikut di PDF. Simpan dulu agar ikut tercetak.',
+                                  );
+                                  window.location.href = pdfDownloadUrl(
+                                      exportProps.pdfUrl,
+                                  );
+                              }
+                            : undefined
+                    }
+                    onSave={props.can_write ? onSave : undefined}
+                    saving={saving}
+                    saveDisabled={!dirty}
+                />
+            </>
+        );
+    }
+
     return (
         <>
             <Head title={title} />
@@ -203,7 +317,6 @@ export function RincianShell({
                 <PageHeader
                     title={title}
                     description={`${description} — ${unit.name}, ${period_label}.`}
-                    actions={<PhoneExportActions {...exportProps} />}
                 />
 
                 <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-secondary p-3">

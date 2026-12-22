@@ -242,6 +242,10 @@ class JadwalPatrolCheckController extends Controller
                 ])->all(),
                 // Names of the piket rows: only the unit's PdM personnel (user, 2026-12-11).
                 'personnel' => $personnel,
+                // Who may be picked as a row's personil: PdM + Pemeliharaan (user, 2026-12-22).
+                'pic_candidates' => PdmPersonnel::picCandidates($unit)
+                    ->map(fn (Employee $e): array => ['id' => $e->id, 'name' => $e->name, 'position' => $e->position])
+                    ->all(),
             ],
             'days' => $days,
             'target_working_days' => $targetWorkingDays,

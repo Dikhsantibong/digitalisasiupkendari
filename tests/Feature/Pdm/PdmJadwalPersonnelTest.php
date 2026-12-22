@@ -13,35 +13,48 @@ use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
 /**
- * PdM jadwal names come only from the unit's PdM personnel (user, 2026-12-11):
- * the PIC of the Jadwal Program 5S5R PdM lists no Pemeliharaan / Operasi staff.
+ * PdM jadwal default rows come from the unit's PdM personnel (user, 2026-12-11);
+ * the PIC choice also lists the Pemeliharaan staff (user, 2026-12-22).
  */
 class PdmJadwalPersonnelTest extends TestCase
 {
     use InteractsWithAccessControl, RefreshDatabase;
 
-    public function test_the_5s5r_pic_choices_are_only_pdm_personnel_plus_a_saved_pic(): void
+    /**
+     * User (2026-12-22): the PIC may also be a Pemeliharaan staff member (Harmes,
+     * Harlist, Koordinator, asisten) — PdM first, never Operasi or a Team Leader.
+     */
+    public function test_the_5s5r_pic_choices_are_pdm_then_pemeliharaan_staff_plus_a_saved_pic(): void
     {
         $this->seedAccessControl();
         $unit = Unit::factory()->create(['is_active' => true]);
         $user = $this->userWithRole(RoleName::KoordinatorPdm, $unit);
         $pic = Employee::factory()->forUnit($unit)->create(['name' => 'Laode PIC', 'position' => 'PIC PDM', 'division' => 'pdm', 'is_active' => true]);
         $officer = Employee::factory()->forUnit($unit)->create(['name' => 'Agung Officer', 'position' => 'Officer CBM, PDM & MATLEV', 'division' => 'pdm', 'is_active' => true]);
+        $koordinatorHar = Employee::factory()->forUnit($unit)->create(['name' => 'Citra Koordinator', 'position' => 'Koordinator Pemeliharaan', 'division' => 'pemeliharaan', 'is_active' => true]);
         $harmes = Employee::factory()->forUnit($unit)->create(['name' => 'Andi Harmes', 'position' => 'Harmes', 'is_active' => true]);
+        $harlist = Employee::factory()->forUnit($unit)->create(['name' => 'Bayu Harlist', 'position' => 'Harlist', 'division' => 'pemeliharaan', 'is_active' => true]);
+        Employee::factory()->forUnit($unit)->create(['name' => 'Tono TL', 'position' => 'Team Leader Pemeliharaan', 'division' => 'pemeliharaan', 'is_active' => true]);
         Employee::factory()->forUnit($unit)->create(['name' => 'Dodi Operator', 'position' => 'Operator', 'is_active' => true]);
+        $otherUnitHarmes = Employee::factory()->create(['name' => 'Eko Harmes Lain', 'position' => 'Harmes', 'division' => 'pemeliharaan', 'is_active' => true]);
 
         $page = fn (int $month) => $this->actingAs($user)->get(route('pdm.jadwal.program-5s-5r.index', ['unit_id' => $unit->id, 'month' => $month, 'year' => 2026]));
 
         $page(12)->assertOk()->assertInertia(fn ($p) => $p
-            ->has('options.employees', 2)
+            ->has('options.employees', 5)
             ->where('options.employees.0.id', $pic->id)
-            ->where('options.employees.1.id', $officer->id));
+            ->where('options.employees.1.id', $officer->id)
+            ->where('options.employees.2.id', $koordinatorHar->id)
+            ->where('options.employees.3.id', $harmes->id)
+            ->where('options.employees.4.id', $harlist->id)
+            ->where('options.employees', fn ($employees): bool => collect($employees)->doesntContain('id', $otherUnitHarmes->id)));
 
-        // A month saved earlier with a Pemeliharaan PIC keeps showing that name.
-        PdmJadwal5s5r::query()->create(['unit_id' => $unit->id, 'year' => 2026, 'month' => 11, 'no_urut' => 1, 'employee_id' => $harmes->id, 'uraian' => 'RINGKAS (SEIRI)', 'rencana' => [], 'realisasi' => [], 'target' => 4, 'sort_order' => 0]);
-        $page(11)->assertOk()->assertInertia(fn ($p) => $p
-            ->has('options.employees', 3)
-            ->where('options.employees.2.id', $harmes->id));
+        // A Pemeliharaan PIC can be saved on a row.
+        $this->actingAs($user)->post(route('pdm.jadwal.program-5s-5r.store'), [
+            'unit_id' => $unit->id, 'month' => 12, 'year' => 2026,
+            'rows' => [['no_urut' => 1, 'uraian' => 'OFFICER PdM & Matlev', 'employee_id' => $harlist->id, 'rencana' => [], 'realisasi' => [], 'target' => 5]],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame($harlist->id, PdmJadwal5s5r::query()->where('month', 12)->sole()->employee_id);
     }
 
     public function test_a_new_5s5r_month_starts_with_one_pelaksana_row_targeted_once_a_week(): void

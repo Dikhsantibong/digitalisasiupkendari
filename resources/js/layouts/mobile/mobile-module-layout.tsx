@@ -30,6 +30,7 @@ import {
 import { UserMenuContent } from '@/components/user-menu-content';
 import {
     isReviewPeriodPage,
+    isReviewUnitPage,
     MobileShellContext,
 } from '@/hooks/use-mobile-module';
 import type { ResolvedMobileModule } from '@/hooks/use-mobile-module';
@@ -122,7 +123,17 @@ function UserButton({ onDark = false }: { onDark?: boolean }) {
     );
 }
 
-function MenuTile({ menu }: { menu: MobileMenu }) {
+/** Delay of the n-th tile's entrance pop (capped, so a long list does not wait). */
+const popDelay = (order: number) => `${80 + Math.min(order, 12) * 35}ms`;
+
+function MenuTile({
+    menu,
+    popOrder,
+}: {
+    menu: MobileMenu;
+    /** Beranda (user, 2026-12-22): the icon pops in, n-th in line. */
+    popOrder?: number;
+}) {
     const attendancePending = useAttendancePending();
     // Red dot on Absen while an absen is still owed by the Jadwal Shift.
     const Icon =
@@ -141,22 +152,51 @@ function MenuTile({ menu }: { menu: MobileMenu }) {
                 className={cn(
                     'flex size-12 shrink-0 items-center justify-center rounded-2xl',
                     menu.tone,
+                    popOrder !== undefined && 'motion-safe:animate-tile-pop',
                 )}
+                style={
+                    popOrder === undefined
+                        ? undefined
+                        : { animationDelay: popDelay(popOrder) }
+                }
             >
                 <Icon className="size-[22px]" strokeWidth={1.8} />
             </span>
-            <span className="line-clamp-2 w-full text-[11px] leading-[1.3] font-medium tracking-[-0.01em] [overflow-wrap:anywhere] hyphens-auto text-foreground max-[370px]:text-[10.5px]">
+            <span
+                className={cn(
+                    'line-clamp-2 w-full text-[11px] leading-[1.3] font-medium tracking-[-0.01em] [overflow-wrap:anywhere] hyphens-auto text-foreground max-[370px]:text-[10.5px]',
+                    popOrder !== undefined && 'motion-safe:animate-tile-fade',
+                )}
+                style={
+                    popOrder === undefined
+                        ? undefined
+                        : { animationDelay: popDelay(popOrder + 1) }
+                }
+            >
                 {menu.short ?? menu.title}
             </span>
         </Link>
     );
 }
 
-function MenuGrid({ menus }: { menus: MobileMenu[] }) {
+function MenuGrid({
+    menus,
+    popFrom,
+}: {
+    menus: MobileMenu[];
+    /** Beranda only: pop the icons in on first show, starting at this place in line. */
+    popFrom?: number;
+}) {
     return (
         <div className="grid grid-cols-4 gap-x-0.5 gap-y-3">
-            {menus.map((menu) => (
-                <MenuTile key={menu.key} menu={menu} />
+            {menus.map((menu, index) => (
+                <MenuTile
+                    key={menu.key}
+                    menu={menu}
+                    popOrder={
+                        popFrom === undefined ? undefined : popFrom + index
+                    }
+                />
             ))}
         </div>
     );
@@ -362,7 +402,10 @@ function HomeAlerts() {
             <MutasiAlertBanner className="mx-0 mt-0 rounded-2xl p-3.5 shadow-sm" />
 
             {/* Koordinator: alert when monthly schedules in their division are still uncreated. */}
-            <CoordinatorScheduleBanner className="mx-0 mt-0 rounded-2xl p-3.5 shadow-sm" />
+            <CoordinatorScheduleBanner
+                full
+                className="mx-0 mt-0 rounded-2xl p-3.5 shadow-sm"
+            />
         </>
     );
 }
@@ -510,12 +553,15 @@ function BerandaView({
                         <>
                             {quick.length > 0 && (
                                 <Section title="Akses Cepat">
-                                    <MenuGrid menus={quick} />
+                                    <MenuGrid menus={quick} popFrom={0} />
                                 </Section>
                             )}
                             {umum.length > 0 && (
                                 <Section title="Umum">
-                                    <MenuGrid menus={umum} />
+                                    <MenuGrid
+                                        menus={umum}
+                                        popFrom={quick.length}
+                                    />
                                 </Section>
                             )}
                             {menuTab && (
@@ -746,10 +792,16 @@ export default function MobileModuleLayout({
                         />
                         {/* Super Admin: pick any unit & period for the input pages under review (user, 2026-12-11). */}
                         {resolved.module.key === 'super-admin' &&
-                            isReviewPeriodPage(component) && (
-                                <ReviewPeriodBar />
+                            (isReviewPeriodPage(component) ||
+                                isReviewUnitPage(component)) && (
+                                <ReviewPeriodBar
+                                    periodWhenMonthly={isReviewUnitPage(
+                                        component,
+                                    )}
+                                />
                             )}
                         <main
+                            data-shell-page={component}
                             className={cn(
                                 'flex flex-col',
                                 withFooter ? 'pb-28' : 'pb-24',

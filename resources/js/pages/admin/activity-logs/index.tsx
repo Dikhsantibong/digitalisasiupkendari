@@ -1,7 +1,10 @@
 import { Head } from '@inertiajs/react';
+import { Search } from 'lucide-react';
 import { DataPagination } from '@/components/data-pagination';
 import { EmptyState } from '@/components/empty-state';
 import { FilterBar, FilterSelect } from '@/components/filter-bar';
+import { MobileEntryList } from '@/components/mobile/entry-flow';
+import { MobileEntryCard } from '@/components/mobile/entry-screen';
 import { PageHeader } from '@/components/page-header';
 import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
@@ -16,6 +19,7 @@ import {
     TableRow,
 } from '@/components/ui/table';
 import { useIndexFilters } from '@/hooks/use-index-filters';
+import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { formatDateTime } from '@/lib/format';
 import { dashboard } from '@/routes';
 import activityLogs from '@/routes/admin/activity-logs';
@@ -50,6 +54,151 @@ export default function ActivityLogsIndex({ logs, filters, options }: Props) {
             to: filters.to,
         },
     );
+    const compact = useCompactLayout();
+    const eventOptions = options.events;
+    const userOptions = options.users.map((user) => ({
+        value: String(user.id),
+        label: user.name,
+    }));
+    const unitOptions = options.units.map((unit) => ({
+        value: String(unit.id),
+        label: unit.name,
+    }));
+
+    if (compact) {
+        // Phone (Super Admin shell, user 2026-12-22): the log as cards with the
+        // filters stacked above, in place of the six-column table.
+        return (
+            <>
+                <Head title="Log Aktivitas" />
+                <MobileEntryList
+                    heading="Aktivitas"
+                    count={logs.data.length}
+                    canWrite={false}
+                    empty={
+                        isFiltered
+                            ? 'Tidak ada aktivitas sesuai filter.'
+                            : 'Belum ada aktivitas. Aktivitas pengguna akan tercatat di sini.'
+                    }
+                    above={
+                        <div className="flex flex-col gap-2">
+                            <div className="relative">
+                                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                                <Input
+                                    type="search"
+                                    value={values.search ?? ''}
+                                    onChange={(event) =>
+                                        setSearch('search', event.target.value)
+                                    }
+                                    placeholder="Cari keterangan atau nama pengguna…"
+                                    className="h-9 bg-card pl-8 text-[13px]"
+                                />
+                            </div>
+                            <div className="grid grid-cols-2 gap-2 [&_[data-slot=select-trigger]]:h-9 [&_[data-slot=select-trigger]]:w-full [&_[data-slot=select-trigger]]:min-w-0">
+                                <FilterSelect
+                                    value={values.event}
+                                    onChange={(value) =>
+                                        setFilter('event', value)
+                                    }
+                                    placeholder="Aksi"
+                                    allLabel="Semua Aksi"
+                                    options={eventOptions}
+                                />
+                                <FilterSelect
+                                    value={values.unit_id}
+                                    onChange={(value) =>
+                                        setFilter('unit_id', value)
+                                    }
+                                    placeholder="Unit"
+                                    allLabel="Semua Unit"
+                                    options={unitOptions}
+                                />
+                                <div className="col-span-2 min-w-0">
+                                    <FilterSelect
+                                        value={values.user_id}
+                                        onChange={(value) =>
+                                            setFilter('user_id', value)
+                                        }
+                                        placeholder="Pengguna"
+                                        allLabel="Semua Pengguna"
+                                        options={userOptions}
+                                    />
+                                </div>
+                                <label className="flex min-w-0 flex-col gap-1 text-[12px] text-muted-foreground">
+                                    Dari
+                                    <Input
+                                        type="date"
+                                        value={values.from ?? ''}
+                                        onChange={(event) =>
+                                            setFilter(
+                                                'from',
+                                                event.target.value || undefined,
+                                            )
+                                        }
+                                        className="h-9 bg-card text-[13px]"
+                                    />
+                                </label>
+                                <label className="flex min-w-0 flex-col gap-1 text-[12px] text-muted-foreground">
+                                    s.d.
+                                    <Input
+                                        type="date"
+                                        value={values.to ?? ''}
+                                        onChange={(event) =>
+                                            setFilter(
+                                                'to',
+                                                event.target.value || undefined,
+                                            )
+                                        }
+                                        className="h-9 bg-card text-[13px]"
+                                    />
+                                </label>
+                            </div>
+                            {isFiltered && (
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="self-end"
+                                    onClick={reset}
+                                >
+                                    Reset filter
+                                </Button>
+                            )}
+                        </div>
+                    }
+                >
+                    {logs.data.map((log) => (
+                        <MobileEntryCard
+                            key={log.id}
+                            title={log.description}
+                            subtitle={
+                                log.user
+                                    ? `${log.user.name} · ${log.user.email}`
+                                    : 'Sistem'
+                            }
+                            badge={
+                                <StatusBadge tone={log.tone}>
+                                    {log.event_label}
+                                </StatusBadge>
+                            }
+                            meta={[
+                                ['Waktu', formatDateTime(log.created_at)],
+                                ['Unit', log.unit ?? '—'],
+                                ['Alamat IP', log.ip_address ?? '—'],
+                            ]}
+                        />
+                    ))}
+                </MobileEntryList>
+
+                {logs.last_page > 1 && (
+                    <div className="px-4 pb-6">
+                        <div className="overflow-hidden rounded-md border border-border bg-card">
+                            <DataPagination meta={logs} />
+                        </div>
+                    </div>
+                )}
+            </>
+        );
+    }
 
     return (
         <>

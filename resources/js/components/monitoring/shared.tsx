@@ -17,6 +17,7 @@ import {
     OperasiSelect,
 } from '@/components/operasi/filter-select';
 import { useCurrentUrl } from '@/hooks/use-current-url';
+import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { cn } from '@/lib/utils';
 import monitoring from '@/routes/monitoring';
 import resumeOperator from '@/routes/operator/resume';
@@ -190,7 +191,11 @@ export function MonitoringTabs({
     );
 }
 
-/** Unit Layanan, Unit, Bulan & Tahun of a monitoring page. */
+/**
+ * Unit Layanan, Unit, Bulan & Tahun of a monitoring page. On a phone (user,
+ * 2026-12-22: the Super Admin's filters filled the screen) the fields sit in
+ * two full-width columns, a search box across both.
+ */
 export function MonitoringFilterBar({
     url,
     filters,
@@ -202,6 +207,7 @@ export function MonitoringFilterBar({
     options: MonitoringOptions;
     children?: ReactNode;
 }) {
+    const compact = useCompactLayout();
     const visit = (patch: Partial<MonitoringFilters>) => {
         const next = { ...filters, ...patch };
         router.get(url, filterQuery(next), {
@@ -212,7 +218,14 @@ export function MonitoringFilterBar({
     };
 
     return (
-        <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-secondary p-3">
+        <div
+            className={cn(
+                'rounded-md border border-border bg-secondary',
+                compact
+                    ? 'grid grid-cols-2 items-end gap-x-2 gap-y-2.5 p-2.5 [&_[data-slot=select-trigger]]:w-full [&_input]:w-full [&>*]:min-w-0 [&>div:has(button)]:col-span-2 [&>label:has(.lucide-search)]:col-span-2'
+                    : 'flex flex-wrap items-end gap-3 p-3',
+            )}
+        >
             {options.service_units.length > 1 && (
                 <OperasiSelect
                     label="Unit Layanan"

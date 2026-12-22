@@ -120,6 +120,56 @@ class JadwalP0P5Test extends TestCase
         $this->assertEquals('yellow', $saved->warna['realisasi']['7']);
     }
 
+    /**
+     * User (2026-12-22): "Tanpa Warna" is kept as 'none' and the cell is not
+     * coloured automatically (P2 / P3 / any realisasi) in the PDF.
+     */
+    public function test_tanpa_warna_is_saved_and_not_coloured_automatically(): void
+    {
+        $superAdmin = $this->userWithRole(RoleName::SuperAdmin);
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $machine = Machine::factory()->create(['unit_id' => $unit->id, 'name' => 'Mesin A', 'is_active' => true]);
+
+        $this->actingAs($superAdmin)->post(route('har.jadwal.p0-p5.store'), [
+            'unit_id' => $unit->id, 'month' => 12, 'year' => 2026,
+            'rows' => [[
+                'machine_id' => $machine->id,
+                'rencana' => ['8' => 'P2'],
+                'realisasi' => ['3' => 'P1', '9' => 'P2'],
+                'durasi' => [],
+                'warna' => ['rencana' => ['8' => 'none'], 'realisasi' => ['3' => 'none']],
+                'operating_hours' => '', 'keterangan' => '',
+            ]],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $saved = HarJadwalP0P5::query()->where('machine_id', $machine->id)->sole();
+        $this->assertSame('none', $saved->warna['rencana']['8']);
+        $this->assertSame('none', $saved->warna['realisasi']['3']);
+
+        $this->actingAs($superAdmin)
+            ->get(route('har.jadwal.p0-p5.index', ['unit_id' => $unit->id, 'month' => 12, 'year' => 2026]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('rows.0.warna.realisasi.3', 'none'));
+
+        // The PDF: day 3 (Tanpa Warna) is plain bold, day 9 (no choice) keeps the automatic yellow.
+        $html = view('har.jadwal.p0-p5-pdf', [
+            'unit' => $unit, 'month' => 12, 'year' => 2026, 'monthName' => 'DESEMBER',
+            'days' => collect(range(1, 31))->map(fn (int $d): array => ['day' => $d, 'is_red' => false])->all(),
+            'rows' => [[
+                'machine_id' => $machine->id, 'name' => 'Mesin A', 'type' => null, 'serial_number' => null, 'capacity_kw' => null,
+                'rencana' => $saved->rencana, 'realisasi' => $saved->realisasi, 'durasi' => [],
+                'warna' => $saved->warna, 'operating_hours' => '', 'keterangan' => '',
+            ]],
+            'logoLeft' => null, 'logoRight' => null,
+        ])->render();
+
+        $this->assertSame(1, preg_match_all('/<td class="cell-yellow">\s*P2\s*<\/td>/', $html));
+        $this->assertSame(0, preg_match_all('/<td class="cell-yellow">\s*P1\s*<\/td>/', $html));
+        $this->assertSame(1, preg_match_all('/<td class="cell-bold">\s*P1\s*<\/td>/', $html));
+
+        $this->actingAs($superAdmin)->get(route('har.jadwal.p0-p5.pdf', ['unit_id' => $unit->id, 'month' => 12, 'year' => 2026]))->assertOk();
+    }
+
     public function test_can_download_pdf(): void
     {
         $superAdmin = $this->userWithRole(RoleName::SuperAdmin);

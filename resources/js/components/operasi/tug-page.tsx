@@ -1,8 +1,18 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { Download, Eye, Files, Loader2, Pencil, Save } from 'lucide-react';
+import { Files, Loader2, Pencil, Save } from 'lucide-react';
+import type { FormEvent } from 'react';
 import { EmptyState } from '@/components/empty-state';
 import { ExportActions } from '@/components/export-actions';
 import InputError from '@/components/input-error';
+import {
+    DocCard,
+    DocField,
+    DocRow,
+    DocumentActionBar,
+    MobileDocumentFold,
+    MonthStepper,
+    pdfDownloadUrl,
+} from '@/components/mobile/document-form';
 import {
     OPERASI_MONTHS,
     OperasiSelect,
@@ -12,7 +22,7 @@ import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { useCompactLayout, useInMobileShell } from '@/hooks/use-mobile-module';
 import { cn } from '@/lib/utils';
 import type { RouteQueryOptions } from '@/wayfinder';
 
@@ -110,6 +120,7 @@ export function TugPage({
     config,
 }: TugPageProps & { config: Config }) {
     const compact = useCompactLayout();
+    const inMobileShell = useInMobileShell();
     const visit = (patch: Partial<Filters>) =>
         router.get(
             config.routes.index().url,
@@ -138,6 +149,184 @@ export function TugPage({
         </Button>
     );
 
+    // Phone (user, 2026-12-22): period, mesin, the amounts per material; Kepala TUG folded; PDF in the bottom bar.
+    if (compact) {
+        const allPdf = config.routes.pdf({ query: { ...query, all: 1 } }).url;
+
+        return (
+            <>
+                <Head title={config.title} />
+                <div className="flex min-w-0 flex-col gap-3 p-4 pb-28">
+                    {!inMobileShell && (
+                        <h1 className="text-lg font-bold text-foreground">
+                            {config.title}
+                        </h1>
+                    )}
+                    {!inMobileShell && units.length > 1 && (
+                        <OperasiSelect
+                            label="Unit Layanan (UL)"
+                            className="w-full"
+                            value={String(filters.unit_id)}
+                            onChange={(value) =>
+                                visit({
+                                    unit_id: Number(value),
+                                    machine_id: null,
+                                })
+                            }
+                            options={units.map((u) => ({
+                                value: String(u.id),
+                                label: u.name,
+                            }))}
+                        />
+                    )}
+                    <MonthStepper
+                        month={filters.month}
+                        year={filters.year}
+                        years={YEARS}
+                        onChange={(month, year) => visit({ month, year })}
+                    />
+
+                    {machines.length === 0 || tug === null ? (
+                        <section className="rounded-xl border border-border bg-card">
+                            <EmptyState
+                                title="Belum ada mesin aktif"
+                                description="Tambahkan mesin unit ini di Master Mesin."
+                            />
+                        </section>
+                    ) : (
+                        <>
+                            <OperasiSelect
+                                label="Mesin"
+                                className="h-11 w-full"
+                                value={String(filters.machine_id ?? '')}
+                                onChange={(value) =>
+                                    visit({ machine_id: Number(value) })
+                                }
+                                options={machines.map((m) => ({
+                                    value: String(m.id),
+                                    label: `${m.name}${m.serial_number ? ` · SN ${m.serial_number}` : ''}${m.has_tug ? ' ✓' : ''}`,
+                                }))}
+                            />
+
+                            {!tug.has_sheet && (
+                                <div className="flex flex-col gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-[12.5px] text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+                                    <p>
+                                        {config.source.title} {tug.period_label}{' '}
+                                        belum diisi, jadi semua angka TUG masih
+                                        0.
+                                    </p>
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        asChild
+                                        className="self-start"
+                                    >
+                                        <Link
+                                            href={
+                                                config.source.index({ query })
+                                                    .url
+                                            }
+                                        >
+                                            Buka {config.source.title}
+                                        </Link>
+                                    </Button>
+                                </div>
+                            )}
+
+                            {tug.columns.length === 0 ? (
+                                <section className="rounded-xl border border-border bg-card">
+                                    <EmptyState
+                                        title="Tidak ada material untuk mesin ini"
+                                        description={config.emptyColumns}
+                                    />
+                                </section>
+                            ) : (
+                                <DocCard
+                                    title={`Pemakaian ${tug.period_label}`}
+                                    hint={`Dari ${config.source.title}`}
+                                    action={
+                                        can_write && (
+                                            <Button
+                                                size="sm"
+                                                variant="outline"
+                                                asChild
+                                                className="h-9 shrink-0 gap-1 px-2.5 text-[12.5px]"
+                                            >
+                                                <Link
+                                                    href={
+                                                        config.source.index({
+                                                            query,
+                                                        }).url
+                                                    }
+                                                >
+                                                    <Pencil className="size-3.5" />
+                                                    Ubah angka
+                                                </Link>
+                                            </Button>
+                                        )
+                                    }
+                                >
+                                    {tug.columns.map((column) => (
+                                        <DocRow
+                                            key={column.key}
+                                            label={column.name}
+                                            hint={`${column.code ?? 'Kode material belum diisi'} · ${column.unit_label}`}
+                                            display={NUMBER.format(
+                                                tug.totals[column.key] ?? 0,
+                                            )}
+                                        />
+                                    ))}
+                                    <DocRow
+                                        label="Jumlah total"
+                                        display={NUMBER.format(tug.grand_total)}
+                                        strong
+                                        tone="text-primary"
+                                    />
+                                    <TugDailyFold tug={tug} />
+                                </DocCard>
+                            )}
+
+                            <HeaderForm
+                                key={`${tug.machine.id}-${filters.month}-${filters.year}`}
+                                tug={tug}
+                                filters={filters}
+                                canWrite={can_write}
+                                store={config.routes.store}
+                                compact
+                            />
+                        </>
+                    )}
+                </div>
+                {tug !== null && (
+                    <DocumentActionBar
+                        pdfUrl={
+                            config.routes.pdf({
+                                query: {
+                                    ...query,
+                                    machine_id: tug.machine.id,
+                                },
+                            }).url
+                        }
+                        secondary={
+                            machines.length > 1 && (
+                                <Button
+                                    variant="outline"
+                                    asChild
+                                    className="h-11"
+                                >
+                                    <a href={pdfDownloadUrl(allPdf)}>
+                                        <Files className="size-4" />
+                                        Semua mesin
+                                    </a>
+                                </Button>
+                            )
+                        }
+                    />
+                )}
+            </>
+        );
+    }
+
     return (
         <>
             <Head title={config.title} />
@@ -145,7 +334,6 @@ export function TugPage({
                 <PageHeader
                     title={config.title}
                     description={`${config.description} — ${unit.name}. Angka diambil dari menu ${config.source.title}.`}
-                    actions={compact && printAll}
                 />
 
                 <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-secondary p-3">
@@ -223,46 +411,44 @@ export function TugPage({
                     </section>
                 ) : (
                     <>
-                        {!compact && (
-                            <nav
-                                className="flex flex-wrap gap-2"
-                                aria-label="Pilih mesin"
-                            >
-                                {machines.map((machine) => (
-                                    <button
-                                        key={machine.id}
-                                        type="button"
-                                        onClick={() =>
-                                            visit({ machine_id: machine.id })
-                                        }
-                                        aria-current={
-                                            machine.id === filters.machine_id
-                                                ? 'true'
-                                                : undefined
-                                        }
-                                        className={cn(
-                                            'flex h-10 items-center gap-2 rounded-md border px-3 text-left text-[13px]',
-                                            machine.id === filters.machine_id
-                                                ? 'border-primary bg-primary/10 text-primary'
-                                                : 'border-border bg-card text-foreground hover:bg-muted',
-                                        )}
-                                    >
-                                        <span className="font-medium">
-                                            {machine.name}
-                                        </span>
-                                        <span className="text-[12px] text-muted-foreground tabular-nums">
-                                            {NUMBER.format(machine.total)}
-                                        </span>
-                                        {machine.has_tug && (
-                                            <span
-                                                className="size-1.5 rounded-full bg-emerald-500"
-                                                aria-label="Kepala TUG tersimpan"
-                                            />
-                                        )}
-                                    </button>
-                                ))}
-                            </nav>
-                        )}
+                        <nav
+                            className="flex flex-wrap gap-2"
+                            aria-label="Pilih mesin"
+                        >
+                            {machines.map((machine) => (
+                                <button
+                                    key={machine.id}
+                                    type="button"
+                                    onClick={() =>
+                                        visit({ machine_id: machine.id })
+                                    }
+                                    aria-current={
+                                        machine.id === filters.machine_id
+                                            ? 'true'
+                                            : undefined
+                                    }
+                                    className={cn(
+                                        'flex h-10 items-center gap-2 rounded-md border px-3 text-left text-[13px]',
+                                        machine.id === filters.machine_id
+                                            ? 'border-primary bg-primary/10 text-primary'
+                                            : 'border-border bg-card text-foreground hover:bg-muted',
+                                    )}
+                                >
+                                    <span className="font-medium">
+                                        {machine.name}
+                                    </span>
+                                    <span className="text-[12px] text-muted-foreground tabular-nums">
+                                        {NUMBER.format(machine.total)}
+                                    </span>
+                                    {machine.has_tug && (
+                                        <span
+                                            className="size-1.5 rounded-full bg-emerald-500"
+                                            aria-label="Kepala TUG tersimpan"
+                                        />
+                                    )}
+                                </button>
+                            ))}
+                        </nav>
 
                         {!tug.has_sheet && (
                             <p className="flex flex-wrap items-center gap-3 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-[13px] text-amber-900">
@@ -300,53 +486,6 @@ export function TugPage({
                                         </span>
                                     )}
                                 </h2>
-                                {compact && (
-                                    <>
-                                        <Button
-                                            size="sm"
-                                            variant="outline"
-                                            asChild
-                                        >
-                                            <a
-                                                href={
-                                                    config.routes.pdf({
-                                                        query: {
-                                                            ...query,
-                                                            machine_id:
-                                                                tug.machine.id,
-                                                        },
-                                                    }).url
-                                                }
-                                                target="_blank"
-                                                rel="noreferrer"
-                                            >
-                                                <Eye className="size-4" />{' '}
-                                                Pratinjau PDF
-                                            </a>
-                                        </Button>
-                                        <Button
-                                            size="sm"
-                                            variant="outline"
-                                            asChild
-                                        >
-                                            <a
-                                                href={
-                                                    config.routes.pdf({
-                                                        query: {
-                                                            ...query,
-                                                            machine_id:
-                                                                tug.machine.id,
-                                                            download: 1,
-                                                        },
-                                                    }).url
-                                                }
-                                            >
-                                                <Download className="size-4" />{' '}
-                                                Unduh
-                                            </a>
-                                        </Button>
-                                    </>
-                                )}
                                 {can_write && (
                                     <Button size="sm" variant="ghost" asChild>
                                         <Link
@@ -530,11 +669,14 @@ function HeaderForm({
     filters,
     canWrite,
     store,
+    compact = false,
 }: {
     tug: Tug;
     filters: Filters;
     canWrite: boolean;
     store: Url;
+    /** Phone: stacked fields in a folded panel (open while this month's TUG is unsaved). */
+    compact?: boolean;
 }) {
     const form = useForm({
         unit_id: filters.unit_id,
@@ -581,12 +723,74 @@ function HeaderForm({
         { key: 'tanggal_dokumen', label: 'Tanggal Dokumen', type: 'date' },
     ];
 
+    const submit = (event: FormEvent) => {
+        event.preventDefault();
+        form.post(store().url, { preserveScroll: true });
+    };
+
+    if (compact) {
+        return (
+            <MobileDocumentFold
+                title="Kepala TUG"
+                hint={
+                    tug.header_saved
+                        ? `Tersimpan · ${form.data.nomor || 'Nomor belum diisi'}`
+                        : 'Belum disimpan · nomor TUG diisi setiap bulan'
+                }
+                filled={!tug.header_saved}
+            >
+                <form onSubmit={submit} className="flex flex-col gap-3">
+                    {fields.map((field) => (
+                        <DocField
+                            key={field.key}
+                            label={
+                                <span>
+                                    {field.label}
+                                    {field.required && (
+                                        <span className="text-destructive">
+                                            {' '}
+                                            *
+                                        </span>
+                                    )}
+                                </span>
+                            }
+                        >
+                            <Input
+                                type={field.type ?? 'text'}
+                                value={form.data[field.key]}
+                                onChange={(e) =>
+                                    form.setData(field.key, e.target.value)
+                                }
+                                placeholder={field.placeholder}
+                                readOnly={!canWrite}
+                                required={field.required}
+                                className="h-11 text-[14px]"
+                            />
+                            <InputError message={form.errors[field.key]} />
+                        </DocField>
+                    ))}
+                    {canWrite && (
+                        <Button
+                            type="submit"
+                            disabled={form.processing || !form.isDirty}
+                            className="h-11"
+                        >
+                            {form.processing ? (
+                                <Loader2 className="size-4 animate-spin" />
+                            ) : (
+                                <Save className="size-4" />
+                            )}
+                            Simpan kepala TUG
+                        </Button>
+                    )}
+                </form>
+            </MobileDocumentFold>
+        );
+    }
+
     return (
         <form
-            onSubmit={(event) => {
-                event.preventDefault();
-                form.post(store().url, { preserveScroll: true });
-            }}
+            onSubmit={submit}
             className="flex flex-col gap-3 rounded-md border border-border bg-card p-4"
         >
             <div className="flex flex-wrap items-center gap-2">
@@ -645,5 +849,60 @@ function HeaderForm({
                 </div>
             )}
         </form>
+    );
+}
+
+/** Phone: the days with an amount, folded under the totals (the PDF prints every day). */
+function TugDailyFold({ tug }: { tug: Tug }) {
+    const used = tug.days.filter((row) => row.total !== 0);
+
+    return (
+        <details className="group py-2">
+            <summary className="cursor-pointer list-none text-[12.5px] font-medium text-primary [&::-webkit-details-marker]:hidden">
+                <span className="group-open:hidden">
+                    Lihat per tanggal ({used.length} hari ada pemakaian)
+                </span>
+                <span className="hidden group-open:inline">
+                    Tutup rincian per tanggal
+                </span>
+            </summary>
+            {used.length === 0 ? (
+                <p className="pt-2 text-[12.5px] text-muted-foreground">
+                    Belum ada pemakaian bulan ini.
+                </p>
+            ) : (
+                <ul className="mt-1 flex flex-col divide-y divide-border">
+                    {used.map((row) => (
+                        <li
+                            key={row.day}
+                            className="flex items-start justify-between gap-3 py-2 text-[13px]"
+                        >
+                            <span className="text-muted-foreground">
+                                {row.day}{' '}
+                                {DATE.format(new Date(`${row.date}T00:00:00`))}
+                                {tug.columns.length > 1 && (
+                                    <span className="block text-[11.5px]">
+                                        {tug.columns
+                                            .filter(
+                                                (column) =>
+                                                    (row.values[column.key] ??
+                                                        0) !== 0,
+                                            )
+                                            .map(
+                                                (column) =>
+                                                    `${column.name} ${NUMBER.format(row.values[column.key])}`,
+                                            )
+                                            .join(' · ')}
+                                    </span>
+                                )}
+                            </span>
+                            <span className="font-mono font-medium text-foreground tabular-nums">
+                                {NUMBER.format(row.total)}
+                            </span>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </details>
     );
 }

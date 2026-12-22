@@ -1,9 +1,19 @@
-import { Plus, Trash2 } from 'lucide-react';
+import { ChevronDown, Plus, Trash2 } from 'lucide-react';
 import React from 'react';
+import {
+    DocAddButton,
+    DocCard,
+    DocField,
+    DocNotes,
+    DocNumberInput,
+    DocRow,
+    MobileDocumentFold,
+} from '@/components/mobile/document-form';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { ENERGI_METERS } from '../types';
 import type {
     EnergiMeter,
@@ -143,6 +153,225 @@ export function TransaksiEnergiEditorSection({
         onChange({ ...value, periode: { ...periode, ...patch } });
     const setPihak = (patch: Partial<EnergiPihak>) =>
         onChange({ ...value, pihak: { ...pihak, ...patch } });
+    const compact = useCompactLayout();
+
+    // Phone: one folded card per mesin (its four meters), PS, the totals, catatan; periode & pihak folded.
+    if (compact) {
+        const pihakFields: [keyof EnergiPihak, string][] = [
+            ['pembangkit', 'Pembangkit (kolom Team Leader)'],
+            ['ul', 'Unit Layanan (kolom Manager)'],
+            ['pln_instansi', 'Instansi PLN (Persero)'],
+            ['pln_unit', 'Unit PLN (ULP)'],
+            ['pln_nama', 'Nama penanda tangan PLN'],
+            ['pln_jabatan', 'Jabatan'],
+        ];
+
+        return (
+            <div className="flex flex-col gap-3">
+                <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-[14px] font-semibold text-foreground">
+                        kWh mesin pembangkit ({rows.length})
+                    </h2>
+                    <DocAddButton label="Mesin" onClick={addRow} />
+                </div>
+
+                {rows.length === 0 ? (
+                    <p className="rounded-xl border border-dashed border-border p-4 text-center text-[12.5px] text-muted-foreground">
+                        Belum ada mesin aktif. Ketuk + Mesin.
+                    </p>
+                ) : (
+                    rows.map((row, idx) => (
+                        <details
+                            key={idx}
+                            open={!row.merk}
+                            className="group rounded-xl border border-border bg-card"
+                        >
+                            <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-3 py-2 [&::-webkit-details-marker]:hidden">
+                                <span className="flex min-w-0 flex-1 flex-col">
+                                    <span className="truncate text-[14px] font-semibold text-foreground">
+                                        {[row.merk, row.unit]
+                                            .filter(Boolean)
+                                            .join(' ') || 'Mesin baru'}
+                                    </span>
+                                    <span className="text-[11.5px] text-muted-foreground">
+                                        kWh out{' '}
+                                        {formatHasil(row.kwh_out?.hasil)}
+                                    </span>
+                                </span>
+                                <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+                            </summary>
+                            <div className="flex flex-col gap-3 border-t border-border p-3">
+                                <div className="grid grid-cols-2 gap-2">
+                                    <DocField label="Merk">
+                                        <Input
+                                            value={row.merk}
+                                            onChange={(e) =>
+                                                updateRow(idx, {
+                                                    merk: e.target.value,
+                                                })
+                                            }
+                                            className="h-10 text-[14px]"
+                                        />
+                                    </DocField>
+                                    <DocField label="Unit">
+                                        <Input
+                                            value={row.unit}
+                                            onChange={(e) =>
+                                                updateRow(idx, {
+                                                    unit: e.target.value,
+                                                })
+                                            }
+                                            className="h-10 text-[14px]"
+                                        />
+                                    </DocField>
+                                </div>
+                                {ENERGI_METERS.map((meter) => {
+                                    const reading =
+                                        row[meter.key] ?? EMPTY_READING;
+
+                                    return (
+                                        <div
+                                            key={meter.key}
+                                            className="flex flex-col gap-2 rounded-lg bg-muted/40 p-2.5"
+                                        >
+                                            <div className="flex items-center justify-between text-[12.5px]">
+                                                <span className="font-semibold text-foreground">
+                                                    {meter.label}
+                                                </span>
+                                                <span className="font-mono font-semibold text-foreground">
+                                                    {formatHasil(reading.hasil)}
+                                                </span>
+                                            </div>
+                                            <div className="grid grid-cols-3 gap-2">
+                                                {(
+                                                    [
+                                                        ['awal', 'Stand awal'],
+                                                        [
+                                                            'akhir',
+                                                            'Stand akhir',
+                                                        ],
+                                                        ['f_kali', 'F. kali'],
+                                                    ] as const
+                                                ).map(([field, name]) => (
+                                                    <DocField
+                                                        key={field}
+                                                        label={name}
+                                                    >
+                                                        <DocNumberInput
+                                                            value={
+                                                                reading[field]
+                                                            }
+                                                            placeholder=""
+                                                            onChange={(raw) =>
+                                                                updateReading(
+                                                                    idx,
+                                                                    meter.key,
+                                                                    field,
+                                                                    raw,
+                                                                )
+                                                            }
+                                                            label={`${meter.label} ${name}`}
+                                                            className="w-full bg-background text-[13.5px]"
+                                                        />
+                                                    </DocField>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        setRows(
+                                            rows.filter((_, i) => i !== idx),
+                                        )
+                                    }
+                                    className="inline-flex min-h-10 items-center justify-center gap-1.5 self-end rounded-lg px-3 text-[12.5px] font-medium text-destructive active:bg-destructive/10"
+                                >
+                                    <Trash2 className="size-3.5" />
+                                    Hapus mesin ini
+                                </button>
+                            </div>
+                        </details>
+                    ))
+                )}
+
+                <DocCard
+                    title="Jumlah"
+                    hint="Meter transaksi = (akhir − awal) × faktor kali"
+                >
+                    <DocRow
+                        label="kWh pemakaian sendiri (PS)"
+                        value={ps ?? ''}
+                        onChange={(raw) =>
+                            onChange({ ...value, ps: toNumber(raw) })
+                        }
+                    />
+                    {TOTAL_ROWS.filter(({ key }) => key !== 'kwh_ps').map(
+                        ({ key, label }) => (
+                            <DocRow
+                                key={key}
+                                label={label}
+                                display={formatHasil(totals[key])}
+                            />
+                        ),
+                    )}
+                    <DocRow
+                        label="Total kWh (NETT)"
+                        display={formatHasil(totals.nett)}
+                        strong
+                        tone="text-primary"
+                    />
+                </DocCard>
+
+                <DocNotes value={catatan} onChange={setCatatan} />
+
+                <MobileDocumentFold
+                    title="Periode & pihak penandatangan"
+                    hint={`${periode.bulan || 'Bulan laporan'} · ${pihak.pln_nama || 'Pihak PLN belum diisi'}`}
+                >
+                    <DocField label="Bulan laporan">
+                        <Input
+                            value={periode.bulan}
+                            onChange={(e) =>
+                                setPeriode({ bulan: e.target.value })
+                            }
+                            className="h-11 text-[14px]"
+                        />
+                    </DocField>
+                    <DocField label="Periode pencatatan">
+                        <Input
+                            value={periode.pencatatan}
+                            onChange={(e) =>
+                                setPeriode({ pencatatan: e.target.value })
+                            }
+                            className="h-11 text-[14px]"
+                        />
+                    </DocField>
+                    <DocField label="Jam pencatatan (WITA)">
+                        <Input
+                            value={periode.jam}
+                            onChange={(e) =>
+                                setPeriode({ jam: e.target.value })
+                            }
+                            className="h-11 text-[14px]"
+                        />
+                    </DocField>
+                    {pihakFields.map(([field, label]) => (
+                        <DocField key={field} label={label}>
+                            <Input
+                                value={pihak[field]}
+                                onChange={(e) =>
+                                    setPihak({ [field]: e.target.value })
+                                }
+                                className="h-11 text-[14px]"
+                            />
+                        </DocField>
+                    ))}
+                </MobileDocumentFold>
+            </div>
+        );
+    }
 
     return (
         <div className="space-y-4">

@@ -43,6 +43,7 @@ import {
     SPECS,
     XLSX_COLORS,
 } from '@/lib/jadwal-excel';
+import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import type { IdName } from '@/types';
 
@@ -789,7 +790,8 @@ return { ...SPECS.cellLeft, fill: baseBg };
                 </div>
 
                 {/* KPI Cards */}
-                <div className="grid grid-cols-2 gap-3 md:grid-cols-4 no-print">
+                {/* Phone: the summary tiles are left out (the schedule comes first). */}
+                <div className={cn('grid grid-cols-2 gap-3 md:grid-cols-4 no-print', compact && 'hidden')}>
                     <Card className="p-3 shadow-xs">
                         <div className="text-[11px] font-medium text-muted-foreground">Total Kegiatan</div>
                         <div className="mt-1 text-xl font-bold text-foreground">{stats.totalTasks} Item</div>
@@ -816,7 +818,7 @@ return { ...SPECS.cellLeft, fill: baseBg };
                 {/* Main Table Card */}
                 <div className="overflow-hidden rounded-md border border-border bg-card shadow-xs">
                     {/* Official Document Header in View */}
-                    <div className="border-b border-border p-4 text-center bg-muted/10">
+                    <div className={cn('border-b border-border p-4 text-center bg-muted/10', compact && 'hidden')}>
                         <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                             Jasa Pendukung Teknis 11 Site
                         </div>

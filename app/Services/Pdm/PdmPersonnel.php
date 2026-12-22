@@ -15,7 +15,8 @@ use Illuminate\Support\Collection;
  * PdM jadwal (Piket Patrol Check, Program 5S5R): active employees of divisi
  * PdM (Koordinator PDM, PIC PDM, Office PDM, Officer CBM, PDM & MATLEV …)
  * and the employees whose account holds the Koordinator PdM role at the
- * unit. Never the Pemeliharaan (Harmes / Harlis) staff.
+ * unit. Default rows never hold the Pemeliharaan (Harmes / Harlis) staff;
+ * since 2026-12-22 they can be picked as PIC ({@see picCandidates()}).
  */
 class PdmPersonnel
 {
@@ -117,5 +118,77 @@ class PdmPersonnel
         });
 
         return collect($members)->values();
+    }
+
+    /**
+     * Active Pemeliharaan staff of the unit (user, 2026-12-22): Koordinator
+     * Pemeliharaan, Staf / asisten, Office, Harmes, Harlist … — never a Team
+     * Leader. Only offered as a PIC choice next to the PdM personnel.
+     *
+     * @return Collection<int, Employee>
+     */
+    public static function maintenanceForUnit(Unit $unit): Collection
+    {
+        $rank = [
+            EmployeePosition::KoordinatorPemeliharaan->value => 0,
+            'Staf Pemeliharaan' => 1,
+            EmployeePosition::OfficePemeliharaan->value => 2,
+            'Harmes' => 4,
+            'Harlist' => 5,
+        ];
+
+        return Employee::query()
+            ->where('unit_id', $unit->id)
+            ->where('is_active', true)
+            ->where(fn (Builder $q) => $q
+                ->where('division', 'pemeliharaan')
+                ->orWhereIn('position', ['Harmes', 'Harlist', 'Harlis'])
+                ->orWhere('position', 'like', '%pemeliharaan%'))
+            ->where('position', 'not like', '%team leader%')
+            ->orderBy('name')
+            ->get(['id', 'name', 'nip', 'position', 'division', 'user_id', 'signature_path'])
+            ->sortBy(fn (Employee $e): int => $rank[(string) $e->position] ?? 3, SORT_REGULAR)
+            ->values();
+    }
+
+    /**
+     * Who may be chosen as PIC in the PdM jadwal (user, 2026-12-22): the PdM
+     * personnel first, then the Pemeliharaan staff (Harlis, Harmes,
+     * Koordinator, asisten). Default rows keep using {@see forUnit()}.
+     *
+     * @return Collection<int, Employee>
+     */
+    public static function picCandidates(Unit $unit): Collection
+    {
+        return self::forUnit($unit)
+            ->concat(self::maintenanceForUnit($unit))
+            ->unique('id')
+            ->values();
+    }
+
+    /**
+     * {@see unitMembers()} plus the Pemeliharaan staff, in the same shape —
+     * the PIC choices of the Piket On Call PdM.
+     *
+     * @return Collection<int, array{id: int|null, employee_id: int|null, user_id: int|null, name: string, position: string|null, phone: string}>
+     */
+    public static function picMembers(Unit $unit): Collection
+    {
+        $members = self::unitMembers($unit);
+        $seenEmployeeIds = $members->pluck('employee_id')->filter()->flip();
+        $seenUserIds = $members->pluck('user_id')->filter()->flip();
+
+        $maintenance = self::maintenanceForUnit($unit)->load('user:id,phone')
+            ->reject(fn (Employee $e): bool => $seenEmployeeIds->has($e->id) || ($e->user_id !== null && $seenUserIds->has($e->user_id)))
+            ->map(fn (Employee $e): array => [
+                'id' => $e->id,
+                'employee_id' => $e->id,
+                'user_id' => $e->user_id,
+                'name' => $e->name,
+                'position' => $e->position,
+                'phone' => (string) ($e->user?->phone ?? ''),
+            ]);
+
+        return $members->concat($maintenance)->values();
     }
 }

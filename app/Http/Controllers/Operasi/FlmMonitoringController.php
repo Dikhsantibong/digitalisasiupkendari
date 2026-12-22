@@ -65,7 +65,29 @@ class FlmMonitoringController extends Controller
             'rows' => $this->rows($unit, $month, $year, minRows: 1),
             'has_saved' => $this->saved($unit, $month, $year)->isNotEmpty(),
             'can_write' => $this->allowsFieldInput($request->user(), PermissionName::OperasiInputWrite, PermissionName::OperasiLapanganFlmMonitoring),
+            'focus_date' => $this->focusDate($request, $month, $year),
         ]);
+    }
+
+    /**
+     * The day a to-do link opens (`?tanggal=Y-m-d`, e.g. a missed FLM task on
+     * the Beranda; user, 2026-12-22): only a valid date inside the shown month.
+     */
+    private function focusDate(Request $request, int $month, int $year): ?string
+    {
+        $tanggal = $request->query('tanggal');
+
+        if (! is_string($tanggal) || preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggal) !== 1) {
+            return null;
+        }
+
+        try {
+            $date = Carbon::createFromFormat('Y-m-d', $tanggal);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return $date->format('Y-m-d') === $tanggal && $date->month === $month && $date->year === $year ? $tanggal : null;
     }
 
     public function store(Request $request): RedirectResponse

@@ -53,6 +53,7 @@ import {
     SPECS,
     XLSX_COLORS,
 } from '@/lib/jadwal-excel';
+import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import type { IdName } from '@/types';
 
@@ -852,7 +853,8 @@ export default function PdmJadwalProgram5s5rIndex({
                 </div>
 
                 {/* KPI Overview Cards */}
-                <div className="no-print grid grid-cols-2 gap-3 md:grid-cols-4">
+                {/* Phone: the summary tiles are left out (the schedule comes first). */}
+                <div className={cn('no-print grid grid-cols-2 gap-3 md:grid-cols-4', compact && 'hidden')}>
                     <Card className="px-3 py-2.5">
                         <div className="flex items-center gap-2">
                             <Sparkles className="size-4 text-primary" />
@@ -902,7 +904,7 @@ export default function PdmJadwalProgram5s5rIndex({
                 {/* Main Table Wrapper */}
                 <div className="overflow-hidden rounded-md border border-border bg-card shadow-xs">
                     {/* Header in View */}
-                    <div className="border-b border-border bg-muted/10 p-4 text-center">
+                    <div className={cn('border-b border-border bg-muted/10 p-4 text-center', compact && 'hidden')}>
                         <div className="text-xs font-bold tracking-wider text-muted-foreground uppercase">
                             Jasa Pendukung Teknis UP Kendari 11 Site &amp; 6
                             Site -KIT

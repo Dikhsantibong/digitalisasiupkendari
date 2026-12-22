@@ -101,9 +101,9 @@ class Program5s5rController extends Controller
             ];
         })->all();
 
-        // PIC choices: only the unit's PdM personnel (user, 2026-12-11), plus a PIC
-        // already saved on a row so its name keeps showing.
-        $employees = PdmPersonnel::forUnit($unit);
+        // PIC choices: the unit's PdM personnel and Pemeliharaan staff (user, 2026-12-22),
+        // plus a PIC already saved on a row so its name keeps showing.
+        $employees = PdmPersonnel::picCandidates($unit);
         $savedPics = PdmJadwal5s5r::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)
             ->whereNotNull('employee_id')->pluck('employee_id')->diff($employees->pluck('id'));
         if ($savedPics->isNotEmpty()) {

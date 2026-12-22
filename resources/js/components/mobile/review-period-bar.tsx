@@ -7,9 +7,17 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { cn } from '@/lib/utils';
 
-/** Query keys that belong to one unit (a mesin, a day of its sheet …): dropped when the unit changes. */
-const UNIT_SCOPED_KEYS = ['machine_id', 'engine_id', 'day', 'lembar', 'form'];
+/** Query keys that belong to one unit (a mesin, a day of its sheet, a pegawai …): dropped when the unit changes. */
+const UNIT_SCOPED_KEYS = [
+    'machine_id',
+    'engine_id',
+    'day',
+    'lembar',
+    'form',
+    'employee_id',
+];
 
 type Filters = {
     unit_id?: number | string;
@@ -28,8 +36,15 @@ function numberOrNull(value: unknown): number | null {
  * above every input / jadwal / formulir page, so any unit and period can be
  * reviewed even though the page drops its own filters on a phone. It only
  * rewrites `unit_id`, `month` and `year` in the page URL.
+ *
+ * `periodWhenMonthly` (operator pages): Bulan / Tahun only when the page's
+ * filters carry a month or year; date-based pages (Logsheet, Mutasi, Opname)
+ * keep their own date picker and get the unit alone. A page without a
+ * `unit_id` filter (Template Logsheet) gets no bar.
  */
-export function ReviewPeriodBar() {
+export function ReviewPeriodBar({
+    periodWhenMonthly = false,
+}: { periodWhenMonthly?: boolean } = {}) {
     const page = usePage();
     const units = page.props.reviewUnits ?? [];
     const filters = ((page.props as { filters?: Filters }).filters ??
@@ -38,6 +53,10 @@ export function ReviewPeriodBar() {
         typeof window === 'undefined' ? '' : window.location.search,
     );
     const now = new Date();
+    const withPeriod =
+        !periodWhenMonthly ||
+        filters.month !== undefined ||
+        filters.year !== undefined;
 
     const unitId =
         numberOrNull(query.get('unit_id')) ?? numberOrNull(filters.unit_id);
@@ -54,7 +73,10 @@ export function ReviewPeriodBar() {
         .filter((value, index, list) => list.indexOf(value) === index)
         .sort((a, b) => a - b);
 
-    if (units.length === 0) {
+    if (
+        units.length === 0 ||
+        (periodWhenMonthly && filters.unit_id === undefined)
+    ) {
         return null;
     }
 
@@ -76,8 +98,10 @@ export function ReviewPeriodBar() {
             next[key] = String(value);
         }
 
-        next.month ??= String(month);
-        next.year ??= String(year);
+        if (withPeriod) {
+            next.month ??= String(month);
+            next.year ??= String(year);
+        }
 
         if (unitId !== null) {
             next.unit_id ??= String(unitId);
@@ -88,8 +112,13 @@ export function ReviewPeriodBar() {
 
     return (
         <div
-            className="sticky top-[calc(var(--impersonation-h,0px)+3.5rem)] z-20 grid grid-cols-[minmax(0,1fr)_auto_auto] gap-1.5 border-b border-border bg-background/95 px-3 py-2 backdrop-blur"
-            aria-label="Unit & periode review"
+            className={cn(
+                'sticky top-[calc(var(--impersonation-h,0px)+3.5rem)] z-20 grid gap-1.5 border-b border-border bg-background/95 px-3 py-2 backdrop-blur',
+                withPeriod
+                    ? 'grid-cols-[minmax(0,1fr)_auto_auto]'
+                    : 'grid-cols-1',
+            )}
+            aria-label={withPeriod ? 'Unit & periode review' : 'Unit review'}
         >
             <Select
                 value={unitId !== null ? String(unitId) : undefined}
@@ -108,38 +137,47 @@ export function ReviewPeriodBar() {
                     ))}
                 </SelectContent>
             </Select>
-            <Select
-                value={String(month)}
-                onValueChange={(value) =>
-                    visit({ month: Number(value) }, false)
-                }
-            >
-                <SelectTrigger className="h-9 w-[6.5rem] text-[12.5px]">
-                    <SelectValue />
-                </SelectTrigger>
-                <SelectContent position="popper">
-                    {OPERASI_MONTHS.map((label, index) => (
-                        <SelectItem key={label} value={String(index + 1)}>
-                            {label}
-                        </SelectItem>
-                    ))}
-                </SelectContent>
-            </Select>
-            <Select
-                value={String(year)}
-                onValueChange={(value) => visit({ year: Number(value) }, false)}
-            >
-                <SelectTrigger className="h-9 w-[4.75rem] text-[12.5px]">
-                    <SelectValue />
-                </SelectTrigger>
-                <SelectContent position="popper">
-                    {years.map((value) => (
-                        <SelectItem key={value} value={String(value)}>
-                            {value}
-                        </SelectItem>
-                    ))}
-                </SelectContent>
-            </Select>
+            {withPeriod && (
+                <>
+                    <Select
+                        value={String(month)}
+                        onValueChange={(value) =>
+                            visit({ month: Number(value) }, false)
+                        }
+                    >
+                        <SelectTrigger className="h-9 w-[6.5rem] text-[12.5px]">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent position="popper">
+                            {OPERASI_MONTHS.map((label, index) => (
+                                <SelectItem
+                                    key={label}
+                                    value={String(index + 1)}
+                                >
+                                    {label}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                    <Select
+                        value={String(year)}
+                        onValueChange={(value) =>
+                            visit({ year: Number(value) }, false)
+                        }
+                    >
+                        <SelectTrigger className="h-9 w-[4.75rem] text-[12.5px]">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent position="popper">
+                            {years.map((value) => (
+                                <SelectItem key={value} value={String(value)}>
+                                    {value}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                </>
+            )}
         </div>
     );
 }

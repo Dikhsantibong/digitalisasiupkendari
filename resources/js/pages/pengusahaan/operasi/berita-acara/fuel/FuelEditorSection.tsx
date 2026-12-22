@@ -1,9 +1,17 @@
 import { Plus, Trash2 } from 'lucide-react';
 import React from 'react';
+import {
+    DocAddButton,
+    DocCard,
+    DocItemRow,
+    DocNotes,
+    DocRow,
+} from '@/components/mobile/document-form';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { formatNum } from '../types';
 import type { FisikItem, PemakaianItem } from '../types';
 
@@ -74,6 +82,169 @@ export function FuelEditorSection({
     catatan,
     setCatatan,
 }: Props) {
+    const compact = useCompactLayout();
+
+    // Phone: the same figures as label → value rows, one card per part of the BA.
+    if (compact) {
+        const toNumber = (value: string) => Number(value) || 0;
+        const selisihLabel =
+            selisihTotal === 0
+                ? 'Nihil / sesuai'
+                : selisihTotal > 0
+                  ? 'Lebih fisik (+)'
+                  : 'Kurang fisik (−)';
+
+        return (
+            <div className="flex flex-col gap-3">
+                <DocCard title={`Persediaan ${fuelLabel}`} hint="Dalam liter">
+                    <DocRow
+                        label="1. Persediaan awal"
+                        hint="Saldo akhir bulan sebelumnya"
+                        value={persediaanAwal}
+                        onChange={(value) => setPersediaanAwal(toNumber(value))}
+                    />
+                    <div className="flex flex-col gap-1.5 py-2">
+                        <DocRow
+                            label={`2. Penerimaan ${fuelLabel}`}
+                            value={penerimaanTotal}
+                            onChange={(value) =>
+                                setPenerimaanTotal(toNumber(value))
+                            }
+                        />
+                        <Input
+                            value={penerimaanRange}
+                            onChange={(e) => setPenerimaanRange(e.target.value)}
+                            placeholder="Keterangan, mis. Tgl 01 s/d 31 Desember 2026"
+                            aria-label="Keterangan penerimaan"
+                            className="h-10 text-[13px]"
+                        />
+                    </div>
+                    <DocRow
+                        label="A. Jumlah stock"
+                        hint="Persediaan awal + penerimaan"
+                        display={formatNum(jumlahStock)}
+                        strong
+                        tone="text-primary"
+                    />
+                </DocCard>
+
+                <DocCard
+                    title="3. Pemakaian mesin pembangkit"
+                    hint="Liter per mesin"
+                    action={
+                        <DocAddButton label="Mesin" onClick={onAddPemakaian} />
+                    }
+                >
+                    {pemakaianList.length === 0 ? (
+                        <p className="py-3 text-center text-[12.5px] text-muted-foreground">
+                            Belum ada mesin. Ketuk + Mesin.
+                        </p>
+                    ) : (
+                        pemakaianList.map((item, idx) => (
+                            <DocItemRow
+                                key={idx}
+                                name={item.mesin}
+                                onNameChange={(value) =>
+                                    onUpdatePemakaian(idx, 'mesin', value)
+                                }
+                                namePlaceholder="Nama mesin (mis. MAK #1)"
+                                value={item.liter}
+                                onValueChange={(value) =>
+                                    onUpdatePemakaian(idx, 'liter', value)
+                                }
+                                valueLabel="Liter pemakaian"
+                                onRemove={() => onRemovePemakaian(idx)}
+                            />
+                        ))
+                    )}
+                    <DocRow
+                        label={`B. Jumlah pemakaian (${pemakaianList.length})`}
+                        display={formatNum(pemakaianTotal)}
+                        strong
+                    />
+                </DocCard>
+
+                <DocCard title="Pengiriman & administrasi">
+                    <DocRow
+                        label="C. Pengiriman ke unit lain"
+                        hint="Transfer keluar unit (jika ada)"
+                        value={pengirimanTotal}
+                        onChange={(value) =>
+                            setPengirimanTotal(toNumber(value))
+                        }
+                    />
+                    <DocRow
+                        label="D. Persediaan administrasi"
+                        hint="A − B − C"
+                        display={formatNum(administrasiTotal)}
+                        strong
+                    />
+                </DocCard>
+
+                <DocCard
+                    title="4. Pemeriksaan fisik (sounding)"
+                    hint="Liter per tangki"
+                    action={
+                        <DocAddButton label="Tangki" onClick={onAddFisik} />
+                    }
+                >
+                    {fisikList.length === 0 ? (
+                        <p className="py-3 text-center text-[12.5px] text-muted-foreground">
+                            Belum ada tangki. Ketuk + Tangki.
+                        </p>
+                    ) : (
+                        fisikList.map((item, idx) => (
+                            <DocItemRow
+                                key={idx}
+                                name={item.tangki}
+                                onNameChange={(value) =>
+                                    onUpdateFisik(idx, 'tangki', value)
+                                }
+                                namePlaceholder="Nama tangki (mis. Storage 1)"
+                                value={item.liter}
+                                onValueChange={(value) =>
+                                    onUpdateFisik(idx, 'liter', value)
+                                }
+                                valueLabel="Liter hasil sounding"
+                                onRemove={() => onRemoveFisik(idx)}
+                            />
+                        ))
+                    )}
+                    <DocRow
+                        label="E. Persediaan menurut fisik"
+                        display={formatNum(fisikTotal)}
+                        strong
+                        tone="text-primary"
+                    />
+                    <DocRow
+                        label="F. Selisih fisik vs administrasi"
+                        hint={`E − D · ${selisihLabel}`}
+                        display={
+                            selisihTotal > 0
+                                ? `+${formatNum(selisihTotal)}`
+                                : formatNum(selisihTotal)
+                        }
+                        strong
+                        tone={
+                            selisihTotal === 0
+                                ? 'text-foreground'
+                                : selisihTotal > 0
+                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  : 'text-destructive'
+                        }
+                    />
+                </DocCard>
+
+                <DocNotes
+                    title="Catatan / alasan selisih"
+                    value={catatan}
+                    onChange={setCatatan}
+                    placeholder="Alasan teknis selisih BBM bila ada (mis. penguapan, kalibrasi sounding)"
+                />
+            </div>
+        );
+    }
+
     return (
         <div className="space-y-4">
             <section className="flex flex-col gap-2">

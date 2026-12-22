@@ -1,8 +1,16 @@
-import { Plus, Trash2 } from 'lucide-react';
+import { ChevronDown, Plus, Trash2 } from 'lucide-react';
 import React from 'react';
+import {
+    DocAddButton,
+    DocCard,
+    DocField,
+    DocNotes,
+    DocRow,
+} from '@/components/mobile/document-form';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { formatNum } from '../types';
 import type { PelumasRow } from '../types';
 
@@ -35,6 +43,72 @@ export function PelumasEditorSection({
     catatan,
     setCatatan,
 }: Props) {
+    const compact = useCompactLayout();
+
+    // Phone: one folded card per jenis pelumas (its figures as label → value rows) and the totals.
+    if (compact) {
+        return (
+            <div className="flex flex-col gap-3">
+                <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-[14px] font-semibold text-foreground">
+                        Jenis pelumas ({pelumasRows.length})
+                    </h2>
+                    <DocAddButton label="Jenis" onClick={onAddPelumasRow} />
+                </div>
+
+                {pelumasRows.length === 0 ? (
+                    <p className="rounded-xl border border-dashed border-border p-4 text-center text-[12.5px] text-muted-foreground">
+                        Belum ada jenis pelumas. Ketuk + Jenis.
+                    </p>
+                ) : (
+                    pelumasRows.map((row, idx) => (
+                        <PelumasRowFold
+                            key={idx}
+                            row={row}
+                            onChange={(field, value) =>
+                                onUpdatePelumasRow(idx, field, value)
+                            }
+                            onRemove={() => onRemovePelumasRow(idx)}
+                        />
+                    ))
+                )}
+
+                {pelumasRows.length > 0 && (
+                    <DocCard title="Total">
+                        <DocRow
+                            label="Stock"
+                            hint="Awal + penerimaan"
+                            display={formatNum(pelumasTotals.stock)}
+                        />
+                        <DocRow
+                            label="Persediaan administrasi"
+                            display={formatNum(pelumasTotals.administrasi)}
+                        />
+                        <DocRow
+                            label="Stock fisik"
+                            display={formatNum(pelumasTotals.fisik_liter)}
+                            strong
+                            tone="text-primary"
+                        />
+                        <DocRow
+                            label="Selisih"
+                            display={signed(pelumasTotals.selisih)}
+                            strong
+                            tone={selisihTone(pelumasTotals.selisih)}
+                        />
+                    </DocCard>
+                )}
+
+                <DocNotes
+                    title="Catatan tambahan pelumas"
+                    value={catatan}
+                    onChange={setCatatan}
+                    placeholder="Catatan teknis kondisi minyak pelumas bila ada"
+                />
+            </div>
+        );
+    }
+
     return (
         <div className="space-y-4">
             <section className="flex flex-col gap-2">
@@ -361,5 +435,128 @@ export function PelumasEditorSection({
                 </table>
             </div>
         </div>
+    );
+}
+
+const signed = (value: number) =>
+    value > 0 ? `+${formatNum(value)}` : formatNum(value);
+
+const selisihTone = (value: number) =>
+    value < 0
+        ? 'text-destructive'
+        : value > 0
+          ? 'text-emerald-700 dark:text-emerald-400'
+          : 'text-foreground';
+
+/** Phone: one jenis pelumas, folded to its name, fisik and selisih until tapped. */
+function PelumasRowFold({
+    row,
+    onChange,
+    onRemove,
+}: {
+    row: PelumasRow;
+    onChange: (field: keyof PelumasRow, value: string | number) => void;
+    onRemove: () => void;
+}) {
+    const numberOf = (value: string) => Number(value) || 0;
+
+    return (
+        <details
+            open={!row.jenis}
+            className="group rounded-xl border border-border bg-card"
+        >
+            <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-3 py-2 [&::-webkit-details-marker]:hidden">
+                <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate text-[14px] font-semibold text-foreground">
+                        {row.jenis || 'Jenis pelumas baru'}
+                    </span>
+                    <span className="text-[11.5px] text-muted-foreground">
+                        Fisik {formatNum(row.fisik_liter)} {row.satuan} ·
+                        Selisih{' '}
+                        <span className={selisihTone(row.selisih)}>
+                            {signed(row.selisih)}
+                        </span>
+                    </span>
+                </span>
+                <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="flex flex-col border-t border-border px-3 pb-2">
+                <div className="grid grid-cols-[minmax(0,1fr)_6rem] gap-2 pt-3 pb-1">
+                    <DocField label="Jenis pelumas">
+                        <Input
+                            value={row.jenis}
+                            onChange={(e) => onChange('jenis', e.target.value)}
+                            className="h-10 text-[14px]"
+                        />
+                    </DocField>
+                    <DocField label="Satuan">
+                        <Input
+                            value={row.satuan}
+                            onChange={(e) => onChange('satuan', e.target.value)}
+                            className="h-10 text-[14px]"
+                        />
+                    </DocField>
+                </div>
+                <div className="flex flex-col divide-y divide-border">
+                    <DocRow
+                        label="Persediaan awal"
+                        value={row.awal}
+                        onChange={(value) => onChange('awal', numberOf(value))}
+                    />
+                    <DocRow
+                        label="Penerimaan"
+                        value={row.penerimaan}
+                        onChange={(value) =>
+                            onChange('penerimaan', numberOf(value))
+                        }
+                    />
+                    <DocRow
+                        label="Stock"
+                        hint="Awal + penerimaan"
+                        display={formatNum(row.stock)}
+                    />
+                    <DocRow
+                        label="Pemakaian"
+                        value={row.pemakaian}
+                        onChange={(value) =>
+                            onChange('pemakaian', numberOf(value))
+                        }
+                    />
+                    <DocRow
+                        label="Pengiriman"
+                        value={row.pengiriman}
+                        onChange={(value) =>
+                            onChange('pengiriman', numberOf(value))
+                        }
+                    />
+                    <DocRow
+                        label="Persediaan administrasi"
+                        display={formatNum(row.administrasi)}
+                    />
+                    <DocRow
+                        label="Stock fisik"
+                        value={row.fisik_liter}
+                        onChange={(value) =>
+                            onChange('fisik_liter', numberOf(value))
+                        }
+                    />
+                    <DocRow
+                        label="Selisih"
+                        hint="Fisik − administrasi"
+                        display={signed(row.selisih)}
+                        strong
+                        tone={selisihTone(row.selisih)}
+                    />
+                </div>
+                <button
+                    type="button"
+                    onClick={onRemove}
+                    className="mt-1 inline-flex min-h-10 items-center justify-center gap-1.5 self-end rounded-lg px-3 text-[12.5px] font-medium text-destructive active:bg-destructive/10"
+                >
+                    <Trash2 className="size-3.5" />
+                    Hapus jenis ini
+                </button>
+            </div>
+        </details>
     );
 }

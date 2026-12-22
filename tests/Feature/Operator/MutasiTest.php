@@ -21,6 +21,7 @@ use App\Services\Operator\MutasiAbnormalFindings;
 use App\Services\Operator\MutasiFlmFindings;
 use App\Support\JadwalPdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
@@ -195,6 +196,40 @@ class MutasiTest extends TestCase
             'regu_penyerah' => 'D',
             'penyerah_nama' => 'Operator D',
         ], $overrides);
+    }
+
+    /**
+     * User (2026-12-22): the phone picks the shift running now on its own and
+     * marks it; before 08:00 WITA the night shift still belongs to yesterday.
+     */
+    public function test_the_page_opens_on_the_running_shift_and_names_it(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $user = $this->member($unit, 'A');
+        $open = fn (array $query = []) => $this->actingAs($user)->get(route('operator.mutasi.index', ['unit_id' => $unit->id, ...$query]))->assertOk();
+
+        $this->travelTo(Carbon::parse('2026-12-22 06:30', 'Asia/Makassar'));
+        $open()->assertInertia(fn ($page) => $page
+            ->where('filters.tanggal', '2026-12-21')
+            ->where('filters.shift', 'malam')
+            ->where('current_slot', ['tanggal' => '2026-12-21', 'shift' => 'malam']));
+
+        $this->travelTo(Carbon::parse('2026-12-22 14:20', 'Asia/Makassar'));
+        $open()->assertInertia(fn ($page) => $page
+            ->where('filters.shift', 'pagi')
+            ->where('current_slot', ['tanggal' => '2026-12-22', 'shift' => 'pagi']));
+
+        // Another sheet opened on purpose keeps the running shift for the way back.
+        $open(['tanggal' => '2026-12-20', 'shift' => 'sore'])->assertInertia(fn ($page) => $page
+            ->where('filters.tanggal', '2026-12-20')
+            ->where('filters.shift', 'sore')
+            ->where('current_slot', ['tanggal' => '2026-12-22', 'shift' => 'pagi']));
+
+        $this->travelTo(Carbon::parse('2026-12-22 21:59', 'Asia/Makassar'));
+        $open()->assertInertia(fn ($page) => $page->where('current_slot', ['tanggal' => '2026-12-22', 'shift' => 'sore']));
+
+        $this->travelTo(Carbon::parse('2026-12-22 22:00', 'Asia/Makassar'));
+        $open()->assertInertia(fn ($page) => $page->where('current_slot', ['tanggal' => '2026-12-22', 'shift' => 'malam']));
     }
 
     public function test_a_new_sheet_starts_from_the_active_machines_and_the_previous_sheet(): void

@@ -13,7 +13,10 @@ import {
     Users,
 } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
-import { MobileTimelineForm, TimelineField } from '@/components/mobile/timeline-form';
+import {
+    MobileTimelineForm,
+    TimelineField,
+} from '@/components/mobile/timeline-form';
 import {
     OPERASI_MONTHS,
     OperasiSelect,
@@ -31,7 +34,13 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import type { StyleSpec } from '@/lib/jadwal-excel';
 import {
@@ -97,6 +106,8 @@ type Props = {
         years: number[];
         /** The unit's PdM personnel (akun / pegawai PdM) — pulled from unit PdM users. */
         personnel: PersonnelOption[];
+        /** PIC choices of "Tambah Personil": PdM + Pemeliharaan (Harmes, Harlist, Koordinator, asisten). */
+        pic_candidates?: PersonnelOption[];
     };
     days: DayInfo[];
     rows: PiketRow[];
@@ -192,9 +203,7 @@ const normalizeRows = (list: PiketRow[]): PiketRow[] =>
     }));
 
 const personnelKey = (p: PersonnelOption): string =>
-    p.employee_id !== null
-        ? `e:${p.employee_id}`
-        : `u:${p.user_id ?? p.name}`;
+    p.employee_id !== null ? `e:${p.employee_id}` : `u:${p.user_id ?? p.name}`;
 
 const isMemberInRows = (person: PersonnelOption, rows: PiketRow[]): boolean =>
     rows.some(
@@ -249,6 +258,12 @@ export default function PdmJadwalPiketOnCallPage({
     const missingPersonnel = useMemo(
         () => options.personnel.filter((p) => !isMemberInRows(p, rows)),
         [options.personnel, rows],
+    );
+
+    const picCandidates = options.pic_candidates ?? options.personnel;
+    const missingCandidates = useMemo(
+        () => picCandidates.filter((p) => !isMemberInRows(p, rows)),
+        [picCandidates, rows],
     );
 
     const visit = (patch: Partial<Props['filters']>) => {
@@ -442,7 +457,9 @@ export default function PdmJadwalPiketOnCallPage({
         let runningNo = 1;
 
         rows.forEach((r, originalIndex) => {
-            const cat = r.kategori ? r.kategori.trim().toUpperCase() : PDM_KATEGORI;
+            const cat = r.kategori
+                ? r.kategori.trim().toUpperCase()
+                : PDM_KATEGORI;
 
             if (!catMap.has(cat)) {
                 catMap.set(cat, []);
@@ -548,7 +565,9 @@ export default function PdmJadwalPiketOnCallPage({
                     '',
                     '',
                     'REALISASI',
-                    ...days.map((d) => (realisasiList.includes(d.day) ? 1 : '')),
+                    ...days.map((d) =>
+                        realisasiList.includes(d.day) ? 1 : '',
+                    ),
                     '',
                     '',
                     '',
@@ -723,9 +742,7 @@ export default function PdmJadwalPiketOnCallPage({
 
     return (
         <>
-            <Head
-                title={`Jadwal Piket On Call PdM — ${unit.name}`}
-            />
+            <Head title={`Jadwal Piket On Call PdM — ${unit.name}`} />
             <style>{PRINT_CSS}</style>
 
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
@@ -783,7 +800,8 @@ export default function PdmJadwalPiketOnCallPage({
                                         title="Tambahkan semua user PdM unit ini yang belum ada di tabel"
                                     >
                                         <Users className="size-3.5 text-primary" />
-                                        Tarik User PdM ({missingPersonnel.length})
+                                        Tarik User PdM (
+                                        {missingPersonnel.length})
                                     </Button>
                                 )}
                                 <Button
@@ -904,9 +922,8 @@ export default function PdmJadwalPiketOnCallPage({
                                     JASA PENDUKUNG TEKNIS 6 SITE UP KENDARI
                                 </div>
                                 <div className="text-xs font-bold text-foreground uppercase md:text-sm">
-                                    JADWAL PIKET ONCALL PDM &amp; MATLEV
-                                    BULAN {monthName.toUpperCase()}{' '}
-                                    {filters.year}
+                                    JADWAL PIKET ONCALL PDM &amp; MATLEV BULAN{' '}
+                                    {monthName.toUpperCase()} {filters.year}
                                 </div>
                                 <div className="mt-0.5 text-xs font-bold text-foreground uppercase md:text-sm">
                                     {unit.name.toUpperCase()}
@@ -934,25 +951,30 @@ export default function PdmJadwalPiketOnCallPage({
                             <MobileTimelineForm<PiketRow>
                                 days={days}
                                 rows={rows}
-                                rowKey={(row, index) => row.id ?? `new-${index}`}
-                                title={(row) => `${row.nama || 'Personil'} · ${row.kategori}`}
+                                rowKey={(row, index) =>
+                                    row.id ?? `new-${index}`
+                                }
+                                title={(row) =>
+                                    `${row.nama || 'Personil'} · ${row.kategori}`
+                                }
                                 categories={[
                                     {
                                         key: 'rencana',
                                         label: 'Rencana',
-                                        onClass: 'border-amber-600 bg-amber-500 text-white',
+                                        onClass:
+                                            'border-amber-600 bg-amber-500 text-white',
                                     },
                                     {
                                         key: 'realisasi',
                                         label: 'Realisasi',
-                                        onClass: 'border-emerald-600 bg-emerald-600 text-white',
+                                        onClass:
+                                            'border-emerald-600 bg-emerald-600 text-white',
                                     },
                                 ]}
                                 isOn={(row, category, day) =>
-                                    (
-                                        category === 'realisasi'
-                                            ? row.realisasi
-                                            : row.rencana
+                                    (category === 'realisasi'
+                                        ? row.realisasi
+                                        : row.rencana
                                     ).includes(day)
                                 }
                                 onToggle={(row, category, day) =>
@@ -966,17 +988,49 @@ export default function PdmJadwalPiketOnCallPage({
                                 }
                                 details={(row, index) => (
                                     <>
-                                        <TimelineField label="Nama" value={row.nama} onChange={(v) => updateField(index, 'nama', v)} readOnly={!can_write} />
+                                        <TimelineField
+                                            label="Nama"
+                                            value={row.nama}
+                                            onChange={(v) =>
+                                                updateField(index, 'nama', v)
+                                            }
+                                            readOnly={!can_write}
+                                        />
                                         <div className="grid grid-cols-2 gap-2">
-                                            <TimelineField label="No. HP" value={row.no_hp || ''} onChange={(v) => updateField(index, 'no_hp', v)} readOnly={!can_write} />
-                                            <TimelineField label="Target" type="number" value={row.target} onChange={(v) => updateField(index, 'target', Number(v))} readOnly={!can_write} />
+                                            <TimelineField
+                                                label="No. HP"
+                                                value={row.no_hp || ''}
+                                                onChange={(v) =>
+                                                    updateField(
+                                                        index,
+                                                        'no_hp',
+                                                        v,
+                                                    )
+                                                }
+                                                readOnly={!can_write}
+                                            />
+                                            <TimelineField
+                                                label="Target"
+                                                type="number"
+                                                value={row.target}
+                                                onChange={(v) =>
+                                                    updateField(
+                                                        index,
+                                                        'target',
+                                                        Number(v),
+                                                    )
+                                                }
+                                                readOnly={!can_write}
+                                            />
                                         </div>
                                     </>
                                 )}
                                 summary={(row) =>
                                     `${row.no_hp ? `HP ${row.no_hp} · ` : ''}Rencana ${(row.rencana || []).length} · Realisasi ${(row.realisasi || []).length} / Target ${row.target}`
                                 }
-                                onRemove={(_row, index) => handleRemoveRow(index)}
+                                onRemove={(_row, index) =>
+                                    handleRemoveRow(index)
+                                }
                                 readOnly={!can_write}
                                 editing={mobileEditing}
                                 onEditingChange={setMobileEditing}
@@ -1081,9 +1135,11 @@ export default function PdmJadwalPiketOnCallPage({
                                                 }
                                                 className="p-8 text-center text-muted-foreground"
                                             >
-                                                Belum ada personil PdM yang terdaftar
-                                                untuk unit ini. Klik &quot;Tarik User PdM&quot;
-                                                atau &quot;Tambah Personil&quot; untuk menambahkan data.
+                                                Belum ada personil PdM yang
+                                                terdaftar untuk unit ini. Klik
+                                                &quot;Tarik User PdM&quot; atau
+                                                &quot;Tambah Personil&quot;
+                                                untuk menambahkan data.
                                             </td>
                                         </tr>
                                     ) : (
@@ -1163,19 +1219,29 @@ export default function PdmJadwalPiketOnCallPage({
                                                                 {/* Sub-row 1: RENCANA */}
                                                                 <tr className="transition-colors hover:bg-muted/10">
                                                                     <td
-                                                                        rowSpan={2}
+                                                                        rowSpan={
+                                                                            2
+                                                                        }
                                                                         className="border border-border p-1.5 text-center font-medium text-foreground"
                                                                     >
-                                                                        {runningNo}
+                                                                        {
+                                                                            runningNo
+                                                                        }
                                                                     </td>
 
                                                                     <td
-                                                                        rowSpan={2}
+                                                                        rowSpan={
+                                                                            2
+                                                                        }
                                                                         className="min-w-40 border border-border p-1 align-middle font-bold whitespace-normal text-foreground"
                                                                     >
                                                                         <AutoWrapCellInput
-                                                                            value={row.nama}
-                                                                            onChange={(val) =>
+                                                                            value={
+                                                                                row.nama
+                                                                            }
+                                                                            onChange={(
+                                                                                val,
+                                                                            ) =>
                                                                                 updateField(
                                                                                     originalIndex,
                                                                                     'nama',
@@ -1184,12 +1250,16 @@ export default function PdmJadwalPiketOnCallPage({
                                                                             }
                                                                             placeholder="Nama Personil"
                                                                             className="font-bold uppercase"
-                                                                            readOnly={!can_write}
+                                                                            readOnly={
+                                                                                !can_write
+                                                                            }
                                                                         />
                                                                     </td>
 
                                                                     <td
-                                                                        rowSpan={2}
+                                                                        rowSpan={
+                                                                            2
+                                                                        }
                                                                         className="border border-border p-1 align-middle text-foreground"
                                                                     >
                                                                         {can_write ? (
@@ -1224,70 +1294,85 @@ export default function PdmJadwalPiketOnCallPage({
                                                                         RENCANA
                                                                     </td>
 
-                                                                    {days.map((d) => {
-                                                                        const isMarked =
-                                                                            rencanaList.includes(
-                                                                                d.day,
+                                                                    {days.map(
+                                                                        (d) => {
+                                                                            const isMarked =
+                                                                                rencanaList.includes(
+                                                                                    d.day,
+                                                                                );
+
+                                                                            let cellClass =
+                                                                                'border border-border text-center select-none h-7 ';
+
+                                                                            if (
+                                                                                isMarked
+                                                                            ) {
+                                                                                cellClass +=
+                                                                                    d.is_red
+                                                                                        ? 'bg-[#dc2626] text-white font-extrabold print-red-cell '
+                                                                                        : 'bg-amber-100 text-amber-900 font-extrabold print-rencana-cell dark:bg-amber-900/50 dark:text-amber-200 ';
+                                                                            } else if (
+                                                                                d.is_red
+                                                                            ) {
+                                                                                cellClass +=
+                                                                                    'bg-red-50/40 dark:bg-red-950/10 ';
+                                                                            }
+
+                                                                            if (
+                                                                                can_write
+                                                                            ) {
+                                                                                cellClass +=
+                                                                                    'cursor-pointer hover:opacity-80 transition-opacity';
+                                                                            }
+
+                                                                            return (
+                                                                                <td
+                                                                                    key={
+                                                                                        d.day
+                                                                                    }
+                                                                                    className={
+                                                                                        cellClass
+                                                                                    }
+                                                                                    onClick={() =>
+                                                                                        toggleDay(
+                                                                                            originalIndex,
+                                                                                            'rencana',
+                                                                                            d.day,
+                                                                                        )
+                                                                                    }
+                                                                                    title={`Rencana Tanggal ${d.day} (${d.dow})${
+                                                                                        d.holiday
+                                                                                            ? ` - ${d.holiday}`
+                                                                                            : ''
+                                                                                    }: ${
+                                                                                        isMarked
+                                                                                            ? 'Terjadwal (Klik untuk batalkan)'
+                                                                                            : 'Kosong (Klik untuk jadwalkan)'
+                                                                                    }`}
+                                                                                >
+                                                                                    {isMarked
+                                                                                        ? '1'
+                                                                                        : ''}
+                                                                                </td>
                                                                             );
-
-                                                                        let cellClass =
-                                                                            'border border-border text-center select-none h-7 ';
-
-                                                                        if (isMarked) {
-                                                                            cellClass += d.is_red
-                                                                                ? 'bg-[#dc2626] text-white font-extrabold print-red-cell '
-                                                                                : 'bg-amber-100 text-amber-900 font-extrabold print-rencana-cell dark:bg-amber-900/50 dark:text-amber-200 ';
-                                                                        } else if (d.is_red) {
-                                                                            cellClass +=
-                                                                                'bg-red-50/40 dark:bg-red-950/10 ';
-                                                                        }
-
-                                                                        if (can_write) {
-                                                                            cellClass +=
-                                                                                'cursor-pointer hover:opacity-80 transition-opacity';
-                                                                        }
-
-                                                                        return (
-                                                                            <td
-                                                                                key={
-                                                                                    d.day
-                                                                                }
-                                                                                className={
-                                                                                    cellClass
-                                                                                }
-                                                                                onClick={() =>
-                                                                                    toggleDay(
-                                                                                        originalIndex,
-                                                                                        'rencana',
-                                                                                        d.day,
-                                                                                    )
-                                                                                }
-                                                                                title={`Rencana Tanggal ${d.day} (${d.dow})${
-                                                                                    d.holiday
-                                                                                        ? ` - ${d.holiday}`
-                                                                                        : ''
-                                                                                }: ${
-                                                                                    isMarked
-                                                                                        ? 'Terjadwal (Klik untuk batalkan)'
-                                                                                        : 'Kosong (Klik untuk jadwalkan)'
-                                                                                }`}
-                                                                            >
-                                                                                {isMarked
-                                                                                    ? '1'
-                                                                                    : ''}
-                                                                            </td>
-                                                                        );
-                                                                    })}
+                                                                        },
+                                                                    )}
 
                                                                     <td
-                                                                        rowSpan={2}
+                                                                        rowSpan={
+                                                                            2
+                                                                        }
                                                                         className="border border-border p-1.5 text-center font-bold text-amber-700 dark:text-amber-400"
                                                                     >
-                                                                        {totalRencana}
+                                                                        {
+                                                                            totalRencana
+                                                                        }
                                                                     </td>
 
                                                                     <td
-                                                                        rowSpan={2}
+                                                                        rowSpan={
+                                                                            2
+                                                                        }
                                                                         className="border border-border p-1 text-center font-bold text-foreground"
                                                                     >
                                                                         {can_write ? (
@@ -1318,14 +1403,20 @@ export default function PdmJadwalPiketOnCallPage({
                                                                     </td>
 
                                                                     <td
-                                                                        rowSpan={2}
+                                                                        rowSpan={
+                                                                            2
+                                                                        }
                                                                         className="border border-border p-1.5 text-center font-bold text-emerald-700 dark:text-emerald-400"
                                                                     >
-                                                                        {totalRealisasi}
+                                                                        {
+                                                                            totalRealisasi
+                                                                        }
                                                                     </td>
 
                                                                     <td
-                                                                        rowSpan={2}
+                                                                        rowSpan={
+                                                                            2
+                                                                        }
                                                                         className={`border border-border p-1.5 text-center font-bold ${
                                                                             kinerja >=
                                                                             100
@@ -1333,12 +1424,17 @@ export default function PdmJadwalPiketOnCallPage({
                                                                                 : 'text-amber-600 dark:text-amber-400'
                                                                         }`}
                                                                     >
-                                                                        {kinerja}%
+                                                                        {
+                                                                            kinerja
+                                                                        }
+                                                                        %
                                                                     </td>
 
                                                                     {can_write && (
                                                                         <td
-                                                                            rowSpan={2}
+                                                                            rowSpan={
+                                                                                2
+                                                                            }
                                                                             className="no-print border border-border p-1 text-center"
                                                                         >
                                                                             <Button
@@ -1364,55 +1460,63 @@ export default function PdmJadwalPiketOnCallPage({
                                                                         REALISASI
                                                                     </td>
 
-                                                                    {days.map((d) => {
-                                                                        const isReal =
-                                                                            realisasiList.includes(
-                                                                                d.day,
+                                                                    {days.map(
+                                                                        (d) => {
+                                                                            const isReal =
+                                                                                realisasiList.includes(
+                                                                                    d.day,
+                                                                                );
+
+                                                                            let cellClass =
+                                                                                'border border-border text-center select-none h-7 ';
+
+                                                                            if (
+                                                                                isReal
+                                                                            ) {
+                                                                                cellClass +=
+                                                                                    'bg-emerald-100 text-emerald-900 font-extrabold print-realisasi-cell dark:bg-emerald-900/50 dark:text-emerald-200 ';
+                                                                            } else if (
+                                                                                d.is_red
+                                                                            ) {
+                                                                                cellClass +=
+                                                                                    'bg-red-50/40 dark:bg-red-950/10 ';
+                                                                            }
+
+                                                                            if (
+                                                                                can_write
+                                                                            ) {
+                                                                                cellClass +=
+                                                                                    'cursor-pointer hover:opacity-80 transition-opacity';
+                                                                            }
+
+                                                                            return (
+                                                                                <td
+                                                                                    key={
+                                                                                        d.day
+                                                                                    }
+                                                                                    className={
+                                                                                        cellClass
+                                                                                    }
+                                                                                    onClick={() =>
+                                                                                        toggleDay(
+                                                                                            originalIndex,
+                                                                                            'realisasi',
+                                                                                            d.day,
+                                                                                        )
+                                                                                    }
+                                                                                    title={`Realisasi Tanggal ${d.day} (${d.dow}): ${
+                                                                                        isReal
+                                                                                            ? 'Terealisasi (Klik untuk batalkan)'
+                                                                                            : 'Kosong (Klik untuk tandai)'
+                                                                                    }`}
+                                                                                >
+                                                                                    {isReal
+                                                                                        ? '1'
+                                                                                        : ''}
+                                                                                </td>
                                                                             );
-
-                                                                        let cellClass =
-                                                                            'border border-border text-center select-none h-7 ';
-
-                                                                        if (isReal) {
-                                                                            cellClass +=
-                                                                                'bg-emerald-100 text-emerald-900 font-extrabold print-realisasi-cell dark:bg-emerald-900/50 dark:text-emerald-200 ';
-                                                                        } else if (d.is_red) {
-                                                                            cellClass +=
-                                                                                'bg-red-50/40 dark:bg-red-950/10 ';
-                                                                        }
-
-                                                                        if (can_write) {
-                                                                            cellClass +=
-                                                                                'cursor-pointer hover:opacity-80 transition-opacity';
-                                                                        }
-
-                                                                        return (
-                                                                            <td
-                                                                                key={
-                                                                                    d.day
-                                                                                }
-                                                                                className={
-                                                                                    cellClass
-                                                                                }
-                                                                                onClick={() =>
-                                                                                    toggleDay(
-                                                                                        originalIndex,
-                                                                                        'realisasi',
-                                                                                        d.day,
-                                                                                    )
-                                                                                }
-                                                                                title={`Realisasi Tanggal ${d.day} (${d.dow}): ${
-                                                                                    isReal
-                                                                                        ? 'Terealisasi (Klik untuk batalkan)'
-                                                                                        : 'Kosong (Klik untuk tandai)'
-                                                                                }`}
-                                                                            >
-                                                                                {isReal
-                                                                                    ? '1'
-                                                                                    : ''}
-                                                                            </td>
-                                                                        );
-                                                                    })}
+                                                                        },
+                                                                    )}
                                                                 </tr>
                                                             </Fragment>
                                                         );
@@ -1452,8 +1556,8 @@ export default function PdmJadwalPiketOnCallPage({
                             <div className="flex items-center gap-1.5">
                                 <Info className="size-3.5 text-primary" />
                                 <span>
-                                    Jumlah Rencana, Realisasi &amp; A. Kinerja dihitung
-                                    otomatis dari baris masing-masing.
+                                    Jumlah Rencana, Realisasi &amp; A. Kinerja
+                                    dihitung otomatis dari baris masing-masing.
                                 </span>
                             </div>
                         </div>
@@ -1470,19 +1574,19 @@ export default function PdmJadwalPiketOnCallPage({
                             Tambah Personil Piket On Call
                         </DialogTitle>
                         <DialogDescription>
-                            Pilih personil / user PdM untuk daftar jadwal
-                            siaga on call unit {unit.name}.
+                            Pilih personil PdM atau Pemeliharaan untuk daftar
+                            jadwal siaga on call unit {unit.name}.
                         </DialogDescription>
                     </DialogHeader>
 
                     <div className="grid gap-3 py-2 text-sm">
                         <div className="grid gap-1.5">
-                            <Label htmlFor="nama">Personil PdM</Label>
+                            <Label htmlFor="nama">Personil / PIC</Label>
                             <Select
                                 value={selectedMemberKey}
                                 onValueChange={(value) => {
                                     setSelectedMemberKey(value);
-                                    const person = options.personnel.find(
+                                    const person = picCandidates.find(
                                         (p) => personnelKey(p) === value,
                                     );
                                     setNewEmployeeId(
@@ -1496,29 +1600,36 @@ export default function PdmJadwalPiketOnCallPage({
                                     }
                                 }}
                             >
-                                <SelectTrigger id="nama" className="h-9 w-full text-sm">
-                                    <SelectValue placeholder="Pilih personil / user PdM" />
+                                <SelectTrigger
+                                    id="nama"
+                                    className="h-9 w-full text-sm"
+                                >
+                                    <SelectValue placeholder="Pilih personil PdM / Pemeliharaan" />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    {missingPersonnel.map((p) => {
+                                    {missingCandidates.map((p) => {
                                         const key = personnelKey(p);
 
                                         return (
                                             <SelectItem key={key} value={key}>
                                                 {p.name}
-                                                {p.position ? ` — ${p.position}` : ''}
+                                                {p.position
+                                                    ? ` — ${p.position}`
+                                                    : ''}
                                             </SelectItem>
                                         );
                                     })}
                                 </SelectContent>
                             </Select>
-                            {options.personnel.length === 0 ? (
+                            {picCandidates.length === 0 ? (
                                 <p className="text-xs text-muted-foreground">
-                                    Belum ada user atau pegawai PdM aktif di unit ini.
+                                    Belum ada pegawai PdM atau Pemeliharaan
+                                    aktif di unit ini.
                                 </p>
-                            ) : missingPersonnel.length === 0 ? (
+                            ) : missingCandidates.length === 0 ? (
                                 <p className="text-xs text-muted-foreground">
-                                    Semua user PdM unit ini sudah masuk ke tabel jadwal.
+                                    Semua personil PdM dan Pemeliharaan unit ini
+                                    sudah masuk ke tabel jadwal.
                                 </p>
                             ) : null}
                         </div>
@@ -1580,6 +1691,9 @@ PdmJadwalPiketOnCallPage.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
         { title: 'Jadwal PdM & Maturity Level', href: '/pdm/jadwal' },
-        { title: 'Jadwal Piket On Call PdM', href: '/pdm/jadwal/piket-on-call' },
+        {
+            title: 'Jadwal Piket On Call PdM',
+            href: '/pdm/jadwal/piket-on-call',
+        },
     ],
 };

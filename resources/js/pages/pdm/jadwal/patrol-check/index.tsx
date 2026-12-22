@@ -60,6 +60,7 @@ import {
     SPECS,
     XLSX_COLORS,
 } from '@/lib/jadwal-excel';
+import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import type { IdName } from '@/types';
 
@@ -186,6 +187,8 @@ type Props = {
         employees: EmployeeOption[];
         /** The unit's PdM personnel (akun / pegawai PdM) for the piket names. */
         personnel?: PersonnelOption[];
+        /** Who may be picked as a row's personil: PdM + Pemeliharaan (Harmes, Harlist, Koordinator, asisten). */
+        pic_candidates?: Pick<PersonnelOption, 'id' | 'name' | 'position'>[];
     };
     days: DayInfo[];
     target_working_days: number;
@@ -522,7 +525,7 @@ export default function PdmJadwalPatrolCheckIndex({
         );
     };
 
-    /** Pick the personil of a row from the unit's PdM personnel (or keep the typed name). */
+    /** Pick the personil of a row from the PdM & Pemeliharaan staff (or keep the typed name). */
     const handlePickEmployee = (
         rowIndex: number,
         employeeId: number | null,
@@ -546,8 +549,12 @@ export default function PdmJadwalPatrolCheckIndex({
         setDirty(true);
     };
 
-    // Only the unit's PdM personnel (user, 2026-12-11) — never every employee.
-    const personnelOptions = (options.personnel ?? []).map((p) => ({
+    // PdM personnel + Pemeliharaan staff (user, 2026-12-22); a new month's rows stay PdM only.
+    const personnelOptions = (
+        options.pic_candidates ??
+        options.personnel ??
+        []
+    ).map((p) => ({
         id: p.id,
         name: p.name,
         position: p.position,
@@ -1034,7 +1041,8 @@ export default function PdmJadwalPatrolCheckIndex({
                 </div>
 
                 {/* KPI Overview Cards */}
-                <div className="no-print grid grid-cols-2 gap-3 md:grid-cols-4">
+                {/* Phone: the summary tiles are left out (the schedule comes first). */}
+                <div className={cn('no-print grid grid-cols-2 gap-3 md:grid-cols-4', compact && 'hidden')}>
                     <Card className="px-3 py-2.5">
                         <div className="flex items-center gap-2">
                             <Users className="size-4 text-primary" />
@@ -1084,7 +1092,7 @@ export default function PdmJadwalPatrolCheckIndex({
                 {/* Main Table Card */}
                 <div className="overflow-hidden rounded-md border border-border bg-card shadow-xs">
                     {/* Official Document Header in View */}
-                    <div className="border-b border-border bg-muted/10 p-4 text-center">
+                    <div className={cn('border-b border-border bg-muted/10 p-4 text-center', compact && 'hidden')}>
                         <div className="text-xs font-bold tracking-wider text-muted-foreground uppercase">
                             Jasa Pendukung Teknis 11 Site
                         </div>
@@ -1152,7 +1160,7 @@ export default function PdmJadwalPatrolCheckIndex({
                                                     )
                                                 }
                                                 variant="badge"
-                                                placeholder="Pilih personil PdM"
+                                                placeholder="Pilih personil PdM / Pemeliharaan"
                                             />
                                         )}
                                         {categories.length > 1 && (
@@ -1409,7 +1417,7 @@ export default function PdmJadwalPatrolCheckIndex({
                                                                     )
                                                                 }
                                                                 variant="icon"
-                                                                placeholder="Pilih personil PdM"
+                                                                placeholder="Pilih personil PdM / Pemeliharaan"
                                                             />
                                                         )}
                                                     </div>

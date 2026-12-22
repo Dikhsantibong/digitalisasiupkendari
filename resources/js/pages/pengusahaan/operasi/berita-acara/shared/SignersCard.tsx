@@ -50,35 +50,50 @@ export function SignersCard({
     selectedTl,
 }: Props) {
     return (
-        <div className="rounded-lg border border-border bg-card p-4 space-y-4">
+        <div className="space-y-4 rounded-lg border border-border bg-card p-4">
             <div className="border-b border-border pb-2">
                 <h4 className="text-sm font-semibold text-foreground">
                     Penandatangan Berita Acara
                 </h4>
                 <p className="text-[12px] text-muted-foreground">
-                    Pilih pejabat penandatangan Manajer dan TL Operasi. Tanda tangan digital otomatis tersemat jika terdaftar.
+                    Pilih pejabat penandatangan Manajer dan TL Operasi. Tanda
+                    tangan digital otomatis tersemat jika terdaftar.
                 </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <div className="grid grid-cols-1 gap-4 text-xs md:grid-cols-2">
                 {/* Left: Manajer */}
-                <div className="p-3 rounded-md border border-border bg-muted/20 space-y-3">
-                    <div className="font-semibold text-foreground text-xs flex items-center justify-between">
+                <div className="space-y-3 rounded-md border border-border bg-muted/20 p-3">
+                    <div className="flex items-center justify-between text-xs font-semibold text-foreground">
                         <span>Pihak Mengetahui / Menyetujui (Manajer)</span>
                         {selectedManager?.has_signature && (
-                            <span className="text-[10px] text-emerald-600 font-medium">✓ Ada TTD Digital</span>
+                            <span className="text-[10px] font-medium text-emerald-600">
+                                ✓ Ada TTD Digital
+                            </span>
                         )}
                     </div>
                     <div className="space-y-1">
-                        <Label className="text-[11px] text-muted-foreground">Pilih Pejabat</Label>
-                        <Select value={managerId} onValueChange={onManagerChange}>
+                        <Label className="text-[11px] text-muted-foreground">
+                            Pilih Pejabat
+                        </Label>
+                        <Select
+                            value={managerId}
+                            onValueChange={onManagerChange}
+                        >
                             <SelectTrigger className="h-8 text-xs">
                                 <SelectValue placeholder="Pilih dari daftar pegawai..." />
                             </SelectTrigger>
                             <SelectContent>
                                 {managerOptions.map((opt) => (
-                                    <SelectItem key={opt.id} value={String(opt.id)} className="text-xs">
-                                        {opt.name} {opt.position ? `(${opt.position})` : ''}
+                                    <SelectItem
+                                        key={opt.id}
+                                        value={String(opt.id)}
+                                        className="text-xs"
+                                    >
+                                        {opt.name}{' '}
+                                        {opt.position
+                                            ? `(${opt.position})`
+                                            : ''}
                                     </SelectItem>
                                 ))}
                             </SelectContent>
@@ -86,16 +101,22 @@ export function SignersCard({
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                         <div className="space-y-1">
-                            <Label className="text-[10px] text-muted-foreground">Jabatan</Label>
+                            <Label className="text-[10px] text-muted-foreground">
+                                Jabatan
+                            </Label>
                             <Input
                                 value={managerTitle}
-                                onChange={(e) => setManagerTitle(e.target.value)}
+                                onChange={(e) =>
+                                    setManagerTitle(e.target.value)
+                                }
                                 placeholder="Manajer ULPLTD / Unit"
                                 className="h-7 text-xs"
                             />
                         </div>
                         <div className="space-y-1">
-                            <Label className="text-[10px] text-muted-foreground">Nama Lengkap</Label>
+                            <Label className="text-[10px] text-muted-foreground">
+                                Nama Lengkap
+                            </Label>
                             <Input
                                 value={managerName}
                                 onChange={(e) => setManagerName(e.target.value)}
@@ -107,23 +128,34 @@ export function SignersCard({
                 </div>
 
                 {/* Right: Team Leader Operasi */}
-                <div className="p-3 rounded-md border border-border bg-muted/20 space-y-3">
-                    <div className="font-semibold text-foreground text-xs flex items-center justify-between">
+                <div className="space-y-3 rounded-md border border-border bg-muted/20 p-3">
+                    <div className="flex items-center justify-between text-xs font-semibold text-foreground">
                         <span>Pihak Pemeriksa (TL Operasi)</span>
                         {selectedTl?.has_signature && (
-                            <span className="text-[10px] text-emerald-600 font-medium">✓ Ada TTD Digital</span>
+                            <span className="text-[10px] font-medium text-emerald-600">
+                                ✓ Ada TTD Digital
+                            </span>
                         )}
                     </div>
                     <div className="space-y-1">
-                        <Label className="text-[11px] text-muted-foreground">Pilih Pejabat</Label>
+                        <Label className="text-[11px] text-muted-foreground">
+                            Pilih Pejabat
+                        </Label>
                         <Select value={tlId} onValueChange={onTlChange}>
                             <SelectTrigger className="h-8 text-xs">
                                 <SelectValue placeholder="Pilih dari daftar pegawai..." />
                             </SelectTrigger>
                             <SelectContent>
                                 {tlOptions.map((opt) => (
-                                    <SelectItem key={opt.id} value={String(opt.id)} className="text-xs">
-                                        {opt.name} {opt.position ? `(${opt.position})` : ''}
+                                    <SelectItem
+                                        key={opt.id}
+                                        value={String(opt.id)}
+                                        className="text-xs"
+                                    >
+                                        {opt.name}{' '}
+                                        {opt.position
+                                            ? `(${opt.position})`
+                                            : ''}
                                     </SelectItem>
                                 ))}
                             </SelectContent>
@@ -131,7 +163,9 @@ export function SignersCard({
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                         <div className="space-y-1">
-                            <Label className="text-[10px] text-muted-foreground">Jabatan</Label>
+                            <Label className="text-[10px] text-muted-foreground">
+                                Jabatan
+                            </Label>
                             <Input
                                 value={tlTitle}
                                 onChange={(e) => setTlTitle(e.target.value)}
@@ -140,7 +174,9 @@ export function SignersCard({
                             />
                         </div>
                         <div className="space-y-1">
-                            <Label className="text-[10px] text-muted-foreground">Nama Lengkap</Label>
+                            <Label className="text-[10px] text-muted-foreground">
+                                Nama Lengkap
+                            </Label>
                             <Input
                                 value={tlName}
                                 onChange={(e) => setTlName(e.target.value)}

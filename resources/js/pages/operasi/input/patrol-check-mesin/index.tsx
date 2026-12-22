@@ -1,4 +1,4 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import {
     ArrowLeft,
     Check,
@@ -14,7 +14,6 @@ import { Fragment, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { InputDraftNotice } from '@/components/input-draft-notice';
 import { ChoiceChips } from '@/components/mobile/choice-chips';
-import { DayStrip } from '@/components/mobile/day-strip';
 import {
     EntryBadge,
     MobileEntryCard,
@@ -252,10 +251,32 @@ function MonthlyPatrolCheckView({
     const [saving, setSaving] = useState(false);
     const compact = useCompactLayout();
     const { can } = usePermissions();
+    // A to-do link (?tanggal=Y-m-d or ?day=) of this month opens that day's check on the phone (user, 2026-12-22).
+    const linkQuery = new URLSearchParams(usePage().url.split('?')[1] ?? '');
+    const linkDay = (() => {
+        const tanggal = linkQuery
+            .get('tanggal')
+            ?.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+
+        if (tanggal) {
+            return Number(tanggal[1]) === filters.year &&
+                Number(tanggal[2]) === filters.month
+                ? Number(tanggal[3])
+                : null;
+        }
+
+        const day = Number(linkQuery.get('day'));
+
+        return day >= 1 && day <= daysInMonth ? day : null;
+    })();
     // Phone: the checked days as cards, or one day's check on its own screen.
-    const [formOpen, setFormOpen] = useState(false);
+    const [formOpen, setFormOpen] = useState(linkDay !== null);
     // Phone layout edits one date at a time; start on today when the month is shown.
     const [selectedDay, setSelectedDay] = useState<number>(() => {
+        if (linkDay !== null) {
+            return linkDay;
+        }
+
         const now = new Date();
 
         return now.getFullYear() === filters.year &&
@@ -1196,25 +1217,12 @@ function MonthlyPatrolCheckView({
                         saving={saving}
                         saveDisabled={!dirty || !filters.nama_mesin}
                     >
-                        <DayStrip
-                            items={daysInfo.map((d) => ({
-                                key: String(d.day),
-                                label: String(d.day),
-                                sub: d.day_name.slice(0, 3),
-                                isRed: d.is_weekend,
-                                done: items.some(
-                                    (item) => item.checks?.[String(d.day)],
-                                ),
-                            }))}
-                            value={String(day?.day ?? '')}
-                            onChange={(key) => setSelectedDay(Number(key))}
-                        />
-
+                        {/* No date strip (user, 2026-12-22): Tambah opens today, a card or a to-do link its own day; the title names it. */}
                         {day && (
                             <>
                                 <div className="flex items-center justify-between gap-2 px-0.5">
-                                    <p className="text-[13px] font-semibold text-foreground">
-                                        {day.day_name}, {day.day} {periodLabel}
+                                    <p className="text-[12.5px] text-muted-foreground">
+                                        Tandai N (normal) atau T (tidak normal)
                                     </p>
                                     {can_write && (
                                         <Button
