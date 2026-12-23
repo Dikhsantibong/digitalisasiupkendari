@@ -99,6 +99,41 @@ class WorkOrderInputTest extends TestCase
         $this->assertNull($wo->engine_id);
     }
 
+    public function test_a_block_pasted_from_excel_is_saved_and_shown_again_as_typed(): void
+    {
+        $unit = Unit::factory()->create();
+        Machine::factory()->forUnit($unit)->create(['name' => 'MESIN LAMA', 'is_active' => false]);
+        $user = $this->userWithRole(RoleName::KoordinatorPemeliharaan, $unit);
+        $period = ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026];
+        $row = [
+            'wonum' => 'WO2001',
+            'description' => "Perbaikan pompa\nbaris kedua",
+            'type_code' => 'CM',
+            'engine_name' => 'MESIN LAMA',
+            'assetnum' => 'AS-1',
+            'work_group_code' => 'MECHD',
+            'owner_group' => 'OPS',
+            'status_code' => 'WMATL',
+            'cycle_code' => 'P1',
+            'report_date' => '2026-08-05',
+            'sched_start' => '2026-08-06',
+            'sched_finish' => '2026-08-07',
+            'waiting_reason' => 'material',
+            'priority_text' => 'High',
+            'materials' => [['description' => 'Seal pompa', 'stockcode' => 'ST-1', 'amount' => '2']],
+        ];
+
+        $this->actingAs($user)
+            ->post(route('har.input.work-order.store'), [...$period, 'rows' => [$row]])
+            ->assertSessionHasNoErrors()
+            ->assertRedirect();
+
+        // Shown as typed (an inactive machine too), so the next Simpan keeps every value.
+        $this->actingAs($user)
+            ->get(route('har.input.work-order.index', $period))
+            ->assertInertia(fn ($page) => $page->has('rows', 1)->where('rows.0', $row));
+    }
+
     public function test_rows_removed_from_the_grid_are_deleted(): void
     {
         $unit = Unit::factory()->create();

@@ -931,9 +931,11 @@ Detail penting:
 - **Work Order** — satu input dengan tab grup: WO PM / PdM / CM / ENJI (jenis
   pemeliharaan) dan WO Waiting Shutdown / Material & Jasa (alasan tunggu). Satu
   tabel `work_orders`; jangan dipecah (menghindari hitung ganda). Kode jenis,
-  work group, status, siklus diketik sebagai kode dan di-resolve server. Bidang
+  work group, status, siklus dipilih di dropdown atau ditempel sebagai kode, di-resolve server. Bidang
   dari work group (ELEC → Listrik, INST/I&C → Kontrol & Instrumen, CIV/SIPIL →
   Sipil, lainnya Mekanik). Rincian material/jasa per WO.
+  Desktop (WO & SR): lembar seperti Excel tanpa dialog, bisa tempel dari Excel, tersimpan dengan
+  tombol Simpan (2026-12-23); HP tetap daftar kartu + layar form.
 - **Service Request** — no SR, deskripsi, kategori (CM/FLM/PdM/Cancel), mesin,
   status open/close.
 - WO & SR adalah satu sumber data untuk Akses 1 dan Akses 2.
@@ -1307,7 +1309,9 @@ PdM (segera hadir)*.
   di formulir itu saja** — tidak pernah mengubah Master Mesin dan tidak lagi ditimpa
   nilai master saat dibuka/disimpan/dicetak; field yang dikosongkan kembali memakai nilai
   master. Di HP field Data Mesin kini ikut tampil & bisa diedit (sebelumnya disembunyikan
-  setelah mesin dipilih). Form Input PdM generik (Pelumas, Vibrasi, Air Pendingin, dll.)
+  setelah mesin dipilih). **Sejak 2026-12-23** blok ini tidak tampil lagi di 10 Formulir
+  Pemeliharaan (HP & desktop), hanya di 3 Formulir PdM; nilainya tetap dari Master Mesin dan
+  tetap tersimpan serta tercetak. Form Input PdM generik (Pelumas, Vibrasi, Air Pendingin, dll.)
   sudah menyimpan isian header (nama unit/pegawai dari master) per dokumen.
 - **Layout HP Patrol Check PdM** (2026-12-03): seperti Patrol Check operator — item
   dikelompokkan per Area/Objek, cukup pilih **✓ Normal / ✗ Tidak Normal** (= Ya /
@@ -2382,6 +2386,8 @@ Aturan data:
 | 2026-12-23 | **Menu Log Kegiatan (Input Project Pemeliharaan) dihapus, digabung ke Laporan Kegiatan Pemeliharaan.** Kartu di desktop & HP, halaman dan rute simpannya dihapus; link lama diarahkan. Data dipindahkan migrasi `2026_12_23_060000`: satu kegiatan = satu entri Laporan Mesin pada bulan & pembangkit yang sama, setelah entri yang sudah ada (PM → PREVENTIV, tanpa mesin → UMUM, keterangan → baris uraian; yang isinya sama persis tidak digandakan). Data lama tetap tersimpan sebagai arsip. Kolom Hasil Pekerjaan kini sampai 255 karakter. Laporan Pemeliharaan, Logbook Mutasi, Monitoring Input dan SLA membaca data di tempat barunya, per pembangkit. Project Leader tidak punya akses Akses 2, jadi hanya melihat kegiatan lewat Laporan Pemeliharaan |
 | 2026-12-23 | **HP: perpindahan layar halus (pop-up).** Menekan Semua Menu membuka layarnya sebagai pop-up dari tombol bulat di footer dan kembali ke Beranda melipatnya lagi; tab footer lain, membuka menu, dan panah kembali memakai gerakan serupa (±0,35 detik, footer tetap diam). Memakai View Transitions bawaan browser lewat Inertia (tanpa paket baru); browser lama mendapat animasi CSS sederhana, dan HP dengan "kurangi gerakan" berpindah tanpa animasi. Desktop tidak berubah. Sekaligus diperbaiki: menekan Semua Menu saat ringkasan Beranda masih dimuat tidak lagi melempar pengguna kembali ke Beranda. |
 | 2026-12-23 | **Logo PLN tampil seketika.** Logo di layar aplikasi (splash & Beranda HP, Portal, Login, halaman error & maintenance) memakai salinan kecil (10 KB, sebelumnya 131 KB) yang tertanam di kode sehingga tergambar bersama halamannya. Motif dan karakter petugas di header Beranda HP disiapkan sejak splash dan langsung tampil saat kembali ke Beranda. Dokumen, PDF, dan Excel tetap memakai `public/logo/sidebar-logo.png` ukuran penuh. |
+| 2026-12-23 | **Input Work Order & Service Request seperti Excel (desktop)**: tidak ada lagi jendela Create/Edit; semua kolom diketik langsung di tabel, dengan baris kosong yang selalu siap di bawah data. Jenis, Mesin, Work Group, Status, Siklus, Waiting dan Kategori memakai dropdown aplikasi (bukan `<select>` HTML). Blok dari Excel ditempel mulai dari sel yang diklik dan menambah baris sendiri bila lebih panjang; uraian beberapa baris, judul kolom yang ikut tersalin, tanggal `dd/mm/yyyy` / `3-Des-26`, serta kode atau nama (huruf besar/kecil bebas) dikenali. Nilai yang tidak dikenal, nomor kosong dan nomor dobel ditandai merah dan harus diperbaiki sebelum tersimpan. Material/Jasa diisi di tabel kecil di bawahnya. Data baru tersimpan saat **Simpan**. Tampilan HP dan cara server menyimpan tidak berubah. |
+| 2026-12-23 | **Formulir Pemeliharaan langsung ke isian (HP & desktop)**: blok *Data Mesin* (Merk, Type, No. Seri, No. Mesin, Daya, RPM) tidak lagi tampil di ke-10 Formulir Pemeliharaan karena datanya statis; cukup nama mesin di judul dan pilihan Mesin. *Jumlah Silinder* pindah ke judul tabel per silinder. Data mesin tetap diambil dari Master Mesin, ikut tersimpan, dan tetap tercetak di PDF. Tiga Formulir PdM (Tekanan Pembakaran, Vibrasi, Kualitas Pelumas) tidak berubah. |
 
 ## 17. Standar Teknis
 

@@ -87,6 +87,27 @@ class ServiceRequestInputTest extends TestCase
         $this->assertNull($sr->sr_category_id);
     }
 
+    public function test_a_block_pasted_from_excel_is_saved_and_shown_again_as_typed(): void
+    {
+        $unit = Unit::factory()->create();
+        Machine::factory()->forUnit($unit)->create(['name' => 'MESIN LAMA', 'is_active' => false]);
+        $user = $this->userWithRole(RoleName::KoordinatorPemeliharaan, $unit);
+        $period = ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026];
+        $rows = [
+            ['sr_number' => 'SR1', 'description' => "Bocor\nair", 'category_code' => 'CM', 'status' => 'close', 'engine_name' => 'MESIN LAMA'],
+            ['sr_number' => 'SR2', 'description' => null, 'category_code' => null, 'status' => 'open', 'engine_name' => null],
+        ];
+
+        $this->actingAs($user)
+            ->post(route('har.input.service-request.store'), [...$period, 'rows' => $rows])
+            ->assertSessionHasNoErrors()
+            ->assertRedirect();
+
+        $this->actingAs($user)
+            ->get(route('har.input.service-request.index', $period))
+            ->assertInertia(fn ($page) => $page->where('rows', $rows));
+    }
+
     public function test_rows_removed_from_the_grid_are_deleted(): void
     {
         $unit = Unit::factory()->create();

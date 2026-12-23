@@ -398,10 +398,16 @@ export function PdmFormulirPage({
     );
 
     const hasCylinders = tables.some((table) => Boolean(table.cylinders));
-    // Data Mesin is filled from Master Mesin but stays editable on every screen: it is saved in this formulir only (user, 2026-12-08).
-    const visibleIdentity = identity;
+    // Formulir Pemeliharaan open straight on the form (user, 2026-12-23): Data Mesin is static, so only the
+    // machine name shows; the values still come from Master Mesin and are saved & printed with the formulir.
+    // Formulir PdM keep the editable block (user, 2026-12-08).
+    const visibleIdentity = isHarFormulir ? [] : identity;
     const showIdentitySection =
-        visibleIdentity.length > 0 || (compact && hasCylinders);
+        visibleIdentity.length > 0 ||
+        (!isHarFormulir && compact && hasCylinders);
+    const cylinderTable = isHarFormulir
+        ? tables.find((table) => Boolean(table.cylinders))
+        : undefined;
 
     if (compact && !formOpen) {
         return (
@@ -851,6 +857,27 @@ export function PdmFormulirPage({
                                 description={
                                     compact ? undefined : table.description
                                 }
+                                action={
+                                    table === cylinderTable && (
+                                        <label className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+                                            Jumlah Silinder
+                                            <Input
+                                                type="number"
+                                                inputMode="numeric"
+                                                min={1}
+                                                max={32}
+                                                value={text('cylinders_count')}
+                                                onChange={(e) =>
+                                                    setCylinders(
+                                                        Number(e.target.value),
+                                                    )
+                                                }
+                                                disabled={!can_write}
+                                                className="h-8 w-16 text-center text-sm"
+                                            />
+                                        </label>
+                                    )
+                                }
                             >
                                 {compact ? (
                                     <MobileRowEditor<FormRow>
@@ -1196,23 +1223,29 @@ export function PdmFormulirPage({
 function Section({
     title,
     description,
+    action,
     children,
 }: {
     title: string;
     description?: string;
+    /** A small control at the right end of the heading. */
+    action?: ReactNode;
     children: ReactNode;
 }) {
     return (
         <section className="flex flex-col gap-2">
-            <div>
-                <h2 className="text-sm font-semibold text-foreground">
-                    {title}
-                </h2>
-                {description && (
-                    <p className="text-xs text-muted-foreground">
-                        {description}
-                    </p>
-                )}
+            <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                    <h2 className="text-sm font-semibold text-foreground">
+                        {title}
+                    </h2>
+                    {description && (
+                        <p className="text-xs text-muted-foreground">
+                            {description}
+                        </p>
+                    )}
+                </div>
+                {action}
             </div>
             {children}
         </section>

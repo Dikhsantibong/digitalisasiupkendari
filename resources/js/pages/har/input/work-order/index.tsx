@@ -13,34 +13,25 @@ import {
     Wrench,
     X,
 } from 'lucide-react';
-import { useCallback, useMemo, useState } from 'react';
-import DataGrid, { textEditor } from 'react-data-grid';
-import type {
-    Column,
-    ColumnOrColumnGroup,
-    RenderEditCellProps,
-} from 'react-data-grid';
-import 'react-data-grid/lib/styles.css';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ExportActions } from '@/components/export-actions';
+import {
+    filledMaterials,
+    materialProblem,
+    WoMaterialSheet,
+} from '@/components/har/wo-material-sheet';
+import type { WoMaterial as Material } from '@/components/har/wo-material-sheet';
+import { InputSheet } from '@/components/input-sheet';
 import { MobileFormScreen } from '@/components/mobile/entry-flow';
 import { StickyActionBar } from '@/components/mobile/sticky-action-bar';
 import {
     OPERASI_MONTHS,
     OperasiSelect,
 } from '@/components/operasi/filter-select';
-import { OPERASI_GRID_STYLES, useExcelPaste } from '@/components/operasi/grid';
 import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -50,20 +41,16 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { useInputSheet } from '@/hooks/use-input-sheet';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { withStored } from '@/lib/input-sheet';
+import type { SheetColumn } from '@/lib/input-sheet';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import workOrder from '@/routes/har/input/work-order';
 import type { IdName } from '@/types';
 
 type Code = { code: string; name: string };
-
-/** One material / jasa line of a waiting WO (WO Waiting Material dan Jasa, A17). */
-type Material = {
-    description: string | null;
-    stockcode: string | null;
-    amount: string | null;
-};
 
 type RowData = {
     wonum: string | null;
@@ -83,10 +70,7 @@ type RowData = {
     materials: Material[];
 };
 
-type GridRow = RowData & {
-    _key: number;
-    [key: string]: number | string | null | Material[];
-};
+type GridRow = RowData & { _key: number };
 
 type GroupKey = 'all' | 'PM' | 'PDM' | 'CM' | 'ENJI' | 'shutdown' | 'material';
 
@@ -112,14 +96,45 @@ const inGroup = (row: RowData, group: GroupKey): boolean => {
         case 'shutdown':
             return row.waiting_reason === 'shutdown';
         case 'material':
-            return (
-                row.waiting_reason === 'material' ||
-                row.waiting_reason === 'jasa'
-            );
+            return isWaitingMaterial(row);
         default:
             return (row.type_code ?? '').toUpperCase() === group;
     }
 };
+
+const blankRow = (key: number): GridRow => ({
+    _key: key,
+    wonum: null,
+    description: null,
+    type_code: null,
+    engine_name: null,
+    assetnum: null,
+    work_group_code: null,
+    owner_group: null,
+    status_code: null,
+    cycle_code: null,
+    report_date: null,
+    sched_start: null,
+    sched_finish: null,
+    waiting_reason: null,
+    priority_text: null,
+    materials: [],
+});
+
+const statusTone = (code: string): string => {
+    const value = code.toUpperCase();
+
+    if (['COMP', 'CLOSE', 'CLOSED'].includes(value)) {
+        return 'text-muted-foreground';
+    }
+
+    return ['INPRG', 'APPR'].includes(value)
+        ? 'font-medium text-emerald-700 dark:text-emerald-400'
+        : 'font-medium text-amber-700 dark:text-amber-400';
+};
+
+const isWaitingMaterial = (row: RowData): boolean =>
+    row.waiting_reason === 'material' || row.waiting_reason === 'jasa';
 
 const blankMaterial = (): Material => ({
     description: null,
@@ -152,42 +167,6 @@ const hydrate = (rows: RowData[]): GridRow[] =>
         _key: index,
     }));
 
-/**
- * A multi-line editor for the description column when editing directly in grid.
- */
-function MultilineEditor({
-    row,
-    column,
-    onRowChange,
-    onClose,
-}: RenderEditCellProps<GridRow>) {
-    const value = (row[column.key] as string | null) ?? '';
-
-    return (
-        <textarea
-            className="rdg-textarea-editor"
-            autoFocus
-            rows={4}
-            value={value}
-            onChange={(event) =>
-                onRowChange({ ...row, [column.key]: event.target.value })
-            }
-            onBlur={() => onClose(true)}
-            onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                    if (event.ctrlKey || event.metaKey) {
-                        onClose(true);
-
-                        return;
-                    }
-
-                    event.stopPropagation();
-                }
-            }}
-        />
-    );
-}
-
 export default function WorkOrderInput({
     filters,
     rows: initialRows,
@@ -198,8 +177,10 @@ export default function WorkOrderInput({
     const [nextKey, setNextKey] = useState(Math.max(initialRows.length, 1));
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
+    // Typed while a save is under way: still to be saved afterwards.
+    const changedRef = useRef(false);
 
-    // Modal state
+    // The phone's form screen (the desktop types straight into the sheet)
     const [modalOpen, setModalOpen] = useState(false);
     const compact = useCompactLayout();
     const [editingRowKey, setEditingRowKey] = useState<number | null>(null);
@@ -220,6 +201,8 @@ export default function WorkOrderInput({
         priority_text: '',
     });
     const [formMaterials, setFormMaterials] = useState<Material[]>([]);
+    // Desktop: the WO whose material / jasa lines are open under the sheet
+    const [materialKey, setMaterialKey] = useState<number | null>(null);
     const [group, setGroup] = useState<GroupKey>('all');
     const [searchQuery, setSearchQuery] = useState('');
     const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
@@ -245,6 +228,7 @@ export default function WorkOrderInput({
         setColFilters(emptyColFilters);
         setSearchQuery('');
         setMobilePage(1);
+        setMaterialKey(null);
         setDirty(false);
     }
 
@@ -455,6 +439,7 @@ export default function WorkOrderInput({
         successMessage = 'Data berhasil disimpan',
     ) => {
         setSaving(true);
+        changedRef.current = false;
         router.post(
             workOrder.store().url,
             {
@@ -466,7 +451,7 @@ export default function WorkOrderInput({
             {
                 preserveScroll: true,
                 onSuccess: () => {
-                    setDirty(false);
+                    setDirty(changedRef.current);
                     toast.success(successMessage);
                 },
                 onError: () => {
@@ -589,7 +574,8 @@ export default function WorkOrderInput({
             );
         } else {
             const newRow: GridRow = {
-                _key: nextKey,
+                // Never the key of a row added on the desktop sheet.
+                _key: Math.max(nextKey, ...rows.map((r) => r._key + 1)),
                 wonum: wonumTrimmed,
                 description: formData.description.trim() || null,
                 type_code: formData.type_code || null,
@@ -635,24 +621,15 @@ export default function WorkOrderInput({
         saveRows(nextRows, 'Work Order berhasil dihapus');
     };
 
-    // Grid edits/paste operate on the (possibly filtered) view; merge results
-    // back into the full row set by their stable _key.
-    const mergeBack = useCallback((nextDisplay: GridRow[]) => {
-        setRows((current) => {
-            const patched = new Map(nextDisplay.map((row) => [row._key, row]));
-
-            return current.map((row) => patched.get(row._key) ?? row);
-        });
-        setDirty(true);
-    }, []);
-
-    const ROW_HEIGHT = 56;
-    const gridHeight = Math.max(
-        Math.min(displayRows.length * ROW_HEIGHT + 44, 680),
-        450,
-    );
-
     const visit = (patch: Partial<Props['filters']>) => {
+        if (
+            !compact &&
+            dirty &&
+            !window.confirm('Perubahan belum disimpan akan hilang. Lanjutkan?')
+        ) {
+            return;
+        }
+
         router.get(
             workOrder.index().url,
             { ...filters, ...patch },
@@ -660,334 +637,228 @@ export default function WorkOrderInput({
         );
     };
 
-    const columns = useMemo<readonly ColumnOrColumnGroup<GridRow>[]>(() => {
-        const cols: Column<GridRow>[] = [
+    const columns = useMemo<SheetColumn[]>(() => {
+        const codes = (items: Code[], key: keyof RowData) =>
+            withStored(
+                items.map((item) => ({
+                    value: item.code,
+                    label: item.code,
+                    name: item.name,
+                })),
+                initialRows.map((row) => row[key] as string | null),
+            );
+
+        return [
             {
                 key: 'wonum',
-                name: 'WONUM',
-                width: 140,
-                minWidth: 110,
-                resizable: true,
-                editable: can_write,
-                renderEditCell: textEditor,
-                headerCellClass: 'rdg-sub-header',
-                renderCell: ({ row }) => (
-                    <span className="font-semibold text-foreground">
-                        {row.wonum || '—'}
-                    </span>
-                ),
+                label: 'WONUM',
+                type: 'text',
+                width: 120,
+                maxLength: 100,
             },
             {
                 key: 'description',
-                name: 'Deskripsi',
-                width: 'minmax(260px, 2fr)',
-                minWidth: 220,
-                resizable: true,
-                editable: can_write,
-                renderEditCell: MultilineEditor,
-                headerCellClass: 'rdg-sub-header',
-                cellClass: 'rdg-wrap-cell',
-                renderCell: ({ row }) => (
-                    <div
-                        className="py-1 text-xs leading-snug break-words whitespace-pre-wrap"
-                        title={row.description ?? ''}
-                    >
-                        {row.description || (
-                            <span className="text-muted-foreground">—</span>
-                        )}
-                    </div>
-                ),
+                label: 'Deskripsi',
+                type: 'multiline',
+                width: 300,
+                maxLength: 1000,
             },
             {
                 key: 'type_code',
-                name: 'Jenis',
-                width: 110,
-                minWidth: 90,
-                resizable: true,
-                editable: can_write,
-                headerCellClass: 'rdg-sub-header',
-                renderCell: ({ row }) =>
-                    row.type_code ? (
-                        <Badge
-                            variant="outline"
-                            className="bg-muted/60 text-xs font-medium"
-                        >
-                            {row.type_code}
-                        </Badge>
-                    ) : (
-                        <span className="text-muted-foreground">—</span>
-                    ),
+                label: 'Jenis',
+                type: 'select',
+                width: 80,
+                options: codes(options.maintenance_types, 'type_code'),
             },
             {
                 key: 'engine_name',
-                name: 'Mesin',
-                width: 'minmax(150px, 1fr)',
-                minWidth: 130,
-                resizable: true,
-                editable: can_write,
-                renderEditCell: textEditor,
-                headerCellClass: 'rdg-sub-header',
-                renderCell: ({ row }) => (
-                    <span>
-                        {row.engine_name || (
-                            <span className="text-muted-foreground">—</span>
-                        )}
-                    </span>
+                label: 'Mesin',
+                type: 'select',
+                width: 150,
+                options: withStored(
+                    options.machines.map((machine) => ({
+                        value: machine.name,
+                        label: machine.name,
+                    })),
+                    initialRows.map((row) => row.engine_name),
                 ),
             },
             {
                 key: 'assetnum',
-                name: 'Assetnum',
-                width: 150,
-                minWidth: 110,
-                resizable: true,
-                editable: can_write,
-                renderEditCell: textEditor,
-                headerCellClass: 'rdg-sub-header',
-                renderCell: ({ row }) => (
-                    <span className="text-xs">{row.assetnum || '—'}</span>
-                ),
+                label: 'Assetnum',
+                type: 'text',
+                width: 120,
+                maxLength: 100,
             },
             {
                 key: 'work_group_code',
-                name: 'Work Group',
-                width: 130,
-                minWidth: 100,
-                resizable: true,
-                editable: can_write,
-                headerCellClass: 'rdg-sub-header',
-                renderCell: ({ row }) =>
-                    row.work_group_code ? (
-                        <Badge
-                            variant="secondary"
-                            className="text-xs font-normal"
-                        >
-                            {row.work_group_code}
-                        </Badge>
-                    ) : (
-                        <span className="text-muted-foreground">—</span>
-                    ),
+                label: 'Work Group',
+                type: 'select',
+                width: 96,
+                options: codes(options.work_groups, 'work_group_code'),
             },
             {
                 key: 'owner_group',
-                name: 'Owner Group',
-                width: 110,
-                minWidth: 90,
-                resizable: true,
-                editable: can_write,
-                renderEditCell: textEditor,
-                headerCellClass: 'rdg-sub-header',
-                renderCell: ({ row }) => (
-                    <span className="text-xs">{row.owner_group || '—'}</span>
-                ),
+                label: 'Owner Group',
+                type: 'text',
+                width: 96,
+                maxLength: 50,
             },
             {
                 key: 'status_code',
-                name: 'Status',
-                width: 120,
-                minWidth: 100,
-                resizable: true,
-                editable: can_write,
-                headerCellClass: 'rdg-sub-header',
-                renderCell: ({ row }) => {
-                    if (!row.status_code) {
-                        return <span className="text-muted-foreground">—</span>;
-                    }
-
-                    const val = row.status_code.toUpperCase();
-                    const isComp =
-                        val === 'COMP' || val === 'CLOSE' || val === 'CLOSED';
-                    const isInprg = val === 'INPRG' || val === 'APPR';
-
-                    return (
-                        <span
-                            className={cn(
-                                'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium',
-                                isComp
-                                    ? 'border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                                    : isInprg
-                                      ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-400'
-                                      : 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-400',
-                            )}
-                        >
-                            <span
-                                className={cn(
-                                    'mr-1.5 size-1.5 rounded-full',
-                                    isComp
-                                        ? 'bg-slate-400'
-                                        : isInprg
-                                          ? 'bg-emerald-500'
-                                          : 'bg-amber-500',
-                                )}
-                            />
-                            {row.status_code}
-                        </span>
-                    );
-                },
+                label: 'Status',
+                type: 'select',
+                width: 96,
+                options: codes(options.statuses, 'status_code'),
+                tone: statusTone,
             },
             {
                 key: 'cycle_code',
-                name: 'Siklus',
-                width: 100,
-                minWidth: 80,
-                resizable: true,
-                editable: can_write,
-                headerCellClass: 'rdg-sub-header',
-                renderCell: ({ row }) =>
-                    row.cycle_code ? (
-                        <Badge variant="outline" className="text-xs">
-                            {row.cycle_code}
-                        </Badge>
-                    ) : (
-                        <span className="text-muted-foreground">—</span>
-                    ),
+                label: 'Siklus',
+                type: 'select',
+                width: 72,
+                options: codes(options.cycles, 'cycle_code'),
             },
             {
                 key: 'report_date',
-                name: 'Report Date',
-                width: 110,
-                minWidth: 100,
-                resizable: true,
-                editable: can_write,
-                renderEditCell: textEditor,
-                headerCellClass: 'rdg-sub-header',
-                renderCell: ({ row }) => <span>{row.report_date || '—'}</span>,
+                label: 'Report Date',
+                type: 'date',
+                width: 124,
             },
             {
                 key: 'sched_start',
-                name: 'Sched Start',
-                width: 110,
-                minWidth: 100,
-                resizable: true,
-                editable: can_write,
-                renderEditCell: textEditor,
-                headerCellClass: 'rdg-sub-header',
-                renderCell: ({ row }) => <span>{row.sched_start || '—'}</span>,
+                label: 'Sched Start',
+                type: 'date',
+                width: 124,
             },
             {
                 key: 'sched_finish',
-                name: 'Sched Finish',
-                width: 110,
-                minWidth: 100,
-                resizable: true,
-                editable: can_write,
-                renderEditCell: textEditor,
-                headerCellClass: 'rdg-sub-header',
-                renderCell: ({ row }) => <span>{row.sched_finish || '—'}</span>,
+                label: 'Sched Finish',
+                type: 'date',
+                width: 124,
             },
             {
                 key: 'waiting_reason',
-                name: 'Waiting',
-                width: 130,
-                minWidth: 110,
-                resizable: true,
-                editable: can_write,
-                headerCellClass: 'rdg-sub-header',
-                renderCell: ({ row }) => (
-                    <span className="text-xs font-medium text-amber-600 dark:text-amber-400">
-                        {row.waiting_reason || (
-                            <span className="font-normal text-muted-foreground">
-                                —
-                            </span>
-                        )}
-                    </span>
-                ),
+                label: 'Waiting',
+                type: 'select',
+                width: 150,
+                options: options.waiting_reasons,
+                tone: () => 'text-amber-700 dark:text-amber-400',
             },
             {
                 key: 'priority_text',
-                name: 'WO Prior Text',
-                width: 120,
-                minWidth: 100,
-                resizable: true,
-                editable: can_write,
-                renderEditCell: textEditor,
-                headerCellClass: 'rdg-sub-header',
-                renderCell: ({ row }) => (
-                    <span className="text-xs">{row.priority_text || '—'}</span>
-                ),
-            },
-            {
-                key: 'materials',
-                name: 'Material/Jasa',
-                width: 130,
-                minWidth: 110,
-                resizable: true,
-                editable: false,
-                headerCellClass: 'rdg-sub-header',
-                renderCell: ({ row }) =>
-                    row.materials.length > 0 ? (
-                        <span
-                            className="text-xs"
-                            title={row.materials
-                                .map((m) =>
-                                    [m.description, m.stockcode, m.amount]
-                                        .filter(Boolean)
-                                        .join(' · '),
-                                )
-                                .join('\n')}
-                        >
-                            {row.materials.length} item
-                        </span>
-                    ) : (
-                        <span className="text-muted-foreground">—</span>
-                    ),
+                label: 'WO Prior Text',
+                type: 'text',
+                width: 110,
+                maxLength: 100,
             },
         ];
+    }, [options, initialRows]);
 
-        if (can_write) {
-            cols.push({
-                key: 'actions',
-                name: 'Aksi',
-                width: 86,
-                minWidth: 86,
-                resizable: false,
-                headerCellClass: 'rdg-sub-header text-center',
-                cellClass: 'text-center',
-                renderCell: ({ row }) => (
-                    <div className="flex items-center justify-center gap-1">
-                        <button
-                            type="button"
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                openEditModal(row);
-                            }}
-                            title="Edit Work Order"
-                            aria-label="Edit baris"
-                            className="rounded p-1 text-primary transition-colors hover:bg-primary/10"
-                        >
-                            <Pencil className="size-4" />
-                        </button>
-                        <button
-                            type="button"
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                handleDeleteRow(row);
-                            }}
-                            title="Hapus Work Order"
-                            aria-label="Hapus baris"
-                            className="rounded p-1 text-destructive transition-colors hover:bg-destructive/10"
-                        >
-                            <Trash2 className="size-4" />
-                        </button>
-                    </div>
-                ),
-            });
+    // A row typed on a group's tab starts as part of that group.
+    const seed = useMemo((): Record<string, string | null> => {
+        if (group === 'shutdown' || group === 'material') {
+            return { waiting_reason: group };
         }
 
-        return cols;
-    }, [can_write]);
+        const type = options.maintenance_types.find(
+            (item) => item.code.toUpperCase() === group,
+        );
 
-    const { onSelectedCellChange, onPaste } = useExcelPaste<GridRow>({
+        return type ? { type_code: type.code } : {};
+    }, [group, options.maintenance_types]);
+
+    const markDirty = useCallback(() => {
+        changedRef.current = true;
+        setDirty(true);
+    }, []);
+    const sheet = useInputSheet<GridRow>({
+        rows,
+        setRows,
+        onDirty: markDirty,
         columns,
-        rows: displayRows,
-        onChange: mergeBack,
+        numberKey: 'wonum',
+        matching: displayRows,
+        filterKey: JSON.stringify([signature, group, searchQuery, colFilters]),
+        blank: blankRow,
+        seed,
     });
+
+    const saveSheet = () => {
+        const ready = sheet.rowsToSave();
+
+        if (!ready) {
+            return;
+        }
+
+        const wrong = ready.find((row) => materialProblem(row.materials));
+
+        if (wrong) {
+            setMaterialKey(wrong._key);
+            toast.error(
+                `Belum disimpan: WO ${wrong.wonum} — ${materialProblem(wrong.materials)}.`,
+            );
+
+            return;
+        }
+
+        saveRows(
+            ready.map((row) => ({
+                ...row,
+                materials: filledMaterials(row.materials),
+            })),
+            'Perubahan berhasil disimpan',
+        );
+    };
+
+    const resetSheet = () => {
+        if (window.confirm('Batalkan semua perubahan yang belum disimpan?')) {
+            setRows(hydrate(initialRows));
+            setDirty(false);
+        }
+    };
+
+    const materialRow = rows.find((row) => row._key === materialKey) ?? null;
+    const materialColumn = useMemo(
+        () => ({
+            label: 'Material/Jasa',
+            width: 100,
+            render: (row: GridRow) => {
+                const count = filledMaterials(row.materials).length;
+
+                return isWaitingMaterial(row) || count > 0 ? (
+                    <button
+                        type="button"
+                        onClick={() =>
+                            setMaterialKey((key) =>
+                                key === row._key ? null : row._key,
+                            )
+                        }
+                        aria-expanded={row._key === materialKey}
+                        className={cn(
+                            'rounded px-2 py-1 text-xs font-medium text-primary hover:bg-primary/10',
+                            row._key === materialKey && 'bg-primary/10',
+                        )}
+                    >
+                        {count > 0 ? `${count} item` : 'Isi'}
+                    </button>
+                ) : null;
+            },
+        }),
+        [materialKey],
+    );
 
     const codeList = (label: string, items: Code[]) =>
         items.length > 0 && (
             <div>
                 <span className="font-medium">{label}:</span>{' '}
-                {items.map((i) => i.code).join(', ')}
+                {items
+                    .map((i) =>
+                        i.name && i.name !== i.code
+                            ? `${i.code} (${i.name})`
+                            : i.code,
+                    )
+                    .join(', ')}
             </div>
         );
 
@@ -1506,26 +1377,6 @@ export default function WorkOrderInput({
                     </p>
                 </div>
             )}
-
-            {!compact && (
-                <DialogFooter className="gap-2 pt-2 sm:gap-0">
-                    <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setModalOpen(false)}
-                    >
-                        Batal
-                    </Button>
-                    <Button type="submit" size="sm" disabled={saving}>
-                        {saving
-                            ? 'Menyimpan…'
-                            : editingRowKey !== null
-                              ? 'Perbarui'
-                              : 'Simpan'}
-                    </Button>
-                </DialogFooter>
-            )}
         </form>
     );
 
@@ -1541,7 +1392,7 @@ export default function WorkOrderInput({
                 {!compact && (
                     <PageHeader
                         title="Work Order"
-                        description="Kelola daftar Work Order per unit & periode. Gunakan tombol Create untuk menambah data baru atau klik ikon edit/dobel klik baris untuk mengubah."
+                        description="Ketik langsung di tabel seperti Excel, atau salin dari Excel lalu tempel (Ctrl+V) mulai dari sel yang diklik. Data tersimpan setelah menekan Simpan."
                     />
                 )}
 
@@ -1919,7 +1770,7 @@ export default function WorkOrderInput({
                             aria-label="Kelompok Work Order"
                         >
                             {WO_GROUPS.map((item) => {
-                                const count = rows.filter((row) =>
+                                const count = sheet.filled.filter((row) =>
                                     inGroup(row, item.key),
                                 ).length;
                                 const active = group === item.key;
@@ -2120,7 +1971,7 @@ export default function WorkOrderInput({
                                     onClick={resetAllFilters}
                                 >
                                     Reset Filter ({displayRows.length}/
-                                    {rows.length})
+                                    {sheet.filled.length})
                                 </Button>
                             )}
                             {dirty && !saving && (
@@ -2144,31 +1995,29 @@ export default function WorkOrderInput({
                             >
                                 {can_write && (
                                     <>
-                                        <Button
-                                            onClick={openCreateModal}
-                                            className="gap-1.5 shadow-xs"
-                                        >
-                                            <Plus className="size-4" />
-                                            Create Work Order
-                                        </Button>
                                         {dirty && (
                                             <Button
-                                                onClick={() =>
-                                                    saveRows(
-                                                        rows,
-                                                        'Perubahan berhasil disimpan',
-                                                    )
-                                                }
+                                                onClick={resetSheet}
                                                 disabled={saving}
-                                                variant="secondary"
-                                                className="gap-1.5"
+                                                variant="outline"
+                                                className="gap-1.5 text-muted-foreground"
                                             >
-                                                <Save className="size-4" />
-                                                {saving
-                                                    ? 'Menyimpan…'
-                                                    : 'Simpan Perubahan'}
+                                                <RotateCcw className="size-4" />
+                                                Reset
                                             </Button>
                                         )}
+                                        <Button
+                                            onClick={saveSheet}
+                                            disabled={saving || !dirty}
+                                            className="gap-1.5"
+                                        >
+                                            <Save className="size-4" />
+                                            {saving
+                                                ? 'Menyimpan…'
+                                                : dirty
+                                                  ? 'Simpan'
+                                                  : 'Tersimpan'}
+                                        </Button>
                                     </>
                                 )}
                             </ExportActions>
@@ -2176,7 +2025,46 @@ export default function WorkOrderInput({
                     </>
                 )}
 
-                {displayRows.length === 0 ? (
+                {!compact ? (
+                    <>
+                        <InputSheet
+                            label="Work Order"
+                            columns={columns}
+                            rows={sheet.visible}
+                            nextKey={sheet.nextKey}
+                            blank={blankRow}
+                            extra={materialColumn}
+                            canWrite={can_write}
+                            problems={sheet.problems}
+                            onPatch={sheet.patch}
+                            onRemove={sheet.remove}
+                            empty={
+                                hasActiveFilter
+                                    ? 'Tidak ada Work Order yang cocok dengan filter.'
+                                    : 'Belum ada Work Order pada periode ini.'
+                            }
+                        />
+                        {materialRow && (
+                            <WoMaterialSheet
+                                key={materialRow._key}
+                                title={`WO ${materialRow.wonum ?? '(tanpa nomor)'}`}
+                                lines={materialRow.materials}
+                                canWrite={can_write}
+                                onChange={(materials) => {
+                                    setRows((current) =>
+                                        current.map((row) =>
+                                            row._key === materialRow._key
+                                                ? { ...row, materials }
+                                                : row,
+                                        ),
+                                    );
+                                    markDirty();
+                                }}
+                                onClose={() => setMaterialKey(null)}
+                            />
+                        )}
+                    </>
+                ) : displayRows.length === 0 ? (
                     <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border bg-card/60 p-8 text-center md:p-12">
                         <div className="mb-3 flex size-11 items-center justify-center rounded-full bg-primary/10 text-primary">
                             <ClipboardList className="size-5" />
@@ -2214,7 +2102,7 @@ export default function WorkOrderInput({
                             </div>
                         )}
                     </div>
-                ) : compact ? (
+                ) : (
                     /* High-Density Mobile Card List + Pagination for Large Datasets */
                     <div className="flex flex-col gap-2">
                         <ul className="flex flex-col gap-2">
@@ -2381,55 +2269,6 @@ export default function WorkOrderInput({
                             </div>
                         )}
                     </div>
-                ) : (
-                    <div
-                        className="operasi-grid w-full overflow-hidden rounded-md border border-border"
-                        onPaste={onPaste}
-                    >
-                        <style>{OPERASI_GRID_STYLES}</style>
-                        <style>{`
-                            .operasi-grid, .operasi-grid .rdg {
-                                width: 100% !important;
-                            }
-                            .rdg-textarea-editor {
-                                position: absolute;
-                                inset: 0;
-                                z-index: 5;
-                                width: 100%;
-                                min-height: 100%;
-                                height: 6.5rem;
-                                resize: vertical;
-                                padding: 4px 6px;
-                                font: inherit;
-                                line-height: 1.35;
-                                color: inherit;
-                                background: var(--popover, #fff);
-                                border: 2px solid var(--ring, #6366f1);
-                                border-radius: 4px;
-                                box-shadow: 0 6px 18px rgb(0 0 0 / 0.18);
-                                outline: none;
-                            }
-                            .rdg-wrap-cell {
-                                align-content: start;
-                            }
-                        `}</style>
-                        <DataGrid
-                            className="rdg-light w-full"
-                            style={{ blockSize: `${gridHeight}px` }}
-                            rowHeight={ROW_HEIGHT}
-                            columns={columns}
-                            rows={displayRows}
-                            rowKeyGetter={(row) => row._key}
-                            onRowsChange={(next) => mergeBack(next)}
-                            onSelectedCellChange={onSelectedCellChange}
-                            onCellDoubleClick={({ row }) => {
-                                if (can_write) {
-                                    openEditModal(row);
-                                }
-                            }}
-                            defaultColumnOptions={{ resizable: true }}
-                        />
-                    </div>
                 )}
 
                 {!compact && (
@@ -2444,13 +2283,9 @@ export default function WorkOrderInput({
                         <div>
                             <span className="font-medium">Waiting:</span>{' '}
                             {options.waiting_reasons
-                                .map((r) => r.value)
+                                .map((r) => r.label)
                                 .join(', ')}
                         </div>
-                        <p className="pt-1">
-                            Tip: Klik dua kali pada baris tabel atau klik ikon
-                            pensil untuk mengubah data.
-                        </p>
                     </div>
                 )}
             </div>
@@ -2479,57 +2314,36 @@ export default function WorkOrderInput({
                 </StickyActionBar>
             )}
 
-            {compact ? (
-                modalOpen && (
-                    <MobileFormScreen
-                        title={
-                            editingRowKey !== null
-                                ? 'Edit Work Order'
-                                : 'Work Order baru'
-                        }
-                        subtitle="Work Order"
-                        onBack={() => setModalOpen(false)}
-                        formId="wo-form"
-                        saving={saving}
-                        canWrite={can_write}
-                        onDelete={
-                            editingRowKey !== null
-                                ? () => {
-                                      const row = rows.find(
-                                          (r) => r._key === editingRowKey,
-                                      );
+            {compact && modalOpen && (
+                <MobileFormScreen
+                    title={
+                        editingRowKey !== null
+                            ? 'Edit Work Order'
+                            : 'Work Order baru'
+                    }
+                    subtitle="Work Order"
+                    onBack={() => setModalOpen(false)}
+                    formId="wo-form"
+                    saving={saving}
+                    canWrite={can_write}
+                    onDelete={
+                        editingRowKey !== null
+                            ? () => {
+                                  const row = rows.find(
+                                      (r) => r._key === editingRowKey,
+                                  );
 
-                                      if (row) {
-                                          setModalOpen(false);
-                                          handleDeleteRow(row);
-                                      }
+                                  if (row) {
+                                      setModalOpen(false);
+                                      handleDeleteRow(row);
                                   }
-                                : undefined
-                        }
-                        deleteLabel="Hapus Work Order"
-                    >
-                        {modalForm}
-                    </MobileFormScreen>
-                )
-            ) : (
-                <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-                    <DialogContent className="max-h-[92vh] max-w-2xl overflow-y-auto p-4 sm:p-6">
-                        <DialogHeader className="space-y-1">
-                            <DialogTitle className="text-base sm:text-lg">
-                                {editingRowKey !== null
-                                    ? 'Edit Work Order'
-                                    : 'Create Work Order'}
-                            </DialogTitle>
-                            <DialogDescription className="text-xs">
-                                {editingRowKey !== null
-                                    ? 'Perbarui rincian data Work Order di bawah ini.'
-                                    : 'Isi formulir berikut untuk menambahkan Work Order baru.'}
-                            </DialogDescription>
-                        </DialogHeader>
-
-                        {modalForm}
-                    </DialogContent>
-                </Dialog>
+                              }
+                            : undefined
+                    }
+                    deleteLabel="Hapus Work Order"
+                >
+                    {modalForm}
+                </MobileFormScreen>
             )}
         </>
     );

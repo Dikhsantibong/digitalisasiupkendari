@@ -26,7 +26,7 @@ User (2026-12-21): every Pengusahaan menu (Operasi, Pemeliharaan, Logistik, K3) 
 
 ## Excel copy & paste on Input Operasi tables (2026-12-22)
 
-- `resources/js/components/sheet-clipboard.tsx` (logic in `resources/js/lib/sheet-clipboard.ts`) gives every hand-built `<table>` on `pengusahaan/operasi/*` Excel-style block select, Ctrl+C (TSV + HTML) and Ctrl+V. `AppLayout` wraps only those pages (`SHEET_CLIPBOARD_PAGES`), desktop only — the phone layout is untouched.
+- `resources/js/components/sheet-clipboard.tsx` (logic in `resources/js/lib/sheet-clipboard.ts`) gives every hand-built `<table>` on `pengusahaan/operasi/*` Excel-style block select, Ctrl+C (TSV + HTML) and Ctrl+V. `AppLayout` wraps only those pages and har/input/work-order + service-request (`SHEET_CLIPBOARD_PAGES`; their paste is `InputSheet`'s own, see pages-har.md), desktop only — the phone layout is untouched.
 - Paste runs in React's `onPaste` on the wrapper, so a whole block renders once; a page whose onChange reads the last render's rows is retried per field afterwards. Don't move paste back to a document listener with a `flushSync` per field: a 31×30 month took ~34 s that way.
 - It writes through the native value setter + `input`/`change` events, so pages need no changes. A cell without an enabled, non-readonly field (TOTAL, computed) is skipped. Opt a table out with `data-sheet-clipboard="off"`, a field with `data-copy-skip`.
 - `OperasiGrid` (react-data-grid) has its own block range + copy in `components/operasi/grid.tsx` (`useExcelPaste`), keyed by `aria-rowindex`/`aria-colindex`.

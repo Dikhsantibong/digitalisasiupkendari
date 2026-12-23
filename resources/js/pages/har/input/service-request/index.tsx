@@ -13,34 +13,19 @@ import {
     Wrench,
     X,
 } from 'lucide-react';
-import { useCallback, useMemo, useState } from 'react';
-import DataGrid, { textEditor } from 'react-data-grid';
-import type {
-    Column,
-    ColumnOrColumnGroup,
-    RenderEditCellProps,
-} from 'react-data-grid';
-import 'react-data-grid/lib/styles.css';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ExportActions } from '@/components/export-actions';
+import { InputSheet } from '@/components/input-sheet';
 import { MobileFormScreen } from '@/components/mobile/entry-flow';
 import { StickyActionBar } from '@/components/mobile/sticky-action-bar';
 import {
     OPERASI_MONTHS,
     OperasiSelect,
 } from '@/components/operasi/filter-select';
-import { OPERASI_GRID_STYLES, useExcelPaste } from '@/components/operasi/grid';
 import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -50,7 +35,10 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { useInputSheet } from '@/hooks/use-input-sheet';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { withStored } from '@/lib/input-sheet';
+import type { SheetColumn } from '@/lib/input-sheet';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import serviceRequest from '@/routes/har/input/service-request';
@@ -66,10 +54,7 @@ type RowData = {
     engine_name: string | null;
 };
 
-type GridRow = RowData & {
-    _key: number;
-    [key: string]: number | string | null;
-};
+type GridRow = RowData & { _key: number };
 
 type Props = {
     filters: { unit_id: number; month: number; year: number };
@@ -86,44 +71,25 @@ type Props = {
 
 const NONE_VALUE = '__none__';
 
+const blankRow = (key: number): GridRow => ({
+    _key: key,
+    sr_number: null,
+    description: null,
+    category_code: null,
+    status: null,
+    engine_name: null,
+});
+
+/** A new SR is open until told otherwise. */
+const seed = { status: 'open' };
+
+const statusTone = (status: string): string =>
+    status.toLowerCase().startsWith('close')
+        ? 'text-muted-foreground'
+        : 'font-medium text-emerald-700 dark:text-emerald-400';
+
 const hydrate = (rows: RowData[]): GridRow[] =>
     rows.map((row, index) => ({ ...row, _key: index }));
-
-/**
- * A multi-line editor for the description column when pasting or editing directly.
- */
-function MultilineEditor({
-    row,
-    column,
-    onRowChange,
-    onClose,
-}: RenderEditCellProps<GridRow>) {
-    const value = (row[column.key] as string | null) ?? '';
-
-    return (
-        <textarea
-            className="rdg-textarea-editor"
-            autoFocus
-            rows={4}
-            value={value}
-            onChange={(event) =>
-                onRowChange({ ...row, [column.key]: event.target.value })
-            }
-            onBlur={() => onClose(true)}
-            onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                    if (event.ctrlKey || event.metaKey) {
-                        onClose(true);
-
-                        return;
-                    }
-
-                    event.stopPropagation();
-                }
-            }}
-        />
-    );
-}
 
 export default function ServiceRequestInput({
     filters,
@@ -135,8 +101,10 @@ export default function ServiceRequestInput({
     const [nextKey, setNextKey] = useState(Math.max(initialRows.length, 1));
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
+    // Typed while a save is under way: still to be saved afterwards.
+    const changedRef = useRef(false);
 
-    // Modal state
+    // The phone's form screen (the desktop types straight into the sheet)
     const [modalOpen, setModalOpen] = useState(false);
     const compact = useCompactLayout();
     const [editingRowKey, setEditingRowKey] = useState<number | null>(null);
@@ -272,6 +240,7 @@ export default function ServiceRequestInput({
         successMessage = 'Data berhasil disimpan',
     ) => {
         setSaving(true);
+        changedRef.current = false;
         router.post(
             serviceRequest.store().url,
             {
@@ -283,7 +252,7 @@ export default function ServiceRequestInput({
             {
                 preserveScroll: true,
                 onSuccess: () => {
-                    setDirty(false);
+                    setDirty(changedRef.current);
                     toast.success(successMessage);
                 },
                 onError: () => {
@@ -359,7 +328,8 @@ export default function ServiceRequestInput({
             );
         } else {
             const newRow: GridRow = {
-                _key: nextKey,
+                // Never the key of a row added on the desktop sheet.
+                _key: Math.max(nextKey, ...rows.map((r) => r._key + 1)),
                 sr_number: srTrimmed,
                 description: formData.description.trim() || null,
                 category_code: formData.category_code || null,
@@ -398,24 +368,15 @@ export default function ServiceRequestInput({
         saveRows(nextRows, 'Service Request berhasil dihapus');
     };
 
-    // Grid edits/paste operate on the (possibly filtered) view; merge results
-    // back into the full row set by their stable _key.
-    const mergeBack = useCallback((nextDisplay: GridRow[]) => {
-        setRows((current) => {
-            const patched = new Map(nextDisplay.map((row) => [row._key, row]));
-
-            return current.map((row) => patched.get(row._key) ?? row);
-        });
-        setDirty(true);
-    }, []);
-
-    const ROW_HEIGHT = 56;
-    const gridHeight = Math.max(
-        Math.min(displayRows.length * ROW_HEIGHT + 44, 680),
-        450,
-    );
-
     const visit = (patch: Partial<Props['filters']>) => {
+        if (
+            !compact &&
+            dirty &&
+            !window.confirm('Perubahan belum disimpan akan hilang. Lanjutkan?')
+        ) {
+            return;
+        }
+
         router.get(
             serviceRequest.index().url,
             { ...filters, ...patch },
@@ -423,171 +384,91 @@ export default function ServiceRequestInput({
         );
     };
 
-    const columns = useMemo<readonly ColumnOrColumnGroup<GridRow>[]>(() => {
-        const cols: Column<GridRow>[] = [
+    const columns = useMemo<SheetColumn[]>(
+        () => [
             {
                 key: 'sr_number',
-                name: 'No. SR',
-                width: 170,
-                minWidth: 130,
-                resizable: true,
-                editable: can_write,
-                renderEditCell: textEditor,
-                headerCellClass: 'rdg-sub-header',
-                renderCell: ({ row }) => (
-                    <span className="font-semibold text-foreground">
-                        {row.sr_number || '—'}
-                    </span>
-                ),
+                label: 'No. SR',
+                type: 'text',
+                width: 160,
+                maxLength: 100,
             },
             {
                 key: 'description',
-                name: 'Deskripsi',
-                width: 'minmax(280px, 2fr)',
-                minWidth: 220,
-                resizable: true,
-                editable: can_write,
-                renderEditCell: MultilineEditor,
-                headerCellClass: 'rdg-sub-header',
-                cellClass: 'rdg-wrap-cell',
-                renderCell: ({ row }) => (
-                    <div
-                        className="py-1 text-xs leading-snug break-words whitespace-pre-wrap"
-                        title={row.description ?? ''}
-                    >
-                        {row.description || (
-                            <span className="text-muted-foreground">—</span>
-                        )}
-                    </div>
-                ),
+                label: 'Deskripsi',
+                type: 'multiline',
+                width: 320,
+                maxLength: 1000,
             },
             {
                 key: 'category_code',
-                name: 'Kategori',
-                width: 140,
-                minWidth: 110,
-                resizable: true,
-                editable: can_write,
-                headerCellClass: 'rdg-sub-header',
-                renderCell: ({ row }) => {
-                    if (!row.category_code) {
-                        return <span className="text-muted-foreground">—</span>;
-                    }
-
-                    return (
-                        <Badge
-                            variant="outline"
-                            className="bg-muted/60 text-xs font-medium"
-                        >
-                            {row.category_code}
-                        </Badge>
-                    );
-                },
+                label: 'Kategori',
+                type: 'select',
+                width: 130,
+                options: withStored(
+                    options.categories.map((category) => ({
+                        value: category.code,
+                        label: category.code,
+                        name: category.name,
+                    })),
+                    initialRows.map((row) => row.category_code),
+                ),
             },
             {
                 key: 'status',
-                name: 'Status',
-                width: 120,
-                minWidth: 100,
-                resizable: true,
-                editable: can_write,
-                headerCellClass: 'rdg-sub-header',
-                renderCell: ({ row }) => {
-                    const val = row.status?.toLowerCase();
-                    const isClosed = val === 'close' || val === 'closed';
-
-                    return (
-                        <span
-                            className={cn(
-                                'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium',
-                                isClosed
-                                    ? 'border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                                    : 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-400',
-                            )}
-                        >
-                            <span
-                                className={cn(
-                                    'mr-1.5 size-1.5 rounded-full',
-                                    isClosed
-                                        ? 'bg-slate-400'
-                                        : 'bg-emerald-500',
-                                )}
-                            />
-                            {row.status
-                                ? row.status.charAt(0).toUpperCase() +
-                                  row.status.slice(1)
-                                : 'Open'}
-                        </span>
-                    );
-                },
+                label: 'Status',
+                type: 'select',
+                width: 110,
+                options: options.statuses,
+                tone: statusTone,
             },
             {
                 key: 'engine_name',
-                name: 'Mesin',
-                width: 'minmax(160px, 1fr)',
-                minWidth: 140,
-                resizable: true,
-                editable: can_write,
-                renderEditCell: textEditor,
-                headerCellClass: 'rdg-sub-header',
-                renderCell: ({ row }) => (
-                    <span>
-                        {row.engine_name || (
-                            <span className="text-muted-foreground">—</span>
-                        )}
-                    </span>
+                label: 'Mesin',
+                type: 'select',
+                width: 200,
+                options: withStored(
+                    options.machines.map((machine) => ({
+                        value: machine.name,
+                        label: machine.name,
+                    })),
+                    initialRows.map((row) => row.engine_name),
                 ),
             },
-        ];
+        ],
+        [options, initialRows],
+    );
 
-        if (can_write) {
-            cols.push({
-                key: 'actions',
-                name: 'Aksi',
-                width: 86,
-                minWidth: 86,
-                resizable: false,
-                headerCellClass: 'rdg-sub-header text-center',
-                cellClass: 'text-center',
-                renderCell: ({ row }) => (
-                    <div className="flex items-center justify-center gap-1">
-                        <button
-                            type="button"
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                openEditModal(row);
-                            }}
-                            title="Edit Service Request"
-                            aria-label="Edit baris"
-                            className="rounded p-1 text-primary transition-colors hover:bg-primary/10"
-                        >
-                            <Pencil className="size-4" />
-                        </button>
-                        <button
-                            type="button"
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                handleDeleteRow(row);
-                            }}
-                            title="Hapus Service Request"
-                            aria-label="Hapus baris"
-                            className="rounded p-1 text-destructive transition-colors hover:bg-destructive/10"
-                        >
-                            <Trash2 className="size-4" />
-                        </button>
-                    </div>
-                ),
-            });
-        }
-
-        return cols;
-    }, [can_write]);
-
-    const { onSelectedCellChange, onPaste } = useExcelPaste<GridRow>({
+    const markDirty = useCallback(() => {
+        changedRef.current = true;
+        setDirty(true);
+    }, []);
+    const sheet = useInputSheet<GridRow>({
+        rows,
+        setRows,
+        onDirty: markDirty,
         columns,
-        rows: displayRows,
-        onChange: mergeBack,
+        numberKey: 'sr_number',
+        matching: displayRows,
+        filterKey: JSON.stringify([signature, searchQuery, colFilters]),
+        blank: blankRow,
+        seed,
     });
+
+    const saveSheet = () => {
+        const ready = sheet.rowsToSave();
+
+        if (ready) {
+            saveRows(ready, 'Perubahan berhasil disimpan');
+        }
+    };
+
+    const resetSheet = () => {
+        if (window.confirm('Batalkan semua perubahan yang belum disimpan?')) {
+            setRows(hydrate(initialRows));
+            setDirty(false);
+        }
+    };
 
     const renderStatusPill = (status: string | null) => {
         const val = status?.toLowerCase();
@@ -797,26 +678,6 @@ export default function ServiceRequestInput({
                     }
                 />
             </div>
-
-            {!compact && (
-                <DialogFooter className="gap-2 pt-2 sm:gap-0">
-                    <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setModalOpen(false)}
-                    >
-                        Batal
-                    </Button>
-                    <Button type="submit" size="sm" disabled={saving}>
-                        {saving
-                            ? 'Menyimpan…'
-                            : editingRowKey !== null
-                              ? 'Perbarui'
-                              : 'Simpan'}
-                    </Button>
-                </DialogFooter>
-            )}
         </form>
     );
 
@@ -832,7 +693,7 @@ export default function ServiceRequestInput({
                 {!compact && (
                     <PageHeader
                         title="Service Request"
-                        description="Kelola daftar Service Request per unit & periode. Gunakan tombol Create untuk menambah data baru atau klik ikon edit/dobel klik baris untuk mengubah."
+                        description="Ketik langsung di tabel seperti Excel, atau salin dari Excel lalu tempel (Ctrl+V) mulai dari sel yang diklik. Data tersimpan setelah menekan Simpan."
                     />
                 )}
 
@@ -1235,8 +1096,8 @@ export default function ServiceRequestInput({
                                 className="self-end text-xs text-muted-foreground"
                                 onClick={resetAllFilters}
                             >
-                                Reset Filter ({displayRows.length}/{rows.length}
-                                )
+                                Reset Filter ({displayRows.length}/
+                                {sheet.filled.length})
                             </Button>
                         )}
                         {dirty && !saving && (
@@ -1259,38 +1120,53 @@ export default function ServiceRequestInput({
                         >
                             {can_write && (
                                 <>
-                                    <Button
-                                        onClick={openCreateModal}
-                                        className="gap-1.5 shadow-xs"
-                                    >
-                                        <Plus className="size-4" />
-                                        Create Service Request
-                                    </Button>
                                     {dirty && (
                                         <Button
-                                            onClick={() =>
-                                                saveRows(
-                                                    rows,
-                                                    'Perubahan berhasil disimpan',
-                                                )
-                                            }
+                                            onClick={resetSheet}
                                             disabled={saving}
-                                            variant="secondary"
-                                            className="gap-1.5"
+                                            variant="outline"
+                                            className="gap-1.5 text-muted-foreground"
                                         >
-                                            <Save className="size-4" />
-                                            {saving
-                                                ? 'Menyimpan…'
-                                                : 'Simpan Perubahan'}
+                                            <RotateCcw className="size-4" />
+                                            Reset
                                         </Button>
                                     )}
+                                    <Button
+                                        onClick={saveSheet}
+                                        disabled={saving || !dirty}
+                                        className="gap-1.5"
+                                    >
+                                        <Save className="size-4" />
+                                        {saving
+                                            ? 'Menyimpan…'
+                                            : dirty
+                                              ? 'Simpan'
+                                              : 'Tersimpan'}
+                                    </Button>
                                 </>
                             )}
                         </ExportActions>
                     </div>
                 )}
 
-                {displayRows.length === 0 ? (
+                {!compact ? (
+                    <InputSheet
+                        label="Service Request"
+                        columns={columns}
+                        rows={sheet.visible}
+                        nextKey={sheet.nextKey}
+                        blank={blankRow}
+                        canWrite={can_write}
+                        problems={sheet.problems}
+                        onPatch={sheet.patch}
+                        onRemove={sheet.remove}
+                        empty={
+                            hasActiveFilter
+                                ? 'Tidak ada Service Request yang cocok dengan filter.'
+                                : 'Belum ada Service Request pada periode ini.'
+                        }
+                    />
+                ) : displayRows.length === 0 ? (
                     <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border bg-card/60 p-8 text-center md:p-12">
                         <div className="mb-3 flex size-11 items-center justify-center rounded-full bg-primary/10 text-primary">
                             <ClipboardList className="size-5" />
@@ -1328,7 +1204,7 @@ export default function ServiceRequestInput({
                             </div>
                         )}
                     </div>
-                ) : compact ? (
+                ) : (
                     /* High-Density Mobile Card List + Pagination for Large Datasets */
                     <div className="flex flex-col gap-2">
                         <ul className="flex flex-col gap-2">
@@ -1461,55 +1337,6 @@ export default function ServiceRequestInput({
                             </div>
                         )}
                     </div>
-                ) : (
-                    <div
-                        className="operasi-grid w-full overflow-hidden rounded-md border border-border"
-                        onPaste={onPaste}
-                    >
-                        <style>{OPERASI_GRID_STYLES}</style>
-                        <style>{`
-                            .operasi-grid, .operasi-grid .rdg {
-                                width: 100% !important;
-                            }
-                            .rdg-textarea-editor {
-                                position: absolute;
-                                inset: 0;
-                                z-index: 5;
-                                width: 100%;
-                                min-height: 100%;
-                                height: 6.5rem;
-                                resize: vertical;
-                                padding: 4px 6px;
-                                font: inherit;
-                                line-height: 1.35;
-                                color: inherit;
-                                background: var(--popover, #fff);
-                                border: 2px solid var(--ring, #6366f1);
-                                border-radius: 4px;
-                                box-shadow: 0 6px 18px rgb(0 0 0 / 0.18);
-                                outline: none;
-                            }
-                            .rdg-wrap-cell {
-                                align-content: start;
-                            }
-                        `}</style>
-                        <DataGrid
-                            className="rdg-light w-full"
-                            style={{ blockSize: `${gridHeight}px` }}
-                            rowHeight={ROW_HEIGHT}
-                            columns={columns}
-                            rows={displayRows}
-                            rowKeyGetter={(row) => row._key}
-                            onRowsChange={(next) => mergeBack(next)}
-                            onSelectedCellChange={onSelectedCellChange}
-                            onCellDoubleClick={({ row }) => {
-                                if (can_write) {
-                                    openEditModal(row);
-                                }
-                            }}
-                            defaultColumnOptions={{ resizable: true }}
-                        />
-                    </div>
                 )}
 
                 {!compact && (
@@ -1523,7 +1350,7 @@ export default function ServiceRequestInput({
                                     Kategori tersedia:
                                 </span>{' '}
                                 {options.categories
-                                    .map((c) => c.code)
+                                    .map((c) => `${c.code} (${c.name})`)
                                     .join(', ')}
                             </div>
                         )}
@@ -1531,10 +1358,6 @@ export default function ServiceRequestInput({
                             <span className="font-medium">Status:</span>{' '}
                             {options.statuses.map((s) => s.label).join(', ')}
                         </div>
-                        <p className="pt-1">
-                            Tip: Klik dua kali pada baris tabel atau klik ikon
-                            pensil untuk mengubah data.
-                        </p>
                     </div>
                 )}
             </div>
@@ -1563,57 +1386,36 @@ export default function ServiceRequestInput({
                 </StickyActionBar>
             )}
 
-            {compact ? (
-                modalOpen && (
-                    <MobileFormScreen
-                        title={
-                            editingRowKey !== null
-                                ? 'Edit Service Request'
-                                : 'Service Request baru'
-                        }
-                        subtitle="Service Request"
-                        onBack={() => setModalOpen(false)}
-                        formId="sr-form"
-                        saving={saving}
-                        canWrite={can_write}
-                        onDelete={
-                            editingRowKey !== null
-                                ? () => {
-                                      const row = rows.find(
-                                          (r) => r._key === editingRowKey,
-                                      );
+            {compact && modalOpen && (
+                <MobileFormScreen
+                    title={
+                        editingRowKey !== null
+                            ? 'Edit Service Request'
+                            : 'Service Request baru'
+                    }
+                    subtitle="Service Request"
+                    onBack={() => setModalOpen(false)}
+                    formId="sr-form"
+                    saving={saving}
+                    canWrite={can_write}
+                    onDelete={
+                        editingRowKey !== null
+                            ? () => {
+                                  const row = rows.find(
+                                      (r) => r._key === editingRowKey,
+                                  );
 
-                                      if (row) {
-                                          setModalOpen(false);
-                                          handleDeleteRow(row);
-                                      }
+                                  if (row) {
+                                      setModalOpen(false);
+                                      handleDeleteRow(row);
                                   }
-                                : undefined
-                        }
-                        deleteLabel="Hapus Service Request"
-                    >
-                        {modalForm}
-                    </MobileFormScreen>
-                )
-            ) : (
-                <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-                    <DialogContent className="max-h-[92vh] p-4 sm:max-w-lg sm:p-6">
-                        <DialogHeader className="space-y-1">
-                            <DialogTitle className="text-base sm:text-lg">
-                                {editingRowKey !== null
-                                    ? 'Edit Service Request'
-                                    : 'Create Service Request'}
-                            </DialogTitle>
-                            <DialogDescription className="text-xs">
-                                {editingRowKey !== null
-                                    ? 'Perbarui informasi Service Request di bawah ini.'
-                                    : 'Isi formulir berikut untuk membuat Service Request baru.'}
-                            </DialogDescription>
-                        </DialogHeader>
-
-                        {modalForm}
-                    </DialogContent>
-                </Dialog>
+                              }
+                            : undefined
+                    }
+                    deleteLabel="Hapus Service Request"
+                >
+                    {modalForm}
+                </MobileFormScreen>
             )}
         </>
     );

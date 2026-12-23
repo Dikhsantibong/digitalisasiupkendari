@@ -17,7 +17,8 @@ import {
     writeControl,
 } from '@/lib/sheet-clipboard';
 
-const SELECTED_ATTR = 'data-sheet-selected';
+/** Marks the cells of the selected block (also read by components/input-sheet.tsx). */
+export const SELECTED_ATTR = 'data-sheet-selected';
 
 /** Selection tint over the cell's own colour (fields inside go transparent so it shows). */
 const SELECTION_STYLES = `
