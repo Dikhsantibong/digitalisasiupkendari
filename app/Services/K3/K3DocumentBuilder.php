@@ -20,6 +20,7 @@ class K3DocumentBuilder
         private readonly K3InputTables $inputTables,
         private readonly ReportWorkflowService $workflows,
         private readonly K3PengusahaanReport $pengusahaan,
+        private readonly K3ResumeStatistik $resume,
     ) {}
 
     /**
@@ -63,7 +64,7 @@ class K3DocumentBuilder
      */
     public function bodyHtml(array $data): string
     {
-        return View::make('k3.laporan.document-body', ['data' => $data])->render();
+        return View::make('k3.laporan.document-body', ['data' => $data, 'resumeCharts' => $this->resume->charts($data['report'])])->render();
     }
 
     /**

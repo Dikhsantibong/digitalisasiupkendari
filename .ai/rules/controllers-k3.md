@@ -16,3 +16,10 @@ Laporan K3 no longer has Time Frame, Kegiatan Rutin, Instruksi Kerja K3L, MATLEV
 
 ## Laporan K3 point V.4 = Jadwal Kegiatan K3L (2026-12-10)
 Point V.4 (sec-5-4) is the Jadwal Kegiatan Harian, Mingguan, Bulanan & Non Rutin K3L KIT, built from KegiatanRutinController::pdfView (same rows/realisasi as the page). Formulir points without own input are filled from those rows (sumber "Jadwal Kegiatan K3L") + Patrol Check. Don't reintroduce K3PekerjaanRutin (Pekerjaan Rutin 11 KIT) into the report. Bump BODY_VERSION on layout changes.
+
+## Laporan K3: III Resume Statistik before IV Pengesahan (user, 2026-12-23)
+- `#sec-4` (Resume, two landscape sheets: charts, then table + signatures) prints BEFORE `#sec-3` (Lembar Pengesahan, portrait). The anchors kept their old numbers; the Daftar Isi lists them in print order.
+- Rows and charts come from `App\Services\K3\K3ResumeStatistik`, built from the finished `K3ReportBuilder::monthly()` array (no extra queries). Never put fixed or default figures in it: no input = "Belum ada input", no target = "-". Default rows that other points show (air limbah, sertifikat, jadwal) do not count as realisasi.
+- Charts are `Reports\Chart3d` PNGs, like the Laporan Operasi resume. The gauge caps each line at 100 % so it equals the table average.
+- Check the PDF with an empty month and a full month: it must stay at two sheets (chart heights are tuned for that).
+- BODY_VERSION was NOT bumped for this: a bump discards the edits of saved reports. They get the new sheets after "Muat Ulang dari Data".

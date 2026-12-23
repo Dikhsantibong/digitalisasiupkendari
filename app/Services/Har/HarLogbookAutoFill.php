@@ -17,7 +17,6 @@ use App\Models\HarPatrolCheckReading;
 use App\Models\HarProgram5s5rItem;
 use App\Models\KondisiAbnormal;
 use App\Models\Machine;
-use App\Models\MaintenanceActivity;
 use App\Models\ServiceRequest;
 use App\Models\Unit;
 use App\Models\WorkOrder;
@@ -29,7 +28,7 @@ use Illuminate\Support\Str;
  * Logbook Mutasi Harian Tim Pemeliharaan, filled and saved automatically
  * (user, 2026-12-16): every Pemeliharaan input of the day is pulled into the
  * logbook of that date — job rutin (patrol check, 5S5R, P0–P5, daily meeting,
- * cek material) and job non rutin (laporan kegiatan, aktivitas pemeliharaan,
+ * cek material) and job non rutin (laporan kegiatan pemeliharaan,
  * work order, service request, laporan gangguan, abnormal & gangguan).
  *
  * A pulled row carries `sumber` (a stable key of its source) and is refreshed
@@ -58,7 +57,6 @@ class HarLogbookAutoFill
             ],
             'non_rutin' => [
                 ...$this->laporanKegiatan($unit, $date),
-                ...$this->maintenanceActivities($unit, $date, $machines),
                 ...$this->workOrders($unit, $date, $machines),
                 ...$this->serviceRequests($unit, $date, $machines),
                 ...$this->laporanGangguan($unit, $date, $machines),
@@ -265,7 +263,7 @@ class HarLogbookAutoFill
      */
     private function laporanKegiatan(Unit $unit, Carbon $date): array
     {
-        return HarLaporanKegiatan::query()->where('unit_id', $unit->id)->whereDate('activity_date', $date->format('Y-m-d'))->orderBy('sort_order')->orderBy('id')->get()
+        return HarLaporanKegiatan::query()->ofPembangkit($unit->id)->whereDate('activity_date', $date->format('Y-m-d'))->orderBy('sort_order')->orderBy('id')->get()
             ->map(function (HarLaporanKegiatan $kegiatan): array {
                 $groups = collect(is_array($kegiatan->groups) ? $kegiatan->groups : [])
                     ->map(fn (mixed $group): string => is_array($group)
@@ -279,21 +277,6 @@ class HarLogbookAutoFill
                     "laporan-kegiatan:{$kegiatan->id}",
                 );
             })->values()->all();
-    }
-
-    /**
-     * @param  Collection<int, string>  $machines
-     * @return list<array{uraian: string, keterangan: string|null, sumber: string}>
-     */
-    private function maintenanceActivities(Unit $unit, Carbon $date, Collection $machines): array
-    {
-        return MaintenanceActivity::query()->where('unit_id', $unit->id)->whereDate('activity_date', $date->format('Y-m-d'))
-            ->with('maintenanceType:id,name')->orderBy('id')->get()
-            ->map(fn (MaintenanceActivity $activity): array => $this->row(
-                trim(($activity->maintenanceType?->name ?? 'Aktivitas Pemeliharaan').' '.($machines[$activity->engine_id] ?? '')),
-                $activity->work_result ?: $activity->keterangan,
-                "aktivitas:{$activity->id}",
-            ))->values()->all();
     }
 
     /**

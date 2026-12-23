@@ -61,8 +61,8 @@
     $tocItems = [
         ['num' => 'I.', 'title' => 'SAMPUL', 'anchor' => null, 'indent' => false],
         ['num' => 'II.', 'title' => 'DAFTAR ISI', 'anchor' => 'sec-2', 'indent' => false],
-        ['num' => 'III.', 'title' => 'LEMBAR PENGESAHAN', 'anchor' => 'sec-3', 'indent' => false],
-        ['num' => 'IV.', 'title' => 'RESUME STATISTIK', 'anchor' => 'sec-4', 'indent' => false],
+        ['num' => 'III.', 'title' => 'RESUME STATISTIK', 'anchor' => 'sec-4', 'indent' => false],
+        ['num' => 'IV.', 'title' => 'LEMBAR PENGESAHAN', 'anchor' => 'sec-3', 'indent' => false],
         ['num' => 'V.', 'title' => 'LAPORAN K3LH PEMBANGKIT', 'anchor' => 'sec-5-2', 'indent' => false],
         ['num' => '', 'title' => '- Form Inspeksi K3', 'anchor' => 'sec-5-2', 'indent' => true],
         ['num' => '', 'title' => '- Jadwal Kegiatan Harian, Mingguan, Bulanan & Non Rutin K3L KIT', 'anchor' => 'sec-5-4', 'indent' => true],
@@ -211,7 +211,99 @@
 
 <div class="page-break"></div>
 
-{{-- ===================== III. LEMBAR PENGESAHAN (portrait) ===================== --}}
+{{-- ===================== III. RESUME STATISTIK (landscape, before the pengesahan — user, 2026-12-23) ===================== --}}
+<div class="k3-section k3-landscape" id="sec-4">
+    @include('k3.laporan.partials.kop', [
+        'title' => 'RESUME STATISTIK K3 LINGKUNGAN PEMBANGKIT',
+        'line1' => 'JASA PENDUKUNG TEKNIS - 6 SITE',
+        'line2' => 'PLN NP UP KENDARI - '.$unitHeaderName,
+    ])
+
+    <div style="font-weight: bold; font-size: 9pt; margin-bottom: 4px;">
+        UNIT : {{ strtoupper($unitName) }} &nbsp;&nbsp;|&nbsp;&nbsp; PERIODE : {{ strtoupper($period['label'] ?? '') }}
+    </div>
+
+    <div class="k3-resume-note">{{ $resumeStatistik['kesimpulan'] ?? '' }}</div>
+
+    <table class="k3-resume-charts">
+        <tr>
+            <td style="width: 32.6%;"><img src="{{ $resumeCharts['gauge'] }}" alt="Grafik lingkaran rata-rata kinerja K3"></td>
+            <td style="width: 67.4%;"><img src="{{ $resumeCharts['capaian'] }}" alt="Grafik batang capaian setiap data K3"></td>
+        </tr>
+    </table>
+    <table class="k3-resume-charts">
+        <tr>
+            @foreach(['kegiatan' => 'Grafik donut realisasi jadwal kegiatan K3L', 'inspeksi' => 'Grafik kolom target dan realisasi inspeksi peralatan K3'] as $chart => $alt)
+                <td style="width: 50%;">
+                    @if($resumeCharts[$chart])
+                        <img src="{{ $resumeCharts[$chart] }}" alt="{{ $alt }}">
+                    @else
+                        <div class="k3-resume-empty">{{ $alt }}: belum ada data pada periode ini.</div>
+                    @endif
+                </td>
+            @endforeach
+        </tr>
+    </table>
+
+    <table class="k3-resume-bottom">
+        <tr>
+            <td style="width: 64%;">
+            <table class="k3-resume-table">
+                <thead>
+                    <tr>
+                        <th style="width: 4%;">NO</th>
+                        <th style="width: 33%;">DESKRIPSI</th>
+                        <th style="width: 8%;">TARGET</th>
+                        <th style="width: 9%;">REALISASI</th>
+                        <th style="width: 9%;">SATUAN</th>
+                        <th style="width: 10%;">KINERJA</th>
+                        <th style="width: 27%;">KETERANGAN</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach($resumeStatistik['groups'] ?? [] as $group)
+                        <tr class="group-row">
+                            <td class="c">{{ $group['roman'] }}</td>
+                            <td colspan="6">{{ $group['title'] }}</td>
+                        </tr>
+                        @foreach($group['rows'] as $stat)
+                            <tr>
+                                <td class="c">{{ $stat['no'] }}</td>
+                                <td>{{ $stat['deskripsi'] }}</td>
+                                <td class="c">{{ $stat['target'] ?? '-' }}</td>
+                                <td class="c">{{ $stat['realisasi'] }}</td>
+                                <td class="c">{{ $stat['satuan'] }}</td>
+                                <td class="c">{{ $stat['analisa'] }}</td>
+                                <td>{{ $stat['keterangan'] }}</td>
+                            </tr>
+                        @endforeach
+                    @endforeach
+                    <tr class="group-row">
+                        <td colspan="5">RATA-RATA KINERJA (maksimal 100% per baris)</td>
+                        <td class="c">{{ $resumeStatistik['average'] ?? '-' }}</td>
+                        <td>{{ $resumeStatistik['filled'] ?? 0 }} dari {{ $resumeStatistik['total'] ?? 0 }} data terisi</td>
+                    </tr>
+                </tbody>
+            </table>
+            </td>
+            <td class="k3-resume-side">
+                @foreach(['harian' => 'Grafik garis kegiatan K3 per tanggal', 'program_5s5r' => 'Grafik kolom program 5S5R per divisi'] as $chart => $alt)
+                    @if($resumeCharts[$chart])
+                        <img src="{{ $resumeCharts[$chart] }}" alt="{{ $alt }}">
+                    @else
+                        <div class="k3-resume-empty">{{ $alt }}: belum ada data pada periode ini.</div>
+                    @endif
+                @endforeach
+                {{-- Tanda tangan laporan: Project Leader & Office K3 --}}
+                {!! $signatureBlocks['laporan'] !!}
+            </td>
+        </tr>
+    </table>
+</div>
+
+<div class="page-break"></div>
+
+{{-- ===================== IV. LEMBAR PENGESAHAN (portrait) ===================== --}}
 <div class="k3-section" id="sec-3">
     @include('k3.laporan.partials.kop', $kop + ['title' => 'LEMBAR PENGESAHAN'])
 
@@ -244,55 +336,6 @@
 
         {!! $signatureBlocks['pengesahan'] !!}
     </div>
-</div>
-
-<div class="page-break"></div>
-
-{{-- ===================== IV. RESUME STATISTIK (portrait) ===================== --}}
-<div class="k3-section" id="sec-4">
-    @include('k3.laporan.partials.kop', [
-        'title' => 'RESUME STATISTIK K3 LINGKUNGAN PEMBANGKIT',
-        'line1' => 'JASA PENDUKUNG TEKNIS - 6 SITE',
-        'line2' => 'PLN NP UP KENDARI - '.$unitHeaderName,
-    ])
-
-    <div style="font-weight: bold; font-size: 10pt; margin-bottom: 6px;">
-        PERIODE &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: &nbsp;&nbsp;{{ strtoupper($period['label'] ?? '') }}
-    </div>
-
-    @if(empty($resumeStatistik))
-        @include('k3.laporan.partials.no-data')
-    @else
-        <table class="k3-resume-table">
-            <thead>
-                <tr>
-                    <th style="width: 40px;">NO</th>
-                    <th>DISKRIPSI</th>
-                    <th style="width: 80px;">TARGET</th>
-                    <th style="width: 90px;">REALISASI</th>
-                    <th style="width: 110px;">ANALISA KINERJA</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr class="group-row">
-                    <td class="c">I</td>
-                    <td colspan="4">K3 DAN LINGKUNGAN</td>
-                </tr>
-                @foreach($resumeStatistik as $stat)
-                    <tr>
-                        <td class="c">{{ $stat['no'] }}</td>
-                        <td>{{ $stat['deskripsi'] }}</td>
-                        <td class="c">{{ $stat['target'] }}</td>
-                        <td class="c">{{ $stat['realisasi'] }}</td>
-                        <td class="c">{{ $stat['analisa'] }}</td>
-                    </tr>
-                @endforeach
-            </tbody>
-        </table>
-    @endif
-
-    {{-- Tanda tangan laporan: Project Leader & Office K3 --}}
-    <div style="margin-top:48px;">{!! $signatureBlocks['laporan'] !!}</div>
 </div>
 
 <div class="page-break"></div>

@@ -7,7 +7,6 @@ import {
     Gauge,
     FileText,
     Image,
-    NotebookPen,
     Package,
     ShieldCheck,
     Sparkles,
@@ -17,7 +16,6 @@ import { Button } from '@/components/ui/button';
 import { dashboard } from '@/routes';
 import harInput from '@/routes/har/input';
 import harAbnormalGangguan from '@/routes/har/input/abnormal-gangguan';
-import harActivity from '@/routes/har/input/activity';
 import harAttachment from '@/routes/har/input/attachment';
 import harInstruksiKerja from '@/routes/har/input/instruksi-kerja';
 import harLaporanGangguan from '@/routes/har/input/laporan-gangguan';
@@ -52,14 +50,6 @@ const INPUT_MENUS: InputCard[] = [
         icon: ClipboardCheck,
         url: harServiceRequest.index().url,
         buttonLabel: 'Buka Input Service Request',
-    },
-    {
-        title: 'Log Kegiatan',
-        description:
-            'Pencatatan log aktivitas dan riwayat pelaksanaan pekerjaan pemeliharaan berkala maupun korektif.',
-        icon: NotebookPen,
-        url: harActivity.index().url,
-        buttonLabel: 'Buka Input Log Kegiatan',
     },
     {
         title: 'Lampiran Foto',

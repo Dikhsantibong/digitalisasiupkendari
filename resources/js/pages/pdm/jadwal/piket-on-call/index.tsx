@@ -106,7 +106,7 @@ type Props = {
         years: number[];
         /** The unit's PdM personnel (akun / pegawai PdM) — pulled from unit PdM users. */
         personnel: PersonnelOption[];
-        /** PIC choices of "Tambah Personil": PdM + Pemeliharaan (Harmes, Harlist, Koordinator, asisten). */
+        /** PIC choices of "Tambah Personil": PdM + Pemeliharaan (Harmes, Harlist, Koordinator, asisten) + Logistik + Project Leader. */
         pic_candidates?: PersonnelOption[];
     };
     days: DayInfo[];
@@ -1574,8 +1574,9 @@ export default function PdmJadwalPiketOnCallPage({
                             Tambah Personil Piket On Call
                         </DialogTitle>
                         <DialogDescription>
-                            Pilih personil PdM atau Pemeliharaan untuk daftar
-                            jadwal siaga on call unit {unit.name}.
+                            Pilih personil PdM, Pemeliharaan, Logistik, atau
+                            Project Leader untuk daftar jadwal siaga on call
+                            unit {unit.name}.
                         </DialogDescription>
                     </DialogHeader>
 
@@ -1604,7 +1605,7 @@ export default function PdmJadwalPiketOnCallPage({
                                     id="nama"
                                     className="h-9 w-full text-sm"
                                 >
-                                    <SelectValue placeholder="Pilih personil PdM / Pemeliharaan" />
+                                    <SelectValue placeholder="Pilih personil unit" />
                                 </SelectTrigger>
                                 <SelectContent>
                                     {missingCandidates.map((p) => {
@@ -1623,13 +1624,13 @@ export default function PdmJadwalPiketOnCallPage({
                             </Select>
                             {picCandidates.length === 0 ? (
                                 <p className="text-xs text-muted-foreground">
-                                    Belum ada pegawai PdM atau Pemeliharaan
-                                    aktif di unit ini.
+                                    Belum ada pegawai PdM, Pemeliharaan, atau
+                                    Logistik aktif di unit ini.
                                 </p>
                             ) : missingCandidates.length === 0 ? (
                                 <p className="text-xs text-muted-foreground">
-                                    Semua personil PdM dan Pemeliharaan unit ini
-                                    sudah masuk ke tabel jadwal.
+                                    Semua personil unit ini sudah masuk ke tabel
+                                    jadwal.
                                 </p>
                             ) : null}
                         </div>

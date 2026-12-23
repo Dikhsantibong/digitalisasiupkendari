@@ -124,7 +124,9 @@ export function BerandaSummary({ today }: { today?: ReactNode }) {
     const tasksDone = tasks.filter((task) => task.completed).length;
 
     useEffect(() => {
-        router.reload({ only: ['beranda'] });
+        // preserveUrl: the answer may land after the user has opened Semua Menu;
+        // with its own URL (/dashboard) it would throw them back to Beranda.
+        router.reload({ only: ['beranda'], preserveUrl: true });
     }, []);
 
     if (summary === undefined) {

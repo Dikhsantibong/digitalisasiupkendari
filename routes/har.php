@@ -1,7 +1,6 @@
 <?php
 
 use App\Http\Controllers\Har\AbnormalGangguanController;
-use App\Http\Controllers\Har\ActivityController;
 use App\Http\Controllers\Har\AttachmentController;
 use App\Http\Controllers\Har\DailyMeetingController;
 use App\Http\Controllers\Har\DocumentController;
@@ -148,10 +147,8 @@ Route::middleware(['auth', 'verified'])
         Route::get('input/service-request/pdf', [ServiceRequestController::class, 'pdf'])->name('input.service-request.pdf');
         Route::post('input/service-request', [ServiceRequestController::class, 'store'])->name('input.service-request.store');
 
-        Route::get('input/activity', [ActivityController::class, 'index'])->name('input.activity.index');
-        Route::post('input/activity', [ActivityController::class, 'store'])->name('input.activity.store');
-        Route::put('input/activity/{activity}', [ActivityController::class, 'update'])->name('input.activity.update');
-        Route::delete('input/activity/{activity}', [ActivityController::class, 'destroy'])->name('input.activity.destroy');
+        // Log Kegiatan (user 2026-12-23): input ini digabung ke Laporan Kegiatan Pemeliharaan; link lama diarahkan ke sana.
+        Route::get('input/activity', [LaporanKegiatanController::class, 'fromLogKegiatan'])->name('input.activity.index');
 
         Route::get('input/attachment', [AttachmentController::class, 'index'])->name('input.attachment.index');
         Route::post('input/attachment', [AttachmentController::class, 'store'])->name('input.attachment.store');

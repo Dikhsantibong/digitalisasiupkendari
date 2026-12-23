@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\ActivityEvent;
+use App\Enums\EmployeePosition;
 use App\Enums\ReportModule;
 use App\Models\ReportWorkflow;
 use App\Models\ReportWorkflowStep;
@@ -40,7 +41,7 @@ class ReportWorkflowController extends Controller
         $this->events->reportWorkflow($workflow, 'ajukan', $request->user());
 
         $next = $module->isPengusahaan()
-            ? "disetujui {$module->teamLeaderPosition()->value}"
+            ? 'disetujui '.(EmployeePosition::reportText($workflow->currentStep()?->position) ?? $module->teamLeaderPosition()->value)
             : 'disetujui Project Leader';
 
         return $this->done($workflow, "Mengajukan {$module->label()} {$unit->name} periode {$month}/{$year}", "Laporan diajukan untuk {$next}.");

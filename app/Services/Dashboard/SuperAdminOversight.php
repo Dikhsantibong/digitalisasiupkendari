@@ -19,6 +19,7 @@ use App\Models\WorkSchedule;
 use App\Models\WorkScheduleEntry;
 use App\Services\Notifications\ScheduleCatalog;
 use App\Services\Notifications\ScheduleTaskTracker;
+use App\Services\Operasi\LogsheetMachineHours;
 use App\Services\Operator\MutasiShiftWindow;
 use App\Services\Operator\PresenceRecorder;
 use App\Support\Indonesian;
@@ -60,6 +61,7 @@ class SuperAdminOversight
         private readonly ScheduleCatalog $catalog,
         private readonly ScheduleTaskTracker $tracker,
         private readonly ComplianceResponsibility $responsibility,
+        private readonly LogsheetMachineHours $machineHours,
     ) {}
 
     /**
@@ -484,15 +486,8 @@ class SuperAdminOversight
             }
         }
 
-        $priorSheets = OperatorLogsheet::query()
-            ->whereIn('unit_id', $unitIds)
-            ->whereIn('engine_id', $machineIds)
-            ->whereDate('log_date', '>=', $localNow->copy()->subDays(45)->toDateString())
-            ->whereDate('log_date', '<', $startStr)
-            ->orderByDesc('log_date')
-            ->get(['engine_id', 'log_date', 'machine_status'])
-            ->unique('engine_id')
-            ->keyBy('engine_id');
+        // The last status entered stays in effect until another one is (user, 2026-12-23).
+        $carriedStatuses = $this->machineHours->carriedDays($machineIds, $startStr, $endStr)['before'];
 
         $onDutyRegus = $this->loadOnDutyRegusByUnitAndDate($unitIds, $startStr, $endStr);
         // Start Stop Engine (user, 2026-12-21): an hour the machine was stopped is not "tidak input".
@@ -552,13 +547,24 @@ class SuperAdminOversight
                 $filledCount = count($filledMap);
                 $hasSlotStatuses = $sheet !== null && is_array($sheet->slot_statuses) && $sheet->slot_statuses !== [];
                 $hasMachineStatus = $sheet?->machine_status !== null;
+                $carried = $carriedStatuses[$machineId][$dateStr] ?? null;
 
                 $issueType = null;
                 $issueLabel = null;
                 $missingSlots = [];
                 $opsDueCount = 0;
 
-                if ($sheet === null) {
+                if (! $hasMachineStatus && ! $hasSlotStatuses && $filledCount === 0 && $carried !== null && ! $carried->allowsReadings()) {
+                    // Still standby / out since the last status: nothing is missing, except a lembar
+                    // that is filled while standby (fill_statuses RSH).
+                    $missingSlots = $carried === MachineStatus::Rsh
+                        ? array_values(array_filter($dueSlots, fn (string $slot): bool => isset($standbySlotsByTemplate[$tplId][$slot])))
+                        : [];
+                    if ($missingSlots !== []) {
+                        $issueType = 'tidak_input_tanpa_status';
+                        $issueLabel = 'Lembar Standby Belum Diisi';
+                    }
+                } elseif ($sheet === null) {
                     $issueType = 'tidak_input_tanpa_status';
                     $issueLabel = 'Belum Input & Tanpa Status';
                     $missingSlots = $dueSlots;
@@ -573,7 +579,8 @@ class SuperAdminOversight
                     }
                 } else {
                     foreach ($dueSlots as $slot) {
-                        if ($this->activeStatusAtSlot($sheet, $slot) !== MachineStatus::Ops->value) {
+                        if ($this->activeStatusAtSlot($sheet, $slot) !== MachineStatus::Ops->value
+                            || LogsheetMachineHours::stoppedAt($sheet, $carried, $slot) !== null) {
                             continue;
                         }
                         $opsDueCount++;
@@ -623,12 +630,6 @@ class SuperAdminOversight
                 $counts[$issueType]++;
                 $affectedUnitIds[$unitId] = true;
 
-                /** @var OperatorLogsheet|null $prior */
-                $prior = $priorSheets->get($machineId);
-                $lastStatus = $prior?->machine_status instanceof MachineStatus
-                    ? $prior->machine_status->value
-                    : null;
-
                 $reguDutyList = $onDutyRegus[$unitId.'|'.$dateStr] ?? [];
 
                 $issues[] = [
@@ -655,7 +656,7 @@ class SuperAdminOversight
                     ),
                     'operator_name' => $sheet?->operator_name,
                     'on_duty_regus' => $reguDutyList,
-                    'last_known_status' => $lastStatus,
+                    'last_known_status' => $carried?->value,
                     'url' => route('operator.logsheet.index', [
                         'unit_id' => $unitId,
                         'engine_id' => $machineId,

@@ -22,6 +22,7 @@ use Illuminate\Support\Carbon;
  * @property string $kegiatan
  * @property int $target
  * @property array<int>|null $jadwal
+ * @property array<int>|null $jadwal_off input days taken off by hand
  * @property string|null $keterangan
  * @property int $sort_order
  * @property int|null $input_by
@@ -39,6 +40,7 @@ use Illuminate\Support\Carbon;
     'kegiatan',
     'target',
     'jadwal',
+    'jadwal_off',
     'keterangan',
     'sort_order',
     'input_by',
@@ -61,6 +63,7 @@ class K3KegiatanRutin extends Model
             'no_urut' => 'integer',
             'target' => 'integer',
             'jadwal' => 'array',
+            'jadwal_off' => 'array',
             'sort_order' => 'integer',
         ];
     }

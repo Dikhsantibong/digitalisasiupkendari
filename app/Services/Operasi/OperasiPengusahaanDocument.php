@@ -118,13 +118,14 @@ class OperasiPengusahaanDocument
 
         $stepSigner = function (EmployeePosition $position, int $sequence) use ($unit, $active, $steps): array {
             $step = $steps->get($sequence);
+            $approver = $this->signatories->approver($unit, $position);
             $mark = ($active && $step instanceof ReportWorkflowStep && $step->signed_at !== null)
                 ? $this->signatureMarks->forStep($step, $step->employee, $step->signed_at->toIso8601String())
                 : [];
 
             return [
-                'name' => $step?->employee?->name ?? (string) ($this->signatories->holder($unit, $position)?->name ?? ''),
-                'position' => EmployeePosition::reportText($step?->position) ?? $this->signatories->positionLabel($unit, $position),
+                'name' => $step?->employee?->name ?? (string) ($approver['employee']?->name ?? ''),
+                'position' => EmployeePosition::reportText($step?->position) ?? $approver['position']->reportLabel(),
                 ...$mark,
             ];
         };

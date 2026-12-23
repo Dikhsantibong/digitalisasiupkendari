@@ -1404,7 +1404,7 @@
                     <td>{{ $a['engine'] ?? '—' }}</td>
                     <td class="c">{{ $a['type'] ?? '—' }}</td>
                     <td>{{ implode('; ', $a['tasks']) ?: ($a['keterangan'] ?? '—') }}</td>
-                    <td>{{ collect($a['materials'])->map(fn ($m) => $m['name'].' ('.($m['quantity'] ?? '').($m['unit_of_measure'] ?? '').')')->implode(', ') ?: '—' }}</td>
+                    <td>{{ collect($a['materials'])->map(fn ($m) => $m['name'].(blank($m['quantity'] ?? null) ? '' : ' ('.$m['quantity'].($m['unit_of_measure'] ?? '').')'))->implode(', ') ?: '—' }}</td>
                     <td class="c">{{ $a['work_result'] ?? '—' }}</td>
                     <td class="c">{{ $a['no_wo'] ?? $a['no_sr'] ?? '—' }}</td>
                 </tr>
@@ -1533,7 +1533,7 @@
     </table>
 
     <p class="har-muted" style="margin-top:6px; font-size:8.5px;">
-        Total uraian task (dari log kegiatan HARMES): <strong>{{ $totalTasks }}</strong> item pada
+        Total uraian task (dari Laporan Kegiatan Pemeliharaan): <strong>{{ $totalTasks }}</strong> item pada
         {{ count($report['activities']) }} kegiatan.
     </p>
 </div>

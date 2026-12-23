@@ -51,7 +51,7 @@ class ReportSignerController extends Controller
 
                     return [$position->value => [
                         'own' => $this->signatories->ownHolder($unit, $position)?->name,
-                        'signer' => $this->signatories->holder($unit, $position)?->name,
+                        'signer' => $this->signatories->approver($unit, $position)['employee']?->name,
                         'source_unit' => $delegation?->sourceUnit?->name,
                     ]];
                 })->all(),

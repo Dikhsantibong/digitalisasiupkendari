@@ -34,7 +34,6 @@ class InputPagesTest extends TestCase
         return [
             'work order' => ['har.input.work-order.index', [], 'har/input/work-order/index'],
             'service request' => ['har.input.service-request.index', [], 'har/input/service-request/index'],
-            'log kegiatan' => ['har.input.activity.index', [], 'har/input/activity/index'],
             'lampiran foto' => ['har.input.attachment.index', [], 'har/input/attachment/index'],
             'rekap laporan gangguan' => ['har.input.laporan-gangguan.index', [], 'har/input/laporan-gangguan/index'],
             'abnormal dan gangguan' => ['har.input.abnormal-gangguan.index', [], 'har/input/abnormal-gangguan/index'],

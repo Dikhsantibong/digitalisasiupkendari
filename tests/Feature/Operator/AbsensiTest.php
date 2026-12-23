@@ -16,6 +16,7 @@ use App\Models\WorkSchedule;
 use App\Services\Operator\AbsensiDocumentBuilder;
 use Database\Seeders\AttendanceCodeSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
@@ -664,6 +665,55 @@ class AbsensiTest extends TestCase
         $this->assertSame(1, EmployeePresence::query()->where('employee_id', $second->id)->count());
     }
 
+    public function test_super_admin_takes_the_late_mark_off_and_puts_it_on_for_many_cells(): void
+    {
+        $unit = Unit::factory()->create(['latitude' => '-3.9912340', 'longitude' => '122.5123450']);
+        $employee = $this->shiftEmployee($unit);
+        $superAdmin = $this->userWithRole(RoleName::SuperAdmin);
+        $batch = fn (array $data, array $days) => $this->actingAs($superAdmin)->post(route('operator.absensi.presence-batch'), $this->target($unit, $data + [
+            'entries' => array_map(fn (int $day): array => ['employee_id' => $employee->id, 'day' => $day], $days),
+        ]));
+        $on = fn (int $day): ?EmployeePresence => EmployeePresence::query()->where('employee_id', $employee->id)->whereDate('work_date', sprintf('2026-08-%02d', $day))->first();
+
+        $this->actingAs($superAdmin)->post(route('operator.absensi.store'), $this->target($unit, [
+            'cells' => array_map(fn (int $day): array => ['employee_id' => $employee->id, 'day' => $day, 'code' => $day === 4 ? 'M' : 'P'], [3, 4, 5]),
+        ]))->assertRedirect();
+        $this->actingAs($superAdmin)->post(route('operator.absensi.presence'), $this->target($unit, [
+            'employee_id' => $employee->id, 'day' => 3, 'status' => 'terlambat', 'check_in' => '08:20', 'late_minutes' => 20, 'note' => 'Macet',
+        ]))->assertRedirect();
+        // A night shift checked in after midnight: its recorded time must survive.
+        $this->actingAs($superAdmin)->post(route('operator.absensi.presence'), $this->target($unit, [
+            'employee_id' => $employee->id, 'day' => 4, 'status' => 'terlambat', 'check_in' => '22:30', 'late_minutes' => 30,
+        ]))->assertRedirect();
+        $afterMidnight = Carbon::parse('2026-08-05 00:10', 'Asia/Makassar')->timezone(config('app.timezone'));
+        $on(4)->update(['check_in_at' => $afterMidnight, 'late_minutes' => 130]);
+
+        // Tepat Waktu: only the late mark goes; the 5th has no absen and stays without one.
+        $batch(['status' => 'tepat_waktu'], [3, 4, 5])->assertRedirect()->assertInertiaFlash('toast.message', '2 sel kehadiran diubah menjadi Tepat Waktu.');
+        $this->assertSame(0, $on(3)->late_minutes);
+        $this->assertSame('08:20', $on(3)->check_in_at->timezone('Asia/Makassar')->format('H:i'));
+        $this->assertSame('Macet', $on(3)->check_in_note);
+        $this->assertSame(0, $on(4)->late_minutes);
+        $this->assertSame('2026-08-05 00:10', $on(4)->check_in_at->timezone('Asia/Makassar')->format('Y-m-d H:i'));
+        $this->assertNull($on(5));
+        $status = fn (): array => app(AbsensiDocumentBuilder::class)->build($unit, 8, 2026, ScheduleGroupType::Shift)['employees'][0]['status'];
+        $this->assertSame('hadir', $status()[3]);
+
+        // Terlambat: marks the existing absen, and records one from the shift start + the minutes where there is none.
+        $batch(['status' => 'terlambat', 'late_minutes' => 25], [3, 5])->assertRedirect()->assertInertiaFlash('toast.message', '2 sel kehadiran diubah menjadi Terlambat 25 menit.');
+        $this->assertSame(25, $on(3)->late_minutes);
+        $this->assertSame('08:20', $on(3)->check_in_at->timezone('Asia/Makassar')->format('H:i'));
+        $this->assertSame(25, $on(5)->late_minutes);
+        $start = substr((string) AttendanceCode::query()->where('code', 'P')->value('jam_mulai'), 0, 5) ?: '08:00';
+        $this->assertSame(Carbon::parse($start)->addMinutes(25)->format('H:i'), $on(5)->check_in_at->timezone('Asia/Makassar')->format('H:i'));
+        $this->assertSame('terlambat', $status()[5]);
+
+        // The same minutes again change nothing.
+        $batch(['status' => 'terlambat', 'late_minutes' => 25], [3])->assertInertiaFlash('toast.type', 'info');
+        $batch(['status' => 'terlambat', 'late_minutes' => 0], [3])->assertSessionHasErrors('late_minutes');
+        $batch(['status' => 'sembarang'], [3])->assertSessionHasErrors('status');
+    }
+
     public function test_presence_batch_is_super_admin_only_and_stays_inside_the_unit(): void
     {
         $unit = Unit::factory()->create();
@@ -687,7 +737,7 @@ class AbsensiTest extends TestCase
             ->assertSessionHasErrors('entries.0.day');
         $this->actingAs($superAdmin)
             ->post(route('operator.absensi.presence-batch'), $this->target($unit, ['status' => 'terlambat', 'entries' => [['employee_id' => $employee->id, 'day' => 3]]]))
-            ->assertSessionHasErrors('status');
+            ->assertSessionHasErrors('late_minutes');
 
         $this->assertDatabaseCount('employee_presences', 0);
     }

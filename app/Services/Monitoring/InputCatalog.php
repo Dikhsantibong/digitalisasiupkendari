@@ -24,6 +24,7 @@ use App\Support\PdmForms\PdmForms;
  * - daily_engine — one entry per machine per day: (machine, day) filled ÷ machines × days due;
  * - period  — rows of a report period (report_period_id → report_periods);
  * - count   — distinct values of `distinct` with year & month ÷ `expected` (e.g. 3 Berita Acara).
+ * `unit` names a column holding the pembangkit of a row filed under its UL's head unit (null = unit_id).
  * `where` adds equality filters (e.g. a form key in a shared table).
  */
 class InputCatalog
@@ -42,7 +43,7 @@ class InputCatalog
     ];
 
     /**
-     * @return list<array{key: string, group: string, label: string, table: string, kind: string, date?: string, day?: string, distinct?: string, expected?: int, where?: array<string, int|string>, sources?: list<array<string, mixed>>, route: string, params?: array<string, string>, period: 'harian'|'bulanan'|'tahunan'}>
+     * @return list<array{key: string, group: string, label: string, table: string, kind: string, date?: string, day?: string, distinct?: string, unit?: string, expected?: int, where?: array<string, int|string>, sources?: list<array<string, mixed>>, route: string, params?: array<string, string>, period: 'harian'|'bulanan'|'tahunan'}>
      */
     public function entries(): array
     {
@@ -159,12 +160,11 @@ class InputCatalog
             ...array_map(fn ($tabel): array => $this->entry('har', 'har_tabel_rows', $tabel->title(), "har.input.{$tabel->key()}.index", 'month', ['where' => ['tabel' => $tabel->key()]]), HarTabels::all()),
             $this->entry('har', 'work_orders', 'Work Order', 'har.input.work-order.index', 'period'),
             $this->entry('har', 'service_requests', 'Service Request', 'har.input.service-request.index', 'period'),
-            $this->entry('har', 'maintenance_activities', 'Aktivitas Pemeliharaan', 'har.input.activity.index', 'period'),
             $this->entry('har', 'har_instruksi_kerjas', 'Instruksi Kerja (IK)', 'har.input.instruksi-kerja.index', 'date', ['date' => 'tanggal']),
             $this->entry('har', 'har_laporan_gangguans', 'Formulir Laporan Gangguan', 'har.formulir.laporan-gangguan.index', 'date', ['date' => 'tanggal_laporan']),
 
             // Pemeliharaan — Pengusahaan (TL & Staf): laporan kegiatan.
-            $this->entry('har_pengusahaan', 'har_laporan_kegiatans', 'Laporan Kegiatan', 'har.pengusahaan.laporan-kegiatan.index', 'month'),
+            $this->entry('har_pengusahaan', 'har_laporan_kegiatans', 'Laporan Kegiatan', 'har.pengusahaan.laporan-kegiatan.index', 'month', ['unit' => 'source_unit_id']),
             $this->entry('har_pengusahaan', 'maintenance_schedules', 'Rencana & Realisasi', 'har.pengusahaan.rencana-realisasi.index', 'month'),
 
             // K3 & Keamanan — Akses 1.

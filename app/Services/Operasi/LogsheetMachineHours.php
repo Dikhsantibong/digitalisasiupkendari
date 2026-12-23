@@ -109,10 +109,119 @@ class LogsheetMachineHours
         return $current ?? $carried ?? (reset($points) ?: null);
     }
 
-    /** The status the machine was left in before a date: the last one recorded (up to 5 days back). */
+    /** The status the machine was left in before a date: the last one entered. */
     public function statusBefore(int $engineId, string $date): ?MachineStatus
     {
-        return $this->lastBefore($engineId, Carbon::parse($date));
+        return $this->lastKnown([$engineId], $date)[$engineId]['status'] ?? null;
+    }
+
+    /**
+     * The last status entered on the Logsheet before a date, per machine. It
+     * stays the machine's status until another one is entered, however many
+     * days later (user, 2026-12-23); a machine never marked is left out.
+     *
+     * @param  list<int>  $machineIds
+     * @return array<int, array{status: MachineStatus, note: string|null}>
+     */
+    public function lastKnown(array $machineIds, string $before): array
+    {
+        if ($machineIds === []) {
+            return [];
+        }
+
+        $lastDates = OperatorLogsheet::query()
+            ->selectRaw('engine_id, max(log_date) as last_date')
+            ->whereIn('engine_id', $machineIds)
+            ->whereDate('log_date', '<', Carbon::parse($before)->toDateString())
+            ->where(fn ($query) => $query->whereNotNull('machine_status')->orWhereNotNull('slot_statuses'))
+            ->groupBy('engine_id');
+
+        $known = [];
+        OperatorLogsheet::query()
+            ->joinSub($lastDates, 'last', fn ($join) => $join->on('operator_logsheets.engine_id', '=', 'last.engine_id')->on('operator_logsheets.log_date', '=', 'last.last_date'))
+            ->get(['operator_logsheets.engine_id', 'operator_logsheets.machine_status', 'operator_logsheets.machine_status_note', 'operator_logsheets.slot_statuses'])
+            ->each(function (OperatorLogsheet $sheet) use (&$known): void {
+                $status = self::endStatus($sheet);
+                if ($status !== null) {
+                    $known[(int) $sheet->engine_id] = ['status' => $status, 'note' => $sheet->machine_status_note];
+                }
+            });
+
+        return $known;
+    }
+
+    /**
+     * The status carried over the days of a period, per machine and date:
+     * `before` = the status the machine entered the day with (null = never
+     * marked); `resting` = the days nothing was entered (no status, no
+     * reading) while that status was not OPS — a machine left on standby, not
+     * a logsheet forgotten. Days after today are never resting.
+     *
+     * @param  list<int>  $machineIds
+     * @return array{before: array<int, array<string, MachineStatus|null>>, resting: array<int, array<string, MachineStatus>>}
+     */
+    public function carriedDays(array $machineIds, string $from, string $to): array
+    {
+        $result = ['before' => [], 'resting' => []];
+        if ($machineIds === []) {
+            return $result;
+        }
+
+        $known = $this->lastKnown($machineIds, $from);
+        $sheets = OperatorLogsheet::query()
+            ->whereIn('engine_id', $machineIds)
+            ->whereDate('log_date', '>=', $from)
+            ->whereDate('log_date', '<=', $to)
+            ->withExists('readings')
+            ->get(['id', 'engine_id', 'log_date', 'machine_status', 'slot_statuses'])
+            ->keyBy(fn (OperatorLogsheet $sheet): string => $sheet->engine_id.'|'.$sheet->log_date->toDateString());
+        $today = Carbon::now('Asia/Makassar')->toDateString();
+
+        foreach ($machineIds as $machineId) {
+            $carried = $known[$machineId]['status'] ?? null;
+
+            for ($day = Carbon::parse($from), $last = Carbon::parse($to); $day->lte($last); $day->addDay()) {
+                $date = $day->toDateString();
+                $result['before'][$machineId][$date] = $carried;
+
+                $sheet = $sheets->get($machineId.'|'.$date);
+                $entered = $sheet === null ? null : self::endStatus($sheet);
+                if ($entered !== null) {
+                    $carried = $entered;
+                } elseif ($carried !== null && ! $carried->allowsReadings() && $date <= $today && ! ($sheet?->readings_exists ?? false)) {
+                    $result['resting'][$machineId][$date] = $carried;
+                }
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * The status that kept the machine from running at a reading hour, by the
+     * rules of {@see statusAt()}; null when it was OPS or never marked.
+     */
+    public static function stoppedAt(?OperatorLogsheet $sheet, ?MachineStatus $carried, string $slot): ?MachineStatus
+    {
+        $recorded = $sheet?->slot_statuses ?? [];
+        // A day marked without a time (a past date) has one status for every hour.
+        $status = $recorded === [] && $sheet?->machine_status !== null
+            ? $sheet->machine_status
+            : self::statusAt($recorded, $carried, $slot);
+
+        return $status === null || $status->allowsReadings() ? null : $status;
+    }
+
+    /** The status a logsheet leaves the machine in; null when it holds none. */
+    private static function endStatus(OperatorLogsheet $sheet): ?MachineStatus
+    {
+        if ($sheet->machine_status !== null) {
+            return $sheet->machine_status;
+        }
+        $statuses = $sheet->slot_statuses ?? [];
+        ksort($statuses);
+
+        return MachineStatus::tryFrom((string) end($statuses));
     }
 
     /**
@@ -170,7 +279,7 @@ class LogsheetMachineHours
             ->get(['id', 'engine_id', 'log_date', 'slot_statuses']);
 
         foreach ($sheets->groupBy('engine_id') as $engineId => $days) {
-            $carried = $this->lastBefore((int) $engineId, $start);
+            $carried = $this->statusBefore((int) $engineId, $start->toDateString());
 
             foreach ($days as $sheet) {
                 $statuses = $sheet->slot_statuses ?? [];
@@ -192,27 +301,6 @@ class LogsheetMachineHours
         }
 
         return $result;
-    }
-
-    /** The status the machine was left in before the month: the last one recorded. */
-    private function lastBefore(int $engineId, Carbon $start): ?MachineStatus
-    {
-        $statuses = OperatorLogsheet::query()
-            ->where('engine_id', $engineId)
-            ->where('log_date', '<', $start->toDateString())
-            ->whereNotNull('slot_statuses')
-            ->orderByDesc('log_date')
-            ->limit(5)
-            ->get(['slot_statuses'])
-            ->map(fn (OperatorLogsheet $sheet): array => $sheet->slot_statuses ?? [])
-            ->first(fn (array $statuses): bool => $statuses !== []);
-
-        if ($statuses === null) {
-            return null;
-        }
-        ksort($statuses);
-
-        return MachineStatus::tryFrom((string) end($statuses));
     }
 
     private static function minuteOf(string $time): ?int

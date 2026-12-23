@@ -137,7 +137,7 @@ class JadwalPiketOnCallController extends Controller
                 'units' => $units->map(fn (Unit $u): array => ['id' => $u->id, 'name' => $u->name])->all(),
                 'years' => range($now->year - 3, $now->year + 1),
                 'personnel' => $members->values()->all(),
-                // PIC choices of "Tambah Personil": PdM + Pemeliharaan (user, 2026-12-22).
+                // PIC choices of "Tambah Personil": PdM + Pemeliharaan (user, 2026-12-22) + Logistik + Project Leader (user, 2026-12-23).
                 'pic_candidates' => PdmPersonnel::picMembers($unit)->all(),
             ],
             'days' => $days,

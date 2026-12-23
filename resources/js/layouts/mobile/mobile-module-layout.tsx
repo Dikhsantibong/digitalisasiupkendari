@@ -10,7 +10,7 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { BerandaSummary } from '@/components/mobile/beranda-summary';
-import { HeroMascot } from '@/components/mobile/hero-mascot';
+import { HeroMascot, STILL_SRC } from '@/components/mobile/hero-mascot';
 import { ReviewPeriodBar } from '@/components/mobile/review-period-bar';
 import { CoordinatorScheduleBanner } from '@/components/notifications/coordinator-schedule-banner';
 import { NotificationBell } from '@/components/notifications/notification-bell';
@@ -22,6 +22,7 @@ import {
 } from '@/components/operator/attendance-pending';
 import { LogsheetAlertBanner } from '@/components/operator/logsheet-alert-banner';
 import { MutasiAlertBanner } from '@/components/operator/mutasi-alert-banner';
+import { PlnLogo } from '@/components/pln-logo';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -48,6 +49,8 @@ import {
     mobileGroupHomeLabel,
 } from '@/layouts/mobile/types';
 import type { MobileMenu, MobileMenuGroup } from '@/layouts/mobile/types';
+import { keepImage } from '@/lib/keep-image';
+import { isShellMoving, SHELL_MOTION } from '@/lib/shell-motion';
 import { cn } from '@/lib/utils';
 import type { Auth } from '@/types';
 
@@ -72,6 +75,7 @@ const FILTER_FROM = 9;
  * menu search inside the panel. Assets in public/images/mobile (compressed).
  */
 const HEADER_BLUE = 'bg-[#1d63b8]';
+const HEADER_PATTERN = '/images/mobile/header-pattern.webp';
 const ON_HERO_BUTTON =
     'bg-white/10 text-white ring-1 ring-white/20 backdrop-blur-md';
 
@@ -83,11 +87,7 @@ export function MobileSplash() {
     return (
         <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-5 bg-background">
             <div className="rounded-2xl bg-white p-3 shadow-sm ring-1 ring-border">
-                <img
-                    src="/logo/sidebar-logo.png"
-                    alt="PLN Nusantara Power"
-                    className="h-10 w-auto"
-                />
+                <PlnLogo className="h-10 w-auto" />
             </div>
             <div className="size-8 animate-spin rounded-full border-[3px] border-primary/20 border-t-primary" />
             <p className="text-[13px] font-medium text-muted-foreground">
@@ -145,7 +145,8 @@ function MenuTile({
         <Link
             href={menu.href}
             prefetch
-            className="flex min-w-0 flex-col items-center gap-2 rounded-xl py-1.5 text-center transition outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-95 active:bg-muted/70"
+            viewTransition={SHELL_MOTION.page}
+            className="flex min-w-0 flex-col items-center gap-2 rounded-xl py-1.5 text-center transition outline-none [-webkit-tap-highlight-color:transparent] focus-visible:ring-2 focus-visible:ring-ring active:scale-95 active:bg-muted/70"
             title={menu.title}
         >
             <span
@@ -366,6 +367,7 @@ function ShellTopBar({
             {backHref && (
                 <Link
                     href={backHref}
+                    viewTransition={SHELL_MOTION.back}
                     className="flex size-10 items-center justify-center rounded-full text-foreground active:bg-muted"
                     aria-label="Kembali"
                 >
@@ -386,6 +388,15 @@ function ShellTopBar({
             </div>
         </header>
     );
+}
+
+/** The CSS entrance of a home view that no screen transition brings in. */
+function useViewEntrance(): string {
+    const [entrance] = useState(() =>
+        isShellMoving() ? '' : 'motion-safe:animate-shell-in',
+    );
+
+    return entrance;
 }
 
 /** What needs the user now: absen, logsheet, mutasi, the coordinator's schedules. */
@@ -436,9 +447,10 @@ function BerandaView({
         (menu) => menu.group === 'umum' && !quick.includes(menu),
     );
     const results = searchMenus(resolved.menus, query);
+    const entrance = useViewEntrance();
 
     return (
-        <div className="flex flex-col gap-4 px-4 pt-4 pb-28">
+        <div className={cn('flex flex-col gap-4 px-4 pt-4 pb-28', entrance)}>
             <Head title={resolved.module.title} />
             <header
                 className={cn(
@@ -448,10 +460,10 @@ function BerandaView({
             >
                 {/* The user's pattern; the left stays calmer so the name & search read well. */}
                 <img
-                    src="/images/mobile/header-pattern.webp"
+                    src={HEADER_PATTERN}
                     alt=""
                     aria-hidden
-                    decoding="async"
+                    decoding="sync"
                     className="pointer-events-none absolute inset-0 -z-10 size-full object-cover object-[72%_45%] opacity-70"
                 />
                 <div
@@ -463,11 +475,7 @@ function BerandaView({
                 <div className="relative px-4 pt-3 pb-4">
                     <div className="flex items-center justify-between gap-3">
                         <span className="flex h-9 items-center rounded-xl bg-white px-2.5 shadow-sm">
-                            <img
-                                src="/logo/sidebar-logo.png"
-                                alt="PLN Nusantara Power"
-                                className="h-5 w-auto"
-                            />
+                            <PlnLogo className="h-5 w-auto" />
                         </span>
                         <div className="flex shrink-0 items-center gap-2">
                             <NotificationBell variant="onDark" />
@@ -520,6 +528,7 @@ function BerandaView({
                                     <Link
                                         key={menu.key}
                                         href={menu.href}
+                                        viewTransition={SHELL_MOTION.page}
                                         className="flex items-center gap-3 rounded-2xl border border-border bg-card px-3.5 py-3 shadow-sm active:bg-muted"
                                     >
                                         <span
@@ -630,9 +639,10 @@ function MenuView({
             : sections.filter((group) => group.key === section);
     const title =
         section !== 'all' && isLaporanGroup(section) ? 'Laporan' : 'Semua Menu';
+    const entrance = useViewEntrance();
 
     return (
-        <div className="pb-28">
+        <div className={cn('pb-28', entrance)}>
             <Head title={title} />
             <ShellTopBar
                 title={title}
@@ -734,6 +744,12 @@ export default function MobileModuleLayout({
             return false;
         }
     });
+
+    // The header pictures load behind the splash and stay ready for the next return to Beranda.
+    useEffect(() => {
+        keepImage(HEADER_PATTERN);
+        keepImage(STILL_SRC);
+    }, []);
 
     useEffect(() => {
         if (!booting) {

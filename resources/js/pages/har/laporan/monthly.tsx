@@ -1295,7 +1295,7 @@ c1Ticks.push(t);
                                             <td className="border px-1 py-1 text-left">
                                                 {a.materials.length > 0
                                                     ? a.materials
-                                                          .map((m) => `${m.name} (${m.quantity ?? ''}${m.unit_of_measure ?? ''})`)
+                                                          .map((m) => m.quantity ? `${m.name} (${m.quantity}${m.unit_of_measure ?? ''})` : m.name)
                                                           .join(', ')
                                                     : '—'}
                                             </td>

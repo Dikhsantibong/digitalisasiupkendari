@@ -180,20 +180,20 @@ body { font-size: 11px; color: #000; }
 .k3-resume-table {
     width: 100%;
     border-collapse: collapse;
-    margin-top: 10px;
+    margin-top: 4px;
     font-family: 'DejaVu Sans', Arial, sans-serif;
-    font-size: 9.5pt;
+    font-size: 7.5pt;
 }
 .k3-resume-table th, .k3-resume-table td {
     border: 1px solid #000;
-    padding: 4px 6px;
+    padding: 2px 5px;
 }
 .k3-resume-table th {
     background-color: #93c5fd;
     color: #000;
     text-align: center;
     font-weight: bold;
-    font-size: 9.5pt;
+    font-size: 7.5pt;
 }
 .k3-resume-table td.c {
     text-align: center;
@@ -202,6 +202,20 @@ body { font-size: 11px; color: #000; }
     background-color: #f1f5f9;
     font-weight: bold;
 }
+
+/* Resume: charts on the first landscape sheet, table & signatures on the second. */
+.k3-resume-bottom .k3-resume-table { margin-top: 0; font-size: 7pt; line-height: 1.1; }
+.k3-resume-bottom .k3-resume-table th { font-size: 7pt; }
+.k3-resume-note { font-size: 8.5pt; line-height: 1.25; margin: 0 0 5px; }
+.k3-resume-charts { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 0 0 6px; }
+.k3-resume-charts td { padding: 0 3px; vertical-align: top; border: none; }
+.k3-resume-charts img, .k3-resume-side img { width: 100%; display: block; }
+.k3-resume-side img { margin-bottom: 6px; }
+.k3-resume-empty { border: 1px solid #94a3b8; padding: 10px; font-size: 8pt; text-align: center; margin-bottom: 6px; }
+.k3-resume-bottom { width: 100%; border-collapse: collapse; table-layout: fixed; page-break-before: always; }
+.k3-resume-bottom > tbody > tr > td, .k3-resume-bottom > tr > td { vertical-align: top; padding: 0; border: none; }
+.k3-resume-bottom td.k3-resume-side { padding-left: 10px; font-size: 8pt; }
+.k3-resume-side table, .k3-resume-side table td { font-size: 8pt !important; line-height: 1.25; }
 
 /* Pengesahan styling */
 .k3-pengesahan-body {

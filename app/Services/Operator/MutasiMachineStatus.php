@@ -3,8 +3,10 @@
 namespace App\Services\Operator;
 
 use App\Enums\MachineStatus;
+use App\Models\Machine;
 use App\Models\OperatorLogsheet;
 use App\Models\OperatorMutasi;
+use App\Services\Operasi\LogsheetMachineHours;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 
@@ -18,25 +20,47 @@ class MutasiMachineStatus
 {
     /**
      * Machine id => the status marked on its logsheet that day (a logsheet not
-     * marked counts as OPS); machines without a logsheet are left out.
+     * marked counts as OPS); a machine without one keeps its last non-OPS
+     * status ({@see withCarried()}), else it is left out.
      *
      * @return array<int, array{code: string, label: string, note: string|null}>
      */
     public function forDate(int $unitId, string $tanggal): array
     {
-        return OperatorLogsheet::query()
+        return $this->withCarried($unitId, $tanggal, OperatorLogsheet::query()
             ->where('unit_id', $unitId)
             ->whereDate('log_date', $tanggal)
             ->get(['id', 'engine_id', 'machine_status', 'machine_status_note'])
             ->mapWithKeys(fn (OperatorLogsheet $l): array => [(int) $l->engine_id => self::entry($l->currentMachineStatus(), $l->machine_status_note)])
-            ->all();
+            ->all());
+    }
+
+    /**
+     * Add the machines without a logsheet that were left standby / out: the
+     * last status entered stays in effect (user, 2026-12-23). One last seen
+     * OPS keeps the status of the Mutasi itself.
+     *
+     * @param  array<int, array{code: string, label: string, note: string|null}>  $statuses
+     * @return array<int, array{code: string, label: string, note: string|null}>
+     */
+    private function withCarried(int $unitId, string $tanggal, array $statuses): array
+    {
+        $missing = Machine::query()->where('unit_id', $unitId)->where('is_active', true)->whereNotIn('id', array_keys($statuses))->pluck('id')->all();
+
+        foreach (app(LogsheetMachineHours::class)->lastKnown($missing, $tanggal) as $machineId => $last) {
+            if (! $last['status']->allowsReadings()) {
+                $statuses[$machineId] = self::entry($last['status'], $last['note']);
+            }
+        }
+
+        return $statuses;
     }
 
     /**
      * Machine id => the status in effect at the end of the shift: the latest
      * time recorded on the logsheet (slot_statuses) before the shift ends —
      * for the malam shift the next day's logsheet until 08:00 too — else the
-     * day's status. Machines without a logsheet are left out.
+     * day's status. A machine without a logsheet: {@see withCarried()}.
      *
      * @return array<int, array{code: string, label: string, note: string|null}>
      */
@@ -93,7 +117,7 @@ class MutasiMachineStatus
             $result[(int) $engineId] = self::entry($latest ?? $own->currentMachineStatus(), $note);
         }
 
-        return $result;
+        return $this->withCarried($unitId, $day->toDateString(), $result);
     }
 
     /**

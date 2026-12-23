@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Casts\DayList;
 use App\Enums\ActivityEvent;
 use App\Models\Holiday;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\Jadwal\JadwalRealisasiSync;
+use App\Services\Operator\PresenceRecorder;
 use App\Support\JadwalKegiatanGroups;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
@@ -99,6 +101,7 @@ abstract class BaseJadwalKegiatanController extends Controller
                 'target' => (int) $r->target,
                 'realisasi_count' => count($r->jadwal ?? []),
                 'jadwal' => $r->jadwal ?? [],
+                'jadwal_off' => $r->jadwal_off ?? [],
                 'keterangan' => $r->keterangan ?? '',
                 'sort_order' => (int) $r->sort_order,
             ])->values()->all();
@@ -110,13 +113,14 @@ abstract class BaseJadwalKegiatanController extends Controller
 
         $rows = array_map(function (array $row, int $idx) use ($syncedByRow): array {
             $manual = array_values(array_map('intval', (array) ($row['jadwal'] ?? [])));
-            $fromInput = $syncedByRow[$idx] ?? [];
+            [$fromInput, $off] = JadwalRealisasiSync::withoutOffDays($syncedByRow[$idx] ?? [], $row['jadwal_off'] ?? []);
             $merged = JadwalRealisasiSync::mergeDays($manual, $fromInput);
 
             return [
                 ...$row,
                 'jadwal_manual' => $manual,
                 'jadwal_input' => $fromInput,
+                'jadwal_off' => $off,
                 'jadwal' => $merged,
                 'realisasi_count' => count($merged),
             ];
@@ -137,6 +141,7 @@ abstract class BaseJadwalKegiatanController extends Controller
                 'years' => range($now->year - 3, $now->year + 1),
             ],
             'days' => $days,
+            'today' => Carbon::now(PresenceRecorder::TIMEZONE)->toDateString(),
             'target_working_days' => $targetWorkingDays,
             'rows' => $rows,
             'can_write' => $this->canWrite($user),
@@ -163,6 +168,7 @@ abstract class BaseJadwalKegiatanController extends Controller
             'rows.*.kegiatan' => ['required', 'string', 'max:500'],
             'rows.*.target' => ['required', 'integer', 'min:0'],
             'rows.*.jadwal' => ['nullable', 'array'],
+            'rows.*.jadwal_off' => ['nullable', 'array'],
             'rows.*.keterangan' => ['nullable', 'string', 'max:500'],
         ]);
 
@@ -188,6 +194,8 @@ abstract class BaseJadwalKegiatanController extends Controller
                     'keterangan' => $row['keterangan'] ?? null,
                     'sort_order' => $index,
                     'input_by' => $user->id,
+                    // A page opened before this (cached bundle) sends none: keep what is saved.
+                    ...(array_key_exists('jadwal_off', $row) ? ['jadwal_off' => DayList::normalize($row['jadwal_off'])] : []),
                 ]);
 
                 $record = empty($row['id']) ? null : $model::query()->where('unit_id', $unit->id)->whereKey($row['id'])->first();
@@ -255,6 +263,7 @@ abstract class BaseJadwalKegiatanController extends Controller
                     'no_urut' => (int) ($r->no_urut ?: $i + 1),
                     'kegiatan' => (string) $r->kegiatan,
                     'jadwal' => $r->jadwal ?? [],
+                    'jadwal_off' => $r->jadwal_off ?? [],
                     'target' => $r->target !== null ? (int) $r->target : JadwalKegiatanGroups::defaultTarget($grup, $targetWorkingDays),
                     'keterangan' => (string) ($r->keterangan ?? ''),
                 ])->all();
@@ -267,7 +276,7 @@ abstract class BaseJadwalKegiatanController extends Controller
                 fn (array $r, int $i): array => $this->pdfRow(
                     $r['no_urut'],
                     $r['kegiatan'],
-                    JadwalRealisasiSync::mergeDays((array) $r['jadwal'], $syncedByRow[$i] ?? []),
+                    JadwalRealisasiSync::mergeDays((array) $r['jadwal'], JadwalRealisasiSync::withoutOffDays($syncedByRow[$i] ?? [], $r['jadwal_off'] ?? [])[0]),
                     $r['target'],
                     $r['keterangan'],
                 ),

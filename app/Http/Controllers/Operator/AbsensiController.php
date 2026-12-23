@@ -437,9 +437,11 @@ class AbsensiController extends Controller
 
     /**
      * Super Admin: marks many cells at once (click or drag in "Ubah Kehadiran")
-     * as Hadir or Tidak Hadir. Hadir only fills cells without an absen (times
-     * from the scheduled shift), so an existing absen and its late minutes stay;
-     * Tidak Hadir removes the absen. Single cells with times go through updatePresence.
+     * as Hadir, Tepat Waktu, Terlambat or Tidak Hadir. Hadir only fills cells
+     * without an absen (times from the scheduled shift), so an existing absen and
+     * its late minutes stay; Tepat Waktu takes the late mark off an existing absen;
+     * Terlambat sets the late minutes (user, 2026-12-23) — both keep the recorded
+     * times; Tidak Hadir removes the absen. Single cells with times go through updatePresence.
      */
     public function updatePresenceBatch(Request $request): RedirectResponse
     {
@@ -448,7 +450,8 @@ class AbsensiController extends Controller
         [$unit, $year, $month] = $this->resolveTarget($request);
 
         $validated = $request->validate([
-            'status' => ['required', 'in:hadir,tidak_hadir'],
+            'status' => ['required', 'in:hadir,tepat_waktu,terlambat,tidak_hadir'],
+            'late_minutes' => ['nullable', 'required_if:status,terlambat', 'integer', 'min:1', 'max:720'],
             'entries' => ['required', 'array', 'min:1', 'max:1000'],
             'entries.*.employee_id' => ['required', 'integer'],
             'entries.*.day' => ['required', 'integer', 'min:1', 'max:'.Carbon::create($year, $month, 1)->daysInMonth],
@@ -460,7 +463,10 @@ class AbsensiController extends Controller
             ->get()
             ->keyBy('id');
 
-        $changed = DB::transaction(function () use ($validated, $employees, $unit, $year, $month): int {
+        $status = $validated['status'];
+        $lateMinutes = $status === AttendanceCalculator::TERLAMBAT ? (int) $validated['late_minutes'] : 0;
+
+        $changed = DB::transaction(function () use ($validated, $status, $lateMinutes, $employees, $unit, $year, $month): int {
             $changed = 0;
 
             foreach (collect($validated['entries'])->unique(fn (array $entry): string => $entry['employee_id'].'-'.$entry['day']) as $entry) {
@@ -470,23 +476,37 @@ class AbsensiController extends Controller
                 }
 
                 $workDate = Carbon::create($year, $month, (int) $entry['day'], 0, 0, 0, PresenceRecorder::TIMEZONE)->toDateString();
-                $hasPresence = EmployeePresence::query()
+                $presence = EmployeePresence::query()
                     ->where('employee_id', $employee->id)
                     ->whereDate('work_date', $workDate)
-                    ->exists();
+                    ->first(['id', 'late_minutes']);
 
-                if ($hasPresence === ($validated['status'] === AttendanceCalculator::HADIR)) {
+                $applies = match ($status) {
+                    AttendanceCalculator::HADIR => $presence === null,
+                    'tepat_waktu' => ($presence?->late_minutes ?? 0) > 0,
+                    AttendanceCalculator::TERLAMBAT => $presence === null || (int) $presence->late_minutes !== $lateMinutes,
+                    default => $presence !== null,
+                };
+                if (! $applies) {
                     continue;
                 }
 
-                $this->writePresence($unit, $employee, $workDate, ['status' => $validated['status']]);
+                $this->writePresence($unit, $employee, $workDate, [
+                    'status' => $status === 'tepat_waktu' ? AttendanceCalculator::HADIR : $status,
+                    'late_minutes' => $lateMinutes ?: null,
+                ]);
                 $changed++;
             }
 
             return $changed;
         });
 
-        $label = $validated['status'] === AttendanceCalculator::HADIR ? 'Hadir' : 'Tidak Hadir';
+        $label = match ($status) {
+            AttendanceCalculator::HADIR => 'Hadir',
+            'tepat_waktu' => 'Tepat Waktu',
+            AttendanceCalculator::TERLAMBAT => "Terlambat {$lateMinutes} menit",
+            default => 'Tidak Hadir',
+        };
 
         if ($changed > 0) {
             $this->activityLogger->log(
@@ -506,7 +526,8 @@ class AbsensiController extends Controller
     /**
      * Writes one day's absen for the Super Admin override: Tidak Hadir deletes it,
      * Hadir / Terlambat creates or updates it (missing times come from the existing
-     * absen, else from the scheduled shift).
+     * absen, else from the scheduled shift). With only a status, an existing absen
+     * keeps everything it recorded and just gets its late minutes changed.
      *
      * @param  array{status: string, check_in?: ?string, check_out?: ?string, late_minutes?: ?int, note?: ?string}  $validated
      */
@@ -523,6 +544,16 @@ class AbsensiController extends Controller
             return;
         }
 
+        $lateMinutes = $validated['status'] === AttendanceCalculator::TERLAMBAT
+            ? (int) ($validated['late_minutes'] ?? 1)
+            : 0;
+
+        if ($existing !== null && array_intersect_key($validated, ['check_in' => true, 'check_out' => true, 'note' => true]) === []) {
+            $existing->update(['late_minutes' => $lateMinutes]);
+
+            return;
+        }
+
         $scheduledCode = WorkScheduleEntry::query()
             ->where('employee_id', $employee->id)
             ->whereDate('work_date', $workDate)
@@ -535,6 +566,10 @@ class AbsensiController extends Controller
             ?? substr((string) ($scheduledCode?->jam_mulai ?? '08:00'), 0, 5);
 
         $checkInAt = Carbon::createFromFormat('Y-m-d H:i', "{$workDate} {$checkInHm}", PresenceRecorder::TIMEZONE);
+        // Marked late without a time: the shift start plus the late minutes.
+        if ($existing === null && ($validated['check_in'] ?? null) === null) {
+            $checkInAt->addMinutes($lateMinutes);
+        }
 
         $checkOutHm = array_key_exists('check_out', $validated)
             ? $validated['check_out']
@@ -550,10 +585,6 @@ class AbsensiController extends Controller
             $checkOutAt = $checkOutAt->timezone(config('app.timezone'));
         }
         $checkInAt = $checkInAt->timezone(config('app.timezone'));
-
-        $lateMinutes = ($validated['status'] ?? null) === AttendanceCalculator::TERLAMBAT
-            ? (int) ($validated['late_minutes'] ?? 1)
-            : 0;
 
         $note = trim((string) ($validated['note'] ?? ''));
         if ($note === '') {

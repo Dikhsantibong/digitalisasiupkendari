@@ -11,6 +11,7 @@ use App\Models\Holiday;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\Notifications\EventNotifier;
+use App\Services\Pdm\PdmPersonnel;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -132,6 +133,8 @@ class JadwalPiketOnCallController extends Controller
             'options' => [
                 'units' => $units->map(fn (Unit $u): array => ['id' => $u->id, 'name' => $u->name])->all(),
                 'years' => range($now->year - 3, $now->year + 1),
+                // "Tambah Personil": Pemeliharaan first, then PdM, Logistik and the Project Leader (user, 2026-12-23).
+                'pic_candidates' => PdmPersonnel::picMembers($unit, maintenanceFirst: true)->all(),
             ],
             'days' => $days,
             'rows' => $rows,

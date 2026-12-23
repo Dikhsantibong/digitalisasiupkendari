@@ -22,6 +22,7 @@ import { AppShell } from '@/components/app-shell';
 import { Breadcrumbs } from '@/components/breadcrumbs';
 import { NavUser } from '@/components/nav-user';
 import { NotificationBell } from '@/components/notifications/notification-bell';
+import { PlnLogo } from '@/components/pln-logo';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -381,11 +382,7 @@ function PortalMobile({
                         href={portal.index().url}
                         className="flex shrink-0 items-center gap-2"
                     >
-                        <img
-                            src="/logo/sidebar-logo.png"
-                            alt="PLN Nusantara Power"
-                            className="h-7 w-auto"
-                        />
+                        <PlnLogo className="h-7 w-auto" />
                     </Link>
 
                     <div className="ml-auto flex items-center gap-2">

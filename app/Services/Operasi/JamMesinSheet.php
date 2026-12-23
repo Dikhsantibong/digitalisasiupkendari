@@ -121,19 +121,47 @@ class JamMesinSheet
      */
     public function logsheetDays(Unit $unit, int $month, int $year, array $machines): array
     {
-        return $this->logsheetHours->month($unit, $month, $year, array_column($machines, 'id'))['days'];
+        return $this->rawLogsheet($unit, $month, $year, $machines)['days'];
     }
 
     /**
      * Raw status hours calculated from Logsheet Operator without applying
-     * Pengusahaan manual overrides.
+     * Pengusahaan manual overrides. A day nothing was entered on the Logsheet
+     * while the machine stood by (or was out) since its last status counts as
+     * 24 jam of that status (user, 2026-12-23), unless hours were typed for it.
      *
      * @param  list<array{id: int}>  $machines
      * @return array{days: array<int, array<int, true>>, hours: array<string, array<int, array<int, float>>>, gangguan: array<int, array<int, int>>}
      */
     public function rawLogsheet(Unit $unit, int $month, int $year, array $machines): array
     {
-        return $this->logsheetHours->month($unit, $month, $year, array_column($machines, 'id'));
+        $machineIds = array_column($machines, 'id');
+        $result = $this->logsheetHours->month($unit, $month, $year, $machineIds);
+        $start = Carbon::create($year, $month, 1);
+        $resting = $this->logsheetHours->carriedDays($machineIds, $start->toDateString(), $start->copy()->endOfMonth()->toDateString())['resting'];
+        if ($resting === []) {
+            return $result;
+        }
+
+        $typed = [];
+        foreach (JamMesinJenis::cases() as $jenis) {
+            foreach ($this->sanitize($this->record($unit, $jenis, $month, $year)?->readings ?? [], $machines, $start->daysInMonth) as $machineId => $days) {
+                $typed[$machineId] = ($typed[$machineId] ?? []) + $days;
+            }
+        }
+
+        foreach ($resting as $machineId => $days) {
+            foreach ($days as $date => $status) {
+                $day = (int) substr($date, 8, 2);
+                if (isset($typed[$machineId][$day])) {
+                    continue;
+                }
+                $result['days'][$machineId][$day] = true;
+                $result['hours'][$status->jamMesinJenis()->value][$machineId][$day] = (float) self::HOURS_PER_DAY;
+            }
+        }
+
+        return $result;
     }
 
     /**

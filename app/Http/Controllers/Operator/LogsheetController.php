@@ -64,6 +64,7 @@ class LogsheetController extends Controller
         private readonly ActivityLogger $activityLogger,
         private readonly LogsheetExportBuilder $exportBuilder,
         private readonly LogsheetDailyReview $dailyReview,
+        private readonly LogsheetMachineHours $machineHours,
     ) {}
 
     public function index(Request $request): Response
@@ -137,7 +138,9 @@ class LogsheetController extends Controller
                 ->where('is_active', true)
                 ->orderBy('name')
                 ->get(['id', 'unit_id', 'name', 'logsheet_template_id']);
-            $engine = $machines->firstWhere('id', (int) $request->integer('engine_id')) ?? $machines->first();
+            $engine = $machines->firstWhere('id', (int) $request->integer('engine_id'))
+                ?? ($reviewMode ? null : $this->firstRunning($machines, $logDate))
+                ?? $machines->first();
             $unitNamesById = [$unit->id => $unit->name];
             $ulScope = null;
             $overviewUnits = $unit;
@@ -151,6 +154,7 @@ class LogsheetController extends Controller
         [$parameters, $logsheet, $rows] = $this->sheet($engine, $logDate, $lembar);
 
         $isSubmitted = $logsheet?->status === LogsheetStatus::Submitted;
+        $machineStatus = $this->statusOn($engine?->id, $logDate, $logsheet);
         $operatorRegu = $this->reguOf($user, $logDate, $unit->id);
 
         return Inertia::render('operator/logsheet/index', [
@@ -213,9 +217,10 @@ class LogsheetController extends Controller
             // Status mesin (user, 2026-12-02): one status per machine per day for every lembar;
             // readings are only filled while OPS. can_write stays the permission, the page locks the rest.
             'machine_status' => [
-                'code' => ($logsheet?->currentMachineStatus() ?? MachineStatus::Ops)->value,
-                'label' => ($logsheet?->currentMachineStatus() ?? MachineStatus::Ops)->label(),
-                'note' => $logsheet?->machine_status_note,
+                // A day not marked yet keeps the last status entered (user, 2026-12-23).
+                'code' => $machineStatus['status']->value,
+                'label' => $machineStatus['status']->label(),
+                'note' => $machineStatus['note'],
                 'options' => MachineStatus::options(),
             ],
             // Status mesin per jam (user, 2026-12-09): picked on every save, the source of Jam Pembangkit.
@@ -223,10 +228,10 @@ class LogsheetController extends Controller
             // The status in effect at each reading hour (user, 2026-12-21): an empty hour of a
             // machine not running shows its status, and the corrector re-marks hours left wrong.
             'slot_status_at' => (object) $this->statusPerSlot($engine, $logsheet, $logDate, $slots),
-            // Langkah 1 (user, 2026-12-09): the status of every machine that day — null = not picked
-            // yet. An operator opening today's (or a later) logsheet first picks them all; then only
-            // the OPS machines are offered for the readings. Reviewers skip Langkah 1.
-            'machine_statuses' => $this->machineStatuses($machines, $logDate, $unitNamesById),
+            // Langkah 1: the status of every machine that day, the last one entered while the day has
+            // none (user, 2026-12-23) — null = never marked. Only then does an operator opening today's
+            // (or a later) logsheet have to pick first. Reviewers skip Langkah 1.
+            'machine_statuses' => $this->machineStatuses($machines, $logDate, $unitNamesById, $reviewMode),
             'review_mode' => $reviewMode,
             'ul_scope' => $ulScope,
             'review_table' => $reviewMode ? $this->dailyReview->monthlyOverview($overviewUnits, $logDate, $machines, $user) : null,
@@ -893,9 +898,9 @@ class LogsheetController extends Controller
      */
     private function ensureOperating(int $engineId, string $logDate, ?array $sheet = null): MachineStatus
     {
-        $status = OperatorLogsheet::query()
-            ->where('engine_id', $engineId)->whereDate('log_date', Carbon::parse($logDate)->toDateString())
-            ->first(['id', 'machine_status'])?->currentMachineStatus() ?? MachineStatus::Ops;
+        $date = Carbon::parse($logDate)->toDateString();
+        $status = $this->statusOn($engineId, $date, OperatorLogsheet::query()
+            ->where('engine_id', $engineId)->whereDate('log_date', $date)->first())['status'];
 
         if ($status->allowsReadings()) {
             return MachineStatus::Ops;
@@ -908,6 +913,38 @@ class LogsheetController extends Controller
         throw ValidationException::withMessages([
             'machine_status' => "Mesin berstatus {$status->value} ({$status->label()}). Logsheet hanya dapat diisi saat status OPS.",
         ]);
+    }
+
+    /**
+     * The status mesin of a day: the one marked on its logsheet, else the last
+     * one entered on the days before (user, 2026-12-23). OPS when the machine
+     * was never marked, or for an old sheet with readings and no status.
+     *
+     * @return array{status: MachineStatus, note: string|null}
+     */
+    private function statusOn(?int $engineId, string $logDate, ?OperatorLogsheet $logsheet): array
+    {
+        $marked = $logsheet !== null
+            && ($logsheet->machine_status !== null || ! empty($logsheet->slot_statuses) || $logsheet->readings()->exists());
+
+        if ($marked || $engineId === null) {
+            return ['status' => $logsheet?->currentMachineStatus() ?? MachineStatus::Ops, 'note' => $logsheet?->machine_status_note];
+        }
+
+        return $this->machineHours->lastKnown([$engineId], $logDate)[$engineId] ?? ['status' => MachineStatus::Ops, 'note' => null];
+    }
+
+    /**
+     * The first machine whose status on the date is OPS: the logsheet an
+     * operator opens without choosing a machine.
+     *
+     * @param  Collection<int, Machine>  $machines
+     */
+    private function firstRunning(Collection $machines, string $logDate): ?Machine
+    {
+        $known = $this->machineHours->lastKnown($machines->modelKeys(), Carbon::parse($logDate)->addDay()->toDateString());
+
+        return $machines->first(fn (Machine $machine): bool => ($known[$machine->id]['status'] ?? null) === MachineStatus::Ops);
     }
 
     /**
@@ -927,7 +964,7 @@ class LogsheetController extends Controller
         if ($recorded === [] && $logsheet?->machine_status !== null) {
             return array_fill_keys($slots, $logsheet->machine_status->value);
         }
-        $carried = app(LogsheetMachineHours::class)->statusBefore($engine->id, $logDate);
+        $carried = $this->machineHours->statusBefore($engine->id, $logDate);
 
         return collect($slots)->mapWithKeys(fn (string $slot): array => [
             $slot => LogsheetMachineHours::statusAt($recorded, $carried, $slot)?->value,
@@ -971,14 +1008,16 @@ class LogsheetController extends Controller
 
     /**
      * The status mesin and daily input summary of every machine of the list on a date;
-     * `code` is null while nothing was picked for it that day.
+     * a day without a status keeps the last one entered, `code` is null when there is none.
+     * A reviewer still sees a running machine without input as not filled (null).
      *
      * @param  Collection<int, Machine>  $machines
      * @param  array<int, string>  $unitNamesById
      * @return list<array{id: int, unit_id: int, unit_name: string|null, name: string, code: string|null, label: string|null, note: string|null, shift: string|null, input_by_name: string|null, updated_at: string|null, filled_slots: int, total_slots: int, peak_load: string|null, slot_status_counts: object}>
      */
-    private function machineStatuses(Collection $machines, string $logDate, array $unitNamesById = []): array
+    private function machineStatuses(Collection $machines, string $logDate, array $unitNamesById = [], bool $reviewMode = false): array
     {
+        $known = $this->machineHours->lastKnown($machines->modelKeys(), $logDate);
         $sheets = OperatorLogsheet::query()
             ->with('inputBy:id,name')
             ->whereIn('engine_id', $machines->pluck('id'))
@@ -1015,11 +1054,15 @@ class LogsheetController extends Controller
             }
         }
 
-        return $machines->map(function (Machine $machine) use ($sheets, $filledBySheet, $peakBySheet, $unitNamesById): array {
+        return $machines->map(function (Machine $machine) use ($sheets, $filledBySheet, $peakBySheet, $unitNamesById, $known, $reviewMode): array {
             $sheet = $sheets->get($machine->id);
             $filledSlots = $sheet !== null ? ($filledBySheet[$sheet->id] ?? 0) : 0;
             $picked = $sheet !== null && ($sheet->machine_status !== null || ! empty($sheet->slot_statuses) || $filledSlots > 0);
-            $status = $picked ? $sheet->currentMachineStatus() : null;
+            $carried = $picked ? null : ($known[$machine->id] ?? null);
+            if ($reviewMode && $carried !== null && $carried['status']->allowsReadings()) {
+                $carried = null;
+            }
+            $status = $picked ? $sheet->currentMachineStatus() : ($carried['status'] ?? null);
 
             $template = LogsheetTemplate::forMachine($machine);
             $totalSlots = $template === null
@@ -1038,7 +1081,7 @@ class LogsheetController extends Controller
                 'name' => $machine->name,
                 'code' => $status?->value,
                 'label' => $status?->label(),
-                'note' => $picked ? $sheet->machine_status_note : null,
+                'note' => $picked ? $sheet->machine_status_note : ($carried['note'] ?? null),
                 'shift' => $sheet?->shift,
                 'input_by_name' => $sheet ? ($sheet->operator_name ?: $sheet->inputBy?->name) : null,
                 'updated_at' => $sheet?->updated_at?->timezone('Asia/Makassar')->format('H:i'),

@@ -12,7 +12,8 @@ use Illuminate\Support\Str;
  * - Ophar: TL Operasi and TL Pemeliharaan are one person, the TL Ophar, who
  *   holds (and approves for) both divisi — every other unit.
  * - Containerized: no Team Leader at all; the unit is led by its Project
- *   Leader, who takes every TL step (Operasi, Pemeliharaan, K3).
+ *   Leader. The TL step of an approval is taken by the TL Operasi of the UL's
+ *   own unit (user, 2026-12-23, ReportSignatories::approver()).
  *
  * The TL K3 & Keamanan stays its own jabatan in Terpisah and Ophar units.
  */
@@ -43,7 +44,7 @@ enum UnitTlStructure: string
         return match ($this) {
             self::Terpisah => 'Unit memiliki TL Operasi, TL Pemeliharaan dan TL K3 & Keamanan.',
             self::Ophar => 'TL Ophar memegang Operasi & Pemeliharaan (termasuk Logistik & PdM); TL K3 & Keamanan tetap terpisah.',
-            self::Containerized => 'Tidak ada Team Leader: seluruh persetujuan TL dilakukan Project Leader unit.',
+            self::Containerized => 'Tidak ada Team Leader: tahap TL pada persetujuan laporan diambil TL Operasi unit induk UL-nya.',
         };
     }
 

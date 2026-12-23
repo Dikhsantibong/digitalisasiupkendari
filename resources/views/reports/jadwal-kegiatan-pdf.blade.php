@@ -88,9 +88,9 @@
                         <td class="activity-name">{{ $row['kegiatan'] }}</td>
                         @foreach($days as $day)
                             @if($day['is_red'])
-                                <td class="td-red"></td>
+                                <td class="td-red" style="font-weight: bold;">{{ in_array($day['day'], $row['jadwal']) ? '✓' : '' }}</td>
                             @else
-                                <td style="font-weight: bold;">{{ in_array($day['day'], $row['jadwal']) ? '1' : '' }}</td>
+                                <td style="font-weight: bold;">{{ in_array($day['day'], $row['jadwal']) ? '✓' : '' }}</td>
                             @endif
                         @endforeach
                         <td class="stat-cell">{{ $row['target'] }}</td>

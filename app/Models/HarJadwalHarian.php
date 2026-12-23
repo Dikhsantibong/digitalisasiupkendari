@@ -24,6 +24,7 @@ use Illuminate\Support\Carbon;
  * @property int $rencana_count
  * @property int $realisasi_count
  * @property array<int>|null $jadwal
+ * @property array<int>|null $jadwal_off input days taken off by hand
  * @property string|null $keterangan
  * @property int $sort_order
  * @property int|null $input_by
@@ -43,6 +44,7 @@ use Illuminate\Support\Carbon;
     'rencana_count',
     'realisasi_count',
     'jadwal',
+    'jadwal_off',
     'keterangan',
     'sort_order',
     'input_by',
@@ -67,6 +69,7 @@ class HarJadwalHarian extends Model
             'rencana_count' => 'integer',
             'realisasi_count' => 'integer',
             'jadwal' => 'array',
+            'jadwal_off' => 'array',
             'sort_order' => 'integer',
         ];
     }

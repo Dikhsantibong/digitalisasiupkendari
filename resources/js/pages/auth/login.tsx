@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import InputError from '@/components/input-error';
 import { InstallAppLink } from '@/components/install-app-link';
 import PasswordInput from '@/components/password-input';
+import { PlnLogo } from '@/components/pln-logo';
 import TextLink from '@/components/text-link';
 import { Button } from '@/components/ui/button';
 import {
@@ -93,11 +94,7 @@ export default function Login({
             <main className="flex flex-1 flex-col justify-center gap-6 px-4 py-6 sm:gap-8 sm:px-8 sm:py-8 lg:col-span-6 lg:min-h-dvh lg:justify-between lg:px-10 lg:py-8 xl:col-span-5 xl:px-12 xl:py-10">
                 <div className="mx-auto flex w-full max-w-md items-center justify-between gap-3 pb-1 lg:border-b lg:border-border lg:pb-4">
                     <Link href={home()} className="flex items-center gap-3">
-                        <img
-                            src="/logo/sidebar-logo.png"
-                            alt="PLN Nusantara Power"
-                            className="h-7 w-auto"
-                        />
+                        <PlnLogo className="h-7 w-auto" />
                         <span className="h-5 w-px bg-border" aria-hidden />
                         <img
                             src="/logo/k3.png"

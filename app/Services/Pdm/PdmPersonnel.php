@@ -152,9 +152,37 @@ class PdmPersonnel
     }
 
     /**
-     * Who may be chosen as PIC in the PdM jadwal (user, 2026-12-22): the PdM
-     * personnel first, then the Pemeliharaan staff (Harlis, Harmes,
-     * Koordinator, asisten). Default rows keep using {@see forUnit()}.
+     * Active Logistik staff of the unit, then its Project Leader (user,
+     * 2026-12-23) — never a Team Leader. Only offered as a PIC choice.
+     *
+     * @return Collection<int, Employee>
+     */
+    public static function logisticsAndLeadersForUnit(Unit $unit): Collection
+    {
+        $isLeader = fn (Employee $e): bool => str_contains(mb_strtolower((string) $e->position), 'project leader');
+
+        return Employee::query()
+            ->where('unit_id', $unit->id)
+            ->where('is_active', true)
+            ->where(fn (Builder $q) => $q
+                ->where('division', 'logistik')
+                ->orWhere('position', 'like', '%logistik%')
+                ->orWhere('position', 'like', '%project leader%'))
+            ->where('position', 'not like', '%team leader%')
+            ->orderBy('name')
+            ->get(['id', 'name', 'nip', 'position', 'division', 'user_id', 'signature_path'])
+            ->sortBy(fn (Employee $e): int => match (true) {
+                $isLeader($e) => 2,
+                $e->position === EmployeePosition::KoordinatorLogistik->value => 0,
+                default => 1,
+            }, SORT_REGULAR)
+            ->values();
+    }
+
+    /**
+     * Who may be chosen as PIC in the PdM jadwal: the PdM personnel first, then
+     * the Pemeliharaan staff (user, 2026-12-22), the Logistik staff and the
+     * Project Leader (user, 2026-12-23). Default rows keep using {@see forUnit()}.
      *
      * @return Collection<int, Employee>
      */
@@ -162,23 +190,25 @@ class PdmPersonnel
     {
         return self::forUnit($unit)
             ->concat(self::maintenanceForUnit($unit))
+            ->concat(self::logisticsAndLeadersForUnit($unit))
             ->unique('id')
             ->values();
     }
 
     /**
-     * {@see unitMembers()} plus the Pemeliharaan staff, in the same shape —
-     * the PIC choices of the Piket On Call PdM.
+     * The PIC choices of the Piket On Call of PdM and Pemeliharaan, in the shape
+     * of {@see unitMembers()}: everyone of {@see picCandidates()} plus the active
+     * accounts of those divisi at the unit without a Data Pegawai row.
      *
      * @return Collection<int, array{id: int|null, employee_id: int|null, user_id: int|null, name: string, position: string|null, phone: string}>
      */
-    public static function picMembers(Unit $unit): Collection
+    public static function picMembers(Unit $unit, bool $maintenanceFirst = false): Collection
     {
         $members = self::unitMembers($unit);
         $seenEmployeeIds = $members->pluck('employee_id')->filter()->flip();
         $seenUserIds = $members->pluck('user_id')->filter()->flip();
 
-        $maintenance = self::maintenanceForUnit($unit)->load('user:id,phone')
+        $others = self::picCandidates($unit)->load('user:id,phone')
             ->reject(fn (Employee $e): bool => $seenEmployeeIds->has($e->id) || ($e->user_id !== null && $seenUserIds->has($e->user_id)))
             ->map(fn (Employee $e): array => [
                 'id' => $e->id,
@@ -189,6 +219,34 @@ class PdmPersonnel
                 'phone' => (string) ($e->user?->phone ?? ''),
             ]);
 
-        return $members->concat($maintenance)->values();
+        $roles = [
+            RoleName::KoordinatorPemeliharaan, RoleName::StafPemeliharaan, RoleName::Harmes, RoleName::Harlist,
+            RoleName::KoordinatorLogistik, RoleName::ProjectLeaderOperasi,
+        ];
+        $accounts = User::query()
+            ->where('is_active', true)
+            ->whereDoesntHave('employee')
+            ->whereNotIn('id', $seenUserIds->keys())
+            ->whereHas('roleAssignments', fn (Builder $a) => $a
+                ->where('unit_id', $unit->id)
+                ->whereHas('role', fn (Builder $r) => $r->whereIn('name', array_column($roles, 'value'))))
+            ->with('roles:id,name')
+            ->orderBy('name')
+            ->get(['id', 'name', 'phone', 'position'])
+            ->map(fn (User $u): array => [
+                'id' => null,
+                'employee_id' => null,
+                'user_id' => $u->id,
+                'name' => $u->name,
+                'position' => $u->position ?: RoleName::tryFrom((string) $u->roles->first()?->name)?->label(),
+                'phone' => (string) ($u->phone ?? ''),
+            ]);
+
+        $all = $members->concat($others)->concat($accounts);
+        $maintenanceIds = $maintenanceFirst ? self::maintenanceForUnit($unit)->pluck('id')->flip() : collect();
+
+        return $all
+            ->sortBy(fn (array $m): int => $m['employee_id'] !== null && $maintenanceIds->has($m['employee_id']) ? 0 : 1, SORT_REGULAR)
+            ->values();
     }
 }

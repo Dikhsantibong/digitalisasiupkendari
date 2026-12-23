@@ -401,13 +401,13 @@
                     <td class="activity-name">{{ $row['kegiatan'] }}</td>
                     @foreach($days as $day)
                         @if($day['is_red'])
-                            <td class="td-red"></td>
+                            <td class="td-red" style="font-weight: bold;">{{ in_array($day['day'], $row['jadwal'] ?? []) ? '✓' : '' }}</td>
                         @else
                             @php
                                 $isDone = in_array($day['day'], $row['jadwal'] ?? []);
                             @endphp
                             <td style="font-weight: bold;">
-                                {{ $isDone ? '1' : '' }}
+                                {{ $isDone ? '✓' : '' }}
                             </td>
                         @endif
                     @endforeach

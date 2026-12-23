@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useState } from 'react';
+import { PlnLogo } from '@/components/pln-logo';
 import { Button } from '@/components/ui/button';
 import {
     Card,
@@ -115,11 +116,7 @@ export default function ErrorPage({
             <Card className="w-full max-w-lg gap-0 rounded-md border-border bg-card p-6 shadow-none sm:p-8">
                 <div className="mb-5 flex items-center justify-between gap-3 border-b border-border pb-4">
                     <div className="flex items-center gap-3">
-                        <img
-                            src="/logo/sidebar-logo.png"
-                            alt="PLN Nusantara Power"
-                            className="h-7 w-auto"
-                        />
+                        <PlnLogo className="h-7 w-auto" />
                         <span className="h-5 w-px bg-border" aria-hidden />
                         <img
                             src="/logo/k3.png"

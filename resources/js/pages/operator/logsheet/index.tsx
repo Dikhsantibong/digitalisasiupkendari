@@ -14,7 +14,7 @@ import {
     PowerOff,
     Save,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { InputDraftNotice } from '@/components/input-draft-notice';
 import { OperasiSelect } from '@/components/operasi/filter-select';
@@ -148,37 +148,6 @@ type Props = {
     /** Unified UL scope exclusively for TL Operasi & TL Pemeliharaan, user 2026-12-15. */
     ul_scope?: UlScope | null;
 };
-
-/**
- * Langkah 1 picks of this visit (user, 2026-12-09): kept across the Inertia
- * visits of the logsheet (switching machine / lembar), cleared when the
- * operator leaves the page or reloads — so each opening starts empty.
- */
-const pickedThisVisit: { key: string; ids: number[] } = { key: '', ids: [] };
-let leaveListenerAttached = false;
-
-function pickedIdsFor(key: string): number[] {
-    return pickedThisVisit.key === key ? pickedThisVisit.ids : [];
-}
-
-function rememberPicked(key: string, id: number): number[] {
-    const ids = pickedIdsFor(key);
-    pickedThisVisit.key = key;
-    pickedThisVisit.ids = ids.includes(id) ? ids : [...ids, id];
-
-    return pickedThisVisit.ids;
-}
-
-/** Every machine confirmed at once in Langkah 1 (user, 2026-12-22). */
-function rememberPickedAll(key: string, ids: number[]): number[] {
-    let remembered = pickedIdsFor(key);
-
-    for (const id of ids) {
-        remembered = rememberPicked(key, id);
-    }
-
-    return remembered;
-}
 
 /** Pages rendered before the status existed (older props) behave as OPS. */
 const DEFAULT_MACHINE_STATUS: MachineStatusInfo = {
@@ -378,28 +347,9 @@ export default function LogsheetInput({
 
     const periodKey = `${filters.unit_id}-${filters.engine_id ?? ''}-${filters.log_date}-${filters.lembar ?? ''}`;
     const [prevPeriodKey, setPrevPeriodKey] = useState(periodKey);
-    // Two steps (user, 2026-12-09): 1. Status Mesin Hari Ini — every machine, starting empty;
+    // Two steps (user, 2026-12-09): 1. Status Mesin Hari Ini — every machine;
     // 2. the readings, offered only for the OPS machines. The list can be reopened any time.
     const [statusListOpen, setStatusListOpen] = useState(false);
-    const pickKey = `${filters.unit_id}|${filters.log_date}`;
-    const [pickedIds, setPickedIds] = useState<number[]>(() =>
-        pickedIdsFor(pickKey),
-    );
-
-    useEffect(() => {
-        if (leaveListenerAttached) {
-            return;
-        }
-
-        leaveListenerAttached = true;
-        // Leaving the logsheet ends the visit: the next opening starts with empty statuses.
-        router.on('navigate', (event) => {
-            if (event.detail.page.component !== 'operator/logsheet/index') {
-                pickedThisVisit.key = '';
-                pickedThisVisit.ids = [];
-            }
-        });
-    }, []);
 
     if (periodKey !== prevPeriodKey) {
         setPrevPeriodKey(periodKey);
@@ -755,29 +705,20 @@ export default function LogsheetInput({
     // OPS machines, plus stopped ones with a lembar still filled in that status.
     const canFill = (m: MachineDayStatus) =>
         m.code === 'OPS' || (m.fill_sheets?.length ?? 0) > 0;
-    const fillableMachines = machine_statuses.filter(canFill);
     const fillableSheets = sheets.filter((s) =>
         (s.fill_statuses ?? []).includes(machine_status.code),
     );
     const selectedMachine =
         machine_statuses.find((m) => m.id === filters.engine_id) ?? null;
-    // Each opening starts empty: a status counts once picked in this visit (the saved one is a hint).
-    const visitPicks =
-        pickedIdsFor(pickKey).length > 0 ? pickedIdsFor(pickKey) : pickedIds;
-    const stepMachines = machine_statuses.map((m) =>
-        status_required && !visitPicks.includes(m.id)
-            ? { ...m, code: null, label: null, last: m.code }
-            : m,
-    );
-    const unpicked = stepMachines.filter((m) => m.code === null).length;
+    // The last status entered stays in effect (user, 2026-12-23): Langkah 1 only comes up by
+    // itself while a machine was never marked; "Ubah status" reopens it any time.
+    const unpicked = machine_statuses.filter((m) => m.code === null).length;
     const statusStep =
         !isReview &&
         canWritePermission &&
         !noEngine &&
         machine_statuses.length > 0 &&
-        (statusListOpen ||
-            (status_required &&
-                (unpicked > 0 || fillableMachines.length === 0)));
+        (statusListOpen || (status_required && unpicked > 0));
     const stoppedHidden =
         !isReview && canWritePermission && !noEngine && !operating;
     const formHidden = statusStep || stoppedHidden;
@@ -1579,19 +1520,14 @@ export default function LogsheetInput({
 
                 {statusStep && (
                     <MachineStatusStep
-                        machines={stepMachines}
+                        key={`${filters.unit_id}|${filters.log_date}`}
+                        machines={machine_statuses}
                         options={machine_status.options}
                         unitId={filters.unit_id}
                         logDate={filters.log_date}
                         dateLabel={dateLabel}
                         compact={compact}
                         onSaved={(fresh) => {
-                            const ids = rememberPickedAll(
-                                pickKey,
-                                fresh.map((m) => m.id),
-                            );
-                            setPickedIds(ids);
-
                             if (fresh.length > 0) {
                                 openRunning(fresh);
                             }
@@ -1619,7 +1555,8 @@ export default function LogsheetInput({
                                 <b className="text-foreground">
                                     {runningMachines.length} OPS
                                 </b>{' '}
-                                dari {machine_statuses.length} mesin
+                                dari {machine_statuses.length} mesin. Status
+                                terakhir berlaku sampai diubah.
                             </span>
                             <span className="font-medium text-primary">
                                 Ubah status

@@ -30,6 +30,9 @@ class ReportSignatories
     /** @var array<int, UnitTlStructure> */
     private array $structures = [];
 
+    /** @var array<int, Unit|null> containerized unit id => the UL's unit with a TL Operasi */
+    private array $leadUnits = [];
+
     public function holder(Unit $unit, EmployeePosition $position): ?Employee
     {
         $position = $this->effectivePosition($unit, $position);
@@ -49,6 +52,38 @@ class ReportSignatories
     public function effectivePosition(Unit $unit, EmployeePosition $position): EmployeePosition
     {
         return $this->structureOf($unit)->holderPosition($position);
+    }
+
+    /**
+     * Who takes an approval step in the unit. A containerized unit has no TL:
+     * its TL step belongs to the TL Operasi of its UL's own unit, for every
+     * divisi (user, 2026-12-23: e.g. TL Operasi PLTD Poasia for PLTD Poasia
+     * Containerized), not to its Project Leader, who already approves the step
+     * before. A UL without such a unit keeps the Project Leader. Only for
+     * approvals: the names on other forms stay with {@see holder()}.
+     *
+     * @return array{position: EmployeePosition, employee: Employee|null}
+     */
+    public function approver(Unit $unit, EmployeePosition $position): array
+    {
+        $leadUnit = $position->isTeamLeader() && $this->structureOf($unit) === UnitTlStructure::Containerized
+            ? $this->leadUnit($unit)
+            : null;
+
+        return $leadUnit === null
+            ? ['position' => $this->effectivePosition($unit, $position), 'employee' => $this->holder($unit, $position)]
+            : ['position' => EmployeePosition::TeamLeaderOperasi, 'employee' => $this->holder($leadUnit, EmployeePosition::TeamLeaderOperasi)];
+    }
+
+    /** The active unit of the same UL that has its own TL Operasi (structure Terpisah). */
+    private function leadUnit(Unit $unit): ?Unit
+    {
+        return $this->leadUnits[$unit->id] ??= Unit::query()
+            ->where('service_unit_id', Unit::query()->whereKey($unit->id)->value('service_unit_id') ?? 0)
+            ->where('tl_structure', UnitTlStructure::Terpisah->value)
+            ->where('is_active', true)
+            ->orderBy('id')
+            ->first();
     }
 
     /**
@@ -145,6 +180,7 @@ class ReportSignatories
         $this->holders = [];
         $this->delegations = null;
         $this->structures = [];
+        $this->leadUnits = [];
     }
 
     /**

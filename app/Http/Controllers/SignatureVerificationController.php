@@ -233,7 +233,7 @@ class SignatureVerificationController extends Controller
         $signatories = app(ReportSignatories::class);
         $isTl = $role === 'tl';
         $position = $isTl ? EmployeePosition::TeamLeaderOperasi : EmployeePosition::KoordinatorOperasi;
-        $holder = $signatories->holder($unit, $position);
+        ['position' => $position, 'employee' => $holder] = $signatories->approver($unit, $position);
         $signedAt = $isTl ? $review->tl_reviewed_at : $review->koordinator_reviewed_at;
         $valid = $signedAt !== null;
 
@@ -259,7 +259,7 @@ class SignatureVerificationController extends Controller
             'period' => Indonesian::dayName($tanggal).', '.Indonesian::longDate($tanggal),
             'workflowStatus' => $workflowStatus,
             'signerName' => $signerName,
-            'signerPosition' => $signatories->positionLabel($unit, $position),
+            'signerPosition' => $position->reportLabel(),
             'signerRole' => $isTl ? 'Menyetujui' : 'Diperiksa Oleh',
             'signedAt' => $signedAt?->copy()->timezone(PresenceRecorder::TIMEZONE)->format('d M Y, H:i \W\I\T\A'),
             'note' => null,
@@ -328,7 +328,7 @@ class SignatureVerificationController extends Controller
     {
         $signatories = app(ReportSignatories::class);
         $koorHolder = $signatories->holder($unit, EmployeePosition::KoordinatorOperasi);
-        $tlHolder = $signatories->holder($unit, EmployeePosition::TeamLeaderOperasi);
+        ['position' => $tlPosition, 'employee' => $tlHolder] = $signatories->approver($unit, EmployeePosition::TeamLeaderOperasi);
         $managerHolder = $signatories->holder($unit, EmployeePosition::ManagerUl);
         $managerAt = ($review?->tl_reviewed_at ?? $review?->koordinator_reviewed_at)
             ?->copy()
@@ -346,7 +346,7 @@ class SignatureVerificationController extends Controller
             ],
             [
                 'caption' => 'Menyetujui',
-                'position' => $signatories->positionLabel($unit, EmployeePosition::TeamLeaderOperasi),
+                'position' => $tlPosition->reportLabel(),
                 'name' => ($review?->tl_reviewed_at !== null ? $review->tl_name : null) ?: ($tlHolder?->name ?? '—'),
                 'signed' => $review?->tl_reviewed_at !== null,
                 'signed_at' => $review?->tl_reviewed_at?->copy()->timezone(PresenceRecorder::TIMEZONE)->format('d M Y, H:i'),

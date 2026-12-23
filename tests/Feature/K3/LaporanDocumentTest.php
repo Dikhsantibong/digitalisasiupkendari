@@ -16,6 +16,7 @@ use App\Models\Unit;
 use App\Services\K3\K3DocumentBuilder;
 use App\Services\K3\K3DocumentGridBuilder;
 use App\Services\K3\K3InputTables;
+use App\Services\K3\K3ReportBuilder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use setasign\Fpdi\Fpdi;
 use setasign\Fpdi\PdfParser\StreamReader;
@@ -131,7 +132,8 @@ class LaporanDocumentTest extends TestCase
     {
         $html = $this->bodyHtml(Unit::factory()->create());
 
-        $ids = ['sec-1', 'sec-2', 'sec-3', 'sec-4'];
+        // The Resume Statistik (sec-4) comes before the Lembar Pengesahan (sec-3) — user, 2026-12-23.
+        $ids = ['sec-1', 'sec-2', 'sec-4', 'sec-3'];
         foreach (self::POINTS as $point) {
             $ids[] = 'sec-5-'.$point;
         }
@@ -222,6 +224,49 @@ class LaporanDocumentTest extends TestCase
 
         // Points without any input nor related jadwal stay red.
         $this->assertStringContainsString('k3-red-line', $this->section($html, 'sec-5-7'));
+    }
+
+    /** Landscape page before the Lembar Pengesahan, counted from the K3 data of the month (user, 2026-12-23). */
+    public function test_the_resume_statistik_is_landscape_and_counts_the_real_k3_data(): void
+    {
+        $unit = Unit::factory()->create();
+        $period = ['unit_id' => $unit->id, 'year' => 2026, 'month' => 8];
+        $line = function (string $deskripsi) use ($unit): array {
+            $rows = collect(app(K3ReportBuilder::class)->monthly($unit, 8, 2026)['resume_statistik']['groups'])->flatMap(fn (array $g): array => $g['rows']);
+            $row = $rows->firstWhere('deskripsi', $deskripsi);
+
+            return [$row['target'], $row['realisasi'], $row['analisa'], $row['keterangan']];
+        };
+
+        // Nothing saved: no invented 19/19 or 100%.
+        $empty = app(K3ReportBuilder::class)->monthly($unit, 8, 2026)['resume_statistik'];
+        $this->assertSame('-', $line('Patrol Check Harian K3L & Lingkungan')[2]);
+        $this->assertSame([0, 0, '-', 'Belum ada input'], $line('Inspeksi Hydrant'));
+        $this->assertSame([null, 0, '-', 'Belum ada input'], $line('Pemanfaatan Air Limbah'));
+        $this->assertSame([0, 0, '-', 'Belum ada input'], $line('Sertifikasi Peralatan Berlaku'));
+        $this->assertSame([0, 0, '-', 'Belum ada input'], $line('Kecelakaan Kerja (target nihil)'));
+        $this->assertNotSame('100%', $empty['average']);
+
+        K3HydrantInspection::query()->create($period + ['lokasi' => 'Hydrant A', 'tanggal' => '2026-08-05', 'hose' => 'Baik', 'nozzle' => 'Baik', 'box' => 'Baik']);
+        K3HydrantInspection::query()->create($period + ['lokasi' => 'Hydrant B', 'hose' => '', 'nozzle' => '', 'box' => '']);
+        K3PatrolCheckJadwal::query()->create($period + ['no_urut' => 1, 'uraian' => 'Patrol area mesin', 'bobot_sla' => 5, 'rencana' => [1, 2, 3, 4], 'realisasi' => [1, 2, 3]]);
+        K3RambuInspection::query()->create($period + ['rambu' => 'Wajib APD', 'lokasi' => 'Gerbang', 'kondisi' => 'Baik']);
+        // Another month never counts.
+        K3RambuInspection::query()->create(['month' => 7] + $period + ['rambu' => 'Lama', 'lokasi' => 'Gerbang', 'kondisi' => 'Baik']);
+
+        $this->assertSame([2, 1, '50%', '1 baik, 0 perlu perbaikan'], $line('Inspeksi Hydrant'));
+        $this->assertSame([4, 3, '75%', '1 uraian patrol'], $line('Patrol Check Harian K3L & Lingkungan'));
+        $this->assertSame([1, 1, '100%', '1 kondisi baik'], $line('Inspeksi Rambu-Rambu K3'));
+
+        $html = $this->bodyHtml($unit);
+        $this->assertStringContainsString('<div class="k3-section k3-landscape" id="sec-4">', $html);
+        $this->assertStringContainsString('RATA-RATA KINERJA', $this->section($html, 'sec-4'));
+        // Bars, circles and lines drawn as PNG; no 5S5R saved = a note instead of an empty chart.
+        $this->assertSame(5, substr_count($this->section($html, 'sec-4'), 'src="data:image/png;base64,') + (str_contains($this->section($html, 'sec-4'), 'donut realisasi jadwal kegiatan K3L: belum ada data') ? 1 : 0));
+        $this->assertStringContainsString('5S5R per divisi: belum ada data', $this->section($html, 'sec-4'));
+        $this->assertStringContainsString('id="ttd-laporan"', $this->section($html, 'sec-4'));
+        $this->assertLessThan(strpos($html, 'id="sec-3"'), strpos($html, 'id="sec-4"'));
+        $this->assertLessThan(strpos($html, 'LEMBAR PENGESAHAN</td>'), strpos($html, 'RESUME STATISTIK</td>'), 'The Daftar Isi follows the same order.');
     }
 
     public function test_points_without_their_own_input_are_filled_from_the_jadwal(): void
@@ -343,10 +388,10 @@ class LaporanDocumentTest extends TestCase
             $orientations .= $reader->getTemplateSize($reader->importPage($page))['orientation'];
         }
 
-        // I–IV portrait; V. points 1–12 L, 13–14 P, 15–17 L, 18 P, 19 L, 20 P, 21–22 L, 23 P, 24–31 L; VI L; VII P
+        // I–II portrait, III Resume Statistik two landscape sheets, IV portrait; V. points 1–12 L, 13–14 P, 15–17 L, 18 P, 19 L, 20 P, 21–22 L, 23 P, 24–31 L; VI L; VII P
         // (a long table may span several pages of its own orientation).
-        $this->assertStringStartsWith('PPPP', $orientations);
-        $this->assertSame('PLPLPLPLPLP', preg_replace('/(.)\1+/', '$1', $orientations));
+        $this->assertStringStartsWith('PPLLPL', $orientations);
+        $this->assertSame('PLPLPLPLPLPLP', preg_replace('/(.)\1+/', '$1', $orientations));
     }
 
     private function bodyHtml(Unit $unit): string

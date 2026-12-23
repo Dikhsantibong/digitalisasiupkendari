@@ -10,8 +10,11 @@ use App\Models\PdmJadwalHarian;
 use App\Models\PdmJadwalMeta;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
+use App\Services\Jadwal\JadwalRealisasiSync;
+use App\Services\Operator\PresenceRecorder;
 use App\Services\Pdm\PdmJadwalSigners;
 use App\Services\Reports\UlReportScope;
+use App\Support\JadwalKegiatanGroups;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -184,6 +187,7 @@ class JadwalHarianController extends Controller
                 ];
 
                 // Add child items
+                $target = JadwalKegiatanGroups::defaultTarget($group['header']['kegiatan'], $targetWorkingDays);
                 foreach ($group['items'] as $itemIdx => $itemName) {
                     $rows[] = [
                         'id' => null,
@@ -191,8 +195,8 @@ class JadwalHarianController extends Controller
                         'is_category_header' => false,
                         'no_urut' => (string) ($itemIdx + 1),
                         'kegiatan' => $itemName,
-                        'target' => $targetWorkingDays,
-                        'rencana_count' => $targetWorkingDays,
+                        'target' => $target,
+                        'rencana_count' => $target,
                         'realisasi_count' => 0,
                         'jadwal' => [],
                         'keterangan' => '',
@@ -211,6 +215,7 @@ class JadwalHarianController extends Controller
                 'rencana_count' => $r->rencana_count,
                 'realisasi_count' => count($r->jadwal ?? []),
                 'jadwal' => $r->jadwal ?? [],
+                'jadwal_off' => $r->jadwal_off,
                 'keterangan' => $r->keterangan ?? '',
                 'sort_order' => $r->sort_order,
             ])->all();
@@ -234,6 +239,21 @@ class JadwalHarianController extends Controller
             }
         }
 
+        $syncedDays = $this->syncedDays($unit, $month, $year, $rows);
+        $rows = array_map(function (array $row, int $idx) use ($syncedDays): array {
+            [$input, $off] = JadwalRealisasiSync::withoutOffDays($syncedDays[$idx], $row['jadwal_off'] ?? []);
+            $jadwal = JadwalRealisasiSync::mergeDays($row['jadwal'], $input);
+
+            return [
+                ...$row,
+                'jadwal_manual' => $row['jadwal'],
+                'jadwal_input' => $input,
+                'jadwal_off' => $off,
+                'jadwal' => $jadwal,
+                'realisasi_count' => count($jadwal),
+            ];
+        }, $rows, array_keys($rows));
+
         $monthName = Carbon::create($year, $month, 1)->locale('id')->isoFormat('MMMM');
 
         return Inertia::render('pdm/jadwal/harian/index', [
@@ -255,6 +275,7 @@ class JadwalHarianController extends Controller
             'days' => $days,
             'days_in_month' => $daysInMonth,
             'month_name' => $monthName,
+            'today' => Carbon::now(PresenceRecorder::TIMEZONE)->toDateString(),
             'target_working_days' => $targetWorkingDays,
             'rows' => $rows,
             'meta' => [
@@ -301,6 +322,7 @@ class JadwalHarianController extends Controller
             'rows.*.target' => ['required', 'integer', 'min:0', 'max:31'],
             'rows.*.rencana_count' => ['nullable', 'integer', 'min:0', 'max:31'],
             'rows.*.jadwal' => ['nullable', 'array'],
+            'rows.*.jadwal_off' => ['nullable', 'array'],
             'rows.*.jadwal.*' => ['integer', 'between:1,31'],
             'rows.*.keterangan' => ['nullable', 'string', 'max:255'],
             'rows.*.sort_order' => ['nullable', 'integer'],
@@ -358,6 +380,7 @@ class JadwalHarianController extends Controller
                     'rencana_count' => isset($row['rencana_count']) ? (int) $row['rencana_count'] : (int) $row['target'],
                     'realisasi_count' => count($days),
                     'jadwal' => $days,
+                    'jadwal_off' => $row['jadwal_off'] ?? [],
                     'keterangan' => $row['keterangan'] ?? null,
                     'sort_order' => $row['sort_order'] ?? $index,
                     'input_by' => $user->id,
@@ -419,6 +442,19 @@ class JadwalHarianController extends Controller
     }
 
     /**
+     * Days each row was really done according to the PdM inputs; group headings have none.
+     *
+     * @param  array<int, array<string, mixed>>  $rows
+     * @return array<int, list<int>>
+     */
+    private function syncedDays(Unit $unit, int $month, int $year, array $rows): array
+    {
+        $synced = app(JadwalRealisasiSync::class)->kegiatanDaysForRows('pdm', $unit->id, $year, $month, $rows);
+
+        return array_map(fn (array $row, int $idx): array => $row['is_category_header'] ? [] : ($synced[$idx] ?? []), $rows, array_keys($rows));
+    }
+
+    /**
      * The PDF view and its data for one unit & period — shared by the PDF and
      * the editable Laporan PdM document.
      *
@@ -465,6 +501,9 @@ class JadwalHarianController extends Controller
             ->orderBy('sort_order')
             ->orderBy('id')
             ->get();
+
+        $syncedDays = $this->syncedDays($unit, $month, $year, $rows->map->only(['kegiatan', 'is_category_header'])->all());
+        $rows->each(fn (PdmJadwalHarian $row, int $idx) => $row->jadwal = JadwalRealisasiSync::mergeDays((array) $row->jadwal, JadwalRealisasiSync::withoutOffDays($syncedDays[$idx], $row->jadwal_off)[0]));
 
         $monthName = Carbon::create($year, $month, 1)->locale('id')->isoFormat('MMMM');
 

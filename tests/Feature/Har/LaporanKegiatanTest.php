@@ -3,8 +3,10 @@
 namespace Tests\Feature\Har;
 
 use App\Enums\RoleName;
+use App\Models\HarJadwalP0P5;
 use App\Models\HarLaporanKegiatan;
 use App\Models\Machine;
+use App\Models\MaintenanceSchedule;
 use App\Models\ServiceUnit;
 use App\Models\Unit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -187,6 +189,69 @@ class LaporanKegiatanTest extends TestCase
         $this->assertCount(2, $mesin[1]->groups);
         $this->assertNull($mesin[1]->hasil_pekerjaan);
         $this->assertSame(1, HarLaporanKegiatan::query()->where('category', 'listrik')->count());
+    }
+
+    /** User, 2026-12-23: Jenis HAR P0 - P5 of an entry = realisasi in the Jadwal P0 - P5. */
+    public function test_a_picked_p1_to_p5_becomes_the_realisasi_of_the_jadwal_p0_p5(): void
+    {
+        $unit = Unit::factory()->create(['is_active' => true]);
+        $mak = Machine::factory()->forUnit($unit)->create(['name' => 'MAK #1', 'is_active' => true]);
+        $other = Machine::factory()->forUnit($unit)->create(['name' => 'MAK #2', 'is_active' => true]);
+        $jadwal = HarJadwalP0P5::query()->create([
+            'unit_id' => $unit->id, 'machine_id' => $mak->id, 'year' => 2026, 'month' => 8,
+            'rencana' => ['4' => 'P1'], 'realisasi' => ['9' => 'P2'], 'durasi' => ['9' => '3'], 'keterangan' => 'Catatan',
+        ]);
+        // The TL's own edits on Rencana & Realisasi Pemeliharaan.
+        $sheet = fn (string $plan) => MaintenanceSchedule::query()->where('engine_id', $mak->id)->where('scope', 'har')->where('plan_type', $plan)->sole();
+        $sheet('rencana')->update(['schedule_data' => ['22' => 'P3']]);
+        $sheet('realisasi')->update(['schedule_data' => ['8' => 'P0']]);
+
+        $tl = $this->userWithRole(RoleName::TeamLeaderPemeliharaan, $unit);
+        $entry = fn (string $date, string $mesin, string $jenis): array => ['activity_date' => $date, 'groups' => [['mesin' => $mesin, 'judul' => '', 'jenis_har' => $jenis, 'uraian' => ['Cek']]]];
+        $save = fn (array $entries, string $category = 'mesin') => $this->actingAs($tl)->post(route('har.pengusahaan.laporan-kegiatan.store'), [
+            'unit_id' => $unit->id, 'month' => 8, 'year' => 2026, 'category' => $category, 'entries' => $entries,
+        ])->assertSessionHasNoErrors()->assertRedirect();
+        $realisasi = fn (Machine $machine, int $month = 8): array => HarJadwalP0P5::query()->where('machine_id', $machine->id)->where('month', $month)->first()?->realisasi ?? [];
+
+        // Recorded per machine and tanggal, also a tanggal in the previous month; other jenis and UMUM are not.
+        $save([
+            $entry('2026-08-04', 'MAK #1', 'P1'),
+            $entry('2026-08-09', 'MAK #1', 'P3'),
+            $entry('2026-07-31', 'MAK #2', 'P5'),
+            $entry('2026-08-05', 'MAK #1', 'PREVENTIV'),
+            $entry('2026-08-06', 'UMUM', 'P1'),
+        ]);
+        $this->assertEquals(['4' => 'P1', '9' => 'P2'], $realisasi($mak), 'A code already typed on the jadwal is kept.');
+        $this->assertEquals(['31' => 'P5'], $realisasi($other, 7));
+        $this->assertSame(['4' => 'P1'], $jadwal->fresh()->rencana);
+        $this->assertSame(['9' => '3'], $jadwal->fresh()->durasi);
+        $this->assertSame('Catatan', $jadwal->fresh()->keterangan);
+        // The TL's sheets get the new cell only; their other edits stay.
+        $this->assertEquals(['4' => 'P1', '8' => 'P0', '9' => 'P3'], $sheet('realisasi')->schedule_data);
+        $this->assertSame(['22' => 'P3'], $sheet('rencana')->schedule_data);
+
+        // The jadwal page shows it as REAL.
+        $this->actingAs($tl)->get(route('har.jadwal.p0-p5.index', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+            ->assertInertia(fn ($page) => $page->where('rows.0.realisasi.4', 'P1'));
+
+        // Cleared by hand on the jadwal: saving the report with the entry unchanged does not fill it again.
+        $jadwal->fresh()->update(['realisasi' => ['9' => 'P2']]);
+        $save([$entry('2026-08-04', 'MAK #1', 'P1')]);
+        $this->assertEquals(['9' => 'P2'], $realisasi($mak));
+
+        // Picking another code or machine moves the realisasi; removing the entry removes it.
+        $save([$entry('2026-08-04', 'MAK #1', 'P2'), $entry('2026-08-12', 'MAK #1', 'P1')]);
+        $this->assertEquals(['4' => 'P2', '9' => 'P2', '12' => 'P1'], $realisasi($mak));
+        $save([$entry('2026-08-12', 'MAK #2', 'P1')]);
+        $this->assertEquals(['9' => 'P2'], $realisasi($mak));
+        $this->assertEquals(['12' => 'P1'], $realisasi($other));
+
+        // The Listrik report has the same machine & tanggal: removing one keeps the realisasi.
+        $save([$entry('2026-08-12', 'MAK #2', 'P1')], 'listrik');
+        $save([]);
+        $this->assertEquals(['12' => 'P1'], $realisasi($other));
+        $save([], 'listrik');
+        $this->assertEquals([], $realisasi($other));
     }
 
     public function test_an_entry_needs_a_machine_group_and_a_known_category(): void

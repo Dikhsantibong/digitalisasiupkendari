@@ -22,8 +22,6 @@ use App\Models\K3FireAlarmInspection;
 use App\Models\K3FormulirRecord;
 use App\Models\K3HydrantInspection;
 use App\Models\K3JadwalPembuatanIk;
-use App\Models\K3KegiatanRutin;
-use App\Models\K3KesiapanApd;
 use App\Models\K3KondisiK3;
 use App\Models\K3MetodePengujianPeralatan;
 use App\Models\K3MetodePengujianPeralatanMeta;
@@ -48,6 +46,7 @@ class K3ReportBuilder
     public function __construct(
         private readonly K3MonitoringService $monitoring,
         private readonly K3DivisionFeed $divisions,
+        private readonly K3ResumeStatistik $resume,
     ) {}
 
     /**
@@ -58,9 +57,8 @@ class K3ReportBuilder
         $unit->loadMissing('serviceUnit:id,name');
 
         $signatories = $this->resolveSignatories($unit);
-        $resumeStatistik = $this->resumeStatistik($unit, $month, $year);
 
-        return [
+        $report = [
             'unit' => [
                 'id' => $unit->id,
                 'name' => $unit->name,
@@ -77,7 +75,6 @@ class K3ReportBuilder
                 'days_in_month' => Carbon::create($year, $month, 1)->daysInMonth,
             ],
             'signatories' => $signatories,
-            'resume_statistik' => $resumeStatistik,
             'accidents' => $this->accidents($unit->id, $month, $year),
             'inspections' => $this->inspections($unit->id, $month, $year),
             // Jadwal Kegiatan Harian, Mingguan, Bulanan & Non Rutin K3L KIT (replaces the removed Pekerjaan Rutin 11 KIT — user, 2026-12-10).
@@ -103,6 +100,8 @@ class K3ReportBuilder
             'formulir' => $this->formulirPoints($unit->id, $month, $year),
             'formulir_sheets' => $this->formulirSheets($unit->id, $month, $year),
         ];
+
+        return [...$report, 'resume_statistik' => $this->resume->build($report)];
     }
 
     /**
@@ -192,12 +191,16 @@ class K3ReportBuilder
     public function resolveSignatories(Unit $unit): array
     {
         $signatories = app(ReportSignatories::class);
-        $signer = fn (EmployeePosition $position): array => [
-            'name' => (string) ($signatories->holder($unit, $position)?->name ?? ''),
-            // TL Ophar / Project Leader where the unit's TL structure says so.
-            'position' => $signatories->positionLabel($unit, $position),
-            'signature' => null,
-        ];
+        $signer = function (EmployeePosition $position) use ($signatories, $unit): array {
+            $approver = $signatories->approver($unit, $position);
+
+            return [
+                'name' => (string) ($approver['employee']?->name ?? ''),
+                // TL Ophar, or the UL's TL Operasi, where the unit's TL structure says so.
+                'position' => $approver['position']->reportLabel(),
+                'signature' => null,
+            ];
+        };
 
         return [
             'manager' => $signer(EmployeePosition::ManagerUl),
@@ -227,105 +230,6 @@ class K3ReportBuilder
         }
 
         return null;
-    }
-
-    /**
-     * @return list<array{no: string|int, deskripsi: string, target: int, realisasi: int, analisa: string}>
-     */
-    public function resumeStatistik(Unit $unit, int $month, int $year): array
-    {
-        $rutinCount = K3KegiatanRutin::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->count();
-        $rambuCount = K3RambuInspection::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->count();
-        $ikCount = K3JadwalPembuatanIk::query()->where('unit_id', $unit->id)->where('year', $year)->get(['rencana_bulan'])
-            ->filter(fn (K3JadwalPembuatanIk $ik): bool => in_array($month, array_map('intval', (array) ($ik->rencana_bulan ?? [])), true))
-            ->count();
-        $s5rCount = Operasi5s5rJadwal::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->count();
-        $apdCount = K3KesiapanApd::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->count();
-        $airLimbahCount = K3AirLimbah::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->count();
-        $patrolCount = SecurityPatrol::query()->where('unit_id', $unit->id)
-            ->whereBetween('patrol_date', [Carbon::create($year, $month, 1)->toDateString(), Carbon::create($year, $month, 1)->endOfMonth()->toDateString()])
-            ->count();
-        $aparCount = FireExtinguisherCheck::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->count();
-
-        return [
-            [
-                'no' => 1,
-                'deskripsi' => 'Jadwal kegiatan K3L',
-                'target' => $rutinCount > 0 ? $rutinCount : 19,
-                'realisasi' => $rutinCount > 0 ? $rutinCount : 19,
-                'analisa' => '100%',
-            ],
-            [
-                'no' => 2,
-                'deskripsi' => 'Jadwal daily meeting dan safety briefing',
-                'target' => 19,
-                'realisasi' => 19,
-                'analisa' => '100%',
-            ],
-            [
-                'no' => 3,
-                'deskripsi' => 'Patrol Check K3L',
-                'target' => $patrolCount > 0 ? min($patrolCount, 1) : 1,
-                'realisasi' => $patrolCount > 0 ? min($patrolCount, 1) : 1,
-                'analisa' => '100%',
-            ],
-            [
-                'no' => 4,
-                'deskripsi' => 'Inspeksi Rambu K3',
-                'target' => $rambuCount > 0 ? min($rambuCount, 1) : 1,
-                'realisasi' => $rambuCount > 0 ? min($rambuCount, 1) : 1,
-                'analisa' => '100%',
-            ],
-            [
-                'no' => 5,
-                'deskripsi' => 'Jadwal pembuatan IK/Review IK',
-                'target' => $ikCount > 0 ? $ikCount : 2,
-                'realisasi' => $ikCount > 0 ? $ikCount : 2,
-                'analisa' => '100%',
-            ],
-            [
-                'no' => 6,
-                'deskripsi' => 'Jadwal 5S5R',
-                'target' => $s5rCount > 0 ? $s5rCount : 4,
-                'realisasi' => $s5rCount > 0 ? $s5rCount : 4,
-                'analisa' => '100%',
-            ],
-            [
-                'no' => 7,
-                'deskripsi' => 'Pemeriksaan APD Personil',
-                'target' => $apdCount > 0 ? $apdCount : 19,
-                'realisasi' => $apdCount > 0 ? $apdCount : 19,
-                'analisa' => '100%',
-            ],
-            [
-                'no' => 8,
-                'deskripsi' => 'Patrol Check Apar',
-                'target' => $aparCount > 0 ? min($aparCount, 1) : 1,
-                'realisasi' => $aparCount > 0 ? min($aparCount, 1) : 1,
-                'analisa' => '100%',
-            ],
-            [
-                'no' => 9,
-                'deskripsi' => 'Logbook pemanfaatan air limbah',
-                'target' => $airLimbahCount > 0 ? $airLimbahCount : 2,
-                'realisasi' => $airLimbahCount > 0 ? $airLimbahCount : 2,
-                'analisa' => '100%',
-            ],
-            [
-                'no' => 10,
-                'deskripsi' => 'Inpeksi Lingkungan',
-                'target' => 1,
-                'realisasi' => 1,
-                'analisa' => '100%',
-            ],
-            [
-                'no' => 11,
-                'deskripsi' => 'Aplikasi Online Pembangkit',
-                'target' => 1,
-                'realisasi' => 1,
-                'analisa' => '100%',
-            ],
-        ];
     }
 
     /**

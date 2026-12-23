@@ -12,6 +12,8 @@ import type { MouseEvent } from 'react';
 import { useAttendancePending } from '@/components/operator/attendance-pending';
 import type { ResolvedMobileModule } from '@/hooks/use-mobile-module';
 import type { MobileMenu } from '@/layouts/mobile/types';
+import { SHELL_MOTION } from '@/lib/shell-motion';
+import type { ShellMotion } from '@/lib/shell-motion';
 import { cn } from '@/lib/utils';
 import type { Auth } from '@/types';
 
@@ -173,6 +175,15 @@ export function activeTabOf(
     return tabs.find((tab) => tab.components.includes(component)) ?? null;
 }
 
+/** How the screen moves to a tab: Semua Menu pops up, leaving it folds it back. */
+function motionTo(tab: MobileTab, fromView: string | undefined): ShellMotion {
+    if (tab.homeView === 'menu') {
+        return 'open';
+    }
+
+    return fromView === 'menu' ? 'close' : 'tab';
+}
+
 /**
  * The phone shell's footer (the user's mock-up): a floating white bar with
  * rounded ends, Semua Menu as a raised blue round button in the middle, the
@@ -195,6 +206,7 @@ export function MobileBottomNav({
     return (
         <nav
             aria-label="Navigasi utama"
+            data-shell-nav
             className="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-3 pb-[max(env(safe-area-inset-bottom),10px)]"
         >
             <ul
@@ -226,10 +238,15 @@ export function MobileBottomNav({
                                 href={tab.href}
                                 onClick={onClick}
                                 prefetch={tab.homeView ? false : true}
+                                viewTransition={
+                                    SHELL_MOTION[
+                                        motionTo(tab, active?.homeView)
+                                    ]
+                                }
                                 aria-current={isActive ? 'page' : undefined}
                                 aria-label={tab.label}
                                 className={cn(
-                                    'relative flex h-full flex-col items-center justify-end gap-1 pb-2.5 outline-none active:opacity-80',
+                                    'relative flex h-full flex-col items-center justify-end gap-1 pb-2.5 outline-none [-webkit-tap-highlight-color:transparent] active:opacity-80',
                                     isActive
                                         ? 'text-[#1584c6]'
                                         : 'text-slate-500',
@@ -291,6 +308,12 @@ export function goToHomeView(tab: MobileTab, currentUrl: string): void {
         return;
     }
 
-    router.push({ url: tab.href, preserveScroll: false, preserveState: false });
-    window.scrollTo({ top: 0 });
+    // Inertia scrolls to the top with the new view, so the old one leaves from where it was.
+    router.push({
+        url: tab.href,
+        preserveScroll: false,
+        preserveState: false,
+        viewTransition:
+            SHELL_MOTION[motionTo(tab, homeViewOf(currentUrl).view)],
+    });
 }

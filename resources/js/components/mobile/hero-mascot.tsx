@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
+import { isImageReady, keepImage } from '@/lib/keep-image';
 import { cn } from '@/lib/utils';
 
 /** First frame (≈14 KB): what the Beranda shows right away. */
-const STILL_SRC = '/images/mobile/mascot-still.webp';
+export const STILL_SRC = '/images/mobile/mascot-still.webp';
 
 /** The user's animated mascot (30 frames, 3 s loop, ≈270 KB): fetched once the page is idle, then cached. */
 const ANIMATED_SRC = '/images/mobile/mascot.webp';
@@ -14,26 +15,35 @@ const ANIMATED_SRC = '/images/mobile/mascot.webp';
  * float never shows a cut) and the left edge fades out. Keeps the
  * first paint light: the still frame shows at once and the animated WebP is
  * swapped in after the page settles. With "reduce motion" it stays still and
- * does not float.
+ * does not float. Back on Beranda, the animation loaded before shows at once.
  */
 export function HeroMascot({ className }: { className?: string }) {
-    const [src, setSrc] = useState(STILL_SRC);
+    const [src, setSrc] = useState(() =>
+        isImageReady(ANIMATED_SRC) ? ANIMATED_SRC : STILL_SRC,
+    );
 
     useEffect(() => {
-        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        if (
+            isImageReady(ANIMATED_SRC) ||
+            window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        ) {
             return;
         }
 
         let cancelled = false;
         const load = () => {
-            const image = new Image();
-            image.decoding = 'async';
-            image.onload = () => {
+            const show = () => {
                 if (!cancelled) {
                     setSrc(ANIMATED_SRC);
                 }
             };
-            image.src = ANIMATED_SRC;
+            const image = keepImage(ANIMATED_SRC);
+
+            if (isImageReady(ANIMATED_SRC)) {
+                show();
+            } else {
+                image.addEventListener('load', show, { once: true });
+            }
         };
 
         if (typeof window.requestIdleCallback === 'function') {
@@ -60,7 +70,7 @@ export function HeroMascot({ className }: { className?: string }) {
             aria-hidden
             width={180}
             height={320}
-            decoding="async"
+            decoding="sync"
             draggable={false}
             className={cn(
                 'pointer-events-none select-none motion-safe:animate-hero-float',

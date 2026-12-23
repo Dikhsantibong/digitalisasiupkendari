@@ -13,6 +13,7 @@ use App\Models\Machine;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Services\Har\KegiatanP0P5Realisasi;
 use App\Support\JadwalPdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -49,7 +50,10 @@ class LaporanKegiatanController extends Controller
 
     private const PHOTO_DIR = 'har-laporan-kegiatan';
 
-    public function __construct(private readonly ActivityLogger $activityLogger) {}
+    public function __construct(
+        private readonly ActivityLogger $activityLogger,
+        private readonly KegiatanP0P5Realisasi $p0p5Realisasi,
+    ) {}
 
     public function index(Request $request): Response
     {
@@ -80,6 +84,21 @@ class LaporanKegiatanController extends Controller
             ],
             'can_write' => $this->canWrite($user),
         ]);
+    }
+
+    /**
+     * The old Log Kegiatan input, merged into this page (user, 2026-12-23): its
+     * links open the same unit & month here, or the Input Pemeliharaan menu
+     * for an account that may not open this page (Project Leader).
+     */
+    public function fromLogKegiatan(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($this->allowsFieldInput($user, PermissionName::HarInputView, PermissionName::HarLapanganActivity), 403);
+
+        return $this->canView($user)
+            ? to_route('har.pengusahaan.laporan-kegiatan.index', $request->only(['unit_id', 'month', 'year']))
+            : to_route('har.input.index');
     }
 
     /** Both reports, one page set each; `category` prints one. The same entries the page shows. */
@@ -140,7 +159,13 @@ class LaporanKegiatanController extends Controller
 
         [$induk, , $ulLabel, $ulUnitIds] = $this->resolvePengusahaanUl($request, $user, requireParam: true);
         $ownUnitIds = $this->ownUnitIds($user, $ulUnitIds);
-        $ownMachines = $ownUnitIds === null ? null : [...$this->machineNames($ownUnitIds), 'UMUM'];
+        // A machine already on one of their saved entries stays valid (e.g. one that is no longer active).
+        $ownMachines = $ownUnitIds === null ? null : [
+            ...$this->machineNames($ownUnitIds), 'UMUM',
+            ...HarLaporanKegiatan::query()->whereIn('unit_id', $ulUnitIds)->whereIn('source_unit_id', $ownUnitIds)
+                ->where('year', $request->integer('year'))->where('month', $request->integer('month'))
+                ->pluck('groups')->flatten(1)->pluck('mesin')->filter()->unique()->all(),
+        ];
 
         $validated = $request->validate([
             'category' => ['required', Rule::in([HarLaporanKegiatan::MESIN, HarLaporanKegiatan::LISTRIK])],
@@ -156,7 +181,7 @@ class LaporanKegiatanController extends Controller
             'entries.*.groups.*.jenis_har' => ['nullable', 'string', 'max:50'],
             'entries.*.groups.*.uraian' => ['nullable', 'array', 'max:50'],
             'entries.*.groups.*.uraian.*' => ['nullable', 'string', 'max:500'],
-            'entries.*.hasil_pekerjaan' => ['nullable', 'string', 'max:100'],
+            'entries.*.hasil_pekerjaan' => ['nullable', 'string', 'max:255'],
             'entries.*.photos' => ['nullable', 'array', 'max:'.self::MAX_PHOTOS],
             'entries.*.photos.*' => ['string', 'max:255'],
             'entries.*.new_photos' => ['nullable', 'array', 'max:'.self::MAX_PHOTOS],
@@ -190,8 +215,13 @@ class LaporanKegiatanController extends Controller
             $photosByEntry[$index] = [...$kept, ...$added];
         }
 
+        // Every tanggal this save can touch: those saved before and those sent now.
+        $dates = $existing->clone()->pluck('activity_date')->merge(array_column($entries, 'activity_date'))->filter()
+            ->map(fn ($date): string => Carbon::parse($date)->toDateString())->unique()->values()->all();
+
         try {
-            DB::transaction(function () use ($entries, $photosByEntry, $existing, $induk, $category, $month, $year, $user, $previousSources, $unitByMachine, $ownUnitIds): void {
+            $realisasi = DB::transaction(function () use ($entries, $photosByEntry, $existing, $induk, $category, $month, $year, $user, $previousSources, $unitByMachine, $ownUnitIds, $ulUnitIds, $dates): array {
+                $codesBefore = $this->p0p5Realisasi->codes($ulUnitIds, $dates);
                 $existing->clone()->delete();
 
                 foreach ($entries as $index => $entry) {
@@ -226,6 +256,9 @@ class LaporanKegiatanController extends Controller
                         'input_by' => $user->id,
                     ]);
                 }
+
+                // A picked P0 - P5 is the realisasi of the Jadwal P0 - P5 (user, 2026-12-23).
+                return $this->p0p5Realisasi->apply($codesBefore, $this->p0p5Realisasi->codes($ulUnitIds, $dates), $user->id);
             });
         } catch (\Throwable $e) {
             Storage::disk('public')->delete($stored);
@@ -247,9 +280,22 @@ class LaporanKegiatanController extends Controller
             unit: $induk->id,
         );
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => "Laporan Kegiatan Pemeliharaan {$label} disimpan."]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => "Laporan Kegiatan Pemeliharaan {$label} disimpan.".$this->realisasiNote($realisasi)]);
 
         return back();
+    }
+
+    /**
+     * What the save did in the Jadwal P0 - P5, for the toast.
+     *
+     * @param  array{recorded: list<string>, kept: list<string>}  $realisasi
+     */
+    private function realisasiNote(array $realisasi): string
+    {
+        $list = fn (array $cells): string => implode(', ', array_slice($cells, 0, 3)).(count($cells) > 3 ? ' dan '.(count($cells) - 3).' lainnya' : '');
+
+        return ($realisasi['recorded'] === [] ? '' : ' Realisasi Jadwal P0 - P5 tercatat: '.$list($realisasi['recorded']).'.')
+            .($realisasi['kept'] === [] ? '' : ' Realisasi di jadwal tetap, karena sudah diisi kode lain: '.$list($realisasi['kept']).'.');
     }
 
     /**

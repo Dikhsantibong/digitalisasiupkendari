@@ -79,6 +79,7 @@ const normalize = (list: JadwalRow[]): JadwalRow[] =>
             ? {}
             : (row.days_manual ?? (Array.isArray(row.days) ? {} : row.days)),
         synced_days: row.synced_days ?? [],
+        jadwal_off: row.jadwal_off ?? [],
         day_notes:
             !row.day_notes || Array.isArray(row.day_notes) ? {} : row.day_notes,
     }));
@@ -91,6 +92,7 @@ const blankRow = (section: string | null = null): JadwalRow => ({
     days: {},
     days_manual: {},
     synced_days: [],
+    jadwal_off: [],
     target: null,
     keterangan: '',
     evidence: [],
@@ -199,27 +201,48 @@ export function LogistikJadwalSheetPage({
         setDirty(true);
     };
 
+    const canAdjustInput = sheet.key === 'kegiatan';
+
     const setCode = (index: number, col: number, nextCode: string) => {
         const targetRow = rows[index];
 
-        if ((targetRow.synced_days ?? []).includes(col)) {
-            return;
-        }
-
+        let synced = targetRow.synced_days ?? [];
+        let off = targetRow.jadwal_off ?? [];
+        const restored = off.includes(col) && nextCode === 'D';
         const manual = { ...(targetRow.days_manual ?? targetRow.days) };
 
-        if (nextCode === '') {
+        if (synced.includes(col)) {
+            // Jadwal Kegiatan: a realisasi from the input can be taken off by hand.
+            if (!canAdjustInput || nextCode === 'D') {
+                return;
+            }
+
+            synced = synced.filter((d) => d !== col);
+            off = [...off, col];
+        } else if (restored) {
+            synced = [...synced, col];
+            off = off.filter((d) => d !== col);
+        }
+
+        if (restored) {
+            // The input counts again; a rencana typed there stays.
+        } else if (nextCode === '') {
             delete manual[String(col)];
         } else {
             manual[String(col)] = nextCode;
         }
 
         const days = { ...manual };
-        (targetRow.synced_days ?? []).forEach((d) => {
+        synced.forEach((d) => {
             days[String(d)] = 'D';
         });
 
-        updateRow(index, { days_manual: manual, days });
+        updateRow(index, {
+            days_manual: manual,
+            days,
+            synced_days: synced,
+            jadwal_off: off,
+        });
     };
 
     const code = (row: JadwalRow, col: number) => row.days[String(col)] ?? '';
@@ -336,6 +359,7 @@ export function LogistikJadwalSheetPage({
                 pic,
                 days,
                 days_manual,
+                jadwal_off,
                 day_notes,
                 target,
                 keterangan,
@@ -346,6 +370,7 @@ export function LogistikJadwalSheetPage({
                 nama,
                 pic,
                 days: days_manual ?? days,
+                jadwal_off: jadwal_off ?? [],
                 day_notes: day_notes ?? {},
                 target,
                 keterangan,
@@ -499,17 +524,17 @@ export function LogistikJadwalSheetPage({
             key={column.col}
             onClick={() =>
                 can_write &&
-                !fromInput &&
+                (!fromInput || canAdjustInput) &&
                 setCode(
                     index,
                     column.col,
                     NEXT_CODE[cycle][code(rows[index], column.col)] ?? '',
                 )
             }
-            className={`${td} h-7 w-7 text-center text-[11px] font-semibold select-none ${can_write && !fromInput ? 'cursor-pointer' : ''} ${className}`}
+            className={`${td} h-7 w-7 text-center text-[11px] font-semibold select-none ${can_write && (!fromInput || canAdjustInput) ? 'cursor-pointer' : ''} ${className}`}
             title={
                 fromInput
-                    ? `Tanggal ${column.col} — Otomatis terealisasi dari input`
+                    ? `Tanggal ${column.col} — Otomatis terealisasi dari input${canAdjustInput && can_write ? ', klik untuk mengubah' : ''}`
                     : `Tanggal ${column.col}`
             }
         >

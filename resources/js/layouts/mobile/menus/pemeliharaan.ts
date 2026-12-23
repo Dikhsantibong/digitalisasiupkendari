@@ -1,5 +1,4 @@
 import {
-    Activity,
     AlertTriangle,
     CalendarRange,
     ClipboardCheck,
@@ -23,7 +22,6 @@ import dailyMeeting from '@/routes/har/formulir/daily-meeting';
 import formulirLaporanGangguan from '@/routes/har/formulir/laporan-gangguan';
 import logbookMutasi from '@/routes/har/formulir/logbook-mutasi';
 import abnormalGangguan from '@/routes/har/input/abnormal-gangguan';
-import activity from '@/routes/har/input/activity';
 import attachment from '@/routes/har/input/attachment';
 import rekapGangguan from '@/routes/har/input/laporan-gangguan';
 import harLembar from '@/routes/har/input/lembar';
@@ -68,16 +66,6 @@ const INPUT: Entry[] = [
         'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400',
         serviceRequest.index().url,
         'har/input/service-request/index',
-    ],
-    [
-        'activity',
-        'Log Kegiatan',
-        'Log Kegiatan',
-        'Kegiatan pemeliharaan harian',
-        Activity,
-        'bg-teal-500/10 text-teal-600 dark:text-teal-400',
-        activity.index().url,
-        'har/input/activity/index',
     ],
     [
         'attachment',

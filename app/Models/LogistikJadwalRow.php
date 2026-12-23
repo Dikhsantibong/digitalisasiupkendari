@@ -24,6 +24,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $pic
  * @property int|null $employee_id
  * @property array<string, string>|null $days day of month => code
+ * @property list<int>|null $jadwal_off Jadwal Kegiatan: input days taken off by hand
  * @property int|null $target
  * @property string|null $keterangan
  * @property list<string>|null $evidence photo paths (public disk)
@@ -34,7 +35,7 @@ use Illuminate\Support\Carbon;
  * @property-read Unit $unit
  * @property-read Employee|null $employee
  */
-#[Fillable(['unit_id', 'jadwal', 'year', 'month', 'section', 'nama', 'pic', 'employee_id', 'days', 'day_notes', 'target', 'keterangan', 'evidence', 'sort_order', 'input_by'])]
+#[Fillable(['unit_id', 'jadwal', 'year', 'month', 'section', 'nama', 'pic', 'employee_id', 'days', 'jadwal_off', 'day_notes', 'target', 'keterangan', 'evidence', 'sort_order', 'input_by'])]
 class LogistikJadwalRow extends Model
 {
     /** @use HasFactory<LogistikJadwalRowFactory> */
@@ -59,6 +60,7 @@ class LogistikJadwalRow extends Model
             'month' => 'integer',
             'employee_id' => 'integer',
             'days' => 'array',
+            'jadwal_off' => 'array',
             'day_notes' => 'array',
             'evidence' => 'array',
             'target' => 'integer',

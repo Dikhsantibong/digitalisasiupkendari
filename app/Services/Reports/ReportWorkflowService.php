@@ -410,9 +410,8 @@ class ReportWorkflowService
                     'stage' => $stage,
                     'sequence' => $signer['sequence'] ?? $index + 1,
                     'caption' => $signer['caption'],
-                    // The jabatan that holds it in this unit: TL Ophar / Project Leader by the unit's TL structure.
-                    'position' => $this->signatories->effectivePosition($unit, $signer['position']),
-                    'employee' => $this->signatories->holder($unit, $signer['position']),
+                    // The jabatan that takes it in this unit: TL Ophar, or the UL's TL Operasi for a containerized unit.
+                    ...$this->signatories->approver($unit, $signer['position']),
                 ];
             }
         }

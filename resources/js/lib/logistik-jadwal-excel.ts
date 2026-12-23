@@ -59,6 +59,8 @@ export type JadwalRow = {
     /** Patrol: the reason of a Tidak Normal (T) day, per date. */
     day_notes?: Record<string, string>;
     synced_days?: number[];
+    /** Jadwal Kegiatan: input days taken off by hand. */
+    jadwal_off?: number[];
     target: number | null;
     keterangan: string;
     evidence: string[];

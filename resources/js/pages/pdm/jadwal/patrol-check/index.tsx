@@ -1160,7 +1160,7 @@ export default function PdmJadwalPatrolCheckIndex({
                                                     )
                                                 }
                                                 variant="badge"
-                                                placeholder="Pilih personil PdM / Pemeliharaan"
+                                                placeholder="Pilih personil unit"
                                             />
                                         )}
                                         {categories.length > 1 && (
@@ -1417,7 +1417,7 @@ export default function PdmJadwalPatrolCheckIndex({
                                                                     )
                                                                 }
                                                                 variant="icon"
-                                                                placeholder="Pilih personil PdM / Pemeliharaan"
+                                                                placeholder="Pilih personil unit"
                                                             />
                                                         )}
                                                     </div>

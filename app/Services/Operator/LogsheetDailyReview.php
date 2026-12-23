@@ -13,6 +13,7 @@ use App\Models\OperatorLogsheet;
 use App\Models\OperatorLogsheetReview;
 use App\Models\Unit;
 use App\Models\User;
+use App\Services\Operasi\LogsheetMachineHours;
 use App\Services\Reports\ReportSignatories;
 use App\Services\Reports\SignatureQrService;
 use App\Support\Indonesian;
@@ -309,7 +310,7 @@ class LogsheetDailyReview
         }
 
         $managerHolder = $this->signatories->holder($unit, EmployeePosition::ManagerUl);
-        $tlHolder = $this->signatories->holder($unit, EmployeePosition::TeamLeaderOperasi);
+        ['position' => $tlPosition, 'employee' => $tlHolder] = $this->signatories->approver($unit, EmployeePosition::TeamLeaderOperasi);
         $koorHolder = $this->signatories->holder($unit, EmployeePosition::KoordinatorOperasi);
 
         $emptyMark = ['mode' => null, 'qr' => null, 'image' => null, 'verify_url' => null, 'signed_at' => null];
@@ -321,7 +322,7 @@ class LogsheetDailyReview
             ? $this->buildMark($managerHolder, $managerSignedAt, fn (): string => $this->qr->verifyUrlForLogsheetManager($unit->id, $logDate))
             : $emptyMark;
 
-        // 2. Center: TL Operasi (effective unit TL position label: TL Operasi / TL Ophar / Project Leader).
+        // 2. Center: TL Operasi (TL Operasi / TL Ophar; a containerized unit: the UL's TL Operasi).
         $tlApproved = $review?->tl_reviewed_at !== null;
         $tlMark = $tlApproved
             ? $this->buildMark($tlHolder, $review->tl_reviewed_at->toIso8601String(), fn (): string => $this->qr->verifyUrlForLogsheetReview($review, 'tl'))
@@ -347,7 +348,7 @@ class LogsheetDailyReview
             [
                 'key' => 'tl',
                 'caption' => 'Menyetujui',
-                'position' => $this->signatories->positionLabel($unit, EmployeePosition::TeamLeaderOperasi),
+                'position' => $tlPosition->reportLabel(),
                 'name' => $tlApproved ? ($review->tl_name ?: $tlHolder?->name) : $tlHolder?->name,
                 'approved' => $tlApproved,
                 'always_visible' => false,
@@ -420,6 +421,8 @@ class LogsheetDailyReview
 
         $activeMachineIds = $machines->pluck('id')->all();
         $totalMachines = count($activeMachineIds);
+        // Machines left standby / out without an entry that day still have their last status (user, 2026-12-23).
+        $resting = $sheets->isEmpty() ? [] : app(LogsheetMachineHours::class)->carriedDays($activeMachineIds, $ref->copy()->startOfMonth()->toDateString(), $ref->copy()->endOfMonth()->toDateString())['resting'];
         $grouped = $sheets->groupBy(fn (OperatorLogsheet $s): string => $s->log_date->toDateString())->sortKeysDesc();
 
         $pendingKoordinator = 0;
@@ -447,6 +450,15 @@ class LogsheetDailyReview
                     $stoppedBreakdown[$status->value] = ($stoppedBreakdown[$status->value] ?? 0) + 1;
                 }
                 $filledSlots += (int) ($slotCounts->get($sheet->id) ?? 0);
+            }
+
+            $loggedEngineIds = $relevant->pluck('engine_id')->all();
+            foreach ($resting as $machineId => $days) {
+                if (isset($days[$date]) && ! in_array($machineId, $loggedEngineIds, true)) {
+                    $stoppedCount++;
+                    $reportedMachines++;
+                    $stoppedBreakdown[$days[$date]->value] = ($stoppedBreakdown[$days[$date]->value] ?? 0) + 1;
+                }
             }
 
             $loggedUnitIds = $relevant->pluck('unit_id')->map(fn ($id): int => (int) $id)->unique()->values()->all();

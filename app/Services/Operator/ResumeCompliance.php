@@ -19,6 +19,7 @@ use App\Services\Dashboard\SuperAdminOversight;
 use App\Services\Notifications\AttendanceReminders;
 use App\Services\Notifications\ScheduleCatalog;
 use App\Services\Notifications\ScheduleTaskTracker;
+use App\Services\Operasi\LogsheetMachineHours;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -336,6 +337,7 @@ class ResumeCompliance
             ->keyBy(fn (OperatorLogsheet $l): string => $l->engine_id.'|'.$l->log_date->toDateString());
         $filled = $this->filledSlots($logsheets->pluck('id')->all(), $templates, $default, $logsheets, $machines);
         $carried = $this->carriedStatuses($machines->pluck('id')->all(), $from);
+        $before = app(LogsheetMachineHours::class)->carriedDays($machines->modelKeys(), $from->toDateString(), $to->copy()->addDay()->toDateString())['before'];
 
         $result = [];
         foreach ($operators as $employee) {
@@ -353,7 +355,9 @@ class ResumeCompliance
 
                 foreach ($machines as $machine) {
                     $row['status_wajib']++;
-                    $statusRecorded = false;
+                    // The last status entered stays in effect (user, 2026-12-23): only a machine
+                    // without any status by the end of the shift misses one.
+                    $statusRecorded = ($before[$machine->id][$dates[0]] ?? null) !== null;
                     $missing = [];
 
                     foreach ($dates as $date) {
@@ -361,9 +365,12 @@ class ResumeCompliance
                         $slotStatuses = (array) ($logsheet?->slot_statuses ?? []);
                         $dayStatus = $logsheet?->currentMachineStatus() ?? $this->statusBefore($logsheets, $machine->id, $date, $carried);
 
+                        if ($slotStatuses === [] && $logsheet?->machine_status !== null) {
+                            $statusRecorded = true;
+                        }
                         foreach ($slotStatuses as $time => $status) {
                             $at = $this->slotAt($date, (string) $time);
-                            if ($at !== null && $at->greaterThanOrEqualTo($start) && $at->lessThan($end)) {
+                            if ($at !== null && $at->lessThan($end)) {
                                 $statusRecorded = true;
                             }
                         }
@@ -376,7 +383,8 @@ class ResumeCompliance
                                     continue;
                                 }
 
-                                $status = isset($slotStatuses[$slot]) ? (MachineStatus::tryFrom((string) $slotStatuses[$slot]) ?? $dayStatus) : $dayStatus;
+                                $status = LogsheetMachineHours::stoppedAt($logsheet, $before[$machine->id][$date] ?? null, $slot)
+                                    ?? (isset($slotStatuses[$slot]) ? (MachineStatus::tryFrom((string) $slotStatuses[$slot]) ?? $dayStatus) : $dayStatus);
                                 if (! LogsheetTemplate::sheetAllows($sheet, $status)) {
                                     continue;
                                 }

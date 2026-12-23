@@ -88,6 +88,48 @@ class PdmJadwalIkOnCallTest extends TestCase
         $this->actingAs($user)->get(route('pdm.jadwal.piket-on-call.pdf', ['unit_id' => $this->unit->id, 'month' => 12, 'year' => 2026]))->assertOk();
     }
 
+    /** PIC choices of every On Call (user, 2026-12-23): PdM, Pemeliharaan and Logistik with their Koordinator, and the Project Leader. */
+    public function test_every_on_call_offers_the_pdm_pemeliharaan_and_logistik_staff_and_the_project_leader(): void
+    {
+        $employee = fn (string $name, string $position, ?string $division, array $extra = []) => Employee::factory()->forUnit($this->unit)->create(['name' => $name, 'position' => $position, 'division' => $division, 'is_active' => true, ...$extra]);
+        $employee('Citra Koor Har', 'Koordinator Pemeliharaan', 'pemeliharaan');
+        $employee('Lina Koor Logistik', 'Koordinator Logistik', 'logistik');
+        $employee('Oki Office Logistik', 'Office Logistik', 'logistik');
+        $employee('Herwin PL', 'Project Leader', null);
+        $employee('Dodi Operator', 'Operator', 'operasi');
+        $employee('Tono TL', 'Team Leader Pemeliharaan', 'pemeliharaan');
+        $employee('Eko Nonaktif', 'Office Logistik', 'logistik', ['is_active' => false]);
+        Employee::factory()->forUnit(Unit::factory()->create(['is_active' => true]))->create(['name' => 'Unit Lain', 'position' => 'Office Logistik', 'division' => 'logistik', 'is_active' => true]);
+        // An active Harlist account without a Data Pegawai row.
+        $this->userWithRole(RoleName::Harlist, $this->unit)->forceFill(['name' => 'Hadi Akun Harlist', 'position' => null])->save();
+        $admin = $this->userWithRole(RoleName::SuperAdmin);
+        $target = ['unit_id' => $this->unit->id, 'month' => 12, 'year' => 2026];
+        $har = ['Citra Koor Har', 'Andi Harmes'];
+        $rest = ['Lina Koor Logistik', 'Oki Office Logistik', 'Herwin PL', 'Hadi Akun Harlist'];
+
+        $this->actingAs($admin)->get(route('pdm.jadwal.piket-on-call.index', $target))->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('options.pic_candidates', fn ($c): bool => collect($c)->pluck('name')->all() === ['Agung Officer', ...$har, ...$rest])
+                // The default rows and "Tarik User PdM" stay PdM only.
+                ->has('rows', 1)->has('options.personnel', 1));
+        $this->actingAs($admin)->get(route('har.jadwal.piket-on-call.index', $target))->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('options.pic_candidates', fn ($c): bool => collect($c)->pluck('name')->all() === [...$har, 'Agung Officer', ...$rest]));
+        $this->actingAs($admin)->get(route('logistik.jadwal.sheet.index', ['jadwal' => 'piket', ...$target]))->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('options.employees', fn ($e): bool => collect($e)->pluck('name')->intersect(['Agung Officer', 'Citra Koor Har', 'Andi Harmes', 'Lina Koor Logistik', 'Herwin PL'])->count() === 5));
+
+        // The other PIC choices of PdM offer the same people.
+        $this->actingAs($admin)->get(route('pdm.jadwal.pembuatan-ik.index', ['unit_id' => $this->unit->id, 'year' => 2026]))->assertOk()
+            ->assertInertia(fn ($page) => $page->where('employees', ['Agung Officer', ...$har, 'Lina Koor Logistik', 'Oki Office Logistik', 'Herwin PL']));
+
+        $leader = Employee::query()->where('name', 'Herwin PL')->sole();
+        $this->actingAs($admin)->post(route('har.jadwal.piket-on-call.store'), $target + [
+            'rows' => [['employee_id' => $leader->id, 'nama' => 'HERWIN PL', 'kategori' => 'HARMES', 'target' => 15, 'piket' => [5]]],
+        ])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('har_jadwal_piket_on_calls', ['unit_id' => $this->unit->id, 'employee_id' => $leader->id, 'nama' => 'HERWIN PL']);
+    }
+
     public function test_piket_on_call_stores_rencana_and_realisasi_and_pulls_unit_pdm_users_only(): void
     {
         $userOnlyPdm = $this->userWithRole(RoleName::KoordinatorPdm, $this->unit);

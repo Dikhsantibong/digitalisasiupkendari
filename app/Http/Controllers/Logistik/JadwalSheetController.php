@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Logistik;
 
+use App\Casts\DayList;
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Concerns\HandlesLogistikInput;
@@ -107,6 +108,7 @@ class JadwalSheetController extends Controller
             'rows.*.employee_id' => ['nullable', 'integer', Rule::exists('employees', 'id')->where('unit_id', $unit->id)],
             'rows.*.days' => ['nullable', 'array'],
             'rows.*.days.*' => ['nullable', Rule::in(array_keys(LogistikJadwal::codes($jadwal)))],
+            'rows.*.jadwal_off' => ['nullable', 'array'],
             'rows.*.day_notes' => ['nullable', 'array'],
             'rows.*.day_notes.*' => ['nullable', 'string', 'max:500'],
             'rows.*.target' => ['nullable', 'integer', 'min:0', 'max:999'],
@@ -183,6 +185,7 @@ class JadwalSheetController extends Controller
                     'pic' => $pic ?: null,
                     'employee_id' => $employeeId,
                     'days' => $days,
+                    'jadwal_off' => DayList::normalize($row['jadwal_off'] ?? []) ?: null,
                     'day_notes' => $dayNotes ?: null,
                     'target' => $row['target'] ?? null,
                     'keterangan' => $keterangan ?: null,
@@ -413,6 +416,7 @@ class JadwalSheetController extends Controller
                 'pic' => (string) ($r->pic ?? ''),
                 'employee_id' => $r->employee_id,
                 'days' => (array) ($r->days ?? []),
+                'jadwal_off' => $r->jadwal_off ?? [],
                 'day_notes' => (array) ($r->day_notes ?? []),
                 'target' => $r->target,
                 'keterangan' => (string) ($r->keterangan ?? ''),
@@ -428,8 +432,13 @@ class JadwalSheetController extends Controller
         $syncedDays = in_array($jadwal, ['5s5r', 'piket-patrol-check'], true)
             ? $this->realisasiSync->logistikSyncedDays($jadwal, $unit->id, $year, $month)
             : [];
+        // Jadwal Kegiatan: each activity from its own input (user, 2026-12-23).
+        $syncedByRow = $jadwal === 'kegiatan'
+            ? $this->realisasiSync->kegiatanDaysForRows('logistik', $unit->id, $year, $month, array_map(fn (array $row): array => ['kegiatan' => $row['nama']], $rows))
+            : [];
 
-        return array_map(function (array $row) use ($jadwal, $columns, $syncedDays, $embedEvidence): array {
+        return array_map(function (array $row, int $index) use ($jadwal, $columns, $syncedDays, $syncedByRow, $embedEvidence): array {
+            [$syncedDays, $off] = JadwalRealisasiSync::withoutOffDays($syncedByRow[$index] ?? $syncedDays, $row['jadwal_off'] ?? []);
             $manual = (array) ($row['days'] ?? []);
             $mergedDays = $syncedDays !== []
                 ? JadwalRealisasiSync::mergeDayMap($manual, $syncedDays, 'D')
@@ -446,11 +455,12 @@ class JadwalSheetController extends Controller
                 'day_notes' => (object) ($row['day_notes'] ?? []),
                 'days_manual' => (object) $manual,
                 'synced_days' => $syncedDays,
+                'jadwal_off' => $off,
                 'days' => (object) $mergedDays,
                 'evidence_urls' => array_values(array_filter(array_map(fn (string $path): ?string => $this->evidenceUrl($path, $embedEvidence), $row['evidence']))),
                 'summary' => LogistikJadwal::summary($jadwal, $mergedDays, $row['target'], count($columns)),
             ];
-        }, $rows);
+        }, $rows, array_keys($rows));
     }
 
     /**

@@ -11,7 +11,7 @@ import {
     Save,
     Trash2,
 } from 'lucide-react';
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useState } from 'react';
 import { toast } from 'sonner';
 import {
     K3MobileFilterCard,
@@ -50,6 +50,7 @@ import {
     useCompactLayout,
     useSimplifiedMobileInput,
 } from '@/hooks/use-mobile-module';
+import { markRealisasiDays, toggleRealisasiDay } from '@/lib/day-list';
 import { KEGIATAN_GROUPS } from '@/lib/jadwal-kegiatan';
 import type { KegiatanGrup } from '@/lib/jadwal-kegiatan';
 import type { IdName } from '@/types';
@@ -91,6 +92,8 @@ type ServerRow = {
     jadwal: number[];
     jadwal_manual?: number[];
     jadwal_input?: number[];
+    /** Input days taken off by hand. */
+    jadwal_off?: number[];
     keterangan?: string;
     sort_order: number;
 };
@@ -111,6 +114,8 @@ export type KegiatanJadwalProps = {
     filters: { unit_id: number; month: number; year: number };
     options: { units: IdName[]; years: number[] };
     days: DayInfo[];
+    /** Today (WITA, Y-m-d): a day that has not come yet cannot be realised. */
+    today: string;
     target_working_days: number;
     rows: ServerRow[];
     can_write: boolean;
@@ -156,6 +161,7 @@ export function KegiatanJadwalPage({
     filters,
     options,
     days,
+    today,
     target_working_days,
     rows: initialRows,
     can_write,
@@ -187,10 +193,30 @@ export function KegiatanJadwalPage({
         setDirty(false);
     }
 
-    const workingDaysList = useMemo(
-        () => days.filter((d) => !d.is_red).map((d) => d.day),
-        [days],
-    );
+    const isFuture = (day: number) =>
+        `${filters.year}-${String(filters.month).padStart(2, '0')}-${String(day).padStart(2, '0')}` >
+        today;
+
+    const dayTitle = (row: Row, d: DayInfo): string => {
+        const hint = can_write ? ' - klik untuk ' : '';
+        const label = `Tanggal ${d.day} (${d.dow}${d.is_red ? ', libur' : ''}): `;
+
+        if (row.jadwal_input.includes(d.day)) {
+            return `${label}Terlaksana, otomatis dari input${hint && `${hint}batalkan`}`;
+        }
+
+        if (row.jadwal.includes(d.day)) {
+            return `${label}Terlaksana, ditandai manual${hint && `${hint}batalkan`}`;
+        }
+
+        if (row.jadwal_off?.includes(d.day)) {
+            return `${label}Ada input, dibatalkan manual${hint && `${hint}kembalikan`}`;
+        }
+
+        return isFuture(d.day)
+            ? `${label}Belum berjalan`
+            : `${label}Belum${hint && `${hint}tandai`}`;
+    };
 
     const visit = (patch: Partial<Props['filters']>) => {
         router.get(
@@ -205,32 +231,18 @@ export function KegiatanJadwalPage({
             return;
         }
 
+        const target = rows.find((r) => r._key === key);
+
+        if (isFuture(day) && !target?.jadwal.includes(day)) {
+            toast.info('Tanggal ini belum berjalan, belum bisa ditandai.');
+
+            return;
+        }
+
         setRows((prev) =>
-            prev.map((r) => {
-                if (r._key !== key || r.jadwal_input.includes(day)) {
-                    return r;
-                }
-
-                const set = new Set(r.jadwal_manual || []);
-
-                if (set.has(day)) {
-                    set.delete(day);
-                } else {
-                    set.add(day);
-                }
-
-                const manual = Array.from(set).sort((a, b) => a - b);
-                const jadwal = Array.from(
-                    new Set([...manual, ...r.jadwal_input]),
-                ).sort((a, b) => a - b);
-
-                return {
-                    ...r,
-                    jadwal_manual: manual,
-                    jadwal,
-                    realisasi_count: jadwal.length,
-                };
-            }),
+            prev.map((r) =>
+                r._key === key ? { ...r, ...toggleRealisasiDay(r, day) } : r,
+            ),
         );
         setDirty(true);
     };
@@ -255,20 +267,11 @@ export function KegiatanJadwalPage({
             return;
         }
 
+        const workingDays = days
+            .filter((d) => !d.is_red && !isFuture(d.day))
+            .map((d) => d.day);
         setRows((prev) =>
-            prev.map((r) => {
-                const manual = [...workingDaysList];
-                const merged = Array.from(
-                    new Set([...manual, ...r.jadwal_input]),
-                ).sort((a, b) => a - b);
-
-                return {
-                    ...r,
-                    jadwal_manual: manual,
-                    jadwal: merged,
-                    realisasi_count: merged.length,
-                };
-            }),
+            prev.map((r) => ({ ...r, ...markRealisasiDays(r, workingDays) })),
         );
         setDirty(true);
     };
@@ -399,6 +402,7 @@ export function KegiatanJadwalPage({
                     kegiatan: r.kegiatan.trim(),
                     target: r.target,
                     jadwal: r.jadwal_manual,
+                    jadwal_off: r.jadwal_off ?? [],
                     keterangan: r.keterangan,
                 })),
             },
@@ -478,7 +482,6 @@ export function KegiatanJadwalPage({
                         onToggle={(row, _category, day) =>
                             toggleDay(row._key, day)
                         }
-                        lockRedDays
                         details={(row) => (
                             <>
                                 <TimelineField
@@ -602,8 +605,9 @@ export function KegiatanJadwalPage({
                                 </div>
                                 <p className="text-xs text-muted-foreground">
                                     Klik kotak tanggal untuk menandai
-                                    pelaksanaan (otomatis terisi 1 &amp;
-                                    terakumulasi ke realisasi/kinerja).
+                                    pelaksanaan. Kegiatan yang punya input di
+                                    sistem tercentang otomatis dari
+                                    realisasinya, dan tetap bisa diubah manual.
                                 </p>
                             </div>
                         </div>
@@ -801,7 +805,6 @@ export function KegiatanJadwalPage({
                                     onToggle={(row, _category, day) =>
                                         toggleDay(row._key, day)
                                     }
-                                    lockRedDays
                                     details={(row) => (
                                         <>
                                             <TimelineField
@@ -1032,20 +1035,6 @@ export function KegiatanJadwalPage({
                                                                     </td>
                                                                     {days.map(
                                                                         (d) => {
-                                                                            if (
-                                                                                d.is_red
-                                                                            ) {
-                                                                                return (
-                                                                                    <td
-                                                                                        key={
-                                                                                            d.day
-                                                                                        }
-                                                                                        className="print-red-cell border border-black bg-[#ff0000] select-none"
-                                                                                        title={`${d.day} (${d.dow}): Libur / Akhir Pekan`}
-                                                                                    />
-                                                                                );
-                                                                            }
-
                                                                             const isDone =
                                                                                 row.jadwal.includes(
                                                                                     d.day,
@@ -1067,23 +1056,22 @@ export function KegiatanJadwalPage({
                                                                                         )
                                                                                     }
                                                                                     className={`border border-black text-center font-bold transition-colors select-none ${
-                                                                                        fromInput
-                                                                                            ? 'bg-emerald-500/20 text-emerald-800 dark:bg-emerald-500/30 dark:text-emerald-200'
-                                                                                            : isDone
-                                                                                              ? 'bg-slate-200 text-foreground dark:bg-slate-700'
-                                                                                              : 'hover:bg-muted/40'
-                                                                                    } ${can_write && !fromInput ? 'cursor-pointer' : ''}`}
-                                                                                    title={
-                                                                                        fromInput
-                                                                                            ? `Tanggal ${d.day} (${d.dow}): Otomatis terealisasi dari input`
-                                                                                            : `Tanggal ${d.day} (${d.dow}): ${isDone ? 'Terlaksana (1) - klik untuk batalkan' : 'Belum - klik untuk tandai (1)'}`
-                                                                                    }
+                                                                                        d.is_red
+                                                                                            ? 'print-red-cell bg-[#ff0000] text-white'
+                                                                                            : fromInput
+                                                                                              ? 'bg-emerald-500/20 text-emerald-800 dark:bg-emerald-500/30 dark:text-emerald-200'
+                                                                                              : isDone
+                                                                                                ? 'bg-slate-200 text-foreground dark:bg-slate-700'
+                                                                                                : 'hover:bg-muted/40'
+                                                                                    } ${can_write ? 'cursor-pointer' : ''}`}
+                                                                                    title={dayTitle(
+                                                                                        row,
+                                                                                        d,
+                                                                                    )}
                                                                                 >
-                                                                                    {fromInput
+                                                                                    {isDone
                                                                                         ? '✓'
-                                                                                        : isDone
-                                                                                          ? '1'
-                                                                                          : ''}
+                                                                                        : ''}
                                                                                 </td>
                                                                             );
                                                                         },
@@ -1188,8 +1176,16 @@ export function KegiatanJadwalPage({
                                         <span>Hari Libur / Akhir Pekan</span>
                                     </div>
                                     <div className="flex items-center gap-1.5">
-                                        <span className="size-3.5 rounded-xs border border-border bg-slate-200 dark:bg-slate-700" />
-                                        <span>Terlaksana (1)</span>
+                                        <span className="inline-flex size-3.5 items-center justify-center rounded-xs border border-border bg-emerald-500/20 text-[10px] font-bold text-emerald-800 dark:bg-emerald-500/30 dark:text-emerald-200">
+                                            ✓
+                                        </span>
+                                        <span>Terlaksana, dari input</span>
+                                    </div>
+                                    <div className="flex items-center gap-1.5">
+                                        <span className="inline-flex size-3.5 items-center justify-center rounded-xs border border-border bg-slate-200 text-[10px] font-bold dark:bg-slate-700">
+                                            ✓
+                                        </span>
+                                        <span>Terlaksana, ditandai manual</span>
                                     </div>
                                     <div className="flex items-center gap-1.5">
                                         <span className="font-semibold text-foreground">
@@ -1201,8 +1197,8 @@ export function KegiatanJadwalPage({
                                 <div className="flex items-center gap-1.5">
                                     <Info className="size-3.5 text-primary" />
                                     <span>
-                                        Gunakan &quot;Tandai Semua Hari
-                                        Kerja&quot; untuk mengisi otomatis.
+                                        &quot;Tandai Semua Hari Kerja&quot;
+                                        menandai sampai hari ini saja.
                                     </span>
                                 </div>
                             </div>

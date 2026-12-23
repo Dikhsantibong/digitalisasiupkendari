@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\BelongsToUnit;
 use Database\Factories\HarLaporanKegiatanFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -59,5 +60,17 @@ class HarLaporanKegiatan extends Model
             'groups' => 'array',
             'photos' => 'array',
         ];
+    }
+
+    /**
+     * The entries of one pembangkit: `unit_id` is the head unit of the UL the
+     * report is filed under, so it only counts for an entry without a source.
+     *
+     * @param  Builder<$this>  $query
+     */
+    public function scopeOfPembangkit(Builder $query, int $unitId): void
+    {
+        $query->where(fn (Builder $own) => $own->where('source_unit_id', $unitId)
+            ->orWhere(fn (Builder $unsourced) => $unsourced->whereNull('source_unit_id')->where('unit_id', $unitId)));
     }
 }

@@ -32,7 +32,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
-import { normalizeJadwalRows, toDayList } from '@/lib/day-list';
+import { markRealisasiDays, normalizeJadwalRows, toDayList, realisasiDays, toggleRealisasiDay } from '@/lib/day-list';
 import {
     buildDocumentHeader,
     createSheet,
@@ -67,6 +67,11 @@ type PdmHarianRow = {
     rencana_count: number;
     realisasi_count: number;
     jadwal: number[];
+    /** Hand-ticked days (saved) and days read from the PdM inputs; `jadwal` is both. */
+    jadwal_manual?: number[];
+    jadwal_input?: number[];
+    /** Input days taken off by hand. */
+    jadwal_off?: number[];
     keterangan?: string;
     sort_order?: number;
 };
@@ -101,6 +106,7 @@ type Props = {
     days: DayInfo[];
     days_in_month: number;
     month_name: string;
+    today: string;
     target_working_days: number;
     rows: PdmHarianRow[];
     meta: DocumentMeta;
@@ -140,6 +146,7 @@ export default function PdmJadwalHarianIndex({
     days,
     days_in_month,
     month_name,
+    today,
     target_working_days,
     rows: initialRows,
     meta: initialMeta,
@@ -172,9 +179,11 @@ export default function PdmJadwalHarianIndex({
 
     const signature = `${filters.unit_id}-${filters.month}-${filters.year}`;
     const [lastSignature, setLastSignature] = useState(signature);
+    const [lastInitialRows, setLastInitialRows] = useState(initialRows);
 
-    if (signature !== lastSignature) {
+    if (signature !== lastSignature || initialRows !== lastInitialRows) {
         setLastSignature(signature);
+        setLastInitialRows(initialRows);
         setRows(normalizeJadwalRows(initialRows));
         setMeta(initialMeta);
         setDirty(false);
@@ -188,30 +197,22 @@ export default function PdmJadwalHarianIndex({
         );
     };
 
+    const isFuture = (day: number) =>
+        `${filters.year}-${String(filters.month).padStart(2, '0')}-${String(day).padStart(2, '0')}` > today;
+
     // Toggle day for a row
     const handleToggleDay = (rowIndex: number, day: number) => {
         if (!can_write) {
 return;
 }
 
-        setRows((prev) => {
-            const next = [...prev];
-            const current = next[rowIndex];
-            const currentJadwal = current.jadwal || [];
-            const exists = currentJadwal.includes(day);
+        if (isFuture(day) && !rows[rowIndex].jadwal.includes(day)) {
+            toast.info('Tanggal ini belum berjalan, belum bisa ditandai.');
 
-            const newJadwal = exists
-                ? currentJadwal.filter((d) => d !== day)
-                : [...currentJadwal, day].sort((a, b) => a - b);
+            return;
+        }
 
-            next[rowIndex] = {
-                ...current,
-                jadwal: newJadwal,
-                realisasi_count: newJadwal.length,
-            };
-
-            return next;
-        });
+        setRows((prev) => prev.map((r, idx) => (idx === rowIndex ? { ...r, ...toggleRealisasiDay(r, day) } : r)));
         setDirty(true);
     };
 
@@ -223,12 +224,8 @@ return;
 
         setRows((prev) => {
             const next = [...prev];
-            const workdays = days.filter((d) => !d.is_red).map((d) => d.day);
-            next[rowIndex] = {
-                ...next[rowIndex],
-                jadwal: workdays,
-                realisasi_count: workdays.length,
-            };
+            const workdays = days.filter((d) => !d.is_red && !isFuture(d.day)).map((d) => d.day);
+            next[rowIndex] = { ...next[rowIndex], ...markRealisasiDays(next[rowIndex], workdays) };
 
             return next;
         });
@@ -245,8 +242,7 @@ return;
             const next = [...prev];
             next[rowIndex] = {
                 ...next[rowIndex],
-                jadwal: [],
-                realisasi_count: 0,
+                ...realisasiDays({ jadwal_off: [...(next[rowIndex].jadwal_off ?? []), ...(next[rowIndex].jadwal_input ?? [])] }),
             };
 
             return next;
@@ -486,6 +482,8 @@ return;
                 meta,
                 rows: cleaned.map((r, idx) => ({
                     ...r,
+                    jadwal: r.jadwal_manual ?? [],
+                    jadwal_off: r.jadwal_off ?? [],
                     kegiatan: r.is_category_header ? r.kegiatan : r.kegiatan.trim(),
                     sort_order: idx,
                 })),
@@ -541,7 +539,7 @@ return;
             const rowData: (string | number)[] = [
                 r.no_urut,
                 r.kegiatan,
-                ...days.map((d) => (jadwalList.includes(d.day) ? 1 : '')),
+                ...days.map((d) => (jadwalList.includes(d.day) ? '✓' : '')),
                 target,
                 realisasi,
                 kinerja,
@@ -604,7 +602,7 @@ return { ...SPECS.cellLeft, fill: baseBg, bold: isCat };
                         return { fill: XLSX_COLORS.red, color: XLSX_COLORS.white, bold: true, align: 'center', valign: 'center', border: true };
                     }
 
-                    if (val === 1) {
+                    if (val === '✓') {
                         return { fill: XLSX_COLORS.emerald, bold: true, align: 'center', valign: 'center', border: true };
                     }
 
@@ -982,6 +980,7 @@ return { ...SPECS.cellLeft, fill: baseBg };
                                         {days.map((d) => {
                                             const isMarked = jadwalSet.has(d.day);
                                             const isRed = d.is_red;
+                                            const fromInput = (row.jadwal_input ?? []).includes(d.day);
 
                                             return (
                                                 <td
@@ -990,14 +989,16 @@ return { ...SPECS.cellLeft, fill: baseBg };
                                                     className={`w-8 min-w-8 border-r border-border p-0 text-center font-bold transition-colors ${
                                                         isRed
                                                             ? 'bg-[#ff0000] text-white'
+                                                            : fromInput
+                                                            ? 'bg-emerald-500/20 text-emerald-800 dark:bg-emerald-500/30 dark:text-emerald-200'
                                                             : isMarked
                                                             ? 'bg-primary/10 text-primary font-black'
                                                             : 'text-muted-foreground/30 hover:bg-muted/40'
                                                     } ${can_write ? 'cursor-pointer select-none' : ''}`}
-                                                    title={`Hari ke-${d.day} (${d.dow}): Klik untuk checklist`}
+                                                    title={`Hari ke-${d.day} (${d.dow}): ${fromInput ? 'Terlaksana, otomatis dari input' : isMarked ? 'Terlaksana, ditandai manual' : row.jadwal_off?.includes(d.day) ? 'Ada input, dibatalkan manual' : isFuture(d.day) ? 'Belum berjalan' : 'Klik untuk checklist'}`}
                                                 >
                                                     <div className="flex h-7 w-8 min-w-8 items-center justify-center">
-                                                        {isMarked ? '1' : ''}
+                                                        {isMarked ? '✓' : ''}
                                                     </div>
                                                 </td>
                                             );

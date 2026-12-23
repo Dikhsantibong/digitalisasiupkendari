@@ -15,7 +15,9 @@ use App\Models\ReportWorkflow;
 use App\Models\ServiceUnit;
 use App\Models\Unit;
 use App\Models\User;
+use App\Services\Reports\ApprovalInbox;
 use App\Services\Reports\ReportSignatories;
+use App\Services\Reports\ReportWorkflowService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia;
@@ -25,8 +27,9 @@ use Tests\TestCase;
 /**
  * TL Ophar (user, 2026-11-18): in every unit except PLTD Poasia, Wua-Wua,
  * Bau-Bau and Kolaka the TL Operasi and TL Pemeliharaan are one TL Ophar, who
- * approves both divisi; a containerized unit has no TL and its Project Leader
- * takes the TL steps. The four separate units keep their two TL.
+ * approves both divisi; a containerized unit has no TL: the TL Operasi of its
+ * UL takes the TL step (user, 2026-12-23), or its Project Leader in a UL
+ * without one. The four separate units keep their two TL.
  */
 class TlOpharStructureTest extends TestCase
 {
@@ -82,7 +85,71 @@ class TlOpharStructureTest extends TestCase
         $this->assertSame(ReportStatus::Disetujui, $this->workflow('operasi', $unit)->status);
     }
 
-    public function test_a_containerized_unit_has_its_project_leader_take_the_team_leader_step(): void
+    public function test_the_tl_operasi_of_the_ul_takes_the_tl_step_of_a_containerized_unit(): void
+    {
+        $induk = $this->unit('PLTD Poasia', UnitTlStructure::Terpisah);
+        $tlOperasi = $this->signer(EmployeePosition::TeamLeaderOperasi, RoleName::TeamLeaderOperasi, $induk, 'Rudi TL Operasi');
+        $tlHar = $this->signer(EmployeePosition::TeamLeaderPemeliharaan, RoleName::TeamLeaderPemeliharaan, $induk, 'Budi TL Har');
+        $unit = $this->unit('PLTD Poasia Containerized', UnitTlStructure::Containerized);
+        $projectLeader = $this->signer(EmployeePosition::ProjectLeader, RoleName::ProjectLeaderOperasi, $unit, 'Herwin PL');
+        $koordinator = $this->signer(EmployeePosition::KoordinatorK3, RoleName::KoordinatorK3, $unit, 'Kiki Koordinator K3');
+        // A TL Operasi of another UL is never asked.
+        $this->signer(EmployeePosition::TeamLeaderOperasi, RoleName::TeamLeaderOperasi, Unit::factory()->create(['tl_structure' => UnitTlStructure::Terpisah]), 'Tono TL UL Lain');
+        $target = ['unit_id' => $unit->id, ...self::PERIOD];
+        $service = app(ReportWorkflowService::class);
+
+        // Every laporan of the unit, still a draft: step 3 on screen is the UL's TL Operasi.
+        foreach (ReportModule::cases() as $module) {
+            $step = collect($service->present($koordinator, $module, $unit, 8, 2026)['steps'])->where('stage', 'pengesahan')->firstWhere('sequence', 2);
+            $this->assertSame(['Team Leader Operasi', 'Rudi TL Operasi'], [$step['position'], $step['name']], $module->value);
+        }
+
+        K3DocumentRecord::query()->create($target + ['format' => 'html', 'content_html' => '<p>Laporan</p>', 'type' => 'bulanan', 'content_version' => 14]);
+        $this->actingAs($this->userWithRole(RoleName::KoordinatorK3, $unit))->post(route('report-workflow.submit', 'k3'), $target)->assertSessionHasNoErrors();
+        $this->actingAs($projectLeader)->post(route('report-workflow.verify', 'k3'), $target)->assertSessionHasNoErrors();
+
+        // The Project Leader no longer signs twice; the TL Operasi finds it in the inbox, reads it and signs.
+        $this->actingAs($projectLeader)->post(route('report-workflow.approve', 'k3'), $target)->assertForbidden();
+        $this->actingAs($tlHar)->post(route('report-workflow.approve', 'k3'), $target)->assertForbidden();
+        $this->assertSame(['approve'], array_column(app(ApprovalInbox::class)->queue($tlOperasi), 'action'));
+        $this->actingAs($tlOperasi)->get(route('k3.laporan.document.edit', $target))->assertOk();
+        $this->actingAs($tlOperasi)->post(route('report-workflow.approve', 'k3'), $target)->assertSessionHasNoErrors();
+        $this->assertSame(ReportStatus::Disetujui, $this->workflow('k3', $unit)->status);
+
+        // The names on other forms of the unit do not change.
+        $this->assertSame('Herwin PL', app(ReportSignatories::class)->holder($unit, EmployeePosition::TeamLeaderPemeliharaan)?->name);
+    }
+
+    public function test_the_migration_moves_only_the_open_tl_steps_of_containerized_units(): void
+    {
+        $induk = $this->unit('PLTD Poasia', UnitTlStructure::Terpisah);
+        $tl = $this->signer(EmployeePosition::TeamLeaderOperasi, RoleName::TeamLeaderOperasi, $induk, 'Rudi TL Operasi')->employee;
+        $unit = $this->unit('PLTD Poasia Containerized', UnitTlStructure::Containerized);
+        $leader = $this->signer(EmployeePosition::ProjectLeader, RoleName::ProjectLeaderOperasi, $unit, 'Herwin PL')->employee;
+        $make = function (Unit $unit, int $month, ReportStatus $status, ?string $signedAt) use ($leader): ReportWorkflow {
+            $workflow = ReportWorkflow::query()->create(['module' => ReportModule::K3, 'unit_id' => $unit->id, 'month' => $month, 'year' => 2026, 'status' => $status]);
+            foreach ([1, 2] as $sequence) {
+                $workflow->steps()->create(['stage' => 'pengesahan', 'sequence' => $sequence, 'caption' => 'Mengetahui', 'position' => 'Project Leader', 'employee_id' => $leader->id, 'signed_at' => $signedAt]);
+            }
+
+            return $workflow;
+        };
+        $open = $make($unit, 8, ReportStatus::Verifikasi, null);
+        $signed = $make($unit, 9, ReportStatus::Disetujui, '2026-10-02 08:00:00');
+        $other = $make($induk, 8, ReportStatus::Verifikasi, null);
+
+        $migration = require database_path('migrations/2026_12_23_051000_move_open_tl_steps_of_containerized_units_to_the_ul_tl_operasi.php');
+        $migration->up();
+        $migration->up();
+
+        $holders = fn (ReportWorkflow $workflow): array => $workflow->steps()->orderBy('sequence')->pluck('employee_id')->all();
+        $this->assertSame([$leader->id, $tl->id], $holders($open));
+        $this->assertSame('Team Leader Operasi', $open->steps()->where('sequence', 2)->sole()->position);
+        $this->assertSame([$leader->id, $leader->id], $holders($signed));
+        $this->assertSame([$leader->id, $leader->id], $holders($other));
+    }
+
+    public function test_a_containerized_unit_without_a_tl_operasi_in_its_ul_keeps_its_project_leader(): void
     {
         $unit = $this->unit('PLTD Poasia Containerized', UnitTlStructure::Containerized);
         $projectLeader = $this->signer(EmployeePosition::ProjectLeader, RoleName::ProjectLeaderOperasi, $unit, 'Herwin PL');

@@ -2,30 +2,45 @@
 
 namespace App\Services\Jadwal;
 
+use App\Casts\DayList;
+use App\Models\AccidentReport;
 use App\Models\Employee;
 use App\Models\EmployeePresence;
 use App\Models\FireExtinguisherCheck;
 use App\Models\HarBatteryVoltage;
+use App\Models\HarCombustionPressure;
 use App\Models\HarDailyMeeting;
+use App\Models\HarInspeksiP0p5;
+use App\Models\HarInstruksiKerja;
 use App\Models\HarLaporanGangguan;
 use App\Models\HarLembarRow;
+use App\Models\HarLubeQuality;
 use App\Models\HarMaterialPeralatan;
+use App\Models\HarMotorCurrent;
 use App\Models\HarPatrolCheckReading;
 use App\Models\HarProgram5s5rEvidence;
 use App\Models\HarProgram5s5rItem;
 use App\Models\HarVibration;
 use App\Models\Inspection;
 use App\Models\K3AirLimbah;
+use App\Models\K3DokumenIk;
 use App\Models\K3EmergencyFacilityCheck;
 use App\Models\K3FireAlarmInspection;
 use App\Models\K3FormulirRecord;
 use App\Models\K3HydrantInspection;
+use App\Models\K3KesiapanApd;
 use App\Models\K3KondisiK3;
+use App\Models\K3MetodePengujianPeralatan;
 use App\Models\K3Program5s5rEvidence;
 use App\Models\K3Program5s5rItem;
 use App\Models\K3RambuInspection;
+use App\Models\LogistikFormRow;
+use App\Models\LogistikInstruksiKerja;
 use App\Models\LogistikJadwalRow;
+use App\Models\Machine;
+use App\Models\OperasiChecklistCommissioningMesin;
 use App\Models\OperasiFlmMonitoring;
+use App\Models\OperasiInstruksiKerja;
 use App\Models\OperasiMaterialPeralatan;
 use App\Models\OperasiPatrolCheckEntry;
 use App\Models\OperasiPatrolCheckMesin;
@@ -34,11 +49,19 @@ use App\Models\OperasiProgram5s5rEvidence;
 use App\Models\OperasiProgram5s5rItem;
 use App\Models\OperatorLogsheet;
 use App\Models\OperatorMutasi;
+use App\Models\OperatorOpname;
+use App\Models\OperatorStartStop;
 use App\Models\PdmFormDocument;
+use App\Models\PdmInstruksiKerja;
+use App\Models\PdmJadwalMeeting;
+use App\Models\PdmLaporanKegiatan;
+use App\Models\PdmPermitToWork;
+use App\Models\PdmSampleMonitoring;
 use App\Models\SecurityPatrol;
 use App\Models\WorkSchedule;
 use App\Models\WorkScheduleEntry;
 use App\Services\Notifications\ScheduleCatalog;
+use App\Services\Operasi\LogsheetMachineHours;
 use App\Services\Operasi\ShiftScheduleLookup;
 use App\Services\Operator\PresenceRecorder;
 use Carbon\CarbonInterface;
@@ -71,6 +94,21 @@ class JadwalRealisasiSync
         sort($merged);
 
         return $merged;
+    }
+
+    /**
+     * The input days still shown, and those taken off by hand (user, 2026-12-23:
+     * filled from the realisasi, yet adjustable by hand). An "off" day without
+     * input is dropped: there is nothing left to take off.
+     *
+     * @param  list<int>  $input
+     * @return array{0: list<int>, 1: list<int>}
+     */
+    public static function withoutOffDays(array $input, mixed $off): array
+    {
+        $off = DayList::normalize($off);
+
+        return [array_values(array_diff($input, $off)), array_values(array_intersect($input, $off))];
     }
 
     /**
@@ -482,7 +520,8 @@ class JadwalRealisasiSync
     }
 
     /**
-     * Auto-synced realisasi days per row for Jadwal Kegiatan Divisi (Operasi, HAR, K3).
+     * Auto-synced realisasi days per row for the Jadwal Kegiatan of every divisi
+     * (`operasi`|`har`|`k3`|`pdm`|`logistik`), matched on the row's `kegiatan`.
      *
      * @param  array<int, array<string, mixed>>  $rows
      * @return array<int, list<int>>
@@ -495,19 +534,205 @@ class JadwalRealisasiSync
             $year,
             $month,
         );
-        $ptwDays = $this->distinctDateDays(
+        // PdM and Logistik keep their own Permit to Work (see kegiatanSources).
+        $ptwDays = in_array($module, ['pdm', 'logistik'], true) ? [] : $this->distinctDateDays(
             OperasiPermitToWork::query()->where('unit_id', $unitId),
             'tanggal',
             $year,
             $month,
         );
 
-        return match ($module) {
+        $days = match ($module) {
             'operasi' => $this->operasiKegiatanDays($unitId, $year, $month, $rows, $absensiDays, $ptwDays),
             'har' => $this->harKegiatanDays($unitId, $year, $month, $rows, $absensiDays, $ptwDays),
             'k3' => $this->k3KegiatanDays($unitId, $year, $month, $rows, $absensiDays, $ptwDays),
+            default => array_map(
+                fn (array $row): array => str_contains(strtolower((string) ($row['kegiatan'] ?? '')), 'absensi') ? $absensiDays : [],
+                $rows,
+            ),
+        };
+
+        $sources = $this->kegiatanSources($module, $unitId, $year, $month);
+        $loaded = [];
+        foreach ($rows as $idx => $row) {
+            // " laporan apd " — padded, so " apd " and " ik " only match whole words.
+            $text = ' '.trim((string) preg_replace('/[^a-z0-9]+/', ' ', strtolower((string) ($row['kegiatan'] ?? '')))).' ';
+
+            foreach ($sources as $key => $source) {
+                if (! $this->containsAny($text, $source['match']) || $this->containsAny($text, $source['except'] ?? [])) {
+                    continue;
+                }
+                $loaded[$key] ??= ($source['days'])();
+                $days[$idx] = self::mergeDays($days[$idx] ?? [], $loaded[$key]);
+            }
+        }
+
+        return $days;
+    }
+
+    /**
+     * The field input behind the other activities of a Jadwal Kegiatan (user,
+     * 2026-12-23: filled from what was really done). An activity without an
+     * input of its own (e.g. data typed in an outside application) is not
+     * listed: it stays hand-ticked, never guessed from another input.
+     *
+     * @return list<array{match: list<string>, except?: list<string>, days: \Closure(): list<int>}>
+     */
+    private function kegiatanSources(string $module, int $unitId, int $year, int $month): array
+    {
+        $dated = fn (string $model, string $column): \Closure => fn (): array => $this->distinctDateDays($model::query()->where('unit_id', $unitId), $column, $year, $month);
+        $saved = fn (string $model, array $where = []): \Closure => fn (): array => $this->daysFromTimestampsInPeriod(
+            $model::query()->where('unit_id', $unitId)->where('year', $year)->where('month', $month)->where($where)->pluck('updated_at'),
+            $year,
+            $month,
+        );
+        $logistik = fn (string $jadwal, string ...$codes): \Closure => fn (): array => $this->logistikCodeDays($jadwal, array_values($codes), $unitId, $year, $month);
+        $pdmForm = fn (string $form, string $field): \Closure => fn (): array => $this->pdmFormDays($form, $field, $unitId, $year, $month);
+        $meeting = ['daily meeting', 'safety briefing', 'safety breefing'];
+        $ik = [' ik ', 'instruksi kerja'];
+        $material = ['material', 'peralatan', 'tools'];
+
+        return match ($module) {
+            'k3' => [
+                ['match' => $meeting, 'days' => $dated(HarDailyMeeting::class, 'tanggal')],
+                ['match' => [' apd '], 'days' => $saved(K3KesiapanApd::class)],
+                ['match' => $material, 'except' => ['fire fighting', ' apar ', ' apab '], 'days' => fn (): array => $this->unionDayLists(
+                    $saved(K3MetodePengujianPeralatan::class)(),
+                    $saved(K3FormulirRecord::class, ['form' => 'sarana-prasarana'])(),
+                )],
+                ['match' => [' b3 ', ' lb3 '], 'except' => ['rambu'], 'days' => $saved(K3FormulirRecord::class, ['form' => 'pemeliharaan-tps-lb3'])],
+                ['match' => ['checklist harian', 'cheklist harian', 'ceklist harian'], 'days' => fn (): array => $this->unionDayLists(
+                    ...array_values(array_diff_key($this->k3Signals($unitId, $year, $month), ['kondisi' => true, '5s5r' => true])),
+                )],
+                ['match' => ['kecelakaan', 'insiden'], 'days' => fn (): array => $this->distinctDateDays(
+                    AccidentReport::query()->where('unit_id', $unitId)->where('is_nihil', false),
+                    'incident_date',
+                    $year,
+                    $month,
+                )],
+                ['match' => $ik, 'days' => $dated(K3DokumenIk::class, 'tanggal')],
+            ],
+            'operasi' => [
+                ['match' => ['pencatatan kwh', 'pencatatan bbm', 'pencatatan pelumas', 'opname'], 'days' => $dated(OperatorOpname::class, 'tanggal')],
+                ['match' => ['start stop'], 'days' => $dated(OperatorStartStop::class, 'tanggal')],
+                ['match' => ['commissioning'], 'days' => $dated(OperasiChecklistCommissioningMesin::class, 'tanggal')],
+                ['match' => $ik, 'days' => $dated(OperasiInstruksiKerja::class, 'tanggal')],
+            ],
+            'har' => [
+                ['match' => ['baterai'], 'days' => $dated(HarBatteryVoltage::class, 'test_date')],
+                ['match' => ['pemeliharaan periodik', 'overhaul'], 'days' => $dated(HarInspeksiP0p5::class, 'inspection_date')],
+                ['match' => $ik, 'days' => $dated(HarInstruksiKerja::class, 'tanggal')],
+            ],
+            'pdm' => [
+                ['match' => $meeting, 'days' => fn (): array => $this->unionDayLists(
+                    ...PdmJadwalMeeting::query()->where('unit_id', $unitId)->where('year', $year)->where('month', $month)->get(['realisasi'])->pluck('realisasi')->all(),
+                )],
+                ['match' => [' 5s ', ' 5r ', ' 5s5r '], 'days' => fn (): array => $this->pdm5s5rDays($unitId, $year, $month)],
+                ['match' => ['kualitas air', 'air pendingin'], 'days' => $pdmForm('air-pendingin', 'tanggal')],
+                ['match' => ['pelumas'], 'days' => fn (): array => $this->unionDayLists(
+                    $dated(HarLubeQuality::class, 'test_date')(),
+                    $pdmForm('pelumas', 'tanggal')(),
+                )],
+                ['match' => ['vibrasi'], 'days' => fn (): array => $this->unionDayLists(
+                    $dated(HarVibration::class, 'test_date')(),
+                    $pdmForm('vibrasi', 'tanggal_ukur')(),
+                )],
+                ['match' => ['tekanan pembakaran'], 'days' => $dated(HarCombustionPressure::class, 'test_date')],
+                ['match' => ['arus elmot', 'arus motor'], 'days' => $dated(HarMotorCurrent::class, 'test_date')],
+                ['match' => ['baterai', 'battery'], 'days' => $dated(HarBatteryVoltage::class, 'test_date')],
+                ['match' => ['patrol'], 'days' => fn (): array => $this->unionDayLists(
+                    $pdmForm('patrol-check-pdm', 'tanggal')(),
+                    $pdmForm('checklist-patrol-check', 'tanggal_patroli')(),
+                )],
+                ['match' => $material, 'days' => $saved(PdmFormDocument::class, ['form' => 'kontrol-material'])],
+                ['match' => ['permit to work', ' ptw '], 'days' => $dated(PdmPermitToWork::class, 'tanggal')],
+                ['match' => ['sampel'], 'days' => fn (): array => $this->pdmSampleDays($unitId, $year, $month)],
+                ['match' => ['hasil pemeriksaan'], 'days' => $dated(PdmLaporanKegiatan::class, 'activity_date')],
+                ['match' => $ik, 'days' => $dated(PdmInstruksiKerja::class, 'tanggal')],
+            ],
+            'logistik' => [
+                ['match' => $meeting, 'days' => $logistik('meeting', 'D')],
+                ['match' => [' 5s ', ' 5r ', ' 5s5r '], 'days' => fn (): array => $this->logistikSyncedDays('5s5r', $unitId, $year, $month)],
+                ['match' => ['patrol'], 'days' => $logistik('patrol-check', 'N', 'T')],
+                ['match' => ['aplikasi'], 'days' => $logistik('input-aplikasi', 'D')],
+                ['match' => ['inventarisasi'], 'days' => $logistik('inventarisasi', 'D')],
+                ['match' => ['inventaris lainnya'], 'days' => $saved(LogistikFormRow::class, ['form' => 'inventaris-lainnya'])],
+                ['match' => $material, 'except' => ['inventarisasi'], 'days' => $saved(LogistikFormRow::class, ['form' => 'peralatan'])],
+                ['match' => ['unsafe'], 'days' => $saved(LogistikFormRow::class, ['form' => 'unsafe'])],
+                ['match' => ['permit to work', ' ptw '], 'days' => fn (): array => $this->daysFromDates(
+                    LogistikFormRow::query()->where('unit_id', $unitId)->where('form', 'permit-to-work')->where('year', $year)->where('month', $month)->get(['data'])->pluck('data.tanggal')->all(),
+                    $year,
+                    $month,
+                )],
+                ['match' => $ik, 'days' => $dated(LogistikInstruksiKerja::class, 'tanggal')],
+            ],
             default => [],
         };
+    }
+
+    /**
+     * Days a Logistik sheet carries one of the codes (a rencana alone is not realisasi).
+     *
+     * @param  list<string>  $codes
+     * @return list<int>
+     */
+    private function logistikCodeDays(string $jadwal, array $codes, int $unitId, int $year, int $month): array
+    {
+        return $this->unionDayLists(
+            ...LogistikJadwalRow::query()
+                ->where('unit_id', $unitId)->where('jadwal', $jadwal)->where('year', $year)->where('month', $month)
+                ->get(['days'])
+                ->map(fn (LogistikJadwalRow $row): array => array_keys(array_filter((array) $row->days, fn ($code): bool => in_array($code, $codes, true))))
+                ->all(),
+        );
+    }
+
+    /**
+     * Days of a PdM form: the date in its header, and in its rows.
+     *
+     * @return list<int>
+     */
+    private function pdmFormDays(string $form, string $field, int $unitId, int $year, int $month): array
+    {
+        $documents = PdmFormDocument::query()
+            ->where('unit_id', $unitId)->where('form', $form)->where('year', $year)->where('month', $month)
+            ->with('items')->get();
+
+        return $this->daysFromDates([
+            ...$documents->pluck("header.{$field}")->all(),
+            ...$documents->flatMap->items->pluck("data.{$field}")->all(),
+        ], $year, $month);
+    }
+
+    /**
+     * Days a PdM sample was taken or sent.
+     *
+     * @return list<int>
+     */
+    private function pdmSampleDays(int $unitId, int $year, int $month): array
+    {
+        $items = PdmSampleMonitoring::query()->where('unit_id', $unitId)->where('year', $year)->where('month', $month)->with('items')->get()->flatMap->items;
+
+        return $this->daysFromDates([
+            ...$items->pluck('data.tanggal_pengambilan')->all(),
+            ...$items->pluck('data.tanggal_pengiriman')->all(),
+        ], $year, $month);
+    }
+
+    /**
+     * Typed `Y-m-d` dates that fall in the period; anything else is skipped.
+     *
+     * @param  array<int, mixed>  $dates
+     * @return list<int>
+     */
+    private function daysFromDates(array $dates, int $year, int $month): array
+    {
+        $prefix = sprintf('%04d-%02d-', $year, $month);
+
+        return self::mergeDays([], array_map(
+            fn ($date): int => is_string($date) && str_starts_with($date, $prefix) ? (int) substr($date, 8, 2) : 0,
+            array_values($dates),
+        ));
     }
 
     /**
@@ -625,6 +850,7 @@ class JadwalRealisasiSync
         $mutasiDays = $this->operasiMeetingShiftDaysByPeriod($unitId, $year, $month)['all'];
         $flmDays = $this->operasiFlmDays($unitId, $year, $month);
         $logsheetDays = $this->distinctDateDays(OperatorLogsheet::query()->where('unit_id', $unitId), 'log_date', $year, $month);
+        $logsheetDays = [...$logsheetDays, ...$this->restingLogsheetDays($unitId, $year, $month)];
         $inventarisDays = $this->operasiInventarisDays($unitId, $year, $month);
 
         $result = [];
@@ -991,6 +1217,24 @@ class JadwalRealisasiSync
         sort($days);
 
         return $days;
+    }
+
+    /**
+     * Days every active machine of the unit stayed standby / out since its last
+     * status: there was no logsheet to fill (user, 2026-12-23).
+     *
+     * @return list<int>
+     */
+    private function restingLogsheetDays(int $unitId, int $year, int $month): array
+    {
+        $machineIds = Machine::query()->where('unit_id', $unitId)->where('is_active', true)->pluck('id')->all();
+        $start = Carbon::create($year, $month, 1);
+        $resting = app(LogsheetMachineHours::class)->carriedDays($machineIds, $start->toDateString(), $start->copy()->endOfMonth()->toDateString())['resting'];
+        if ($machineIds === [] || count($resting) < count($machineIds)) {
+            return [];
+        }
+
+        return array_map(fn (string $date): int => (int) substr($date, 8, 2), array_keys(array_intersect_key(...array_values($resting))));
     }
 
     /**

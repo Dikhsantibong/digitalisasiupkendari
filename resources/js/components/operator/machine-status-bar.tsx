@@ -273,7 +273,7 @@ export function MachineStatusBar({
     );
 }
 
-/** One machine on the Status Mesin list; `code` is null while not picked that day. */
+/** One machine on the Status Mesin list; `code` is the last status entered, null while never marked. */
 export type MachineDayStatus = {
     id: number;
     unit_id?: number;
@@ -282,8 +282,6 @@ export type MachineDayStatus = {
     code: string | null;
     label: string | null;
     note: string | null;
-    /** The status saved before this visit — shown as a hint only, never pre-picked. */
-    last?: string | null;
     shift?: string | null;
     input_by_name?: string | null;
     updated_at?: string | null;
@@ -297,10 +295,10 @@ export type MachineDayStatus = {
 
 /**
  * Langkah 1 of the logsheet (user, 2026-12-09): every machine of the unit on
- * the date, each starting "Belum dipilih". The operator picks the status of
- * every machine first (nothing is sent yet), confirms the summary, and all of
- * them are saved in one request (user, 2026-12-22); then the page opens the
- * readings of the OPS machines (Langkah 2).
+ * the date with its last status entered; one never marked is "Belum dipilih"
+ * (user, 2026-12-23). The operator sets every machine (nothing is sent yet),
+ * confirms the summary, and all of them are saved in one request (user,
+ * 2026-12-22); then the page opens the readings of the OPS machines (Langkah 2).
  */
 export function MachineStatusStep({
     machines,
@@ -323,7 +321,7 @@ export function MachineStatusStep({
     /** Present when the list was reopened from the logsheet (all filled already). */
     onClose?: () => void;
 }) {
-    // The picks of this visit; a reopened list starts from the saved statuses.
+    // Starts from the last status of each machine.
     const [draft, setDraft] = useState<Record<number, string>>(() =>
         Object.fromEntries(
             machines
@@ -441,11 +439,6 @@ export function MachineStatusStep({
                                 </span>
                                 {code === undefined ? (
                                     <span className="flex items-center gap-1.5">
-                                        {machine.last && (
-                                            <span className="text-[11px] text-muted-foreground">
-                                                terakhir {machine.last}
-                                            </span>
-                                        )}
                                         <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
                                             Belum dipilih
                                         </span>
@@ -541,7 +534,7 @@ export function MachineStatusStep({
                     <ul className="flex max-h-[50vh] flex-col divide-y divide-border overflow-y-auto rounded-lg border border-border">
                         {machines.map((machine) => {
                             const code = draft[machine.id];
-                            const before = machine.code ?? machine.last;
+                            const before = machine.code;
 
                             return (
                                 <li

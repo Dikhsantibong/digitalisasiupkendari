@@ -262,7 +262,7 @@
                         @endphp
                         <td class="{{ $isRed ? 'td-day-red' : '' }}" style="{{ $isMarked ? 'font-weight: bold;' : '' }}">
                             @if ($isMarked)
-                                1
+                                ✓
                             @else
                                 &nbsp;
                             @endif

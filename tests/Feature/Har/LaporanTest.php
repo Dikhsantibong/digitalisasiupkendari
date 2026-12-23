@@ -5,10 +5,8 @@ namespace Tests\Feature\Har;
 use App\Enums\MaintenanceScope;
 use App\Enums\RoleName;
 use App\Enums\SchedulePlanType;
+use App\Models\HarLaporanKegiatan;
 use App\Models\Machine;
-use App\Models\MaintenanceActivity;
-use App\Models\MaintenanceActivityMaterial;
-use App\Models\MaintenanceActivityTask;
 use App\Models\MaintenanceAttachment;
 use App\Models\MaintenanceSchedule;
 use App\Models\MaintenanceType;
@@ -99,18 +97,11 @@ class LaporanTest extends TestCase
         $unit = Unit::factory()->create();
         $period = ReportPeriod::factory()->forUnit($unit)->create(['month' => 8, 'year' => 2026]);
         $engine = Machine::factory()->forUnit($unit)->create();
-        $pm = MaintenanceType::query()->where('code', 'PM')->value('id');
 
-        $activity = MaintenanceActivity::query()->create([
-            'unit_id' => $unit->id, 'report_period_id' => $period->id,
-            'activity_date' => '2026-08-05', 'engine_id' => $engine->id,
-            'maintenance_type_id' => $pm, 'work_result' => 'Baik', 'keterangan' => 'Rutin',
-        ]);
-        MaintenanceActivityTask::query()->create([
-            'activity_id' => $activity->id, 'task_description' => 'Ganti filter', 'sort_order' => 1,
-        ]);
-        MaintenanceActivityMaterial::query()->create([
-            'activity_id' => $activity->id, 'material_name' => 'Filter Oli', 'quantity' => 2, 'unit_of_measure' => 'pcs',
+        HarLaporanKegiatan::factory()->create([
+            'unit_id' => $unit->id, 'activity_date' => '2026-08-05',
+            'groups' => [['mesin' => $engine->name, 'judul' => '', 'jenis_har' => 'PREVENTIV', 'uraian' => ['Ganti filter']]],
+            'material_nama' => 'Filter Oli', 'jumlah' => '2 pcs',
         ]);
 
         MaintenanceSchedule::query()->create([

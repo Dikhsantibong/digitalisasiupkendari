@@ -22,6 +22,7 @@ use App\Models\HarJadwalP0P5;
 use App\Models\HarJadwalPatrolCheck;
 use App\Models\HarJadwalPembuatanIk;
 use App\Models\HarJadwalPiketOnCall;
+use App\Models\HarLaporanKegiatan;
 use App\Models\HarLubeQuality;
 use App\Models\HarMotorCurrent;
 use App\Models\HarPrelubeTest;
@@ -29,14 +30,15 @@ use App\Models\HarTimingInjectionPump;
 use App\Models\HarVibration;
 use App\Models\Holiday;
 use App\Models\Machine;
-use App\Models\MaintenanceActivity;
 use App\Models\MaintenanceAttachment;
 use App\Models\MaintenanceSchedule;
 use App\Models\ReportPeriod;
 use App\Models\ServiceRequest;
 use App\Models\Unit;
 use App\Models\WorkOrder;
+use App\Services\Jadwal\JadwalRealisasiSync;
 use App\Services\Reports\ReportSignatories;
+use App\Services\Reports\UlReportScope;
 use App\Support\Indonesian;
 use App\Support\JadwalKegiatanGroups;
 use Illuminate\Support\Carbon;
@@ -261,42 +263,65 @@ class HarReportBuilder
     }
 
     /**
-     * The HARMES activity log with its task lines and materials.
+     * The activity log: the Laporan Kegiatan Pemeliharaan (Pengusahaan) of the
+     * month, one row per machine of an entry. It replaced the separate Log
+     * Kegiatan HARMES input (user, 2026-12-23).
      *
      * @return list<array<string, mixed>>
      */
     private function activities(int $unitId, int $month, int $year): array
     {
-        $periodId = $this->periodId($unitId, $month, $year);
+        return HarLaporanKegiatan::query()
+            ->where('year', $year)->where('month', $month)
+            // A laporan per UL widens `unit_id` to every unit of the UL.
+            ->when(UlReportScope::active(), fn ($query) => $query->where('unit_id', $unitId), fn ($query) => $query->ofPembangkit($unitId))
+            ->orderBy('activity_date')->orderBy('sort_order')->orderBy('id')
+            ->get()
+            ->flatMap(fn (HarLaporanKegiatan $entry): array => collect($entry->groups ?? [])->values()->map(fn (array $group, int $index): array => [
+                'date' => $entry->activity_date?->format('Y-m-d'),
+                'engine' => ($group['mesin'] ?? '') ?: null,
+                'type' => ($group['jenis_har'] ?? '') ?: null,
+                'work_result' => $entry->hasil_pekerjaan,
+                'no_wo' => $entry->no_wo_spki,
+                'no_sr' => $entry->no_sr_ba,
+                'no_lh05' => $entry->no_lh05,
+                'no_tug9' => $entry->no_tug9,
+                'keterangan' => ($group['judul'] ?? '') ?: null,
+                'tasks' => array_values($group['uraian'] ?? []),
+                // The materials belong to the entry, so they are listed once.
+                'materials' => $index === 0 ? $this->activityMaterials($entry) : [],
+            ])->all())
+            ->values()
+            ->all();
+    }
 
-        if ($periodId === null) {
+    /**
+     * One material per line; the part numbers and amounts are matched by line
+     * when they have as many lines, else the text is kept as one material.
+     *
+     * @return list<array{name: string, part_number: string|null, quantity: string|null, unit_of_measure: null}>
+     */
+    private function activityMaterials(HarLaporanKegiatan $entry): array
+    {
+        if (blank($entry->material_nama)) {
             return [];
         }
 
-        return MaintenanceActivity::query()
-            ->where('unit_id', $unitId)->where('report_period_id', $periodId)
-            ->with(['engine:id,name', 'maintenanceType:id,code', 'workOrder:id,wonum', 'tasks', 'materials'])
-            ->orderBy('activity_date')
-            ->get()
-            ->map(fn (MaintenanceActivity $a): array => [
-                'date' => $a->activity_date?->format('Y-m-d'),
-                'engine' => $a->engine?->name,
-                'type' => $a->maintenanceType?->code,
-                'work_result' => $a->work_result,
-                'no_wo' => $a->workOrder?->wonum,
-                'no_sr' => $a->no_sr,
-                'no_lh05' => $a->no_lh05,
-                'no_tug9' => $a->no_tug9,
-                'keterangan' => $a->keterangan,
-                'tasks' => $a->tasks->sortBy('sort_order')->pluck('task_description')->values()->all(),
-                'materials' => $a->materials->map(fn ($m): array => [
-                    'name' => $m->material_name,
-                    'part_number' => $m->part_number,
-                    'quantity' => $m->quantity,
-                    'unit_of_measure' => $m->unit_of_measure,
-                ])->values()->all(),
-            ])
-            ->all();
+        $lines = fn (?string $text): array => array_map('trim', preg_split('/\R/', trim((string) $text)) ?: []);
+        $names = $lines($entry->material_nama);
+        $parts = $lines($entry->material_no_part);
+        $amounts = $lines($entry->jumlah);
+
+        if (count($names) !== count($amounts)) {
+            [$names, $parts, $amounts] = [[implode(', ', array_filter($names))], [implode(', ', array_filter($parts))], [implode(', ', array_filter($amounts))]];
+        }
+
+        return array_map(fn (string $name, int $line): array => [
+            'name' => $name,
+            'part_number' => ($parts[$line] ?? '') ?: null,
+            'quantity' => $amounts[$line] === '' ? null : $amounts[$line],
+            'unit_of_measure' => null,
+        ], $names, array_keys($names));
     }
 
     /**
@@ -649,12 +674,16 @@ class HarReportBuilder
     public function resolveSignatories(Unit $unit): array
     {
         $signatories = app(ReportSignatories::class);
-        $signer = fn (EmployeePosition $position): array => [
-            'name' => (string) ($signatories->holder($unit, $position)?->name ?? ''),
-            // TL Ophar / Project Leader where the unit's TL structure says so.
-            'position' => $signatories->positionLabel($unit, $position),
-            'signature' => null,
-        ];
+        $signer = function (EmployeePosition $position) use ($signatories, $unit): array {
+            $approver = $signatories->approver($unit, $position);
+
+            return [
+                'name' => (string) ($approver['employee']?->name ?? ''),
+                // TL Ophar, or the UL's TL Operasi, where the unit's TL structure says so.
+                'position' => $approver['position']->reportLabel(),
+                'signature' => null,
+            ];
+        };
 
         $koordinator = $signer(EmployeePosition::KoordinatorPemeliharaan);
         $manager = $signer(EmployeePosition::ManagerUl);
@@ -893,8 +922,10 @@ class HarReportBuilder
                 }
             }
         } else {
-            $harianRows = $harianRecords->map(function (HarJadwalHarian $r, int $idx): array {
-                $jadwal = $r->jadwal ?? [];
+            // The same realisasi as the page and its PDF: hand ticks + days with field input.
+            $syncedDays = app(JadwalRealisasiSync::class)->kegiatanDaysForRows('har', $unit->id, $year, $month, $harianRecords->map->only('kegiatan')->all());
+            $harianRows = $harianRecords->map(function (HarJadwalHarian $r, int $idx) use ($syncedDays): array {
+                $jadwal = JadwalRealisasiSync::mergeDays((array) $r->jadwal, JadwalRealisasiSync::withoutOffDays($syncedDays[$idx] ?? [], $r->jadwal_off)[0]);
                 $realisasi = count($jadwal);
                 $target = (int) $r->target;
                 $performance = $target > 0 ? round(($realisasi / $target) * 100) : 0;

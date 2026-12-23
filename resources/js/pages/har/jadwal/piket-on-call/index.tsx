@@ -67,6 +67,17 @@ type PiketRow = {
     piket: number[];
 };
 
+type PicCandidate = {
+    employee_id: number | null;
+    user_id: number | null;
+    name: string;
+    position: string | null;
+    phone: string;
+};
+
+const candidateKey = (p: PicCandidate): string =>
+    p.employee_id !== null ? `e:${p.employee_id}` : `u:${p.user_id ?? p.name}`;
+
 type Props = {
     unit: {
         id: number;
@@ -82,6 +93,8 @@ type Props = {
     options: {
         units: IdName[];
         years: number[];
+        /** PIC choices of "Tambah Personil": Pemeliharaan, PdM, Logistik and the Project Leader. */
+        pic_candidates?: PicCandidate[];
     };
     days: DayInfo[];
     rows: PiketRow[];
@@ -175,6 +188,8 @@ export default function HarJadwalPiketOnCallPage({
     // Dialog state for adding new personnel
     const [isAddOpen, setIsAddOpen] = useState(false);
     const [newNama, setNewNama] = useState('');
+    const [selectedPic, setSelectedPic] = useState('');
+    const [newEmployeeId, setNewEmployeeId] = useState<number | null>(null);
     const [newNoHp, setNewNoHp] = useState('');
     const [newKategori, setNewKategori] = useState('HARMES');
     const [newTarget, setNewTarget] = useState(15);
@@ -187,6 +202,21 @@ export default function HarJadwalPiketOnCallPage({
         setRows(initialRows);
         setDirty(false);
     }
+
+    const picCandidates = useMemo(
+        () =>
+            (options.pic_candidates ?? []).filter(
+                (p) =>
+                    !rows.some(
+                        (r) =>
+                            (p.employee_id !== null &&
+                                r.employee_id === p.employee_id) ||
+                            r.nama.trim().toUpperCase() ===
+                                p.name.trim().toUpperCase(),
+                    ),
+            ),
+        [options.pic_candidates, rows],
+    );
 
     const monthName = useMemo(() => {
         return OPERASI_MONTHS[filters.month - 1] ?? '';
@@ -257,7 +287,7 @@ return;
             ...prev,
             {
                 id: null,
-                employee_id: null,
+                employee_id: newEmployeeId,
                 nama: newNama.trim().toUpperCase(),
                 no_hp: newNoHp.trim(),
                 kategori: newKategori.trim().toUpperCase() || 'HARMES',
@@ -267,6 +297,8 @@ return;
         ]);
         setDirty(true);
         setIsAddOpen(false);
+        setSelectedPic('');
+        setNewEmployeeId(null);
         setNewNama('');
         setNewNoHp('');
     };
@@ -1180,20 +1212,71 @@ return;
                             Tambah Personil Piket On Call
                         </DialogTitle>
                         <DialogDescription>
-                            Tambahkan personil pemeliharaan ke daftar jadwal
-                            siaga on call unit {unit.name}.
+                            Pilih personil Pemeliharaan, PdM, Logistik, atau
+                            Project Leader untuk daftar jadwal siaga on call
+                            unit {unit.name}.
                         </DialogDescription>
                     </DialogHeader>
 
                     <div className="grid gap-3 py-2 text-sm">
                         <div className="grid gap-1.5">
-                            <Label htmlFor="nama">Nama Personil</Label>
+                            <Label htmlFor="pic">Personil / PIC</Label>
+                            <Select
+                                value={selectedPic}
+                                onValueChange={(value) => {
+                                    const person = picCandidates.find(
+                                        (p) => candidateKey(p) === value,
+                                    );
+                                    setSelectedPic(value);
+                                    setNewEmployeeId(
+                                        person?.employee_id ?? null,
+                                    );
+                                    setNewNama(person?.name ?? '');
+                                    setNewNoHp(person?.phone ?? '');
+                                }}
+                            >
+                                <SelectTrigger
+                                    id="pic"
+                                    className="h-9 w-full text-sm"
+                                >
+                                    <SelectValue placeholder="Pilih personil unit" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {picCandidates.map((p) => (
+                                        <SelectItem
+                                            key={candidateKey(p)}
+                                            value={candidateKey(p)}
+                                        >
+                                            {p.name}
+                                            {p.position
+                                                ? ` — ${p.position}`
+                                                : ''}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                            {picCandidates.length === 0 && (
+                                <p className="text-xs text-muted-foreground">
+                                    Semua personil unit ini sudah ada di jadwal.
+                                    Nama lain bisa diketik di bawah.
+                                </p>
+                            )}
+                        </div>
+
+                        <div className="grid gap-1.5">
+                            <Label htmlFor="nama">
+                                Nama Personil (bisa diketik)
+                            </Label>
                             <Input
                                 id="nama"
                                 placeholder="Contoh: AMIRULLAH"
                                 value={newNama}
-                                onChange={(e) => setNewNama(e.target.value)}
-                                autoFocus
+                                onChange={(e) => {
+                                    // A typed name is no longer the picked pegawai.
+                                    setNewNama(e.target.value);
+                                    setSelectedPic('');
+                                    setNewEmployeeId(null);
+                                }}
                             />
                         </div>
 

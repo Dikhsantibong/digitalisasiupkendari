@@ -25,6 +25,7 @@ use Illuminate\Support\Carbon;
  * @property int $rencana_count
  * @property int $realisasi_count
  * @property array<int>|null $jadwal
+ * @property list<int> $jadwal_off input days taken off by hand
  * @property string|null $keterangan
  * @property int $sort_order
  * @property int|null $input_by
@@ -45,6 +46,7 @@ use Illuminate\Support\Carbon;
     'rencana_count',
     'realisasi_count',
     'jadwal',
+    'jadwal_off',
     'keterangan',
     'sort_order',
     'input_by',
@@ -69,6 +71,7 @@ class PdmJadwalHarian extends Model
             'rencana_count' => 'integer',
             'realisasi_count' => 'integer',
             'jadwal' => DayList::class,
+            'jadwal_off' => DayList::class,
             'sort_order' => 'integer',
             'input_by' => 'integer',
         ];

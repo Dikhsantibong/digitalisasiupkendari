@@ -10,6 +10,7 @@ use App\Models\Machine;
 use App\Models\OperatorLogsheet;
 use App\Models\OperatorLogsheetReview;
 use App\Models\Unit;
+use App\Services\Operasi\LogsheetMachineHours;
 use App\Services\Reports\MergedReportPdf;
 use App\Support\Indonesian;
 use App\Support\JadwalPdf;
@@ -148,6 +149,9 @@ class LogsheetExportBuilder
             $logsheetsByKey[$sheet->engine_id.'|'.$sheet->log_date->toDateString()] = $sheet;
         }
 
+        // A day without a logsheet while the machine was left standby / out prints that status (user, 2026-12-23).
+        $resting = app(LogsheetMachineHours::class)->carriedDays($machines->pluck('id')->all(), $dateFrom->toDateString(), $dateTo->toDateString())['resting'];
+
         // Pre-resolve template + sheet parameter collections per machine to avoid repeated filtering.
         $machineConfigs = [];
         foreach ($machines as $machine) {
@@ -201,7 +205,7 @@ class LogsheetExportBuilder
                 $cfg = $machineConfigs[$machine->id];
                 $template = $cfg['template'];
                 $logsheet = $logsheetsByKey[$machine->id.'|'.$dateStr] ?? null;
-                $machineStatus = $logsheet?->currentMachineStatus() ?? MachineStatus::Ops;
+                $machineStatus = $resting[$machine->id][$dateStr] ?? $logsheet?->currentMachineStatus() ?? MachineStatus::Ops;
                 $machineStatusNote = $logsheet?->machine_status_note;
                 $operatorName = $logsheet?->operator_name ?: $logsheet?->inputBy?->name;
                 $shift = $logsheet?->shift;
@@ -231,7 +235,7 @@ class LogsheetExportBuilder
                         $totalFilledSlots += $filledSlots;
                     }
 
-                    if ($onlyFilled && $filledSlots === 0 && $machineStatus === MachineStatus::Ops) {
+                    if ($onlyFilled && $filledSlots === 0 && ($machineStatus === MachineStatus::Ops || isset($resting[$machine->id][$dateStr]))) {
                         continue;
                     }
 

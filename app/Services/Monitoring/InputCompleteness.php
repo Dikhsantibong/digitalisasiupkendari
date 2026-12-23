@@ -196,7 +196,8 @@ class InputCompleteness
     private function measureTable(array $spec, array $unitIds, int $month, int $year, Carbon $start, Carbon $end): array
     {
         $table = $spec['table'];
-        $query = DB::table($table)->whereIn("{$table}.unit_id", $unitIds);
+        $unit = isset($spec['unit']) ? "COALESCE({$table}.{$spec['unit']}, {$table}.unit_id)" : "{$table}.unit_id";
+        $query = DB::table($table)->whereIn(DB::raw($unit), $unitIds);
 
         foreach ($spec['where'] ?? [] as $column => $value) {
             $query->where("{$table}.{$column}", $value);
@@ -231,8 +232,8 @@ class InputCompleteness
             default => 'COUNT(*)',
         };
 
-        return $query->selectRaw("{$table}.unit_id as unit_id, {$count} as filled, {$last} as last")
-            ->groupBy("{$table}.unit_id")->get()
+        return $query->selectRaw("{$unit} as unit_id, {$count} as filled, {$last} as last")
+            ->groupBy(DB::raw($unit))->get()
             ->mapWithKeys(fn ($row): array => [(int) $row->unit_id => ['filled' => (int) $row->filled, 'last' => $this->stamp($row->last)]])
             ->all();
     }
@@ -313,6 +314,12 @@ class InputCompleteness
             }
         }
 
+        foreach ($this->restingDays($unitIds, $start, $end) as $unitId => $days) {
+            foreach (array_keys($days) as $machineDay) {
+                $machineDays[$unitId][$machineDay] = true;
+            }
+        }
+
         $results = [];
         foreach ($machineDays as $unitId => $days) {
             $results[$unitId] = ['filled' => count($days), 'last' => $lasts[$unitId] ?? null];
@@ -341,6 +348,30 @@ class InputCompleteness
     }
 
     /**
+     * The days of the period without any logsheet entry while the machine stayed
+     * in its last non-OPS status ({@see LogsheetMachineHours::carriedDays()}).
+     *
+     * @param  list<int>  $unitIds
+     * @return array<int, array<string, MachineStatus>> unit id => "machine id|date" => status
+     */
+    private function restingDays(array $unitIds, Carbon $start, Carbon $end): array
+    {
+        if (! Schema::hasTable('operator_logsheet_readings') || ! $this->hasColumn('operator_logsheets', 'slot_statuses')) {
+            return [];
+        }
+
+        $unitOf = DB::table('machines')->whereIn('unit_id', $unitIds)->where('is_active', true)->pluck('unit_id', 'id')->all();
+        $days = [];
+        foreach (app(LogsheetMachineHours::class)->carriedDays(array_keys($unitOf), $start->toDateString(), $end->toDateString())['resting'] as $machineId => $dates) {
+            foreach ($dates as $date => $status) {
+                $days[(int) $unitOf[$machineId]][$machineId.'|'.$date] = $status;
+            }
+        }
+
+        return $days;
+    }
+
+    /**
      * Batched calculation of Jam Pembangkit hours and FO gangguan transitions
      * from `operator_logsheets.slot_statuses` across all units.
      *
@@ -364,6 +395,14 @@ class InputCompleteness
             ->whereNotNull('slot_statuses')
             ->orderBy('log_date')
             ->get(['unit_id', 'engine_id', 'log_date', 'slot_statuses', 'updated_at']);
+
+        // A machine left standby / out keeps its last status: those days count too (user, 2026-12-23).
+        foreach ($this->restingDays($unitIds, $start, $end) as $unitId => $days) {
+            foreach ($days as $status) {
+                $jenis = $status->jamMesinJenis()->value;
+                $summary['hours'][$jenis][$unitId] = ['filled' => ($summary['hours'][$jenis][$unitId]['filled'] ?? 0) + 1, 'last' => null];
+            }
+        }
 
         if ($sheets->isEmpty()) {
             return $this->logsheetSummary = $summary;

@@ -63,6 +63,41 @@ type Employee = {
     notes?: Record<string, string>;
 };
 
+/** "Ubah Kehadiran" (Super Admin): the statuses a click / drag can set. */
+type PresenceBrush = 'hadir' | 'tepat_waktu' | 'terlambat' | 'tidak_hadir';
+
+const PRESENCE_BRUSHES: {
+    value: PresenceBrush;
+    label: string;
+    active: string;
+    hint: string;
+}[] = [
+    {
+        value: 'hadir',
+        label: '✓ Hadir',
+        active: 'bg-emerald-600 text-white',
+        hint: 'Klik atau seret di sel P/S/M yang sudah lewat untuk menandai Hadir',
+    },
+    {
+        value: 'tepat_waktu',
+        label: 'Tepat Waktu',
+        active: 'bg-emerald-600 text-white',
+        hint: 'Klik atau seret di sel yang terlambat untuk menghapus label terlambat',
+    },
+    {
+        value: 'terlambat',
+        label: 'Terlambat',
+        active: 'bg-amber-500 text-white',
+        hint: 'Klik atau seret di sel P/S/M untuk memberi label terlambat',
+    },
+    {
+        value: 'tidak_hadir',
+        label: '✗ Tidak Hadir',
+        active: 'bg-rose-600 text-white',
+        hint: 'Klik atau seret di sel yang sudah absen untuk menandai Tidak Hadir',
+    },
+];
+
 type Section = { key: string; label: string; employees: Employee[] };
 
 type Code = {
@@ -160,10 +195,14 @@ function initialCells(sections: Section[]): Cells {
 }
 
 export default function AbsensiPage(props: Props) {
-    // Re-mount the sheet whenever the server data changes (save, isi otomatis, filter).
+    // Re-mount the sheet whenever the saved jadwal changes (save, isi otomatis, filter).
+    // Not for the absen: marking kehadiran keeps the mode and the unsaved codes.
     return (
         <AbsensiSheet
-            key={JSON.stringify([props.filters, props.sections])}
+            key={JSON.stringify(
+                [props.filters, props.sections],
+                (name, value) => (name === 'presence' ? undefined : value),
+            )}
             {...props}
         />
     );
@@ -198,8 +237,11 @@ function AbsensiSheet({
     const [presenceNote, setPresenceNote] = useState('');
     const [presenceSaving, setPresenceSaving] = useState(false);
     /** "Ubah Kehadiran": what a click / drag over the cells sets. */
-    const [presenceBrush, setPresenceBrush] = useState<'hadir' | 'tidak_hadir'>(
-        'hadir',
+    const [presenceBrush, setPresenceBrush] = useState<PresenceBrush>('hadir');
+    const [brushLate, setBrushLate] = useState('15');
+    const brushLateMinutes = Math.min(
+        720,
+        Math.max(1, Math.round(Number(brushLate)) || 1),
     );
     /** Cells marked by the current click / drag, until the server answers. */
     const [presencePending, setPresencePending] = useState<Set<string>>(
@@ -538,7 +580,8 @@ function AbsensiSheet({
 
     /**
      * Click / drag in "Ubah Kehadiran": Hadir fills past working shifts (P/S/M)
-     * without an absen; Tidak Hadir clears an existing absen. Other cells are
+     * without an absen; Tepat Waktu takes the late mark off; Terlambat sets the
+     * late minutes; Tidak Hadir clears an existing absen. Other cells are
      * skipped (right-click opens the detail dialog for them).
      */
     const canMarkPresence = (employee: Employee, d: Day) => {
@@ -546,16 +589,25 @@ function AbsensiSheet({
             return false;
         }
 
-        const hasPresence = !!employee.presence?.[d.day];
+        const presence = employee.presence?.[d.day];
 
         if (presenceBrush === 'tidak_hadir') {
-            return hasPresence;
+            return !!presence;
         }
 
-        return (
-            !hasPresence &&
-            !!codeMap.get(cells[employee.id]?.[d.day] ?? '')?.hitung_hadir
-        );
+        if (!codeMap.get(cells[employee.id]?.[d.day] ?? '')?.hitung_hadir) {
+            return false;
+        }
+
+        if (presenceBrush === 'tepat_waktu') {
+            return (presence?.late ?? 0) > 0;
+        }
+
+        if (presenceBrush === 'terlambat') {
+            return !presence || (presence.late ?? 0) !== brushLateMinutes;
+        }
+
+        return !presence;
     };
 
     const markPresence = (employee: Employee, d: Day) => {
@@ -599,6 +651,8 @@ function AbsensiSheet({
             {
                 ...filters,
                 status: presenceBrush,
+                late_minutes:
+                    presenceBrush === 'terlambat' ? brushLateMinutes : null,
                 entries: queued.map(([, entry]) => entry),
             },
             {
@@ -615,15 +669,6 @@ function AbsensiSheet({
 
     const openPresenceDialog = (employee: Employee, d: Day) => {
         if (!is_super_admin) {
-            return;
-        }
-
-        if (
-            dirty &&
-            !window.confirm(
-                'Ada perubahan jadwal yang belum disimpan. Lanjut ubah status kehadiran? Perubahan jadwal yang belum disimpan akan hilang.',
-            )
-        ) {
             return;
         }
 
@@ -772,7 +817,7 @@ function AbsensiSheet({
                                             : 'border-border bg-card text-foreground hover:bg-muted',
                                     )}
                                 >
-                                    Hadir
+                                    Hadir Tepat Waktu
                                 </button>
                                 <button
                                     type="button"
@@ -1150,7 +1195,7 @@ function AbsensiSheet({
                                             ? 'border-emerald-600 bg-emerald-600 text-white ring-2 ring-emerald-600/30'
                                             : 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300',
                                     )}
-                                    title="Mode khusus Super Admin: klik atau seret di sel tanggal untuk menandai Hadir / Tidak Hadir"
+                                    title="Mode khusus Super Admin: klik atau seret di sel tanggal untuk menandai Hadir / Tepat Waktu / Terlambat / Tidak Hadir"
                                 >
                                     <UserCheck className="size-3.5" />
                                     Ubah Kehadiran
@@ -1159,36 +1204,61 @@ function AbsensiSheet({
                         )}
                         {is_super_admin && presenceMode && (
                             <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50/60 p-0.5 dark:border-emerald-900 dark:bg-emerald-950/30">
-                                {(
-                                    [
-                                        ['hadir', '✓ Hadir'],
-                                        ['tidak_hadir', '✗ Tidak Hadir'],
-                                    ] as const
-                                ).map(([value, label]) => (
-                                    <button
-                                        key={value}
-                                        type="button"
-                                        onClick={() => setPresenceBrush(value)}
-                                        className={cn(
-                                            'rounded px-2 py-0.5 text-[12px] font-semibold transition',
-                                            presenceBrush === value
-                                                ? value === 'hadir'
-                                                    ? 'bg-emerald-600 text-white'
-                                                    : 'bg-rose-600 text-white'
-                                                : 'text-muted-foreground hover:bg-card',
-                                        )}
-                                    >
-                                        {label}
-                                    </button>
-                                ))}
+                                {PRESENCE_BRUSHES.map(
+                                    ({ value, label, active }) => (
+                                        <button
+                                            key={value}
+                                            type="button"
+                                            aria-pressed={
+                                                presenceBrush === value
+                                            }
+                                            onClick={() =>
+                                                setPresenceBrush(value)
+                                            }
+                                            className={cn(
+                                                'rounded px-2 py-0.5 text-[12px] font-semibold transition',
+                                                presenceBrush === value
+                                                    ? active
+                                                    : 'text-muted-foreground hover:bg-card',
+                                            )}
+                                        >
+                                            {label}
+                                        </button>
+                                    ),
+                                )}
                             </span>
                         )}
+                        {is_super_admin &&
+                            presenceMode &&
+                            presenceBrush === 'terlambat' && (
+                                <label className="inline-flex items-center gap-1.5 text-[12px] text-muted-foreground">
+                                    <Input
+                                        type="number"
+                                        min={1}
+                                        max={720}
+                                        value={brushLate}
+                                        onChange={(e) =>
+                                            setBrushLate(e.target.value)
+                                        }
+                                        onBlur={() =>
+                                            setBrushLate(
+                                                String(brushLateMinutes),
+                                            )
+                                        }
+                                        aria-label="Terlambat (menit)"
+                                        className="h-7 w-16 px-2 text-[12px]"
+                                    />
+                                    menit
+                                </label>
+                            )}
                         {presenceMode ? (
                             <span className="ml-auto px-1.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
-                                {presenceBrush === 'hadir'
-                                    ? 'Klik atau seret di sel P/S/M yang sudah lewat untuk menandai Hadir'
-                                    : 'Klik atau seret di sel yang sudah absen untuk menandai Tidak Hadir'}{' '}
-                                · klik kanan untuk isi jam / terlambat
+                                {
+                                    PRESENCE_BRUSHES.find(
+                                        (b) => b.value === presenceBrush,
+                                    )?.hint
+                                }{' '}
+                                · klik kanan untuk isi jam
                             </span>
                         ) : (
                             <span className="ml-auto hidden px-1.5 text-[11px] text-muted-foreground lg:inline">
@@ -2209,7 +2279,7 @@ function cellTitle(
 
     if (isSuperAdmin) {
         parts.push(
-            'Ubah Kehadiran: klik / seret untuk Hadir · klik kanan untuk isi jam (Super Admin)',
+            'Ubah Kehadiran: klik / seret untuk Hadir, Tepat Waktu, Terlambat, atau Tidak Hadir · klik kanan untuk isi jam (Super Admin)',
         );
     }
 

@@ -320,7 +320,7 @@ class HarDocumentGridBuilder
     private function materials(array $materials): string
     {
         return collect($materials)
-            ->map(fn (array $m): string => $m['name'].' ('.($m['quantity'] ?? '').($m['unit_of_measure'] ?? '').')')
+            ->map(fn (array $m): string => $m['name'].(blank($m['quantity'] ?? null) ? '' : ' ('.$m['quantity'].($m['unit_of_measure'] ?? '').')'))
             ->implode(', ');
     }
 
