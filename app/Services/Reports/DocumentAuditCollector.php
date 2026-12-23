@@ -15,6 +15,7 @@ use App\Models\OperatorLogsheet;
 use App\Models\OperatorLogsheetReview;
 use App\Models\OperatorMutasi;
 use App\Models\PdmDocumentRecord;
+use App\Models\ProjectLeaderDocumentRecord;
 use App\Models\ReportAttachment;
 use App\Models\ReportWorkflow;
 use App\Models\ServiceUnit;
@@ -148,6 +149,11 @@ class DocumentAuditCollector
             'logistik.laporan.document.pdf' => [ReportModule::Logistik, 'logistik'],
             'pdm.laporan.document.pdf' => [ReportModule::Pdm, 'pdm'],
         ];
+        if ($name === 'project-leader.laporan.pdf' && is_string($routeParams['laporan'] ?? null)) {
+            $rm = ReportModule::tryFrom($routeParams['laporan']) ?? ReportModule::KoordinatorProject;
+
+            return ['category' => 'Laporan Project', 'module' => 'project_leader', 'title' => $rm->label(), 'report_module' => $rm, 'ul_kind' => null];
+        }
         if (isset($projectMap[$name])) {
             [$rm, $mod] = $projectMap[$name];
 
@@ -200,6 +206,8 @@ class DocumentAuditCollector
             str_starts_with($name, 'logistik.') => 'logistik',
             str_starts_with($name, 'pdm.') => 'pdm',
             str_starts_with($name, 'fuel-facility.') => 'fuel_facility',
+            str_starts_with($name, 'up-kendari.') => 'up_kendari',
+            str_starts_with($name, 'project-leader.') => 'project_leader',
             str_starts_with($name, 'admin.') => 'admin',
             default => null,
         };
@@ -844,6 +852,7 @@ class DocumentAuditCollector
                 'logistik' => ['Logistik', 'Gudang', 'Material', 'Rekomendasi', 'Penerimaan'],
                 'pdm' => ['PdM', 'PDM', 'Vibrasi', 'Air Pendingin', 'Prediktif', 'Sample Monitoring', 'On Call'],
                 'operator' => ['Logsheet', 'Mutasi', 'Absen', 'Opname', 'Start Stop', 'Jadwal Shift'],
+                'project-leader' => ['Project Leader', 'Koordinator Project', 'Integritas'],
                 default => [],
             };
 
@@ -877,6 +886,7 @@ class DocumentAuditCollector
             ReportModule::OperasiPengusahaan => OperasiReportDocument::query()->where('report_code', 'pengusahaan')->whereNull('engine_id')->where('unit_id', $unitId)->where('month', $month)->where('year', $year)->first(),
             ReportModule::HarPengusahaan => HarDocumentRecord::query()->where('type', 'pengusahaan')->where('unit_id', $unitId)->where('month', $month)->where('year', $year)->first(),
             ReportModule::K3Pengusahaan => K3DocumentRecord::query()->where('type', 'pengusahaan')->where('unit_id', $unitId)->where('month', $month)->where('year', $year)->first(),
+            ReportModule::KoordinatorProject, ReportModule::Integritas => ProjectLeaderDocumentRecord::query()->where('type', $module->value)->where('unit_id', $unitId)->where('month', $month)->where('year', $year)->first(),
         };
     }
 

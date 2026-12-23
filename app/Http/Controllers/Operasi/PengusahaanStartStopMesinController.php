@@ -70,47 +70,15 @@ class PengusahaanStartStopMesinController extends Controller
 
         [$induk, , $ulLabel, $ulUnitIds] = $this->resolveOperasiUl($request, $user, requireParam: true);
         [$month, $year] = $this->period($request);
-        $machines = collect($this->machines($ulUnitIds, activeOnly: false))->pluck('name', 'id');
-
-        $rows = collect($this->sheet->rows($ulUnitIds, $month, $year))->map(fn (array $row): array => [
-            ...$row,
-            'tanggal_label' => Indonesian::longDate(Carbon::parse($row['tanggal'])),
-            'mesin' => $machines->get($row['engine_id'], ''),
-            'jam_operasi' => self::runHours($row['start_time'], $row['stop_time']),
-        ])->all();
+        $machineNames = collect($this->machines($ulUnitIds, activeOnly: false))->pluck('name', 'id')->all();
 
         return $this->streamReportPdf(
             $request,
             'operasi.start-stop-mesin.pdf',
-            [
-                'unit' => $this->displayUnitForPdf($induk, $ulLabel),
-                'period_label' => Indonesian::monthName($month).' '.$year,
-                'rows' => $rows,
-                'penyebab' => OperatorStartStop::PENYEBAB,
-                'total_jam' => round(collect($rows)->sum(fn (array $row): float => $row['jam_operasi'] ?? 0), 2),
-                'gangguan' => collect($rows)->where('penyebab_stop', 'gangguan')->count(),
-            ],
+            ['unit' => $this->displayUnitForPdf($induk, $ulLabel), 'judul' => 'Start Stop Mesin', ...$this->sheet->printData($ulUnitIds, $machineNames, $month, $year)],
             sprintf('Start_Stop_Mesin_%s_%02d_%d.pdf', str_replace(' ', '_', $ulLabel), $month, $year),
             'landscape',
         );
-    }
-
-    /**
-     * Hours from start to stop ("HH:MM"), as the page counts them: a stop at
-     * or before the start is the next day; either time missing → null.
-     */
-    public static function runHours(string $start, string $stop): ?float
-    {
-        if (preg_match('/^\d{2}:\d{2}/', $start) !== 1 || preg_match('/^\d{2}:\d{2}/', $stop) !== 1) {
-            return null;
-        }
-
-        $minutes = ((int) substr($stop, 0, 2) * 60 + (int) substr($stop, 3, 2)) - ((int) substr($start, 0, 2) * 60 + (int) substr($start, 3, 2));
-        if ($minutes <= 0) {
-            $minutes += 24 * 60;
-        }
-
-        return round($minutes / 60, 2);
     }
 
     public function sync(Request $request): RedirectResponse

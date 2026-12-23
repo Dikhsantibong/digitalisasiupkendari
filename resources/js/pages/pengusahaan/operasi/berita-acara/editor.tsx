@@ -15,6 +15,7 @@ import {
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { useCompactLayout, useInMobileShell } from '@/hooks/use-mobile-module';
+import { downloadPdf as savePdfFile } from '@/lib/pdf-download';
 import { cn } from '@/lib/utils';
 import operasiPengusahaan from '@/routes/operasi/pengusahaan';
 import beritaAcara from '@/routes/operasi/pengusahaan/berita-acara';
@@ -676,7 +677,7 @@ export default function BeritaAcaraEditor({
             return;
         }
 
-        const tab = window.open('', '_blank');
+        const tab = window.open('/menyiapkan-dokumen', '_blank');
         handleSave(() => {
             const url = new URL(pdf_url, window.location.origin);
             url.searchParams.set('t', String(Date.now()));
@@ -692,7 +693,7 @@ export default function BeritaAcaraEditor({
     /** Phone: Unduh PDF saves the form first, then downloads the printed Berita Acara. */
     const downloadPdf = () =>
         handleSave(() => {
-            window.location.href = pdfDownloadUrl(pdf_url);
+            void savePdfFile(pdfDownloadUrl(pdf_url));
         });
 
     /** Phone month stepper: the same visit as the Bulan / Tahun filters. */

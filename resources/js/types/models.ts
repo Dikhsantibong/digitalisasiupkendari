@@ -124,6 +124,42 @@ export type EmployeeRow = {
     has_signature?: boolean;
     regu?: string | null;
     is_shift_leader?: boolean;
+    contract_status?: string | null;
+    contract_status_label?: string | null;
+    education_level?: string | null;
+    education_level_label?: string | null;
+};
+
+/** The employee of the edit form: with the personal data the list never carries. */
+export type EmployeeDetail = EmployeeRow & {
+    address: string | null;
+    id_card_number: string | null;
+    npwp: string | null;
+    personal_email: string | null;
+    phone: string | null;
+    notes: string | null;
+    bpjs_kpj: string | null;
+    bpjs_member_code: string | null;
+    bpjs_health_number: string | null;
+    dplk_account_number: string | null;
+    diploma_url: string | null;
+    certificates: {
+        id: number;
+        name: string;
+        /** yyyy-mm-dd */
+        valid_until: string | null;
+        url: string | null;
+    }[];
+};
+
+export type EmployeeFormOptions = {
+    units: IdName[];
+    service_units?: IdName[];
+    users?: IdName[];
+    contract_statuses: { value: string; label: string }[];
+    education_levels: { value: string; label: string }[];
+    max_document_kb: number;
+    max_request_kb: number;
 };
 
 export type RoleRow = {

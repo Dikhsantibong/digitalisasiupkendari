@@ -12,6 +12,7 @@ export default function OpnameKwhIndex(props: OpnamePageProps) {
             description="Stand kWh produksi, kWh PS dan susut trafo, dengan kWh netto & SFC"
             indexUrl={opnameKwh.index().url}
             storeUrl={opnameKwh.store().url}
+            pdfUrl={opnameKwh.pdf({ query: props.filters }).url}
             props={props}
         />
     );

@@ -2067,7 +2067,7 @@ function AbsensiMobile({
                                 return (
                                     <div
                                         key={employee.id}
-                                        className="flex flex-col gap-2.5 rounded-xl border border-border bg-card p-3"
+                                        className="list-rise flex flex-col gap-2.5 rounded-xl border border-border bg-card p-3"
                                     >
                                         {note && (
                                             <p className="-mb-1 rounded-md bg-violet-500/10 px-2 py-1 text-[11.5px] text-violet-700 dark:text-violet-400">

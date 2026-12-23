@@ -26,6 +26,9 @@ use App\Services\Reports\UlReport;
 use Illuminate\Support\Facades\Route;
 
 // No landing page: guests go straight to the login page, signed-in users to their dashboard.
+// What a tab shows while its PDF is still being saved / made (see ShowPdfWaitingPage).
+Route::view('menyiapkan-dokumen', 'reports.pdf-loading', ['url' => null, 'sentCookie' => null])->name('pdf.loading');
+
 Route::get('/', fn () => redirect()->route(auth()->check() ? 'dashboard' : 'login'))->name('home');
 
 // Public QR barcode signature verification (no authentication needed when scanned on paper/PDF).
@@ -191,5 +194,7 @@ require __DIR__.'/k3.php';
 require __DIR__.'/logistik.php';
 require __DIR__.'/pdm.php';
 require __DIR__.'/fuel-facility.php';
+require __DIR__.'/up-kendari.php';
+require __DIR__.'/project-leader.php';
 require __DIR__.'/keuangan.php';
 require __DIR__.'/settings.php';

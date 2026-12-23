@@ -2,22 +2,85 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Enums\ContractStatus;
+use App\Enums\EducationLevel;
 use App\Models\Employee;
 use App\Services\Operator\AttendanceRoster;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 class EmployeeRequest extends FormRequest
 {
+    /** Largest scan of an ijazah or sertifikat, in KB. */
+    private const MAX_DOCUMENT_KB = 5120;
+
+    /** A BPJS or DPLK number: its form differs per institution. */
+    private const MEMBER_NUMBER = ['nullable', 'string', 'max:32', 'regex:/^[A-Za-z0-9][A-Za-z0-9 .\/\-]*$/'];
+
+    /** Fields the controller handles itself: files and the certificate list. */
+    private const NOT_COLUMNS = [
+        'signature', 'signature_base64', 'remove_signature',
+        'diploma', 'remove_diploma', 'sync_certificates', 'certificates',
+    ];
+
     /**
      * Authorisation is handled by the controller's policy checks.
      */
     public function authorize(): bool
     {
         return true;
+    }
+
+    /**
+     * The limit the form tells: this server's PHP may allow less than ours.
+     */
+    public static function maxDocumentKb(): int
+    {
+        return (int) min(self::MAX_DOCUMENT_KB, floor(UploadedFile::getMaxFilesize() / 1024));
+    }
+
+    /**
+     * A number typed as "7471 0101 …" is the same KTP.
+     */
+    protected function prepareForValidation(): void
+    {
+        if ($this->filled('id_card_number')) {
+            $this->merge(['id_card_number' => self::plainNumber((string) $this->input('id_card_number'))]);
+        }
+    }
+
+    /** A KTP number without the spaces, dots and dashes it was typed with. */
+    public static function plainNumber(string $number): string
+    {
+        return (string) preg_replace('/[\s.\-]+/', '', $number);
+    }
+
+    /**
+     * Kontrak & data pribadi, also filled in the Data Tenaga Kerja of the
+     * Project Leader.
+     *
+     * @return array<string, ValidationRule|array<mixed>|string>
+     */
+    public static function personalRules(): array
+    {
+        return [
+            'contract_status' => ['nullable', Rule::enum(ContractStatus::class)],
+            'address' => ['nullable', 'string', 'max:500'],
+            'id_card_number' => ['nullable', 'digits:16'],
+            'npwp' => ['nullable', 'string', 'max:32', 'regex:/^(?:\D*\d){15,16}\D*$/'],
+            'personal_email' => ['nullable', 'email', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:32', 'regex:/^\+?[\d\s().\-]{8,}$/'],
+            'education_level' => ['nullable', Rule::enum(EducationLevel::class)],
+            'notes' => ['nullable', 'string', 'max:2000'],
+            'bpjs_kpj' => self::MEMBER_NUMBER,
+            'bpjs_member_code' => self::MEMBER_NUMBER,
+            'bpjs_health_number' => self::MEMBER_NUMBER,
+            'dplk_account_number' => self::MEMBER_NUMBER,
+        ];
     }
 
     /**
@@ -41,6 +104,16 @@ class EmployeeRequest extends FormRequest
             'signature' => ['nullable', 'file', 'image', 'mimes:png,jpg,jpeg,svg,webp', 'max:2048'],
             'signature_base64' => ['nullable', 'string'],
             'remove_signature' => ['nullable', 'boolean'],
+            ...self::personalRules(),
+            'diploma' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:'.self::maxDocumentKb()],
+            'remove_diploma' => ['nullable', 'boolean'],
+            // Sent by the form: the list below is complete, what is not in it was taken off.
+            'sync_certificates' => ['nullable', 'boolean'],
+            'certificates' => ['nullable', 'array', 'max:20'],
+            'certificates.*.id' => ['nullable', 'integer', Rule::exists('employee_certificates', 'id')->where('employee_id', $id)],
+            'certificates.*.name' => ['required', 'string', 'max:160'],
+            'certificates.*.file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:'.self::maxDocumentKb()],
+            'certificates.*.valid_until' => ['nullable', 'date_format:Y-m-d'],
         ];
     }
 
@@ -84,7 +157,7 @@ class EmployeeRequest extends FormRequest
      */
     public function validatedAttributes(): array
     {
-        $attributes = Arr::except($this->validated(), ['signature', 'signature_base64', 'remove_signature']);
+        $attributes = Arr::except($this->validated(), self::NOT_COLUMNS);
         $attributes['regu'] = $attributes['regu'] ?? null;
         // Only a regu member can lead it.
         $attributes['is_shift_leader'] = $attributes['regu'] !== null && (bool) ($attributes['is_shift_leader'] ?? false);
@@ -123,6 +196,27 @@ class EmployeeRequest extends FormRequest
     /**
      * @return array<string, string>
      */
+    public static function personalAttributes(): array
+    {
+        return [
+            'contract_status' => 'status kontrak',
+            'address' => 'alamat',
+            'id_card_number' => 'No. KTP',
+            'npwp' => 'No. NPWP',
+            'personal_email' => 'email',
+            'phone' => 'No. HP',
+            'education_level' => 'jenjang pendidikan',
+            'notes' => 'keterangan',
+            'bpjs_kpj' => 'No. KPJ BPJS Ketenagakerjaan',
+            'bpjs_member_code' => 'Kode TK BPJS Ketenagakerjaan',
+            'bpjs_health_number' => 'No. BPJS Kesehatan',
+            'dplk_account_number' => 'No. Rekening DPLK',
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
     public function attributes(): array
     {
         return [
@@ -136,6 +230,45 @@ class EmployeeRequest extends FormRequest
             'regu' => 'regu',
             'is_shift_leader' => 'leader shift',
             'signature' => 'tanda tangan',
+            ...self::personalAttributes(),
+            'diploma' => 'berkas ijazah',
+            'certificates' => 'sertifikat',
+            'certificates.*.name' => 'nama sertifikat',
+            'certificates.*.file' => 'berkas sertifikat',
+            'certificates.*.valid_until' => 'masa berlaku sertifikat',
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function personalMessages(): array
+    {
+        return [
+            'id_card_number.digits' => 'No. KTP harus 16 angka.',
+            'npwp.regex' => 'No. NPWP harus 15 atau 16 angka.',
+            'phone.regex' => 'No. HP hanya boleh berisi angka, minimal 8 angka.',
+            'bpjs_kpj.regex' => 'No. KPJ hanya boleh berisi huruf dan angka.',
+            'bpjs_member_code.regex' => 'Kode TK hanya boleh berisi huruf dan angka.',
+            'bpjs_health_number.regex' => 'No. BPJS Kesehatan hanya boleh berisi huruf dan angka.',
+            'dplk_account_number.regex' => 'No. Rekening DPLK hanya boleh berisi huruf dan angka.',
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            ...self::personalMessages(),
+            'diploma.mimes' => 'Berkas ijazah harus PDF atau gambar (JPG, PNG, WebP).',
+            'diploma.max' => 'Berkas ijazah terlalu besar.',
+            'diploma.uploaded' => 'Berkas ijazah gagal diunggah. Gunakan berkas yang lebih kecil.',
+            'certificates.*.name.required' => 'Nama sertifikat wajib diisi.',
+            'certificates.*.file.mimes' => 'Berkas sertifikat harus PDF atau gambar (JPG, PNG, WebP).',
+            'certificates.*.file.max' => 'Berkas sertifikat terlalu besar.',
+            'certificates.*.file.uploaded' => 'Berkas sertifikat gagal diunggah. Gunakan berkas yang lebih kecil.',
         ];
     }
 }

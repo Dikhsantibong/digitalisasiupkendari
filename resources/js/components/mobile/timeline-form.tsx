@@ -11,6 +11,8 @@ export type TimelineDay = {
     dow: string;
     is_red: boolean;
     holiday?: string | null;
+    /** Said of a red column that is not a date (e.g. a week marked red); default "Akhir pekan". */
+    red_note?: string;
     /** Strip label when it is not the day number (e.g. "M2" for a week column). */
     label?: string;
 };
@@ -79,6 +81,7 @@ export function MobileTimelineForm<R>({
     onRemove,
     readOnly = false,
     empty = 'Belum ada baris kegiatan.',
+    emptyDay = 'Tidak ada jadwal pada tanggal ini.',
     sectionOf,
     editing = false,
     onEditingChange,
@@ -100,6 +103,8 @@ export function MobileTimelineForm<R>({
     onRemove?: (row: R, index: number) => void;
     readOnly?: boolean;
     empty?: ReactNode;
+    /** View mode: nothing is scheduled in the selected column. */
+    emptyDay?: ReactNode;
     /** Group heading of a row; rows must already be ordered by group. Numbering restarts per group. */
     sectionOf?: (row: R) => string;
     /** View / edit mode; without `onEditingChange` the form is always the tick layout. */
@@ -147,7 +152,7 @@ export function MobileTimelineForm<R>({
             />
             {day?.is_red && (
                 <p className="rounded-lg bg-red-50 px-3 py-2 text-[12px] text-red-700 dark:bg-red-500/10 dark:text-red-300">
-                    {day.holiday ? `Libur: ${day.holiday}` : 'Akhir pekan'}
+                    {day.holiday ? `Libur: ${day.holiday}` : (day.red_note ?? 'Akhir pekan')}
                     {locked && !viewing ? ' — tanggal ini tidak diisi.' : ''}
                 </p>
             )}
@@ -158,13 +163,13 @@ export function MobileTimelineForm<R>({
             )}
             {rows.length === 0 && <p className="rounded-xl border border-dashed border-border p-4 text-center text-[13px] text-muted-foreground">{empty}</p>}
             {rows.length > 0 && visible.length === 0 && (
-                <p className="rounded-xl border border-dashed border-border p-4 text-center text-[13px] text-muted-foreground">Tidak ada jadwal pada tanggal ini.</p>
+                <p className="rounded-xl border border-dashed border-border p-4 text-center text-[13px] text-muted-foreground">{emptyDay}</p>
             )}
             {numbered.map(({ row, index, section, number }) => (
                 <Fragment key={rowKey(row, index)}>
                     {section !== null && <p className="mt-1 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">{section}</p>}
                     {viewing ? (
-                        <div className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3">
+                        <div className="list-rise flex flex-col gap-2 rounded-xl border border-border bg-card p-3">
                             <div className="flex items-start gap-2">
                                 <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary/10 text-[11px] font-bold text-primary">{number}</span>
                                 <div className="min-w-0 flex-1 text-[14px] font-medium text-foreground">{title(row, index, false)}</div>
@@ -187,7 +192,7 @@ export function MobileTimelineForm<R>({
                             {summary && <div className="text-[12px] text-muted-foreground">{summary(row, index)}</div>}
                         </div>
                     ) : (
-                        <div className="flex flex-col gap-2.5 rounded-xl border border-border bg-card p-3">
+                        <div className="list-rise flex flex-col gap-2.5 rounded-xl border border-border bg-card p-3">
                             <div className="flex items-start gap-2">
                                 <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-[12px] font-bold text-primary">{number}</span>
                                 <div className="min-w-0 flex-1 pt-1 text-[14px] font-medium text-foreground">{title(row, index, true)}</div>

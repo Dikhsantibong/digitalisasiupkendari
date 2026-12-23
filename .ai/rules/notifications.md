@@ -41,3 +41,6 @@ Standby machines (user, 2026-12-11): the logsheet reminder only covers OPS machi
 
 ## Missed / today tasks open the input on their day (user, 2026-12-22)
 "Isi" on the Beranda must land on the day to fill. A ScheduleCatalog `action` with `pass_day` / `pass_date` adds `day` / `tanggal`; the target page must then open that day itself. `operasi:flm` has `pass_date`: `FlmMonitoringController@index` passes `focus_date` (only a valid Y-m-d inside the shown month) and the page opens / prefills a finding on that date (`prefilled` rows are never saved or exported until edited; phone opens the form, desktop scrolls to the highlighted row). Program 5S5R (Operasi/HAR/K3) opens its phone form when the URL has `?day=` (Operasi: the account's own shift that day from `user_context.shift`); Patrol Check Mesin (monthly view) accepts `?tanggal=` / `?day=`.
+
+## Modules without InputCatalog: OFFICE_MODULES
+UP Kendari (2026-12-24) has reminders without being a module of InputCatalog: ScheduleCatalog::OFFICE_MODULES holds its label, permission and page. A new office module with jadwal reminders goes there, not in MODULES (that one also feeds Kelengkapan Input).

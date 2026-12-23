@@ -145,7 +145,9 @@ class PortalAccessTest extends TestCase
         $this->actingAs($manager)->get(route('portal.laporan', ['month' => 8, 'year' => 2026]))
             ->assertInertia(fn ($page) => $page->has('rows', 1));
         $this->actingAs($manager)->get(route('portal.laporan', ['month' => 8, 'year' => 2026, 'status' => 'semua', 'unit_id' => $this->unit->id]))
-            ->assertInertia(fn ($page) => $page->has('rows', count(ReportModule::cases())));
+            // Not the two reports of the Project Leader: they print personal data of the employees (2026-12-24).
+            ->assertInertia(fn ($page) => $page->has('rows', collect(ReportModule::cases())->reject->isProjectLeader()->count())
+                ->where('rows', fn ($rows): bool => collect($rows)->pluck('module')->intersect(['koordinator-project', 'integritas'])->isEmpty()));
 
         // Pengusahaan: TL K3 UP sees the K3 one per unit; the Manager UP every bidang.
         $this->actingAs($tlK3)->get(route('portal.laporan', ['month' => 8, 'year' => 2026, 'jenis' => 'pengusahaan']))

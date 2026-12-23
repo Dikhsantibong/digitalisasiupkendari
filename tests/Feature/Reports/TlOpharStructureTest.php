@@ -99,7 +99,13 @@ class TlOpharStructureTest extends TestCase
         $service = app(ReportWorkflowService::class);
 
         // Every laporan of the unit, still a draft: step 3 on screen is the UL's TL Operasi.
+        // The Project Leader's own two reports (2026-12-24) have no TL step at all.
         foreach (ReportModule::cases() as $module) {
+            if ($module->isProjectLeader()) {
+                $this->assertSame([0, 3], array_column($service->present($koordinator, $module, $unit, 8, 2026)['steps'], 'sequence'), $module->value);
+
+                continue;
+            }
             $step = collect($service->present($koordinator, $module, $unit, 8, 2026)['steps'])->where('stage', 'pengesahan')->firstWhere('sequence', 2);
             $this->assertSame(['Team Leader Operasi', 'Rudi TL Operasi'], [$step['position'], $step['name']], $module->value);
         }

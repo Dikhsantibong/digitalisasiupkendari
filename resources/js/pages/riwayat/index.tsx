@@ -213,7 +213,7 @@ export default function RiwayatIndex({
                                     return (
                                         <li
                                             key={item.id}
-                                            className="flex gap-3 px-3.5 py-3"
+                                            className="list-rise flex gap-3 px-3.5 py-3"
                                         >
                                             <span
                                                 className={cn(

@@ -22,11 +22,12 @@ use Inertia\Response;
 class LaporanHubController extends Controller
 {
     /**
-     * module => [judul, Resume Bulanan key, reports].
+     * module => [judul, Resume Bulanan key (null = no resume), reports].
      *
-     * @var array<string, array{0: string, 1: string, 2: list<ReportModule>}>
+     * @var array<string, array{0: string, 1: string|null, 2: list<ReportModule>}>
      */
     private const MODULES = [
+        'project-leader' => ['Project Leader', null, [ReportModule::KoordinatorProject, ReportModule::Integritas]],
         'operasi' => ['Operasi', 'operasi', [ReportModule::Operasi, ReportModule::OperasiPengusahaan]],
         'pemeliharaan' => ['Pemeliharaan', 'pemeliharaan', [ReportModule::Har, ReportModule::HarPengusahaan]],
         'k3' => ['K3 & Keamanan', 'k3', [ReportModule::K3, ReportModule::K3Pengusahaan]],
@@ -86,7 +87,7 @@ class LaporanHubController extends Controller
                 'key' => $key,
                 'title' => $title,
                 'reports' => $items,
-                'resume_url' => ModuleResume::allows($user, $resumeKey) ? route('laporan.resume.show', ['module' => $resumeKey, ...$query], false) : null,
+                'resume_url' => $resumeKey !== null && ModuleResume::allows($user, $resumeKey) ? route('laporan.resume.show', ['module' => $resumeKey, ...$query], false) : null,
             ];
         }
 
@@ -112,6 +113,7 @@ class LaporanHubController extends Controller
                 ReportModule::K3 => PermissionName::K3LaporanView,
                 ReportModule::Logistik => PermissionName::LogistikLaporanView,
                 ReportModule::Pdm => PermissionName::PdmLaporanView,
+                ReportModule::KoordinatorProject, ReportModule::Integritas => PermissionName::ProjectLeaderView,
                 default => null,
             };
 

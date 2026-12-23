@@ -1,6 +1,7 @@
 import {
     Activity,
     Bell,
+    Building2,
     ClipboardList,
     Factory,
     FileCheck2,
@@ -62,6 +63,11 @@ export const NOTIFICATION_MODULES: Record<
         label: 'Logistik & Gudang',
         icon: Package,
         tone: 'bg-teal-500/10 text-teal-600 dark:text-teal-400',
+    },
+    up_kendari: {
+        label: 'UP Kendari',
+        icon: Building2,
+        tone: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400',
     },
     umum: { label: 'Umum', icon: Bell, tone: 'bg-primary/10 text-primary' },
 };

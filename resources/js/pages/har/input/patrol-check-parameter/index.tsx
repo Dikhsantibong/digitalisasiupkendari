@@ -407,7 +407,7 @@ export default function HarPatrolCheckParameterPage({
                             return (
                                 <div
                                     key={group.title}
-                                    className="flex flex-col gap-2.5 rounded-xl border border-border bg-card p-3"
+                                    className="list-rise flex flex-col gap-2.5 rounded-xl border border-border bg-card p-3"
                                 >
                                     <div>
                                         <span

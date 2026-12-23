@@ -12,6 +12,7 @@ export default function OpnameBbmIndex(props: OpnamePageProps) {
             description="Opname fisik tangki storage & setlink, opname administrasi tangki service & flowmeter BBM"
             indexUrl={opnameBbm.index().url}
             storeUrl={opnameBbm.store().url}
+            pdfUrl={opnameBbm.pdf({ query: props.filters }).url}
             props={props}
         />
     );

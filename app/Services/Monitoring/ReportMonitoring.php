@@ -167,7 +167,8 @@ class ReportMonitoring
 
     /**
      * Average days per step this year, per module: ajukan → verifikasi,
-     * verifikasi → setujui, setujui → sahkan.
+     * verifikasi → setujui, setujui → sahkan (a report of the Project Leader
+     * goes from ajukan to sahkan).
      *
      * @param  list<int>  $unitIds
      * @return list<array{module: string, verifikasi: float|null, setujui: float|null, sahkan: float|null, final: int}>
@@ -178,7 +179,7 @@ class ReportMonitoring
             ->with('workflow:id,module')->orderBy('created_at')->get()
             ->groupBy('report_workflow_id');
 
-        $steps = ['verifikasi' => ['ajukan', 'ajukan_kembali'], 'setujui' => ['verifikasi'], 'sahkan' => ['setujui']];
+        $steps = ['verifikasi' => ['ajukan', 'ajukan_kembali'], 'setujui' => ['verifikasi'], 'sahkan' => ['setujui', 'ajukan', 'ajukan_kembali']];
         $samples = [];
         $finals = [];
 

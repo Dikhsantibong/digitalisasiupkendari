@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Operator;
 use App\Enums\ActivityEvent;
 use App\Enums\OpnameJenis;
 use App\Enums\PermissionName;
+use App\Http\Controllers\Concerns\ListsByMonth;
+use App\Http\Controllers\Concerns\RendersReportPdf;
 use App\Http\Controllers\Controller;
 use App\Models\OperatorOpname;
 use App\Models\Unit;
@@ -14,6 +16,7 @@ use App\Services\Operator\OpnameSheet;
 use App\Support\Indonesian;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Inertia\Inertia;
@@ -29,6 +32,8 @@ use Inertia\Response;
  */
 class OpnameController extends Controller
 {
+    use ListsByMonth, RendersReportPdf;
+
     /** Master Operasi page of each opname's row names. */
     private const MASTER = [
         'bbm' => 'fuel-tanks',
@@ -52,6 +57,7 @@ class OpnameController extends Controller
         $sections = $this->sheets->sections($unit, $type);
         $values = $this->sheets->values($unit, $tanggal, $type, $sections);
         $record = $this->sheets->record($unit, $tanggal, $type);
+        $listedMonth = $this->listedMonth($request, 'tanggal');
 
         return Inertia::render("operator/opname-{$type->value}/index", [
             'unit' => ['id' => $unit->id, 'name' => $unit->name],
@@ -66,7 +72,42 @@ class OpnameController extends Controller
             'bbm_pemakaian' => $type === OpnameJenis::Kwh ? $this->sheets->bbmPemakaian($unit, $tanggal) : null,
             'master_url' => $user->hasPermissionTo(PermissionName::OperasiMasterViewAny) ? route('operasi.master.index', self::MASTER[$type->value]) : null,
             'can_write' => $this->canWrite($user),
+            // The desktop first shows the month's list, a row opens its day (user, 2026-12-23).
+            'month_list' => $listedMonth === null ? null : ['bulan' => $listedMonth, ...$this->sheets->month($unit, $type, $listedMonth)],
         ]);
+    }
+
+    /**
+     * The day's opname printed as the page shows it (and, with ?layout=1, its Excel).
+     */
+    public function pdf(Request $request, string $jenis): HttpResponse
+    {
+        $type = OpnameJenis::from($jenis);
+        $user = $request->user();
+        abort_unless($user->hasPermissionTo(PermissionName::OperatorLogsheetView), 403);
+
+        $unit = Unit::query()->findOrFail($request->integer('unit_id'));
+        abort_unless($user->canAccessUnit($unit), 403);
+        $tanggal = $this->date($request->string('tanggal')->toString());
+        $sections = $this->sheets->sections($unit, $type);
+        $values = $this->sheets->values($unit, $tanggal, $type, $sections);
+        $record = $this->sheets->record($unit, $tanggal, $type);
+
+        return $this->streamReportPdf(
+            $request,
+            'operator.opname-pdf',
+            [
+                'unit' => $unit,
+                'judul' => $type->label(),
+                'tanggal_label' => Indonesian::dayName(Carbon::parse($tanggal)).', '.Indonesian::longDate(Carbon::parse($tanggal)),
+                'sections' => $sections,
+                'values' => $values,
+                'summary' => $type === OpnameJenis::Kwh ? $this->sheets->kwhSummary($unit, $tanggal, $values) : null,
+                'catatan' => (string) ($record?->catatan ?? ''),
+                'saved' => $record,
+            ],
+            sprintf('%s_%s_%s.pdf', str_replace(' ', '_', $type->label()), str_replace(' ', '_', $unit->name), $tanggal),
+        );
     }
 
     public function store(Request $request, string $jenis): RedirectResponse

@@ -353,7 +353,7 @@ export default function ResourcePembangkitInput({
                                 row.tanggal !== selectedDay ? null : (
                                     <div
                                         key={row.tanggal}
-                                        className="grid grid-cols-2 gap-2.5 rounded-xl border border-border bg-card p-3"
+                                        className="list-rise grid grid-cols-2 gap-2.5 rounded-xl border border-border bg-card p-3"
                                     >
                                         <p className="col-span-2 text-[13px] font-semibold text-foreground">
                                             Tanggal {row.tanggal}

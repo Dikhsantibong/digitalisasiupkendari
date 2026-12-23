@@ -18,10 +18,12 @@ import { OPERASI_PROJECT_MENUS } from '@/layouts/mobile/menus/operasi-project';
 import { PDM_MENUS } from '@/layouts/mobile/menus/pdm';
 import { PEMELIHARAAN_MENUS } from '@/layouts/mobile/menus/pemeliharaan';
 import {
+    PROJECT_LEADER_INPUT_MENUS,
     PROJECT_LEADER_LAPORAN_MENUS,
     uniqueMenus,
 } from '@/layouts/mobile/menus/project-leader';
 import { OPERATOR_LOGSHEET_MENUS } from '@/layouts/mobile/menus/umum';
+import { UP_KENDARI_MENUS } from '@/layouts/mobile/menus/up-kendari';
 import type { MobileMenu } from '@/layouts/mobile/types';
 import activityLogs from '@/routes/admin/activity-logs';
 import adminFeedback from '@/routes/admin/feedback';
@@ -143,6 +145,7 @@ const K3_PENGUSAHAAN_REVIEW_MENUS: MobileMenu[] = K3_PENGUSAHAAN_MENUS.map(
 export const SUPER_ADMIN_MENUS: MobileMenu[] = uniqueMenus([
     ...REVIEW_MENUS,
     ...LAPORAN_MENUS,
+    ...PROJECT_LEADER_INPUT_MENUS,
     ...OPERASI_PROJECT_MENUS,
     ...OPERASI_PENGUSAHAAN_MENUS,
     ...HAR_PROJECT_MENUS,
@@ -153,6 +156,7 @@ export const SUPER_ADMIN_MENUS: MobileMenu[] = uniqueMenus([
     ...LOGISTIK_MENUS,
     ...PDM_MENUS,
     ...FUEL_FACILITY_MENUS,
+    ...UP_KENDARI_MENUS,
 ]);
 
 /** Shown as large cards on top of the Super Admin phone home. */

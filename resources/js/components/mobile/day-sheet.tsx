@@ -62,7 +62,7 @@ export function MobileDaySheet({
             {sections.map((section) => (
                 <section
                     key={section.key}
-                    className="overflow-hidden rounded-xl border border-border bg-card"
+                    className="list-rise overflow-hidden rounded-xl border border-border bg-card"
                 >
                     {section.title && (
                         <div className="flex items-baseline justify-between gap-2 border-b border-border bg-secondary px-3 py-2 text-sm font-semibold text-foreground">

@@ -143,7 +143,7 @@ export function MobileGridForm<R extends Record<string, unknown>>({
             {groups.map((group, g) => (
                 <div
                     key={`${group.title}-${g}`}
-                    className="flex flex-col gap-2.5 rounded-xl border border-border bg-card p-3"
+                    className="list-rise flex flex-col gap-2.5 rounded-xl border border-border bg-card p-3"
                 >
                     {group.title && (
                         <p className="text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">

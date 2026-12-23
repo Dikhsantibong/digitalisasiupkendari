@@ -27,6 +27,7 @@ import {
 } from '@/components/operator/logsheet-daily-review';
 import { LogsheetExportDialog } from '@/components/operator/logsheet-export-dialog';
 import type { ExportFormat } from '@/components/operator/logsheet-export-dialog';
+import { LogsheetMonthList } from '@/components/operator/logsheet-month-list';
 import { LogsheetReviewPanel } from '@/components/operator/logsheet-review-panel';
 import {
     MachineStatusBadge,
@@ -37,6 +38,7 @@ import type {
     MachineDayStatus,
     MachineStatusInfo,
 } from '@/components/operator/machine-status-bar';
+import { SheetNav } from '@/components/operator/month-list';
 import { PageHeader } from '@/components/page-header';
 import { SummaryCard } from '@/components/summary-card';
 import { Button } from '@/components/ui/button';
@@ -59,6 +61,7 @@ import {
     referenceRows,
     footerRows,
 } from '@/lib/logsheet-layout';
+import { addDays, todayWita } from '@/lib/month-list';
 import { downloadLogsheetWorkbook } from '@/lib/operator-logsheet-excel';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
@@ -145,6 +148,8 @@ type Props = {
     daily_review?: LogsheetDailyReviewStatus | null;
     /** Monthly review & approval table for reviewers, user 2026-12-14. */
     review_table?: LogsheetReviewTableData | null;
+    /** The month's list while the menu is opened without naming a day (shown on the desktop). */
+    month_list?: { bulan: string; table: LogsheetReviewTableData } | null;
     /** Unified UL scope exclusively for TL Operasi & TL Pemeliharaan, user 2026-12-15. */
     ul_scope?: UlScope | null;
 };
@@ -264,7 +269,53 @@ const gridOf = (
         ]),
     );
 
-export default function LogsheetInput({
+/**
+ * The desktop starts on the month's list and opens one day from it, whoever
+ * the account (user, 2026-12-23); the phone goes straight to the sheet.
+ */
+export default function LogsheetInput(props: Props) {
+    const compact = useCompactLayout();
+    const { month_list, ul_scope, filters, options } = props;
+
+    if (!compact && month_list) {
+        const units = options.units.map(({ id, name }) => ({ id, name }));
+        const serviceUnits = ul_scope?.service_units ?? [];
+        const serviceUnitId = ul_scope?.service_unit_id ?? serviceUnits[0]?.id;
+
+        return (
+            <LogsheetMonthList
+                table={month_list.table}
+                bulan={month_list.bulan}
+                canFill={props.can_write && !props.review_mode}
+                scope={
+                    ul_scope?.enabled && serviceUnitId
+                        ? {
+                              label: 'Unit Layanan (UL)',
+                              name: ul_scope.name,
+                              param: 'service_unit_id',
+                              id: serviceUnitId,
+                              unitId: filters.unit_id,
+                              options: serviceUnits,
+                          }
+                        : {
+                              label: 'Unit',
+                              name:
+                                  units.find((u) => u.id === filters.unit_id)
+                                      ?.name ?? '',
+                              param: 'unit_id',
+                              id: filters.unit_id,
+                              unitId: filters.unit_id,
+                              options: units,
+                          }
+                }
+            />
+        );
+    }
+
+    return <LogsheetSheet {...props} />;
+}
+
+function LogsheetSheet({
     filters,
     stats,
     header,
@@ -589,6 +640,22 @@ export default function LogsheetInput({
         [active_sheet, parameters, grid],
     );
 
+    const backToList = () => {
+        if (
+            dirtySlots.length > 0 &&
+            !window.confirm('Isian yang belum disimpan akan hilang. Lanjutkan?')
+        ) {
+            return;
+        }
+
+        router.get(logsheet.index().url, {
+            ...(isUlMode && ul_scope?.service_unit_id
+                ? { service_unit_id: ul_scope.service_unit_id }
+                : { unit_id: filters.unit_id }),
+            bulan: filters.log_date.slice(0, 7),
+        });
+    };
+
     const visit = (
         patch: Omit<Partial<Props['filters']>, 'unit_id'> & {
             unit_id?: number | null;
@@ -898,6 +965,26 @@ export default function LogsheetInput({
                 )}
             >
                 <InputDraftNotice draft={gridDraft} />
+                {!compact && (
+                    <SheetNav
+                        bulan={filters.log_date.slice(0, 7)}
+                        onBack={backToList}
+                        onPrevious={() =>
+                            visit({ log_date: addDays(filters.log_date, -1) })
+                        }
+                        onNext={
+                            filters.log_date < todayWita()
+                                ? () =>
+                                      visit({
+                                          log_date: addDays(
+                                              filters.log_date,
+                                              1,
+                                          ),
+                                      })
+                                : null
+                        }
+                    />
+                )}
                 {!compact && isReview ? (
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2">
                         <div className="flex flex-wrap items-center gap-2">
@@ -1357,7 +1444,8 @@ export default function LogsheetInput({
                     </div>
                 ) : null}
 
-                {isReview && review_table && (
+                {/* The desktop has this as its own list page (LogsheetMonthList). */}
+                {compact && isReview && review_table && (
                     <LogsheetApprovalTable
                         table={review_table}
                         unitId={filters.unit_id}
@@ -1875,7 +1963,7 @@ export default function LogsheetInput({
                                     key={sheet.key}
                                     type="button"
                                     onClick={() => visit({ lembar: sheet.key })}
-                                    className="flex items-center gap-3 rounded-xl border border-border bg-card p-4 text-left transition active:scale-[0.98]"
+                                    className="list-rise flex items-center gap-3 rounded-xl border border-border bg-card p-4 text-left transition active:scale-[0.98]"
                                 >
                                     <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
                                         <Clock className="size-5" />
@@ -1974,7 +2062,7 @@ export default function LogsheetInput({
                                         disabled={tileDisabled}
                                         onClick={() => openFor(row)}
                                         className={cn(
-                                            'relative flex items-center gap-2.5 rounded-xl border p-3 text-left transition active:scale-[0.98] disabled:cursor-default disabled:active:scale-100',
+                                            'list-rise relative flex items-center gap-2.5 rounded-xl border p-3 text-left transition active:scale-[0.98] disabled:cursor-default disabled:active:scale-100',
                                             row.filled
                                                 ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40'
                                                 : 'border-border bg-card',

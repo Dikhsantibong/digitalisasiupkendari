@@ -83,6 +83,30 @@ class ReportAttachmentMerger
     }
 
     /**
+     * Appends PDF files that are no ReportAttachment (the IK and hasil ukur of
+     * the Laporan UP Kendari) onto the end of the main PDF, in the given order.
+     *
+     * @param  list<array{bytes: string, title: string, originalName: string, scopeLabel: string, periodLabel: string}>  $files
+     */
+    public function appendPdfs(string $mainPdfBytes, array $files): string
+    {
+        $documents = [$mainPdfBytes];
+        $metadata = [null];
+
+        foreach ($files as $file) {
+            if ($file['bytes'] === '') {
+                continue;
+            }
+
+            $documents[] = $file['bytes'];
+            unset($file['bytes']);
+            $metadata[] = ['index' => count($metadata), ...$file];
+        }
+
+        return count($documents) === 1 ? $mainPdfBytes : $this->mergePdfDocuments($documents, $metadata);
+    }
+
+    /**
      * Converts an image attachment into a single A4 portrait PDF page.
      *
      * @param  array{index: int, title: string, originalName: string, scopeLabel: string, periodLabel: string}  $meta

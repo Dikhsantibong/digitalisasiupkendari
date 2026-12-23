@@ -35,6 +35,9 @@ Route::middleware(['auth', 'verified'])
 
         Route::get('employees/export/pdf', [EmployeeController::class, 'pdf'])->name('employees.pdf');
         Route::get('employees/export/data', [EmployeeController::class, 'exportData'])->name('employees.export-data');
+        Route::get('employees/{employee}/ijazah', [EmployeeController::class, 'diploma'])->name('employees.diploma');
+        Route::get('employees/{employee}/sertifikat/{certificate}', [EmployeeController::class, 'certificate'])
+            ->scopeBindings()->name('employees.certificate');
         Route::resource('employees', EmployeeController::class)->except(['show']);
 
         Route::get('users/export/pdf', [UserController::class, 'pdf'])->name('users.pdf');

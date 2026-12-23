@@ -12,6 +12,7 @@ export default function OpnamePelumasIndex(props: OpnamePageProps) {
             description="Stand awal, stand akhir dan sub total setiap jenis pelumas"
             indexUrl={opnamePelumas.index().url}
             storeUrl={opnamePelumas.store().url}
+            pdfUrl={opnamePelumas.pdf({ query: props.filters }).url}
             props={props}
         />
     );

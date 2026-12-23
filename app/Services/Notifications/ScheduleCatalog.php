@@ -37,9 +37,11 @@ use App\Models\PdmJadwalPatrolCheck;
 use App\Models\PdmJadwalPembuatanIk;
 use App\Models\PdmJadwalPiketOnCall;
 use App\Models\Unit;
+use App\Models\UpKendariJadwalRow;
 use App\Services\Har\HarFieldStaff;
 use App\Services\Pdm\PdmPersonnel;
 use App\Support\LogistikJadwal;
+use App\Support\UpKendariJadwal;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
@@ -53,7 +55,8 @@ use Illuminate\Support\Collection;
  * - `period` year + `match` month: yearly rows; `cells` hold months, reminded
  *   on the 1st of that month.
  * - `period` year + `match` week: yearly rows; `cells` hold "{month}-{week}"
- *   keys (M1–M4), reminded on the 1st, 8th, 15th and 22nd.
+ *   keys (M1–M4), reminded on the 1st, 8th, 15th and 22nd; match `week5`
+ *   also knows M5, reminded on the 29th.
  * `person` names the employee column of a personal duty (piket, on call,
  * patrol): that employee's account gets its own reminder too.
  * `regu_cell` resolves cell codes ('A'–'D') to every active employee of that
@@ -79,6 +82,23 @@ class ScheduleCatalog
     ];
 
     /**
+     * The jadwal of UP Kendari itself: reminded like the others, but kept out of
+     * MODULES because the pembangkit's compliance (koordinator, oversight) does
+     * not count it.
+     */
+    private const OFFICE_MODULES = [
+        'up_kendari' => ['UP Kendari', PermissionName::UpKendariJadwalWrite, PermissionName::UpKendariJadwalView, 'up-kendari.jadwal.index'],
+    ];
+
+    /**
+     * @return array{0: string, 1: PermissionName, 2: PermissionName, 3: string}
+     */
+    public static function module(string $key): array
+    {
+        return self::MODULES[$key] ?? self::OFFICE_MODULES[$key];
+    }
+
+    /**
      * @return list<array{
      *     key: string,
      *     module: string,
@@ -87,7 +107,7 @@ class ScheduleCatalog
      *     route: string,
      *     route_params?: array<string, string>,
      *     period: 'month'|'year',
-     *     match?: 'month'|'week'|'date'|'w_week'|'mw_week',
+     *     match?: 'month'|'week'|'week5'|'date'|'w_week'|'mw_week',
      *     cutoff?: bool,
      *     cells: list<string>,
      *     codes?: list<string>,
@@ -519,6 +539,24 @@ class ScheduleCatalog
             }
 
             $tables[] = $entry;
+        }
+
+        // UP Kendari (user, 2026-12-24): one yearly row per pembangkit, owned by the unit UP Kendari.
+        foreach (UpKendariJadwal::SHEETS as $sheet => $definition) {
+            $tables[] = [
+                'key' => 'up_kendari:'.$sheet,
+                'module' => 'up_kendari',
+                'label' => $definition['title'],
+                'model' => UpKendariJadwalRow::class,
+                'route' => 'up-kendari.jadwal.sheet.index',
+                'route_params' => ['jadwal' => $sheet],
+                'period' => 'year',
+                'match' => 'week5',
+                'cells' => ['rencana'],
+                'where' => fn (Builder $q) => $q->where('jadwal', $sheet),
+                'with' => ['site:id,name'],
+                'title' => fn ($r): string => (string) $r->site?->name,
+            ];
         }
 
         return $tables;

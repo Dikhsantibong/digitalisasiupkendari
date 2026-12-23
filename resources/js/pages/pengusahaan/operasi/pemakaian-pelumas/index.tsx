@@ -418,7 +418,7 @@ export default function PemakaianPelumasIndex({
                                     return (
                                         <section
                                             key={lubricant.id}
-                                            className="rounded-xl border border-border bg-card p-3"
+                                            className="list-rise rounded-xl border border-border bg-card p-3"
                                         >
                                             <div className="mb-2 flex items-baseline justify-between gap-2">
                                                 <h2 className="text-sm font-semibold text-foreground">

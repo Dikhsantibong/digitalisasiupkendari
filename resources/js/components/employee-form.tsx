@@ -8,6 +8,11 @@ import {
     Upload,
 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
+import {
+    EmployeeDocumentsSection,
+    EmployeePersonalSection,
+    useEmployeeDocuments,
+} from '@/components/employee-personal-data';
 import { FormField } from '@/components/form-field';
 import { SignaturePad } from '@/components/signature-pad';
 import { Button } from '@/components/ui/button';
@@ -21,17 +26,13 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import employees from '@/routes/admin/employees';
-import type { EmployeeRow, FormAction, IdName } from '@/types';
+import type { EmployeeDetail, EmployeeFormOptions, FormAction } from '@/types';
 
 type Props = {
     /** A Wayfinder form definition for store or update. */
     action: FormAction;
-    employee?: EmployeeRow;
-    options: {
-        units: IdName[];
-        service_units?: IdName[];
-        users?: IdName[];
-    };
+    employee?: EmployeeDetail;
+    options: EmployeeFormOptions;
     submitLabel: string;
 };
 
@@ -75,6 +76,7 @@ export function EmployeeForm({
     }, [options.users, userSearch, selectedUserId]);
 
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const documents = useEmployeeDocuments(employee, options);
 
     const handleCanvasChange = (dataUrl: string | null) => {
         if (dataUrl) {
@@ -120,6 +122,15 @@ export function EmployeeForm({
                             : data.service_unit_id,
                     user_id: data.user_id === NO_SELECTION ? '' : data.user_id,
                     regu: data.regu === NO_SELECTION ? '' : data.regu,
+                    contract_status:
+                        data.contract_status === NO_SELECTION
+                            ? ''
+                            : data.contract_status,
+                    education_level:
+                        data.education_level === NO_SELECTION
+                            ? ''
+                            : data.education_level,
+                    ...documents.payload(),
                     remove_signature: removeSignature ? '1' : '0',
                     signature_base64: signatureBase64 || '',
                 };
@@ -373,6 +384,19 @@ export function EmployeeForm({
                             </FormField>
                         </div>
                     </section>
+
+                    <EmployeePersonalSection
+                        employee={employee}
+                        options={options}
+                        errors={errors}
+                    />
+
+                    <EmployeeDocumentsSection
+                        employee={employee}
+                        options={options}
+                        errors={errors}
+                        documents={documents}
+                    />
 
                     <section className="flex flex-col gap-4 rounded-md border border-border bg-card p-4">
                         <div className="flex flex-col gap-1">

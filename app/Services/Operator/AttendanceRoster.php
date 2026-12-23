@@ -5,6 +5,7 @@ namespace App\Services\Operator;
 use App\Enums\EmployeePosition;
 use App\Enums\PermissionName;
 use App\Enums\ScheduleGroupType;
+use App\Enums\UpKendariPosition;
 use App\Models\Employee;
 use App\Models\ShiftPattern;
 use App\Models\Unit;
@@ -20,6 +21,7 @@ use Illuminate\Support\Collection;
  *   through the per-regu {@see ShiftPattern} (default OFF,OFF,S,S,P,P,M,M).
  * - Non Shift: the unit's Project Leader, Koordinator/Office/PIC jabatan in
  *   {@see self::NON_SHIFT_POSITIONS}, Harmes/Harlist/ASME maintenance staff,
+ *   the UP Kendari jabatan ({@see UpKendariPosition}, in structure order),
  *   and linked non-shift staff with `operator.presensi`, on office hours (P on
  *   weekdays, OFF on weekends and national holidays).
  *
@@ -77,6 +79,7 @@ class AttendanceRoster
             Employee::POSITION_HARMES,
             Employee::POSITION_HARLIST,
             Employee::POSITION_ASME,
+            ...array_column(UpKendariPosition::cases(), 'value'),
         ]);
         $fallbackOrder = count($order);
 

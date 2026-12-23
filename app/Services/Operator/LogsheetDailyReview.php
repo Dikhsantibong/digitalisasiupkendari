@@ -373,18 +373,22 @@ class LogsheetDailyReview
      * TL Operasi, Super Admin, Project Leader), listing every logged day in the
      * selected month and whether Koordinator / TL Operasi have approved it.
      * Supports either one unit or a collection of units under one UL.
+     * `empty_days` (only with $withEmptyDays) are the month's days up to today
+     * without any logsheet: state "resting" when every machine reported was
+     * left standby / out, else "empty".
      *
      * @param  Unit|Collection<int, Unit>  $units
      * @param  Collection<int, Machine>  $machines
      * @return array{
      *     summary: array{month: int, year: int, month_label: string, prev_month_date: string, next_month_date: string, total_days: int, pending_koordinator: int, pending_tl: int, approved: int, unapproved_total: int},
      *     rows: list<array<string, mixed>>,
+     *     empty_days: list<array<string, mixed>>,
      *     review_url: string,
      *     stage: string|null,
      *     tl_label: string,
      * }
      */
-    public function monthlyOverview(Unit|Collection $units, string $referenceDate, Collection $machines, ?User $user = null, ?Carbon $now = null): array
+    public function monthlyOverview(Unit|Collection $units, string $referenceDate, Collection $machines, ?User $user = null, ?Carbon $now = null, bool $withEmptyDays = false): array
     {
         $unitList = $units instanceof Collection ? $units : collect([$units]);
         $unitIds = $unitList->pluck('id')->map(fn ($id): int => (int) $id)->values()->all();
@@ -422,7 +426,7 @@ class LogsheetDailyReview
         $activeMachineIds = $machines->pluck('id')->all();
         $totalMachines = count($activeMachineIds);
         // Machines left standby / out without an entry that day still have their last status (user, 2026-12-23).
-        $resting = $sheets->isEmpty() ? [] : app(LogsheetMachineHours::class)->carriedDays($activeMachineIds, $ref->copy()->startOfMonth()->toDateString(), $ref->copy()->endOfMonth()->toDateString())['resting'];
+        $resting = $sheets->isEmpty() && ! $withEmptyDays ? [] : app(LogsheetMachineHours::class)->carriedDays($activeMachineIds, $ref->copy()->startOfMonth()->toDateString(), $ref->copy()->endOfMonth()->toDateString())['resting'];
         $grouped = $sheets->groupBy(fn (OperatorLogsheet $s): string => $s->log_date->toDateString())->sortKeysDesc();
 
         $pendingKoordinator = 0;
@@ -542,6 +546,38 @@ class LogsheetDailyReview
             ];
         }
 
+        $emptyDays = [];
+        for ($day = $ref->copy()->endOfMonth()->startOfDay(); $withEmptyDays && $day->month === $month; $day->subDay()) {
+            $date = $day->toDateString();
+            if ($date > $today || $grouped->has($date)) {
+                continue;
+            }
+
+            $breakdown = [];
+            foreach ($resting as $days) {
+                if (isset($days[$date])) {
+                    $breakdown[$days[$date]->value] = ($breakdown[$days[$date]->value] ?? 0) + 1;
+                }
+            }
+            $stopped = array_sum($breakdown);
+
+            $emptyDays[] = [
+                'log_date' => $date,
+                'date_label' => Indonesian::dayName($day).', '.$day->format('d/m/Y'),
+                'total_machines' => $totalMachines,
+                'reported_machines' => $stopped,
+                'ops_count' => 0,
+                'stopped_count' => $stopped,
+                'stopped_breakdown' => $breakdown,
+                'filled_slots' => 0,
+                'approval_state' => $date === $today ? 'today' : ($stopped > 0 && $stopped === $totalMachines ? 'resting' : 'empty'),
+                'can_review' => false,
+                'approve_unit_ids' => [],
+                'koordinator' => ['approved' => false, 'name' => null, 'at' => null],
+                'tl' => ['approved' => false, 'name' => null, 'at' => null],
+            ];
+        }
+
         return [
             'summary' => [
                 'month' => $month,
@@ -556,6 +592,7 @@ class LogsheetDailyReview
                 'unapproved_total' => $pendingKoordinator + $pendingTl,
             ],
             'rows' => $rows,
+            'empty_days' => $emptyDays,
             'review_url' => route('operator.logsheet.review', absolute: false),
             'stage' => $stage,
             // "TL Ophar" when every unit of the table is led by a TL Ophar (PLTD Langara).

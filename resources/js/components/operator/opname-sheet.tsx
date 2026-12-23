@@ -1,13 +1,18 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { Save, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import { ExportActions } from '@/components/export-actions';
 import { EntryBadge, MobileEntryCard, MobileEntryList, MobileFormScreen } from '@/components/mobile/entry-flow';
 import { OperasiSelect } from '@/components/operasi/filter-select';
+import { SheetNav } from '@/components/operator/month-list';
+import { OpnameMonthList } from '@/components/operator/opname-month-list';
+import type { OpnameMonthListData } from '@/components/operator/opname-month-list';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { addDays, todayWita } from '@/lib/month-list';
 import { cn } from '@/lib/utils';
 import type { IdName } from '@/types';
 
@@ -32,6 +37,18 @@ export type OpnamePageProps = {
     bbm_pemakaian: number | null;
     master_url: string | null;
     can_write: boolean;
+    /** The month's list while the menu is opened without naming a day (shown on the desktop). */
+    month_list?: OpnameMonthListData | null;
+};
+
+type OpnameSheetPageProps = {
+    title: string;
+    description: string;
+    indexUrl: string;
+    storeUrl: string;
+    /** The PDF route with the filters (and, with ?layout=1, its Excel). */
+    pdfUrl: string;
+    props: OpnamePageProps;
 };
 
 const NUMBER = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 });
@@ -60,25 +77,28 @@ const subtotalOf = (fields: Record<string, string> | undefined): number | null =
 };
 
 /**
+ * An opname menu: the desktop starts on the month's list and opens one day from
+ * it (user, 2026-12-23); the phone goes straight to today's sheet.
+ */
+export function OpnameSheetPage(page: OpnameSheetPageProps) {
+    const compact = useCompactLayout();
+    const { unit, units, month_list, can_write } = page.props;
+
+    if (!compact && month_list) {
+        return <OpnameMonthList title={page.title} indexUrl={page.indexUrl} unit={unit} units={units} list={month_list} canWrite={can_write} />;
+    }
+
+    return <OpnameDaySheet {...page} />;
+}
+
+/**
  * One daily opname sheet of the Operator module (BBM, pelumas or kWh). Rows
  * and column groups come from the server (App\Services\Operator\OpnameSheet):
  * each row fills the fields of its own group, subtotals are stand akhir −
  * stand awal. Desktop = Excel-style tables with the unit & tanggal filters;
  * phone = one card per row for today, no filters.
  */
-export function OpnameSheetPage({
-    title,
-    description,
-    indexUrl,
-    storeUrl,
-    props,
-}: {
-    title: string;
-    description: string;
-    indexUrl: string;
-    storeUrl: string;
-    props: OpnamePageProps;
-}) {
+function OpnameDaySheet({ title, description, indexUrl, storeUrl, pdfUrl, props }: OpnameSheetPageProps) {
     const { unit, units, filters, tanggal_label, sections, values, saved, summary, bbm_pemakaian, master_url, can_write } = props;
     const compact = useCompactLayout();
     const [draft, setDraft] = useState<Draft>(() => toDraft(values));
@@ -113,12 +133,11 @@ export function OpnameSheetPage({
         setDirty(true);
     };
 
+    const mayLeave = () => !dirty || window.confirm('Perubahan belum disimpan akan hilang. Lanjutkan?');
     const visit = (patch: Partial<OpnamePageProps['filters']>) => {
-        if (dirty && !window.confirm('Perubahan belum disimpan akan hilang. Lanjutkan?')) {
-            return;
+        if (mayLeave()) {
+            router.get(indexUrl, { ...filters, ...patch }, { preserveScroll: true });
         }
-
-        router.get(indexUrl, { ...filters, ...patch }, { preserveScroll: true });
     };
 
     const save = (onSaved?: () => void) => {
@@ -346,20 +365,15 @@ export function OpnameSheetPage({
         <>
             <Head title={title} />
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
+                <SheetNav
+                    bulan={filters.tanggal.slice(0, 7)}
+                    onBack={() => mayLeave() && router.get(indexUrl, { unit_id: filters.unit_id, bulan: filters.tanggal.slice(0, 7) })}
+                    onPrevious={() => visit({ tanggal: addDays(filters.tanggal, -1) })}
+                    onNext={filters.tanggal < todayWita() ? () => visit({ tanggal: addDays(filters.tanggal, 1) }) : null}
+                />
                 <PageHeader
                     title={title}
                     description={`${description} — ${unit.name} · ${tanggal_label}.`}
-                    actions={
-                        can_write ? (
-                            <div className="flex flex-wrap items-center gap-3">
-                                {dirty && <span className="text-[13px] text-amber-600">Ada perubahan belum disimpan.</span>}
-                                <Button onClick={() => save()} disabled={saving || !dirty} className="gap-1.5">
-                                    <Save className="size-4" />
-                                    {saving ? 'Menyimpan…' : 'Simpan'}
-                                </Button>
-                            </div>
-                        ) : undefined
-                    }
                 />
 
                 <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3">
@@ -371,6 +385,15 @@ export function OpnameSheetPage({
                     <div className="ml-auto pb-1.5 text-[13px] text-muted-foreground">
                         {saved ? `Tersimpan${saved.by ? ` oleh ${saved.by}` : ''}${saved.at ? ` · ${saved.at}` : ''}` : 'Belum disimpan untuk tanggal ini'}
                     </div>
+                    <ExportActions pdfUrl={pdfUrl} name={title} dirty={dirty}>
+                        {dirty && <span className="text-[13px] text-amber-600">Ada perubahan belum disimpan.</span>}
+                        {can_write && (
+                            <Button onClick={() => save()} disabled={saving || !dirty} className="gap-1.5">
+                                <Save className="size-4" />
+                                {saving ? 'Menyimpan…' : 'Simpan'}
+                            </Button>
+                        )}
+                    </ExportActions>
                 </div>
 
                 {masterHint}

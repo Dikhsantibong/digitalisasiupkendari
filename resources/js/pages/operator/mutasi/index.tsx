@@ -10,7 +10,6 @@ import {
     FileSpreadsheet,
     Fuel,
     Handshake,
-    History,
     Lock,
     NotebookPen,
     Plus,
@@ -33,12 +32,16 @@ import {
 } from '@/components/mobile/entry-flow';
 import { OperasiSelect } from '@/components/operasi/filter-select';
 import { MachineStatusBadge } from '@/components/operator/machine-status-bar';
+import { SheetNav } from '@/components/operator/month-list';
+import { MutasiMonthList } from '@/components/operator/mutasi-month-list';
+import type { MutasiMonthListData } from '@/components/operator/mutasi-month-list';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { addDays } from '@/lib/month-list';
 import { downloadMutasiWorkbook } from '@/lib/operator-mutasi-excel';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
@@ -201,6 +204,8 @@ type Props = {
     leader_only?: boolean;
     /** The shift running now (WITA; before 08:00 the night shift of yesterday). */
     current_slot?: { tanggal: string; shift: string };
+    /** The month's list while the menu is opened without naming a sheet (shown on the desktop). */
+    month_list?: MutasiMonthListData | null;
 };
 
 /** Stand-in note: the handover / receipt was done on behalf of the Leader Shift (user, 2026-12-21). */
@@ -307,6 +312,20 @@ const nowHm = () => new Date().toTimeString().slice(0, 5);
  */
 export default function OperatorMutasiPage(props: Props) {
     const { filters, mutasi } = props;
+    const compact = useCompactLayout();
+
+    // The desktop starts on the month's list and opens one sheet from it (user, 2026-12-23).
+    if (!compact && props.month_list) {
+        return (
+            <MutasiMonthList
+                unit={props.unit}
+                units={props.options.units}
+                list={props.month_list}
+                canWrite={props.can_create ?? props.can_write}
+                currentSlot={props.current_slot}
+            />
+        );
+    }
 
     // Re-mount the form whenever another sheet (or a newer state of it) is loaded.
     return (
@@ -414,6 +433,37 @@ function MutasiForm({
             ...(formOpen ? { form: 1 } : {}),
             ...query,
         });
+    };
+
+    /** Desktop: the shift before (-1) / after (+1) this sheet's. */
+    const stepShift = (step: -1 | 1) => {
+        const order = options.shifts.map((s) => s.value);
+        const next = order.indexOf(filters.shift) + step;
+
+        return next < 0
+            ? {
+                  tanggal: addDays(filters.tanggal, -1),
+                  shift: order[order.length - 1],
+              }
+            : next >= order.length
+              ? { tanggal: addDays(filters.tanggal, 1), shift: order[0] }
+              : { tanggal: filters.tanggal, shift: order[next] };
+    };
+    const isLatestShift =
+        !current_slot ||
+        filters.tanggal > current_slot.tanggal ||
+        (filters.tanggal === current_slot.tanggal &&
+            filters.shift === current_slot.shift);
+    const backToList = () => {
+        if (
+            !dirty ||
+            window.confirm('Perubahan belum disimpan akan hilang. Lanjutkan?')
+        ) {
+            router.get(mutasiRoutes.index().url, {
+                unit_id: filters.unit_id,
+                bulan: filters.tanggal.slice(0, 7),
+            });
+        }
     };
 
     const setMesinField = (index: number, patch: Partial<Mesin>) => {
@@ -720,6 +770,15 @@ function MutasiForm({
                         ) : undefined,
                 }}
             >
+                {!compact && (
+                    <SheetNav
+                        bulan={filters.tanggal.slice(0, 7)}
+                        stepLabel="Shift"
+                        onBack={backToList}
+                        onPrevious={() => go(stepShift(-1))}
+                        onNext={isLatestShift ? null : () => go(stepShift(1))}
+                    />
+                )}
                 <PageHeader
                     title="Lembar Mutasi Operator"
                     description={`Logbook serah terima tugas antar regu — ${unit.name}.`}
@@ -3064,56 +3123,6 @@ function MutasiForm({
                                 : 'Serahkan Tugas'}
                         </Button>
                     </div>
-                )}
-
-                {!compact && riwayat.length > 0 && (
-                    <Section
-                        icon={<History className="size-4" />}
-                        title="Riwayat Lembar"
-                        hint="Lembar mutasi terakhir unit ini."
-                    >
-                        <div className="flex flex-col gap-1.5">
-                            {riwayat.map((r) => (
-                                <button
-                                    key={r.id}
-                                    type="button"
-                                    onClick={() =>
-                                        go({
-                                            tanggal: r.tanggal,
-                                            shift: r.shift,
-                                        })
-                                    }
-                                    className={cn(
-                                        'flex items-center gap-2 rounded-md border px-3 py-2 text-left text-sm transition hover:bg-muted',
-                                        r.tanggal === filters.tanggal &&
-                                            r.shift === filters.shift
-                                            ? 'border-primary bg-primary/5'
-                                            : 'border-border',
-                                    )}
-                                >
-                                    <span className="min-w-0 flex-1 truncate">
-                                        {dateLabel(r.tanggal)} ·{' '}
-                                        <span className="capitalize">
-                                            {r.shift}
-                                        </span>
-                                        <span className="text-muted-foreground">
-                                            {' '}
-                                            · {r.regu_penyerah ?? '-'} →{' '}
-                                            {r.regu_penerima ?? '-'}
-                                        </span>
-                                    </span>
-                                    <span
-                                        className={cn(
-                                            'shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium',
-                                            STATUS_LABEL[r.status].tone,
-                                        )}
-                                    >
-                                        {r.status}
-                                    </span>
-                                </button>
-                            ))}
-                        </div>
-                    </Section>
                 )}
             </MutasiFrame>
         </>

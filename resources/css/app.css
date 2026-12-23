@@ -831,3 +831,191 @@ html[data-shell-motion='back']::view-transition-new(root) {
         transform: scale(0.97);
     }
 }
+
+/*
+ * Phone lists arrive one entry after another (user, 2026-12-23: "easy in nya
+ * premium"): each card rises into place and slows down at the end. `list-rise`
+ * sits on the cards of the shared phone lists (components/mobile/*) and of the
+ * pages with their own; table rows shown as cards get it here. It plays when a
+ * card first appears, never when its data changes. Phone width only, transform
+ * & opacity only, and `backwards`: a transform left behind would catch fixed
+ * children. The delays shrink and stop at 0.36s so a long list never keeps
+ * anyone waiting; they repeat every 15 (the batch of "Tampilkan … lagi").
+ */
+@media (max-width: 767.98px) and (prefers-reduced-motion: no-preference) {
+    .list-rise,
+    .mobile-cards table[data-mc] > tbody > tr {
+        animation: list-rise 620ms cubic-bezier(0.16, 1, 0.3, 1) 360ms backwards;
+    }
+    .list-rise .list-rise {
+        animation: none;
+    }
+    .list-rise:nth-child(15n + 1),
+    .mobile-cards table[data-mc] > tbody > tr:nth-child(15n + 1) {
+        animation-delay: 40ms;
+    }
+    .list-rise:nth-child(15n + 2),
+    .mobile-cards table[data-mc] > tbody > tr:nth-child(15n + 2) {
+        animation-delay: 90ms;
+    }
+    .list-rise:nth-child(15n + 3),
+    .mobile-cards table[data-mc] > tbody > tr:nth-child(15n + 3) {
+        animation-delay: 137ms;
+    }
+    .list-rise:nth-child(15n + 4),
+    .mobile-cards table[data-mc] > tbody > tr:nth-child(15n + 4) {
+        animation-delay: 180ms;
+    }
+    .list-rise:nth-child(15n + 5),
+    .mobile-cards table[data-mc] > tbody > tr:nth-child(15n + 5) {
+        animation-delay: 219ms;
+    }
+    .list-rise:nth-child(15n + 6),
+    .mobile-cards table[data-mc] > tbody > tr:nth-child(15n + 6) {
+        animation-delay: 254ms;
+    }
+    .list-rise:nth-child(15n + 7),
+    .mobile-cards table[data-mc] > tbody > tr:nth-child(15n + 7) {
+        animation-delay: 285ms;
+    }
+    .list-rise:nth-child(15n + 8),
+    .mobile-cards table[data-mc] > tbody > tr:nth-child(15n + 8) {
+        animation-delay: 312ms;
+    }
+    .list-rise:nth-child(15n + 9),
+    .mobile-cards table[data-mc] > tbody > tr:nth-child(15n + 9) {
+        animation-delay: 335ms;
+    }
+    .list-rise:nth-child(15n + 10),
+    .mobile-cards table[data-mc] > tbody > tr:nth-child(15n + 10) {
+        animation-delay: 352ms;
+    }
+    /* The full-screen form of an entry slides up over its list. */
+    .screen-rise {
+        animation: screen-rise 380ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+    }
+}
+
+@keyframes list-rise {
+    0% {
+        opacity: 0;
+        transform: translateY(22px) scale(0.97);
+    }
+}
+
+@keyframes screen-rise {
+    0% {
+        opacity: 0;
+        transform: translateY(36px);
+    }
+}
+
+/*
+ * Loading skeletons (components/ui/skeleton.tsx): a band of light passes over
+ * them. It is one layer moved by the compositor, never a repainted background,
+ * so it stays smooth while the phone is busy loading. A whole outline takes
+ * `shimmer-group`: a single band over everything instead of one per bar.
+ */
+@layer components {
+    .shimmer,
+    .shimmer-group {
+        position: relative;
+        overflow: hidden;
+    }
+    .shimmer::after,
+    .shimmer-group::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background: linear-gradient(
+            100deg,
+            transparent 30%,
+            color-mix(in oklab, var(--card) 75%, transparent) 50%,
+            transparent 70%
+        );
+        transform: translateX(-100%);
+        animation: shimmer 1.6s ease-in-out infinite;
+    }
+    .shimmer-group .shimmer::after {
+        content: none;
+    }
+}
+
+@keyframes shimmer {
+    100% {
+        transform: translateX(100%);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .shimmer::after,
+    .shimmer-group::after {
+        animation: none;
+    }
+}
+
+/*
+ * Circle animation after login (components/login-intro.tsx). A ring is drawn by
+ * two half circles that turn into view one after the other, and the white screen
+ * has a hole that grows until the Beranda is uncovered: transform and opacity
+ * only, so the page loading underneath never makes it stutter.
+ */
+.login-ring-half,
+.login-ring-half > span {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+}
+.login-ring-half {
+    /* Over the border of its track. */
+    inset: calc(var(--ring-width, 3px) * -1);
+    border-radius: 9999px;
+}
+.login-ring-half > span {
+    border: var(--ring-width, 3px) solid currentColor;
+    border-radius: 9999px;
+    animation: login-ring-first 0.5s cubic-bezier(0.55, 0, 0.85, 0.6)
+        var(--ring-delay, 0ms) backwards;
+}
+.login-ring-half.is-first,
+.login-ring-half.is-first > span {
+    clip-path: inset(0 0 0 calc(50% - 0.4px));
+}
+.login-ring-half.is-second,
+.login-ring-half.is-second > span {
+    clip-path: inset(0 calc(50% - 0.4px) 0 0);
+}
+.login-ring-half.is-second > span {
+    animation: login-ring-first 0.5s cubic-bezier(0.15, 0.4, 0.45, 1)
+        calc(var(--ring-delay, 0ms) + 0.5s) backwards;
+}
+.login-iris {
+    background: radial-gradient(circle, transparent 51.5px, #fff 52px);
+}
+.login-opening .login-iris {
+    animation: login-iris 0.7s cubic-bezier(0.7, 0, 0.25, 1) forwards;
+}
+.login-opening .login-lens {
+    animation: login-lens 0.7s cubic-bezier(0.7, 0, 0.25, 1) forwards;
+}
+
+@keyframes login-ring-first {
+    0% {
+        transform: rotate(-180deg);
+    }
+}
+@keyframes login-iris {
+    100% {
+        transform: scale(var(--iris-scale));
+    }
+}
+@keyframes login-lens {
+    45% {
+        opacity: 0;
+    }
+    100% {
+        opacity: 0;
+        transform: scale(var(--iris-scale));
+    }
+}

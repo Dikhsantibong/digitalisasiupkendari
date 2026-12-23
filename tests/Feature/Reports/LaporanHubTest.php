@@ -45,8 +45,9 @@ class LaporanHubTest extends TestCase
                 ->component('laporan/index')
                 ->where('filters.unit_id', $unit->id)
                 ->where('can_sla', true)
-                ->where('groups', fn ($groups): bool => collect($groups)->pluck('key')->all() === ['operasi', 'pemeliharaan', 'k3', 'logistik', 'pdm']
-                    && collect($groups)->every(fn (array $group): bool => $group['resume_url'] !== null && $group['reports'] !== [])
+                ->where('groups', fn ($groups): bool => collect($groups)->pluck('key')->all() === ['project-leader', 'operasi', 'pemeliharaan', 'k3', 'logistik', 'pdm']
+                    // The Project Leader's own two reports (2026-12-24) have no Resume Bulanan.
+                    && collect($groups)->every(fn (array $group): bool => ($group['resume_url'] !== null) === ($group['key'] !== 'project-leader') && $group['reports'] !== [])
                     && collect($groups)->firstWhere('key', 'operasi')['reports'][0]['title'] === 'Laporan Project Operasi'
                     && str_contains(collect($groups)->firstWhere('key', 'pdm')['reports'][0]['document_url'], '/pdm/laporan/dokumen')
                     && collect($groups)->firstWhere('key', 'pdm')['reports'][0]['status'] === 'Draft'));

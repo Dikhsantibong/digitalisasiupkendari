@@ -1,5 +1,6 @@
 import { FileBarChart, Target } from 'lucide-react';
 import type { MobileMenu } from '@/layouts/mobile/types';
+import { PROJECT_LEADER_INPUTS } from '@/lib/project-leader-menus';
 import laporan from '@/routes/laporan';
 import sla from '@/routes/sla';
 
@@ -35,6 +36,21 @@ export const PROJECT_LEADER_LAPORAN_MENUS: MobileMenu[] = [
         permission: 'sla.gabungan',
     },
 ];
+
+/** Input Project Leader (user, 2026-12-24): the lembar of its two own reports. */
+export const PROJECT_LEADER_INPUT_MENUS: MobileMenu[] =
+    PROJECT_LEADER_INPUTS.map((item) => ({
+        key: `pl-${item.key}`,
+        group: 'pl-input',
+        title: item.title,
+        short: item.short,
+        description: item.description,
+        icon: item.icon,
+        tone: item.tone,
+        href: item.href,
+        component: `project-leader/input/${item.key}/index`,
+        permission: 'project_leader.view',
+    }));
 
 /** The per-module Laporan pages: the Project Leader opens them from the Laporan page. */
 export const MODULE_LAPORAN_PAGES = new Set([

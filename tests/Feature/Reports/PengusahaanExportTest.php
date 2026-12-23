@@ -71,6 +71,7 @@ class PengusahaanExportTest extends TestCase
             'flm dari operator' => [RoleName::TeamLeaderPemeliharaan, 'har.flm-operasi.pdf', 'Kebocoran oli ekspor', 'landscape'],
             'jam pembangkit' => [RoleName::TeamLeaderOperasi, 'operasi.pengusahaan.jam-pembangkit.pdf', 'JAM SIAP OPERASI', 'portrait|landscape'],
             'start stop mesin' => [RoleName::TeamLeaderOperasi, 'operasi.pengusahaan.start-stop-mesin.pdf', 'START STOP MESIN', 'landscape'],
+            'start stop engine (operator)' => [RoleName::Operator, 'operator.start-stop.pdf', 'START STOP ENGINE', 'landscape'],
             'fjk mesin' => [RoleName::TeamLeaderOperasi, 'operasi.pengusahaan.fjk.pdf', 'REALISASI JAM KERJA BULANAN', 'landscape'],
             'rekap penerimaan bbm' => [RoleName::TeamLeaderOperasi, 'operasi.pengusahaan.rekap-penerimaan-bbm.pdf', 'FORMULIR REKAP PENERIMAAN BBM', 'landscape'],
         ];

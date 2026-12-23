@@ -354,7 +354,7 @@ export default function PengusahaanTimeFrameIndex({
                             {rows.map((row, idx) => (
                                 <div
                                     key={`m-row-${idx}`}
-                                    className="flex flex-col gap-2.5 rounded-xl border border-border bg-card p-3"
+                                    className="list-rise flex flex-col gap-2.5 rounded-xl border border-border bg-card p-3"
                                 >
                                     <div className="flex items-start gap-2">
                                         <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-[12px] font-bold text-primary">

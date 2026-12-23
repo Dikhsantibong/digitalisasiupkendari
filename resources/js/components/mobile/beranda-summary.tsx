@@ -40,7 +40,7 @@ function localDay(date: string): Date {
 
 function Skeleton({ className }: { className?: string }) {
     return (
-        <div className={cn('animate-pulse rounded-lg bg-muted', className)} />
+        <div className={cn('shimmer rounded-lg bg-primary/10', className)} />
     );
 }
 

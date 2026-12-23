@@ -137,7 +137,13 @@ import pdmFormulir from '@/routes/pdm/formulir';
 import pdmInput from '@/routes/pdm/input';
 import pdmJadwal from '@/routes/pdm/jadwal';
 import pdmLaporan from '@/routes/pdm/laporan';
+import projectLeaderInput from '@/routes/project-leader/input';
+import projectLeaderLaporan from '@/routes/project-leader/laporan';
 import sla from '@/routes/sla';
+import upKendariFormulir from '@/routes/up-kendari/formulir';
+import upKendariJadwal from '@/routes/up-kendari/jadwal';
+import upKendariLaporan from '@/routes/up-kendari/laporan';
+import upKendariProject from '@/routes/up-kendari/project';
 import type { Auth, NavGroup } from '@/types';
 
 /** A menu longer than this many rows becomes collapsible groups (user, 2026-11-19). */
@@ -725,6 +731,56 @@ export function AppSidebar() {
                     href: fuelFacilityInput.index(),
                     icon: SquarePen,
                 },
+            ].filter(Boolean) as NavGroup['items'],
+        },
+        {
+            // Unit UP Kendari (user, 2026-12-24): Jadwal, Input Project, Formulir & Laporan over every pembangkit.
+            label: 'UP Kendari',
+            items: [
+                can('up_kendari.jadwal.view') && {
+                    title: 'Jadwal',
+                    href: upKendariJadwal.index(),
+                    icon: CalendarRange,
+                },
+                can('up_kendari.project.view') && {
+                    title: 'Input Project',
+                    href: upKendariProject.index(),
+                    icon: SquarePen,
+                },
+                can('up_kendari.formulir.view') && {
+                    title: 'Formulir',
+                    href: upKendariFormulir.index(),
+                    icon: ClipboardList,
+                },
+                can('up_kendari.laporan.view') && {
+                    title: 'Laporan',
+                    href: upKendariLaporan.index(),
+                    icon: FileBarChart,
+                },
+            ].filter(Boolean) as NavGroup['items'],
+        },
+        // Input Project Leader (user, 2026-12-24): what the Laporan Koordinator Project & Integritas need besides Master Pegawai.
+        {
+            label: 'Project Leader',
+            items: [
+                can('project_leader.view') && {
+                    title: 'Input Project Leader',
+                    href: projectLeaderInput.index(),
+                    icon: SquarePen,
+                },
+                // Everyone else opens the two reports from the Laporan menu below.
+                can('project_leader.view') &&
+                    isSuperAdmin && {
+                        title: 'Laporan Koordinator Project',
+                        href: projectLeaderLaporan.edit('koordinator-project'),
+                        icon: FileBarChart,
+                    },
+                can('project_leader.view') &&
+                    isSuperAdmin && {
+                        title: 'Laporan Integritas Layanan Publik',
+                        href: projectLeaderLaporan.edit('integritas'),
+                        icon: FileBarChart,
+                    },
             ].filter(Boolean) as NavGroup['items'],
         },
         // Project Leader: the single Laporan menu and the Laporan SLA gabungan.

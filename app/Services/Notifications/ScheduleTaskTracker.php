@@ -824,6 +824,8 @@ class ScheduleTaskTracker
 
         return match ($match) {
             'month' => $local->day === 1 ? $local->month : null,
+            // M5 exists only on the sheets of UP Kendari.
+            'week5' => in_array($local->day, [1, 8, 15, 22, 29], true) ? $local->month.'-'.(intdiv($local->day - 1, 7) + 1) : null,
             'week' => in_array($local->day, [1, 8, 15, 22], true) ? $local->month.'-'.(intdiv($local->day - 1, 7) + 1) : null,
             default => null,
         };

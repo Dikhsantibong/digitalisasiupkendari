@@ -552,7 +552,7 @@ export default function StandMeterIndex({
                                 {machines.map((m) => (
                                     <div
                                         key={m.id}
-                                        className="rounded-xl border border-border bg-card p-3"
+                                        className="list-rise rounded-xl border border-border bg-card p-3"
                                     >
                                         <p className="mb-2 text-[13px] font-semibold text-foreground">
                                             {m.name}

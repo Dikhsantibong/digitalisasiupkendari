@@ -80,7 +80,7 @@ export function MobileEntryCard({
 
     if (!onClick) {
         return (
-            <div className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3.5">
+            <div className="list-rise flex flex-col gap-2 rounded-xl border border-border bg-card p-3.5">
                 {body}
             </div>
         );
@@ -90,7 +90,7 @@ export function MobileEntryCard({
         <button
             type="button"
             onClick={onClick}
-            className="flex w-full flex-col gap-2 rounded-xl border border-border bg-card p-3.5 text-left transition active:scale-[0.99] active:bg-muted/50"
+            className="list-rise flex w-full flex-col gap-2 rounded-xl border border-border bg-card p-3.5 text-left transition active:scale-[0.99] active:bg-muted/50"
         >
             {body}
         </button>
@@ -176,7 +176,7 @@ export function MobileFormScreen({
         <div
             role="dialog"
             aria-modal="true"
-            className="fixed inset-0 z-40 flex flex-col bg-background"
+            className="screen-rise fixed inset-0 z-40 flex flex-col bg-background"
         >
             <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border bg-background px-2 pt-[var(--impersonation-h,0px)]">
                 <button

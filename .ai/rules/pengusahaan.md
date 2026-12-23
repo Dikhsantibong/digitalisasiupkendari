@@ -26,14 +26,14 @@ User (2026-12-21): every Pengusahaan menu (Operasi, Pemeliharaan, Logistik, K3) 
 
 ## Excel copy & paste on Input Operasi tables (2026-12-22)
 
-- `resources/js/components/sheet-clipboard.tsx` (logic in `resources/js/lib/sheet-clipboard.ts`) gives every hand-built `<table>` on `pengusahaan/operasi/*` Excel-style block select, Ctrl+C (TSV + HTML) and Ctrl+V. `AppLayout` wraps only those pages and har/input/work-order + service-request (`SHEET_CLIPBOARD_PAGES`; their paste is `InputSheet`'s own, see pages-har.md), desktop only — the phone layout is untouched.
+- `resources/js/components/sheet-clipboard.tsx` (logic in `resources/js/lib/sheet-clipboard.ts`) gives every hand-built `<table>` on `pengusahaan/operasi/*` Excel-style block select, Ctrl+C (TSV + HTML) and Ctrl+V. `AppLayout` wraps only those pages, har/input/work-order + service-request (their paste is `InputSheet`'s own, see pages-har.md) and operator/start-stop + opname-* (`SHEET_CLIPBOARD_PAGES`; Start Stop pastes through its own `lib/start-stop-paste.ts`), desktop only — the phone layout is untouched.
 - Paste runs in React's `onPaste` on the wrapper, so a whole block renders once; a page whose onChange reads the last render's rows is retried per field afterwards. Don't move paste back to a document listener with a `flushSync` per field: a 31×30 month took ~34 s that way.
 - It writes through the native value setter + `input`/`change` events, so pages need no changes. A cell without an enabled, non-readonly field (TOTAL, computed) is skipped. Opt a table out with `data-sheet-clipboard="off"`, a field with `data-copy-skip`.
 - `OperasiGrid` (react-data-grid) has its own block range + copy in `components/operasi/grid.tsx` (`useExcelPaste`), keyed by `aria-rowindex`/`aria-colindex`.
 - Pasting only fills the form: the user still presses Simpan. No backend change.
 
 ## Start Stop Mesin & Persediaan BBM sources (2026-12-22)
-- `pengusahaan/operasi/start-stop-mesin/index.tsx` only wraps `components/operator/start-stop-sheet.tsx` (also the Operator page). Change the sheet there, and keep the operator page's props/behaviour identical; Akses 2 passes `pdfUrl` so Simpan/Excel/PDF sit in the filter card.
+- `pengusahaan/operasi/start-stop-mesin/index.tsx` only wraps `components/operator/start-stop-sheet.tsx` (also the Operator page). Change the sheet there, and keep the operator page's props/behaviour identical; both pages pass `pdfUrl` so Simpan/Excel/PDF sit in the filter card.
 - `components/operasi/persediaan-page.tsx` takes `penerimaan_source` (BBM): `entries` already include the Fuel Facility figures; cells show sky (from Fuel Facility) / amber (corrected) tones and "Samakan Penerimaan" resets them client-side. The save payload is unchanged — the server keeps only the differences.
 
 ## Stand kWh Harian lists every machine on desktop (2026-12-22)

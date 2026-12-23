@@ -13,6 +13,7 @@ export default function StartStopIndex(props: StartStopSheetData) {
             {...props}
             indexUrl={startStop.index().url}
             syncUrl={startStop.sync().url}
+            pdfUrl={startStop.pdf({ query: props.filters }).url}
         />
     );
 }

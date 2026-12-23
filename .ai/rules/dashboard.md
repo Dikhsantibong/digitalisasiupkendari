@@ -23,3 +23,6 @@ User (2026-12-22): the dashboard no longer shows the 4 summary cards (Unit Pemba
 
 ## Phone Beranda summary is an optional prop
 User (2026-12-22): `beranda` on the dashboard is `Inertia::optional` → App\Services\Dashboard\MobileHomeSummary::build(): `missed` (ScheduleTaskTracker::missedForUser — scheduled inputs of the last 7 days, today excluded, requires_input && !completed; same assignment rules as forUser, via the shared private `tasksOn()`), `activity` (own ActivityLog per local WITA day, 7 days, no logged_in/out) and `attendance` (EmployeePresence days & late this month, null without employee). Only the phone home requests it; keep it out of the desktop page load. Date filters on `work_date` use whereDate (SQLite tests store a time part).
+
+## UP Kendari has its own dashboard
+User (2026-12-24): "di akunnya mereka ada dashboard tersendiri berdasarkan data data tersebut". An account with role pegawai_up opens up-kendari/dashboard (App\Services\UpKendari\UpKendariDashboard: jadwal rencana vs realisasi and the measurements), not the module sections. Same rule: real data only.

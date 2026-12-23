@@ -7,6 +7,7 @@ use App\Models\K3DocumentRecord;
 use App\Models\LogistikDocumentRecord;
 use App\Models\OperasiReportDocument;
 use App\Models\PdmDocumentRecord;
+use App\Models\ProjectLeaderDocumentRecord;
 
 /**
  * The reports that go through the verification & pengesahan workflow:
@@ -17,7 +18,9 @@ use App\Models\PdmDocumentRecord;
  *   (last → FINAL); no Office (staf) signer;
  * - the Laporan Pengusahaan (Akses 2) of Operasi, Pemeliharaan and K3 —
  *   diajukan by the divisi's Staf, Team Leader menyetujui, Manager UL
- *   mengesahkan; no Koordinator and no Project Leader.
+ *   mengesahkan; no Koordinator and no Project Leader;
+ * - the two reports of the Project Leader (user, 2026-12-24) — dibuat oleh the
+ *   Project Leader (signed when diajukan), diketahui oleh the Manager UL (FINAL).
  */
 enum ReportModule: string
 {
@@ -29,6 +32,8 @@ enum ReportModule: string
     case OperasiPengusahaan = 'operasi-pengusahaan';
     case HarPengusahaan = 'har-pengusahaan';
     case K3Pengusahaan = 'k3-pengusahaan';
+    case KoordinatorProject = 'koordinator-project';
+    case Integritas = 'integritas';
 
     public function label(): string
     {
@@ -41,6 +46,8 @@ enum ReportModule: string
             self::OperasiPengusahaan => 'Laporan Operasi',
             self::HarPengusahaan => 'Laporan Pemeliharaan',
             self::K3Pengusahaan => 'Laporan K3 & Keamanan',
+            self::KoordinatorProject => 'Laporan Koordinator Project',
+            self::Integritas => 'Laporan Integritas Layanan Publik',
         };
     }
 
@@ -48,6 +55,12 @@ enum ReportModule: string
     public function isPengusahaan(): bool
     {
         return in_array($this, [self::OperasiPengusahaan, self::HarPengusahaan, self::K3Pengusahaan], true);
+    }
+
+    /** Whether this is a report of the Project Leader (Project Leader → Manager UL). */
+    public function isProjectLeader(): bool
+    {
+        return in_array($this, [self::KoordinatorProject, self::Integritas], true);
     }
 
     /** The Laporan Pembangkit module of the same divisi. */
@@ -76,7 +89,8 @@ enum ReportModule: string
     }
 
     /**
-     * The divisi (work_modules.code) the report belongs to.
+     * The divisi (work_modules.code) the report belongs to; `project-leader`
+     * for the unit-wide reports of the Project Leader.
      */
     public function division(): string
     {
@@ -85,6 +99,7 @@ enum ReportModule: string
             self::Har => 'pemeliharaan',
             self::K3 => 'k3',
             self::Logistik => 'logistik',
+            self::KoordinatorProject, self::Integritas => 'project-leader',
             default => 'pdm',
         };
     }
@@ -103,6 +118,7 @@ enum ReportModule: string
             self::OperasiPengusahaan => PermissionName::OperasiPengusahaanView,
             self::HarPengusahaan => PermissionName::HarPengusahaanView,
             self::K3Pengusahaan => PermissionName::K3PengusahaanView,
+            self::KoordinatorProject, self::Integritas => PermissionName::ProjectLeaderView,
         };
     }
 
@@ -120,6 +136,7 @@ enum ReportModule: string
             self::OperasiPengusahaan => PermissionName::OperasiPengusahaanWrite,
             self::HarPengusahaan => PermissionName::HarPengusahaanWrite,
             self::K3Pengusahaan => PermissionName::K3PengusahaanWrite,
+            self::KoordinatorProject, self::Integritas => PermissionName::ProjectLeaderWrite,
         };
     }
 
@@ -138,6 +155,7 @@ enum ReportModule: string
             self::OperasiPengusahaan => OperasiReportDocument::query()->where('report_code', 'pengusahaan')->whereNull('engine_id'),
             self::HarPengusahaan => HarDocumentRecord::query()->where('type', 'pengusahaan'),
             self::K3Pengusahaan => K3DocumentRecord::query()->where('type', 'pengusahaan'),
+            self::KoordinatorProject, self::Integritas => ProjectLeaderDocumentRecord::query()->where('type', $this->value),
         };
 
         return $query->where('unit_id', $unitId)->where('month', $month)->where('year', $year)->exists();
@@ -168,6 +186,8 @@ enum ReportModule: string
      * bottom right.
      *
      * A Laporan Pengusahaan: 2 Team Leader menyetujui, 3 Manager UL mengesahkan.
+     * A report of the Project Leader: 0 Project Leader "Dibuat Oleh", 3 Manager
+     * UL "Mengetahui" (printed left).
      *
      * @return list<array{caption: string, position: EmployeePosition, sequence: int}>
      */
@@ -177,6 +197,13 @@ enum ReportModule: string
             return [
                 ['caption' => 'Menyetujui', 'position' => $this->teamLeaderPosition(), 'sequence' => 2],
                 ['caption' => 'Mengesahkan', 'position' => EmployeePosition::ManagerUl, 'sequence' => 3],
+            ];
+        }
+
+        if ($this->isProjectLeader()) {
+            return [
+                ['caption' => self::CAPTION_DIBUAT, 'position' => EmployeePosition::ProjectLeader, 'sequence' => 0],
+                ['caption' => self::CAPTION_MENGETAHUI, 'position' => EmployeePosition::ManagerUl, 'sequence' => 3],
             ];
         }
 
@@ -190,16 +217,21 @@ enum ReportModule: string
 
     public const CAPTION_DISUSUN = 'Disusun Oleh';
 
+    public const CAPTION_DIBUAT = 'Dibuat Oleh';
+
     public const CAPTION_DISETUJUI = 'Disetujui Oleh';
 
     public const CAPTION_MENGETAHUI = 'Mengetahui';
 
     /**
-     * The Koordinator who composes (menyusun) the Laporan Project of the divisi.
+     * The Koordinator who composes (menyusun) the Laporan Project of the divisi;
+     * the Project Leader composes the own reports.
      */
     public function koordinatorPosition(): EmployeePosition
     {
-        return EmployeePosition::koordinatorFor($this->division());
+        return $this->isProjectLeader()
+            ? EmployeePosition::ProjectLeader
+            : EmployeePosition::koordinatorFor($this->division());
     }
 
     /**
@@ -216,6 +248,13 @@ enum ReportModule: string
                 'approve' => ['button' => 'Setujui', 'title' => 'Setujui Laporan', 'description' => 'Sebagai Team Leader, Anda menyetujui laporan yang diajukan Staf. Laporan diteruskan ke Manager UL untuk disahkan.'],
                 'ratify' => ['button' => 'Sahkan', 'title' => 'Sahkan Laporan', 'description' => 'Sebagai Manager UL, Anda memberikan pengesahan terakhir. Laporan menjadi FINAL dan tidak dapat diubah lagi.'],
             ];
+        }
+
+        if ($this->isProjectLeader()) {
+            $ratify = ['button' => 'Ketahui', 'title' => 'Mengetahui Laporan', 'description' => 'Sebagai Manager UL, Anda mengetahui laporan yang dibuat Project Leader. Laporan menjadi FINAL dan tidak dapat diubah lagi.'];
+
+            // Only the Manager UL acts; the page still expects a text for each step.
+            return ['verify' => $ratify, 'approve' => $ratify, 'ratify' => $ratify];
         }
 
         return [
@@ -251,6 +290,10 @@ enum ReportModule: string
                 : $status->label();
         }
 
+        if ($this->isProjectLeader() && $status === ReportStatus::Disetujui) {
+            return 'Diajukan Project Leader — Menunggu Manager UL (Mengetahui)';
+        }
+
         return match ($status) {
             ReportStatus::Diajukan => 'Diajukan Koordinator — Menunggu Persetujuan Project Leader',
             ReportStatus::Verifikasi => 'Disetujui Project Leader — Menunggu Team Leader (Mengetahui)',
@@ -272,6 +315,7 @@ enum ReportModule: string
             self::OperasiPengusahaan => route('operasi.laporan.pengusahaan.edit', $query, false),
             self::HarPengusahaan => route('har.laporan.pengusahaan.edit', $query, false),
             self::K3Pengusahaan => route('k3.laporan.pengusahaan.edit', $query, false),
+            self::KoordinatorProject, self::Integritas => route('project-leader.laporan.edit', ['laporan' => $this->value, ...$query], false),
             default => route("{$this->value}.laporan.document.edit", $query, false),
         };
     }
@@ -290,6 +334,7 @@ enum ReportModule: string
             self::OperasiPengusahaan => route('operasi.laporan.pengusahaan.pdf', $query, false),
             self::HarPengusahaan => route('har.laporan.pengusahaan.pdf', $query, false),
             self::K3Pengusahaan => route('k3.laporan.pengusahaan.pdf', $query, false),
+            self::KoordinatorProject, self::Integritas => route('project-leader.laporan.pdf', ['laporan' => $this->value, ...$query], false),
             default => route("{$this->value}.laporan.document.pdf", $query, false),
         };
     }

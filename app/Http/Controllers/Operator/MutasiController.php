@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Operator;
 
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
+use App\Http\Controllers\Concerns\ListsByMonth;
 use App\Http\Controllers\Controller;
 use App\Models\Employee;
 use App\Models\Machine;
@@ -43,6 +44,8 @@ use Inertia\Response;
  */
 class MutasiController extends Controller
 {
+    use ListsByMonth;
+
     private const TIMEZONE = 'Asia/Makassar';
 
     public function __construct(
@@ -64,6 +67,7 @@ class MutasiController extends Controller
         [$units, $unit] = $this->resolveUnit($request);
         $reviewMode = $this->reviews($user);
         [$tanggal, $shift] = $this->resolveSlotForMode($request, $unit, $reviewMode);
+        $listedMonth = $this->listedMonth($request, 'tanggal', 'shift', 'form');
 
         $mutasi = OperatorMutasi::query()->where('unit_id', $unit->id)->whereDate('tanggal', $tanggal)->where('shift', $shift)->first();
         $employee = $this->employeeOf($user, $unit) ?? $user->employee;
@@ -184,6 +188,8 @@ class MutasiController extends Controller
             'day_shifts' => $dayShifts,
             'review_stats' => $reviewStats,
             'review_mode' => $reviewMode,
+            // The desktop first shows the month's list, a row opens its sheet (user, 2026-12-23).
+            'month_list' => $listedMonth === null ? null : ['bulan' => $listedMonth, 'rows' => $this->monthRows($unit, $listedMonth)],
             'pending_receive' => $pendingReceive,
             'me' => [
                 'nama' => $employee?->name ?? $user->name,
@@ -572,6 +578,55 @@ class MutasiController extends Controller
             $mutasi->diserahkan_at !== null => 'diserahkan',
             default => 'draft',
         };
+    }
+
+    /**
+     * Every shift of the month up to the one running now, newest first, with
+     * the handover of its sheet ("baru" = no sheet).
+     *
+     * @return list<array{tanggal: string, label: string, shift: string, jam: string, status: string, penyerah: array<string, string|null>, penerima: array<string, string|null>, gangguan: string|null, catatan: string|null}>
+     */
+    private function monthRows(Unit $unit, string $bulan): array
+    {
+        $start = Carbon::parse($bulan.'-01');
+        $end = $start->copy()->endOfMonth();
+        [$currentDate, $currentShift] = $this->currentSlot();
+        $order = array_keys(OperatorMutasi::SHIFTS);
+        $sheets = OperatorMutasi::query()->where('unit_id', $unit->id)
+            ->whereDate('tanggal', '>=', $start->toDateString())->whereDate('tanggal', '<=', $end->toDateString())
+            ->get()->keyBy(fn (OperatorMutasi $m): string => $m->tanggal->toDateString().'|'.$m->shift);
+        $signer = fn (?OperatorMutasi $m, string $side): array => [
+            'regu' => $m?->{"regu_{$side}"},
+            'nama' => $m?->{"{$side}_nama"},
+            'at' => ($side === 'penyerah' ? $m?->diserahkan_at : $m?->diterima_at)?->timezone(self::TIMEZONE)->format('d/m H:i'),
+        ];
+
+        $rows = [];
+        for ($day = $end->copy(); $day->gte($start); $day->subDay()) {
+            $tanggal = $day->toDateString();
+            foreach (array_reverse($order) as $shift) {
+                /** @var OperatorMutasi|null $sheet */
+                $sheet = $sheets->get($tanggal.'|'.$shift);
+                $upcoming = $tanggal > $currentDate || ($tanggal === $currentDate && array_search($shift, $order, true) > array_search($currentShift, $order, true));
+                if ($sheet === null && $upcoming) {
+                    continue;
+                }
+
+                $rows[] = [
+                    'tanggal' => $tanggal,
+                    'label' => Indonesian::dayName($day).', '.$day->format('d/m/Y'),
+                    'shift' => $shift,
+                    'jam' => OperatorMutasi::SHIFTS[$shift],
+                    'status' => $sheet === null ? 'baru' : $this->status($sheet),
+                    'penyerah' => $signer($sheet, 'penyerah'),
+                    'penerima' => $signer($sheet, 'penerima'),
+                    'gangguan' => $this->text($sheet?->gangguan_mesin),
+                    'catatan' => $this->text($sheet?->catatan),
+                ];
+            }
+        }
+
+        return $rows;
     }
 
     /**

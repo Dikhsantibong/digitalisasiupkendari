@@ -516,7 +516,7 @@ export default function PengusahaanPemeriksaanP3kPage(props: Props) {
                             return (
                                 <div
                                     key={item._key}
-                                    className="rounded-xl border border-border bg-card"
+                                    className="list-rise rounded-xl border border-border bg-card"
                                 >
                                     <button
                                         type="button"

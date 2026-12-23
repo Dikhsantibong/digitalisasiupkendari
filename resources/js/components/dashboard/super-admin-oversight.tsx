@@ -299,20 +299,20 @@ export function SuperAdminOversightSkeleton() {
         <div className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="space-y-1.5">
-                    <div className="h-5 w-64 animate-pulse rounded bg-muted" />
-                    <div className="h-3.5 w-96 max-w-full animate-pulse rounded bg-muted/70" />
+                    <div className="shimmer h-5 w-64 rounded bg-primary/10" />
+                    <div className="shimmer h-3.5 w-96 max-w-full rounded bg-primary/10" />
                 </div>
-                <div className="h-4 w-36 animate-pulse rounded bg-muted/70" />
+                <div className="shimmer h-4 w-36 rounded bg-primary/10" />
             </div>
             <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-5">
                 {Array.from({ length: 5 }).map((_, idx) => (
                     <div
                         key={idx}
-                        className="h-20 animate-pulse rounded-md border border-border bg-muted/40"
+                        className="shimmer h-20 rounded-md border border-border bg-primary/10"
                     />
                 ))}
             </div>
-            <div className="h-48 animate-pulse rounded-md border border-border bg-muted/30" />
+            <div className="shimmer h-48 rounded-md border border-border bg-primary/10" />
         </div>
     );
 }

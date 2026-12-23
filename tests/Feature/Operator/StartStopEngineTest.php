@@ -112,6 +112,29 @@ class StartStopEngineTest extends TestCase
             ->assertInertia(fn ($page) => $page->where('can_write', false));
     }
 
+    public function test_the_month_prints_for_the_unit_and_is_guarded(): void
+    {
+        $operator = $this->userWithRole(RoleName::Operator, $this->unit);
+        $this->sync($operator, ['rows' => [
+            $this->runRow(['start_time' => '22:00', 'stop_time' => '02:30', 'penyebab_stop' => 'gangguan', 'keterangan' => 'Jacket water press trip']),
+        ]])->assertSessionHasNoErrors();
+        $query = ['unit_id' => $this->unit->id, 'month' => 9, 'year' => 2026];
+
+        // The operator and a view-only TL print it.
+        foreach ([$operator, $this->userWithRole(RoleName::TeamLeaderOperasi, $this->unit)] as $user) {
+            $this->actingAs($user)->get(route('operator.start-stop.pdf', $query))->assertOk()->assertHeader('content-type', 'application/pdf');
+        }
+
+        $layout = $this->actingAs($operator)->get(route('operator.start-stop.pdf', [...$query, 'layout' => 1]))->assertOk();
+        $text = html_entity_decode(strip_tags((string) $layout->json('html')));
+        foreach (['START STOP ENGINE', 'BULAN SEPTEMBER 2026', '5 September 2026', 'MAK #1', '4,5', 'Gangguan', 'Jacket water press trip'] as $expected) {
+            $this->assertStringContainsString($expected, $text);
+        }
+
+        $this->actingAs($this->userWithRole(RoleName::Operator, Unit::factory()->create()))->get(route('operator.start-stop.pdf', $query))->assertForbidden();
+        $this->actingAs(User::factory()->create())->get(route('operator.start-stop.pdf', $query))->assertForbidden();
+    }
+
     public function test_gangguan_stops_are_the_jumlah_kali_gangguan(): void
     {
         $operator = $this->userWithRole(RoleName::Operator, $this->unit);

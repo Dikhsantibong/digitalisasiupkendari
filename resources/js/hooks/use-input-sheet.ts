@@ -32,12 +32,13 @@ export function useInputSheet<R extends SheetRowBase>({
     filterKey,
     blank,
     seed,
+    unique = true,
 }: {
     rows: R[];
     setRows: Dispatch<SetStateAction<R[]>>;
     onDirty: () => void;
     columns: SheetColumn[];
-    /** The column every filled row needs, once (WONUM, No. SR). */
+    /** The column every filled row needs (WONUM, No. SR), once unless `unique` is false. */
     numberKey: string;
     /** The rows that match the page's filter. */
     matching: R[];
@@ -46,6 +47,7 @@ export function useInputSheet<R extends SheetRowBase>({
     blank: (key: number) => R;
     /** Values a new row starts with, unless given. */
     seed: Record<string, string | null>;
+    unique?: boolean;
 }) {
     const [pinned, setPinned] = useState<{
         filterKey: string;
@@ -152,7 +154,7 @@ export function useInputSheet<R extends SheetRowBase>({
                 if (tried) {
                     add(row._key, numberKey, `${numberLabel} wajib diisi`);
                 }
-            } else if (seen.has(number)) {
+            } else if (unique && seen.has(number)) {
                 const message = `${numberLabel} "${read(row, numberKey)}" dobel`;
                 add(row._key, numberKey, message);
                 add(seen.get(number)!, numberKey, message);
@@ -162,7 +164,7 @@ export function useInputSheet<R extends SheetRowBase>({
         });
 
         return found;
-    }, [filled, columns, numberKey, tried]);
+    }, [filled, columns, numberKey, tried, unique]);
 
     /** The filled rows when all of them can be saved; otherwise says what to fix. */
     const rowsToSave = (): R[] | null => {

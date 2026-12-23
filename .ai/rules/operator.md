@@ -19,3 +19,10 @@ User 2026-12-20: the logsheet reminder (components/operator/logsheet-alert-banne
 
 ## Lembar Mutasi on the phone: neutral shift switch on the running shift (user, 2026-12-22)
 The shift picker on phone AND desktop is the shared `ShiftSwitch` (neutral segmented `radiogroup`: bg-muted, selected = bg-background shadow — never the old amber/orange/indigo tones; user, 2026-12-22). Phone (compact) only: one plain card with Tanggal, the switch and only the notes that matter (carried_from, locked); desktop keeps its filter bar, status pill and info card. The server sends `current_slot` {tanggal, shift} (= `MutasiController::currentSlot()`, WITA, before 08:00 = yesterday's malam; `resolveSlot` defaults to it); the running shift is labelled "Sekarang" and, when another sheet is open, a "Kembali ke shift sekarang" link returns to it. Mesin rows are a divided list (no card in a card), labels fit one line ("Level BBM (cm)"), Level pelumas / Status mesin / Regu chips use `ChoiceChips columns` (one row).
+
+## Desktop: month table → Detail, for every account (user, 2026-12-23)
+Logsheet, Opname BBM/Pelumas/kWh and Lembar Mutasi open on a month table on desktop, whoever opens them ("siapapun yang akses"), so nobody steps through dates to review.
+- The page component is a thin wrapper: `!compact && month_list` → `components/operator/{logsheet,opname,mutasi}-month-list.tsx`, else the sheet as before. Shared parts (filter, table, rows, Aksi column, `SheetNav`) are in `components/operator/month-list.tsx`.
+- `SheetNav` ("Daftar {bulan}" + sebelumnya/berikutnya) sits above every desktop sheet; leaving a sheet with unsaved input asks first.
+- A phone ignores `month_list`: don't change its views from here. Links to one sheet must carry its date (`log_date` / `tanggal`), or desktop lands on the table.
+- Keep the tables within 1119 px (1440 screen with sidebar): the Catatan column of Opname only shows when a note exists; the Aksi column is sticky.

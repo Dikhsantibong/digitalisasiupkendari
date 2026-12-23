@@ -82,13 +82,20 @@ class ModuleAccess
     }
 
     /**
-     * Laporan Pembangkit modules the user may see.
+     * Laporan Pembangkit modules the user may see. The two reports of the
+     * Project Leader belong to no bidang and print personal data of the
+     * employees: only the Project Leader and who edits Master Pegawai
+     * (Super Admin, the Manager UL who signs them) see those.
      *
      * @return list<ReportModule>
      */
     public function reportModules(User $user): array
     {
-        return $this->collect($user, 3);
+        $own = $user->hasPermissionTo(PermissionName::ProjectLeaderView) || $user->hasPermissionTo(PermissionName::EmployeeUpdate)
+            ? [ReportModule::KoordinatorProject, ReportModule::Integritas]
+            : [];
+
+        return [...$this->collect($user, 3), ...$own];
     }
 
     /**

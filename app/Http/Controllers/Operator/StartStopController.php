@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Operator;
 
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
+use App\Http\Controllers\Concerns\RendersReportPdf;
 use App\Http\Controllers\Controller;
 use App\Models\Machine;
 use App\Models\OperatorStartStop;
@@ -13,6 +14,7 @@ use App\Services\Operator\StartStopSheet;
 use App\Support\Indonesian;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Carbon;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -28,6 +30,8 @@ use Inertia\Response;
  */
 class StartStopController extends Controller
 {
+    use RendersReportPdf;
+
     public function __construct(
         private readonly ActivityLogger $activityLogger,
         private readonly StartStopSheet $sheet,
@@ -57,6 +61,29 @@ class StartStopController extends Controller
             'today' => Carbon::now('Asia/Makassar')->toDateString(),
             'can_write' => $user->hasPermissionTo(PermissionName::OperatorLogsheetWrite),
         ]);
+    }
+
+    /**
+     * The month's runs printed (and, with ?layout=1, its Excel): the sheet of
+     * Akses 2 Start Stop Mesin for this one unit.
+     */
+    public function pdf(Request $request): HttpResponse
+    {
+        $user = $request->user();
+        abort_unless($user->hasPermissionTo(PermissionName::OperatorLogsheetView), 403);
+
+        $unit = Unit::query()->findOrFail($request->integer('unit_id'));
+        abort_unless($user->canAccessUnit($unit), 403);
+        [$month, $year] = $this->period($request);
+        $machineNames = Machine::query()->where('unit_id', $unit->id)->pluck('name', 'id')->all();
+
+        return $this->streamReportPdf(
+            $request,
+            'operasi.start-stop-mesin.pdf',
+            ['unit' => $unit, 'judul' => 'Start Stop Engine', ...$this->sheet->printData([$unit->id], $machineNames, $month, $year)],
+            sprintf('Start_Stop_Engine_%s_%02d_%d.pdf', str_replace(' ', '_', $unit->name), $month, $year),
+            'landscape',
+        );
     }
 
     /**

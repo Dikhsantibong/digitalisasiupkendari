@@ -216,7 +216,7 @@ export default function K3Attachments({
                             {attachments.map((a) => (
                                 <div
                                     key={a.id}
-                                    className="flex flex-col overflow-hidden rounded-xl border border-border bg-card"
+                                    className="list-rise flex flex-col overflow-hidden rounded-xl border border-border bg-card"
                                 >
                                     <a
                                         href={a.url}

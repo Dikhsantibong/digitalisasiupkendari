@@ -47,6 +47,9 @@ use Illuminate\Validation\ValidationException;
  */
 class ReportWorkflowService
 {
+    /** The mark of a signer who has not signed (yet). */
+    private const UNSIGNED = ['mode' => null, 'qr' => null, 'image' => null, 'verify_url' => null, 'signed_at' => null];
+
     public function __construct(
         private readonly ReportSignatories $signatories,
         private readonly SignatureMarkResolver $signatureMarks,
@@ -324,7 +327,7 @@ class ReportWorkflowService
             $signedAt = $approved ? ($row['signed_at'] ?? $finalizedAt) : null;
             $mark = $approved
                 ? $this->signatureMarks->forStep($step, $step->employee, $signedAt)
-                : ['mode' => null, 'qr' => null, 'image' => null, 'verify_url' => null, 'signed_at' => null];
+                : self::UNSIGNED;
 
             return [
                 'caption' => $row['caption'],
@@ -342,11 +345,13 @@ class ReportWorkflowService
         if ($laporan === [] && ! $module->isPengusahaan()) {
             $bySequence = array_combine($rows->where('stage', ReportWorkflowStep::STAGE_PENGESAHAN)->pluck('sequence')->values()->all(), $pengesahan);
             if (isset($bySequence[0], $bySequence[1])) {
-                $unsigned = ['mode' => null, 'qr' => null, 'image' => null, 'verify_url' => null, 'signed_at' => null];
                 $laporan = array_map(
-                    fn (array $cell): array => $final ? $cell : [...$cell, ...$unsigned],
+                    fn (array $cell): array => $final ? $cell : [...$cell, ...self::UNSIGNED],
                     [$bySequence[1], $bySequence[0]],
                 );
+            } elseif ($module->isProjectLeader() && isset($bySequence[0])) {
+                // The Project Leader alone signs the lembar of the own reports.
+                $laporan = [$final ? $bySequence[0] : [...$bySequence[0], ...self::UNSIGNED]];
             }
         }
 

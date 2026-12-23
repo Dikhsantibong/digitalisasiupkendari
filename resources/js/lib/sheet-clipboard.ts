@@ -297,7 +297,14 @@ export function valueFor(control: EditableControl, raw: string): string | null {
         }
 
         if (control.type === 'number') {
-            return toNumberInput(text);
+            const value = toNumberInput(text);
+
+            // A dash is an empty cell; any other text (a heading, a name) leaves the figure as it is.
+            return /^[-–—]?$/.test(value)
+                ? ''
+                : Number.isFinite(Number(value))
+                  ? value
+                  : null;
         }
 
         if (control.type === 'date') {

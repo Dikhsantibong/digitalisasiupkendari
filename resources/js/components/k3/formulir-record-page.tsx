@@ -897,7 +897,7 @@ function SectionCards({
                             return (
                                 <div
                                     key={row._key}
-                                    className="rounded-xl border border-border bg-card"
+                                    className="list-rise rounded-xl border border-border bg-card"
                                 >
                                     <button
                                         type="button"

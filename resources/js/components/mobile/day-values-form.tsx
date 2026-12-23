@@ -94,7 +94,7 @@ export function MobileDayValuesForm<R>({
                     const index = rows.indexOf(row);
 
                     return (
-                        <div key={rowKey(row, index)} className="flex flex-col gap-2.5 rounded-xl border border-border bg-card p-3">
+                        <div key={rowKey(row, index)} className="list-rise flex flex-col gap-2.5 rounded-xl border border-border bg-card p-3">
                             <div className="text-[14px] font-medium text-foreground">{title(row, index)}</div>
                             {viewing ? (
                                 <div className="flex flex-wrap gap-1.5">

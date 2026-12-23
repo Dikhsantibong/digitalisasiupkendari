@@ -711,7 +711,7 @@ export default function HarProgram5s5rInput({
                             return (
                                 <div
                                     key={`${activeSlot.slot_key}-${row.program}`}
-                                    className={`flex flex-col gap-3 rounded-xl border bg-card p-3 ${isOpen ? 'border-primary/50' : 'border-border'}`}
+                                    className={`list-rise flex flex-col gap-3 rounded-xl border bg-card p-3 ${isOpen ? 'border-primary/50' : 'border-border'}`}
                                 >
                                     <button
                                         type="button"

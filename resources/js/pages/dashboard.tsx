@@ -54,6 +54,11 @@ import {
     TableHeader,
     TableRow,
 } from '@/components/ui/table';
+import {
+    UpKendariDashboardSection,
+    UpKendariDashboardSkeleton,
+} from '@/components/up-kendari/dashboard-section';
+import type { UpKendariDashboardData } from '@/components/up-kendari/dashboard-section';
 import { usePermissions } from '@/hooks/use-permissions';
 import { formatDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -82,8 +87,10 @@ type Status = { status: string; status_tone: Tone };
 
 /** Module sections are deferred props: undefined until loaded, null when out of scope. */
 type Props = {
-    scope: Record<ModuleKey | 'units', boolean>;
+    scope: Record<ModuleKey | 'up_kendari' | 'units', boolean>;
     periodLabel: string;
+    /** Unit UP Kendari: its own Jadwal & Formulir (deferred). */
+    up_kendari?: UpKendariDashboardData | null;
     moduleHealth: {
         key: ModuleKey;
         label: string;
@@ -308,13 +315,13 @@ function ModuleSkeleton({ moduleKey }: { moduleKey: ModuleKey }) {
                 {Array.from({ length: 5 }, (_, i) => (
                     <div
                         key={i}
-                        className="h-[118px] animate-pulse rounded-md border border-border bg-muted/60"
+                        className="shimmer h-[118px] rounded-md border border-border bg-primary/10"
                     />
                 ))}
             </div>
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
-                <div className="h-64 animate-pulse rounded-md border border-border bg-muted/60 lg:col-span-8" />
-                <div className="h-64 animate-pulse rounded-md border border-border bg-muted/60 lg:col-span-4" />
+                <div className="shimmer h-64 rounded-md border border-border bg-primary/10 lg:col-span-8" />
+                <div className="shimmer h-64 rounded-md border border-border bg-primary/10 lg:col-span-4" />
             </div>
         </section>
     );
@@ -827,6 +834,7 @@ export default function Dashboard(props: Props) {
         k3,
         logistik,
         pdm,
+        up_kendari: upKendari,
         statusBreakdown,
         recentActivity,
         approvals,
@@ -838,7 +846,8 @@ export default function Dashboard(props: Props) {
     const visibleModules = MODULE_ORDER.filter((key) => scope[key]);
     const isExecutive = visibleModules.length > 1;
     const roleLabel = roles.map((r) => r.display_name).join(', ');
-    const anyData = visibleModules.length > 0 || unitRows.length > 0;
+    const anyData =
+        visibleModules.length > 0 || unitRows.length > 0 || scope.up_kendari;
 
     return (
         <>
@@ -848,7 +857,7 @@ export default function Dashboard(props: Props) {
                     title={
                         isExecutive
                             ? 'Dashboard Eksekutif'
-                            : `Dashboard ${visibleModules[0] ? MODULES[visibleModules[0]].title : 'Unit'}`
+                            : `Dashboard ${visibleModules[0] ? MODULES[visibleModules[0]].title : scope.up_kendari ? 'UP Kendari' : 'Unit'}`
                     }
                     description={`${hasGlobalAccess ? 'Ringkasan kinerja seluruh unit pembangkit' : 'Ringkasan sesuai penugasan Anda'}${roleLabel ? ` · ${roleLabel}` : ''} · Periode ${periodLabel}`}
                 />
@@ -1654,6 +1663,19 @@ export default function Dashboard(props: Props) {
                                         </CompactTable>
                                     </Panel>
                                 </ModuleSection>
+                            )
+                        }
+                    </Deferred>
+                )}
+
+                {scope.up_kendari && (
+                    <Deferred
+                        data="up_kendari"
+                        fallback={<UpKendariDashboardSkeleton />}
+                    >
+                        {() =>
+                            upKendari && (
+                                <UpKendariDashboardSection data={upKendari} />
                             )
                         }
                     </Deferred>

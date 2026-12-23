@@ -458,6 +458,7 @@ class EventNotifier
             // The first acting signer: the Project Leader (earlier chain: Koordinator), or the Team Leader of a Laporan Pengusahaan.
             'ajukan', 'ajukan_kembali' => match (true) {
                 $module->isPengusahaan() => [$signer(2), 'Laporan menunggu persetujuan Anda'],
+                $module->isProjectLeader() => [$signer(3), 'Laporan menunggu Anda ketahui'],
                 $project => [$signer(1), 'Laporan menunggu persetujuan Anda'],
                 default => [$signer(1), 'Laporan menunggu verifikasi Anda'],
             },

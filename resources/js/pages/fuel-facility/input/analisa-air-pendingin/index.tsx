@@ -482,7 +482,7 @@ export default function AnalisaAirPendinginPage({
                             {GROUPS.map((group) => (
                                 <div
                                     key={group.key}
-                                    className="flex flex-col gap-2.5 rounded-xl border border-border bg-card p-3"
+                                    className="list-rise flex flex-col gap-2.5 rounded-xl border border-border bg-card p-3"
                                 >
                                     <p className="flex items-center gap-1.5 font-semibold text-foreground">
                                         <Droplets className="size-4 text-sky-500" />

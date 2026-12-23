@@ -81,13 +81,13 @@ export function PdfPreviewFrame({
 /**
  * Report sheets that fill whatever room the preview has (as many side by side as
  * fit, one on a phone), so waiting never looks like an empty page. The server's
- * waiting page (reports/pdf-waiting.blade.php) draws the same.
+ * waiting pages (reports/partials/pdf-waiting-sheets.blade.php) draw the same.
  */
-function SheetSkeletons() {
+export function SheetSkeletons() {
     return (
         <div
             aria-hidden
-            className="grid flex-1 auto-rows-max grid-cols-[repeat(auto-fit,minmax(min(100%,300px),1fr))] gap-4 overflow-hidden p-4"
+            className="shimmer-group grid flex-1 auto-rows-max grid-cols-[repeat(auto-fit,minmax(min(100%,300px),1fr))] gap-4 overflow-hidden p-4"
         >
             {Array.from({ length: 8 }, (_, sheet) => (
                 <div

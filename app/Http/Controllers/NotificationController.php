@@ -23,7 +23,7 @@ use Throwable;
 class NotificationController extends Controller
 {
     /** Modules a notification can belong to, in filter order. */
-    public const MODULES = ['operasi', 'operator', 'har', 'k3', 'pdm', 'logistik'];
+    public const MODULES = ['operasi', 'operator', 'har', 'k3', 'pdm', 'logistik', 'up_kendari'];
 
     private const FEED_SIZE = 15;
 

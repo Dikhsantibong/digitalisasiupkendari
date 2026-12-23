@@ -45,11 +45,13 @@ Route::middleware(['auth', 'verified'])
         // Start Stop Engine: start, CBG on/off and stop of each run per mesin; gangguan stops feed Jumlah Kali Gangguan.
         Route::get('start-stop', [StartStopController::class, 'index'])->name('start-stop.index');
         Route::post('start-stop', [StartStopController::class, 'sync'])->name('start-stop.sync');
+        Route::get('start-stop/pdf', [StartStopController::class, 'pdf'])->name('start-stop.pdf');
 
         // Opname BBM, Opname Pelumas and Opname kWh: one daily sheet each per unit.
         foreach (['bbm', 'pelumas', 'kwh'] as $opname) {
             Route::get("opname-{$opname}", [OpnameController::class, 'index'])->defaults('jenis', $opname)->name("opname-{$opname}.index");
             Route::post("opname-{$opname}", [OpnameController::class, 'store'])->defaults('jenis', $opname)->name("opname-{$opname}.store");
+            Route::get("opname-{$opname}/pdf", [OpnameController::class, 'pdf'])->defaults('jenis', $opname)->name("opname-{$opname}.pdf");
         }
 
         Route::get('absensi', [AbsensiController::class, 'index'])->name('absensi.index');

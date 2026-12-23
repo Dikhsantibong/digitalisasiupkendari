@@ -1,8 +1,9 @@
+{{-- Start Stop Mesin (Akses 2) and Start Stop Engine (Operator, $judul). --}}
 <!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="utf-8">
-    <title>Start Stop Mesin - {{ $unit->name }}</title>
+    <title>{{ $judul }} - {{ $unit->name }}</title>
     <style>
         @page { size: A4 landscape; margin: 8mm 8mm; }
         body { font-family: Arial, Helvetica, sans-serif; font-size: 8px; color: #000; margin: 0; }
@@ -18,12 +19,12 @@
         .sheet tr.tot td { font-weight: bold; border-top: 1.1px solid #000; background: #fff2cc; }
     </style>
 </head>
-<body data-sheet="Start Stop Mesin">
+<body data-sheet="{{ $judul }}">
     @include('operasi.partials.kop-pengusahaan', ['unit' => $unit])
     @php
         $number = fn (?float $value): string => $value === null ? '' : rtrim(rtrim(number_format($value, 2, ',', '.'), '0'), ',');
     @endphp
-    <div class="title">START STOP MESIN<br>BULAN {{ strtoupper($period_label) }}</div>
+    <div class="title">{{ strtoupper($judul) }}<br>BULAN {{ strtoupper($period_label) }}</div>
     <table class="sheet">
         <thead>
             <tr>

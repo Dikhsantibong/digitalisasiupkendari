@@ -45,7 +45,7 @@ export function MobileRecordList({ records, empty }: { records: MobileRecord[]; 
                 );
 
                 return (
-                    <li key={record.key} className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3">
+                    <li key={record.key} className="list-rise flex flex-col gap-2 rounded-xl border border-border bg-card p-3">
                         {record.onClick ? (
                             <button type="button" onClick={record.onClick} className="flex flex-col gap-2 text-left">
                                 {body}

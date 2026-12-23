@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode, TextareaHTMLAttributes } from 'react';
+import { SheetSkeletons } from '@/components/pdf-preview-frame';
 import { cn } from '@/lib/utils';
 
 /**
@@ -437,9 +438,15 @@ export function PdfPreview({
                     />
                 )}
                 {loading && (
-                    <div className="absolute inset-0 flex items-center justify-center gap-2 text-sm text-muted-foreground">
-                        <LoaderCircle className="size-5 animate-spin" />
-                        Menyiapkan PDF…
+                    <div className="absolute inset-0 flex flex-col bg-muted">
+                        <div
+                            role="status"
+                            className="flex items-center gap-2 border-b border-border bg-card px-4 py-3 text-[13px] font-medium text-foreground"
+                        >
+                            <LoaderCircle className="size-4 animate-spin text-primary" />
+                            Menyiapkan PDF…
+                        </div>
+                        <SheetSkeletons />
                     </div>
                 )}
                 {error && (

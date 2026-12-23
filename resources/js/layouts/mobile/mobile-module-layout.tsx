@@ -50,6 +50,7 @@ import {
 } from '@/layouts/mobile/types';
 import type { MobileMenu, MobileMenuGroup } from '@/layouts/mobile/types';
 import { keepImage } from '@/lib/keep-image';
+import { installPressFeedback } from '@/lib/press-feedback';
 import { isShellMoving, SHELL_MOTION } from '@/lib/shell-motion';
 import { cn } from '@/lib/utils';
 import type { Auth } from '@/types';
@@ -746,6 +747,9 @@ export default function MobileModuleLayout({
     });
 
     // The header pictures load behind the splash and stay ready for the next return to Beranda.
+    // Every control of the phone shell answers the touch (lib/press-feedback.ts).
+    useEffect(() => installPressFeedback(), []);
+
     useEffect(() => {
         keepImage(HEADER_PATTERN);
         keepImage(STILL_SRC);

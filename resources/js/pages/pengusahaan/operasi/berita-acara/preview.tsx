@@ -15,6 +15,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { downloadPdf } from '@/lib/pdf-download';
 import { dashboard } from '@/routes';
 import operasiPengusahaan from '@/routes/operasi/pengusahaan';
 import beritaAcara from '@/routes/operasi/pengusahaan/berita-acara';
@@ -59,7 +60,7 @@ export default function BeritaAcaraPreviewPage({
     };
 
     const handleDownload = () => {
-        window.open(`${pdf_url}&download=1`, '_blank');
+        void downloadPdf(`${pdf_url}&download=1`);
     };
 
     const handleOpenNewTab = () => {

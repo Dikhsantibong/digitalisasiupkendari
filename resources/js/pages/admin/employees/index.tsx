@@ -242,6 +242,7 @@ export default function EmployeesIndex({
                                     <TableHead>NID/NIP</TableHead>
                                     <TableHead>Penempatan / Unit</TableHead>
                                     <TableHead>Jabatan</TableHead>
+                                    <TableHead>Kontrak / Pendidikan</TableHead>
                                     <TableHead className="w-28 text-center">
                                         Tanda Tangan
                                     </TableHead>
@@ -303,6 +304,21 @@ export default function EmployeesIndex({
                                                             </StatusBadge>
                                                         )}
                                                     </div>
+                                                )}
+                                            </div>
+                                        </TableCell>
+                                        <TableCell>
+                                            <div className="flex flex-col">
+                                                <span>
+                                                    {employee.contract_status_label ??
+                                                        '—'}
+                                                </span>
+                                                {employee.education_level_label && (
+                                                    <span className="text-xs text-muted-foreground">
+                                                        {
+                                                            employee.education_level_label
+                                                        }
+                                                    </span>
                                                 )}
                                             </div>
                                         </TableCell>

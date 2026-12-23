@@ -500,7 +500,7 @@ export function MobileRowEditor<R>({
                 return (
                     <div
                         key={rowKey?.(row, index) ?? index}
-                        className="rounded-xl border border-border bg-card"
+                        className="list-rise rounded-xl border border-border bg-card"
                     >
                         <button
                             type="button"

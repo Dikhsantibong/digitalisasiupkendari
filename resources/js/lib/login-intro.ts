@@ -1,6 +1,6 @@
 /**
- * The PLN logo animation shown once after logging in, before the Beranda
- * (user, 2026-12-22). The login form marks it when it is sent and clears it
+ * The circle animation shown once after logging in, before the Beranda
+ * (user, 2026-12-23). The login form marks it when it is sent and clears it
  * when the login fails; the app layout plays it on the first page after login
  * (after the 2FA step too) and clears it.
  */

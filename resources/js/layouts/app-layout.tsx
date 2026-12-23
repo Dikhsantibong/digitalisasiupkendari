@@ -11,6 +11,7 @@ import { ScheduleTaskBanner } from '@/components/notifications/schedule-tasks';
 import { AttendanceAlertBanner } from '@/components/operator/attendance-alert-banner';
 import { LogsheetAlertBanner } from '@/components/operator/logsheet-alert-banner';
 import { MutasiAlertBanner } from '@/components/operator/mutasi-alert-banner';
+import { PageLoading } from '@/components/page-loading';
 import { SheetClipboard } from '@/components/sheet-clipboard';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useMobileModuleCandidate } from '@/hooks/use-mobile-module';
@@ -23,9 +24,9 @@ import { syncAuthState } from '@/lib/session-guard';
 import type { Auth, BreadcrumbItem } from '@/types';
 
 /** Pages whose hand-built input tables become cards on a phone (MobileTableCards). */
-/** Pages whose input tables copy & paste like Excel on the desktop (Input Operasi Akses 2, Work Order, Service Request). */
+/** Pages whose input tables copy & paste like Excel on the desktop (Input Operasi Akses 2, Work Order, Service Request, Input Project Leader). */
 const SHEET_CLIPBOARD_PAGES =
-    /^(pengusahaan\/operasi|har\/input\/(work-order|service-request))\//;
+    /^(pengusahaan\/operasi|har\/input\/(work-order|service-request)|project-leader\/input\/(?!jadwal-meeting)[\w-]+|operator\/(start-stop|opname-(bbm|pelumas|kwh)))\//;
 
 const TABLE_CARD_PAGES =
     /^(k3|pengusahaan\/(k3|har|operasi)|operasi\/(jadwal|input)|har\/(jadwal|input|formulir)|pdm\/(jadwal|input)|logistik\/(jadwal|input))\//;
@@ -37,11 +38,13 @@ export default function AppLayout(props: {
     // Pindah Akun: the banner while working as another user, and the Super Admin's switcher.
     return (
         <>
-            {/* The PLN logo animation once after login, before the Beranda. */}
+            {/* The circle animation once after login, before the Beranda. */}
             <LoginIntro />
             <AnnouncementBannerModal />
             <ImpersonationBanner />
             <AccountSwitcher />
+            {/* The outline of the next page while it is being fetched. */}
+            <PageLoading />
             <AppLayoutContent {...props} />
         </>
     );

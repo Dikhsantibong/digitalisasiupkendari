@@ -497,7 +497,7 @@ export default function RekapPenerimaanBbmIndex({
                         {rows.map((row, index) => (
                             <section
                                 key={row.key}
-                                className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3"
+                                className="list-rise flex flex-col gap-2 rounded-xl border border-border bg-card p-3"
                             >
                                 <div className="flex items-center justify-between gap-2">
                                     <p className="text-sm font-semibold">

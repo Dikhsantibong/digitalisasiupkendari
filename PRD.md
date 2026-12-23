@@ -151,8 +151,8 @@ Prinsip pembangunan: **Modular → Scalable → Auditable → Terkontrol.**
 ### 3.2 Dalam lingkup — belum selesai
 
 - **Log Sheet PdM** — kartu "Segera Hadir".
-- Ekspor PDF/Excel dan rekap bulanan untuk **Opname BBM / Pelumas / kWh** (input
-  harian sudah berjalan, §8.1).
+- Ekspor rekap bulanan (PDF) untuk **Opname BBM / Pelumas / kWh**; input harian,
+  PDF/Excel harian dan tabel bulanan di layar sudah berjalan (§8.1).
 
 ### 3.3 Di luar lingkup saat ini (fase lanjut)
 
@@ -199,9 +199,17 @@ PLN UP Kendari (kantor induk)
 - **Unit UP Kendari** (`UP-KENDARI`, tipe UP, 2026-12-21): unit kantor induk
   **tanpa mesin**, tanpa UL. Nantinya mengelola data & laporan dari berbagai
   unit, punya jadwal & inputan sendiri untuk dijadikan satu laporan dengan
-  format tersendiri (**menyusul**). Pegawainya **non-shift** (dipindahkan oleh
-  admin dari unit lain) dengan role **Pegawai UP Kendari**; sementara menunya
-  hanya Absensi, Pengajuan Absensi (cuti, sakit, izin, dll.) dan Resume Saya.
+  format tersendiri (**berjalan sejak 2026-12-24**, §8.16). Pegawainya **non-shift** (dipindahkan oleh
+  admin dari unit lain) dengan role **Pegawai UP Kendari**: Absensi, Pengajuan Absensi (cuti,
+  sakit, izin, dll.), Resume Saya, serta menu UP Kendari (Jadwal, Input Project, Formulir, Laporan).
+- **Struktur unit UP Kendari** (2026-12-23; enum `UpKendariPosition`, disimpan di
+  jabatan Master Pegawai). Input & laporannya di §8.16.
+  | Tim | Jabatan | Pemegang |
+  |---|---|---|
+  | Project | Project Koordinator | Drajat Fadillah |
+  | Project | Admin Project | Annisa Putri Amalia (Nisa) |
+  | Tim CBM PDM | Koordinator Tim CBM PDM | Ikbal Patappoi |
+  | Tim CBM PDM | Officer CBM PDM | Triono, Rahma Yulia Umar, Lathifah Zahrani Madjid |
 - **Kontrak unit:** 11 KIT atau 6 KIT (diatur di Master Unit).
 - **Hak Akses Unit** (Master Unit): saklar per unit, mis. apakah operator/Project
   Leader unit itu mengisi input Pengusahaan Operasi (default aktif; unit
@@ -255,14 +263,14 @@ satu pintu: menu **Laporan** modul.
 | Koordinator Logistik & Gudang (`koordinator_logistik`) | Unit | Modul Logistik penuh (akun Koordinator/Office Logistik); Koordinator Logistik **memverifikasi** Laporan Logistik, disetujui **TL Pemeliharaan**; **Monitoring bidang Logistik & Kehadiran** (`monitoring.view`); **absen masuk/pulang Non Shift (`operator.presensi`) & Pengajuan Absensi** |
 | Koordinator Fuel Facility (`koordinator_fuel_facility`, baru 2026-12-02) | Unit | Bagian **Fuel Facility** penuh: Input Project (`fuel_facility.input.view|write`) + izin dasar koordinator + **Monitoring Fuel Facility & Kehadiran** (`monitoring.view`) + **absen Non Shift (`operator.presensi`)**; layout HP modul sendiri (§8.15) |
 | Koordinator PdM & Maturity Level (`koordinator_pdm`) | Unit | Modul PdM penuh (akun Koordinator/PIC PdM); Koordinator PDM **memverifikasi** Laporan PdM, disetujui **TL Pemeliharaan**; **Monitoring bidang PdM & Kehadiran** (`monitoring.view`); **absen masuk/pulang Non Shift (`operator.presensi`) & Pengajuan Absensi** |
-| **Project Leader** (`project_leader_operasi`; tampil "Project Leader", bukan "Project Leader Operasi" sejak 2026-11-19) | Unit | **Akses 1 penuh di kelima modul unitnya** — Operasi, Pemeliharaan, K3 & Keamanan, Logistik & Gudang, PdM & Maturity Level: jadwal, input, formulir, master (lihat & kelola), Laporan Project, Monitoring lengkap unit (`monitoring.view`), logsheet operator (`RoleName::projectLeaderModulePermissions`; menu Akses 2 TL tetap milik Team Leader) + semua hak operator + kelola Jadwal Shift & absensi + presensi + input Operasi lapangan + input Pengusahaan Operasi + kelola daftar Material & Peralatan + lihat **semua** Laporan Project (tanda tangan "Mengetahui") lewat **satu menu Laporan** (`laporan.hub`) + **Laporan SLA Gabungan** (`sla.gabungan`) + membuat Daily Meeting Pemeliharaan |
+| **Project Leader** (`project_leader_operasi`; tampil "Project Leader", bukan "Project Leader Operasi" sejak 2026-11-19) | Unit | **Akses 1 penuh di kelima modul unitnya** — Operasi, Pemeliharaan, K3 & Keamanan, Logistik & Gudang, PdM & Maturity Level: jadwal, input, formulir, master (lihat & kelola), Laporan Project, Monitoring lengkap unit (`monitoring.view`), logsheet operator (`RoleName::projectLeaderModulePermissions`; menu Akses 2 TL tetap milik Team Leader) + semua hak operator + kelola Jadwal Shift & absensi + presensi + input Operasi lapangan + input Pengusahaan Operasi + kelola daftar Material & Peralatan + lihat **semua** Laporan Project (tanda tangan "Mengetahui") lewat **satu menu Laporan** (`laporan.hub`) + **Laporan SLA Gabungan** (`sla.gabungan`) + membuat Daily Meeting Pemeliharaan + **Input Project Leader, Laporan Koordinator Project & Laporan Integritas Layanan Publik** (`project_leader.view|write`, 2026-12-24, §8.17) |
 | Operator (`operator`) | Unit | Menu Operator (absen, logsheet, start stop, mutasi, pengajuan, resume) + Input Operasi lapangan; **tanpa** Master Data dan **tanpa** input Pengusahaan |
 | Akun Unit (`akun_unit`) | Unit | Satu akun per unit (`unit.{unit}@upkendari.co.id`, mis. `unit.poasia@…`) untuk **semua divisi**: lihat & isi input, jadwal, formulir, Pengusahaan, Operator logsheet, dan laporan — hanya data unit itu; tanpa kelola master, pengguna, atau pengesahan laporan |
 | Admin UL (`admin_ul`) | Unit Layanan | Seperti Akun Unit untuk **seluruh unit di bawah UL-nya** (lihat & isi semua divisi) + **Laporan UL** (`laporan_ul.view`: Pengusahaan Pembangkit, Logistik, K3L, PPT bulanan). Membaca Administrasi & Keuangan UL (`keuangan.view`). Satu akun per UL: `admin.{UL}@upkendari.co.id` (mis. `admin.poasia@…`), dibuat `AdminUlAccountSeeder` lewat migrasi; kata sandi awal sama dengan akun contoh, wajib diganti |
 | **JOF Administrasi Umum** (`jof_administrasi_umum`) | Unit Layanan | **Administrasi & Keuangan** UL (2026-11-20): mengisi **Laporan Realisasi Cash Card**, mencetak bukti kas kecil & lampiran, mengelola **Master Supplier** (`keuangan.view|write|supplier.manage`). Satu akun per UL `jof.{UL}@upkendari.co.id` (mis. `jof.poasia@…`) + pegawai berjabatan "JOF Administrasi Umum" (jabatan tingkat UL), dibuat migrasi `grant_keuangan_access_and_jof_accounts` (`JofAccountSeeder`); kata sandi awal `password` |
 | Harmes / Harlist (`harmes`, `harlist`) | Unit | Absen + Pengajuan Absensi (disetujui TL Pemeliharaan) + halaman Input/Formulir Pemeliharaan lapangan (per halaman) |
 | Site Leader (`site_leader`) | Unit | Role warisan Fase 1 (laporan unit/project generik) |
-| **Pegawai UP Kendari** (`pegawai_up`, 2026-12-21) | Unit (UP Kendari) | Pegawai **non-shift** unit UP Kendari: hanya `operator.presensi` (+ notifikasi) → menu **Absensi**, **Pengajuan Absensi** (cuti, sakit, izin, dll.) dan **Resume Saya**; absen mengikuti **Jadwal Non-Shift** unit UP Kendari dan titik absensi unitnya. Menu lain menyusul. Di sidebar desktop grupnya berlabel "Absensi"; di HP shell `up-kendari` |
+| **Pegawai UP Kendari** (`pegawai_up`, 2026-12-21) | Unit (UP Kendari) | Pegawai **non-shift** unit UP Kendari: `operator.presensi` (+ notifikasi) → menu **Absensi**, **Pengajuan Absensi** (cuti, sakit, izin, dll.) dan **Resume Saya**; absen mengikuti **Jadwal Non-Shift** unit UP Kendari dan titik absensi unitnya. Sejak 2026-12-24 juga memegang `up_kendari.{jadwal,formulir,project,laporan}.view|write` (§8.16) dan memakai dashboard UP Kendari sendiri. Di sidebar desktop grupnya berlabel "Absensi"; di HP shell `up-kendari` |
 | Manager UP (`manager_up`) | Global | Portal; lihat & unduh seluruh input dan laporan semua modul di semua unit — **hanya melihat** |
 | TL Operasi / Pemeliharaan / K3 UP (`tl_*_up`) | Global | Portal; lihat input, monitoring & laporan final bidangnya — hanya melihat |
 | Asman Operasi / Pemeliharaan / K3 (`asman_*`) | Global | Sama dengan TL UP bidangnya — hanya melihat |
@@ -279,7 +287,7 @@ Catatan:
   **TL Ophar** memakai `tl_ophar`; unit **containerized** tidak punya role TL
   (langkah TL dikerjakan Project Leader) — §4.
 
-### 5.3 Katalog permission (156)
+### 5.3 Katalog permission (170)
 
 | Grup | Permission |
 |---|---|
@@ -300,6 +308,8 @@ Catatan:
 | Logistik | `logistik.input.view|write`, `logistik.laporan.view`, `logistik.master.view_any|manage` |
 | PdM | `pdm.input.view|write`, `pdm.laporan.view`, `pdm.master.view_any|manage` |
 | Fuel Facility | `fuel_facility.input.view|write` (Input Project — Koordinator Fuel Facility, Project Leader, Akun Unit) |
+| UP Kendari | `up_kendari.jadwal.view|write`, `up_kendari.formulir.view|write`, `up_kendari.project.view|write`, `up_kendari.laporan.view|write` (Pegawai UP Kendari, §8.16) |
+| Project Leader | `project_leader.view|write` (Input Project Leader + dua laporan milik Project Leader, §8.17) |
 | Notifikasi | `notifikasi.jadwal|absensi|kejadian|pekerjaan|laporan` |
 | Portal | `portal.view`, `portal.readonly` |
 | Sistem | `setting.manage` |
@@ -347,6 +357,8 @@ Aturan tambahan:
 | Logistik & Gudang | Jadwal, Input, Laporan, SLA* |
 | PdM & Maturity Level | Jadwal, Input, Laporan, SLA* |
 | Fuel Facility | Input Project (pemegang `fuel_facility.input.view`) |
+| UP Kendari | Jadwal, Input Project, Formulir, Laporan (`up_kendari.*`, §8.16) |
+| Project Leader | **Input Project Leader** (`project_leader.view`, §8.17). Dua laporannya dibuka dari menu **Laporan**; Super Admin (tanpa menu itu) mendapat tautan keduanya di grup ini |
 | Laporan | Project Leader (`laporan.hub`): **Laporan** (satu halaman `/laporan` berisi seluruh laporan per modul) dan **SLA** (Laporan SLA Gabungan `/sla/gabungan`); menu Laporan per modul disembunyikan untuk akun ini. Super Admin: **SLA Gabungan** (seluruh modul, satu/semua unit, 1 file PDF/Excel) |
 | Administrasi & Keuangan | Laporan Cash Card, Master Supplier (`keuangan.view`) — sebelum Laporan UL |
 | Laporan UL | Laporan UL (`laporan_ul.view`) — grup sendiri di bawah, tepat sebelum Administrasi |
@@ -369,13 +381,15 @@ Aturan tambahan:
 
 - Setiap kelompok role memiliki "shell" HP sendiri (`layouts/mobile/modules.ts`):
   **project-leader** (2026-11-19: Absensi & menu operator, Jadwal/Input/Formulir kelima modul,
-  grup **Laporan & SLA** — Laporan semua modul & SLA Gabungan; nama grup lengkap, mis.
+  grup **Laporan & SLA** — Laporan semua modul & SLA Gabungan, grup **Input Project Leader** (§8.17); nama grup lengkap, mis.
   "Jadwal Operasi"), operator (Operator, Harmes, Harlist), operasi-project / har-project /
   k3-project / logistik / pdm (memuat **Absensi, Pengajuan Absensi, Resume Saya** untuk pegawai
   non shift Koordinator/Office/PIC PdM), staf-operasi / staf-har / staf-k3 (menu divisi +
   **Absensi, Pengajuan Absensi, Resume Saya**), serta ophar-pengusahaan (TL Ophar: menu Operasi
   **dan** Pemeliharaan dalam satu beranda), operasi-pengusahaan, har-pengusahaan, dan
-  k3-pengusahaan (seluruh shell TL **tanpa** fitur absen).
+  k3-pengusahaan (seluruh shell TL **tanpa** fitur absen). Shell **up-kendari** (Pegawai UP
+  Kendari) memuat Absensi dan grup Jadwal, Input Project, Formulir, Laporan; filter tahun/unitnya
+  **tetap tampil** di HP karena data satu tahun/semua unit diisi oleh satu tim.
 - **Manager UL** memakai Portal Pemantauan (bar atas + tab bawah). Beranda HP-nya (2026-11-19)
   ringkas: 6 angka dalam grid 3 kolom, lalu tab **Sahkan / Status / Riwayat / Resume** (satu
   bagian sekali tampil), status laporan per unit sebagai kartu (bukan tabel lebar). Tampilan
@@ -480,6 +494,9 @@ Aturan tambahan:
   - **PdM** — Realisasi Prediktif (hari rencana vs realisasi), uji Vibrasi (nilai
     tertinggi V/H max; ≤ 4,5 Normal, ≤ 7,1 Waspada, > 7,1 Alarm) dan Kualitas Pelumas
     (status uji terakhir).
+- **Dashboard UP Kendari** (2026-12-24, `UpKendariDashboard`): akun `pegawai_up` mendapat dashboard
+  tersendiri berdasarkan inputannya — capaian jadwal (rencana vs realisasi) dan hasil formulir
+  pengukuran (kualitas oli, kualitas air, tekanan pembakaran, vibrasi, kebisingan) per tahun & unit (§8.16).
 
 ### 7.3 Notifikasi
 
@@ -516,6 +533,7 @@ Aturan tambahan:
       dan **mengulang setiap 2 jam (`REPEAT_INTERVAL_MINUTES = 120`) secara berkala** selama
       penginputan/realisasi hari itu belum diisi, serta berhenti otomatis begitu penginputan selesai;
       tugas siaga (*On Call / Piket On Call / Shift Logistik*) mengingatkan 1x per hari (`requires_input => false`).
+  - Jadwal UP Kendari (modul `up_kendari`): ringkasan jadwal minggu berjalan ke pegawai UP Kendari (§8.16).
   - Dedup per user lewat `reminder_logs`.
 - **Notifikasi kejadian** setelah simpan: Kondisi Abnormal baru/berubah, Unsafe
   Action & Condition (temuan baru di **Kondisi K3** → tim K3; ditutup → pelapor awal), WO/SR baru atau
@@ -535,7 +553,7 @@ Aturan tambahan:
 | Unit Layanan | Kode, nama, deskripsi, aktif | Super Admin (Manager UL lihat) |
 | Unit Pembangkit | Kode, nama, tipe, UL, kapasitas, lokasi, status, kontrak (11/6 KIT), **Struktur Team Leader** (Terpisah / TL Ophar / Containerized), titik absensi, **Hak Akses Unit** | Super Admin; Manager UL ubah |
 | Master Mesin | Mesin per unit, jenis BBM (`fuel_type`), jenis pelumas (pivot), data penggerak & generator, daya | Super Admin, Manager UL |
-| Master Pegawai | NIP, nama, jabatan (`EmployeePosition`), unit, akun user, **regu A–D**, Leader Shift, tanda tangan | Super Admin, Manager UL |
+| Master Pegawai | NIP, nama, jabatan (`EmployeePosition`), unit, akun user, **regu A–D**, Leader Shift, tanda tangan, **status kontrak**, data pribadi (alamat, No. KTP, No. NPWP, email pribadi, No. HP, keterangan), **BPJS** (KPJ, Kode TK, Kesehatan), **rekening DPLK**, **ijazah** (jenjang SMA–S3 + berkas) & **sertifikat** (nama, berlaku sampai, berkas) | Super Admin, Manager UL |
 | Master Operasi | Feeder, Pasokan Cadangan, Tangki BBM (+ **Jenis Tangki**: Storage / Setlink / Transfer / Service), Jenis Pelumas, **kWh Meter** (kategori kWh Produksi / kWh PS / Susut Trafo, opsional mesin), Faktor Kalibrasi, Jenis BBM, Kode Status (global), Kode Absensi/Shift (global), Pola Shift per Regu | `operasi.master.*` |
 | Master Pemeliharaan | Jenis Pemeliharaan, Siklus, Status WO, Work Group, Kategori SR (global) | `har.master.*` |
 | ~~Master K3 & Keamanan~~ (menu dihapus 2026-12-05; APAR, Fasilitas Darurat, Item Checklist, Lokasi Patroli dikelola di tabel Input K3) | Jenis Kegiatan K3, Kategori APD, Kategori Alat Sertifikasi, Lokasi Patroli, Pos Keamanan, Fasilitas Darurat, Item APD, APAR/APAB, Kotak P3K, Item Checklist Inspeksi (seluruhnya per unit) | `k3.master.*` |
@@ -553,6 +571,14 @@ Aturan:
   contoh lain), ditampilkan bersama daftar akunnya di halaman unit setelah disimpan;
   pengguna wajib menggantinya.
 - Satu Leader Shift aktif per unit + regu; leader wajib punya regu.
+- **Data pribadi pegawai** (2026-12-23), semuanya opsional dan awalnya kosong: status kontrak
+  (PKWTT, PKWT, Alih Daya, Harian Lepas, Magang), alamat, No. KTP (16 angka), No. NPWP (15/16 angka),
+  email pribadi (bukan email login), No. HP, jenjang pendidikan (SMA/SMK, D1–D4, S1–S3) + berkas ijazah,
+  sertifikat (maks. 20: nama + **berlaku sampai** + berkas opsional), keterangan, serta sejak 2026-12-24 **KPJ & Kode TK BPJS
+  Ketenagakerjaan, No. BPJS Kesehatan, No. Rekening DPLK**. Berkas PDF/foto maks. 5 MB atau batas server.
+  Daftar pegawai hanya menampilkan status kontrak & jenjang; data pribadi dan berkasnya **hanya untuk pemegang
+  `employee.update`** (Super Admin, Manager UL) di formulir dan Excel; **Project Leader** melihat & mengisinya lewat lembar
+  **Data Tenaga Kerja** untuk tenaga kerja unitnya saja (§8.17), tersimpan di data yang sama. PDF & Import Master Excel tidak memuatnya.
 - Jumlah anggota regu tidak dibatasi.
 - Master turunan memakai satu engine generik (skema field → validasi & form
   otomatis).
@@ -727,7 +753,15 @@ Detail Logsheet:
   bagi operator biasa.
   Tanggal bawaan halaman logsheet mengikuti tanggal **WITA** (sebelumnya UTC, sehingga pukul 00:00–08:00 WITA
   terbuka tanggal kemarin).
-- Ekspor PDF & Excel untuk Logsheet, Lembar Mutasi, Jadwal Shift.
+- Ekspor PDF & Excel untuk Logsheet, Lembar Mutasi, Jadwal Shift, Start Stop Engine dan
+  Opname (BBM, Pelumas, kWh).
+- **Tampilan desktop: tabel sebulan → Detail** (2026-12-23, semua akun): Logsheet Operator,
+  Opname BBM/Pelumas/kWh dan Lembar Mutasi dibuka sebagai tabel satu bulan (satu baris per hari;
+  Mutasi per shift) dengan Unit · Bulan · Tahun dan saringan status. Klik baris / **Detail**
+  membuka lembarnya; di atas lembar ada "Daftar {bulan}" serta Hari/Shift sebelumnya–berikutnya.
+  Pengisi mendapat tombol "Isi hari ini" / "Isi shift sekarang"; tombol **Approve** logsheet ada di
+  tabelnya. Tautan yang menyebut tanggal (pengingat, notifikasi, Persetujuan) langsung ke lembar.
+  Tampilan HP tidak berubah.
 
 Detail Opname (BBM, Pelumas, kWh):
 - Nama baris diambil dari **master per unit** (setiap unit berbeda): Tangki BBM
@@ -1606,6 +1640,78 @@ lingkup unit).
   Leader & Akun Unit **tanpa** menyinkronkan ulang izin role lain (aman dijalankan ulang).
 - **Sudah berjalan**: Input Penerimaan BBM Via Mobil Transportir, Via Kapal Pengangkut BBM & Rekap Penerimaan BBM otomatis + TTD Barcode Petugas Penerima (§8.15). **Belum ada**: layout tabel input lainnya (Logsheet, Kualitas Air), laporan, SLA, Laporan UL, dan pembuatan akun Koordinator Fuel Facility otomatis per unit (`UnitAccountProvisioner`) — menyusul.
 
+### 8.16 UP Kendari (Project & Tim CBM PDM)
+
+Menu kerja unit **UP Kendari** (role `pegawai_up`), berjalan sejak **2026-12-24**. Seluruh rute di
+`routes/up-kendari.php` (`/up-kendari/...`), izin `up_kendari.*` (§5.3), tanpa tanda tangan dan
+tanpa alur pengesahan. Layout desktop & HP sama dengan halaman modul lain (hub kartu, filter,
+Excel/PDF, kop; HP: daftar kartu → halaman isi → simpan kembali ke daftar).
+
+- **Jadwal** (`UpKendariJadwal::SHEETS`, satu mesin untuk semua lembar tahunan unit × minggu, Rencana
+  & Realisasi per minggu): **CBM Quarterly**, **Tim CBM PDM & Matlev**, **CBM Pengujian Kualitas Air
+  Pendingin Engine**. Barisnya selalu seluruh unit pembangkit aktif **Master Unit per UL**. Data awal
+  2026/2027 dari Excel user diisi oleh migrasi.
+- **Formulir** (`UpKendariFormulir::FORMS`): **Kualitas Oli, Kualitas Air, Tekanan Pembakaran, Vibrasi
+  Rotation, Kebisingan** — per unit, engine, dan tanggal, dengan foto. GAP dan STATUS **diketik**
+  (user belum memberi rumusnya); contoh yang terisi di gambar tidak dimasukkan sebagai data.
+- **Input Project** (`UpKendariProject::INPUTS`) melengkapi laporan: **Tim Maturity Level** (nama di
+  sampul), **Data Teknis & Peralatan** (spesifikasi + foto alat; satu data untuk bab 1.3 dan 2.1.1),
+  **Daftar IK**, **Sertifikat Kompetensi**, **Sertifikat Peralatan**, **Dokumentasi & Lampiran** (per
+  tahun). Berkas foto/PDF (maks. 6 per data, 10 MB atau batas server) disimpan privat dan hanya dibuka
+  lewat `/up-kendari/berkas/...` oleh pemegang izin UP Kendari.
+- **Laporan CBM, PDM & Maturity Level UPDK Kendari** per **semester**: Sampul (sama dengan Laporan
+  Project, memuat nama tim) · **Daftar Isi yang sudah memuat Daftar Lampiran** · **Resume Statistik**
+  (grafik, landscape) · 1 IK dan Sertifikat · 2 Laporan CBM & PDM (peralatan, jadwal visit, hasil
+  pengukuran, dashboard statistik) · 3 Lampiran. PDF dokumen IK/sertifikat/lampiran digabung di
+  akhir. Dokumen bisa diedit (Teks/Excel), disimpan per semester (`up_kendari_document_records`), dan
+  dimuat ulang dari data. Bagian yang formatnya belum diberikan user (Jadwal Inventarisasi Peralatan,
+  Jadwal Pembuatan IK, Jadwal Pengukuran Oli, Flashover) tetap tercetak dengan keterangan belum ada data.
+- **Dashboard** tersendiri (§7.2) dan pengingat jadwal mingguan (§7.3).
+
+### 8.17 Project Leader (Laporan Koordinator Project & Integritas)
+
+Dua laporan bulanan milik **Project Leader** per unit (keputusan user 2026-12-24), rute di
+`routes/project-leader.php` (`/project-leader/...`), izin `project_leader.*` (Project Leader & Super Admin).
+Prinsipnya **input sesedikit mungkin**: yang sudah ada di aplikasi ditarik otomatis, data milik pegawai
+disimpan di Master Pegawai, sisanya lima lembar isian bulanan.
+
+**Isi Laporan Koordinator Project** (sampul sama dengan Laporan Project):
+
+| Bagian | Sumber |
+|---|---|
+| Lembar Pengesahan, Daftar Isi | otomatis (nomor halaman nyata) |
+| Data Tenaga Kerja | Master Pegawai |
+| Formasi Tenaga Kerja | otomatis dari jabatan, regu & Leader Shift |
+| Jadwal Shift (absensi) | Jadwal Shift & absensi yang sudah berjalan |
+| Jadwal Meeting Konsolidasi Program & Laporan JPT | input: klik tanggal rencana/realisasi |
+| Jadwal Perencanaan Administrasi Program / Kegiatan KIT | input per bagian (Operasi, Pemeliharaan, Logistik & Gudang, K3L), sudah terisi baris bawaan |
+| Jadwal Penyampaian Laporan | otomatis: rencana tanggal 1, realisasi = tanggal laporan diajukan |
+| Pemenuhan Hak Normatif | input; jumlah peserta BPJS & DPLK dihitung dari Master Pegawai |
+| Data BPJS, Data DPLK | Master Pegawai |
+| Struktur Organisasi | otomatis dari jabatan & regu: Project Leader, lalu tiap bagian dengan koordinator dan anggotanya |
+
+**Isi Laporan Integritas Layanan Publik:** Sampul · Lembar Pengesahan · Laporan Gratifikasi, KKN, Konflik
+Kepentingan, dst. · Laporan Respon Layanan Publik. Bulan tanpa kejadian tercetak **NIHIL** tanpa perlu diisi.
+
+- **Data Tenaga Kerja** (`/project-leader/input/tenaga-kerja`): satu tabel data pribadi, BPJS & DPLK semua
+  tenaga kerja unit; menyimpan ke `employees`, jadi tidak ada isian ganda. Blok Excel yang ditempel
+  **dicocokkan dengan nama** (urutan boleh berbeda; nama yang tidak dikenal dilaporkan). Nama, jabatan, dan
+  sertifikat tetap diubah di Master Pegawai. Hanya kolom yang berubah yang dikirim; log aktivitas mencatat nama
+  kolomnya, bukan isinya; tidak ada draft di perangkat.
+- **Tenaga kerja** = pegawai aktif unit selain Manager UL, JOF, Team Leader dan stafnya. Laporan **PLTD
+  Wua-Wua** juga memuat Tim CBM PDM UP Kendari (seperti di Excel user).
+- **Lembar bulanan** (`ProjectLeaderSheets::SHEETS`, tabel `project_leader_sheets`: unit × lembar × bulan):
+  bulan baru **melanjutkan baris bulan terakhir yang terisi** (tanggal, status, realisasi dikosongkan);
+  gratifikasi & respon layanan mulai kosong. Desktop: tabel gaya Excel (tempel, sisip baris); HP: kartu → form.
+- **Pengesahan** (§9.3): Project Leader mengajukan (**Dibuat Oleh**, langsung tertanda tangan) → **Manager UL
+  mengetahui** → FINAL. Dokumen bisa diedit (Teks/Excel) dan dimuat ulang dari data
+  (`project_leader_document_records`).
+- **Siapa yang melihat:** Project Leader unitnya, Super Admin, dan Manager UL UL-nya (hanya baca + mengetahui),
+  juga di Monitoring → Verifikasi Laporan dan Portal Manager UL. Akun kantor induk, TL, dan Koordinator **tidak**,
+  karena laporan memuat data pribadi pegawai (KTP, BPJS, rekening).
+- Format **Jadwal Meeting JPT, Hak Normatif, dan Struktur Organisasi** belum diberikan user (susunan usulan),
+  dan bagian I–III Jadwal Administrasi terpotong di gambar (diturunkan dari kriteria SLA); semuanya bisa diubah.
+
 ## 9. Laporan & Alur Pengesahan
 
 ### 9.1 Jenis laporan
@@ -1618,6 +1724,9 @@ lingkup unit).
 | Laporan Logistik & Gudang | Logistik | Office Logistik | I Sampul · II Lembar Pengesahan · III Daftar Isi · IV Jadwal · V Input |
 | Laporan PdM & Maturity Level | PdM | PIC PdM | I Sampul · II Daftar Isi · III Lembar Pengesahan · IV Jadwal · V Input |
 | Laporan Operasi / Laporan Pemeliharaan / Laporan K3 & KAM (laporan per bidang) | Akses 2 | Staf divisi | Buku menu divisi (Akses 2) sesuai urutan arsip unit — **per UL** sejak 2026-12-04: data seluruh unit aktif UL digabung dalam satu tabel tanpa sekat per unit, atas nama UL (lihat di bawah). **Laporan Operasi sejak 2026-12-22:** Sampul · Daftar Isi (tanpa Lembar Pengesahan) · Executive Summary (2 hal. grafik landscape) · Data Pembangkit Tenaga Listrik · Data Operasi (NERC-GADS) · Heat Rate, Efisiensi Thermal & SFC · Data Pemeliharaan Pembangkit · Data Gangguan Pembangkit · Rekap Penerimaan BBM · Rekap Pemakaian BBM · Rekap Pemakaian Pelumas (bab lain dilepas sementara) |
+| Laporan CBM, PDM & Maturity Level UPDK Kendari | UP Kendari | Pegawai UP Kendari | Per **semester**, tanpa alur pengesahan: Sampul · Daftar Isi (termasuk lampiran) · Resume Statistik · IK & Sertifikat · CBM & PDM · Lampiran (§8.16) |
+| Laporan Koordinator Project | Project Leader | Project Leader | Sampul · Lembar Pengesahan · Daftar Isi · Data & Formasi Tenaga Kerja · Jadwal Shift · Jadwal Meeting JPT · Jadwal Administrasi Program · Jadwal Penyampaian Laporan · Hak Normatif · BPJS · DPLK · Struktur Organisasi (§8.17) |
+| Laporan Integritas Layanan Publik | Project Leader | Project Leader | Sampul · Lembar Pengesahan · Gratifikasi & Konflik Kepentingan · Respon Layanan Publik; tanpa kejadian = NIHIL (§8.17) |
 | Resume Bulanan per modul | Semua modul | Otomatis | KPI & arah data, grafik 3D, tabel (§8.11) |
 | SLA per divisi & Laporan SLA Gabungan | Semua divisi | Otomatis (Super Admin) | Lembar SLA kontrak, pencapaian dari inputan, Denda/Tidak Denda; gabungan: sampul + 6 divisi + rekap (§8.12) |
 | Laporan UL: Pengusahaan Pembangkit, Logistik, K3L (+ PPT bulanan) | UL | Admin UL (dokumen editable) | I Sampul · II Daftar Isi · III Lembar Pengesahan · bagian per laporan (akumulasi seluruh unit, perbandingan per unit, grafik 3D) · Status Laporan & Kelengkapan Input (§8.13) |
@@ -1683,6 +1792,7 @@ editable di dalam dokumen.
 
 **Pratinjau/Unduh PDF Laporan Besar — Dibuat di Latar Belakang** — sejak 2026-12-09 (seluruh Laporan Project Operasi, Pemeliharaan, K3, Logistik, PdM; Laporan Divisi/Pengusahaan Operasi, Pemeliharaan, K3; dan Laporan UL):
 - Unit dengan data banyak membutuhkan render dompdf ±30–60 detik atau lebih, melebihi batas tunggu web server (sebelumnya muncul **504 Gateway Time-out**). Kini PDF **dibuat setelah respons terkirim** (`App\Services\Reports\BackgroundReportPdf`, Laravel `defer()`, tanpa antrean/worker), sehingga halaman pratinjau tidak pernah tertahan.
+- **Semua PDF lain** (dibuat langsung, bukan di latar belakang) juga tidak pernah menampilkan tab kosong (2026-12-23): tab baru menampilkan lembar berkilau sampai PDF siap, dan Unduh PDF menampilkan kartu tunggu di halaman yang sama.
 - Selama dibuat, pratinjau (iframe), tab baru, maupun **Unduh PDF** menampilkan halaman tunggu (`reports/pdf-waiting.blade.php`) dengan penghitung waktu yang memeriksa status tiap ±2 detik lalu **otomatis menampilkan/mengunduh PDF** begitu siap. Bila gagal, tampil pesan dan tombol **Coba lagi**.
 - PDF jadi **disimpan permanen** di `storage/app/private/report-pdfs/{laporan}/{kunci}.pdf`. Kunci = hash seluruh isi yang dicetak (HTML, CSS, versi template, lampiran), sehingga peninjau berikutnya dalam alur pengesahan berjenjang mendapat PDF **seketika**. Setiap perubahan data/dokumen/tanda tangan/lampiran otomatis membuat file baru, dan file lama dihapus.
 - **Satu render per laporan dalam satu waktu** (kunci atomik di cache), meskipun banyak pengguna membukanya bersamaan.
@@ -1756,6 +1866,13 @@ Draft ──Ajukan──▶ Diajukan ──Verifikasi (Koordinator)──▶ Ver
 - Diajukan oleh Staf divisi → **Menyetujui** Team Leader → **Mengesahkan**
   Manager UL. Tanpa Koordinator, Project Leader, maupun Office.
 - Status setelah diajukan: "Diajukan — Menunggu Persetujuan Team Leader".
+
+**Laporan milik Project Leader** (§8.17: Koordinator Project & Integritas Layanan Publik)
+
+```text
+Draft ──Ajukan (Project Leader, "Dibuat Oleh")──▶ Disetujui ──Ketahui (Manager UL)──▶ Final
+                    └────────────── Tolak (Manager UL) ──▶ Ditolak — Perlu Perbaikan
+```
 
 **Laporan UL** (§8.13, tabel & servis terpisah: `ul_report_*`, `UlReportWorkflow`)
 
@@ -1998,6 +2115,8 @@ Tabel modul (ringkas, semua ber-`unit_id`):
 | Logistik | `logistik_jadwal_rows`, `logistik_form_rows`, `logistik_rekomendasis`, `logistik_instruksi_kerjas`, `logistik_document_records` |
 | PdM | `pdm_jadwal_harians`, `pdm_jadwal_patrol_checks`, `pdm_jadwal_meetings`, `pdm_jadwal_meta`, `pdm_kesiapan_apds`, `pdm_sample_monitorings` (+ items), `pdm_permit_to_works`, `pdm_form_documents` (+ items), `pdm_realisasi_prediktifs`, `pdm_instruksi_kerjas`, `pdm_document_records` |
 | Fuel Facility | `fuel_facility_bbm_receipts` (formulir penerimaan BBM Via Mobil & Via Kapal beserta detail 3 kompartemen) |
+| UP Kendari | `up_kendari_jadwal_sheets`, `up_kendari_jadwal_rows` (unit × tahun: minggu rencana & realisasi), `up_kendari_formulir_records`, `up_kendari_project_records` (semua Input Project, kolom JSON `data`/`specs`/`files`), `up_kendari_document_records` (laporan per semester) |
+| Project Leader | `project_leader_sheets` (unit × lembar × bulan, kolom JSON `rows`), `project_leader_document_records` (dua laporan per bulan); data tenaga kerja di `employees` & `employee_certificates.valid_until` |
 
 Aturan data:
 - Hasil kalkulasi tidak disimpan sebagai input; yang disimpan hanya koreksi.
@@ -2014,7 +2133,7 @@ Aturan data:
 | WPC PLN (WO/SR) | Akses WO/SR hanya lewat interface `WorkOrderSource`; `ManualWorkOrderSource` aktif, `WpcWorkOrderSource` placeholder; kolom `source` manual/wpc; config WPC kosong | Ganti binding ke WPC setelah detail DB/skema/kredensial diterima — tanpa ubah controller/laporan; jangan hardcode IP |
 | Logsheet → data harian Operasi | `LogsheetAggregator` (TODO) + kolom `daily_engine_reports.source` (manual/logsheet) | Tarik beban puncak, stand kWh, jam, flow IN/OUT otomatis — hanya bila diminta |
 | Form logsheet jenis mesin lain (PLTM/PLTG, unit lain) | Template Cummins (bawaan) & Mirrlees (PLTD Poasia) | Super Admin menambah template di menu Template Form Mesin sesuai form unit |
-| Opname BBM, Pelumas, kWh | Input harian berjalan | PDF/Excel, rekap bulanan, dan (bila diminta) tautan ke Persediaan/Stand kWh Pengusahaan |
+| Opname BBM, Pelumas, kWh | Input harian, PDF/Excel harian dan tabel bulanan (layar) berjalan | PDF rekap bulanan dan (bila diminta) tautan ke Persediaan/Stand kWh Pengusahaan |
 | Log Sheet PdM | Kartu "Segera Hadir" | Bangun input |
 | Modul Project & Laporan Unit/Project | Permission ada | Perencanaan, progres, milestone, ekspor |
 | Laporan resmi PLN 1–14 (Operasi) | Belum | Tambah lewat report registry |
@@ -2388,6 +2507,16 @@ Aturan data:
 | 2026-12-23 | **Logo PLN tampil seketika.** Logo di layar aplikasi (splash & Beranda HP, Portal, Login, halaman error & maintenance) memakai salinan kecil (10 KB, sebelumnya 131 KB) yang tertanam di kode sehingga tergambar bersama halamannya. Motif dan karakter petugas di header Beranda HP disiapkan sejak splash dan langsung tampil saat kembali ke Beranda. Dokumen, PDF, dan Excel tetap memakai `public/logo/sidebar-logo.png` ukuran penuh. |
 | 2026-12-23 | **Input Work Order & Service Request seperti Excel (desktop)**: tidak ada lagi jendela Create/Edit; semua kolom diketik langsung di tabel, dengan baris kosong yang selalu siap di bawah data. Jenis, Mesin, Work Group, Status, Siklus, Waiting dan Kategori memakai dropdown aplikasi (bukan `<select>` HTML). Blok dari Excel ditempel mulai dari sel yang diklik dan menambah baris sendiri bila lebih panjang; uraian beberapa baris, judul kolom yang ikut tersalin, tanggal `dd/mm/yyyy` / `3-Des-26`, serta kode atau nama (huruf besar/kecil bebas) dikenali. Nilai yang tidak dikenal, nomor kosong dan nomor dobel ditandai merah dan harus diperbaiki sebelum tersimpan. Material/Jasa diisi di tabel kecil di bawahnya. Data baru tersimpan saat **Simpan**. Tampilan HP dan cara server menyimpan tidak berubah. |
 | 2026-12-23 | **Formulir Pemeliharaan langsung ke isian (HP & desktop)**: blok *Data Mesin* (Merk, Type, No. Seri, No. Mesin, Daya, RPM) tidak lagi tampil di ke-10 Formulir Pemeliharaan karena datanya statis; cukup nama mesin di judul dan pilihan Mesin. *Jumlah Silinder* pindah ke judul tabel per silinder. Data mesin tetap diambil dari Master Mesin, ikut tersimpan, dan tetap tercetak di PDF. Tiga Formulir PdM (Tekanan Pembakaran, Vibrasi, Kualitas Pelumas) tidak berubah. |
+| 2026-12-23 | **Start Stop Engine & Opname BBM/Pelumas/kWh: Excel, PDF dan salin-tempel (desktop)**. Tombol Simpan · Excel · PDF berdampingan di kartu filter seperti halaman lain (route baru `operator.start-stop.pdf`, `operator.opname-{bbm,pelumas,kwh}.pdf`; Excel mengikuti tata letak PDF). Data dari Excel bisa ditempel langsung ke tabel; di Start Stop, sel yang tidak dikenali ditandai merah dan harus diperbaiki sebelum disimpan (`lib/start-stop-paste.ts`) (§8.1) |
+| 2026-12-23 | **Logsheet, Opname BBM/Pelumas/kWh & Lembar Mutasi: tabel sebulan → Detail di desktop, untuk semua akun**. Tidak perlu lagi mengganti tanggal satu per satu untuk memeriksa; lihat §8.1. Data dari prop `month_list` (trait `ListsByMonth`), tanpa tabel baru dan tanpa perubahan hak akses; HP tetap seperti sebelumnya. Bagian "Riwayat Lembar" di Lembar Mutasi desktop digantikan tabel ini |
+| 2026-12-23 | **HP: data dan tombol terasa lebih halus**. Kartu pada daftar input muncul berurutan (naik halus lalu melambat, paling lama ±1 detik) di semua modul; layar formulir naik dari bawah; semua tombol, kartu dan tab terasa tertekan saat disentuh lalu memantul halus (`lib/press-feedback.ts`, `list-rise` & `screen-rise` di `app.css`). Mengikuti pengaturan "kurangi animasi" di HP; desktop tidak berubah |
+| 2026-12-23 | **Kerangka berkilau (skeleton shimmer) saat memuat; tidak ada lagi halaman kosong** (desktop & HP). PDF yang dibuka di tab baru langsung menampilkan lembar berkilau "Menyiapkan PDF…" dengan hitungan detik sampai dokumennya siap; **Unduh PDF** menampilkan kartu tunggu di halaman yang sama (bisa **Batal**), lalu berkas terunduh dengan nama aslinya. Pindah halaman yang butuh lebih dari ±¼ detik menampilkan kerangka halaman berikutnya (sidebar & header tetap), dan pembukaan pertama / muat ulang aplikasi menampilkan kerangka sampai aplikasi siap. Hak akses, isi PDF dan Excel tidak berubah. Middleware `ShowPdfWaitingPage`, `reports/pdf-loading`, `partials/boot-outline`, `lib/pdf-download.ts`, `components/{pdf-download-overlay,page-loading}.tsx`; test `PdfWaitingPageTest` |
+| 2026-12-23 | **Master Pegawai: kontrak, data pribadi, ijazah & sertifikat** (§7.4). Kolom baru dikosongkan dulu. Berkas disimpan di disk privat `pegawai/{id}` dan dibuka lewat route berizin (`admin.employees.diploma` / `.certificate`). Migrasi `2026_12_23_070000_add_personal_data_to_employees_table` (tabel baru `employee_certificates`); enum `ContractStatus`, `EducationLevel`; test `EmployeePersonalDataTest` |
+| 2026-12-23 | **Animasi setelah login diganti lingkaran** (menggantikan animasi logo PLN 2026-12-22, asetnya dihapus). Dua lingkaran tipis menggambar dirinya sampai menutup, lalu membuka seperti diafragma dan menampakkan Beranda; ±2 detik, latar putih, desktop & HP. Tetap sekali per login, bisa dilewati (ketuk/klik, Esc, Enter), tidak tampil bila login gagal, muat ulang, Pindah Akun, atau mode kurangi animasi |
+| 2026-12-23 | **Struktur unit UP Kendari: Project & Tim CBM PDM** (§4). Enam Officer CBM, PDM & MATLEV PLTD Wua-Wua **dipindahkan** ke unit UP Kendari: data pegawai & akun yang sama (e-mail login dan kata sandi tetap), jabatan baru, role Koordinator PdM Wua-Wua diganti Pegawai UP Kendari; yang belum punya akun/data pegawai dibuatkan (kata sandi awal `password`). Riwayat jadwal, absen & laporan di Wua-Wua tidak diubah; Agung Saputra tetap di Wua-Wua. Jadwal Non-Shift UP Kendari berurutan menurut struktur. Migrasi `2026_12_23_080000_move_project_and_cbm_pdm_team_to_up_kendari`; test `UpKendariStructureTest` |
+| 2026-12-24 | **Menu kerja UP Kendari: Jadwal, Formulir, dan Dashboard** (§8.16). Tiga jadwal tahunan unit × minggu (CBM Quarterly, Tim CBM PDM & Matlev, Kualitas Air Pendingin) dengan baris dari Master Unit per UL, lima formulir pengukuran (oli, air, tekanan pembakaran, vibrasi, kebisingan) dengan foto, dan dashboard tersendiri dari data itu. Tanpa tanda tangan; GAP/STATUS diketik; Air Pendingin 2027 bulan Okt–Des dan sebagian Tim CBM 2027 dikosongkan karena gambarnya terpotong. Izin baru `up_kendari.jadwal|formulir.view|write` diberikan lewat migrasi `syncWithoutDetaching` |
+| 2026-12-24 | **Input Project & Laporan CBM, PDM & Maturity Level UP Kendari** (§8.16). Enam input (Tim Maturity Level, Data Teknis & Peralatan, Daftar IK, Sertifikat Kompetensi, Sertifikat Peralatan, Dokumentasi & Lampiran) dan satu laporan per semester dengan sampul Laporan Project, Daftar Lampiran disatukan ke Daftar Isi, Resume Statistik bergrafik, serta PDF lampiran digabung otomatis. Satu data peralatan dipakai bab 1.3 dan 2.1.1; berkas disimpan privat. Lampiran 3.9 Kebisingan dan 2.4.6 ditambahkan agar formulirnya ikut tercetak. Izin baru `up_kendari.project|laporan.view|write` |
+| 2026-12-24 | **Laporan Koordinator Project & Laporan Integritas Layanan Publik (Project Leader)** (§8.17). Dua laporan bulanan per unit dengan sampul Laporan Project, disahkan Project Leader → Manager UL, dibuka dari menu Laporan (grup Project Leader). Agar inputan tidak bertambah: formasi, absensi, penyampaian laporan, BPJS, DPLK, dan struktur organisasi ditarik otomatis; data pegawai diisi di satu lembar **Data Tenaga Kerja** yang menyimpan langsung ke **Master Pegawai** (kolom baru KPJ, Kode TK, BPJS Kesehatan, Rekening DPLK, dan masa berlaku sertifikat; semuanya kosong sampai diisi user) dan menerima tempelan Excel yang dicocokkan dengan nama; lima lembar bulanan melanjutkan isi bulan sebelumnya. Izin baru `project_leader.view|write` diberikan lewat migrasi `syncWithoutDetaching` |
 
 ## 17. Standar Teknis
 

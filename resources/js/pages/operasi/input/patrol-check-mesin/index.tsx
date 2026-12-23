@@ -1240,7 +1240,7 @@ function MonthlyPatrolCheckView({
                                 {systems.map((group) => (
                                     <div
                                         key={group.system}
-                                        className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3"
+                                        className="list-rise flex flex-col gap-2 rounded-xl border border-border bg-card p-3"
                                     >
                                         <p className="text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">
                                             {group.system}

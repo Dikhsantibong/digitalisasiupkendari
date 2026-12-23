@@ -34,7 +34,10 @@ export type LogsheetReviewTableRow = {
         | 'waiting_tl'
         | 'waiting_koordinator'
         | 'today'
-        | 'before_review';
+        | 'before_review'
+        /** A day without any logsheet: its machines all left standby / out, or nothing entered. */
+        | 'resting'
+        | 'empty';
     can_review: boolean;
     approve_unit_ids?: number[];
     koordinator: LogsheetReviewApprovalMark;
@@ -55,6 +58,8 @@ export type LogsheetReviewTableData = {
         unapproved_total: number;
     };
     rows: LogsheetReviewTableRow[];
+    /** The month's days up to today without a logsheet (desktop review list only). */
+    empty_days?: LogsheetReviewTableRow[];
     review_url: string;
     stage: 'koordinator' | 'tl' | null;
     /** "TL Ophar" for a unit led by a TL Ophar (PLTD Langara), user 2026-12-22. */

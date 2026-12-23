@@ -1,6 +1,6 @@
 import { Head, router } from '@inertiajs/react';
 import { Plus, Save, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
 import { ExportActions } from '@/components/export-actions';
@@ -18,6 +18,7 @@ import {
 } from '@/components/operasi/filter-select';
 import { PageHeader } from '@/components/page-header';
 import { PdmCellSelect } from '@/components/pdm/cell-select';
+import { SELECTED_ATTR } from '@/components/sheet-clipboard';
 import { Button } from '@/components/ui/button';
 import {
     Select,
@@ -27,6 +28,12 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { readStartStopBlock } from '@/lib/start-stop-paste';
+import type {
+    PastedRun,
+    StartStopColumn,
+    StartStopField,
+} from '@/lib/start-stop-paste';
 import { cn } from '@/lib/utils';
 
 type Penyebab = 'normal' | 'gangguan';
@@ -40,6 +47,8 @@ type Row = {
     penyebab_stop: Penyebab;
     keterangan: string;
     input_by: string | null;
+    /** Pasted texts that could not be read, by field: shown in red until corrected. */
+    unread?: PastedRun['unread'];
 } & Record<TimeKey, string>;
 
 export type StartStopSheetData = {
@@ -49,7 +58,7 @@ export type StartStopSheetData = {
     period_label: string;
     days_in_month: number;
     machines: { id: number; name: string }[];
-    rows: (Omit<Row, 'key'> & { id: number })[];
+    rows: (Omit<Row, 'key' | 'unread'> & { id: number })[];
     penyebab: Record<Penyebab, string>;
     today: string;
     can_write: boolean;
@@ -64,11 +73,8 @@ type Props = StartStopSheetData & {
     description?: string;
     /** The filter's unit label ("Unit" / "Unit Layanan (UL)"). */
     unitLabel?: string;
-    /**
-     * Akses 2 (Pengusahaan): the PDF route with the filters. When given, Simpan
-     * sits with Excel & PDF at the end of the filter card instead of the header.
-     */
-    pdfUrl?: string;
+    /** The PDF route with the filters; Simpan, Excel & PDF sit at the end of the filter card. */
+    pdfUrl: string;
 };
 
 const TIMES: [TimeKey, string][] = [
@@ -82,6 +88,30 @@ const YEARS = Array.from(
     (_, i) => new Date().getFullYear() - 4 + i,
 );
 const NUMBER = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 });
+
+const FIELD_LABELS: Record<StartStopField, string> = {
+    tanggal: 'tanggal',
+    engine_id: 'mesin',
+    start_time: 'jam start',
+    cbg_on: 'jam CBG on',
+    cbg_off: 'jam CBG off',
+    stop_time: 'jam stop',
+    penyebab_stop: 'penyebab stop',
+    keterangan: 'keterangan',
+};
+
+/** The pasted texts of a row that could not be read, except those now replaced. */
+const stillUnread = (
+    row: Row,
+    replaced: object,
+    unread: PastedRun['unread'] = {},
+): Row['unread'] => {
+    const left = Object.entries(row.unread ?? {}).filter(
+        ([field]) => !(field in replaced),
+    );
+
+    return { ...Object.fromEntries(left), ...unread };
+};
 
 let nextKey = 0;
 const toRow = (row: StartStopSheetData['rows'][number]): Row => ({
@@ -151,6 +181,7 @@ export function StartStopSheet({
     // Phone: the row whose form is open on its own screen.
     const [editingKey, setEditingKey] = useState<string | null>(null);
     const [dirtyBeforeAdd, setDirtyBeforeAdd] = useState(false);
+    const tableRef = useRef<HTMLTableElement>(null);
     const dateOf = (day: number) => `${prefix}-${String(day).padStart(2, '0')}`;
     const machineName = (id: number | null) =>
         machines.find((m) => m.id === id)?.name ?? '';
@@ -173,29 +204,31 @@ export function StartStopSheet({
     const update = (key: string, patch: Partial<Row>) => {
         setRows((current) =>
             current.map((row) =>
-                row.key === key ? { ...row, ...patch } : row,
+                row.key === key
+                    ? { ...row, ...patch, unread: stillUnread(row, patch) }
+                    : row,
             ),
         );
         setDirty(true);
     };
 
+    const blankRow = (tanggal: string): Row => ({
+        id: null,
+        key: `new-${++nextKey}`,
+        tanggal,
+        engine_id: machines.length === 1 ? machines[0].id : null,
+        start_time: '',
+        cbg_on: '',
+        cbg_off: '',
+        stop_time: '',
+        penyebab_stop: 'normal',
+        keterangan: '',
+        input_by: null,
+    });
+
     const addRow = (tanggal: string) => {
-        setRows((current) => [
-            ...current,
-            {
-                id: null,
-                key: `new-${++nextKey}`,
-                tanggal,
-                engine_id: machines.length === 1 ? machines[0].id : null,
-                start_time: '',
-                cbg_on: '',
-                cbg_off: '',
-                stop_time: '',
-                penyebab_stop: 'normal',
-                keterangan: '',
-                input_by: null,
-            },
-        ]);
+        const row = blankRow(tanggal);
+        setRows((current) => [...current, row]);
         setDirty(true);
     };
 
@@ -219,6 +252,17 @@ export function StartStopSheet({
     };
 
     const save = (onSaved?: () => void) => {
+        const unread = rows.flatMap((row) => Object.entries(row.unread ?? {}));
+
+        if (unread.length > 0) {
+            const [field, value] = unread[0];
+            toast.error(
+                `${unread.length} sel merah belum bisa dibaca, mis. ${FIELD_LABELS[field as StartStopField]} "${value}". Perbaiki dulu, lalu simpan.`,
+            );
+
+            return;
+        }
+
         setSaving(true);
         setErrors({});
         router.post(
@@ -262,8 +306,13 @@ export function StartStopSheet({
     };
 
     const indexOf = (row: Row) => rows.indexOf(row);
-    const errorOf = (row: Row, field: string) =>
-        errors[`rows.${indexOf(row)}.${field}`];
+    const errorOf = (row: Row, field: string) => {
+        const unread = row.unread?.[field as StartStopField];
+
+        return unread !== undefined
+            ? `"${unread}" tidak dikenali sebagai ${FIELD_LABELS[field as StartStopField]}`
+            : errors[`rows.${indexOf(row)}.${field}`];
+    };
     const totalHours = rows.reduce(
         (total, row) => total + (runHours(row.start_time, row.stop_time) ?? 0),
         0,
@@ -271,6 +320,170 @@ export function StartStopSheet({
     const gangguanCount = rows.filter(
         (row) => row.penyebab_stop === 'gangguan',
     ).length;
+    // Desktop: the saved runs by tanggal, new ones under them in the order typed, so a pasted
+    // block never lands on (or jumps between) the saved runs.
+    const sorted = [
+        ...rows
+            .filter((row) => row.id !== null)
+            .sort((a, b) =>
+                a.tanggal === b.tanggal ? 0 : a.tanggal < b.tanggal ? -1 : 1,
+            ),
+        ...rows.filter((row) => row.id === null),
+    ];
+
+    /** A pasted run over a row; what the block does not hold stays. */
+    const applyRun = (row: Row, { values, unread }: PastedRun): Row => {
+        const { engine_id: engine, penyebab_stop: cause, ...texts } = values;
+
+        return {
+            ...row,
+            ...texts,
+            ...(engine !== undefined && {
+                engine_id: engine === '' ? null : Number(engine),
+            }),
+            ...(cause !== undefined && {
+                penyebab_stop: cause === 'gangguan' ? 'gangguan' : 'normal',
+            }),
+            unread: stillUnread(row, values, unread),
+        };
+    };
+
+    /**
+     * Ctrl+V on the desktop sheet: a block copied from Excel goes down and
+     * right from the focused / selected cell, on into new rows; one value on a
+     * selected block fills it. Selecting and Ctrl+C come from SheetClipboard
+     * (AppLayout, SHEET_CLIPBOARD_PAGES).
+     */
+    const onPaste = useEffectEvent((event: ClipboardEvent) => {
+        const cellOf = (node: Element | null) => {
+            const td = node?.closest<HTMLElement>('td[data-run-col]');
+
+            return td && tableRef.current?.contains(td)
+                ? {
+                      key: td.dataset.runKey!,
+                      column: td.dataset.runCol as StartStopColumn,
+                  }
+                : null;
+        };
+        const active = document.activeElement;
+        const activeCell = cellOf(active);
+        const text = event.clipboardData?.getData('text/plain') ?? '';
+
+        if (
+            compact ||
+            !can_write ||
+            text === '' ||
+            (active !== null && active !== document.body && !activeCell)
+        ) {
+            return;
+        }
+
+        const selected = [
+            ...(tableRef.current?.querySelectorAll(
+                `td[data-run-col][${SELECTED_ATTR}]`,
+            ) ?? []),
+        ].flatMap((td) => cellOf(td) ?? []);
+        const start = selected[0] ?? activeCell;
+
+        if (!start) {
+            return;
+        }
+
+        const single = !/[\t\n]/.test(text.replace(/\r?\n$/, ''));
+
+        if (single && selected.length === 0 && start.column === 'keterangan') {
+            // Plain text into a text cell: the browser's own paste, at the caret.
+            return;
+        }
+
+        event.preventDefault();
+        event.stopPropagation();
+
+        const read = (column: StartStopColumn) =>
+            readStartStopBlock(text, column, machines, penyebab);
+        const changes = new Map<string, PastedRun>();
+        const added: PastedRun[] = [];
+
+        if (single && selected.length > 0) {
+            selected.forEach(({ key, column }) => {
+                const [run] = read(column);
+                const known = changes.get(key);
+                changes.set(key, {
+                    values: { ...known?.values, ...run.values },
+                    unread: { ...known?.unread, ...run.unread },
+                });
+            });
+        } else {
+            const first = sorted.findIndex((row) => row.key === start.key);
+
+            read(start.column).forEach((run, index) => {
+                const row = sorted[first + index];
+
+                if (row) {
+                    changes.set(row.key, run);
+                } else if (
+                    Object.values(run.values).some(
+                        (value) => value !== '' && value !== 'normal',
+                    )
+                ) {
+                    added.push(run);
+                }
+            });
+        }
+
+        const runs = [...changes.values(), ...added];
+        const cells = runs.reduce(
+            (sum, run) => sum + Object.keys(run.values).length,
+            0,
+        );
+
+        if (cells === 0) {
+            return;
+        }
+
+        // A new row without a tanggal of its own takes the one above it.
+        const last = sorted[sorted.length - 1];
+        let tanggal = changes.get(last.key)?.values.tanggal ?? last.tanggal;
+        const created = added.map((run) => {
+            tanggal = run.values.tanggal ?? tanggal;
+
+            return applyRun(blankRow(tanggal), run);
+        });
+
+        setRows((current) => [
+            ...current.map((row) => {
+                const run = changes.get(row.key);
+
+                return run ? applyRun(row, run) : row;
+            }),
+            ...created,
+        ]);
+        setErrors({});
+        setDirty(true);
+
+        const unread = runs.reduce(
+            (sum, run) => sum + Object.keys(run.unread).length,
+            0,
+        );
+
+        if (unread > 0) {
+            toast.warning(
+                `${runs.length} baris ditempel, ${unread} sel tidak dikenali (merah). Perbaiki dulu sebelum Simpan.`,
+            );
+        } else if (!single || selected.length > 0) {
+            toast.success(
+                `${runs.length} baris ditempel${created.length > 0 ? ` (${created.length} baris baru)` : ''}. Periksa, lalu tekan Simpan.`,
+            );
+        }
+    });
+
+    useEffect(() => {
+        const paste = (event: ClipboardEvent) => onPaste(event);
+        // Before SheetClipboard's own paste, which only fills existing input fields.
+        document.addEventListener('paste', paste, true);
+
+        return () => document.removeEventListener('paste', paste, true);
+    }, []);
 
     if (compact) {
         // Phone (user, 2026-11-26): the month's start/stop as cards; Tambah / a card opens its form on its own
@@ -520,10 +733,6 @@ export function StartStopSheet({
         );
     }
 
-    const sorted = [...rows].sort((a, b) =>
-        a.tanggal === b.tanggal ? 0 : a.tanggal < b.tanggal ? -1 : 1,
-    );
-
     return (
         <>
             <Head title={title} />
@@ -533,25 +742,6 @@ export function StartStopSheet({
                     description={
                         description ??
                         `Jam start, CBG on, CBG off dan stop setiap mesin — ${unit.name} · ${period_label}. Stop karena gangguan dihitung ke Jumlah Kali Gangguan.`
-                    }
-                    actions={
-                        can_write && !pdfUrl ? (
-                            <div className="flex flex-wrap items-center gap-3">
-                                {dirty && (
-                                    <span className="text-[13px] text-amber-600">
-                                        Ada perubahan belum disimpan.
-                                    </span>
-                                )}
-                                <Button
-                                    onClick={() => save()}
-                                    disabled={saving || !dirty}
-                                    className="gap-1.5"
-                                >
-                                    <Save className="size-4" />
-                                    {saving ? 'Menyimpan…' : 'Simpan'}
-                                </Button>
-                            </div>
-                        ) : undefined
                     }
                 />
 
@@ -597,33 +787,30 @@ export function StartStopSheet({
                             <b className="text-rose-600">{gangguanCount}×</b>
                         </span>
                     </div>
-                    {pdfUrl && (
-                        <ExportActions
-                            pdfUrl={pdfUrl}
-                            name={title}
-                            dirty={dirty}
-                        >
-                            {dirty && (
-                                <span className="text-[13px] text-amber-600">
-                                    Ada perubahan belum disimpan.
-                                </span>
-                            )}
-                            {can_write && (
-                                <Button
-                                    onClick={() => save()}
-                                    disabled={saving || !dirty}
-                                    className="gap-1.5"
-                                >
-                                    <Save className="size-4" />
-                                    {saving ? 'Menyimpan…' : 'Simpan'}
-                                </Button>
-                            )}
-                        </ExportActions>
-                    )}
+                    <ExportActions pdfUrl={pdfUrl} name={title} dirty={dirty}>
+                        {dirty && (
+                            <span className="text-[13px] text-amber-600">
+                                Ada perubahan belum disimpan.
+                            </span>
+                        )}
+                        {can_write && (
+                            <Button
+                                onClick={() => save()}
+                                disabled={saving || !dirty}
+                                className="gap-1.5"
+                            >
+                                <Save className="size-4" />
+                                {saving ? 'Menyimpan…' : 'Simpan'}
+                            </Button>
+                        )}
+                    </ExportActions>
                 </div>
 
                 <div className="overflow-x-auto rounded-md border border-border bg-card">
-                    <table className="w-full min-w-[1100px] border-collapse border-2 border-black text-xs dark:border-white">
+                    <table
+                        ref={tableRef}
+                        className="w-full min-w-[1100px] border-collapse border-2 border-black text-xs dark:border-white"
+                    >
                         <thead>
                             <tr>
                                 <th rowSpan={2} className={cn(xlTh, 'w-10')}>
@@ -721,7 +908,11 @@ export function StartStopSheet({
                                         >
                                             {number + 1}
                                         </td>
-                                        <Cell error={errorOf(row, 'tanggal')}>
+                                        <Cell
+                                            run={row.key}
+                                            column="tanggal"
+                                            error={errorOf(row, 'tanggal')}
+                                        >
                                             <input
                                                 type="date"
                                                 min={dateOf(1)}
@@ -737,11 +928,17 @@ export function StartStopSheet({
                                                 aria-label="Tanggal"
                                             />
                                         </Cell>
-                                        <Cell error={errorOf(row, 'engine_id')}>
+                                        <Cell
+                                            run={row.key}
+                                            column="engine_id"
+                                            dropdown
+                                            error={errorOf(row, 'engine_id')}
+                                        >
                                             <PdmCellSelect
-                                                value={machineName(
-                                                    row.engine_id,
-                                                )}
+                                                value={
+                                                    row.unread?.engine_id ??
+                                                    machineName(row.engine_id)
+                                                }
                                                 onChange={(name) =>
                                                     update(row.key, {
                                                         engine_id:
@@ -763,6 +960,8 @@ export function StartStopSheet({
                                         {TIMES.map(([key, label]) => (
                                             <Cell
                                                 key={key}
+                                                run={row.key}
+                                                column={key}
                                                 error={errorOf(row, key)}
                                             >
                                                 <input
@@ -781,6 +980,8 @@ export function StartStopSheet({
                                             </Cell>
                                         ))}
                                         <td
+                                            data-run-key={row.key}
+                                            data-run-col="jam"
                                             className={cn(
                                                 xlTd,
                                                 'bg-emerald-50 px-1.5 text-center font-semibold text-emerald-900 tabular-nums dark:bg-emerald-950/40 dark:text-emerald-200',
@@ -790,9 +991,18 @@ export function StartStopSheet({
                                                 ? NUMBER.format(hours)
                                                 : ''}
                                         </td>
-                                        <td className={xlTd}>
+                                        <Cell
+                                            run={row.key}
+                                            column="penyebab_stop"
+                                            dropdown
+                                            error={errorOf(
+                                                row,
+                                                'penyebab_stop',
+                                            )}
+                                        >
                                             <PdmCellSelect
                                                 value={
+                                                    row.unread?.penyebab_stop ??
                                                     penyebab[row.penyebab_stop]
                                                 }
                                                 onChange={(label) =>
@@ -815,8 +1025,12 @@ export function StartStopSheet({
                                                 )}
                                                 disabled={!can_write}
                                             />
-                                        </td>
-                                        <td className={xlTd}>
+                                        </Cell>
+                                        <Cell
+                                            run={row.key}
+                                            column="keterangan"
+                                            error={errorOf(row, 'keterangan')}
+                                        >
                                             <input
                                                 value={row.keterangan}
                                                 onChange={(e) =>
@@ -837,7 +1051,7 @@ export function StartStopSheet({
                                                 )}
                                                 aria-label="Keterangan"
                                             />
-                                        </td>
+                                        </Cell>
                                         {can_write && (
                                             <td
                                                 className={cn(
@@ -896,7 +1110,7 @@ export function StartStopSheet({
                 </div>
 
                 {can_write && (
-                    <div>
+                    <div className="flex flex-wrap items-center gap-3">
                         <Button
                             variant="outline"
                             size="sm"
@@ -912,6 +1126,10 @@ export function StartStopSheet({
                             <Plus className="size-4" />
                             Tambah Baris
                         </Button>
+                        <p className="text-[12px] text-muted-foreground">
+                            Dari Excel: tekan Tambah Baris, klik sel Tanggal di
+                            baris baru, lalu Ctrl+V. Baris bertambah sendiri.
+                        </p>
                     </div>
                 )}
             </div>
@@ -919,14 +1137,44 @@ export function StartStopSheet({
     );
 }
 
-function Cell({ error, children }: { error?: string; children: ReactNode }) {
+/** A cell of a run, found again by the paste through its data attributes. */
+function Cell({
+    run,
+    column,
+    error,
+    dropdown = false,
+    children,
+}: {
+    run: string;
+    column: StartStopField;
+    error?: string;
+    /** Opens on click instead of on press, so a block can be dragged from it. */
+    dropdown?: boolean;
+    children: ReactNode;
+}) {
     return (
         <td
+            data-run-key={run}
+            data-run-col={column}
             className={cn(
                 xlTd,
                 error && 'bg-destructive/10 ring-1 ring-destructive ring-inset',
             )}
             title={error}
+            onPointerDownCapture={
+                dropdown ? (event) => event.stopPropagation() : undefined
+            }
+            onClickCapture={
+                dropdown
+                    ? (event) => {
+                          if (event.shiftKey) {
+                              // Shift+click selects a block up to this cell.
+                              event.preventDefault();
+                              event.stopPropagation();
+                          }
+                      }
+                    : undefined
+            }
         >
             {children}
         </td>

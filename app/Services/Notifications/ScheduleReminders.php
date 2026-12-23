@@ -79,7 +79,7 @@ class ScheduleReminders
                     ->pluck('name', 'id');
 
                 foreach ($byUnit as $module => $units) {
-                    [$moduleLabel, $writePermission, , $hubRoute] = ScheduleCatalog::MODULES[$module];
+                    [$moduleLabel, $writePermission, , $hubRoute] = ScheduleCatalog::module($module);
 
                     foreach ($units as $unitId => $items) {
                         $recipients = $dueDigestUsers->filter(

@@ -64,3 +64,11 @@ Phone shell only. `lib/shell-motion.ts` `SHELL_MOTION.{open,close,page,back,tab}
 - Without View Transitions (older browser, phone back button) the home views use `motion-safe:animate-shell-in` (fill `backwards`: a lasting transform would break the sticky search bar). Reduced motion skips the transition.
 - Beranda's `router.reload({ only: ['beranda'] })` must keep `preserveUrl: true`: its late answer otherwise puts /dashboard back and throws the user out of Semua Menu.
 - Pictures on a home view must be paintable at once: `PlnLogo` (components/pln-logo.tsx, inlined 10 KB copy) instead of `/logo/sidebar-logo.png` on app screens, `keepImage()` (lib/keep-image.ts) + `decoding="sync"` for the header pattern & mascot. Documents, PDF and Excel keep the full PNG.
+
+## Lists rise in, controls answer the touch (user, 2026-12-23: "easy in premium", "feel premium saat klik")
+Phone only; end of app.css + `lib/press-feedback.ts`.
+- `list-rise` goes on the card itself (not a wrapper: the stagger is `:nth-child`). MobileEntryCard, MobileRecordList, row-editor, compact-rows, day/timeline forms and MobileTableCards rows already have it; a page with hand-made phone cards adds the class. Nested ones don't play. compact-rows drops it while searching.
+- It plays when a card is mounted: keep stable keys, or every keystroke replays it. Keep fill `backwards` and only a `0%` keyframe (cards may have their own opacity).
+- `screen-rise` is MobileFormScreen's entrance.
+- `installPressFeedback()` runs once in the shell: any button / link / tab / option sinks and springs back via the Web Animations API, without classes and without touching clicks. Opt out with `data-no-press`. Don't add new `active:scale-*`.
+- All of it is off with reduced motion.

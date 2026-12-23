@@ -19,6 +19,7 @@ import type {
 import {
     isHeadingRow,
     parseSheetClipboard,
+    placeByName,
     sheetValue,
     toIsoDate,
 } from '@/lib/input-sheet';
@@ -174,6 +175,29 @@ function SheetField({
         );
     }
 
+    if (column.type === 'check') {
+        return (
+            <button
+                type="button"
+                role="checkbox"
+                aria-checked={value !== ''}
+                aria-label={label}
+                onClick={(event) => {
+                    // Shift+click selects a block up to this cell.
+                    if (!event.shiftKey) {
+                        onChange(value === '' ? '1' : null);
+                    }
+                }}
+                className={cn(
+                    FIELD,
+                    'cursor-pointer text-center font-semibold text-primary hover:bg-primary/10 focus-visible:bg-primary/10',
+                )}
+            >
+                {value === '' ? '' : '✓'}
+            </button>
+        );
+    }
+
     if (column.type === 'select') {
         return (
             <SheetSelect
@@ -220,6 +244,8 @@ type RowProps<R> = {
     columns: SheetColumn[];
     extra?: SheetExtra<R>;
     canWrite: boolean;
+    /** Has the delete column. */
+    removable: boolean;
     placeholder: boolean;
     problems?: Record<string, string>;
     onPatch: (patch: SheetPatch) => void;
@@ -232,6 +258,7 @@ function SheetRowView<R extends SheetRowBase>({
     columns,
     extra,
     canWrite,
+    removable,
     placeholder,
     problems,
     onPatch,
@@ -259,7 +286,7 @@ function SheetRowView<R extends SheetRowBase>({
                             problem && 'bg-red-100 dark:bg-red-950',
                         )}
                     >
-                        {canWrite ? (
+                        {canWrite && !column.readOnly ? (
                             <SheetField
                                 column={column}
                                 value={value}
@@ -275,14 +302,23 @@ function SheetRowView<R extends SheetRowBase>({
                             />
                         ) : (
                             <span
+                                // Reachable, so a block can be pasted from this cell.
+                                tabIndex={canWrite ? 0 : undefined}
                                 className={cn(
                                     'block px-2 py-1.5 text-xs whitespace-pre-wrap',
+                                    canWrite &&
+                                        'min-h-8 outline-none focus-visible:bg-primary/10',
+                                    column.type === 'check' &&
+                                        'text-center font-semibold text-primary',
                                     column.center && 'text-center',
                                     column.tone?.(value),
                                 )}
                             >
-                                {column.options?.find((o) => o.value === value)
-                                    ?.label ?? value}
+                                {column.type === 'check'
+                                    ? value && '✓'
+                                    : (column.options?.find(
+                                          (o) => o.value === value,
+                                      )?.label ?? value)}
                             </span>
                         )}
                     </td>
@@ -293,7 +329,7 @@ function SheetRowView<R extends SheetRowBase>({
                     {placeholder ? null : extra.render(row)}
                 </td>
             )}
-            {canWrite && (
+            {removable && (
                 <td className="h-8 p-0 text-center" data-copy-skip>
                     {!placeholder && (
                         <button
@@ -336,6 +372,8 @@ export function InputSheet<R extends SheetRowBase>({
     onRemove,
     blankRows = BLANK_ROWS,
     empty,
+    fixed = false,
+    matchBy,
 }: {
     label: string;
     columns: SheetColumn[];
@@ -351,10 +389,15 @@ export function InputSheet<R extends SheetRowBase>({
     blankRows?: number;
     /** Read-only sheet without rows. */
     empty?: ReactNode;
+    /** The rows are given (e.g. one per employee): none are added or removed. */
+    fixed?: boolean;
+    /** The column with the name of each row: a pasted block that holds these names is laid over them, whatever its order. */
+    matchBy?: string;
 }) {
     const tableRef = useRef<HTMLTableElement>(null);
     const [waiting, setWaiting] = useState(blankRows);
-    const placeholders = canWrite
+    const removable = canWrite && !fixed;
+    const placeholders = removable
         ? Array.from({ length: waiting }, (_, index) => blank(nextKey + index))
         : [];
     const order = [...rows, ...placeholders].map((row) => row._key);
@@ -384,7 +427,7 @@ export function InputSheet<R extends SheetRowBase>({
         const patch: SheetPatch = new Map();
         const last = Math.max(...cells.map((cell) => cell.row));
 
-        for (let key = nextKey; key <= last; key++) {
+        for (let key = nextKey; key <= last && !fixed; key++) {
             patch.set(key, {});
         }
 
@@ -401,8 +444,12 @@ export function InputSheet<R extends SheetRowBase>({
      */
     const fill = (cells: Cell[], raw: string) => {
         const held = new Set(rows.map((row) => row._key));
-        const used = cells.filter((cell) => held.has(cell.row));
-        const changes = (used.length > 0 || raw === '' ? used : cells).map(
+        const typed = cells.filter(
+            (cell) =>
+                !columns.find((column) => column.key === cell.col)?.readOnly,
+        );
+        const used = typed.filter((cell) => held.has(cell.row));
+        const changes = (used.length > 0 || raw === '' ? used : typed).map(
             (cell) => ({
                 ...cell,
                 value: sheetValue(
@@ -441,6 +488,7 @@ export function InputSheet<R extends SheetRowBase>({
 
         if (
             selected.length === 0 &&
+            !column.readOnly &&
             (column.type === 'multiline' || column.type === 'text') &&
             !fromTable &&
             (column.type === 'multiline' || !text.trim().includes('\n'))
@@ -457,8 +505,37 @@ export function InputSheet<R extends SheetRowBase>({
         if (matrix.length === 1 && matrix[0].length === 1) {
             if (selected.length > 0) {
                 fill(selected, matrix[0][0]);
-            } else {
+            } else if (!column.readOnly) {
                 commit([{ ...start, value: sheetValue(column, matrix[0][0]) }]);
+            }
+
+            return;
+        }
+
+        const byName = matchBy
+            ? placeByName(
+                  matrix,
+                  columns,
+                  matchBy,
+                  rows.map((row) => ({
+                      row: row._key,
+                      name: valueOf(row, matchBy),
+                  })),
+              )
+            : null;
+
+        if (byName) {
+            if (byName.cells.length > 0) {
+                commit(byName.cells);
+                toast.success(
+                    `Data ${byName.placed} orang ditempel sesuai nama. Periksa, lalu tekan Simpan.`,
+                );
+            }
+
+            if (byName.unknown.length > 0) {
+                toast.warning(
+                    `${byName.unknown.length} nama tidak ada di lembar ini: ${byName.unknown.slice(0, 5).join(', ')}${byName.unknown.length > 5 ? ', …' : ''}`,
+                );
             }
 
             return;
@@ -477,7 +554,9 @@ export function InputSheet<R extends SheetRowBase>({
             cells.flatMap((raw, right) => {
                 const target = columns[startCol + right];
 
-                return target
+                return target &&
+                    !target.readOnly &&
+                    !(fixed && order[startRow + down] === undefined)
                     ? [
                           {
                               row:
@@ -611,7 +690,7 @@ export function InputSheet<R extends SheetRowBase>({
         40 +
         columns.reduce((sum, column) => sum + column.width, 0) +
         (extra?.width ?? 0) +
-        (canWrite ? 44 : 0);
+        (removable ? 44 : 0);
 
     return (
         <div className="overflow-hidden rounded-md border border-border bg-card">
@@ -636,7 +715,7 @@ export function InputSheet<R extends SheetRowBase>({
                             />
                         ))}
                         {extra && <col style={{ width: extra.width }} />}
-                        {canWrite && <col style={{ width: 44 }} />}
+                        {removable && <col style={{ width: 44 }} />}
                     </colgroup>
                     <thead>
                         <tr>
@@ -662,7 +741,7 @@ export function InputSheet<R extends SheetRowBase>({
                                     {extra.label}
                                 </th>
                             )}
-                            {canWrite && (
+                            {removable && (
                                 <th
                                     data-copy-skip
                                     className="sticky top-0 z-20 h-9 text-center text-[11px] shadow-[inset_0_-1px_0_#000]"
@@ -691,6 +770,7 @@ export function InputSheet<R extends SheetRowBase>({
                                 columns={columns}
                                 extra={extra}
                                 canWrite={canWrite}
+                                removable={removable}
                                 placeholder={index >= rows.length}
                                 problems={problems.get(row._key)}
                                 onPatch={onPatch}
@@ -702,18 +782,23 @@ export function InputSheet<R extends SheetRowBase>({
             </div>
             {canWrite && (
                 <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border p-2">
-                    <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setWaiting((count) => count + MORE_ROWS)}
-                    >
-                        <Plus className="size-4" />
-                        Tambah {MORE_ROWS} Baris
-                    </Button>
+                    {removable && (
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                                setWaiting((count) => count + MORE_ROWS)
+                            }
+                        >
+                            <Plus className="size-4" />
+                            Tambah {MORE_ROWS} Baris
+                        </Button>
+                    )}
                     <p className="text-xs text-muted-foreground">
-                        Tempel dari Excel: klik sel awal, lalu Ctrl+V. Enter
-                        pindah ke bawah, Alt+Enter baris baru dalam sel.
+                        {matchBy
+                            ? 'Tempel dari Excel: salin tabel beserta kolom namanya, klik sel mana saja, lalu Ctrl+V. Data masuk ke orang yang namanya sama.'
+                            : 'Tempel dari Excel: klik sel awal, lalu Ctrl+V. Enter pindah ke bawah, Alt+Enter baris baru dalam sel.'}
                     </p>
                 </div>
             )}

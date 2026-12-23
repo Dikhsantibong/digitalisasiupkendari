@@ -83,7 +83,7 @@ export default function Login({
 
     useEffect(() => {
         syncAuthState(false, 'auth/login');
-        // A logo animation left from an earlier attempt that never logged in.
+        // A login animation left from an earlier attempt that never logged in.
         clearLoginIntro();
     }, []);
 
@@ -168,7 +168,7 @@ export default function Login({
                             <Form
                                 {...store.form()}
                                 resetOnSuccess={['password']}
-                                // The PLN logo animation plays after a successful login (LoginIntro).
+                                // The circle animation plays after a successful login (LoginIntro).
                                 onStart={markLoginIntro}
                                 onError={clearLoginIntro}
                                 className="flex flex-col gap-4"

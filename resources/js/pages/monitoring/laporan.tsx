@@ -98,7 +98,7 @@ function Section({
     children: React.ReactNode;
 }) {
     return (
-        <section className="flex flex-col gap-3 rounded-md border border-border bg-card p-4">
+        <section className="flex min-w-0 flex-col gap-3 rounded-md border border-border bg-card p-4">
             <h2 className="flex items-center gap-2 text-[15px] font-semibold text-foreground">
                 <Icon className="size-4 text-primary" />
                 {title}

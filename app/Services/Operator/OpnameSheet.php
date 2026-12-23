@@ -11,6 +11,7 @@ use App\Models\LubricantType;
 use App\Models\Machine;
 use App\Models\OperatorOpname;
 use App\Models\Unit;
+use App\Support\Indonesian;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -94,6 +95,19 @@ class OpnameSheet
             ->where('unit_id', $unit->id)->where('jenis', $jenis)->whereDate('tanggal', '<', $tanggal)
             ->orderByDesc('tanggal')->first()?->data ?? [];
 
+        return $this->carry($sections, $saved, $previous);
+    }
+
+    /**
+     * The saved values, an empty stand awal filled with the previous stand akhir.
+     *
+     * @param  list<Section>  $sections
+     * @param  array<string, array<string, array<string, float>>>  $saved
+     * @param  array<string, array<string, array<string, float>>>  $previous
+     * @return array<string, array<string, array<string, float>>>
+     */
+    private function carry(array $sections, array $saved, array $previous): array
+    {
         $values = [];
         foreach ($sections as $section) {
             foreach ($section['items'] as $item) {
@@ -145,12 +159,20 @@ class OpnameSheet
      */
     public function kwhSummary(Unit $unit, string $tanggal, array $values): array
     {
+        return $this->summarise($values, $this->bbmPemakaian($unit, $tanggal));
+    }
+
+    /**
+     * @param  array<string, array<string, array<string, float>>>  $values
+     * @return array{produksi: float, ps: float, susut_trafo: float, psst: float, netto: float, bbm: float|null, sfc_bruto: float|null, sfc_netto: float|null}
+     */
+    private function summarise(array $values, ?float $bbm): array
+    {
         $produksi = $this->subtotalOf($values['produksi'] ?? []);
         $ps = $this->subtotalOf($values['ps'] ?? []);
         $susut = $this->subtotalOf($values['susut_trafo'] ?? []);
         $psst = $ps + $susut;
         $netto = $produksi - $psst;
-        $bbm = $this->bbmPemakaian($unit, $tanggal);
 
         return [
             'produksi' => $produksi,
@@ -170,7 +192,12 @@ class OpnameSheet
      */
     public function bbmPemakaian(Unit $unit, string $tanggal): ?float
     {
-        $flowmeter = $this->record($unit, $tanggal, OpnameJenis::Bbm)?->data['administrasi'] ?? [];
+        return $this->flowmeterOf($this->record($unit, $tanggal, OpnameJenis::Bbm));
+    }
+
+    private function flowmeterOf(?OperatorOpname $bbm): ?float
+    {
+        $flowmeter = $bbm?->data['administrasi'] ?? [];
         $rows = array_filter($flowmeter, fn (array $row): bool => isset($row['awal'], $row['akhir']));
 
         return $rows === [] ? null : $this->subtotalOf($rows);
@@ -181,6 +208,123 @@ class OpnameSheet
         return OperatorOpname::query()
             ->where('unit_id', $unit->id)->where('jenis', $jenis)->whereDate('tanggal', $tanggal)
             ->first();
+    }
+
+    /**
+     * The month's sheets for the desktop list (user, 2026-12-23), newest day
+     * first: how many rows each day has filled and its main figures, computed
+     * as the day's own sheet computes them. Days after today only when filled.
+     *
+     * @param  string  $bulan  Y-m
+     * @return array{columns: list<array{key: string, label: string, unit: string|null, digits: int, total: bool}>, rows: list<array{tanggal: string, label: string, status: string, filled: int, items: int, figures: array<string, float|null>, catatan: string|null, by: string|null, at: string|null}>}
+     */
+    public function month(Unit $unit, OpnameJenis $jenis, string $bulan): array
+    {
+        $sections = $this->sections($unit, $jenis);
+        $start = Carbon::parse($bulan.'-01');
+        $end = $start->copy()->endOfMonth();
+        $recordsOf = fn (OpnameJenis $type): Collection => OperatorOpname::query()->with('inputUser:id,name')
+            ->where('unit_id', $unit->id)->where('jenis', $type)
+            ->whereDate('tanggal', '>=', $start->toDateString())->whereDate('tanggal', '<=', $end->toDateString())
+            ->get()->keyBy(fn (OperatorOpname $record): string => $record->tanggal->toDateString());
+        $records = $recordsOf($jenis);
+        $fuel = $jenis === OpnameJenis::Kwh ? $recordsOf(OpnameJenis::Bbm) : collect();
+        $previous = OperatorOpname::query()
+            ->where('unit_id', $unit->id)->where('jenis', $jenis)->whereDate('tanggal', '<', $start->toDateString())
+            ->orderByDesc('tanggal')->first()?->data ?? [];
+        $columns = $this->listColumns($sections, $jenis);
+        $items = array_sum(array_map(fn (array $section): int => count($section['items']), $sections));
+
+        $rows = [];
+        for ($day = $start->copy(); $day->lte($end); $day->addDay()) {
+            $tanggal = $day->toDateString();
+            /** @var OperatorOpname|null $record */
+            $record = $records->get($tanggal);
+            if ($record === null && $tanggal > self::today()) {
+                continue;
+            }
+
+            $values = $record === null ? [] : $this->carry($sections, $record->data ?? [], $previous);
+            $previous = $record->data ?? $previous;
+            $filled = collect($sections)->sum(fn (array $section): int => collect($section['items'])
+                ->filter(fn (array $item): bool => array_intersect_key($values[$section['key']][$item['key']] ?? [], ['akhir' => 1, 'liter' => 1, 'cm' => 1]) !== [])
+                ->count());
+            $figures = $record === null ? [] : $this->listFigures($sections, $jenis, $values, $this->flowmeterOf($fuel->get($tanggal)));
+
+            $rows[] = [
+                'tanggal' => $tanggal,
+                'label' => Indonesian::dayName($day).', '.$day->format('d/m/Y'),
+                'status' => match (true) {
+                    $record === null => 'kosong',
+                    $filled < $items => 'sebagian',
+                    default => 'lengkap',
+                },
+                'filled' => $filled,
+                'items' => $items,
+                'figures' => collect($columns)->mapWithKeys(fn (array $column): array => [$column['key'] => $figures[$column['key']] ?? null])->all(),
+                'catatan' => $record?->catatan,
+                'by' => $record?->inputUser?->name,
+                'at' => $record?->updated_at?->timezone('Asia/Makassar')->format('d/m/Y H:i'),
+            ];
+        }
+
+        return ['columns' => $columns, 'rows' => array_reverse($rows)];
+    }
+
+    /**
+     * @param  list<Section>  $sections
+     * @return list<array{key: string, label: string, unit: string|null, digits: int, total: bool}>
+     */
+    private function listColumns(array $sections, OpnameJenis $jenis): array
+    {
+        $column = fn (string $key, string $label, ?string $unit = null, int $digits = 2, bool $total = true): array => compact('key', 'label', 'unit', 'digits', 'total');
+        $items = collect($sections)->flatMap(fn (array $section): array => $section['items']);
+
+        return match ($jenis) {
+            OpnameJenis::Bbm => $items->pluck('group')->unique()->values()->map(fn (string $group): array => $group === 'flowmeter'
+                ? $column($group, 'Pemakaian BBM', 'L')
+                : $column($group, TankJenis::from($group)->label(), 'L', total: false))->all(),
+            OpnameJenis::Pelumas => $items->map(fn (array $item): array => $column($item['key'], $item['name'], $item['note']))->values()->all(),
+            OpnameJenis::Kwh => [
+                $column('produksi', 'kWh Produksi'),
+                $column('ps', 'kWh PS'),
+                $column('susut_trafo', 'Susut Trafo'),
+                $column('netto', 'kWh Netto'),
+                $column('bbm', 'Pemakaian BBM', 'L'),
+                $column('sfc_bruto', 'SFC Bruto', 'kWh/L', 3, false),
+                $column('sfc_netto', 'SFC Netto', 'kWh/L', 3, false),
+            ],
+        };
+    }
+
+    /**
+     * The figures of {@see listColumns()} of one filled day; null = not filled.
+     *
+     * @param  list<Section>  $sections
+     * @param  array<string, array<string, array<string, float>>>  $values
+     * @return array<string, float|null>
+     */
+    private function listFigures(array $sections, OpnameJenis $jenis, array $values, ?float $bbm): array
+    {
+        if ($jenis === OpnameJenis::Kwh) {
+            return $this->summarise($values, $bbm);
+        }
+
+        $figures = [];
+        foreach ($sections as $section) {
+            foreach ($section['items'] as $item) {
+                $row = $values[$section['key']][$item['key']] ?? [];
+                $key = $jenis === OpnameJenis::Pelumas ? $item['key'] : $item['group'];
+                $figure = $item['group'] === 'stand' || $item['group'] === 'flowmeter'
+                    ? (isset($row['awal'], $row['akhir']) ? $row['akhir'] - $row['awal'] : null)
+                    : ($row['liter'] ?? null);
+                if ($figure !== null) {
+                    $figures[$key] = ($figures[$key] ?? 0.0) + $figure;
+                }
+            }
+        }
+
+        return $figures;
     }
 
     /**

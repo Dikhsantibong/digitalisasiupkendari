@@ -13,6 +13,7 @@ export const MOBILE_MENU_GROUPS = [
     { key: 'monitoring', label: 'Monitoring' },
     // Project Leader: one Laporan page & the SLA gabungan (like its desktop sidebar).
     { key: 'pl-laporan', label: 'Laporan & SLA' },
+    { key: 'pl-input', label: 'Input Project Leader' },
     // The field roles' phone menu: the regular inputs (Laporan Project) apart from the Pengusahaan ones.
     {
         key: 'operasi',
@@ -75,6 +76,15 @@ export const MOBILE_MENU_GROUPS = [
         label: 'Input Project Fuel Facility',
         home: 'Input Project',
     },
+    { key: 'upk-dashboard', label: 'Dashboard UP Kendari', home: 'Dashboard' },
+    { key: 'upk-jadwal', label: 'Jadwal UP Kendari', home: 'Jadwal' },
+    {
+        key: 'upk-project',
+        label: 'Input Project UP Kendari',
+        home: 'Input Project',
+    },
+    { key: 'upk-formulir', label: 'Formulir UP Kendari', home: 'Formulir' },
+    { key: 'upk-laporan', label: 'Laporan UP Kendari', home: 'Laporan' },
 ] as const;
 
 export type MobileMenuGroup = (typeof MOBILE_MENU_GROUPS)[number]['key'];

@@ -174,6 +174,20 @@ enum PermissionName: string
     case FuelFacilityInputView = 'fuel_facility.input.view';
     case FuelFacilityInputWrite = 'fuel_facility.input.write';
 
+    /** Menus of the unit UP Kendari (user, 2026-12-24): Jadwal and Formulir CBM/PDM over every pembangkit. */
+    case UpKendariJadwalView = 'up_kendari.jadwal.view';
+    case UpKendariJadwalWrite = 'up_kendari.jadwal.write';
+    case UpKendariFormulirView = 'up_kendari.formulir.view';
+    case UpKendariFormulirWrite = 'up_kendari.formulir.write';
+    case UpKendariProjectView = 'up_kendari.project.view';
+    case UpKendariProjectWrite = 'up_kendari.project.write';
+    case UpKendariLaporanView = 'up_kendari.laporan.view';
+    case UpKendariLaporanWrite = 'up_kendari.laporan.write';
+
+    /** The Project Leader's own input & laporan (user, 2026-12-24): Koordinator Project and Integritas Layanan Publik. Prints personal data (KTP, NPWP, BPJS, DPLK). */
+    case ProjectLeaderView = 'project_leader.view';
+    case ProjectLeaderWrite = 'project_leader.write';
+
     case ProjectViewAny = 'project.view_any';
     case ProjectView = 'project.view';
     case ProjectCreate = 'project.create';
@@ -368,6 +382,17 @@ enum PermissionName: string
             self::PdmMasterManage => PermissionGroup::Pdm,
             self::FuelFacilityInputView,
             self::FuelFacilityInputWrite => PermissionGroup::FuelFacility,
+            self::UpKendariJadwalView,
+            self::UpKendariJadwalWrite,
+            self::UpKendariFormulirView,
+            self::UpKendariFormulirWrite,
+            self::UpKendariProjectView,
+            self::UpKendariProjectWrite,
+            self::UpKendariLaporanView,
+            self::UpKendariLaporanWrite => PermissionGroup::UpKendari,
+
+            self::ProjectLeaderView,
+            self::ProjectLeaderWrite => PermissionGroup::ProjectLeader,
 
             self::ProjectViewAny,
             self::ProjectView,
@@ -553,6 +578,17 @@ enum PermissionName: string
             self::PdmMasterManage => 'Mengelola master data PdM & maturity level',
             self::FuelFacilityInputView => 'Melihat input project Fuel Facility',
             self::FuelFacilityInputWrite => 'Mengisi input project Fuel Facility',
+            self::UpKendariJadwalView => 'Melihat & mencetak jadwal UP Kendari',
+            self::UpKendariJadwalWrite => 'Mengisi jadwal UP Kendari',
+            self::UpKendariFormulirView => 'Melihat & mencetak formulir CBM/PDM UP Kendari',
+            self::UpKendariFormulirWrite => 'Mengisi formulir CBM/PDM UP Kendari',
+            self::UpKendariProjectView => 'Melihat & mencetak input project UP Kendari',
+            self::UpKendariProjectWrite => 'Mengisi input project UP Kendari',
+            self::UpKendariLaporanView => 'Melihat & mencetak Laporan CBM, PDM & Maturity Level UP Kendari',
+            self::UpKendariLaporanWrite => 'Mengedit Laporan CBM, PDM & Maturity Level UP Kendari',
+
+            self::ProjectLeaderView => 'Melihat & mencetak input dan laporan Project Leader (memuat data pribadi pegawai)',
+            self::ProjectLeaderWrite => 'Mengisi input Project Leader (termasuk data tenaga kerja) dan mengajukan laporannya',
 
             self::ProjectViewAny => 'Melihat daftar project',
             self::ProjectView => 'Melihat detail project',

@@ -11,12 +11,15 @@ export type SheetOption = {
     label: string;
     /** The full name, shown beside the label in the list; also accepted when pasted. */
     name?: string;
+    /** Other spellings accepted when pasted. */
+    aliases?: string[];
 };
 
 export type SheetColumn = {
     key: string;
     label: string;
-    type: 'text' | 'multiline' | 'date' | 'select';
+    /** `check` is a tick, stored as '1'. */
+    type: 'text' | 'multiline' | 'date' | 'select' | 'check';
     /** Column width in px (a multiline column takes what is left). */
     width: number;
     options?: SheetOption[];
@@ -24,6 +27,12 @@ export type SheetColumn = {
     center?: boolean;
     /** Text colour of a value (e.g. a status). */
     tone?: (value: string) => string;
+    /** Shown, never typed or pasted into. */
+    readOnly?: boolean;
+    /** The form a value must have (e.g. 16 digits). */
+    pattern?: { test: RegExp; message: string };
+    /** Other headings of this column in the user's Excel (see {@link placeByName}). */
+    aliases?: string[];
 };
 
 /**
@@ -135,7 +144,8 @@ export function toIsoDate(raw: string): string | null {
     return named && month ? isoDate(+named[3], month, +named[1]) : null;
 }
 
-const bare = (text: string): string =>
+/** Letters and digits only, lower case: how names and headings are compared. */
+export const bare = (text: string): string =>
     text.toLowerCase().replace(/[^a-z0-9]/g, '');
 
 /** The option a pasted text means: its code or name, whatever the case, spaces or "#". */
@@ -144,6 +154,7 @@ function matchOption(options: SheetOption[], text: string): string | null {
         option.value,
         option.label,
         option.name ?? '',
+        ...(option.aliases ?? []),
     ];
     const lower = text.toLowerCase();
     const exact = options.find((option) =>
@@ -173,6 +184,8 @@ export function sheetValue(column: SheetColumn, raw: string): string | null {
     }
 
     switch (column.type) {
+        case 'check':
+            return /^(0|tidak|false|no)$/i.test(text) ? null : '1';
         case 'select':
             return matchOption(column.options ?? [], text) ?? text;
         case 'date':
@@ -202,6 +215,10 @@ export function sheetProblem(
 
     if (column.type === 'date' && !/^(19|20)\d{2}-\d{2}-\d{2}$/.test(value)) {
         return `"${value}" bukan tanggal yang dikenali`;
+    }
+
+    if (column.pattern && !column.pattern.test.test(value)) {
+        return column.pattern.message;
     }
 
     if (column.maxLength && value.length > column.maxLength) {
@@ -237,4 +254,100 @@ export function withStored(
     );
 
     return [...options, ...extra.map((value) => ({ value, label: value }))];
+}
+
+/** A person's name as compared: without a note in brackets, e.g. "ANDI (Leader Shift)". */
+const bareName = (text: string): string =>
+    bare(text.replace(/\([^)]*\)/g, ' '));
+
+export type PlacedRows = {
+    cells: { row: number; col: string; value: string }[];
+    /** How many people of the sheet got values. */
+    placed: number;
+    /** Names in the block that are not in the sheet. */
+    unknown: string[];
+};
+
+/**
+ * A block copied from Excel laid over a sheet of people by their names, so the
+ * order of the Excel does not matter. With its heading row copied along, the
+ * columns are found by their headings too; without it they follow the sheet's
+ * own order from the name column. An empty cell never clears what the sheet
+ * holds. Null when no name of the sheet is in the block.
+ */
+export function placeByName(
+    matrix: string[][],
+    columns: SheetColumn[],
+    nameKey: string,
+    people: { row: number; name: string }[],
+): PlacedRows | null {
+    const rowOf = new Map(people.map((p) => [bareName(p.name), p.row]));
+    const width = Math.max(...matrix.map((cells) => cells.length));
+    const hits = Array.from(
+        { length: width },
+        (_, at) =>
+            matrix.filter((cells) => rowOf.has(bareName(cells[at] ?? '')))
+                .length,
+    );
+    const nameAt = hits.indexOf(Math.max(...hits));
+
+    if (hits[nameAt] === 0) {
+        return null;
+    }
+
+    const first = matrix.findIndex((cells) =>
+        rowOf.has(bareName(cells[nameAt] ?? '')),
+    );
+    const headed = new Map<number, SheetColumn>();
+    const headings = new Set<number>();
+    // A heading may take two rows (NOMOR BPJS above KPJ and KODE_TK).
+    matrix.slice(0, first).forEach((cells, index) =>
+        cells.forEach((cell, at) => {
+            const column = columns.find((item) =>
+                [item.label, ...(item.aliases ?? [])].some(
+                    (label) => bare(cell) !== '' && bare(label) === bare(cell),
+                ),
+            );
+
+            if (column) {
+                headed.set(at, column);
+                headings.add(index);
+            }
+        }),
+    );
+    const nameColumn = columns.findIndex((column) => column.key === nameKey);
+    const columnAt = (at: number): SheetColumn | undefined =>
+        [...headed.keys()].some((key) => key !== nameAt)
+            ? headed.get(at)
+            : columns[nameColumn + at - nameAt];
+
+    const cells: PlacedRows['cells'] = [];
+    const placed = new Set<number>();
+    const unknown: string[] = [];
+
+    matrix.forEach((line, index) => {
+        const name = (line[nameAt] ?? '').trim();
+        const row = rowOf.get(bareName(name));
+
+        if (row === undefined) {
+            if (!headings.has(index) && bareName(name) !== '') {
+                unknown.push(name);
+            }
+
+            return;
+        }
+
+        line.forEach((raw, at) => {
+            const column = at === nameAt ? undefined : columnAt(at);
+            const value =
+                column && !column.readOnly ? sheetValue(column, raw) : null;
+
+            if (column && value !== null) {
+                cells.push({ row, col: column.key, value });
+                placed.add(row);
+            }
+        });
+    });
+
+    return { cells, placed: placed.size, unknown };
 }

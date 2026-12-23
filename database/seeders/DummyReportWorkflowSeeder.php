@@ -50,6 +50,11 @@ class DummyReportWorkflowSeeder extends Seeder
                 $this->seedSavedDocuments($unit, $mYear, $mMonth, $fallbackUser?->id);
 
                 foreach (ReportModule::cases() as $modIdx => $module) {
+                    // The Project Leader's own reports print personal data: no dummy documents.
+                    if ($module->isProjectLeader()) {
+                        continue;
+                    }
+
                     $targetStatus = $isPrevMonth
                         ? ReportStatus::Final
                         : $this->targetStatusForCurrentMonth($unit->id, $uIdx, $module, $modIdx);
@@ -73,6 +78,7 @@ class DummyReportWorkflowSeeder extends Seeder
                 ReportModule::OperasiPengusahaan => ReportStatus::Verifikasi,
                 ReportModule::HarPengusahaan => ReportStatus::Disetujui,
                 ReportModule::K3Pengusahaan => ReportStatus::Final,
+                default => ReportStatus::Draft,
             };
         }
 

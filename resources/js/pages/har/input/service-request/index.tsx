@@ -1211,7 +1211,7 @@ export default function ServiceRequestInput({
                             {mobilePagedRows.map((row) => (
                                 <li
                                     key={row._key}
-                                    className="flex flex-col gap-1.5 rounded-lg border border-border bg-card p-2.5 shadow-2xs transition-colors hover:border-primary/40"
+                                    className="list-rise flex flex-col gap-1.5 rounded-lg border border-border bg-card p-2.5 shadow-2xs transition-colors hover:border-primary/40"
                                 >
                                     {/* Line 1: No. SR, Category Badge, Status Pill & Quick Action Icons */}
                                     <div className="flex items-center justify-between gap-1.5">

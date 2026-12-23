@@ -125,8 +125,9 @@ class Chart3d
      * instead of showing an empty 0 % bar.
      *
      * @param  list<array{label: string, target: int|float, realisasi: int|float}>  $rows
+     * @param  string  $period  what "not scheduled" refers to
      */
-    public function capaianBars(string $title, array $rows, int $width = 1560, int $height = 560): string
+    public function capaianBars(string $title, array $rows, int $width = 1560, int $height = 560, string $period = 'bulan ini'): string
     {
         $image = $this->canvas($width, $height);
         [$ink, $muted] = [[15, 23, 42], [71, 85, 105]];
@@ -162,7 +163,7 @@ class Chart3d
             $this->text($image, mb_strimwidth($row['label'], 0, 44, '…'), 14.5, $left - 18, $textY, $ink, false, 'right');
 
             if ($percent === null) {
-                $this->text($image, 'Tidak dijadwalkan bulan ini', 13, $left + 14, $textY, [100, 116, 139]);
+                $this->text($image, 'Tidak dijadwalkan '.$period, 13, $left + 14, $textY, [100, 116, 139]);
                 $this->text($image, '–', 16, $percentX, $textY, $muted, true, 'right');
                 $this->text($image, $this->short((float) $row['realisasi']).' / 0', 14, $countX, $textY, $muted, false, 'right');
 
@@ -179,9 +180,10 @@ class Chart3d
 
         $x = 28;
         foreach (self::CAPAIAN as $status) {
+            $label = str_replace('bulan ini', $period, $status['label']);
             imagefilledrectangle($image, $x, $height - 34, $x + 18, $height - 16, imagecolorallocate($image, ...$status['rgb']));
-            $this->text($image, $status['label'], 13, $x + 28, $height - 18, [30, 41, 59]);
-            $x += 28 + $this->textWidth($status['label'], 13) + 40;
+            $this->text($image, $label, 13, $x + 28, $height - 18, [30, 41, 59]);
+            $x += 28 + $this->textWidth($label, 13) + 40;
         }
 
         return $this->dataUri($image);

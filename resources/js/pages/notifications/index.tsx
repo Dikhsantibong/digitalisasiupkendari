@@ -29,7 +29,7 @@ type Props = {
     settings: { digest_time: string; categories: Category[] };
 };
 
-const MODULE_FILTERS = ['operasi', 'operator', 'har', 'k3', 'pdm', 'logistik'] as const;
+const MODULE_FILTERS = ['operasi', 'operator', 'har', 'k3', 'pdm', 'logistik', 'up_kendari'] as const;
 
 export default function NotificationsIndex({ items, filters, unread_by_module, settings }: Props) {
     const [now] = useState(() => Date.now());

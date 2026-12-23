@@ -7,6 +7,7 @@ use App\Enums\LogsheetStatus;
 use App\Enums\MachineStatus;
 use App\Enums\PermissionName;
 use App\Enums\RoleName;
+use App\Http\Controllers\Concerns\ListsByMonth;
 use App\Http\Controllers\Controller;
 use App\Models\Employee;
 use App\Models\LogsheetParameter;
@@ -51,6 +52,8 @@ use Inertia\Response;
  */
 class LogsheetController extends Controller
 {
+    use ListsByMonth;
+
     /** @var list<string> */
     private const SHIFTS = ['A', 'B', 'C', 'D'];
 
@@ -81,6 +84,11 @@ class LogsheetController extends Controller
 
         $logDate = ($request->date('log_date') ?? Carbon::now('Asia/Makassar'))->toDateString();
         $reviewMode = $this->reviews($user);
+        $listedMonth = $this->listedMonth($request, 'log_date', 'engine_id');
+        if ($listedMonth !== null && $request->filled('bulan')) {
+            $logDate = min($logDate, Carbon::parse($listedMonth.'-01')->endOfMonth()->toDateString());
+            $logDate = max($logDate, $listedMonth.'-01');
+        }
         $tlUlMode = $this->isTlUlMode($user);
 
         if ($tlUlMode) {
@@ -156,6 +164,9 @@ class LogsheetController extends Controller
         $isSubmitted = $logsheet?->status === LogsheetStatus::Submitted;
         $machineStatus = $this->statusOn($engine?->id, $logDate, $logsheet);
         $operatorRegu = $this->reguOf($user, $logDate, $unit->id);
+        $monthTable = $listedMonth !== null || $reviewMode
+            ? $this->dailyReview->monthlyOverview($overviewUnits, $logDate, $machines, $user, withEmptyDays: $listedMonth !== null)
+            : null;
 
         return Inertia::render('operator/logsheet/index', [
             'filters' => ['unit_id' => $unit->id, 'engine_id' => $engine?->id, 'log_date' => $logDate, 'lembar' => $lembar],
@@ -234,7 +245,9 @@ class LogsheetController extends Controller
             'machine_statuses' => $this->machineStatuses($machines, $logDate, $unitNamesById, $reviewMode),
             'review_mode' => $reviewMode,
             'ul_scope' => $ulScope,
-            'review_table' => $reviewMode ? $this->dailyReview->monthlyOverview($overviewUnits, $logDate, $machines, $user) : null,
+            'review_table' => $reviewMode ? $monthTable : null,
+            // The desktop first shows the month's list, a row opens its day (user, 2026-12-23); null = this day's sheet.
+            'month_list' => $listedMonth === null ? null : ['bulan' => $listedMonth, 'table' => $monthTable],
             'status_required' => ! $reviewMode && $this->writes($user) && $logDate >= Carbon::now('Asia/Makassar')->toDateString(),
             // The operator can always edit the sheet; TL/Manager never write.
             'can_write' => $this->writes($user),

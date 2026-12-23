@@ -23,6 +23,8 @@ class EmployeeManagementTest extends TestCase
     {
         parent::setUp();
 
+        // Deleting an employee removes pegawai/{id} from this disk: never the real one.
+        Storage::fake('local');
         $this->seedAccessControl();
     }
 

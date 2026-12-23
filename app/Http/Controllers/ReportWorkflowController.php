@@ -40,9 +40,11 @@ class ReportWorkflowController extends Controller
         $workflow = $this->workflows->submit($request->user(), $module, $unit, $month, $year, $validated['note'] ?? null);
         $this->events->reportWorkflow($workflow, 'ajukan', $request->user());
 
-        $next = $module->isPengusahaan()
-            ? 'disetujui '.(EmployeePosition::reportText($workflow->currentStep()?->position) ?? $module->teamLeaderPosition()->value)
-            : 'disetujui Project Leader';
+        $next = match (true) {
+            $module->isPengusahaan() => 'disetujui '.(EmployeePosition::reportText($workflow->currentStep()?->position) ?? $module->teamLeaderPosition()->value),
+            $module->isProjectLeader() => 'diketahui Manager UL',
+            default => 'disetujui Project Leader',
+        };
 
         return $this->done($workflow, "Mengajukan {$module->label()} {$unit->name} periode {$month}/{$year}", "Laporan diajukan untuk {$next}.");
     }

@@ -49,6 +49,8 @@ Before planning or editing, find the row whose globs match the file's path and r
 | app/Http/Controllers/Pdm/**, resources/js/pages/pdm/formulir/**, resources/js/components/pdm/formulir-page.tsx | .ai/rules/pdm.md |
 | resources/js/pages/pengusahaan/** | .ai/rules/pengusahaan.md |
 | app/Http/Controllers/Portal/** | .ai/rules/portal.md |
+| app/Support/ProjectLeaderSheets.php, app/Services/ProjectLeader/**, app/Http/Controllers/ProjectLeader/**, app/Http/Requests/ProjectLeader/**, resources/js/pages/project-leader/**, resources/js/components/project-leader/**, resources/js/lib/project-leader-menus.ts, resources/views/project-leader/**, routes/project-leader.php | .ai/rules/project-leader.md |
 | app/Services/Reports/** | .ai/rules/reports.md |
 | app/Services/Jadwal/** | .ai/rules/services-jadwal.md |
 | app/Services/Impersonation.php, app/Services/UnsafeConditionSync.php | .ai/rules/services.md |
+| app/Support/UpKendari*.php, app/Services/UpKendari/**, app/Http/Controllers/UpKendari/**, resources/js/pages/up-kendari/**, resources/js/components/up-kendari/**, resources/views/up-kendari/**, routes/up-kendari.php | .ai/rules/up-kendari.md |

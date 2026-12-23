@@ -29,6 +29,7 @@ class PublicMediaController extends Controller
         'k3/apd-inventory/',
         'k3/kondisi-k3/',
         'k3/patrol/',
+        'up-kendari/formulir/',
     ];
 
     public static function url(string $path): string

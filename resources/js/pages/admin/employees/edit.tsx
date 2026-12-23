@@ -4,15 +4,11 @@ import { EmployeeForm } from '@/components/employee-form';
 import { PageHeader } from '@/components/page-header';
 import { dashboard } from '@/routes';
 import employees from '@/routes/admin/employees';
-import type { EmployeeRow, IdName } from '@/types';
+import type { EmployeeDetail, EmployeeFormOptions } from '@/types';
 
 type Props = {
-    employee: EmployeeRow;
-    options: {
-        units: IdName[];
-        service_units?: IdName[];
-        users?: IdName[];
-    };
+    employee: EmployeeDetail;
+    options: EmployeeFormOptions;
 };
 
 export default function EmployeeEdit({ employee, options }: Props) {

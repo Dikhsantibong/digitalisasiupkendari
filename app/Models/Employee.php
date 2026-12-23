@@ -2,13 +2,18 @@
 
 namespace App\Models;
 
+use App\Enums\ContractStatus;
+use App\Enums\EducationLevel;
 use App\Enums\EmployeePosition;
 use Database\Factories\EmployeeFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 
@@ -28,11 +33,25 @@ use Illuminate\Support\Facades\Storage;
  * @property string|null $regu
  * @property bool $is_shift_leader
  * @property bool $is_active
+ * @property ContractStatus|null $contract_status
+ * @property string|null $address
+ * @property string|null $id_card_number no. KTP (NIK)
+ * @property string|null $npwp
+ * @property string|null $personal_email contact address; the login e-mail is the user's
+ * @property string|null $phone
+ * @property EducationLevel|null $education_level jenjang of the ijazah
+ * @property string|null $diploma_path local-disk (private) path of the ijazah
+ * @property string|null $notes
+ * @property string|null $bpjs_kpj no. KPJ of BPJS Ketenagakerjaan
+ * @property string|null $bpjs_member_code KODE_TK of BPJS Ketenagakerjaan
+ * @property string|null $bpjs_health_number BPJS Kesehatan
+ * @property string|null $dplk_account_number DPLK account (BNI Simponi)
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Unit|null $unit
  * @property-read ServiceUnit|null $serviceUnit
  * @property-read User|null $user
+ * @property-read Collection<int, EmployeeCertificate> $certificates
  */
 #[Fillable([
     'unit_id',
@@ -46,6 +65,24 @@ use Illuminate\Support\Facades\Storage;
     'regu',
     'is_shift_leader',
     'is_active',
+    'contract_status',
+    'address',
+    'id_card_number',
+    'npwp',
+    'personal_email',
+    'phone',
+    'education_level',
+    'diploma_path',
+    'notes',
+    'bpjs_kpj',
+    'bpjs_member_code',
+    'bpjs_health_number',
+    'dplk_account_number',
+])]
+// Personal data: pages that serialise an employee never carry it by accident.
+#[Hidden([
+    'address', 'id_card_number', 'npwp', 'personal_email', 'phone', 'diploma_path', 'notes',
+    'bpjs_kpj', 'bpjs_member_code', 'bpjs_health_number', 'dplk_account_number',
 ])]
 class Employee extends Model
 {
@@ -174,6 +211,8 @@ class Employee extends Model
         return [
             'is_active' => 'boolean',
             'is_shift_leader' => 'boolean',
+            'contract_status' => ContractStatus::class,
+            'education_level' => EducationLevel::class,
         ];
     }
 
@@ -202,6 +241,14 @@ class Employee extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * @return HasMany<EmployeeCertificate, $this>
+     */
+    public function certificates(): HasMany
+    {
+        return $this->hasMany(EmployeeCertificate::class)->orderBy('id');
     }
 
     /**

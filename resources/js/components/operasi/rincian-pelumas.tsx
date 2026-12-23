@@ -23,6 +23,7 @@ import {
     useInMobileShell,
     useSimplifiedMobileInput,
 } from '@/hooks/use-mobile-module';
+import { downloadPdf } from '@/lib/pdf-download';
 import { cn } from '@/lib/utils';
 import type { RouteQueryOptions } from '@/wayfinder';
 
@@ -296,8 +297,8 @@ export function RincianShell({
                                   toast.info(
                                       'Perubahan yang belum disimpan tidak ikut di PDF. Simpan dulu agar ikut tercetak.',
                                   );
-                                  window.location.href = pdfDownloadUrl(
-                                      exportProps.pdfUrl,
+                                  void downloadPdf(
+                                      pdfDownloadUrl(exportProps.pdfUrl),
                                   );
                               }
                             : undefined

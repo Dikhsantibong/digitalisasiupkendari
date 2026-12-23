@@ -22,6 +22,7 @@ import { PDM_MENUS } from '@/layouts/mobile/menus/pdm';
 import { PEMELIHARAAN_MENUS } from '@/layouts/mobile/menus/pemeliharaan';
 import {
     MODULE_LAPORAN_PAGES,
+    PROJECT_LEADER_INPUT_MENUS,
     PROJECT_LEADER_LAPORAN_MENUS,
     uniqueMenus,
 } from '@/layouts/mobile/menus/project-leader';
@@ -34,6 +35,7 @@ import {
     OPERATOR_LOGSHEET_MENUS,
     UMUM_MENUS,
 } from '@/layouts/mobile/menus/umum';
+import { UP_KENDARI_MENUS } from '@/layouts/mobile/menus/up-kendari';
 import type { MobileMenu, MobileModule } from '@/layouts/mobile/types';
 import { OPERATOR_PENGUSAHAAN_INPUT } from '@/lib/pengusahaan-menus';
 import { dashboard } from '@/routes';
@@ -138,6 +140,7 @@ export const MOBILE_MODULES: MobileModule[] = [
         menus: uniqueMenus(
             [
                 ...PROJECT_LEADER_LAPORAN_MENUS,
+                ...PROJECT_LEADER_INPUT_MENUS,
                 ...UMUM_MENUS,
                 ...MONITORING_ALL_MENUS,
                 ...OPERASI_PROJECT_MENUS,
@@ -345,15 +348,15 @@ export const MOBILE_MODULES: MobileModule[] = [
         ],
     },
     {
-        // Pegawai non-shift UP Kendari (user, 2026-12-21): Absensi, Pengajuan & Resume Saya only for now.
+        // Pegawai non-shift UP Kendari (user, 2026-12-21): Absensi, Pengajuan & Resume Saya, and their dashboard, Jadwal & Formulir (2026-12-24).
         key: 'up-kendari',
         enabled: true,
         title: 'UP Kendari',
-        subtitle: 'Absensi, pengajuan & resume Anda',
+        subtitle: 'Absensi, jadwal & formulir UP Kendari',
         roles: ['pegawai_up'],
         homeComponents: ['dashboard'],
         homeHref: dashboard().url,
-        menus: [...NON_SHIFT_ATTENDANCE_MENUS],
+        menus: [...NON_SHIFT_ATTENDANCE_MENUS, ...UP_KENDARI_MENUS],
     },
 ];
 

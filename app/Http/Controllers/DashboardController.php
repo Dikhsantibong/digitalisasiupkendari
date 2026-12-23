@@ -20,6 +20,7 @@ use App\Services\Monitoring\InputCatalog;
 use App\Services\Monitoring\InputCompleteness;
 use App\Services\Operasi\UnitFuelTypes;
 use App\Services\Reports\ApprovalInbox;
+use App\Services\UpKendari\UpKendariDashboard;
 use App\Support\Indonesian;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
@@ -85,6 +86,8 @@ class DashboardController extends Controller
             'k3' => $hasAny(PermissionName::K3InputView, PermissionName::K3LaporanView, PermissionName::K3MonitoringView),
             'logistik' => $hasAny(PermissionName::LogistikInputView, PermissionName::LogistikLaporanView),
             'pdm' => $hasAny(PermissionName::PdmInputView, PermissionName::PdmLaporanView),
+            // Unit UP Kendari (user, 2026-12-24): its own section, from its Jadwal & Formulir.
+            'up_kendari' => $hasAny(PermissionName::UpKendariJadwalView, PermissionName::UpKendariFormulirView),
             'units' => $user->can('viewAny', Unit::class),
         ];
 
@@ -113,6 +116,7 @@ class DashboardController extends Controller
             'k3' => $scope['k3'] ? Inertia::defer(fn (): array => $this->k3Dashboard->build($units, $now), 'k3') : null,
             'logistik' => $scope['logistik'] ? Inertia::defer(fn (): array => $this->logistikDashboard->build($units, $now), 'logistik') : null,
             'pdm' => $scope['pdm'] ? Inertia::defer(fn (): array => $this->pdmDashboard->build($units, $now), 'pdm') : null,
+            'up_kendari' => $scope['up_kendari'] ? Inertia::defer(fn (): array => app(UpKendariDashboard::class)->build($user, $now), 'up_kendari') : null,
             'statusBreakdown' => $scope['units']
                 ? collect(UnitStatus::cases())->map(fn (UnitStatus $s): array => [
                     'status' => $s->value, 'label' => $s->label(), 'tone' => $s->tone(), 'total' => $units->where('status', $s)->count(),

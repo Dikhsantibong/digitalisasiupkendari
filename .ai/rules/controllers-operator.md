@@ -172,3 +172,9 @@ User (2026-12-23): the logsheet must not keep asking for the status mesin; the l
 - Read-only: nothing is written for a carried day. Users: LogsheetController (`statusOn`, `machineStatuses`, `ensureOperating`), SuperAdminOversight, ResumeCompliance, InputCompleteness, JamMesinSheet, MutasiMachineStatus, LogsheetExportBuilder, LogsheetDailyReview, JadwalRealisasiSync.
 - A carried OPS excuses nothing: OPS without readings is still reported, gets no Jam Operasi made up, and a reviewer still sees "Belum diisi".
 - A lembar with fill_statuses RSH (CCR 2) is still owed while standby. Jam Pembangkit never overwrites hours typed for a carried day.
+
+## month_list: the desktop month table (2026-12-23)
+Trait `Concerns\ListsByMonth::listedMonth($request, ...$sheetKeys)` returns the month (`?bulan=Y-m`, else the current WITA month) when the request names no sheet, and null when it does. LogsheetController, OpnameController and MutasiController then send `month_list` ({bulan, …}); the other props stay complete because the phone shows the sheet on the same request. Sources: `LogsheetDailyReview::monthlyOverview(withEmptyDays: true)`, `OpnameSheet::month()`, `MutasiController::monthRows()`.
+- `OpnameSheet::month()` and the single-day sheet share `carry()` / `summarise()`: change a formula there only.
+- `operator.start-stop.pdf` and `operator.opname-*.pdf` also serve Excel through `?layout=1`; `StartStopSheet::printData()` is shared with Akses 2.
+- Blade: never mix an inline `@php(...)` with a `@php … @endphp` block in one view; Blade swallows everything between them (seen as "Undefined variable $judul").

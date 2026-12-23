@@ -101,7 +101,7 @@ export function PdmPatrolCheckMobile({
             {groups.map((group) => (
                 <div
                     key={`${group.area}-${group.entries[0].index}`}
-                    className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3"
+                    className="list-rise flex flex-col gap-2 rounded-xl border border-border bg-card p-3"
                 >
                     <p className="text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">
                         {group.area}

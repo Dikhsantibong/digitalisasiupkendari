@@ -405,7 +405,7 @@ export default function PengusahaanInspeksiTempatKerjaPage(props: Props) {
                                         {catItems.map((it) => (
                                             <div
                                                 key={it._key}
-                                                className="flex flex-col gap-2.5 rounded-xl border border-border bg-card p-3"
+                                                className="list-rise flex flex-col gap-2.5 rounded-xl border border-border bg-card p-3"
                                             >
                                                 <div className="text-[13px] leading-snug font-medium text-foreground">
                                                     {it.no_urut}. {it.item}

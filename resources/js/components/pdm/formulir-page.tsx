@@ -1220,7 +1220,7 @@ export function PdmFormulirPage({
     );
 }
 
-function Section({
+export function Section({
     title,
     description,
     action,
@@ -1253,7 +1253,7 @@ function Section({
 }
 
 /** Label / value pairs laid out as an Excel grid: yellow label cell, typed-in value cell. */
-function SheetFields({
+export function SheetFields({
     fields,
     perRow,
 }: {
@@ -1304,7 +1304,7 @@ function SheetFields({
     );
 }
 
-function FieldInput({
+export function FieldInput({
     field,
     value,
     onChange,
@@ -1340,7 +1340,7 @@ function FieldInput({
     );
 }
 
-function CellInput({
+export function CellInput({
     field,
     value,
     onChange,

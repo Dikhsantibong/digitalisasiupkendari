@@ -1137,13 +1137,13 @@ function SelectedEmployeeDetail({
 function KepatuhanSkeleton() {
     return (
         <div className="flex flex-col gap-3">
-            <Skeleton className="h-4 w-48 animate-pulse" />
+            <Skeleton className="h-4 w-48" />
             <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
                 {[0, 1, 2, 3].map((i) => (
-                    <Skeleton key={i} className="h-14 animate-pulse" />
+                    <Skeleton key={i} className="h-14" />
                 ))}
             </div>
-            <Skeleton className="h-24 animate-pulse" />
+            <Skeleton className="h-24" />
         </div>
     );
 }
@@ -1538,7 +1538,7 @@ function EmployeeCard({
                     Kepatuhan input
                 </div>
                 {loading ? (
-                    <Skeleton className="h-8 animate-pulse" />
+                    <Skeleton className="h-8" />
                 ) : ringkas ? (
                     <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-[12px]">
                         <KepatuhanLine

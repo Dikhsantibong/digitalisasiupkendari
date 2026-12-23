@@ -379,7 +379,7 @@ export default function PengusahaanEvaluasiPengujianPage(props: Props) {
                             return (
                                 <div
                                     key={r._key}
-                                    className="rounded-xl border border-border bg-card"
+                                    className="list-rise rounded-xl border border-border bg-card"
                                 >
                                     <button
                                         type="button"

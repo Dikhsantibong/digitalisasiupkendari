@@ -203,6 +203,39 @@ class OpnameMenuTest extends TestCase
             ->assertInertia(fn ($page) => $page->where('sections', fn ($list): bool => collect($list)->pluck('key')->all() === ['produksi', 'ps', 'susut_trafo']));
     }
 
+    public function test_the_three_opname_print_the_day_as_the_page_shows_it(): void
+    {
+        $operator = $this->userWithRole(RoleName::Operator, $this->unit);
+        $tank = FuelTank::factory()->forUnit($this->unit)->create(['name' => 'Tangki 1500 KL', 'jenis' => TankJenis::Storage, 'is_active' => true]);
+        $mesin = Machine::factory()->create(['unit_id' => $this->unit->id, 'name' => 'MIRRLEES #1', 'is_active' => true]);
+        $argina = LubricantType::factory()->create(['unit_id' => $this->unit->id, 'name' => 'Shell Argina S3', 'is_active' => true]);
+        $save = fn (string $jenis, array $data, ?string $catatan = null): OperatorOpname => OperatorOpname::factory()->create(['unit_id' => $this->unit->id, 'tanggal' => '2026-11-04', 'jenis' => OpnameJenis::from($jenis), 'data' => $data, 'catatan' => $catatan, 'input_by' => $operator->id]);
+        $save('bbm', ['fisik' => ["t{$tank->id}" => ['cm' => 95.5, 'liter' => 1200000]], 'administrasi' => ["m{$mesin->id}" => ['awal' => 1000, 'akhir' => 2000]]], 'Sounding pagi');
+        $save('pelumas', ['pelumas' => ["l{$argina->id}" => ['awal' => 12, 'akhir' => 10]]]);
+        $save('kwh', ['produksi' => ["m{$mesin->id}" => ['awal' => 1000, 'akhir' => 5000]], 'ps' => ["m{$mesin->id}" => ['awal' => 0, 'akhir' => 300]]]);
+        $query = ['unit_id' => $this->unit->id, 'tanggal' => '2026-11-04'];
+
+        $expected = [
+            'bbm' => ['OPNAME BBM', '4 November 2026', 'Tangki 1500 KL', '95,5', '1.200.000', 'Flowmeter MIRRLEES #1', 'Sounding pagi', $operator->name],
+            'pelumas' => ['OPNAME PELUMAS', 'Shell Argina S3', '-2'],
+            // PSST 300, netto 3.700, SFC bruto 4 and netto 3,7 kWh/L on the 1.000 L of the day's Opname BBM.
+            'kwh' => ['OPNAME KWH', 'MIRRLEES #1', '4.000', '3.700', '3,7'],
+        ];
+        foreach ($expected as $jenis => $texts) {
+            $this->actingAs($operator)->get(route("operator.opname-{$jenis}.pdf", $query))->assertOk()->assertHeader('content-type', 'application/pdf');
+            $layout = $this->actingAs($operator)->get(route("operator.opname-{$jenis}.pdf", [...$query, 'layout' => 1]))->assertOk();
+            $html = html_entity_decode(strip_tags((string) $layout->json('html')));
+            foreach ($texts as $text) {
+                $this->assertStringContainsString($text, $html, $jenis);
+            }
+
+            // A day without an opname still prints, another unit's operator is refused.
+            $this->actingAs($operator)->get(route("operator.opname-{$jenis}.pdf", [...$query, 'tanggal' => '2026-10-01']))->assertOk();
+            $this->actingAs($this->userWithRole(RoleName::Operator, Unit::factory()->create()))->get(route("operator.opname-{$jenis}.pdf", $query))->assertForbidden();
+            $this->actingAs(User::factory()->create())->get(route("operator.opname-{$jenis}.pdf", $query))->assertForbidden();
+        }
+    }
+
     public function test_a_user_without_the_logsheet_permission_is_refused(): void
     {
         $user = User::factory()->create();

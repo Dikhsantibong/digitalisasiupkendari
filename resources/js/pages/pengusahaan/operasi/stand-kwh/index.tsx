@@ -577,7 +577,7 @@ export default function StandKwhIndex({
                                     .map((row) => (
                                         <div
                                             key={row.day}
-                                            className="grid grid-cols-2 gap-2.5 rounded-xl border border-border bg-card p-3"
+                                            className="list-rise grid grid-cols-2 gap-2.5 rounded-xl border border-border bg-card p-3"
                                         >
                                             <p className="col-span-2 text-sm font-semibold text-foreground">
                                                 {sheet.machine.name} — tanggal{' '}

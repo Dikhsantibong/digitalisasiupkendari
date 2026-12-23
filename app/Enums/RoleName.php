@@ -149,7 +149,7 @@ enum RoleName: string
             self::AsmanOperasi => 'Asisten Manager Operasi UP Kendari: memantau input, monitoring & laporan final bidang Operasi di semua unit. Hanya melihat.',
             self::AsmanPemeliharaan => 'Asisten Manager Pemeliharaan UP Kendari: memantau input, monitoring & laporan final bidang Pemeliharaan (termasuk Logistik & PdM) di semua unit. Hanya melihat.',
             self::AsmanK3 => 'Asisten Manager K3 & Lingkungan UP Kendari: memantau input, monitoring & laporan final bidang K3 & Lingkungan di semua unit. Hanya melihat.',
-            self::PegawaiUp => 'Pegawai non-shift unit UP Kendari: absen masuk/pulang, pengajuan absensi (cuti, sakit, izin, dll.) dan Resume Saya. Menu lain menyusul.',
+            self::PegawaiUp => 'Pegawai non-shift unit UP Kendari: absen masuk/pulang, pengajuan absensi (cuti, sakit, izin, dll.) dan Resume Saya, serta Jadwal, Formulir CBM/PDM dan dashboard UP Kendari.',
         };
     }
 
@@ -517,6 +517,9 @@ enum RoleName: string
                 PermissionName::LaporanHub,
                 PermissionName::SlaGabungan,
                 PermissionName::MonitoringView,
+                // Its own input, Laporan Koordinator Project and Laporan Integritas Layanan Publik (user, 2026-12-24).
+                PermissionName::ProjectLeaderView,
+                PermissionName::ProjectLeaderWrite,
                 // Akses 1 penuh di semua modul unitnya (user, 2026-11-19) — not the Akses 2 (TL) menus;
                 // only what the list above does not hold yet.
                 ...self::projectLeaderModulePermissions(),
@@ -560,9 +563,17 @@ enum RoleName: string
                 )),
             ],
 
-            // Pegawai UP Kendari (non-shift): Absensi, Pengajuan Absensi & Resume Saya only (user, 2026-12-21).
+            // Pegawai UP Kendari (non-shift): Absensi, Pengajuan Absensi & Resume Saya (user, 2026-12-21) and their own Jadwal, Formulir & dashboard (2026-12-24).
             self::PegawaiUp => [
                 PermissionName::OperatorPresensi,
+                PermissionName::UpKendariJadwalView,
+                PermissionName::UpKendariJadwalWrite,
+                PermissionName::UpKendariFormulirView,
+                PermissionName::UpKendariFormulirWrite,
+                PermissionName::UpKendariProjectView,
+                PermissionName::UpKendariProjectWrite,
+                PermissionName::UpKendariLaporanView,
+                PermissionName::UpKendariLaporanWrite,
             ],
 
             // A unit's own account: every divisi of that unit, view & input (no master data management, users or approvals).

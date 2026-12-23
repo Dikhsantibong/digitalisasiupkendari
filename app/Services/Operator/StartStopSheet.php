@@ -4,6 +4,7 @@ namespace App\Services\Operator;
 
 use App\Models\OperatorStartStop;
 use App\Models\User;
+use App\Support\Indonesian;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -48,6 +49,50 @@ class StartStopSheet
                 'keterangan' => (string) ($row->keterangan ?? ''),
                 'input_by' => $row->inputUser?->name,
             ])->all();
+    }
+
+    /**
+     * The month's runs as the PDF prints them (view operasi.start-stop-mesin.pdf,
+     * and with ?layout=1 its Excel), for both pages.
+     *
+     * @param  list<int>  $unitIds
+     * @param  array<int, string>  $machineNames  machine id => printed name
+     * @return array{period_label: string, rows: list<array<string, mixed>>, penyebab: array<string, string>, total_jam: float, gangguan: int}
+     */
+    public function printData(array $unitIds, array $machineNames, int $month, int $year): array
+    {
+        $rows = collect($this->rows($unitIds, $month, $year))->map(fn (array $row): array => [
+            ...$row,
+            'tanggal_label' => Indonesian::longDate(Carbon::parse($row['tanggal'])),
+            'mesin' => $machineNames[$row['engine_id']] ?? '',
+            'jam_operasi' => self::runHours($row['start_time'], $row['stop_time']),
+        ]);
+
+        return [
+            'period_label' => Indonesian::monthName($month).' '.$year,
+            'rows' => $rows->all(),
+            'penyebab' => OperatorStartStop::PENYEBAB,
+            'total_jam' => round($rows->sum(fn (array $row): float => $row['jam_operasi'] ?? 0), 2),
+            'gangguan' => $rows->where('penyebab_stop', 'gangguan')->count(),
+        ];
+    }
+
+    /**
+     * Hours from start to stop ("HH:MM"), as the page counts them: a stop at
+     * or before the start is the next day; either time missing → null.
+     */
+    public static function runHours(string $start, string $stop): ?float
+    {
+        if (preg_match('/^\d{2}:\d{2}/', $start) !== 1 || preg_match('/^\d{2}:\d{2}/', $stop) !== 1) {
+            return null;
+        }
+
+        $minutes = ((int) substr($stop, 0, 2) * 60 + (int) substr($stop, 3, 2)) - ((int) substr($start, 0, 2) * 60 + (int) substr($start, 3, 2));
+        if ($minutes <= 0) {
+            $minutes += 24 * 60;
+        }
+
+        return round($minutes / 60, 2);
     }
 
     /**

@@ -231,6 +231,8 @@ export function MobileCompactRows({
                                         key={row.key}
                                         className={cn(
                                             'rounded-xl border bg-card',
+                                            // Not while searching: results must answer each keystroke at once.
+                                            term === '' && 'list-rise',
                                             isOpen
                                                 ? 'border-primary/50 shadow-sm'
                                                 : 'border-border',
@@ -343,7 +345,11 @@ export function MobileCompactRows({
                     onDelete={
                         onRemove
                             ? () => {
-                                  if (window.confirm(`${removeLabel}? Tekan Simpan untuk menyimpan perubahan.`)) {
+                                  if (
+                                      window.confirm(
+                                          `${removeLabel}? Tekan Simpan untuk menyimpan perubahan.`,
+                                      )
+                                  ) {
                                       setOpen(null);
                                       onRemove(screenRow.index);
                                   }
