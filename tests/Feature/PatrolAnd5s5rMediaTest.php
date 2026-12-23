@@ -363,6 +363,11 @@ class PatrolAnd5s5rMediaTest extends TestCase
         $ev = K3PatrolEvidence::query()->where('unit_id', $unit->id)->sole();
         Storage::disk('public')->assertExists($ev->path);
 
+        // Saving Input K3 Patrol also fills the Patrol Security sheet of that same month (PengusahaanProjectSync)
+        $syncedRecord = K3PengusahaanPatrolSecurity::query()->with('items')->where('unit_id', $unit->id)->sole();
+        $this->assertSame([2026, 2], [$syncedRecord->year, $syncedRecord->month]);
+        $this->assertSame([$location->code => 4], $syncedRecord->items->pluck('total', 'lokasi_kode')->all());
+
         // K3 Pengusahaan Patrol Security recomputes totals & percentages server-side and saves evidence
         $tlK3 = $this->userWithRole(RoleName::TeamLeaderK3, $unit);
         $this->actingAs($tlK3)
@@ -381,12 +386,18 @@ class PatrolAnd5s5rMediaTest extends TestCase
             ->assertRedirect()
             ->assertSessionHasNoErrors();
 
-        $secRecord = K3PengusahaanPatrolSecurity::query()->with('items')->where('unit_id', $unit->id)->sole();
+        $secRecord = K3PengusahaanPatrolSecurity::query()
+            ->with('items')
+            ->where('unit_id', $unit->id)
+            ->where('year', 2026)
+            ->where('month', 8)
+            ->sole();
         $this->assertSame(4, $secRecord->items[0]->total);
         $this->assertSame(4, $secRecord->items[1]->total);
         $this->assertEquals(50.0, (float) $secRecord->items[0]->persentase);
         $this->assertCount(1, $secRecord->evidence ?? []);
         Storage::disk('public')->assertExists($secRecord->evidence[0]);
+        $this->assertSame(2, K3PengusahaanPatrolSecurity::query()->where('unit_id', $unit->id)->count(), 'One sheet per month: February (synced) and August.');
     }
 
     public function test_k3_rekap_5s5r_marks_photo_only_operasi_and_har_slots_as_saved(): void

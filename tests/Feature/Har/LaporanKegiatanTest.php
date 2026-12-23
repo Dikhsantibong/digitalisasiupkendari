@@ -192,6 +192,34 @@ class LaporanKegiatanTest extends TestCase
     }
 
     /** User, 2026-12-23: Jenis HAR P0 - P5 of an entry = realisasi in the Jadwal P0 - P5. */
+    /** Results moved from the Log Kegiatan are sentences, their materials a line each; opening and saving one keeps both. */
+    public function test_a_long_result_and_a_line_per_material_survive_a_save(): void
+    {
+        $unit = Unit::factory()->create();
+        $staf = $this->userWithRole(RoleName::StafPemeliharaan, $unit);
+        $result = str_pad('Pemeliharaan rutin P2: penggantian filter oli, filter BBM dan pengecekan pendingin selesai', 255, '.');
+        $entry = HarLaporanKegiatan::factory()->create([
+            'unit_id' => $unit->id,
+            'hasil_pekerjaan' => $result,
+            'material_nama' => "Filter oli\nFilter BBM",
+            'jumlah' => "2 bh\n1 bh",
+        ]);
+        $period = ['unit_id' => $unit->id, 'month' => $entry->month, 'year' => $entry->year];
+
+        $shown = $this->actingAs($staf)
+            ->get(route('har.pengusahaan.laporan-kegiatan.index', $period))
+            ->assertOk()
+            ->viewData('page')['props']['reports']['mesin'];
+
+        $this->post(route('har.pengusahaan.laporan-kegiatan.store'), [...$period, 'category' => 'mesin', 'entries' => $shown])
+            ->assertSessionHasNoErrors();
+
+        $saved = HarLaporanKegiatan::query()->where('unit_id', $unit->id)->sole();
+        $this->assertSame($result, $saved->hasil_pekerjaan);
+        $this->assertSame("Filter oli\nFilter BBM", $saved->material_nama);
+        $this->assertSame("2 bh\n1 bh", $saved->jumlah);
+    }
+
     public function test_a_picked_p1_to_p5_becomes_the_realisasi_of_the_jadwal_p0_p5(): void
     {
         $unit = Unit::factory()->create(['is_active' => true]);

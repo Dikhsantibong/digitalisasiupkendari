@@ -113,10 +113,6 @@ export default function FeedbackIndex({
     const [createOpen, setCreateOpen] = useState(false);
     const [detailItem, setDetailItem] = useState<FeedbackItem | null>(null);
     const [mobileDeleteOpen, setMobileDeleteOpen] = useState(false);
-    const [previewImage, setPreviewImage] = useState<{
-        url: string;
-        title: string;
-    } | null>(null);
 
     const [category, setCategory] = useState<string>(
         categories[0]?.value ?? 'pertanyaan',
@@ -335,6 +331,7 @@ export default function FeedbackIndex({
                 {attachmentPreview ? (
                     <div className="relative inline-flex w-fit items-center gap-2 rounded-md border border-border bg-secondary/40 p-2">
                         <img
+                            data-photo
                             src={attachmentPreview}
                             alt="Pratinjau lampiran"
                             className="size-14 rounded object-cover"
@@ -400,12 +397,8 @@ export default function FeedbackIndex({
                 <div>
                     <button
                         type="button"
-                        onClick={() =>
-                            setPreviewImage({
-                                url: item.attachment_url!,
-                                title: item.subject,
-                            })
-                        }
+                        data-photo={item.attachment_url}
+                        data-photo-title={item.subject}
                         className="inline-flex items-center gap-2 rounded-md border border-border bg-card p-1.5 pr-3 text-xs font-medium text-foreground hover:bg-secondary"
                     >
                         <img
@@ -715,13 +708,11 @@ export default function FeedbackIndex({
                                                     {item.attachment_url && (
                                                         <button
                                                             type="button"
-                                                            onClick={() =>
-                                                                setPreviewImage(
-                                                                    {
-                                                                        url: item.attachment_url!,
-                                                                        title: item.subject,
-                                                                    },
-                                                                )
+                                                            data-photo={
+                                                                item.attachment_url
+                                                            }
+                                                            data-photo-title={
+                                                                item.subject
                                                             }
                                                             className="inline-flex items-center gap-1 text-primary hover:underline"
                                                         >
@@ -881,39 +872,6 @@ export default function FeedbackIndex({
                             {deleting ? 'Menghapus…' : 'Hapus'}
                         </Button>
                     </DialogFooter>
-                </DialogContent>
-            </Dialog>
-
-            {/* Attachment preview dialog */}
-            <Dialog
-                open={previewImage !== null}
-                onOpenChange={(open) => {
-                    if (!open) {
-                        setPreviewImage(null);
-                    }
-                }}
-            >
-                <DialogContent className="sm:max-w-2xl">
-                    <DialogTitle className="truncate">
-                        Lampiran: {previewImage?.title}
-                    </DialogTitle>
-                    {previewImage && (
-                        <div className="flex flex-col items-center gap-2">
-                            <img
-                                src={previewImage.url}
-                                alt={previewImage.title}
-                                className="max-h-[70vh] w-auto rounded-md border border-border object-contain"
-                            />
-                            <a
-                                href={previewImage.url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="text-xs font-medium text-primary hover:underline"
-                            >
-                                Buka di tab baru
-                            </a>
-                        </div>
-                    )}
                 </DialogContent>
             </Dialog>
         </>

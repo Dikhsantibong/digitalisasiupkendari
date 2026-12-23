@@ -39,12 +39,6 @@ import { AutoWrapCellInput } from '@/components/ui/auto-wrap-input';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import {
-    Dialog,
-    DialogContent,
-    DialogHeader,
-    DialogTitle,
-} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -160,10 +154,6 @@ export default function K3KondisiK3Page({
     const [saving, setSaving] = useState(false);
     const [openRowIndex, setOpenRowIndex] = useState<number | null>(null);
     const compact = useCompactLayout();
-    const [previewImage, setPreviewImage] = useState<{
-        url: string;
-        title: string;
-    } | null>(null);
 
     // Sync when filters change
     const signature = `${filters.unit_id}-${filters.month}-${filters.year}`;
@@ -491,12 +481,6 @@ export default function K3KondisiK3Page({
                         onChange={(url) =>
                             updateCell(row._key, 'eviden_sebelum', url)
                         }
-                        onPreview={(url, title) =>
-                            setPreviewImage({
-                                url,
-                                title,
-                            })
-                        }
                     />
                 </div>
                 <div className="flex flex-col items-center gap-1 rounded-lg border border-border bg-muted/20 p-2">
@@ -509,12 +493,6 @@ export default function K3KondisiK3Page({
                         canWrite={can_write}
                         onChange={(url) =>
                             updateCell(row._key, 'eviden_sesudah', url)
-                        }
-                        onPreview={(url, title) =>
-                            setPreviewImage({
-                                url,
-                                title,
-                            })
                         }
                     />
                 </div>
@@ -573,7 +551,6 @@ export default function K3KondisiK3Page({
                         <DivisionFindings
                             findings={division_findings}
                             summary={division_summary}
-                            onPreview={setPreviewImage}
                         />
                     )}
 
@@ -1240,15 +1217,6 @@ export default function K3KondisiK3Page({
                                                                 url,
                                                             )
                                                         }
-                                                        onPreview={(
-                                                            url,
-                                                            title,
-                                                        ) =>
-                                                            setPreviewImage({
-                                                                url,
-                                                                title,
-                                                            })
-                                                        }
                                                     />
                                                 </td>
 
@@ -1266,15 +1234,6 @@ export default function K3KondisiK3Page({
                                                                 'eviden_sesudah',
                                                                 url,
                                                             )
-                                                        }
-                                                        onPreview={(
-                                                            url,
-                                                            title,
-                                                        ) =>
-                                                            setPreviewImage({
-                                                                url,
-                                                                title,
-                                                            })
                                                         }
                                                     />
                                                 </td>
@@ -1310,7 +1269,6 @@ export default function K3KondisiK3Page({
                         <DivisionFindings
                             findings={division_findings}
                             summary={division_summary}
-                            onPreview={setPreviewImage}
                         />
                     )}
 
@@ -1375,29 +1333,6 @@ export default function K3KondisiK3Page({
                     )}
                 </div>
             )}
-
-            {/* Lightbox / Preview Dialog */}
-            <Dialog
-                open={!!previewImage}
-                onOpenChange={(open) => !open && setPreviewImage(null)}
-            >
-                <DialogContent className="max-w-2xl">
-                    <DialogHeader>
-                        <DialogTitle className="text-sm">
-                            {previewImage?.title || 'Pratinjau Foto Eviden'}
-                        </DialogTitle>
-                    </DialogHeader>
-                    {previewImage && (
-                        <div className="flex justify-center p-2">
-                            <img
-                                src={previewImage.url}
-                                alt={previewImage.title}
-                                className="max-h-[70vh] rounded-md object-contain"
-                            />
-                        </div>
-                    )}
-                </DialogContent>
-            </Dialog>
         </>
     );
 }
@@ -1410,13 +1345,11 @@ function EvidenCell({
     label,
     canWrite,
     onChange,
-    onPreview,
 }: {
     value: string | null;
     label: string;
     canWrite: boolean;
     onChange: (url: string | null) => void;
-    onPreview: (url: string, title: string) => void;
 }) {
     const fileRef = useRef<HTMLInputElement>(null);
     const [uploading, setUploading] = useState(false);
@@ -1484,7 +1417,7 @@ function EvidenCell({
             <div className="flex items-center justify-center gap-1">
                 <button
                     type="button"
-                    onClick={() => onPreview(value, label)}
+                    data-photo={value}
                     className="group relative size-10 overflow-hidden rounded border border-border bg-muted/40 hover:opacity-90"
                     title={`Klik untuk memperbesar ${label}`}
                 >

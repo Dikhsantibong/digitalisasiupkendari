@@ -628,6 +628,7 @@ export default function CashCardIndex({
                                                         className="relative"
                                                     >
                                                         <img
+                                                            data-photo
                                                             src={URL.createObjectURL(
                                                                 file,
                                                             )}

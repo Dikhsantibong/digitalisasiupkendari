@@ -198,7 +198,7 @@ export default function AttachmentsInput({ filters, attachments, options, can_wr
                         }}
                         deleteLabel="Hapus foto"
                     >
-                        <img src={screen.url} alt={screen.title} className="w-full rounded-lg object-contain" />
+                        <img data-photo src={screen.url} alt={screen.title} className="w-full rounded-lg object-contain" />
                         <p className="text-[12px] text-muted-foreground">
                             {[screen.engine_name, screen.wonum, entryDate(screen.taken_date)].filter(Boolean).join(' · ') || '—'}
                         </p>
@@ -258,7 +258,7 @@ export default function AttachmentsInput({ filters, attachments, options, can_wr
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                         {attachments.map((a) => (
                             <div key={a.id} className="overflow-hidden rounded-md border border-border bg-card">
-                                <img src={a.url} alt={a.title} className="h-44 w-full object-cover" />
+                                <img data-photo src={a.url} alt={a.title} className="h-44 w-full object-cover" />
                                 <div className="flex items-start justify-between gap-2 p-3">
                                     <div>
                                         <p className="text-sm font-semibold">{a.title}</p>

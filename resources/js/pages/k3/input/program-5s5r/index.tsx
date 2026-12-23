@@ -926,6 +926,7 @@ export default function K3Program5s5rInput({
                                             className="relative"
                                         >
                                             <img
+                                                data-photo
                                                 src={photo.url}
                                                 alt={`Eviden ${activeSlot.date_label}`}
                                                 className="aspect-video w-full rounded-lg object-cover"
@@ -1526,6 +1527,7 @@ export default function K3Program5s5rInput({
                                                                 className="relative"
                                                             >
                                                                 <img
+                                                                    data-photo
                                                                     src={
                                                                         photo.url
                                                                     }

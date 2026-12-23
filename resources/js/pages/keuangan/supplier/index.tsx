@@ -355,6 +355,7 @@ export default function SupplierIndex({
                                 <div className="flex items-center gap-3">
                                     {(form.ktp || form.ktp_url) && (
                                         <img
+                                            data-photo
                                             src={
                                                 form.ktp
                                                     ? URL.createObjectURL(

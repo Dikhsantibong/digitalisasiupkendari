@@ -35,3 +35,9 @@ A phone form opened from a MobileEntryList (Tambah = today / own shift, a card =
 
 ## Shared phone document pieces, slim DayStrip and segmented MobileModeBar
 User 2026-12-22 ("seragam", "boros tempat"). Monthly documents on a phone (BA Operasi, BA Fisik, TUG 9, Perincian/Rekap) use `components/mobile/document-form.tsx`: MonthStepper (‹ Bulan Tahun ›, centre opens Bulan/Tahun), DocCard/DocRow/DocItemRow/DocNumberInput/DocField/DocNotes, MobileDocumentFold (closed <details> on compact, plain on desktop; PdmMobileFold is an alias) and DocumentActionBar (Simpan + "Unduh PDF" bottom-right, href via pdfDownloadUrl = `download=1`). `DayStrip` is a one-line stepper (‹ Sl, 22 ›); tapping the centre shows the full strip. `MobileModeBar` is one segmented control "Lihat Jadwal | Ubah Jadwal" (edit segment amber) — no explanatory sentence. Keep desktop markup untouched.
+
+## Free text on a phone card must never widen the page (user, 2026-12-24)
+User: "kenapa bisa scroll horizontal", "pastikan tidak ada kasus seperti ini". A `shrink-0` chip holding free text (Hasil Pekerjaan, up to 255 characters after the Log Kegiatan move) made the page 793px wide on a 360px phone; `<main>` looks fine, so check `document.documentElement.scrollWidth`.
+- `MobileEntryCard` / `MobileRecordList` cap the badge at half the row (more would break the title mid-word), `EntryBadge` wraps to two lines, titles and subtitles use `break-words`. Keep these when editing the cards.
+- A chip is for a short status. A value the user can type goes in `meta`, `subtitle` or `footer` once it is long (see `SHORT_HASIL` / `HasilLine` in components/har/kegiatan-fields.tsx, shared by the Pemeliharaan and PdM Laporan Kegiatan).
+- A field that is a `<textarea>` on desktop may hold several lines: on the phone use a textarea too (`LinesInput` in the same file), never `<Input>`, which drops the line breaks on the first edit.

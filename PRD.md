@@ -1081,6 +1081,8 @@ Detail:
   tercatat sebagai **realisasi** Jadwal P0–P5 saat laporan disimpan (Mesin maupun Listrik & Kontrol).
   Kode atau tanggal diubah / kegiatan dihapus → realisasinya ikut; realisasi yang sudah diisi kode lain di jadwal tetap,
   begitu juga tanggal yang punya Laporan Pemeriksaan P0–P5. Rencana, durasi, warna dan keterangan jadwal tidak diubah.
+  **Hasil Pekerjaan di HP (sejak 2026-12-24)**: Baik / Belum Selesai / Menunggu Material / **Lainnya** (teks bebas, maks. 255 huruf);
+  di kartu daftar, hasil lebih dari 20 huruf ditulis sebagai baris *Hasil: …*, bukan label.
   **Tampilan HP (sejak 2026-12-09)**: kartu menu berada di bagian **Input Pemeliharaan**
   (juga untuk Koordinator PdM, sama seperti sidebar desktop *Pemeliharaan › Input
   Pemeliharaan*). Halaman dibuat sesederhana mungkin: periode ringkas, tab **Mesin |
@@ -2057,6 +2059,12 @@ Draft ──Ajukan (Admin UL)──▶ Diajukan ──TL (Pengusahaan: TL Operas
 - Desain korporat datar: radius kecil, tanpa gradien/bayangan kartu, satu aksen
   biru PLN; amber/emerald/merah hanya untuk status. Detail di `design.md`.
 - HP: form lapangan ringkas (§6.2); tampilan desktop tidak berubah.
+- **Foto (2026-12-24)**: setiap foto dibuka layar penuh di atas halaman (HP & desktop), bukan di tab baru; ditutup dengan
+  tombol X, tombol kembali HP, Esc, ketuk di samping foto, atau usap ke bawah, tanpa menghilangkan isian yang belum disimpan.
+- **Kamera atau Galeri (2026-12-24)**: di HP & tablet, setiap isian foto menanyakan **Kamera** atau **Galeri** (*Galeri atau
+  PDF* bila isian juga menerima PDF). Kamera berjalan di dalam aplikasi, sehingga fotonya **tidak tersimpan di galeri HP**:
+  periksa, putar, ulangi, atau foto lagi (beruntun) sebelum dipakai; ada lampu dan ganti kamera bila HP mendukung. Bila izin
+  kamera ditolak tersedia *Pakai kamera bawaan HP* (aplikasi kamera HP bisa menyimpan salinannya sendiri). Desktop tetap jendela berkas.
 - Mode gelap didukung.
 - Bahasa antarmuka: Indonesia.
 
@@ -2517,6 +2525,9 @@ Aturan data:
 | 2026-12-24 | **Menu kerja UP Kendari: Jadwal, Formulir, dan Dashboard** (§8.16). Tiga jadwal tahunan unit × minggu (CBM Quarterly, Tim CBM PDM & Matlev, Kualitas Air Pendingin) dengan baris dari Master Unit per UL, lima formulir pengukuran (oli, air, tekanan pembakaran, vibrasi, kebisingan) dengan foto, dan dashboard tersendiri dari data itu. Tanpa tanda tangan; GAP/STATUS diketik; Air Pendingin 2027 bulan Okt–Des dan sebagian Tim CBM 2027 dikosongkan karena gambarnya terpotong. Izin baru `up_kendari.jadwal|formulir.view|write` diberikan lewat migrasi `syncWithoutDetaching` |
 | 2026-12-24 | **Input Project & Laporan CBM, PDM & Maturity Level UP Kendari** (§8.16). Enam input (Tim Maturity Level, Data Teknis & Peralatan, Daftar IK, Sertifikat Kompetensi, Sertifikat Peralatan, Dokumentasi & Lampiran) dan satu laporan per semester dengan sampul Laporan Project, Daftar Lampiran disatukan ke Daftar Isi, Resume Statistik bergrafik, serta PDF lampiran digabung otomatis. Satu data peralatan dipakai bab 1.3 dan 2.1.1; berkas disimpan privat. Lampiran 3.9 Kebisingan dan 2.4.6 ditambahkan agar formulirnya ikut tercetak. Izin baru `up_kendari.project|laporan.view|write` |
 | 2026-12-24 | **Laporan Koordinator Project & Laporan Integritas Layanan Publik (Project Leader)** (§8.17). Dua laporan bulanan per unit dengan sampul Laporan Project, disahkan Project Leader → Manager UL, dibuka dari menu Laporan (grup Project Leader). Agar inputan tidak bertambah: formasi, absensi, penyampaian laporan, BPJS, DPLK, dan struktur organisasi ditarik otomatis; data pegawai diisi di satu lembar **Data Tenaga Kerja** yang menyimpan langsung ke **Master Pegawai** (kolom baru KPJ, Kode TK, BPJS Kesehatan, Rekening DPLK, dan masa berlaku sertifikat; semuanya kosong sampai diisi user) dan menerima tempelan Excel yang dicocokkan dengan nama; lima lembar bulanan melanjutkan isi bulan sebelumnya. Izin baru `project_leader.view|write` diberikan lewat migrasi `syncWithoutDetaching` |
+| 2026-12-24 | **Laporan Kegiatan Pemeliharaan di HP tidak lagi bergeser ke samping** (§8.5). Hasil Pekerjaan berupa kalimat (pindahan dari Log Kegiatan) tampil sebagai label satu baris yang tidak bisa turun baris, sehingga teksnya keluar dari kartu dan seluruh halaman melebar. Kini hasil pendek tetap berupa label, hasil panjang menjadi baris *Hasil: …* di dalam kartu. Batas lebar dipasang di kartu bersama (`MobileEntryCard`, `EntryBadge`, `MobileRecordList`), jadi berlaku di semua halaman HP. Di form HP: hasil di luar pilihan baku diisi lewat **Lainnya** (kotak teks), kolom material & nomor dokumen mengikuti jumlah barisnya (baris tidak lagi menyatu saat diedit), dan tab *Listrik & Kontrol* tidak terpotong. Laporan Kegiatan PdM mendapat perbaikan yang sama (hasil maks. 100 huruf). Tampilan desktop tidak berubah |
+| 2026-12-24 | **Penampil foto layar penuh untuk seluruh aplikasi** (HP & desktop). Dulu foto dibuka di tab baru: di aplikasi yang terpasang muncul logo pembuka, foto tampil tanpa tombol tutup, dan tombol kembali HP menutup aplikasi. Kini foto membesar dari gambar kecilnya di atas halaman, dengan tombol **Tutup**, **Unduh**, dan **Perbesar**. Tutup juga lewat tombol kembali HP, Esc, ketuk di samping foto, atau usap ke bawah; isian form yang belum disimpan tetap ada. Cubit / ketuk dua kali / roda mouse untuk memperbesar, geser untuk foto berikutnya. Berlaku di semua modul: 5 dialog foto lama (Kritik & Saran, Kondisi K3, Patroli) memakai penampil yang sama, dan foto 5S5R, Lampiran Foto, Daily Meeting, serta foto yang baru dipilih kini bisa dibuka. Lampiran pengajuan berupa PDF tetap di tab sendiri |
+| 2026-12-24 | **Isian foto di HP: Kamera atau Galeri** (§12.2), berlaku untuk seluruh isian foto di semua modul (Operasi, Pemeliharaan, K3, Logistik, PdM, UP Kendari, Operator, Keuangan, Profil, Feedback, Admin) tanpa mengubah halaman maupun data. Permintaan user: foto untuk laporan jangan memenuhi memori HP. Kamera dibuka di dalam aplikasi dan hasilnya langsung menjadi isian, tidak ditulis ke galeri. Foto JPG maks. 1920 px dan di bawah batas unggah; tombol kembali HP menutup kamera tanpa menghilangkan isian. Perlu alamat HTTPS dan izin kamera dari pengguna (sekali per HP; iPhone bisa bertanya lagi). |
 
 ## 17. Standar Teknis
 

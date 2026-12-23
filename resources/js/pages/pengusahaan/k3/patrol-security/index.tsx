@@ -29,12 +29,6 @@ import type { ProjectPull } from '@/components/pengusahaan/project-pull-button';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import {
-    Dialog,
-    DialogContent,
-    DialogHeader,
-    DialogTitle,
-} from '@/components/ui/dialog';
 import { FilePreviewThumb } from '@/components/ui/file-preview-thumb';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -166,7 +160,6 @@ export default function PengusahaanPatrolSecurityPage(props: Props) {
         initialRecord.evidence ?? [],
     );
     const [uploads, setUploads] = useState<File[]>([]);
-    const [previewImage, setPreviewImage] = useState<string | null>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     const hydrateItems = (source: Array<Omit<PatrolSecurityItem, '_key'>>) =>
@@ -538,7 +531,7 @@ export default function PengusahaanPatrolSecurityPage(props: Props) {
                         >
                             <button
                                 type="button"
-                                onClick={() => setPreviewImage(item.url)}
+                                data-photo={item.url}
                                 className="block h-20 w-full cursor-pointer"
                                 title="Lihat foto"
                             >
@@ -550,7 +543,7 @@ export default function PengusahaanPatrolSecurityPage(props: Props) {
                             </button>
                             <button
                                 type="button"
-                                onClick={() => setPreviewImage(item.url)}
+                                data-photo={item.url}
                                 className="absolute bottom-1 left-1 rounded bg-black/60 p-1 text-white"
                                 aria-label="Pratinjau foto"
                             >
@@ -595,38 +588,11 @@ export default function PengusahaanPatrolSecurityPage(props: Props) {
         </div>
     );
 
-    const previewDialog = (
-        <Dialog
-            open={previewImage !== null}
-            onOpenChange={(open) => {
-                if (!open) {
-                    setPreviewImage(null);
-                }
-            }}
-        >
-            <DialogContent className="max-w-2xl">
-                <DialogHeader>
-                    <DialogTitle>
-                        Pratinjau Foto Eviden Patrol Check Security
-                    </DialogTitle>
-                </DialogHeader>
-                {previewImage && (
-                    <img
-                        src={previewImage}
-                        alt="Eviden patrol check security"
-                        className="max-h-[75vh] w-full rounded object-contain"
-                    />
-                )}
-            </DialogContent>
-        </Dialog>
-    );
-
     if (compact) {
         return (
             <>
                 <Head title={`Patrol Check Security — ${unit.name}`} />
                 <style>{PRINT_CSS}</style>
-                {previewDialog}
                 <div
                     className={`flex flex-1 flex-col gap-3 p-3 print:hidden ${can_write ? 'pb-24' : 'pb-16'}`}
                 >
@@ -780,7 +746,6 @@ export default function PengusahaanPatrolSecurityPage(props: Props) {
     return (
         <div className="space-y-6 p-6">
             <style>{PRINT_CSS}</style>
-            {previewDialog}
 
             <Head title={`Patrol Check Security — ${unit.name}`} />
 

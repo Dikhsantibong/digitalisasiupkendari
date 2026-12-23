@@ -3,6 +3,8 @@ import '@/lib/polyfills';
 import { createInertiaApp } from '@inertiajs/react';
 import { ConnectionStatus } from '@/components/connection-status';
 import { PdfDownloadOverlay } from '@/components/pdf-download-overlay';
+import { PhotoPicker } from '@/components/photo-picker';
+import { PhotoViewer } from '@/components/photo-viewer';
 import { SessionMonitor } from '@/components/session-monitor';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -41,6 +43,10 @@ createInertiaApp({
                 <Toaster />
                 {/* "Menyiapkan PDF…" while an Unduh PDF link is being served. */}
                 <PdfDownloadOverlay />
+                {/* Every photo of the app opens here, over the page, instead of in a new tab. */}
+                <PhotoViewer />
+                {/* "Kamera" or "Galeri" when a photo field is tapped on a phone. */}
+                <PhotoPicker />
                 {/* "Tidak ada koneksi internet" — only after real requests fail. */}
                 <ConnectionStatus />
                 {/* "Sesi Anda Telah Berakhir" — notifies desktop & mobile users and returns to /login. */}

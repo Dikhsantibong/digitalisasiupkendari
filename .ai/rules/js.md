@@ -28,3 +28,16 @@ User (2026-12-16): unsaved input of Patrol Check & 5S5R (every division) and the
 - `components/page-loading.tsx` (mounted once in AppLayout) covers the content area when a GET visit to another page takes over 250 ms. Saves, async/partial/prefetch visits and same-page `preserveState` filters never show it.
 - Download a PDF with `downloadPdf(url)` from `lib/pdf-download.ts`; plain links with `download=1` go through it by themselves. Never `window.location.href = pdf` or `window.open('')`: use `/menyiapkan-dokumen` for a tab whose address comes later.
 - `partials/boot-outline.blade.php` shows until `#app` has content; pure CSS, keep it free of scripts.
+
+## Photos open in the one PhotoViewer, never in a new tab (user, 2026-12-24)
+User: tapping a photo showed the app icon first, then a bare photo without a close button, and the phone's back button quit the app ("buatkan … bagaimana aplikasi premium memuat foto"). In the installed app `target="_blank"` is a new window. `components/photo-viewer.tsx` is mounted once in app.tsx; `lib/photo-viewer.ts` finds the photos, `lib/photo-gestures.ts` does pinch / double tap / wheel / swipe.
+- A page needs no code and no dialog of its own. `<a target="_blank" href={url}><img src={url} /></a>` is recognised by itself; otherwise put `data-photo` on the `<img>` or link, or `data-photo={url}` on a button (`data-photo-title` = caption, else the img's alt). Never `data-photo={false}`: React prints "false"; use `|| undefined`. `FilePreviewThumb` already has it.
+- Photos within two levels up (one field, one table row) are swiped through together.
+- A link whose image is not the file it opens (QR of a TTD, a PDF tile) keeps its new tab.
+- Back closes the photo: `lib/screen-history.ts` (shared with the camera) pushes an `{overPage: true}` history entry and stops its popstate before Inertia, which would otherwise rebuild the page and lose an unsaved form. The listener is added while the module loads (before createInertiaApp); keep it there. A new full screen over the page uses `openScreen(onClose)` / `closeScreen()` too.
+
+## Photo fields offer Kamera or Galeri on a phone, from one PhotoPicker (user, 2026-12-24)
+User: photos for a report must not fill the phone's memory. `components/photo-picker.tsx` is mounted once in app.tsx; `lib/photo-picker.ts` catches the tap on every `<input type="file">` that accepts JPG (phones & tablets only, a computer keeps its file window) and hands the photos to that same input as a normal `change`.
+- A page needs no code: a plain `<input type="file" accept="image/*">` (add `multiple` for several shots, `application/pdf` when a PDF is fine) with its usual `onChange`. No `capture` attribute and no getUserMedia in a page; always write `accept`.
+- The camera runs inside the app (`lib/camera.ts`, getUserMedia, HTTPS only): the photo exists only in memory, as a JPG under the 1.4 MB upload limit. `capture="environment"` is only the fallback when permission is refused, because the phone's own camera app may keep a copy.
+- If a Permissions-Policy header is ever added, it must keep `camera=(self)`.

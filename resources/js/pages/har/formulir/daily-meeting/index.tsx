@@ -1344,6 +1344,7 @@ function EvidenPanel({
                 {kept.map((photo) => (
                     <span key={photo.path} className="relative">
                         <img
+                            data-photo
                             src={photo.url}
                             alt="Eviden meeting"
                             className="aspect-[4/3] w-full rounded-md object-cover"
@@ -1369,6 +1370,7 @@ function EvidenPanel({
                 {uploads.map((file, i) => (
                     <span key={`${file.name}-${i}`} className="relative">
                         <img
+                            data-photo
                             src={URL.createObjectURL(file)}
                             alt={file.name}
                             className="aspect-[4/3] w-full rounded-md object-cover ring-2 ring-amber-400"

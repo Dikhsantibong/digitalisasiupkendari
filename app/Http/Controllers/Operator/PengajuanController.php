@@ -371,6 +371,7 @@ class PengajuanController extends Controller
             'reason' => $r->reason,
             'has_attachment' => $r->attachment_path !== null,
             'attachment_url' => $r->attachment_path !== null ? route('operator.pengajuan.attachment', $r, false) : null,
+            'attachment_is_photo' => $r->attachment_path !== null && ! str_ends_with(strtolower($r->attachment_path), '.pdf'),
             'status' => $r->status->value,
             'status_label' => $r->status->label(),
             'status_tone' => $r->status->tone(),

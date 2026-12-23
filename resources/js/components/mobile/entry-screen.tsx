@@ -47,13 +47,17 @@ export function MobileEntryCard({
                 )}
                 <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
-                        <p className="min-w-0 text-[14px] leading-snug font-semibold text-foreground">
+                        <p className="min-w-0 text-[14px] leading-snug font-semibold break-words text-foreground">
                             {title}
                         </p>
-                        {badge && <div className="shrink-0">{badge}</div>}
+                        {badge && (
+                            <div className="max-w-[50%] shrink-0 [&>*]:max-w-full">
+                                {badge}
+                            </div>
+                        )}
                     </div>
                     {subtitle && (
-                        <p className="mt-0.5 line-clamp-2 text-[12.5px] text-muted-foreground">
+                        <p className="mt-0.5 line-clamp-2 text-[12.5px] break-words text-muted-foreground">
                             {subtitle}
                         </p>
                     )}
@@ -116,11 +120,12 @@ export function EntryBadge({
     return (
         <span
             className={cn(
-                'inline-flex rounded-md px-1.5 py-0.5 text-[10.5px] font-bold uppercase',
+                'inline-flex max-w-full rounded-md px-1.5 py-0.5 text-[10.5px] font-bold uppercase',
                 tones[tone],
             )}
         >
-            {children}
+            {/* Free text from the data must never be wider than the card. */}
+            <span className="line-clamp-2 break-words">{children}</span>
         </span>
     );
 }

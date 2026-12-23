@@ -14,6 +14,13 @@ import {
 } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import type { ReactNode } from 'react';
+import {
+    ChoiceChips,
+    HasilField,
+    HasilLine,
+    LinesInput,
+    SHORT_HASIL,
+} from '@/components/har/kegiatan-fields';
 import { KegiatanPhotos } from '@/components/har/kegiatan-photos';
 import type { SavedPhoto } from '@/components/har/kegiatan-photos';
 import {
@@ -752,9 +759,7 @@ export default function PdmLaporanKegiatanPage({
                     {!inShell && (
                         <button
                             type="button"
-                            onClick={() =>
-                                router.get(pdmInput.index().url)
-                            }
+                            onClick={() => router.get(pdmInput.index().url)}
                             className="inline-flex w-fit items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
                         >
                             <ArrowLeft className="size-3.5" />
@@ -809,7 +814,7 @@ export default function PdmLaporanKegiatanPage({
                     <div
                         role="tablist"
                         aria-label="Jenis kegiatan"
-                        className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1"
+                        className="grid grid-cols-[2fr_3fr] gap-1 rounded-xl bg-muted p-1"
                     >
                         {[
                             {
@@ -905,6 +910,7 @@ export default function PdmLaporanKegiatanPage({
                                     ),
                                 ).join(', ');
                                 const hasil = entry.hasil_pekerjaan.trim();
+                                const shortHasil = hasil.length <= SHORT_HASIL;
 
                                 return (
                                     <MobileEntryCard
@@ -922,7 +928,7 @@ export default function PdmLaporanKegiatanPage({
                                                 : firstJudul || undefined
                                         }
                                         badge={
-                                            hasil ? (
+                                            hasil && shortHasil ? (
                                                 <EntryBadge
                                                     tone={hasilTone(hasil)}
                                                 >
@@ -939,6 +945,11 @@ export default function PdmLaporanKegiatanPage({
                                             ],
                                             ['Jenis HAR', jenisList || '—'],
                                         ]}
+                                        footer={
+                                            hasil && !shortHasil ? (
+                                                <HasilLine hasil={hasil} />
+                                            ) : undefined
+                                        }
                                         onClick={() =>
                                             setEditing({
                                                 entry: cloneEntry(entry),
@@ -1114,8 +1125,10 @@ export default function PdmLaporanKegiatanPage({
                         )}
 
                         <MobileField label="Hasil pekerjaan" as="div">
-                            <ChoiceChips
+                            <HasilField
+                                key={draft.key}
                                 options={HASIL}
+                                maxLength={100}
                                 value={draft.hasil_pekerjaan}
                                 onChange={(value) =>
                                     patchDraft({ hasil_pekerjaan: value })
@@ -1130,44 +1143,40 @@ export default function PdmLaporanKegiatanPage({
                             defaultOpen={materialFilled}
                         >
                             <MobileField label="Nama material">
-                                <Input
+                                <LinesInput
                                     value={draft.material_nama}
-                                    onChange={(e) =>
+                                    onChange={(value) =>
                                         patchDraft({
-                                            material_nama: e.target.value,
+                                            material_nama: value,
                                         })
                                     }
                                     disabled={!can_write}
                                     placeholder="Contoh: Filter oli"
-                                    className="h-11 text-sm"
                                 />
                             </MobileField>
                             <div className="grid grid-cols-2 gap-2">
                                 <MobileField label="No. part">
-                                    <Input
+                                    <LinesInput
                                         value={draft.material_no_part}
-                                        onChange={(e) =>
+                                        onChange={(value) =>
                                             patchDraft({
-                                                material_no_part:
-                                                    e.target.value,
+                                                material_no_part: value,
                                             })
                                         }
                                         disabled={!can_write}
                                         placeholder="PN-12345"
-                                        className="h-11 text-sm"
                                     />
                                 </MobileField>
                                 <MobileField label="Jumlah">
-                                    <Input
+                                    <LinesInput
                                         value={draft.jumlah}
-                                        onChange={(e) =>
+                                        onChange={(value) =>
                                             patchDraft({
-                                                jumlah: e.target.value,
+                                                jumlah: value,
                                             })
                                         }
                                         disabled={!can_write}
                                         placeholder="2 bh"
-                                        className="h-11 text-sm"
                                     />
                                 </MobileField>
                             </div>
@@ -1227,19 +1236,17 @@ export default function PdmLaporanKegiatanPage({
                                                     )}
                                                 />
                                             ) : (
-                                                <Input
+                                                <LinesInput
                                                     value={draft[f.key]}
-                                                    onChange={(e) =>
+                                                    onChange={(value) =>
                                                         patchDraft({
-                                                            [f.key]:
-                                                                e.target.value,
+                                                            [f.key]: value,
                                                         })
                                                     }
                                                     disabled={!can_write}
                                                     placeholder={f.shortPlaceholder(
                                                         tab,
                                                     )}
-                                                    className="h-11 text-sm"
                                                 />
                                             )}
                                         </MobileField>
@@ -1283,11 +1290,7 @@ export default function PdmLaporanKegiatanPage({
                             <Button
                                 variant="outline"
                                 size="icon"
-                                onClick={() =>
-                                    router.get(
-                                        pdmInput.index().url,
-                                    )
-                                }
+                                onClick={() => router.get(pdmInput.index().url)}
                                 title="Kembali ke Input PdM"
                                 className="shrink-0"
                             >
@@ -1984,51 +1987,6 @@ function MobileField({
             {label}
             {children}
         </Wrapper>
-    );
-}
-
-/** Tap-to-pick options (phone): a value not in the list stays visible as its own selected chip. */
-function ChoiceChips({
-    options,
-    value,
-    onChange,
-    disabled,
-}: {
-    options: string[];
-    value: string;
-    onChange: (value: string) => void;
-    disabled?: boolean;
-}) {
-    const current = value.trim();
-    const all =
-        current !== '' && !options.includes(current)
-            ? [current, ...options]
-            : options;
-
-    return (
-        <div className="flex flex-wrap gap-1.5">
-            {all.map((option) => {
-                const active = option === current;
-
-                return (
-                    <button
-                        key={option}
-                        type="button"
-                        aria-pressed={active}
-                        disabled={disabled}
-                        onClick={() => onChange(active ? '' : option)}
-                        className={cn(
-                            'min-h-9 rounded-full border px-3 text-[13px] font-medium transition disabled:opacity-60',
-                            active
-                                ? 'border-primary bg-primary text-primary-foreground'
-                                : 'border-border bg-background text-foreground active:bg-muted',
-                        )}
-                    >
-                        {option}
-                    </button>
-                );
-            })}
-        </div>
     );
 }
 

@@ -147,11 +147,6 @@ export default function AdminFeedbackIndex({
     const [mobileDeleteOpen, setMobileDeleteOpen] = useState(false);
     const [deleting, setDeleting] = useState(false);
 
-    const [previewImage, setPreviewImage] = useState<{
-        url: string;
-        title: string;
-    } | null>(null);
-
     const openReply = (row: FeedbackRow) => {
         setActiveItem(row);
         setReplyText(row.admin_reply ?? '');
@@ -240,12 +235,8 @@ export default function AdminFeedbackIndex({
                 <div>
                     <button
                         type="button"
-                        onClick={() =>
-                            setPreviewImage({
-                                url: row.attachment_url!,
-                                title: row.subject,
-                            })
-                        }
+                        data-photo={row.attachment_url}
+                        data-photo-title={row.subject}
                         className="inline-flex items-center gap-2 rounded-md border border-border bg-card p-1.5 pr-3 text-xs font-medium text-foreground hover:bg-secondary"
                     >
                         <img
@@ -646,13 +637,11 @@ export default function AdminFeedbackIndex({
                                                     {row.attachment_url && (
                                                         <button
                                                             type="button"
-                                                            onClick={() =>
-                                                                setPreviewImage(
-                                                                    {
-                                                                        url: row.attachment_url!,
-                                                                        title: row.subject,
-                                                                    },
-                                                                )
+                                                            data-photo={
+                                                                row.attachment_url
+                                                            }
+                                                            data-photo-title={
+                                                                row.subject
                                                             }
                                                             className="inline-flex items-center gap-1 text-primary hover:underline"
                                                         >
@@ -832,39 +821,6 @@ export default function AdminFeedbackIndex({
                             {deleting ? 'Menghapus…' : 'Hapus'}
                         </Button>
                     </DialogFooter>
-                </DialogContent>
-            </Dialog>
-
-            {/* Attachment preview dialog */}
-            <Dialog
-                open={previewImage !== null}
-                onOpenChange={(open) => {
-                    if (!open) {
-                        setPreviewImage(null);
-                    }
-                }}
-            >
-                <DialogContent className="sm:max-w-2xl">
-                    <DialogTitle className="truncate">
-                        Lampiran: {previewImage?.title}
-                    </DialogTitle>
-                    {previewImage && (
-                        <div className="flex flex-col items-center gap-2">
-                            <img
-                                src={previewImage.url}
-                                alt={previewImage.title}
-                                className="max-h-[70vh] w-auto rounded-md border border-border object-contain"
-                            />
-                            <a
-                                href={previewImage.url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="text-xs font-medium text-primary hover:underline"
-                            >
-                                Buka di tab baru
-                            </a>
-                        </div>
-                    )}
                 </DialogContent>
             </Dialog>
         </>

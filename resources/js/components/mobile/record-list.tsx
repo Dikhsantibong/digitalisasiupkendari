@@ -28,8 +28,8 @@ export function MobileRecordList({ records, empty }: { records: MobileRecord[]; 
                 const body = (
                     <>
                         <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0 text-[14px] font-medium text-foreground">{record.title}</div>
-                            {record.badge && <div className="flex shrink-0 flex-wrap justify-end gap-1">{record.badge}</div>}
+                            <div className="min-w-0 text-[14px] font-medium break-words text-foreground">{record.title}</div>
+                            {record.badge && <div className="flex max-w-[50%] shrink-0 flex-wrap justify-end gap-1 [&>*]:max-w-full">{record.badge}</div>}
                         </div>
                         {meta.length > 0 && (
                             <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-[12px]">

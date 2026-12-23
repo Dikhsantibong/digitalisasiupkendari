@@ -38,11 +38,9 @@ export type DivisionSummary = {
 export function DivisionFindings({
     findings,
     summary,
-    onPreview,
 }: {
     findings: DivisionFinding[];
     summary: DivisionSummary;
-    onPreview: (photo: { url: string; title: string }) => void;
 }) {
     const compact = useCompactLayout();
 
@@ -128,12 +126,8 @@ export function DivisionFindings({
                                                     <button
                                                         key={label}
                                                         type="button"
-                                                        onClick={() =>
-                                                            onPreview({
-                                                                url,
-                                                                title: `Eviden ${label.toLowerCase()} — ${finding.sumber}`,
-                                                            })
-                                                        }
+                                                        data-photo={url}
+                                                        data-photo-title={`Eviden ${label.toLowerCase()} — ${finding.sumber}`}
                                                         className="overflow-hidden rounded border border-border"
                                                         title={`Eviden ${label.toLowerCase()}`}
                                                     >
@@ -308,12 +302,8 @@ export function DivisionFindings({
                                                     <button
                                                         key={label}
                                                         type="button"
-                                                        onClick={() =>
-                                                            onPreview({
-                                                                url,
-                                                                title: `Eviden ${label.toLowerCase()} — ${finding.sumber}`,
-                                                            })
-                                                        }
+                                                        data-photo={url}
+                                                        data-photo-title={`Eviden ${label.toLowerCase()} — ${finding.sumber}`}
                                                         className="overflow-hidden rounded border border-border"
                                                         title={`Eviden ${label.toLowerCase()}`}
                                                     >

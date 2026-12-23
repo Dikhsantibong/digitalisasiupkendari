@@ -75,6 +75,8 @@ type AttendanceRequestRow = {
     reason: string;
     has_attachment: boolean;
     attachment_url: string | null;
+    /** A photo opens in the viewer, a PDF in its own tab. */
+    attachment_is_photo: boolean;
     status: string;
     status_label: string;
     status_tone: Tone;
@@ -875,6 +877,8 @@ function RequestCard({
             {r.attachment_url && (
                 <a
                     href={r.attachment_url}
+                    data-photo={r.attachment_is_photo || undefined}
+                    data-photo-title="Lampiran pengajuan"
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1 self-start text-[12px] text-primary hover:underline"

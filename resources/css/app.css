@@ -1019,3 +1019,81 @@ html[data-shell-motion='back']::view-transition-new(root) {
         transform: scale(var(--iris-scale));
     }
 }
+
+/*
+ * Photo viewer (components/photo-viewer.tsx): the photo grows out of its
+ * thumbnail and lands on it again. The --photo-* values are set per photo.
+ */
+[data-photo],
+a[target='_blank']:has(> img) {
+    cursor: zoom-in;
+}
+.photo-backdrop,
+.photo-bar {
+    animation: photo-appear 0.22s ease-out backwards;
+}
+/* On black the band of the shimmer would flash. */
+.photo-screen .shimmer::after {
+    opacity: 0.12;
+}
+.photo-grow {
+    animation: photo-grow 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+.photo-screen[data-state='closed'] {
+    pointer-events: none;
+    animation: photo-leave 0.26s linear forwards;
+}
+.photo-screen[data-state='closed'] .photo-backdrop,
+.photo-screen[data-state='closed'] .photo-bar {
+    animation: photo-disappear 0.22s ease-out forwards;
+}
+.photo-screen[data-state='closed'] .photo-shrink {
+    animation: photo-shrink 0.26s cubic-bezier(0.3, 0, 0.1, 1) forwards;
+}
+
+@keyframes photo-appear {
+    0% {
+        opacity: 0;
+    }
+}
+@keyframes photo-disappear {
+    100% {
+        opacity: 0;
+    }
+}
+@keyframes photo-leave {
+    0%,
+    75% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+    }
+}
+@keyframes photo-grow {
+    0% {
+        opacity: var(--photo-fade, 1);
+        transform: var(--photo-from, none);
+        clip-path: var(--photo-crop, none);
+    }
+    100% {
+        clip-path: var(--photo-whole, none);
+    }
+}
+@keyframes photo-shrink {
+    0% {
+        clip-path: var(--photo-whole, none);
+    }
+    100% {
+        opacity: var(--photo-fade, 1);
+        transform: var(--photo-from, none);
+        clip-path: var(--photo-crop, none);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .photo-screen[data-state],
+    .photo-screen[data-state]
+        :is(.photo-backdrop, .photo-bar, .photo-grow, .photo-shrink) {
+        animation: none;
+    }
+}

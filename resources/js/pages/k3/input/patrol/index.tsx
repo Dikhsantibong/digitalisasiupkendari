@@ -24,12 +24,6 @@ import {
 } from '@/components/operasi/filter-select';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
-import {
-    Dialog,
-    DialogContent,
-    DialogHeader,
-    DialogTitle,
-} from '@/components/ui/dialog';
 import { FilePreviewThumb } from '@/components/ui/file-preview-thumb';
 import { Input } from '@/components/ui/input';
 import { useInputDraft } from '@/hooks/use-input-draft';
@@ -102,7 +96,6 @@ export default function PatrolInput({
     const [keptEvidence, setKeptEvidence] =
         useState<EvidenceItem[]>(initialEvidence);
     const [uploads, setUploads] = useState<File[]>([]);
-    const [previewImage, setPreviewImage] = useState<string | null>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const compact = useCompactLayout();
     const [dirty, setDirty] = useState(false);
@@ -367,7 +360,7 @@ export default function PatrolInput({
                         >
                             <button
                                 type="button"
-                                onClick={() => setPreviewImage(item.url)}
+                                data-photo={item.url}
                                 className="block h-20 w-full cursor-pointer"
                                 title="Lihat foto"
                             >
@@ -379,7 +372,7 @@ export default function PatrolInput({
                             </button>
                             <button
                                 type="button"
-                                onClick={() => setPreviewImage(item.url)}
+                                data-photo={item.url}
                                 className="absolute bottom-1 left-1 rounded bg-black/60 p-1 text-white"
                                 aria-label="Pratinjau foto"
                             >
@@ -424,35 +417,10 @@ export default function PatrolInput({
         </div>
     );
 
-    const previewDialog = (
-        <Dialog
-            open={previewImage !== null}
-            onOpenChange={(open) => {
-                if (!open) {
-                    setPreviewImage(null);
-                }
-            }}
-        >
-            <DialogContent className="max-w-2xl">
-                <DialogHeader>
-                    <DialogTitle>Pratinjau Foto Eviden Patroli</DialogTitle>
-                </DialogHeader>
-                {previewImage && (
-                    <img
-                        src={previewImage}
-                        alt="Eviden patroli"
-                        className="max-h-[75vh] w-full rounded object-contain"
-                    />
-                )}
-            </DialogContent>
-        </Dialog>
-    );
-
     if (compact) {
         return (
             <>
                 <Head title="Input K3 — Patroli Keamanan" />
-                {previewDialog}
                 <div
                     className={`flex flex-1 flex-col gap-3 p-3 ${can_write ? 'pb-24' : 'pb-20'}`}
                 >
@@ -632,7 +600,6 @@ export default function PatrolInput({
     return (
         <>
             <Head title="Input K3 — Patroli Keamanan" />
-            {previewDialog}
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 <PageHeader
                     title="Patroli Keamanan"

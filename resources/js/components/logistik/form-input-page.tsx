@@ -435,6 +435,7 @@ export function LogistikFormInputPage({
                         {url ? (
                             <span className="relative">
                                 <img
+                                    data-photo
                                     src={url}
                                     alt={column.label}
                                     className={`h-16 w-20 rounded object-cover ${pending ? 'ring-2 ring-amber-400' : ''}`}

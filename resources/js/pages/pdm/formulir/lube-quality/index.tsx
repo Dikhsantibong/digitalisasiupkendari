@@ -79,7 +79,7 @@ export default function LubeQualityPage(props: Props) {
                 <section className="flex flex-col gap-2">
                     <h2 className="text-sm font-semibold text-foreground">Foto Sampel / Hasil Scan</h2>
                     {preview ? (
-                        <img src={preview} alt="Foto sampel pelumas" className="max-h-64 w-fit rounded-md border border-border object-contain" />
+                        <img data-photo src={preview} alt="Foto sampel pelumas" className="max-h-64 w-fit rounded-md border border-border object-contain" />
                     ) : (
                         <p className="rounded-md border border-dashed border-border p-4 text-center text-xs text-muted-foreground">Belum ada foto.</p>
                     )}

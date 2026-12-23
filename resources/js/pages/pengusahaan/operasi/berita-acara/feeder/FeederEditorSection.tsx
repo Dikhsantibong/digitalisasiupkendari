@@ -234,6 +234,7 @@ export function FeederEditorSection({
                             className="flex items-center gap-2"
                         >
                             <img
+                                data-photo
                                 src={item.url}
                                 alt={item.caption || 'Lampiran'}
                                 className="size-14 shrink-0 rounded-md object-cover"
@@ -705,6 +706,7 @@ export function FeederEditorSection({
                             >
                                 <div className="relative aspect-4/3 w-full overflow-hidden rounded bg-muted">
                                     <img
+                                        data-photo
                                         src={item.url}
                                         alt={item.caption || 'Lampiran'}
                                         className="h-full w-full object-cover"

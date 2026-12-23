@@ -267,6 +267,9 @@ class PengajuanAbsensiTest extends TestCase
         $this->actingAs($this->userA)->get(route('operator.pengajuan.index', $page))->assertOk()
             ->assertInertia(fn ($p) => $p->component('operator/pengajuan/index')->has('requests', 2)->where('can_submit', true)->where('can_approve', false)->where('sees_all', false)
                 ->where('me.codes.2026-08-15', 'P')
+                // A photo opens in the viewer over the page, a PDF in its own tab.
+                ->where('requests', fn ($items): bool => collect($items)->firstWhere('id', $sakit->id)['attachment_is_photo'] === true
+                    && collect($items)->firstWhere('id', $tukar->id)['attachment_is_photo'] === false)
                 ->where('colleagues', fn ($colleagues): bool => collect($colleagues)->pluck('name')->sort()->values()->all() === ['Budi', 'Citra']));
         // The pengganti sees the tukar shift (and may answer it), not the sick leave.
         $this->actingAs($this->userB)->get(route('operator.pengajuan.index', $page))
