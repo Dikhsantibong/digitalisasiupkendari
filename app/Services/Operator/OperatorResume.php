@@ -128,6 +128,7 @@ class OperatorResume
     public function __construct(
         private readonly AttendanceRoster $roster,
         private readonly AttendanceCalculator $calculator,
+        private readonly WorkHours $workHours,
     ) {}
 
     /**
@@ -156,12 +157,12 @@ class OperatorResume
             $accounts = Employee::query()->whereIn('id', $ids)->get(['id', 'user_id', 'division'])->keyBy('id');
             $employees->each(fn (Employee $employee) => $employee->setAttribute('user_id', $accounts[$employee->id]->user_id ?? null)
                 ->setAttribute('division', $accounts[$employee->id]->division ?? null));
-            $summary = $this->calculator->summarise(
-                $this->entries($unit, $month, $year, $ids),
-                $codes,
-                EmployeePresence::query()->whereIn('employee_id', $ids)
-                    ->whereDate('work_date', '>=', $from->toDateString())->whereDate('work_date', '<=', $to->toDateString())->get(),
-            )['per_employee'];
+            $presences = EmployeePresence::query()->whereIn('employee_id', $ids)
+                ->whereDate('work_date', '>=', $from->toDateString())->whereDate('work_date', '<=', $to->toDateString())->get();
+            $summary = $this->calculator->summarise($this->entries($unit, $month, $year, $ids), $codes, $presences)['per_employee'];
+            // Jam kerja: only the days with both a jam datang and a jam pulang.
+            $workMinutes = $presences->groupBy('employee_id')
+                ->map(fn (Collection $own): Collection => $own->map(fn (EmployeePresence $presence): ?int => $this->workHours->minutes($presence))->whereNotNull());
             $tukar = $this->tukarShift($unit, $ids, $from, $to);
 
             foreach ($employees as $employee) {
@@ -188,6 +189,10 @@ class OperatorResume
                         'di_luar_jadwal' => (int) ($attendance['di_luar_jadwal'] ?? 0),
                         'percent' => $attendance['percent'] ?? null,
                         'absen' => collect(self::ABSENCE_CODES)->keys()->mapWithKeys(fn (string $code): array => [$code => $counts[$code] ?? 0])->all(),
+                    ],
+                    'jam_kerja' => [
+                        'minutes' => (int) $workMinutes->get($employee->id)?->sum(),
+                        'days' => (int) $workMinutes->get($employee->id)?->count(),
                     ],
                     'tukar_shift' => $tukar[$employee->id] ?? ['menggantikan' => 0, 'digantikan' => 0],
                     'pekerjaan' => $bagian === 'operasi'
@@ -249,6 +254,7 @@ class OperatorResume
                 'check_out' => $presence?->check_out_at?->timezone(PresenceRecorder::TIMEZONE)->format('H:i'),
                 'late_minutes' => $presence?->late_minutes,
                 'status' => $this->calculator->status($working, $presence, $key, $today),
+                'hours' => $this->workHours->day($code, $presence, $key),
                 'logsheet' => (int) ($logsheets[$key] ?? 0),
                 'aktivitas' => ($activities->get($key) ?? collect())->map(fn (ActivityLog $log): array => [
                     'time' => $log->created_at->timezone(PresenceRecorder::TIMEZONE)->format('H:i'),

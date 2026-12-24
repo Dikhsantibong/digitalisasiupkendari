@@ -26,3 +26,9 @@ Logsheet, Opname BBM/Pelumas/kWh and Lembar Mutasi open on a month table on desk
 - `SheetNav` ("Daftar {bulan}" + sebelumnya/berikutnya) sits above every desktop sheet; leaving a sheet with unsaved input asks first.
 - A phone ignores `month_list`: don't change its views from here. Links to one sheet must carry its date (`log_date` / `tanggal`), or desktop lands on the table.
 - Keep the tables within 1119 px (1440 screen with sidebar): the Catatan column of Opname only shows when a note exists; the Aksi column is sticky.
+
+## Jadwal Shift: no day strip on the phone; Ubah Kehadiran dialog (user, 2026-12-24)
+- The phone Jadwal Shift shows one date row (‹ Kamis, 24 Desember 2026 ›, tap = the phone's calendar). Never bring back the horizontal strip of day tiles ("jangan gunakan panel itu"), nor the shared DayStrip, whose centre tap opens the same strip.
+- The chosen day lives in `AbsensiPage` (`phoneDay`), above the keyed sheet, so a save keeps it; a date in another month goes through `?day=`.
+- Right-click on a desktop cell only opens "Ubah Status Kehadiran"; painting is left button only (`e.button === 0`).
+- Master data ends Sore at "24:00", which a time field and `date_format:H:i` refuse: prefill "00:00". Server errors of the dialog are shown inside it.

@@ -14,9 +14,11 @@ use App\Models\ShiftPattern;
 use App\Models\Unit;
 use App\Models\WorkSchedule;
 use App\Services\Operator\AbsensiDocumentBuilder;
+use Carbon\CarbonInterface;
 use Database\Seeders\AttendanceCodeSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
@@ -583,6 +585,110 @@ class AbsensiTest extends TestCase
         $this->assertSame([3 => 'tidak_hadir'], $afterReset['status']);
         $this->assertSame(0, $afterReset['hadir']);
         $this->assertSame(1, $afterReset['tidak_hadir']);
+    }
+
+    /**
+     * @return array<string, array{0: ?string, 1: string, 2: ?string, 3: string, 4: ?string}>
+     */
+    public static function correctedTimes(): array
+    {
+        return [
+            'malam, masuk malam sebelumnya' => ['M', '23:40', '08:05', '2026-08-03 23:40', '2026-08-04 08:05'],
+            'malam, belum pulang' => ['M', '21:05', null, '2026-08-03 21:05', null],
+            'malam, masuk lewat tengah malam' => ['M', '00:15', '08:05', '2026-08-04 00:15', '2026-08-04 08:05'],
+            'pagi' => ['P', '07:55', '16:02', '2026-08-04 07:55', '2026-08-04 16:02'],
+            'sore, pulang lewat tengah malam' => ['S', '15:50', '00:10', '2026-08-04 15:50', '2026-08-05 00:10'],
+            // What the dialog starts with for Sore, whose shift ends at 24:00.
+            'sore, pulang tepat tengah malam' => ['S', '16:00', '00:00', '2026-08-04 16:00', '2026-08-05 00:00'],
+            'libur, masuk malam' => ['OFF', '20:00', '23:00', '2026-08-04 20:00', '2026-08-04 23:00'],
+            'belum dijadwalkan' => [null, '22:00', '06:00', '2026-08-04 22:00', '2026-08-05 06:00'],
+        ];
+    }
+
+    #[DataProvider('correctedTimes')]
+    public function test_the_corrected_times_land_on_the_right_date(?string $code, string $in, ?string $out, string $inAt, ?string $outAt): void
+    {
+        $unit = Unit::factory()->create(['latitude' => '-3.9912340', 'longitude' => '122.5123450']);
+        $employee = $this->shiftEmployee($unit);
+        $superAdmin = $this->userWithRole(RoleName::SuperAdmin);
+        if ($code !== null) {
+            $this->actingAs($superAdmin)->post(route('operator.absensi.store'), $this->target($unit, [
+                'cells' => [['employee_id' => $employee->id, 'day' => 4, 'code' => $code]],
+            ]))->assertRedirect();
+        }
+        $save = fn (array $data) => $this->actingAs($superAdmin)->post(route('operator.absensi.presence'), $this->target($unit, [
+            'employee_id' => $employee->id, 'day' => 4, 'status' => 'hadir', 'check_in' => $in, 'check_out' => $out, ...$data,
+        ]))->assertRedirect()->assertSessionHasNoErrors();
+        $times = function () use ($employee): array {
+            $presence = EmployeePresence::query()->where('employee_id', $employee->id)->sole();
+            $this->assertSame('2026-08-04', $presence->work_date->toDateString());
+
+            return [$presence->check_in_at->timezone('Asia/Makassar')->format('Y-m-d H:i'), $presence->check_out_at?->timezone('Asia/Makassar')->format('Y-m-d H:i')];
+        };
+
+        $save([]);
+        $this->assertSame([$inAt, $outAt], $times());
+
+        // Saving the same times again, now with a note, moves nothing.
+        $save(['note' => 'Lupa absen']);
+        $this->assertSame([$inAt, $outAt], $times());
+
+        // A record left one day late by the old correction is put right by saving it once more.
+        EmployeePresence::query()->where('employee_id', $employee->id)->sole()->update([
+            'check_in_at' => Carbon::parse($inAt, 'Asia/Makassar')->addDay()->utc(),
+            'check_out_at' => $outAt === null ? null : Carbon::parse($outAt, 'Asia/Makassar')->addDay()->utc(),
+        ]);
+        $save([]);
+        $this->assertSame([$inAt, $outAt], $times());
+    }
+
+    public function test_a_time_that_is_not_a_clock_time_is_refused_with_a_reason(): void
+    {
+        $unit = Unit::factory()->create(['latitude' => '-3.9912340', 'longitude' => '122.5123450']);
+        $employee = $this->shiftEmployee($unit);
+
+        $this->actingAs($this->userWithRole(RoleName::SuperAdmin))->post(route('operator.absensi.presence'), $this->target($unit, [
+            'employee_id' => $employee->id, 'day' => 4, 'status' => 'hadir', 'check_in' => '16:00', 'check_out' => '24:00',
+        ]))->assertSessionHasErrors(['check_out' => 'Jam pulang harus berupa jam dan menit, misalnya 16:00.']);
+        $this->assertSame(0, EmployeePresence::query()->count());
+    }
+
+    public function test_the_own_absen_of_a_malam_shift_keeps_its_evening_when_corrected(): void
+    {
+        $unit = Unit::factory()->create(['latitude' => '-3.9912340', 'longitude' => '122.5123450']);
+        [$own, $marked] = [$this->shiftEmployee($unit), $this->shiftEmployee($unit)];
+        $superAdmin = $this->userWithRole(RoleName::SuperAdmin);
+        $this->actingAs($superAdmin)->post(route('operator.absensi.store'), $this->target($unit, [
+            'cells' => array_map(fn (Employee $employee): array => ['employee_id' => $employee->id, 'day' => 4, 'code' => 'M'], [$own, $marked]),
+        ]))->assertRedirect();
+        $on = fn (Employee $employee): EmployeePresence => EmployeePresence::query()->where('employee_id', $employee->id)->sole();
+        $at = fn (?CarbonInterface $time): ?string => $time?->copy()->timezone('Asia/Makassar')->format('Y-m-d H:i');
+        EmployeePresence::query()->create([
+            'unit_id' => $unit->id, 'employee_id' => $own->id, 'work_date' => '2026-08-04', 'shift_code' => 'M', 'late_minutes' => 0,
+            'check_in_at' => Carbon::parse('2026-08-03 22:50', 'Asia/Makassar')->utc(),
+            'check_in_latitude' => '-3.9912340', 'check_in_longitude' => '122.5123450', 'check_in_distance_m' => 12,
+        ]);
+
+        // Only the forgotten jam pulang is sent: the jam masuk stays on the evening before.
+        $payload = fn (array $data): array => $this->target($unit, ['employee_id' => $own->id, 'day' => 4, 'status' => 'hadir', ...$data]);
+        $this->actingAs($superAdmin)->post(route('operator.absensi.presence'), $payload(['check_out' => '08:10']))->assertRedirect();
+        $this->assertSame(['2026-08-03 22:50', '2026-08-04 08:10'], [$at($on($own)->check_in_at), $at($on($own)->check_out_at)]);
+        $this->assertSame(12, $on($own)->check_in_distance_m);
+
+        // The schedule cell is emptied afterwards: the absen still knows it was a Malam shift, however often it is saved.
+        $this->actingAs($superAdmin)->post(route('operator.absensi.store'), $this->target($unit, [
+            'cells' => [['employee_id' => $own->id, 'day' => 4, 'code' => null]],
+        ]))->assertRedirect();
+        foreach (['Lupa absen pulang', 'Sudah dicek'] as $note) {
+            $this->actingAs($superAdmin)->post(route('operator.absensi.presence'), $payload(['check_in' => '22:50', 'check_out' => '08:10', 'note' => $note]))->assertRedirect();
+            $this->assertSame(['2026-08-03 22:50', '2026-08-04 08:10', 'M', $note], [$at($on($own)->check_in_at), $at($on($own)->check_out_at), $on($own)->shift_code, $on($own)->check_in_note]);
+        }
+
+        // Marked by click: no time is typed, so the shift hours of the work date itself are used.
+        $this->actingAs($superAdmin)->post(route('operator.absensi.presence-batch'), $this->target($unit, [
+            'status' => 'terlambat', 'late_minutes' => 25, 'entries' => [['employee_id' => $marked->id, 'day' => 4]],
+        ]))->assertRedirect();
+        $this->assertSame(['2026-08-04 00:25', '2026-08-04 08:00'], [$at($on($marked)->check_in_at), $at($on($marked)->check_out_at)]);
     }
 
     public function test_non_super_admin_roles_cannot_override_presence(): void

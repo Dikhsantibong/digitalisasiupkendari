@@ -18,6 +18,7 @@ import {
 } from '@/components/operasi/filter-select';
 import { useCurrentUrl } from '@/hooks/use-current-url';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { useResumeTitle } from '@/hooks/use-resume-title';
 import { cn } from '@/lib/utils';
 import monitoring from '@/routes/monitoring';
 import resumeOperator from '@/routes/operator/resume';
@@ -143,6 +144,7 @@ export function MonitoringTabs({
     capabilities?: MonitoringCapabilities;
 }) {
     const { isCurrentUrl } = useCurrentUrl();
+    const resumeTitle = useResumeTitle();
 
     const visiblePages = PAGES.filter((page) => {
         if (page.cap === null) {
@@ -183,7 +185,7 @@ export function MonitoringTabs({
                         )}
                     >
                         <Icon className="size-4" />
-                        {page.title}
+                        {page.key === 'resume' ? resumeTitle : page.title}
                     </Link>
                 );
             })}

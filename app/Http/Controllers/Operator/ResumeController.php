@@ -2,18 +2,22 @@
 
 namespace App\Http\Controllers\Operator;
 
+use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Controller;
 use App\Models\Employee;
 use App\Models\Unit;
 use App\Models\User;
+use App\Services\ActivityLogger;
 use App\Services\Monitoring\ModuleAccess;
 use App\Services\Operator\OperatorResume;
 use App\Services\Operator\PresenceRecorder;
 use App\Services\Operator\ResumeCompliance;
+use App\Services\Operator\WorkHours;
 use App\Support\Indonesian;
 use App\Support\JadwalPdf;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Carbon;
@@ -36,6 +40,11 @@ use Inertia\Response;
  * input and did or did not — jadwal tasks, logsheet hours of their shifts and
  * status mesin ({@see ResumeCompliance}); deferred props, and a plain
  * black-and-white PDF per employee (pdf()).
+ *
+ * Monitoring User (user, 2026-12-24): on the desktop, whoever sees every
+ * employee reads them in one table with the jam datang, jam pulang and jam
+ * kerja of a date; only the Super Admin corrects them (updateHours(),
+ * {@see WorkHours}).
  */
 class ResumeController extends Controller
 {
@@ -44,6 +53,8 @@ class ResumeController extends Controller
         private readonly PresenceRecorder $presence,
         private readonly ResumeCompliance $compliance,
         private readonly ModuleAccess $monitoringAccess,
+        private readonly WorkHours $workHours,
+        private readonly ActivityLogger $activityLogger,
     ) {}
 
     public function index(Request $request): Response
@@ -58,10 +69,14 @@ class ResumeController extends Controller
         };
 
         $canMonitoring = $user->hasPermissionTo(PermissionName::MonitoringView);
+        $date = $this->workDate($request, $month, $year, $now);
+        $day = Carbon::parse($date);
 
         return Inertia::render('operator/resume/index', [
             'unit' => ['id' => $unit->id, 'name' => $unit->name],
-            'filters' => ['unit_id' => $unit->id, 'month' => $month, 'year' => $year, 'employee_id' => $detail?->id],
+            'filters' => ['unit_id' => $unit->id, 'month' => $month, 'year' => $year, 'employee_id' => $detail?->id, 'date' => $date],
+            // The desktop table opens one employee only when asked for.
+            'detail_open' => $seesAll && $detail !== null && $request->integer('employee_id') === $detail->id,
             'period_label' => Indonesian::monthName($month).' '.$year,
             'can_monitoring' => $canMonitoring,
             'capabilities' => $canMonitoring ? $this->monitoringAccess->capabilities($user) : null,
@@ -78,6 +93,11 @@ class ResumeController extends Controller
             'days' => $detail !== null ? $this->resume->days($unit, $detail, $month, $year) : [],
             'sees_all' => $seesAll,
             'me_id' => $me?->id,
+            // Jam datang, jam pulang & jam kerja of one date, per employee.
+            'hours' => $seesAll ? (object) $this->workHours->forDate($unit, array_column($employees, 'id'), $date) : null,
+            'date_label' => Indonesian::dayName($day).', '.Indonesian::longDate($day),
+            'last_date' => WorkHours::lastDate(),
+            'can_edit_hours' => $user->isSuperAdmin(),
             // Per employee: the counts only; the lists for the selected one.
             'kepatuhan_ringkas' => Inertia::defer(fn (): array => collect($kepatuhan())->map(fn (array $row): array => [
                 'jadwal' => collect($row['jadwal'])->only(['total', 'diinput', 'tidak', 'berjalan'])->all(),
@@ -119,6 +139,78 @@ class ResumeController extends Controller
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'attachment; filename="'.$filename.'"',
         ]);
+    }
+
+    /**
+     * Corrects the jam datang & jam pulang of one employee on one work date.
+     */
+    public function updateHours(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->isSuperAdmin(), 403, 'Hanya Super Admin yang dapat mengubah jam kerja.');
+
+        $validated = $request->validate([
+            'employee_id' => ['required', 'integer'],
+            'date' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.WorkHours::lastDate()],
+            'check_in' => ['required', 'date_format:H:i'],
+            'check_out' => ['nullable', 'date_format:H:i'],
+        ], [
+            'check_in.required' => 'Jam datang wajib diisi.',
+            'check_in.date_format' => 'Jam datang harus berupa jam dan menit, misalnya 08:00.',
+            'check_out.date_format' => 'Jam pulang harus berupa jam dan menit, misalnya 16:00.',
+            'date.*' => 'Tanggal kerja tidak valid atau belum terjadi.',
+        ]);
+
+        $employee = Employee::query()->with('unit')->findOrFail($validated['employee_id']);
+        $result = $this->workHours->save($employee, $validated['date'], $validated['check_in'], $validated['check_out'] ?? null);
+
+        if ($result === null) {
+            Inertia::flash('toast', ['type' => 'info', 'message' => 'Tidak ada jam yang berubah.']);
+
+            return back();
+        }
+
+        $presence = $result['presence'];
+        $after = ['check_in' => $this->workHours->clock($presence->check_in_at), 'check_out' => $this->workHours->clock($presence->check_out_at)];
+        $dateLabel = Indonesian::longDate(Carbon::parse($validated['date']));
+        $change = fn (string $key): string => $result['before'][$key] === $after[$key]
+            ? ($after[$key] ?? 'kosong')
+            : ($result['before'][$key] ?? 'kosong').' → '.($after[$key] ?? 'kosong');
+
+        $this->activityLogger->log(
+            $result['created'] ? ActivityEvent::Created : ActivityEvent::Updated,
+            ($result['created'] ? 'Mengisi' : 'Mengubah')." jam kerja {$employee->name} ({$dateLabel}): datang {$change('check_in')}, pulang {$change('check_out')}",
+            $presence,
+            ['before' => $result['before'], 'after' => $after],
+            unit: $presence->unit_id,
+        );
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => "Jam kerja {$employee->name} ({$dateLabel}) disimpan."]);
+
+        return back();
+    }
+
+    /**
+     * The date whose jam kerja is shown: the asked one when it lies in the
+     * month and has come, else today, else the month's last day (its first for
+     * a month still to come).
+     */
+    private function workDate(Request $request, int $month, int $year, Carbon $now): string
+    {
+        $first = Carbon::create($year, $month, 1)->toDateString();
+        $end = Carbon::create($year, $month, 1)->endOfMonth()->toDateString();
+        $asked = $request->input('date');
+
+        if (is_string($asked) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $asked) === 1 && $asked >= $first && $asked <= min($end, WorkHours::lastDate())) {
+            return $asked;
+        }
+
+        $today = $now->toDateString();
+
+        return match (true) {
+            $today < $first => $first,
+            $today > $end => $end,
+            default => $today,
+        };
     }
 
     /**

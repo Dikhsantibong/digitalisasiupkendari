@@ -14,13 +14,13 @@ use App\Models\Holiday;
 use App\Models\ShiftPattern;
 use App\Models\Unit;
 use App\Models\WorkSchedule;
-use App\Models\WorkScheduleEntry;
 use App\Services\ActivityLogger;
 use App\Services\Operator\AbsensiDocumentBuilder;
 use App\Services\Operator\AttendanceCalculator;
 use App\Services\Operator\AttendanceRoster;
 use App\Services\Operator\PresenceRecorder;
 use App\Services\Operator\ShiftSchedulePlanner;
+use App\Services\Operator\WorkHours;
 use App\Support\Indonesian;
 use App\Support\JadwalPdf;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -56,6 +56,8 @@ class AbsensiController extends Controller
         private readonly ActivityLogger $activityLogger,
         private readonly AttendanceRoster $roster,
         private readonly ShiftSchedulePlanner $planner,
+        private readonly PresenceRecorder $recorder,
+        private readonly WorkHours $workHours,
     ) {}
 
     public function index(Request $request): Response
@@ -391,6 +393,11 @@ class AbsensiController extends Controller
             'check_out' => ['nullable', 'date_format:H:i'],
             'late_minutes' => ['nullable', 'integer', 'min:1', 'max:720'],
             'note' => ['nullable', 'string', 'max:255'],
+        ], [
+            'check_in.date_format' => 'Jam masuk harus berupa jam dan menit, misalnya 08:00.',
+            'check_out.date_format' => 'Jam pulang harus berupa jam dan menit, misalnya 16:00.',
+            'late_minutes.*' => 'Menit terlambat harus antara 1 dan 720.',
+            'note.max' => 'Catatan paling banyak 255 huruf.',
         ]);
 
         $day = (int) $validated['day'];
@@ -527,7 +534,8 @@ class AbsensiController extends Controller
      * Writes one day's absen for the Super Admin override: Tidak Hadir deletes it,
      * Hadir / Terlambat creates or updates it (missing times come from the existing
      * absen, else from the scheduled shift). With only a status, an existing absen
-     * keeps everything it recorded and just gets its late minutes changed.
+     * keeps everything it recorded and just gets its late minutes changed. The
+     * dates follow {@see WorkHours}: an evening time of a Malam shift is the day before.
      *
      * @param  array{status: string, check_in?: ?string, check_out?: ?string, late_minutes?: ?int, note?: ?string}  $validated
      */
@@ -554,21 +562,16 @@ class AbsensiController extends Controller
             return;
         }
 
-        $scheduledCode = WorkScheduleEntry::query()
-            ->where('employee_id', $employee->id)
-            ->whereDate('work_date', $workDate)
-            ->whereNotNull('attendance_code_id')
-            ->with('attendanceCode')
-            ->first()?->attendanceCode;
+        $scheduledCode = $this->workHours->shiftOf($employee, $workDate, $existing);
 
         $checkInHm = ($validated['check_in'] ?? null)
             ?? $existing?->check_in_at?->timezone(PresenceRecorder::TIMEZONE)->format('H:i')
             ?? substr((string) ($scheduledCode?->jam_mulai ?? '08:00'), 0, 5);
 
-        $checkInAt = Carbon::createFromFormat('Y-m-d H:i', "{$workDate} {$checkInHm}", PresenceRecorder::TIMEZONE);
+        $checkInAt = $this->workHours->checkInAt($workDate, $checkInHm, $this->recorder->shiftWindows($workDate, $scheduledCode));
         // Marked late without a time: the shift start plus the late minutes.
         if ($existing === null && ($validated['check_in'] ?? null) === null) {
-            $checkInAt->addMinutes($lateMinutes);
+            $checkInAt = $checkInAt->addMinutes($lateMinutes);
         }
 
         $checkOutHm = array_key_exists('check_out', $validated)
@@ -578,11 +581,7 @@ class AbsensiController extends Controller
 
         $checkOutAt = null;
         if ($checkOutHm !== null && $checkOutHm !== '') {
-            $checkOutAt = Carbon::createFromFormat('Y-m-d H:i', "{$workDate} {$checkOutHm}", PresenceRecorder::TIMEZONE);
-            if ($checkOutAt->lessThanOrEqualTo($checkInAt)) {
-                $checkOutAt = $checkOutAt->addDay();
-            }
-            $checkOutAt = $checkOutAt->timezone(config('app.timezone'));
+            $checkOutAt = $this->workHours->checkOutAt($checkInAt, $checkOutHm)->timezone(config('app.timezone'));
         }
         $checkInAt = $checkInAt->timezone(config('app.timezone'));
 

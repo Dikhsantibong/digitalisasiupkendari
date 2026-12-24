@@ -1,6 +1,7 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { BadgeCheck, PencilLine } from 'lucide-react';
 import { useState } from 'react';
+import type { ReactNode } from 'react';
 import type {
     LogsheetReviewApprovalMark,
     LogsheetReviewTableData,
@@ -48,11 +49,14 @@ export function LogsheetMonthList({
     bulan,
     scope,
     canFill,
+    notice,
 }: {
     table: LogsheetReviewTableData;
     bulan: string;
     /** An operator: gets the button to today's sheet. */
     canFill: boolean;
+    /** Shown above the filters, e.g. that mode koreksi is open. */
+    notice?: ReactNode;
     /** The unit — or, for a TL of a whole UL, the UL — whose days are listed. */
     scope: {
         label: string;
@@ -127,6 +131,7 @@ export function LogsheetMonthList({
                         ) : undefined
                     }
                 />
+                {notice}
                 <MonthListFilter
                     unitLabel={scope.label}
                     units={scope.options}

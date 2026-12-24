@@ -28,6 +28,7 @@ class DatabaseSeeder extends Seeder
             HarSeeder::class,
             K3MasterDataSeeder::class,
             LogsheetParameterSeeder::class,
+            PoasiaContainerizedLogsheetSeeder::class,
             AttendanceCodeSeeder::class,
             ShiftPatternSeeder::class,
             HolidaySeeder::class,

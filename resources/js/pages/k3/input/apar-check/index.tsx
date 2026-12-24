@@ -30,6 +30,7 @@ type RowData = {
     label: string;
     rfid: string | null;
     location: string | null;
+    merk: string | null;
     jenis: string | null;
     tgl_periksa: string | null;
     kondisi_tabung: string | null;
@@ -115,6 +116,7 @@ export default function AparCheckInput({
                 label: 'APAR baru',
                 rfid: '',
                 location: '',
+                merk: '',
                 jenis: '',
                 tgl_periksa: '',
                 kondisi_tabung: '',
@@ -162,6 +164,7 @@ export default function AparCheckInput({
                     extinguisher_id: row.extinguisher_id,
                     rfid: row.rfid || null,
                     location: row.location || null,
+                    merk: row.merk || null,
                     jenis: row.jenis || null,
                     tgl_periksa: row.tgl_periksa || null,
                     kondisi_tabung: row.kondisi_tabung || null,
@@ -186,14 +189,15 @@ export default function AparCheckInput({
     };
 
     const columns: SheetColumn<SheetRow>[] = [
-        { key: 'rfid', label: 'RFID / No', className: 'w-24' },
+        { key: 'rfid', label: 'RFID / No', className: 'min-w-[76px]' },
         { key: 'location', label: 'Lokasi', className: 'min-w-[160px]' },
+        { key: 'merk', label: 'Merek', className: 'min-w-[86px]' },
         {
             key: 'jenis',
             label: 'Jenis APAR',
             type: 'select',
             options: options.jenis,
-            className: 'w-32',
+            className: 'min-w-[112px]',
         },
         {
             key: 'tgl_periksa',
@@ -230,18 +234,19 @@ export default function AparCheckInput({
             className: 'w-28',
         },
         { key: 'exp_date', label: 'Exp Date', type: 'date', className: 'w-32' },
-        { key: 'keterangan', label: 'Keterangan', className: 'min-w-[180px]' },
+        { key: 'keterangan', label: 'Keterangan', className: 'min-w-[95px]' },
     ];
 
     const mobileFields: RowField<SheetRow>[] = [
         { key: 'rfid', label: 'RFID / No', type: 'text', span: 1 },
         { key: 'location', label: 'Lokasi', type: 'text', span: 1 },
+        { key: 'merk', label: 'Merek', type: 'text', span: 1 },
         {
             key: 'jenis',
             label: 'Jenis APAR',
             type: 'dropdown',
             options: options.jenis,
-            span: 2,
+            span: 1,
         },
         { key: 'tgl_periksa', label: 'Tanggal Periksa', type: 'date', span: 1 },
         { key: 'exp_date', label: 'Tanggal Kadaluarsa', type: 'date', span: 1 },
@@ -322,6 +327,7 @@ export default function AparCheckInput({
                         title={(row) => row.label}
                         subtitle={(row) =>
                             [
+                                row.merk,
                                 row.jenis,
                                 row.tgl_periksa || 'Belum diperiksa',
                                 row.kondisi_tabung

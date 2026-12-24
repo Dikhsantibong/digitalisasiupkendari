@@ -38,6 +38,14 @@ class LogsheetTemplate extends Model
     ];
 
     /**
+     * Templates besides the default one that keep its flat head: PLTD Poasia
+     * Containerized is the default form plus Coolant Temp IN / OUT (user, 2026-12-24).
+     *
+     * @var list<string>
+     */
+    public const FLAT_HEAD_CODES = ['cummins-pltd-poasia-containerized'];
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
@@ -84,6 +92,15 @@ class LogsheetTemplate extends Model
         }
 
         return static::default();
+    }
+
+    /**
+     * Whether the sheet, PDF and Excel are drawn like the default form (one flat
+     * head) instead of the grouped head with Normal / Alarm / Trip rows.
+     */
+    public function hasFlatHead(): bool
+    {
+        return $this->is_default || in_array($this->code, self::FLAT_HEAD_CODES, true);
     }
 
     /**

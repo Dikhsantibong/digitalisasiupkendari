@@ -21,6 +21,7 @@ use App\Models\WorkScheduleEntry;
 use App\Services\ActivityLogger;
 use App\Services\Operasi\LogsheetAggregator;
 use App\Services\Operasi\LogsheetMachineHours;
+use App\Services\Operator\LogsheetCorrectionMode;
 use App\Services\Operator\LogsheetDailyReview;
 use App\Services\Operator\LogsheetExportBuilder;
 use Illuminate\Http\JsonResponse;
@@ -68,6 +69,7 @@ class LogsheetController extends Controller
         private readonly LogsheetExportBuilder $exportBuilder,
         private readonly LogsheetDailyReview $dailyReview,
         private readonly LogsheetMachineHours $machineHours,
+        private readonly LogsheetCorrectionMode $correctionMode,
     ) {}
 
     public function index(Request $request): Response
@@ -194,7 +196,7 @@ class LogsheetController extends Controller
                 'alarm_value' => $p->alarm_value,
                 'trip_value' => $p->trip_value,
             ])->all(),
-            'template' => $template === null ? null : ['id' => $template->id, 'name' => $template->name, 'is_default' => $template->is_default],
+            'template' => $template === null ? null : ['id' => $template->id, 'name' => $template->name, 'is_default' => $template->is_default, 'flat_head' => $template->hasFlatHead()],
             // The template's lembar (only shown when there is more than one) and the active one.
             'sheets' => $template === null ? [] : array_map(fn (array $sheet): array => [
                 'key' => $sheet['key'], 'name' => $sheet['name'], 'interval' => $sheet['interval'], 'summary' => $sheet['summary'], 'min_max' => $sheet['min_max'],
@@ -253,6 +255,8 @@ class LogsheetController extends Controller
             'can_write' => $this->writes($user),
             // TL & Project Leader may open locked hours to correct them.
             'can_correct' => $this->corrects($user),
+            // Opened by the Super Admin for every unit (user, 2026-12-24): operators correct locked hours too.
+            'correction_mode' => [...$this->correctionMode->state(), 'can_toggle' => $user->isSuperAdmin()],
             'is_submitted' => $isSubmitted,
         ]);
     }
@@ -668,14 +672,15 @@ class LogsheetController extends Controller
      * The hours of a day whose reading time is over: slot time (WITA, 24:00 =
      * the next midnight) + LOCK_AFTER_MINUTES has passed — none for a corrector
      * (operator.logsheet.correct: Super Admin, TL Operasi, TL Ophar, Project
-     * Leader, Koordinator Operasi), who saves after opening them on the page.
+     * Leader, Koordinator Operasi), who saves after opening them on the page,
+     * and none for anyone while the Super Admin holds mode koreksi open.
      *
      * @param  list<string>  $slots
      * @return list<string>
      */
     private function lockedSlots(string $logDate, array $slots, User $user): array
     {
-        return $this->corrects($user) ? [] : $this->pastSlots($logDate, $slots);
+        return $this->corrects($user) || $this->correctionMode->isOpen() ? [] : $this->pastSlots($logDate, $slots);
     }
 
     /**

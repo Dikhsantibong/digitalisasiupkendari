@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Operator\AbsensiController;
 use App\Http\Controllers\Operator\LogsheetController;
+use App\Http\Controllers\Operator\LogsheetCorrectionController;
 use App\Http\Controllers\Operator\LogsheetReviewController;
 use App\Http\Controllers\Operator\LogsheetTemplateController;
 use App\Http\Controllers\Operator\MutasiController;
@@ -34,6 +35,8 @@ Route::middleware(['auth', 'verified'])
         Route::post('logsheet/status-mesin/semua', [LogsheetController::class, 'statuses'])->name('logsheet.statuses');
         // Daily review: Koordinator Operasi, then TL Operasi (user, 2026-12-11).
         Route::post('logsheet/review', [LogsheetReviewController::class, 'store'])->name('logsheet.review');
+        // Mode koreksi for every unit at once, Super Admin only.
+        Route::put('logsheet/mode-koreksi', [LogsheetCorrectionController::class, 'update'])->name('logsheet.correction');
         Route::get('logsheet/pdf', [LogsheetController::class, 'pdf'])->name('logsheet.pdf');
         Route::get('logsheet/export-data', [LogsheetController::class, 'exportData'])->name('logsheet.export-data');
         // Template Form Mesin: logsheet (& patrol check) per jenis mesin — Super Admin edits, Master Operasi reads.
@@ -85,4 +88,6 @@ Route::middleware(['auth', 'verified'])
         Route::get('resume', [ResumeController::class, 'index'])->name('resume.index');
         // Resume per pegawai sebagai PDF (kepatuhan input jadwal, logsheet & status mesin).
         Route::get('resume/pdf', [ResumeController::class, 'pdf'])->name('resume.pdf');
+        // Monitoring User: koreksi jam datang & jam pulang, khusus Super Admin (user, 2026-12-24).
+        Route::put('resume/jam-kerja', [ResumeController::class, 'updateHours'])->name('resume.hours');
     });

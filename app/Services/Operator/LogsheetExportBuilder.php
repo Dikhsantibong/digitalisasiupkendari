@@ -262,7 +262,7 @@ class LogsheetExportBuilder
                         'templateName' => $template?->name,
                         'sheetInfo' => $isMultiSheetTemplate ? $sheetDef : null,
                         'summaryRows' => LogsheetLayout::footerRows($sheetDef, $parameters, $rows),
-                        'groupedHead' => $template !== null && ! $template->is_default,
+                        'groupedHead' => $template !== null && ! $template->hasFlatHead(),
                         'rows' => $rows,
                         'stats' => $stats,
                         'filledSlots' => $filledSlots,

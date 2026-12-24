@@ -178,3 +178,25 @@ Trait `Concerns\ListsByMonth::listedMonth($request, ...$sheetKeys)` returns the 
 - `OpnameSheet::month()` and the single-day sheet share `carry()` / `summarise()`: change a formula there only.
 - `operator.start-stop.pdf` and `operator.opname-*.pdf` also serve Excel through `?layout=1`; `StartStopSheet::printData()` is shared with Akses 2.
 - Blade: never mix an inline `@php(...)` with a `@php … @endphp` block in one view; Blade swallows everything between them (seen as "Undefined variable $judul").
+
+## Monitoring User (ex Resume Statistik) and the jam kerja correction
+User (2026-12-24): operator/resume is "Monitoring User" on the desktop for whoever sees every employee (one table, a row opens its employee via `employee_id` → prop `detail_open`). The phone of the operator and every other role keeps the old cards and the name Resume Statistik; only the Super Admin's phone gets the jam kerja and "Ubah jam". The name comes from `hooks/use-resume-title.ts` only. No separate Jam Kerja menu: the user asked to merge it here.
+- `WorkHours` reads and corrects `employee_presences` (no table of its own); `ResumeController::updateHours` is Super Admin only (`isSuperAdmin()`, not a permission).
+- Malam shift: a jam datang from 12:00 on is the evening BEFORE the work date (`check_in_open`). Jam pulang = the first such clock time after the jam datang. An unchanged time keeps its seconds; late_minutes is recomputed only when the jam datang changes.
+- Records with a jam pulang not after the jam datang exist: minutes = null, left out of the totals, shown as "Periksa jamnya". Never show negative hours.
+
+## Correcting an absen: the dates come from WorkHours only
+`AbsensiController::writePresence()` (Jadwal Shift, "Ubah Kehadiran") and `WorkHours::save()` (Monitoring User) both take the shift and the dates from `WorkHours::shiftOf()`, `checkInAt()` and `checkOutAt()`. Never build check_in_at from `work_date + time` yourself: a Malam jam masuk typed as 23:40 is the evening BEFORE the work date (fixed 2026-12-24; it used to be stored one day late, jam pulang included). Saving the Jadwal Shift dialog again puts such an old record right.
+
+## Logsheet mode koreksi for every unit (Super Admin, 2026-12-24)
+User (2026-12-24): when the Super Admin opens mode koreksi, operators of ALL units must be able to correct locked hours too, not only the account that opened it.
+- State = `Services\Operator\LogsheetCorrectionMode` (file storage/framework/logsheet-correction.json, like MaintenanceMode; no expiry, open until closed). Route `operator.logsheet.correction` is Super Admin only and logged.
+- `lockedSlots()` returns [] for every writer while it is open; `locked_slots` in the props still lists the real past hours. Unit scope and `writes()` do not change: viewers never write.
+- Page prop `correction_mode` {open, opened_by, opened_at, can_toggle}. The Super Admin's button IS the server switch; TL / Koordinator / Project Leader keep their own client toggle. Operators are in mode koreksi as long as it is open (`openForAll`). They get the status picker and send `statuses` only for hours already locked (`corrects(slot)`); running hours are filled as usual.
+- Tests that open it must close it in tearDown (the test file is per process id).
+
+## PLTD Poasia Containerized has its own logsheet template (Coolant Temp IN / OUT, 2026-12-24)
+User (2026-12-24): Coolant Temp of PLTD Poasia Containerized has sub-columns 1 | 2 | IN | OUT, without changing any other unit. The default template `cummins-containerized` is shared by 18 other units, so never add a unit's column there: copy it to a template of the unit's own.
+- Template `cummins-pltd-poasia-containerized`, made by migration 2026_12_24_100113, which also moves the unit's saved readings to the copied parameter ids. Without that step old logsheets show empty, because readings are matched by parameter_id.
+- `LogsheetTemplate::hasFlatHead()` (default + FLAT_HEAD_CODES) decides the flat or grouped head on the page (`template.flat_head`), PDF and Excel; do not test `is_default` for the look.
+- On a fresh database `PoasiaContainerizedLogsheetSeeder` runs the migration again after the units and parameters are seeded.

@@ -18,6 +18,12 @@ import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { InputDraftNotice } from '@/components/input-draft-notice';
 import { OperasiSelect } from '@/components/operasi/filter-select';
+import {
+    CORRECTION_CLOSED,
+    CorrectionNotice,
+    useCorrectionToggle,
+} from '@/components/operator/correction-mode';
+import type { CorrectionMode } from '@/components/operator/correction-mode';
 import type { LogsheetReviewTableData } from '@/components/operator/logsheet-approval-table';
 import { LogsheetApprovalTable } from '@/components/operator/logsheet-approval-table';
 import type { LogsheetDailyReviewStatus } from '@/components/operator/logsheet-daily-review';
@@ -133,7 +139,13 @@ type Props = {
     status_required?: boolean;
     is_submitted: boolean;
     /** The machine's logsheet template (jenis mesin); the default one keeps the original sheet. */
-    template?: { id: number; name: string; is_default: boolean } | null;
+    template?: {
+        id: number;
+        name: string;
+        is_default: boolean;
+        /** Drawn like the default form (no grouped head). */
+        flat_head: boolean;
+    } | null;
     /** The lembar of the form (PLTD Poasia: Lokal 02 setiap jam, Lokal 03 & Cylinder Head setiap 2 jam). */
     sheets?: Sheet[];
     active_sheet?: Sheet | null;
@@ -144,6 +156,8 @@ type Props = {
     lock_after_minutes?: number;
     /** TL / Project Leader: locked hours stay open for corrections. */
     can_correct?: boolean;
+    /** Mode koreksi opened by the Super Admin for every unit (user, 2026-12-24). */
+    correction_mode?: CorrectionMode;
     /** Daily review marks (Koordinator Operasi → TL Operasi), user 2026-12-11. */
     daily_review?: LogsheetDailyReviewStatus | null;
     /** Monthly review & approval table for reviewers, user 2026-12-14. */
@@ -287,6 +301,15 @@ export default function LogsheetInput(props: Props) {
                 table={month_list.table}
                 bulan={month_list.bulan}
                 canFill={props.can_write && !props.review_mode}
+                notice={
+                    props.can_write && props.correction_mode ? (
+                        <CorrectionNotice
+                            mode={props.correction_mode}
+                            fills={!props.review_mode}
+                            withAction
+                        />
+                    ) : null
+                }
                 scope={
                     ul_scope?.enabled && serviceUnitId
                         ? {
@@ -338,6 +361,7 @@ function LogsheetSheet({
     locked_slots = [],
     lock_after_minutes = 90,
     can_correct = false,
+    correction_mode = CORRECTION_CLOSED,
     daily_review = null,
     review_table = null,
     ul_scope = null,
@@ -351,10 +375,25 @@ function LogsheetSheet({
     const operating =
         machine_status.code === 'OPS' ||
         (active_sheet?.fill_statuses ?? []).includes(machine_status.code);
-    const [correcting, setCorrecting] = useState(false);
+    // Mode koreksi of the Super Admin is open for every unit (user, 2026-12-24): their own
+    // button switches it for all, and operators are in it as long as it is open. A TL,
+    // Koordinator or Project Leader still opens it for their own page only.
+    const [ownCorrecting, setOwnCorrecting] = useState(false);
+    const sharedCorrection = useCorrectionToggle(correction_mode);
+    const openForAll = correction_mode.open && canWritePermission;
+    const correcting = correction_mode.can_toggle
+        ? openForAll
+        : (openForAll && !isReview) || ownCorrecting;
+    const toggleCorrecting = () =>
+        correction_mode.can_toggle
+            ? sharedCorrection.toggle()
+            : setOwnCorrecting((on) => !on);
     // Mode koreksi (user, 2026-12-21): past hours are fixed whatever the day's status —
     // each hour gets its own status mesin, readings only in the hours it ran.
-    const correctionOpen = can_correct && correcting;
+    const correctionOpen = correcting && (can_correct || openForAll);
+    // An operator corrects only the hours already locked: the coming ones are filled as usual.
+    const corrects = (slotValue: string) =>
+        correctionOpen && (can_correct || locked_slots.includes(slotValue));
     const [showEmptyReviewTable, setShowEmptyReviewTable] = useState(false);
     const can_write = isReview
         ? canWritePermission && correctionOpen
@@ -375,10 +414,13 @@ function LogsheetSheet({
     };
     const statusLabel = (code: string) =>
         machine_status.options.find((o) => o.code === code)?.label ?? code;
+    // An operator correcting an earlier day leaves the shift on its sheet as it was.
+    const operatorShift =
+        openForAll && header.shift && filters.log_date < todayWita()
+            ? header.shift
+            : header.operator_shift;
     const defaultShift =
-        !isReview && header.operator_shift
-            ? header.operator_shift
-            : (header.shift ?? '');
+        !isReview && operatorShift ? operatorShift : (header.shift ?? '');
     const [shift, setShift] = useState(defaultShift);
     const [open, setOpen] = useState(false);
     const [slot, setSlot] = useState<string>(slots[0] ?? '');
@@ -430,7 +472,7 @@ function LogsheetSheet({
     const markEmptyHours = (code: string) => {
         const targets = rows
             .map((row) => row.time_slot)
-            .filter((slotValue) => rowEmpty(slotValue))
+            .filter((slotValue) => corrects(slotValue) && rowEmpty(slotValue))
             .filter((slotValue) => statusOf(slotValue) !== code);
 
         if (targets.length === 0) {
@@ -455,7 +497,7 @@ function LogsheetSheet({
     const slotStatusMark = (slotValue: string) => {
         const code = statusOf(slotValue);
 
-        if (correctionOpen && canWritePermission) {
+        if (corrects(slotValue) && canWritePermission) {
             return (
                 <Select
                     value={code ?? undefined}
@@ -544,18 +586,20 @@ function LogsheetSheet({
                 engine_id: filters.engine_id,
                 log_date: filters.log_date,
                 lembar: active_sheet?.key ?? filters.lembar ?? null,
-                shift: shift || header.operator_shift || null,
+                shift: shift || operatorShift || null,
                 sheet: Object.fromEntries(
                     dirtySlots.map((slotValue) => [slotValue, grid[slotValue]]),
                 ),
                 // Mode koreksi: every corrected hour is saved with its status mesin.
-                ...(correctionOpen
+                ...(dirtySlots.some(corrects)
                     ? {
                           statuses: Object.fromEntries(
-                              dirtySlots.map((slotValue) => [
-                                  slotValue,
-                                  statusOf(slotValue) ?? 'OPS',
-                              ]),
+                              dirtySlots
+                                  .filter(corrects)
+                                  .map((slotValue) => [
+                                      slotValue,
+                                      statusOf(slotValue) ?? 'OPS',
+                                  ]),
                           ),
                       }
                     : {}),
@@ -624,14 +668,14 @@ function LogsheetSheet({
     );
 
     // Another jenis mesin (e.g. Mirrlees PLTD Poasia): its own grouped head + Normal / Alarm / Trip rows.
-    const grouped = !!template && !template.is_default;
+    const grouped = !!template && !template.flat_head;
     const head = useMemo(() => headerRows(parameters), [parameters]);
     const references = useMemo(() => referenceRows(parameters), [parameters]);
     const multiSheet = sheets.length > 1;
     // Hours past their time stay locked until a corrector (Super Admin, TL,
     // Koordinator Operasi, Project Leader) presses "Buka Akses Koreksi" (user, 2026-12-05).
     const isLocked = (slotValue: string) =>
-        !(can_correct && correcting) && locked_slots.includes(slotValue);
+        !correctionOpen && locked_slots.includes(slotValue);
     // Phone: a form with several lembar first shows the interval choice, then that lembar's hours.
     const choosingSheet = compact && multiSheet && !lembar_dipilih;
     // Logsheet Lokal 03 (MIN / MAX / RATA2) and CBM (MAX / MIN): live from what is typed.
@@ -724,9 +768,9 @@ function LogsheetSheet({
                 log_date: filters.log_date,
                 lembar: active_sheet?.key ?? filters.lembar ?? null,
                 shift:
-                    (compact ? header.operator_shift : null) ||
+                    (compact ? operatorShift : null) ||
                     shift ||
-                    header.operator_shift ||
+                    operatorShift ||
                     null,
                 time_slot: slot,
                 values: form,
@@ -786,8 +830,13 @@ function LogsheetSheet({
         !noEngine &&
         machine_statuses.length > 0 &&
         (statusListOpen || (status_required && unpicked > 0));
+    // In mode koreksi the desktop table stays: its hours get their own status mesin.
     const stoppedHidden =
-        !isReview && canWritePermission && !noEngine && !operating;
+        !isReview &&
+        canWritePermission &&
+        !noEngine &&
+        !operating &&
+        (compact || !correctionOpen || locked_slots.length === 0);
     const formHidden = statusStep || stoppedHidden;
     const hasAnyFilledRow = rows.some((r) => r.filled);
     const reviewEmptyStopped =
@@ -1137,9 +1186,8 @@ function LogsheetSheet({
                                         }
                                         size="sm"
                                         className="h-8 gap-1.5 text-xs"
-                                        onClick={() =>
-                                            setCorrecting((on) => !on)
-                                        }
+                                        disabled={sharedCorrection.toggling}
+                                        onClick={toggleCorrecting}
                                     >
                                         {correcting ? (
                                             <>
@@ -1149,7 +1197,9 @@ function LogsheetSheet({
                                         ) : (
                                             <>
                                                 <LockOpen className="size-3.5" />
-                                                Buka Mode Koreksi
+                                                {correction_mode.can_toggle
+                                                    ? 'Buka Mode Koreksi Semua Unit'
+                                                    : 'Buka Mode Koreksi'}
                                             </>
                                         )}
                                     </Button>
@@ -1564,9 +1614,8 @@ function LogsheetSheet({
                                             correcting ? 'secondary' : 'outline'
                                         }
                                         className="h-7 gap-1.5 text-xs"
-                                        onClick={() =>
-                                            setCorrecting((on) => !on)
-                                        }
+                                        disabled={sharedCorrection.toggling}
+                                        onClick={toggleCorrecting}
                                     >
                                         {correcting ? (
                                             <>
@@ -1576,7 +1625,9 @@ function LogsheetSheet({
                                         ) : (
                                             <>
                                                 <LockOpen className="size-3.5" />
-                                                Mode Koreksi
+                                                {correction_mode.can_toggle
+                                                    ? 'Mode Koreksi Semua Unit'
+                                                    : 'Mode Koreksi'}
                                             </>
                                         )}
                                     </Button>
@@ -1598,6 +1649,13 @@ function LogsheetSheet({
                             />
                         )}
                     </div>
+                )}
+
+                {openForAll && !noEngine && (
+                    <CorrectionNotice
+                        mode={correction_mode}
+                        fills={!isReview}
+                    />
                 )}
 
                 <LogsheetDailyReview
@@ -1745,6 +1803,7 @@ function LogsheetSheet({
                     !noEngine &&
                     !formHidden &&
                     can_correct &&
+                    !openForAll &&
                     locked_slots.length > 0 && (
                         <div
                             className={cn(
@@ -1769,7 +1828,7 @@ function LogsheetSheet({
                                 size="sm"
                                 variant={correcting ? 'outline' : 'default'}
                                 className={cn('gap-1.5', compact && 'w-full')}
-                                onClick={() => setCorrecting((on) => !on)}
+                                onClick={toggleCorrecting}
                             >
                                 {correcting ? (
                                     <>
@@ -1787,6 +1846,7 @@ function LogsheetSheet({
                     )}
 
                 {correctionOpen &&
+                    (can_correct || locked_slots.length > 0) &&
                     canWritePermission &&
                     !noEngine &&
                     !formHidden &&
@@ -2779,11 +2839,15 @@ function LogsheetSheet({
                                                         : ''}
                                                 </div>
                                                 <div
-                                                    className={
-                                                        g.members.length > 1
-                                                            ? 'grid grid-cols-3 gap-2'
-                                                            : ''
-                                                    }
+                                                    className={cn(
+                                                        g.members.length > 1 &&
+                                                            'grid grid-cols-3 gap-2',
+                                                        // Coolant Temp 1 | 2, IN | OUT (PLTD Poasia Containerized).
+                                                        !grouped &&
+                                                            g.members.length ===
+                                                                4 &&
+                                                            'grid-cols-2',
+                                                    )}
                                                 >
                                                     {g.members.map((m) => (
                                                         <label

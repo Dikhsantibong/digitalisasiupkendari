@@ -1,5 +1,6 @@
 import { Head, router } from '@inertiajs/react';
 import {
+    CalendarDays,
     ChevronLeft,
     ChevronRight,
     Eraser,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import InputError from '@/components/input-error';
 import {
     OPERASI_MONTHS,
     OperasiSelect,
@@ -29,6 +31,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { addDays } from '@/lib/month-list';
 import { downloadAbsensiWorkbook } from '@/lib/operator-absensi-excel';
 import {
     attendanceRecap,
@@ -194,7 +197,27 @@ function initialCells(sections: Section[]): Cells {
     return out;
 }
 
+/** The day the phone opens on: `?day=` (a date picked in another month), else today, else the 1st. */
+function firstDay({ filters, days, today }: Props): number {
+    const asked = Number(
+        typeof window === 'undefined'
+            ? null
+            : new URLSearchParams(window.location.search).get('day'),
+    );
+
+    if (days.some((d) => d.day === asked)) {
+        return asked;
+    }
+
+    return today.startsWith(dateOf(filters.year, filters.month, 1).slice(0, 7))
+        ? Number(today.slice(8, 10))
+        : 1;
+}
+
 export default function AbsensiPage(props: Props) {
+    // Kept here so a save (which re-mounts the sheet) stays on the day being filled.
+    const [phoneDay, setPhoneDay] = useState(() => firstDay(props));
+
     // Re-mount the sheet whenever the saved jadwal changes (save, isi otomatis, filter).
     // Not for the absen: marking kehadiran keeps the mode and the unsaved codes.
     return (
@@ -204,6 +227,8 @@ export default function AbsensiPage(props: Props) {
                 (name, value) => (name === 'presence' ? undefined : value),
             )}
             {...props}
+            phoneDay={phoneDay}
+            onPhoneDay={setPhoneDay}
         />
     );
 }
@@ -219,7 +244,9 @@ function AbsensiSheet({
     today,
     can_write,
     is_super_admin = false,
-}: Props) {
+    phoneDay,
+    onPhoneDay,
+}: Props & { phoneDay: number; onPhoneDay: (day: number) => void }) {
     const original = useMemo(() => initialCells(sections), [sections]);
     const [cells, setCells] = useState<Cells>(original);
     const [brush, setBrush] = useState<string>('P');
@@ -236,6 +263,7 @@ function AbsensiSheet({
     const [presenceLate, setPresenceLate] = useState('15');
     const [presenceNote, setPresenceNote] = useState('');
     const [presenceSaving, setPresenceSaving] = useState(false);
+    const [presenceError, setPresenceError] = useState<string>();
     /** "Ubah Kehadiran": what a click / drag over the cells sets. */
     const [presenceBrush, setPresenceBrush] = useState<PresenceBrush>('hadir');
     const [brushLate, setBrushLate] = useState('15');
@@ -395,7 +423,10 @@ function AbsensiSheet({
         });
     };
 
-    const visit = (patch: Partial<Props['filters']>) => {
+    const visit = (
+        patch: Partial<Props['filters']>,
+        query: { day?: number } = {},
+    ) => {
         if (
             dirty &&
             !window.confirm(
@@ -407,7 +438,7 @@ function AbsensiSheet({
 
         router.get(
             absensi.index().url,
-            { ...filters, ...patch },
+            { ...filters, ...patch, ...query },
             { preserveScroll: true },
         );
     };
@@ -674,15 +705,20 @@ function AbsensiSheet({
 
         const existing = employee.presence?.[d.day];
         const code = codeMap.get(cells[employee.id]?.[d.day] ?? '');
+        const shiftEnd = code?.jam_selesai?.slice(0, 5) ?? '16:00';
 
+        setPresenceError(undefined);
         setPresenceStatus(
             existing && (existing.late ?? 0) > 0 ? 'terlambat' : 'hadir',
         );
         setPresenceIn(existing?.in ?? code?.jam_mulai?.slice(0, 5) ?? '08:00');
+        // Sore ends at "24:00" in the master data, which a time field cannot hold.
         setPresenceOut(
             existing
                 ? (existing.out ?? '')
-                : (code?.jam_selesai?.slice(0, 5) ?? '16:00'),
+                : shiftEnd === '24:00'
+                  ? '00:00'
+                  : shiftEnd,
         );
         setPresenceLate(
             String(existing?.late && existing.late > 0 ? existing.late : 15),
@@ -697,6 +733,7 @@ function AbsensiSheet({
         }
 
         setPresenceSaving(true);
+        setPresenceError(undefined);
         router.post(
             absensi.presence().url,
             {
@@ -724,6 +761,11 @@ function AbsensiSheet({
             {
                 preserveScroll: true,
                 onSuccess: () => setPresenceTarget(null),
+                onError: (errors) =>
+                    setPresenceError(
+                        Object.values(errors)[0] ??
+                            'Kehadiran belum tersimpan. Coba lagi.',
+                    ),
                 onFinish: () => setPresenceSaving(false),
             },
         );
@@ -923,6 +965,8 @@ function AbsensiSheet({
                                 </div>
                             </>
                         )}
+
+                        <InputError role="alert" message={presenceError} />
                     </div>
                 )}
 
@@ -970,7 +1014,8 @@ function AbsensiSheet({
                 onGenerate={() => setGenerateOpen(true)}
                 onReset={() => setResetOpen(true)}
                 onVisit={visit}
-                onShiftMonth={shiftMonth}
+                selectedDay={phoneDay}
+                onSelectDay={onPhoneDay}
                 generateDialog={
                     <>
                         {generateDialog}
@@ -1500,8 +1545,11 @@ function AbsensiSheet({
                                                                                 return;
                                                                             }
 
+                                                                            // Right-click only opens the dialog; it never paints.
                                                                             if (
-                                                                                !can_write
+                                                                                !can_write ||
+                                                                                e.button !==
+                                                                                    0
                                                                             ) {
                                                                                 return;
                                                                             }
@@ -1883,7 +1931,8 @@ function AbsensiMobile({
     onGenerate,
     onReset,
     onVisit,
-    onShiftMonth,
+    selectedDay,
+    onSelectDay,
     generateDialog,
     exportActions,
 }: Pick<
@@ -1908,32 +1957,32 @@ function AbsensiMobile({
     onSave: () => void;
     onGenerate: () => void;
     onReset: () => void;
-    onVisit: (patch: Partial<Props['filters']>) => void;
-    onShiftMonth: (delta: number) => void;
+    onVisit: (
+        patch: Partial<Props['filters']>,
+        query?: { day?: number },
+    ) => void;
+    selectedDay: number;
+    onSelectDay: (day: number) => void;
     generateDialog: ReactNode;
     /** PDF / Excel export buttons. */
     exportActions: ReactNode;
 }) {
-    const [selectedDay, setSelectedDay] = useState(() => {
-        const today = new Date();
-
-        return today.getFullYear() === filters.year &&
-            today.getMonth() + 1 === filters.month
-            ? today.getDate()
-            : 1;
-    });
-    const selectedRef = useRef<HTMLButtonElement>(null);
     const day = days.find((d) => d.day === selectedDay) ?? days[0];
     const employees = sections.flatMap((s) => s.employees);
     const filledOn = (d: number) =>
         employees.filter((e) => cells[e.id]?.[d]).length;
 
-    useEffect(() => {
-        selectedRef.current?.scrollIntoView({
-            inline: 'center',
-            block: 'nearest',
-        });
-    }, [selectedDay]);
+    /** Another day; one outside this month opens its month on that day. */
+    const openDate = (date: string) => {
+        const [year, month, dayOfMonth] = date.split('-').map(Number);
+
+        if (year === filters.year && month === filters.month) {
+            onSelectDay(dayOfMonth);
+        } else {
+            onVisit({ year, month }, { day: dayOfMonth });
+        }
+    };
+    const selectedDate = dateOf(filters.year, filters.month, day.day);
 
     return (
         <>
@@ -1960,87 +2009,65 @@ function AbsensiMobile({
                         }))}
                         className="w-full"
                     />
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
                         <Button
                             variant="outline"
                             size="icon"
-                            onClick={() => onShiftMonth(-1)}
-                            aria-label="Bulan sebelumnya"
+                            onClick={() => openDate(addDays(selectedDate, -1))}
+                            aria-label="Hari sebelumnya"
                         >
                             <ChevronLeft className="size-4" />
                         </Button>
-                        <span className="text-[15px] font-semibold text-foreground">
-                            {period_label}
-                        </span>
+                        <label className="relative min-w-0 flex-1 rounded-lg py-0.5 text-center transition focus-within:ring-2 focus-within:ring-ring active:bg-muted">
+                            <span
+                                className={cn(
+                                    'flex items-center justify-center gap-1.5 text-[15px] font-semibold',
+                                    day.is_holiday
+                                        ? 'text-red-600 dark:text-red-400'
+                                        : 'text-foreground',
+                                )}
+                            >
+                                <CalendarDays className="size-4 shrink-0 text-muted-foreground" />
+                                <span className="truncate">
+                                    {day.name}, {day.day} {period_label}
+                                </span>
+                            </span>
+                            <span className="block text-[12px] text-muted-foreground">
+                                {filledOn(day.day)}/{employees.length} terisi
+                            </span>
+                            <input
+                                type="date"
+                                aria-label="Pilih tanggal"
+                                value={selectedDate}
+                                onChange={(e) =>
+                                    e.target.value >= '2000-01-01' &&
+                                    openDate(e.target.value)
+                                }
+                                onClick={(e) => {
+                                    try {
+                                        e.currentTarget.showPicker?.();
+                                    } catch {
+                                        // Without it the field opens its own calendar.
+                                    }
+                                }}
+                                className="absolute inset-0 size-full cursor-pointer opacity-0"
+                            />
+                        </label>
                         <Button
                             variant="outline"
                             size="icon"
-                            onClick={() => onShiftMonth(1)}
-                            aria-label="Bulan berikutnya"
+                            onClick={() => openDate(addDays(selectedDate, 1))}
+                            aria-label="Hari berikutnya"
                         >
                             <ChevronRight className="size-4" />
                         </Button>
                     </div>
+                    {day.is_holiday && (
+                        <p className="text-center text-[12px] font-medium text-red-600">
+                            Libur nasional: {day.holiday}
+                        </p>
+                    )}
                 </div>
-
-                <div className="-mx-4 flex snap-x gap-1.5 overflow-x-auto px-4 pb-1">
-                    {days.map((d) => {
-                        const selected = d.day === selectedDay;
-                        const complete =
-                            employees.length > 0 &&
-                            filledOn(d.day) === employees.length;
-
-                        return (
-                            <button
-                                key={d.day}
-                                ref={selected ? selectedRef : undefined}
-                                type="button"
-                                onClick={() => setSelectedDay(d.day)}
-                                className={cn(
-                                    'flex w-12 shrink-0 snap-center flex-col items-center gap-0.5 rounded-xl border py-2 transition',
-                                    selected
-                                        ? 'border-primary bg-primary text-primary-foreground shadow-sm'
-                                        : d.is_holiday
-                                          ? 'border-red-200 bg-red-50 text-red-700'
-                                          : d.is_weekend
-                                            ? 'border-amber-200 bg-amber-50 text-amber-800'
-                                            : 'border-border bg-card text-foreground',
-                                )}
-                            >
-                                <span className="text-[10px] font-medium opacity-80">
-                                    {d.name.slice(0, 3)}
-                                </span>
-                                <span className="text-[16px] leading-none font-bold tabular-nums">
-                                    {d.day}
-                                </span>
-                                <span
-                                    className={cn(
-                                        'size-1.5 rounded-full',
-                                        complete
-                                            ? selected
-                                                ? 'bg-white'
-                                                : 'bg-emerald-500'
-                                            : 'bg-transparent',
-                                    )}
-                                />
-                            </button>
-                        );
-                    })}
-                </div>
-
-                <div className="flex items-center justify-between gap-2 px-0.5">
-                    <p className="text-[13px] font-semibold text-foreground">
-                        {day.name}, {day.day} {period_label}
-                    </p>
-                    <span className="text-[11.5px] text-muted-foreground">
-                        {filledOn(day.day)}/{employees.length} terisi
-                    </span>
-                </div>
-                {day.is_holiday && (
-                    <p className="-mt-2 px-0.5 text-[12px] font-medium text-red-600">
-                        Libur nasional: {day.holiday}
-                    </p>
-                )}
 
                 {employees.length === 0 && (
                     <p className="rounded-xl border border-dashed border-border p-6 text-center text-[13px] text-muted-foreground">

@@ -1,4 +1,4 @@
-import { Deferred, Head, router } from '@inertiajs/react';
+import { Deferred, Head, router, setLayoutProps } from '@inertiajs/react';
 import {
     AlertTriangle,
     ArrowRightLeft,
@@ -11,6 +11,7 @@ import {
     Download,
     Eye,
     MessageCircle,
+    Pencil,
     Search,
     UserRound,
 } from 'lucide-react';
@@ -22,83 +23,50 @@ import {
     OPERASI_MONTHS,
     OperasiSelect,
 } from '@/components/operasi/filter-select';
+import {
+    DailyHoursTable,
+    employeeDetail,
+    MonitoringUserTable,
+} from '@/components/operator/monitoring-user-table';
+import { SheetNav } from '@/components/operator/month-list';
+import {
+    StampText,
+    WorkDateStepper,
+    WorkHoursEditor,
+} from '@/components/operator/work-hours';
+import type { WorkHoursTarget } from '@/components/operator/work-hours';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { MONITORING_USER, useResumeTitle } from '@/hooks/use-resume-title';
 import { copyText } from '@/lib/kepatuhan-whatsapp';
 import { missedGroups, resumeWhatsappText } from '@/lib/resume-kepatuhan';
+import { dateLabel, percent, STATUS } from '@/lib/resume-rows';
+import type {
+    Day,
+    EmployeeResume,
+    JadwalRingkas,
+    KepatuhanRingkas,
+    LogsheetRingkas,
+} from '@/lib/resume-rows';
 import { cn } from '@/lib/utils';
+import {
+    ABSEN_FILTERS,
+    durationLabel,
+    matchesAbsen,
+    needsCheck,
+    shiftLabel,
+} from '@/lib/work-hours';
+import type { AbsenFilter, DateWorkHours } from '@/lib/work-hours';
 import { dashboard } from '@/routes';
 import monitoring from '@/routes/monitoring';
 import resume from '@/routes/operator/resume';
 import type { IdName } from '@/types';
 
-type EmployeeResume = {
-    id: number;
-    name: string;
-    position: string | null;
-    regu: string | null;
-    is_shift_leader: boolean;
-    group: 'shift' | 'non_shift';
-    /** The bagian whose pekerjaan are counted (Operasi, Pemeliharaan, K3, …). */
-    bagian: string;
-    bagian_label: string;
-    has_account: boolean;
-    kehadiran: {
-        jadwal_kerja: number;
-        shift: Record<'P' | 'S' | 'M' | 'OFF', number>;
-        hadir: number;
-        terlambat: number;
-        tidak_hadir: number;
-        di_luar_jadwal: number;
-        percent: number | null;
-        absen: Record<string, number>;
-    };
-    tukar_shift: { menggantikan: number; digantikan: number };
-    pekerjaan: Record<string, number>;
-};
-
-type Day = {
-    day: number;
-    date: string;
-    name: string;
-    code: string | null;
-    code_label: string | null;
-    working: boolean;
-    note: string | null;
-    check_in: string | null;
-    check_out: string | null;
-    late_minutes: number | null;
-    status:
-        | 'hadir'
-        | 'terlambat'
-        | 'tidak_hadir'
-        | 'menunggu'
-        | 'di_luar_jadwal'
-        | null;
-    logsheet: number;
-    aktivitas: { time: string; description: string }[];
-};
-
 /** Kepatuhan input: what the employee was scheduled to input and did or did not. */
-type JadwalRingkas = {
-    total: number;
-    diinput: number;
-    tidak: number;
-    berjalan: number;
-};
-
-type LogsheetRingkas = {
-    shifts: number;
-    jam_wajib: number;
-    jam_diisi: number;
-    jam_kosong: number;
-    status_wajib: number;
-    status_kosong: number;
-};
-
 type JadwalTaskRow = {
     date: string;
     module: string;
@@ -141,16 +109,6 @@ type Kepatuhan = {
     penjadwalan?: { module: string; label: string }[];
 };
 
-type KepatuhanRingkas = Record<
-    number,
-    {
-        jadwal: JadwalRingkas;
-        logsheet: LogsheetRingkas | null;
-        mutasi?: { wajib: number; kosong: number } | null;
-        penjadwalan?: number;
-    }
->;
-
 type DetailTab = 'kepatuhan' | 'input' | 'missed' | 'daily';
 
 type Props = {
@@ -160,7 +118,11 @@ type Props = {
         month: number;
         year: number;
         employee_id: number | null;
+        /** The date whose jam kerja is shown, always in the month. */
+        date: string;
     };
+    /** Desktop: one employee was asked for, instead of the table of all. */
+    detail_open: boolean;
     period_label: string;
     can_monitoring?: boolean;
     capabilities?: MonitoringCapabilities | null;
@@ -176,45 +138,16 @@ type Props = {
     days: Day[];
     sees_all: boolean;
     me_id: number | null;
+    /** Jam kerja of `filters.date` per employee; null for an own resume. */
+    hours: Record<number, DateWorkHours> | null;
+    date_label: string;
+    last_date: string;
+    /** Super Admin only. */
+    can_edit_hours: boolean;
     /** Deferred: the counts per employee, and the lists of the selected one. */
     kepatuhan_ringkas?: KepatuhanRingkas;
     kepatuhan?: Kepatuhan | null;
 };
-
-const STATUS: Record<
-    NonNullable<Day['status']>,
-    { label: string; className: string }
-> = {
-    hadir: {
-        label: 'Hadir',
-        className: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400',
-    },
-    terlambat: {
-        label: 'Terlambat',
-        className: 'bg-amber-500/15 text-amber-700 dark:text-amber-400',
-    },
-    tidak_hadir: {
-        label: 'Tidak hadir',
-        className: 'bg-rose-500/15 text-rose-700 dark:text-rose-400',
-    },
-    menunggu: {
-        label: 'Menunggu absen',
-        className: 'bg-sky-500/15 text-sky-700 dark:text-sky-400',
-    },
-    di_luar_jadwal: {
-        label: 'Di luar jadwal',
-        className: 'bg-violet-500/15 text-violet-700 dark:text-violet-400',
-    },
-};
-
-const percent = (value: number | null) =>
-    value === null ? '-' : `${Math.round(value * 100)}%`;
-
-const dateLabel = (value: string) =>
-    new Date(`${value}T00:00:00`).toLocaleDateString('id-ID', {
-        day: '2-digit',
-        month: 'short',
-    });
 
 const share = (part: number, total: number) =>
     total > 0 ? `${Math.round((part / total) * 100)}%` : '-';
@@ -222,6 +155,11 @@ const share = (part: number, total: number) =>
 /**
  * Resume Statistik — ringkasan kehadiran, detail input/aktivitas, kepatuhan
  * jadwal & logsheet, serta unduh PDF per pegawai dalam menu Monitoring.
+ *
+ * Monitoring User (user, 2026-12-24): on the desktop whoever sees every
+ * employee gets one table with the jam datang, jam pulang & jam kerja, a row
+ * opening its employee. The phone keeps its cards; only the Super Admin finds
+ * the jam kerja and "Ubah jam" there too.
  */
 export default function OperatorResume({
     unit,
@@ -234,18 +172,101 @@ export default function OperatorResume({
     selected,
     days,
     sees_all,
+    detail_open,
+    hours,
+    date_label,
+    last_date,
+    can_edit_hours,
     kepatuhan_ringkas,
     kepatuhan,
 }: Props) {
+    const compact = useCompactLayout();
+    const title = useResumeTitle();
+    // Desktop: the table of every employee, or the one opened from it.
+    const tableView = sees_all && !compact;
+    const listOpen = tableView && !detail_open;
+    // The jam kerja of one date: the desktop table, and the Super Admin's phone.
+    const showHours =
+        hours !== null && (listOpen || (compact && can_edit_hours));
     const [searchQuery, setSearchQuery] = useState('');
-    const [bagianFilter, setBagianFilter] = useState('all');
+    const [chosenBagian, setBagianFilter] = useState('all');
+    const [absenFilter, setAbsenFilter] = useState<AbsenFilter>('semua');
+    const [editing, setEditing] = useState<WorkHoursTarget | null>(null);
+
+    setLayoutProps({
+        breadcrumbs: [
+            { title: 'Dashboard', href: dashboard() },
+            { title: 'Monitoring', href: monitoring.index() },
+            { title, href: resume.index() },
+        ],
+    });
 
     const visit = (patch: Partial<Props['filters']>) =>
         router.get(
             resume.index().url,
-            { ...filters, ...patch },
-            { preserveScroll: true },
+            {
+                ...filters,
+                ...(listOpen ? { employee_id: null } : {}),
+                ...patch,
+            },
+            { preserveScroll: true, preserveState: tableView },
         );
+
+    const visitDate = (date: string) => {
+        const [year, month] = date.split('-').map(Number);
+        const sameMonth = year === filters.year && month === filters.month;
+
+        router.get(
+            resume.index().url,
+            {
+                ...filters,
+                ...(listOpen ? { employee_id: null } : {}),
+                date,
+                month,
+                year,
+            },
+            {
+                preserveScroll: true,
+                preserveState: true,
+                ...(sameMonth
+                    ? { only: ['hours', 'filters', 'date_label', 'last_date'] }
+                    : {}),
+            },
+        );
+    };
+
+    /** Desktop: one employee, or null for the table of all. */
+    const openEmployee = (employeeId: number | null) =>
+        router.get(
+            resume.index().url,
+            { ...filters, employee_id: employeeId },
+            { preserveState: true },
+        );
+
+    const editHours = (
+        employee: EmployeeResume,
+        date: string,
+        dayLabel: string,
+        dayHours: WorkHoursTarget['hours'],
+    ) =>
+        setEditing({
+            employeeId: employee.id,
+            name: employee.name,
+            detail: `${employeeDetail(employee)} · ${unit.name}`,
+            date,
+            dateLabel: dayLabel,
+            hours: dayHours,
+        });
+
+    const pdfHref = (employeeId: number) =>
+        resume.pdf({
+            query: {
+                unit_id: filters.unit_id,
+                month: filters.month,
+                year: filters.year,
+                employee_id: employeeId,
+            },
+        }).url;
 
     const selectEmployee = (employeeId: number) => {
         if (!sees_all) {
@@ -266,12 +287,10 @@ export default function OperatorResume({
             {
                 preserveScroll: false,
                 onSuccess: () => {
-                    document
-                        .getElementById('detail-pegawai')
-                        ?.scrollIntoView({
-                            behavior: 'smooth',
-                            block: 'start',
-                        });
+                    document.getElementById('detail-pegawai')?.scrollIntoView({
+                        behavior: 'smooth',
+                        block: 'start',
+                    });
                 },
             },
         );
@@ -297,10 +316,19 @@ export default function OperatorResume({
         }));
     }, [employees]);
 
+    // A bagian the newly chosen unit does not have is no filter.
+    const bagianFilter = bagianOptions.some((o) => o.value === chosenBagian)
+        ? chosenBagian
+        : 'all';
+
     const filteredEmployees = useMemo(() => {
         const q = searchQuery.trim().toLowerCase();
 
         return employees.filter((emp) => {
+            if (showHours && !matchesAbsen(hours?.[emp.id], absenFilter)) {
+                return false;
+            }
+
             if (bagianFilter !== 'all' && emp.bagian !== bagianFilter) {
                 return false;
             }
@@ -318,7 +346,7 @@ export default function OperatorResume({
                 emp.bagian_label.toLowerCase().includes(q)
             );
         });
-    }, [employees, bagianFilter, searchQuery]);
+    }, [employees, bagianFilter, searchQuery, showHours, hours, absenFilter]);
 
     const groups = (['shift', 'non_shift'] as const)
         .map((group) => ({
@@ -327,13 +355,29 @@ export default function OperatorResume({
         }))
         .filter((g) => g.rows.length > 0);
 
+    // The employees before / after the opened one, in the order of the table.
+    const position = selected
+        ? filteredEmployees.findIndex((e) => e.id === selected.id)
+        : -1;
+    const previousEmployee = filteredEmployees[position - 1];
+    const nextEmployee =
+        position === -1 ? undefined : filteredEmployees[position + 1];
+
     return (
         <>
-            <Head title="Resume Statistik" />
-            <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
+            <Head title={title} />
+            <div className="flex min-w-0 flex-1 flex-col gap-4 p-4 md:p-6">
                 <PageHeader
-                    title="Resume Statistik Pegawai"
-                    description={`Ringkasan kehadiran, rincian data yang diinput & aktivitas, kepatuhan jadwal/logsheet, serta ekspor PDF ${sees_all ? 'setiap pegawai' : 'Anda'} — ${unit.name}, ${period_label}.`}
+                    title={
+                        title === MONITORING_USER
+                            ? title
+                            : 'Resume Statistik Pegawai'
+                    }
+                    description={
+                        title === MONITORING_USER
+                            ? `Jam datang, jam pulang, kehadiran, dan inputan setiap pegawai — ${unit.name}, ${period_label}. Semua jam dalam WITA.`
+                            : `Ringkasan kehadiran, rincian data yang diinput & aktivitas, kepatuhan jadwal/logsheet, serta ekspor PDF ${sees_all ? 'setiap pegawai' : 'Anda'} — ${unit.name}, ${period_label}.`
+                    }
                 />
 
                 {can_monitoring && (
@@ -363,7 +407,10 @@ export default function OperatorResume({
                                 value: String(u.id),
                                 label: u.name,
                             }))}
-                            className="w-full sm:w-52"
+                            className={cn(
+                                'w-full',
+                                listOpen ? 'sm:w-44' : 'sm:w-52',
+                            )}
                             labelClassName="col-span-2 sm:col-span-1"
                         />
                     )}
@@ -387,20 +434,56 @@ export default function OperatorResume({
                         }))}
                         className="w-full sm:w-28"
                     />
-                    {sees_all && bagianOptions.length > 1 && (
-                        <OperasiSelect
-                            label="Bagian"
-                            value={bagianFilter}
-                            onChange={setBagianFilter}
-                            options={[
-                                { value: 'all', label: 'Semua Bagian' },
-                                ...bagianOptions,
-                            ]}
-                            className="w-full sm:w-44"
+                    {showHours && (
+                        <WorkDateStepper
+                            value={filters.date}
+                            max={last_date}
+                            onChange={visitDate}
+                            className="col-span-2 sm:col-span-1"
                         />
                     )}
-                    {sees_all && (
-                        <div className="col-span-2 flex flex-col gap-1 sm:ml-auto sm:w-64">
+                    {showHours && (
+                        <OperasiSelect
+                            label="Absen tanggal ini"
+                            value={absenFilter}
+                            onChange={(v) => setAbsenFilter(v as AbsenFilter)}
+                            options={[
+                                {
+                                    value: 'semua',
+                                    label: `Semua (${employees.length})`,
+                                },
+                                ...ABSEN_FILTERS.map((filter) => ({
+                                    value: filter.value,
+                                    label: `${filter.label} (${employees.filter((e) => matchesAbsen(hours?.[e.id], filter.value)).length})`,
+                                })),
+                            ]}
+                            className="w-full sm:w-48"
+                            labelClassName="col-span-2 sm:col-span-1"
+                        />
+                    )}
+                    {sees_all &&
+                        !(tableView && detail_open) &&
+                        bagianOptions.length > 1 && (
+                            <OperasiSelect
+                                label="Bagian"
+                                value={bagianFilter}
+                                onChange={setBagianFilter}
+                                options={[
+                                    { value: 'all', label: 'Semua Bagian' },
+                                    ...bagianOptions,
+                                ]}
+                                className="w-full sm:w-44"
+                            />
+                        )}
+                    {sees_all && !(tableView && detail_open) && (
+                        <div
+                            className={cn(
+                                'col-span-2 flex flex-col gap-1',
+                                listOpen
+                                    ? 'sm:min-w-44 sm:flex-1'
+                                    : 'sm:ml-auto sm:w-64',
+                            )}
+                        >
                             <span className="text-[11px] font-medium text-muted-foreground">
                                 Cari Pegawai
                             </span>
@@ -421,7 +504,25 @@ export default function OperatorResume({
                 </Card>
 
                 {/* Panel Detail Pegawai Terpilih: Ringkasan, Yang Diinput & Aktivitas, Yang Tidak Diinput, PDF */}
-                {selected && (
+                {tableView && detail_open && (
+                    <SheetNav
+                        bulan={`${filters.year}-${String(filters.month).padStart(2, '0')}`}
+                        stepLabel="Pegawai"
+                        onBack={() => openEmployee(null)}
+                        onPrevious={
+                            previousEmployee
+                                ? () => openEmployee(previousEmployee.id)
+                                : null
+                        }
+                        onNext={
+                            nextEmployee
+                                ? () => openEmployee(nextEmployee.id)
+                                : null
+                        }
+                    />
+                )}
+
+                {selected && !listOpen && (
                     <SelectedEmployeeDetail
                         key={selected.id}
                         unit={unit}
@@ -433,10 +534,46 @@ export default function OperatorResume({
                         absen={options.absen}
                         kepatuhan={kepatuhan}
                         ringkas={kepatuhan_ringkas?.[selected.id]}
+                        compact={compact}
+                        lastDate={last_date}
+                        onEditDay={
+                            can_edit_hours
+                                ? (day) =>
+                                      editHours(
+                                          selected,
+                                          day.date,
+                                          `${day.name}, ${dateLabel(day.date)} ${filters.year}`,
+                                          day.hours,
+                                      )
+                                : null
+                        }
                     />
                 )}
 
-                {employees.length === 0 ? (
+                {listOpen && groups.length > 0 && (
+                    <MonitoringUserTable
+                        employees={filteredEmployees}
+                        hours={hours ?? {}}
+                        dateLabel={date_label}
+                        periodLabel={period_label}
+                        ringkas={kepatuhan_ringkas}
+                        onOpen={openEmployee}
+                        onEdit={
+                            can_edit_hours && filters.date <= last_date
+                                ? (employee, dayHours) =>
+                                      editHours(
+                                          employee,
+                                          filters.date,
+                                          date_label,
+                                          dayHours,
+                                      )
+                                : null
+                        }
+                        pdfHref={pdfHref}
+                    />
+                )}
+
+                {tableView && detail_open ? null : employees.length === 0 ? (
                     <p className="rounded-md border border-dashed border-border p-6 text-center text-[13px] text-muted-foreground">
                         Belum ada pegawai di Jadwal Shift unit ini.
                     </p>
@@ -446,7 +583,7 @@ export default function OperatorResume({
                     </p>
                 ) : null}
 
-                {groups.map(({ group, rows }) => (
+                {(tableView ? [] : groups).map(({ group, rows }) => (
                     <section key={group} className="flex flex-col gap-2">
                         {sees_all && (
                             <div className="flex items-center justify-between">
@@ -463,14 +600,8 @@ export default function OperatorResume({
                         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
                             {rows.map((employee) => {
                                 const isSelected = selected?.id === employee.id;
-                                const pdfUrl = resume.pdf({
-                                    query: {
-                                        unit_id: filters.unit_id,
-                                        month: filters.month,
-                                        year: filters.year,
-                                        employee_id: employee.id,
-                                    },
-                                }).url;
+                                const pdfUrl = pdfHref(employee.id);
+                                const day = hours?.[employee.id];
 
                                 return (
                                     <div
@@ -511,6 +642,23 @@ export default function OperatorResume({
                                                 kepatuhan_ringkas === undefined
                                             }
                                         />
+                                        {showHours && day && (
+                                            <CardHours
+                                                dateLabel={date_label}
+                                                hours={day}
+                                                onEdit={
+                                                    filters.date <= last_date
+                                                        ? () =>
+                                                              editHours(
+                                                                  employee,
+                                                                  filters.date,
+                                                                  date_label,
+                                                                  day,
+                                                              )
+                                                        : null
+                                                }
+                                            />
+                                        )}
                                         <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-border pt-2">
                                             {sees_all ? (
                                                 <button
@@ -557,8 +705,85 @@ export default function OperatorResume({
                     </section>
                 ))}
             </div>
+            {editing && (
+                <WorkHoursEditor
+                    key={`${editing.employeeId}-${editing.date}`}
+                    target={editing}
+                    compact={compact}
+                    onClose={() => setEditing(null)}
+                />
+            )}
         </>
     );
+}
+
+/** The Super Admin's phone: the jam kerja of the chosen date on an employee's card. */
+function CardHours({
+    dateLabel: day,
+    hours,
+    onEdit,
+}: {
+    dateLabel: string;
+    hours: DateWorkHours;
+    onEdit: (() => void) | null;
+}) {
+    return (
+        <div className="mt-2 flex items-center justify-between gap-3 border-t border-border pt-2 text-[12px]">
+            <div className="min-w-0">
+                <p className="break-words text-muted-foreground">
+                    {day} · {shiftLabel(hours.shift)}
+                </p>
+                <p className="font-semibold text-foreground tabular-nums">
+                    {hours.check_in ? (
+                        <>
+                            <StampText stamp={hours.check_in} /> –{' '}
+                            {hours.check_out ? (
+                                <StampText stamp={hours.check_out} />
+                            ) : (
+                                'belum pulang'
+                            )}
+                        </>
+                    ) : (
+                        'Belum ada jam datang'
+                    )}
+                </p>
+                <HoursNote hours={hours} />
+            </div>
+            {onEdit && (
+                <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="shrink-0"
+                    onClick={(event) => {
+                        event.stopPropagation();
+                        onEdit();
+                    }}
+                    onKeyDown={(event) => event.stopPropagation()}
+                >
+                    <Pencil className="size-3.5" />
+                    Ubah jam
+                </Button>
+            )}
+        </div>
+    );
+}
+
+/** "Jam kerja 8 jam 13 mnt", or that the two times cannot be right. */
+function HoursNote({ hours }: { hours: Day['hours'] }) {
+    if (hours.minutes !== null) {
+        return (
+            <p className="text-muted-foreground tabular-nums">
+                Jam kerja {durationLabel(hours.minutes)}
+            </p>
+        );
+    }
+
+    return needsCheck(hours) ? (
+        <p className="text-amber-700 dark:text-amber-400">
+            Periksa jam datang dan jam pulangnya
+        </p>
+    ) : null;
 }
 
 function SelectedEmployeeDetail({
@@ -571,6 +796,9 @@ function SelectedEmployeeDetail({
     absen,
     kepatuhan,
     ringkas,
+    compact,
+    lastDate,
+    onEditDay,
 }: {
     unit: IdName;
     periodLabel: string;
@@ -581,6 +809,10 @@ function SelectedEmployeeDetail({
     absen: Record<string, string>;
     kepatuhan?: Kepatuhan | null;
     ringkas?: KepatuhanRingkas[number];
+    compact: boolean;
+    lastDate: string;
+    /** Super Admin: corrects the jam kerja of a day. */
+    onEditDay: ((day: Day) => void) | null;
 }) {
     const [tab, setTab] = useState<DetailTab>('kepatuhan');
     const [activitySearch, setActivitySearch] = useState('');
@@ -999,7 +1231,16 @@ function SelectedEmployeeDetail({
                     </div>
                 )}
 
-                {tab === 'daily' && (
+                {tab === 'daily' && !compact && (
+                    <DailyHoursTable
+                        days={days}
+                        total={employee.jam_kerja}
+                        lastDate={lastDate}
+                        onEdit={onEditDay}
+                    />
+                )}
+
+                {tab === 'daily' && compact && (
                     <div className="flex flex-col gap-2">
                         <div className="flex items-center justify-between">
                             <h3 className="flex items-center gap-1.5 text-[12px] font-semibold text-foreground uppercase">
@@ -1102,6 +1343,27 @@ function SelectedEmployeeDetail({
                                                 )}
                                             </span>
                                         </button>
+                                        {onEditDay && day.date <= lastDate && (
+                                            <div className="flex items-center justify-between gap-3 px-3 pb-2 text-[12px]">
+                                                <div className="min-w-0">
+                                                    <HoursNote
+                                                        hours={day.hours}
+                                                    />
+                                                </div>
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="outline"
+                                                    className="shrink-0"
+                                                    onClick={() =>
+                                                        onEditDay(day)
+                                                    }
+                                                >
+                                                    <Pencil className="size-3.5" />
+                                                    Ubah jam
+                                                </Button>
+                                            </div>
+                                        )}
                                         {open && done > 0 && (
                                             <ul className="space-y-1 bg-muted/30 px-3 py-2 pl-[5.5rem] text-[12px]">
                                                 {day.aktivitas.map(
@@ -1614,11 +1876,3 @@ function KepatuhanLine({
         </div>
     );
 }
-
-OperatorResume.layout = {
-    breadcrumbs: [
-        { title: 'Dashboard', href: dashboard() },
-        { title: 'Monitoring', href: monitoring.index() },
-        { title: 'Resume Statistik', href: resume.index() },
-    ],
-};

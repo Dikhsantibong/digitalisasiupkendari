@@ -347,7 +347,7 @@ Aturan tambahan:
 | Grup | Menu (tampil sesuai permission) |
 |---|---|
 | Umum | Dashboard, Persetujuan (pemberi persetujuan) |
-| Monitoring | Ringkasan Monitoring, Kehadiran & Tukar Shift, Monitoring Patrol Check, Monitoring FLM, Monitoring Abnormal, Kelengkapan Input, Verifikasi Laporan (sesuai bidang role Super Admin, Project Leader, Koordinator & TL), Log Aktivitas |
+| Monitoring | Ringkasan Monitoring, Kehadiran & Tukar Shift, **Monitoring User** (dulu Resume Statistik), Monitoring Patrol Check, Monitoring FLM, Monitoring Abnormal, Kelengkapan Input, Verifikasi Laporan (sesuai bidang role Super Admin, Project Leader, Koordinator & TL), Log Aktivitas |
 | Master Data | Unit Layanan, Unit Pembangkit, Master Mesin, Master Pegawai, Master Operasi, **Template Form Mesin** (logsheet per jenis mesin), **Template Patrol Check** (format & daftar cek Patrol Check per jenis mesin), Master Pemeliharaan, ~~Master K3 & Keamanan~~ (dihapus 2026-12-05, daftar dikelola di tabel Input K3), **Import Master Excel** (Super Admin) |
 | Operator | Absensi, Logsheet Operator, Start Stop Engine, Opname BBM, Opname Pelumas, Opname kWh, Lembar Mutasi, Jadwal Shift, Pengajuan Absensi, Resume Statistik |
 | Input lapangan | Halaman Operasi/Pemeliharaan yang dibuka untuk petugas lapangan (hanya bila user tidak memegang izin modul penuh) |
@@ -660,9 +660,9 @@ Layer input lapangan operator — modul tersendiri (bukan sub-Operasi).
 | **Opname Pelumas** | Per unit + tanggal, tiap jenis pelumas unit: stand awal, stand akhir, sub total | idem |
 | **Opname kWh** | Per unit + tanggal: kWh Produksi, kWh PS, Susut Trafo (nama kWh, stand awal, stand akhir, sub total) + ringkasan kWh PSST, kWh netto, SFC bruto & netto (§10.2) | idem |
 | **Lembar Mutasi** | Lembar serah terima shift: mesin (**level tangki bahan bakar dalam cm** dan **tambah pelumas dalam liter** — angka, tanpa centang ✓ sejak 2026-11-24; level pelumas, status operasi/standby/gangguan); bagian **Gangguan Feeder / Start-Stop Mesin** menampilkan start/stop mesin pada jam shift itu **otomatis dari menu Start Stop Engine** (pagi 08–16, sore 16–22, malam 22–08 WITA; `MutasiStartStop`), ikut tercetak di PDF & Excel, di samping kejadian lain yang diketik; bagian **Gangguan Mesin** menyinkronkan otomatis sesuai jendela jam/shift (`MutasiShiftWindow`): **temuan tidak normal (`TN` checklist & `T` bulanan) Patrol Check Mesin** lengkap dengan tindak lanjut `[FLM]`/`[CM]` (`MutasiPatrolFindings`), **temuan Monitoring FLM** (`MutasiFlmFindings`), dan **laporan Kondisi Abnormal & Gangguan** (`MutasiAbnormalFindings`, termasuk gangguan lintas shift) agar ikut diserahterimakan, juga tampil di desktop, HP, PDF & Excel; **Serah Terima Tugas disederhanakan memakai tanda tangan barcode QR terverifikasi** (2026-11-28): tanda tangan penyerah (`ms{id}`) & penerima (`mt{id}`) digenerate **otomatis sebagai QR barcode berlogo PLN (`SignatureQrService`)** yang tertaut ke halaman verifikasi publik `/verifikasi-ttd/{ref}/{token}` (tampil inline di web, PDF, pratinjau mobile, & Excel tanpa bergantung URL storage lokal), penyerah klik **Serahkan** (mengirim notifikasi in-app/push + masuk kotak **Persetujuan** regu penerima) dan regu penerima cukup klik **Terima Tugas** sekali untuk mengunci lembar; di **layout HP** hanya tampil tombol penuh **Export PDF (Pratinjau)** yang membuka halaman pratinjau render PDF (`/operator/mutasi/{mutasi}/preview`); **Status mesin dari Logsheet Operator** (sejak 2026-12-02): setiap mesin menampilkan label status yang ditandai di logsheet tanggal itu (**OPS / RSH / FO / MO / PO / MB**, logsheet tanpa tanda = OPS) di halaman (desktop, HP & tampilan kertas) dan PDF; lembar mutasi **baru** mengisi status operasi/standby/gangguan otomatis darinya (OPS→operasi, RSH/MB→standby, FO→gangguan; MO/PO mengikuti lembar sebelumnya), lembar tersimpan tidak diubah (`MutasiMachineStatus`, prop `logsheet_status`) | Leader Shift / PL / TL tulis; operator biasa lihat |
-| **Jadwal Shift** | Satu lembar per unit + bulan: Kerja Shift (regu A–D) & Non Shift (Project Leader, seluruh Koordinator/Office/PIC PdM, Staf dengan `operator.presensi`, Harmes/Harlist/ASME); kuas kode + klik/geser sel; **Isi Otomatis**; seluruh **Team Leader** tidak masuk daftar Jadwal Shift; **khusus role `Super Admin`** memiliki akses penuh untuk mengubah status kehadiran pegawai langsung pada sel Jadwal Shift (`Tidak Hadir` ↔ `Hadir` / `Hadir, terlambat`, di desktop maupun HP) yang otomatis menyinkronkan rekap kehadiran, `% Hadir`, PDF, Excel, dan tercatat di Log Aktivitas | Koordinator Operasi, PL (tulis jadwal); Operator, TL Operasi/Ophar, Manager UL (lihat); **Super Admin** (tulis jadwal & koreksi status kehadiran) |
+| **Jadwal Shift** | Satu lembar per unit + bulan: Kerja Shift (regu A–D) & Non Shift (Project Leader, seluruh Koordinator/Office/PIC PdM, Staf dengan `operator.presensi`, Harmes/Harlist/ASME); kuas kode + klik/geser sel; **Isi Otomatis**; seluruh **Team Leader** tidak masuk daftar Jadwal Shift; **khusus role `Super Admin`** memiliki akses penuh untuk mengubah status kehadiran pegawai langsung pada sel Jadwal Shift (`Tidak Hadir` ↔ `Hadir` / `Hadir, terlambat`, di desktop maupun HP) yang otomatis menyinkronkan rekap kehadiran, `% Hadir`, PDF, Excel, dan tercatat di Log Aktivitas. Jam masuk shift **Malam** yang diketik sore/malam (mis. 23:40) tersimpan pada **malam sebelum** tanggal kerja, sama seperti absen pegawai sendiri dan Monitoring User (2026-12-24). Di HP satu tanggal ditampilkan sekaligus: pindah hari dengan tombol ‹ › atau ketuk tanggal untuk membuka kalender; tidak memakai panel deretan tanggal (keputusan user 2026-12-24) | Koordinator Operasi, PL (tulis jadwal); Operator, TL Operasi/Ophar, Manager UL (lihat); **Super Admin** (tulis jadwal & koreksi status kehadiran) |
 | **Pengajuan Absensi** | Izin (maks. **1 kali per bulan** per pegawai; yang ditolak/dibatalkan tidak menghabiskan kuota), sakit, cuti, **tukar shift** (2026-11-24: cukup pilih tanggal & rekan yang ditukar — tanpa batasan jadwal, tanpa tanggal balasan, alasan opsional; pengajuan masuk ke akun rekan untuk dikonfirmasi lalu disetujui TL; setelah disetujui **shift keduanya pada tanggal itu ditukar**, mis. Pagi ⇄ Sore), lampiran; pengajuan operator & non-shift non-HAR disetujui **TL Operasi** (`operator.pengajuan.approve_operasi`, juga PL & Koordinator Operasi), pengajuan role/staf Pemeliharaan/HAR (Harmes, Harlist, ASME, Staf/Koordinator HAR) disetujui **TL Pemeliharaan** (`operator.pengajuan.approve_har`; unit TL Ophar oleh **TL Ophar**, containerized oleh **Project Leader**) | Semua pemegang `operator.presensi` yang terdaftar pada roster (Operator, PL, Koordinator/Office/PIC PdM, Staf, Harmes/Harlist/ASME) |
-| **Resume Statistik** | Kehadiran, tukar shift, dan pekerjaan per pegawai (pegawai hanya melihat dirinya; pengawas unit melihat semua anggota roster) | Semua pemegang `operator.presensi`, PL, pengawas (`operator.absensi.view`) |
+| **Resume Statistik** / **Monitoring User** | Kehadiran, tukar shift, jam kerja, dan pekerjaan per pegawai (pegawai hanya melihat dirinya; pengawas unit melihat semua anggota roster). Di desktop pengawas melihatnya sebagai tabel bernama **Monitoring User**; jam datang & jam pulang dikoreksi khusus **Super Admin** (§8.10) | Semua pemegang `operator.presensi`, PL, pengawas (`operator.absensi.view`) |
 
 Detail Logsheet:
 - **Form logsheet per jenis mesin** (keputusan user 2026-11-21): setiap mesin memakai satu
@@ -729,7 +729,11 @@ Detail Logsheet:
   3. **Logsheet 3 (Mesin)**: Beban, Temperature Cylinder Head / Crankcase Door / Camshaft Door Cyl. 1–8, Arus
      (Pompa JW, Pompa CW, Elmot Radiator No. 1–3).
   Data logsheet Wua-Wua sebelumnya (template Cummins) tetap tersimpan dan tetap dibaca rekap Beban/kWh.
-- PLTD Poasia Containerized tetap template Cummins satu lembar (tidak berubah).
+- Template **Cummins (PLTD Poasia Containerized)** (`cummins-pltd-poasia-containerized`, 2026-12-24): salinan
+  template bawaan khusus mesin unit ini, dengan sub kolom **IN** dan **OUT** di Coolant Temp (1 | 2 | IN | OUT).
+  Satu lembar, tampilan halaman, PDF & Excel-nya sama dengan template bawaan (`LogsheetTemplate::hasFlatHead()`).
+  Bacaan logsheet lama unit ini ikut dipindah ke template barunya. Template bawaan tetap dipakai unit lain yang
+  belum punya template sendiri dan tidak berubah.
 - Kode parameter **LOAD** (beban) — serta **L01_BEBAN** Lokal 01 PLTD Poasia — dibaca Beban Tertinggi Operasi dari semua template; **KWH_METER** (dan **L01_KWH_INCOMING_EXPORT** pada Lokal 01 PLTD Poasia) untuk
   ringkasan kWh Meter Akhir.
 - **Template Form Mesin** (menu Master Data, `/operator/template-logsheet`): Super Admin (`setting.manage`)
@@ -750,7 +754,14 @@ Detail Logsheet:
   dan pembukaan kunci memakai tombol eksplisit: jam yang lewat tetap tampil terkunci bagi semua akun; Super Admin /
   TL / Koordinator Operasi / Project Leader melihat bar "N jam sudah terkunci" dengan tombol **Buka Akses Koreksi**
   (desktop & HP) → "Mode koreksi aktif", lalu **Kunci Kembali** untuk menutup. Server tetap menolak jam terkunci
-  bagi operator biasa.
+  bagi operator biasa, kecuali selama mode koreksi semua unit dibuka.
+- **Mode koreksi semua unit** (keputusan user 2026-12-24, khusus Super Admin): tombol **Buka Mode Koreksi Semua Unit**
+  membuka jam terkunci bagi **operator di semua unit** sekaligus, tidak hanya bagi akun yang membukanya. Setiap operator
+  tetap hanya mengisi unitnya sendiri dan melihat bar kuning "Mode koreksi terbuka untuk semua unit" (sejak kapan, oleh
+  siapa). Operator hanya mengoreksi jam yang sudah terkunci (termasuk status mesin per jam); jam berjalan diisi seperti
+  biasa. Mode ini tetap terbuka sampai Super Admin menekan **Tutup Mode Koreksi**; pembukaan dan penutupannya tercatat
+  di Log Aktivitas. TL, Koordinator Operasi, dan Project Leader tetap membuka koreksi hanya di halamannya sendiri; akun
+  peninjau tetap tidak bisa menulis. Operator yang halamannya sudah terbuka perlu memuat ulang halaman.
   Tanggal bawaan halaman logsheet mengikuti tanggal **WITA** (sebelumnya UTC, sehingga pukul 00:00–08:00 WITA
   terbuka tanggal kemarin).
 - Ekspor PDF & Excel untuk Logsheet, Lembar Mutasi, Jadwal Shift, Start Stop Engine dan
@@ -902,7 +913,9 @@ Aturan menu:
   diisi wajib berjumlah **tepat 24 jam** per mesin (hari kosong dilewati); tombol
   "Isi Standby (sisa 24 jam)" mengisi Standby yang kosong dengan sisa jamnya.
   **Sejak 2026-12-09** tanggal yang punya status mesin di Logsheet Operator terisi
-  **otomatis & read-only** (sel hijau): status berlaku dari waktu dicatat sampai
+  **otomatis** (sel hijau) dan, sejak 2026-12-15, bisa dikoreksi di sini tanpa mengubah
+  logsheet; koreksi tetap wajib berjumlah 24 jam dan tidak lagi mengikuti logsheet,
+  sedangkan hari yang disimpan tanpa koreksi tetap mengikutinya. Status berlaku dari waktu dicatat sampai
   status berikutnya, 00:00 melanjutkan status terakhir hari sebelumnya, status
   terakhir berlaku sampai 24:00 → OPS→OPS, PO→PO, MO→MO, FO→GGN, RSH/MB→Standby,
   dibulatkan 0,01 jam (sisa terbesar) sehingga selalu **tepat 24,00**; tanggal
@@ -1196,10 +1209,11 @@ Detail penting:
     27 Program Kerja) dan penomoran berurutan ulang; pengingat jadwal (`ScheduleCatalog`),
     Monitoring Kelengkapan (`InputCatalog`) tidak lagi memuatnya. Poin Daily Meeting
     sebelumnya terisi dari Kegiatan Rutin, kini garis merah bila tidak ada sumber lain.
-  - **Inspeksi APAR**: kolom **Jenis APAR** (dropdown Powder, Dry Chemical, CO2, Foam, Gas
+  - **Inspeksi APAR**: kolom **Merek** (2026-12-24; ketik bebas, maks. 100 huruf, disimpan ke
+    daftar APAR sehingga ikut di PDF, Excel, Laporan K3 & Pengusahaan K3) dan **Jenis APAR** (dropdown Powder, Dry Chemical, CO2, Foam, Gas
     Cair, AF 11, AF 31 + nilai yang ada; disimpan ke daftar APAR).
   - **Menu Master K3 & Keamanan dihapus; daftar dikelola di tabel input** (revisi lanjutan):
-    Inspeksi APAR (RFID/Lokasi/Jenis), Kesiapan Fasilitas Darurat (Kelompok/Fasilitas),
+    Inspeksi APAR (RFID/Lokasi/Merek/Jenis), Kesiapan Fasilitas Darurat (Kelompok/Fasilitas),
     Inspeksi Checklist (Item Pemeriksaan per form; form Tempat Kerja & Isi Kotak P3K selalu
     tersedia) dan Patroli Keamanan (Kode/Lokasi) memakai **tabel bergaya Excel**
     (`K3InputSheet`: setiap sel bisa diketik/dipilih, paste blok dari Excel, **Tambah** baris,
@@ -1375,6 +1389,23 @@ PdM (segera hadir)*.
   slot lembar (`08:00`); grafik harian memakai jumlah hari bulan terpanjang.
   Status mesin dari logsheet ikut ditampilkan: badge pada logsheet utama & pembanding,
   donut 3D **Status Mesin** (hari per status bulan ini) dan kolom status di rekap per mesin.
+- **Monitoring User** (`/operator/resume`, sejak 2026-12-24; dulu Resume Statistik) —
+  satu tabel per unit di desktop untuk semua yang melihat seluruh pegawai: **jadwal,
+  jam datang, jam pulang, dan jam kerja** pada tanggal yang dipilih, lalu hadir, total
+  jam kerja, aktivitas, dan yang belum diinput pada bulan itu. Bisa disaring per bagian,
+  nama, dan absen (lengkap, belum absen pulang, belum absen datang, terlambat). Klik
+  baris = detail pegawai; tab **Realisasi Harian** berupa tabel jam kerja per tanggal.
+  - **Hanya Super Admin** yang bisa **Ubah jam** (desktop & HP), termasuk mengisi pegawai
+    yang tidak absen dan mengosongkan jam pulang. Setiap perubahan tercatat di Log
+    Aktivitas (jam lama → jam baru).
+  - Jam kerja = jam pulang − jam datang. Hari tanpa salah satunya, atau jam pulang yang
+    tidak sesudah jam datang ("Periksa jamnya"), tidak ikut dijumlah.
+  - Datanya absen yang sama (`employee_presences`), tanpa tabel baru, jadi Jadwal Shift,
+    Kehadiran, dan laporan ikut berubah. Menit terlambat dihitung ulang bila jam datang
+    berubah. Shift Malam: jam datang siang/malam = malam sebelum tanggal kerja. Jam yang
+    belum terjadi atau jam pulang > 20 jam setelah datang ditolak.
+  - Tampilan HP operator dan peran selain Super Admin **tidak berubah** (nama & kartunya
+    tetap Resume Statistik).
 - **Kelengkapan Input** — membaca langsung tabel setiap halaman input lewat
   `InputCatalog` (jenis: bulanan, tahunan, tanggal, harian, harian per mesin,
   periode, jumlah) dengan tautan ke halamannya. Halaman input baru **wajib**
@@ -2528,6 +2559,14 @@ Aturan data:
 | 2026-12-24 | **Laporan Kegiatan Pemeliharaan di HP tidak lagi bergeser ke samping** (§8.5). Hasil Pekerjaan berupa kalimat (pindahan dari Log Kegiatan) tampil sebagai label satu baris yang tidak bisa turun baris, sehingga teksnya keluar dari kartu dan seluruh halaman melebar. Kini hasil pendek tetap berupa label, hasil panjang menjadi baris *Hasil: …* di dalam kartu. Batas lebar dipasang di kartu bersama (`MobileEntryCard`, `EntryBadge`, `MobileRecordList`), jadi berlaku di semua halaman HP. Di form HP: hasil di luar pilihan baku diisi lewat **Lainnya** (kotak teks), kolom material & nomor dokumen mengikuti jumlah barisnya (baris tidak lagi menyatu saat diedit), dan tab *Listrik & Kontrol* tidak terpotong. Laporan Kegiatan PdM mendapat perbaikan yang sama (hasil maks. 100 huruf). Tampilan desktop tidak berubah |
 | 2026-12-24 | **Penampil foto layar penuh untuk seluruh aplikasi** (HP & desktop). Dulu foto dibuka di tab baru: di aplikasi yang terpasang muncul logo pembuka, foto tampil tanpa tombol tutup, dan tombol kembali HP menutup aplikasi. Kini foto membesar dari gambar kecilnya di atas halaman, dengan tombol **Tutup**, **Unduh**, dan **Perbesar**. Tutup juga lewat tombol kembali HP, Esc, ketuk di samping foto, atau usap ke bawah; isian form yang belum disimpan tetap ada. Cubit / ketuk dua kali / roda mouse untuk memperbesar, geser untuk foto berikutnya. Berlaku di semua modul: 5 dialog foto lama (Kritik & Saran, Kondisi K3, Patroli) memakai penampil yang sama, dan foto 5S5R, Lampiran Foto, Daily Meeting, serta foto yang baru dipilih kini bisa dibuka. Lampiran pengajuan berupa PDF tetap di tab sendiri |
 | 2026-12-24 | **Isian foto di HP: Kamera atau Galeri** (§12.2), berlaku untuk seluruh isian foto di semua modul (Operasi, Pemeliharaan, K3, Logistik, PdM, UP Kendari, Operator, Keuangan, Profil, Feedback, Admin) tanpa mengubah halaman maupun data. Permintaan user: foto untuk laporan jangan memenuhi memori HP. Kamera dibuka di dalam aplikasi dan hasilnya langsung menjadi isian, tidak ditulis ke galeri. Foto JPG maks. 1920 px dan di bawah batas unggah; tombol kembali HP menutup kamera tanpa menghilangkan isian. Perlu alamat HTTPS dan izin kamera dari pengguna (sekali per HP; iPhone bisa bertanya lagi). |
+| 2026-12-24 | **Resume Statistik menjadi Monitoring User, dengan jam kerja yang bisa dikoreksi Super Admin** (§8.10). Di desktop, daftar kartu diganti tabel berisi jadwal, jam datang, jam pulang, dan jam kerja per tanggal, ditambah kehadiran, total jam kerja, aktivitas, dan yang belum diinput per bulan; klik baris membuka detail pegawai, dan Realisasi Harian menjadi tabel. Super Admin (hanya Super Admin) mengubah jam datang & jam pulang dari tabel, detail, atau HP: rute `PUT operator/resume/jam-kerja` (`operator.resume.hours`), `App\Services\Operator\WorkHours`, menulis ke absen yang sama tanpa tabel baru dan tercatat di Log Aktivitas. Tampilan HP operator dan peran lain tidak berubah. Tes: `Operator/MonitoringUserTest` |
+| 2026-12-24 | **Inspeksi APAR/APAB: kolom Merek.** Merek setiap tabung kini diisi di tabel (desktop, di antara Lokasi dan Jenis APAR) dan di form HP. Disimpan ke daftar APAR (`fire_extinguishers.merk`, kolom yang sudah ada, tanpa migrasi), jadi cukup diisi sekali untuk semua bulan dan ikut di PDF, Excel, Laporan K3, dan lembar Kondisi APAR & APAB Pengusahaan K3. Judul kolom di PDF/Excel menjadi "Merek". Tes: `K3/AparCheckInputTest` |
+| 2026-12-24 | **Jadwal Shift: tanggal jam masuk shift Malam diperbaiki.** Di dialog "Ubah Status Kehadiran" (Super Admin), jam masuk Malam seperti 23:40 dulu tersimpan pada tanggal kerjanya sendiri, jadi jam masuk dan jam pulangnya terlambat satu hari. Kini tersimpan pada malam sebelumnya. Aturan tanggalnya satu untuk Jadwal Shift dan Monitoring User (`WorkHours::shiftOf`, `checkInAt`, `checkOutAt`). Absen yang terlanjur salah menjadi benar bila dibuka di dialog itu lalu disimpan lagi. Shift Pagi, Sore, libur, dan tandai banyak sel tidak berubah. Tanpa migrasi. Tes: `Operator/AbsensiTest` |
+| 2026-12-24 | **Jadwal Shift: dialog Ubah Kehadiran untuk klik kanan & Sore.** Klik kanan pada sel dulu ikut mengecat kode kuas yang aktif (misalnya S berubah menjadi P dan muncul "Simpan (1)"); kini klik kanan hanya membuka dialog, sedangkan mengecat tetap dengan klik kiri atau geser. Untuk shift Sore, jam pulang di dialog kini terisi 00:00 (dulu 24:00, yang ditolak server tanpa keterangan) dan tersimpan pada tanggal berikutnya. Bila penyimpanan ditolak, alasannya tampil di dalam dialog. |
+| 2026-12-24 | **Jadwal Shift di HP: panel tanggal dihilangkan.** Deretan kotak tanggal yang digeser ke samping diganti satu baris: tanggal yang sedang dibuka dengan tombol hari sebelumnya/berikutnya dan jumlah terisi. Ketuk tanggalnya untuk memilih dari kalender HP; tanggal di bulan lain langsung membuka bulan itu. Setelah Simpan, halaman tetap di tanggal yang sedang diisi (dulu kembali ke hari ini). Tampilan desktop tidak berubah. |
+| 2026-12-24 | **Logsheet: mode koreksi Super Admin berlaku untuk semua unit** (§8.1). Dulu mode koreksi hanya sakelar di layar pembukanya, sehingga operator tetap ditolak server. Kini statusnya disimpan di server (`Services\Operator\LogsheetCorrectionMode`, berkas `storage/framework/logsheet-correction.json`, tanpa migrasi; route `operator.logsheet.correction`, khusus Super Admin). Selama terbuka, operator di semua unit bisa mengisi dan mengubah jam yang terkunci di unitnya sendiri, di HP dan desktop. Mode ini tidak menutup sendiri; Super Admin menutupnya dengan **Tutup Mode Koreksi**. |
+| 2026-12-24 | **Tes Jam Pembangkit disesuaikan** (tanpa perubahan fungsi). Tes `LogsheetSlotStatusTest` masih menuntut aturan lama (jam dari logsheet hanya-baca), padahal sejak 2026-12-15 jam itu bisa dikoreksi di Jam Pembangkit asalkan totalnya 24 jam. Tes kini memeriksa penolakan total selain 24 jam, hari tanpa koreksi yang tetap mengikuti logsheet, dan koreksi yang bertahan tanpa mengubah logsheet. Uraian di bagian Pengusahaan ikut diperbarui. |
+| 2026-12-24 | **Logsheet PLTD Poasia Containerized: Coolant Temp IN dan OUT.** Kolom Coolant Temp mendapat sub kolom IN dan OUT (di samping 1 dan 2) di halaman, form HP, PDF, dan Excel. Karena template bawaan dipakai bersama 18 unit lain, unit ini diberi template sendiri "Cummins (PLTD Poasia Containerized)" lewat migrasi `2026_12_24_100113_create_pltd_poasia_containerized_logsheet_template`; template bawaan dan unit lain tidak berubah, dan logsheet lama unit ini tetap tampil lengkap. |
 
 ## 17. Standar Teknis
 

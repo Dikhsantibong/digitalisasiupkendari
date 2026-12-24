@@ -57,6 +57,15 @@ const REVIEW_MENUS: MobileMenu[] = [
         )
         .map((menu): MobileMenu => ({
             ...menu,
+            // Resume Statistik is Monitoring User here (user, 2026-12-24).
+            ...(menu.key === 'mon-resume'
+                ? {
+                      title: 'Monitoring User',
+                      short: 'Monitoring User',
+                      description:
+                          'Jam datang & pulang, kehadiran, dan inputan tiap pegawai; jam kerja bisa diubah',
+                  }
+                : {}),
             key: `sa-${menu.key}`,
             group: 'sa-review',
         })),

@@ -268,11 +268,17 @@ class LogsheetSlotStatusTest extends TestCase
         $this->assertSame([9 => 1.0], app(MesinHarianSheet::class)->readingsOf(MesinHarianJenis::KaliGangguan, $this->unit, 8, 2026, $machines)[$this->engine->id]);
     }
 
-    public function test_the_jam_pembangkit_page_shows_logsheet_days_read_only_and_keeps_them_on_save(): void
+    public function test_the_jam_pembangkit_page_fills_logsheet_days_and_takes_a_correction_of_24_hours(): void
     {
-        $this->sheetOn('2026-08-10', ['01:00' => 'OPS', '12:00' => 'PO']);
+        $statuses = ['01:00' => 'OPS', '12:00' => 'PO'];
+        $this->sheetOn('2026-08-10', $statuses);
         $tl = $this->userWithRole(RoleName::TeamLeaderOperasi, $this->unit);
         $period = ['unit_id' => $this->unit->id, 'month' => 8, 'year' => 2026];
+        // A fresh service every time: the hours of the logsheet are kept for the length of one request.
+        $hoursOnTheTenth = fn (): array => array_filter(array_map(
+            fn (JamMesinJenis $jenis): ?float => app(JamMesinSheet::class)->readings($this->unit, $jenis, 8, 2026, [['id' => $this->engine->id]])[$this->engine->id][10] ?? null,
+            array_column(JamMesinJenis::cases(), null, 'value'),
+        ));
 
         $this->actingAs($tl)->get(route('operasi.pengusahaan.jam-pembangkit.index', $period))
             ->assertInertia(fn ($page) => $page
@@ -280,17 +286,38 @@ class LogsheetSlotStatusTest extends TestCase
                 ->where("readings.operasi.{$this->engine->id}.10", 12)
                 ->where("readings.pemeliharaan.{$this->engine->id}.10", 12));
 
-        // Typed hours for a logsheet day are replaced by the logsheet; other days are checked as before.
+        // Hours typed over a logsheet day must make 24 like any other day; nothing is saved otherwise.
         $this->actingAs($tl)->post(route('operasi.pengusahaan.jam-pembangkit.store'), $period + [
             'readings' => [
                 'operasi' => [$this->engine->id => ['10' => 5, '11' => 24]],
                 'gangguan' => [$this->engine->id => ['10' => 3]],
             ],
-        ])->assertSessionHasNoErrors();
+        ])->assertSessionHasErrors("readings.operasi.{$this->engine->id}.10");
+        $this->assertSame(0, OperasiJamMesin::query()->count());
 
-        $operasi = OperasiJamMesin::query()->where('jenis', JamMesinJenis::Operasi)->sole();
-        $this->assertEquals([10 => 12, 11 => 24], $operasi->readings[$this->engine->id]);
-        $this->assertEmpty(OperasiJamMesin::query()->where('jenis', JamMesinJenis::Gangguan)->sole()->readings);
+        // Saved as filled in by the logsheet: the day keeps following the logsheet.
+        $this->actingAs($tl)->post(route('operasi.pengusahaan.jam-pembangkit.store'), $period + [
+            'readings' => [
+                'operasi' => [$this->engine->id => ['10' => 12, '11' => 24]],
+                'pemeliharaan' => [$this->engine->id => ['10' => 12]],
+            ],
+        ])->assertSessionHasNoErrors();
+        $this->assertEquals([10 => 12, 11 => 24], OperasiJamMesin::query()->where('jenis', JamMesinJenis::Operasi)->sole()->readings[$this->engine->id]);
+        $logsheet = OperatorLogsheet::query()->sole();
+        $logsheet->update(['slot_statuses' => ['01:00' => 'OPS', '18:00' => 'PO']]);
+        $this->assertSame(['operasi' => 18.0, 'pemeliharaan' => 6.0], $hoursOnTheTenth());
+
+        // A correction of 24 jam stays, whatever the logsheet says afterwards, and never changes the logsheet.
+        $this->actingAs($tl)->post(route('operasi.pengusahaan.jam-pembangkit.store'), $period + [
+            'readings' => [
+                'operasi' => [$this->engine->id => ['10' => 20, '11' => 24]],
+                'gangguan' => [$this->engine->id => ['10' => 4]],
+            ],
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(['operasi' => 20.0, 'gangguan' => 4.0], $hoursOnTheTenth());
+        $this->assertSame(['01:00' => 'OPS', '18:00' => 'PO'], $logsheet->fresh()->slot_statuses);
+        $logsheet->update(['slot_statuses' => $statuses]);
+        $this->assertSame(['operasi' => 20.0, 'gangguan' => 4.0], $hoursOnTheTenth());
 
         $this->actingAs($tl)->post(route('operasi.pengusahaan.jam-pembangkit.store'), $period + [
             'readings' => ['operasi' => [$this->engine->id => ['12' => 20]]],

@@ -230,7 +230,8 @@ export function SheetNav({
 }: {
     bulan: string;
     onBack: () => void;
-    onPrevious: () => void;
+    /** Null = there is nothing before it. */
+    onPrevious: (() => void) | null;
     /** Null = the sheet is the latest one. */
     onNext: (() => void) | null;
     stepLabel?: string;
@@ -242,7 +243,12 @@ export function SheetNav({
                 Daftar {monthLabel(bulan)}
             </Button>
             <div className="flex items-center gap-1.5">
-                <Button variant="outline" size="sm" onClick={onPrevious}>
+                <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={onPrevious ?? undefined}
+                    disabled={onPrevious === null}
+                >
                     <ChevronLeft className="size-4" />
                     {stepLabel} sebelumnya
                 </Button>

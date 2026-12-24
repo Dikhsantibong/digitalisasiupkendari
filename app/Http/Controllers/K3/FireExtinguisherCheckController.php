@@ -22,8 +22,8 @@ use Inertia\Response;
  * Periodic APAR/APAB condition checks (modul K3). One row per active
  * extinguisher of the unit, with condition fields for the unit/month; upserted
  * per tube. The page is also where the APAR list is kept (Master K3 menu
- * removed, user 2026-12-05): RFID / Lokasi / Jenis are edited in the table, a
- * new row adds a tube, and a removed row takes the tube off the list
+ * removed, user 2026-12-05): RFID / Lokasi / Merek (user, 2026-12-24) / Jenis
+ * are edited in the table, a new row adds a tube, and a removed row takes the tube off the list
  * (`is_active` = false) and drops only this period's check — the checks of
  * other months stay for the reports.
  */
@@ -63,6 +63,7 @@ class FireExtinguisherCheckController extends Controller
                 'label' => trim(($ext->rfid ? $ext->rfid.' · ' : '').($ext->location ?? '')),
                 'rfid' => $ext->rfid,
                 'location' => $ext->location,
+                'merk' => $ext->merk,
                 'jenis' => $ext->jenis,
                 'tgl_periksa' => $check?->tgl_periksa?->format('Y-m-d'),
                 'kondisi_tabung' => $check?->kondisi_tabung,
@@ -101,6 +102,7 @@ class FireExtinguisherCheckController extends Controller
             'rows.*.extinguisher_id' => ['nullable', 'integer', Rule::exists('fire_extinguishers', 'id')->where('unit_id', $unit->id)],
             'rows.*.rfid' => ['sometimes', 'nullable', 'string', 'max:100'],
             'rows.*.location' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'rows.*.merk' => ['sometimes', 'nullable', 'string', 'max:100'],
             'rows.*.jenis' => ['sometimes', 'nullable', 'string', 'max:100'],
             'removed' => ['sometimes', 'array'],
             'removed.*' => ['integer', Rule::exists('fire_extinguishers', 'id')->where('unit_id', $unit->id)],
@@ -137,7 +139,7 @@ class FireExtinguisherCheckController extends Controller
                 }
 
                 // The tube's identity lives on the list itself (edited in the table).
-                $identity = array_map($clean, array_intersect_key($row, array_flip(['rfid', 'location', 'jenis'])));
+                $identity = array_map($clean, array_intersect_key($row, array_flip(['rfid', 'location', 'merk', 'jenis'])));
 
                 if ($id === null) {
                     if (($identity['rfid'] ?? null) === null && ($identity['location'] ?? null) === null) {

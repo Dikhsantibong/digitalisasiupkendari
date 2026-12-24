@@ -66,6 +66,7 @@ import {
     useSidebar,
 } from '@/components/ui/sidebar';
 import { usePermissions } from '@/hooks/use-permissions';
+import { useResumeTitle } from '@/hooks/use-resume-title';
 import { FEEDBACK_SUBMITTER_ROLES } from '@/layouts/mobile/menus/umum';
 import { FIELD_MENUS } from '@/layouts/mobile/modules';
 import { MOBILE_MENU_GROUPS } from '@/layouts/mobile/types';
@@ -166,6 +167,7 @@ const OVERSIGHT_ROLES = new Set([
 
 export function AppSidebar() {
     const { can, isSuperAdmin, roles: userRoles } = usePermissions();
+    const resumeTitle = useResumeTitle();
     const hasOversightAccess =
         isSuperAdmin ||
         userRoles.some((role) => OVERSIGHT_ROLES.has(role.name));
@@ -294,7 +296,7 @@ export function AppSidebar() {
                 can('monitoring.view') &&
                     (can('operator.presensi') ||
                         can('operator.absensi.view')) && {
-                        title: 'Resume Statistik',
+                        title: resumeTitle,
                         href: resumeOperator.index(),
                         icon: BarChart3,
                     },
@@ -504,7 +506,7 @@ export function AppSidebar() {
                 !can('monitoring.view') &&
                     (can('operator.presensi') ||
                         can('operator.absensi.view')) && {
-                        title: 'Resume Statistik',
+                        title: resumeTitle,
                         href: resumeOperator.index(),
                         icon: BarChart3,
                     },

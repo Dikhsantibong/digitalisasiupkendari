@@ -261,7 +261,7 @@ class K3InputTables
             })->all();
 
         return $this->table('apar-checks', $unit, $month, $year, [
-            $this->col('No', 4, 'c'), $this->col('No. Tabung / RFID', 12, 'c'), $this->col('Lokasi', 22), $this->col('Merk', 12, 'c'),
+            $this->col('No', 4, 'c'), $this->col('No. Tabung / RFID', 12, 'c'), $this->col('Lokasi', 22), $this->col('Merek', 12, 'c'),
             $this->col('Jenis / Media', 12, 'c'), $this->col('Berat (kg)', 8, 'c'), $this->col('Tgl Periksa', 11, 'c'),
             $this->col('Kondisi Tabung', 10, 'c'), $this->col('Kondisi Nozzle', 10, 'c'), $this->col('Indikator Tekanan', 10, 'c'),
             $this->col('Pin / Segel', 10, 'c'), $this->col('Exp Date', 11, 'c'), $this->col('Status', 10, 'c'), $this->col('Keterangan', 20),

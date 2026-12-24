@@ -125,3 +125,6 @@ User (2026-12-22): BBM PENERIMAAN = `PersediaanSheet::fuelFacilityPenerimaan` (F
 
 ## FJK Mesin is TL & Staf only, not operators
 User (2026-12-22): FJK Mesin is Akses 2 Operasi (TL & Staf), not an operator input. PengusahaanFjkController checks operasi.pengusahaan.view / write (or operasi.laporan.view) directly — not `allowsFieldInput`, so operasi.pengusahaan.input does not open it — and `OPERASI_INPUT_NOT_FOR_OPERATORS` in resources/js/lib/pengusahaan-menus.ts keeps it out of the operators' phone menu and sidebar. Add another TL-only Operasi input the same way (both places).
+
+## Jam Pembangkit: logsheet days are filled in, and may be corrected (2026-12-15)
+Days with a status mesin in the Logsheet Operator are filled automatically but NOT read-only: a correction typed in Jam Pembangkit (still exactly 24 jam) is kept as an override (`JamMesinSheet::OVERRIDE_JENIS`, key "{machineId}.{day}") and never changes the logsheet. A day saved with the same hours as the logsheet gets no override and keeps following the logsheet. `LogsheetMachineHours` caches per instance: in a test resolve a fresh `app(JamMesinSheet::class)` after changing a logsheet, because a route's controller is reused between requests.
