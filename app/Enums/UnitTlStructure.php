@@ -44,7 +44,7 @@ enum UnitTlStructure: string
         return match ($this) {
             self::Terpisah => 'Unit memiliki TL Operasi, TL Pemeliharaan dan TL K3 & Keamanan.',
             self::Ophar => 'TL Ophar memegang Operasi & Pemeliharaan (termasuk Logistik & PdM); TL K3 & Keamanan tetap terpisah.',
-            self::Containerized => 'Tidak ada Team Leader: tahap TL pada persetujuan laporan diambil TL Operasi unit induk UL-nya.',
+            self::Containerized => 'Tidak ada Team Leader: tahap TL pada persetujuan laporan diambil TL Operasi unit induk UL-nya (Laporan K3: TL K3).',
         };
     }
 

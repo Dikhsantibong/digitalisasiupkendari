@@ -9,17 +9,21 @@ use App\Enums\ReportStatus;
 use App\Enums\RoleName;
 use App\Enums\UnitTlStructure;
 use App\Models\Employee;
+use App\Models\HarDocumentRecord;
 use App\Models\K3DocumentRecord;
 use App\Models\OperasiReportDocument;
+use App\Models\ReportAttachment;
 use App\Models\ReportWorkflow;
 use App\Models\ServiceUnit;
 use App\Models\Unit;
 use App\Models\User;
+use App\Services\K3\K3ReportBuilder;
 use App\Services\Reports\ApprovalInbox;
 use App\Services\Reports\ReportSignatories;
 use App\Services\Reports\ReportWorkflowService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
@@ -28,8 +32,9 @@ use Tests\TestCase;
  * TL Ophar (user, 2026-11-18): in every unit except PLTD Poasia, Wua-Wua,
  * Bau-Bau and Kolaka the TL Operasi and TL Pemeliharaan are one TL Ophar, who
  * approves both divisi; a containerized unit has no TL: the TL Operasi of its
- * UL takes the TL step (user, 2026-12-23), or its Project Leader in a UL
- * without one. The four separate units keep their two TL.
+ * UL takes the TL step (user, 2026-12-23), the TL K3 of the UL that of the K3
+ * reports (user, 2026-12-25), or its Project Leader in a UL without them. The
+ * four separate units keep their two TL.
  */
 class TlOpharStructureTest extends TestCase
 {
@@ -90,15 +95,16 @@ class TlOpharStructureTest extends TestCase
         $induk = $this->unit('PLTD Poasia', UnitTlStructure::Terpisah);
         $tlOperasi = $this->signer(EmployeePosition::TeamLeaderOperasi, RoleName::TeamLeaderOperasi, $induk, 'Rudi TL Operasi');
         $tlHar = $this->signer(EmployeePosition::TeamLeaderPemeliharaan, RoleName::TeamLeaderPemeliharaan, $induk, 'Budi TL Har');
+        $tlK3 = $this->signer(EmployeePosition::TeamLeaderK3, RoleName::TeamLeaderK3, $induk, 'Sari TL K3');
         $unit = $this->unit('PLTD Poasia Containerized', UnitTlStructure::Containerized);
         $projectLeader = $this->signer(EmployeePosition::ProjectLeader, RoleName::ProjectLeaderOperasi, $unit, 'Herwin PL');
-        $koordinator = $this->signer(EmployeePosition::KoordinatorK3, RoleName::KoordinatorK3, $unit, 'Kiki Koordinator K3');
+        $koordinator = $this->signer(EmployeePosition::KoordinatorPemeliharaan, RoleName::KoordinatorPemeliharaan, $unit, 'Amir Koordinator Har');
         // A TL Operasi of another UL is never asked.
         $this->signer(EmployeePosition::TeamLeaderOperasi, RoleName::TeamLeaderOperasi, Unit::factory()->create(['tl_structure' => UnitTlStructure::Terpisah]), 'Tono TL UL Lain');
         $target = ['unit_id' => $unit->id, ...self::PERIOD];
         $service = app(ReportWorkflowService::class);
 
-        // Every laporan of the unit, still a draft: step 3 on screen is the UL's TL Operasi.
+        // Every laporan of the unit, still a draft: step 3 on screen is the UL's TL Operasi, for K3 its TL K3.
         // The Project Leader's own two reports (2026-12-24) have no TL step at all.
         foreach (ReportModule::cases() as $module) {
             if ($module->isProjectLeader()) {
@@ -107,23 +113,125 @@ class TlOpharStructureTest extends TestCase
                 continue;
             }
             $step = collect($service->present($koordinator, $module, $unit, 8, 2026)['steps'])->where('stage', 'pengesahan')->firstWhere('sequence', 2);
-            $this->assertSame(['Team Leader Operasi', 'Rudi TL Operasi'], [$step['position'], $step['name']], $module->value);
+            $this->assertSame(
+                $module->base() === ReportModule::K3 ? ['Team Leader K3 & Keamanan', 'Sari TL K3'] : ['Team Leader Operasi', 'Rudi TL Operasi'],
+                [$step['position'], $step['name']],
+                $module->value,
+            );
         }
 
-        K3DocumentRecord::query()->create($target + ['format' => 'html', 'content_html' => '<p>Laporan</p>', 'type' => 'bulanan', 'content_version' => 14]);
-        $this->actingAs($this->userWithRole(RoleName::KoordinatorK3, $unit))->post(route('report-workflow.submit', 'k3'), $target)->assertSessionHasNoErrors();
-        $this->actingAs($projectLeader)->post(route('report-workflow.verify', 'k3'), $target)->assertSessionHasNoErrors();
+        HarDocumentRecord::query()->create($target + ['format' => 'html', 'content_html' => '<p>Laporan</p>', 'type' => 'bulanan', 'content_version' => 14]);
+        $this->actingAs($this->userWithRole(RoleName::KoordinatorPemeliharaan, $unit))->post(route('report-workflow.submit', 'har'), $target)->assertSessionHasNoErrors();
+        $this->actingAs($projectLeader)->post(route('report-workflow.verify', 'har'), $target)->assertSessionHasNoErrors();
 
         // The Project Leader no longer signs twice; the TL Operasi finds it in the inbox, reads it and signs.
-        $this->actingAs($projectLeader)->post(route('report-workflow.approve', 'k3'), $target)->assertForbidden();
-        $this->actingAs($tlHar)->post(route('report-workflow.approve', 'k3'), $target)->assertForbidden();
+        foreach ([$projectLeader, $tlHar, $tlK3] as $notTheSigner) {
+            $this->actingAs($notTheSigner)->post(route('report-workflow.approve', 'har'), $target)->assertForbidden();
+        }
         $this->assertSame(['approve'], array_column(app(ApprovalInbox::class)->queue($tlOperasi), 'action'));
-        $this->actingAs($tlOperasi)->get(route('k3.laporan.document.edit', $target))->assertOk();
-        $this->actingAs($tlOperasi)->post(route('report-workflow.approve', 'k3'), $target)->assertSessionHasNoErrors();
-        $this->assertSame(ReportStatus::Disetujui, $this->workflow('k3', $unit)->status);
+        $this->actingAs($tlOperasi)->get(route('har.laporan.document.edit', $target))->assertOk();
+        $this->actingAs($tlOperasi)->post(route('report-workflow.approve', 'har'), $target)->assertSessionHasNoErrors();
+        $this->assertSame(ReportStatus::Disetujui, $this->workflow('har', $unit)->status);
 
         // The names on other forms of the unit do not change.
         $this->assertSame('Herwin PL', app(ReportSignatories::class)->holder($unit, EmployeePosition::TeamLeaderPemeliharaan)?->name);
+    }
+
+    /** User, 2026-12-25: the K3 reports are signed by the TL K3, never by the TL Operasi. */
+    public function test_the_tl_k3_of_the_ul_signs_the_k3_reports_of_a_containerized_unit(): void
+    {
+        Storage::fake('local');
+        $induk = $this->unit('PLTD Poasia', UnitTlStructure::Terpisah);
+        $tlOperasi = $this->signer(EmployeePosition::TeamLeaderOperasi, RoleName::TeamLeaderOperasi, $induk, 'Rudi TL Operasi');
+        $tlK3 = $this->signer(EmployeePosition::TeamLeaderK3, RoleName::TeamLeaderK3, $induk, 'Sari TL K3');
+        $unit = $this->unit('PLTD Poasia Containerized', UnitTlStructure::Containerized);
+        $projectLeader = $this->signer(EmployeePosition::ProjectLeader, RoleName::ProjectLeaderOperasi, $unit, 'Herwin PL');
+        $koordinator = $this->signer(EmployeePosition::KoordinatorK3, RoleName::KoordinatorK3, $unit, 'Kiki Koordinator K3');
+        $target = ['unit_id' => $unit->id, ...self::PERIOD];
+
+        $this->actingAs($koordinator)->post(route('k3.laporan.document.store'), $target + [
+            'format' => 'html',
+            'content_html' => '<p>Laporan K3</p><table id="ttd-pengesahan"><tr><td>Team Leader Operasi</td></tr></table><table id="ttd-laporan"><tr><td></td></tr></table>',
+        ])->assertRedirect();
+        $attachment = ReportAttachment::query()->create([
+            'module' => 'k3', 'unit_id' => $unit->id, 'month' => 8, 'year' => 2026, 'title' => 'Bukti', 'original_name' => 'bukti.pdf',
+            'path' => 'report-attachments/bukti.pdf', 'mime_type' => 'application/pdf', 'size_bytes' => 4, 'sort_order' => 1, 'uploaded_by' => $koordinator->id,
+        ]);
+        Storage::disk('local')->put($attachment->path, '%PDF');
+
+        // The unit is not the TL K3's own: closed until the report asks for their signature.
+        $this->assertFalse($tlK3->canAccessUnit($unit));
+        $this->actingAs($tlK3)->get(route('k3.laporan.document.edit', $target))->assertForbidden();
+        $this->actingAs($tlK3)->get(route('report-attachments.file', $attachment))->assertForbidden();
+
+        $this->actingAs($koordinator)->post(route('report-workflow.submit', 'k3'), $target)->assertSessionHasNoErrors();
+        $this->actingAs($projectLeader)->post(route('report-workflow.verify', 'k3'), $target)->assertSessionHasNoErrors();
+        $step = $this->workflow('k3', $unit)->steps->firstWhere('sequence', 2);
+        $this->assertSame(['Team Leader K3 & Keamanan', 'Sari TL K3'], [$step->position, $step->employee->name]);
+
+        // The TL Operasi is out; the TL K3 finds the report in the inbox, reads it with its lampiran and signs.
+        $this->assertSame([], app(ApprovalInbox::class)->queue($tlOperasi));
+        $this->actingAs($tlOperasi)->post(route('report-workflow.approve', 'k3'), $target)->assertForbidden();
+        $this->assertSame(['approve'], array_column(app(ApprovalInbox::class)->queue($tlK3), 'action'));
+        $this->actingAs($tlK3)->get(route('k3.laporan.document.edit', $target))->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page
+                ->where('can_write', false)
+                ->where('workflow.can.approve', true)
+                ->loadDeferredProps('document', fn (AssertableInertia $reload) => $reload
+                    ->where('content', fn (string $html): bool => str_contains($html, 'SARI TL K3') && ! str_contains($html, 'Team Leader Operasi'))));
+        $this->actingAs($tlK3)->getJson(route('report-attachments.index', ['module' => 'k3', ...$target]))->assertOk()->assertJsonCount(1, 'attachments');
+        $this->actingAs($tlK3)->get(route('report-attachments.file', $attachment))->assertOk();
+
+        // Only that report: not another month, not the unit's editing.
+        $this->actingAs($tlK3)->get(route('k3.laporan.document.edit', [...$target, 'month' => 7]))->assertForbidden();
+        $this->actingAs($tlK3)->getJson(route('report-attachments.index', ['module' => 'k3', ...$target, 'month' => 7]))->assertForbidden();
+        $this->actingAs($tlK3)->post(route('k3.laporan.document.regenerate'), $target)->assertForbidden();
+
+        $this->actingAs($tlK3)->post(route('report-workflow.approve', 'k3'), $target)->assertSessionHasNoErrors();
+        $this->assertSame(ReportStatus::Disetujui, $this->workflow('k3', $unit)->status);
+
+        // The report data and its print name the same person.
+        $signatories = app(K3ReportBuilder::class)->resolveSignatories($unit);
+        $this->assertSame(['Sari TL K3', 'Team Leader K3 & Keamanan'], [$signatories['tl_k3']['name'], $signatories['tl_k3']['position']]);
+    }
+
+    public function test_the_migration_moves_only_the_open_k3_steps_to_the_tl_k3(): void
+    {
+        $induk = $this->unit('PLTD Poasia', UnitTlStructure::Terpisah);
+        $tlOperasi = $this->signer(EmployeePosition::TeamLeaderOperasi, RoleName::TeamLeaderOperasi, $induk, 'Rudi TL Operasi')->employee;
+        $unit = $this->unit('PLTD Poasia Containerized', UnitTlStructure::Containerized);
+        $leader = $this->signer(EmployeePosition::ProjectLeader, RoleName::ProjectLeaderOperasi, $unit, 'Herwin PL')->employee;
+        $make = function (ReportModule $module, Unit $unit, int $month, ReportStatus $status, ?string $signedAt) use ($leader, $tlOperasi): ReportWorkflow {
+            $workflow = ReportWorkflow::query()->create(['module' => $module, 'unit_id' => $unit->id, 'month' => $month, 'year' => 2026, 'status' => $status]);
+            $workflow->steps()->create(['stage' => 'pengesahan', 'sequence' => 1, 'caption' => 'Disetujui Oleh', 'position' => 'Project Leader', 'employee_id' => $leader->id, 'signed_at' => $signedAt]);
+            $workflow->steps()->create(['stage' => 'pengesahan', 'sequence' => 2, 'caption' => 'Mengetahui', 'position' => 'Team Leader Operasi', 'employee_id' => $tlOperasi->id, 'signed_at' => $signedAt]);
+
+            return $workflow;
+        };
+        $open = $make(ReportModule::K3, $unit, 8, ReportStatus::Verifikasi, null);
+        $openPengusahaan = $make(ReportModule::K3Pengusahaan, $unit, 8, ReportStatus::Verifikasi, null);
+        $signed = $make(ReportModule::K3, $unit, 9, ReportStatus::Disetujui, '2026-10-02 08:00:00');
+        $otherDivisi = $make(ReportModule::Har, $unit, 8, ReportStatus::Verifikasi, null);
+        $otherUnit = $make(ReportModule::K3, $induk, 8, ReportStatus::Verifikasi, null);
+        $holders = fn (ReportWorkflow $workflow): array => $workflow->steps()->orderBy('sequence')->pluck('employee_id')->all();
+        $migration = require database_path('migrations/2026_12_24_162510_move_open_k3_tl_steps_of_containerized_units_to_the_ul_tl_k3.php');
+
+        // Without a TL K3 in the UL's own unit nothing moves.
+        $migration->up();
+        $this->assertSame([$leader->id, $tlOperasi->id], $holders($open));
+
+        $tlK3 = $this->signer(EmployeePosition::TeamLeaderK3, RoleName::TeamLeaderK3, $induk, 'Sari TL K3')->employee;
+        app()->forgetInstance(ReportSignatories::class);
+        $migration->up();
+        $migration->up();
+
+        foreach ([$open, $openPengusahaan] as $moved) {
+            $this->assertSame([$leader->id, $tlK3->id], $holders($moved));
+            $this->assertSame('Team Leader K3 & Keamanan', $moved->steps()->where('sequence', 2)->sole()->position);
+        }
+        foreach ([$signed, $otherDivisi, $otherUnit] as $kept) {
+            $this->assertSame([$leader->id, $tlOperasi->id], $holders($kept));
+        }
     }
 
     public function test_the_migration_moves_only_the_open_tl_steps_of_containerized_units(): void

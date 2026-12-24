@@ -7,6 +7,7 @@ use App\Models\FireExtinguisher;
 use App\Models\FireExtinguisherCheck;
 use App\Models\Unit;
 use App\Services\K3\K3InputTables;
+use App\Services\K3\PengusahaanProjectPull;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
@@ -156,6 +157,42 @@ class AparCheckInputTest extends TestCase
         $save([['extinguisher_id' => $ext->id, 'merk' => str_repeat('a', 101)]])->assertSessionHasErrors('rows.0.merk');
         $save([['extinguisher_id' => $ext->id, 'merk' => null]])->assertSessionHasNoErrors();
         $this->assertNull($ext->fresh()->merk);
+    }
+
+    public function test_the_berat_is_filled_in_the_table_and_follows_to_the_print_and_pengusahaan(): void
+    {
+        $unit = Unit::factory()->create();
+        $ext = FireExtinguisher::factory()->forUnit($unit)->create(['rfid' => 'A-01', 'location' => 'CCR', 'merk' => 'Yamato', 'jenis' => 'CO2', 'berat_kg' => 6, 'sort_order' => 1]);
+        $user = $this->userWithRole(RoleName::KoordinatorK3, $unit);
+        $period = ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026];
+        $save = fn (array $rows) => $this->actingAs($user)->post(route('k3.input.apar-check.store'), [...$period, 'rows' => $rows]);
+
+        // The berat already in the list is shown as typed, without ".00".
+        $this->actingAs($user)->get(route('k3.input.apar-check.index', $period))
+            ->assertInertia(fn ($page) => $page->where('rows.0.berat_kg', '6'));
+
+        $save([
+            ['extinguisher_id' => $ext->id, 'berat_kg' => '3.5'],
+            ['extinguisher_id' => null, 'rfid' => 'A-02', 'location' => 'Workshop', 'jenis' => 'Powder', 'berat_kg' => '9'],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame(3.5, (float) $ext->fresh()->berat_kg);
+        $this->assertSame(['Yamato', 'CO2'], [$ext->fresh()->merk, $ext->fresh()->jenis]);
+        $this->assertSame(9.0, (float) FireExtinguisher::query()->where('rfid', 'A-02')->sole()->berat_kg);
+        $this->assertSame(0, FireExtinguisherCheck::query()->count());
+
+        // The PDF / Excel / Laporan K3 table carries the same figure.
+        $this->assertStringContainsString('3.5', json_encode(app(K3InputTables::class)->tables('apar-checks', $unit, 8, 2026)));
+
+        // A page opened before this column keeps the berat; an emptied cell clears it.
+        $save([['extinguisher_id' => $ext->id, 'kondisi_tabung' => 'Baik']])->assertSessionHasNoErrors();
+        $this->assertSame(3.5, (float) $ext->fresh()->berat_kg);
+        // Once the month has a check, the Pengusahaan sheet is filled with the berat too.
+        $this->assertSame([3.5, 9.0], array_column(app(PengusahaanProjectPull::class)->for('apar-apab', $unit, 2026, 8)['items'], 'berat_kg'));
+        foreach (['enam', '-1', '10000'] as $invalid) {
+            $save([['extinguisher_id' => $ext->id, 'berat_kg' => $invalid]])->assertSessionHasErrors('rows.0.berat_kg');
+        }
+        $save([['extinguisher_id' => $ext->id, 'berat_kg' => null]])->assertSessionHasNoErrors();
+        $this->assertNull($ext->fresh()->berat_kg);
     }
 
     public function test_hapus_takes_the_extinguisher_off_the_list_and_keeps_past_months(): void

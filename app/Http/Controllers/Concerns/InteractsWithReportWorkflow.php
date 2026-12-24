@@ -35,10 +35,18 @@ trait InteractsWithReportWorkflow
             }
         }
 
-        abort_unless(
-            $request->filled('unit_id') && $this->reportWorkflows()->isSigner($user, $module, $request->integer('unit_id'), $request->integer('month'), $request->integer('year')),
-            403,
-        );
+        abort_unless($this->signsRequestedReport($request, $module), 403);
+    }
+
+    /**
+     * Whether the user is a signer of exactly the report asked for (unit,
+     * month, year) — also when they sign it from another unit, e.g. the TL K3
+     * PLTD Poasia for PLTD Poasia Containerized (user, 2026-12-25).
+     */
+    protected function signsRequestedReport(Request $request, ReportModule $module): bool
+    {
+        return $request->filled('unit_id')
+            && $this->reportWorkflows()->isSigner($request->user(), $module, $request->integer('unit_id'), $request->integer('month'), $request->integer('year'));
     }
 
     /**

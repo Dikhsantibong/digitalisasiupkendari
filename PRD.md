@@ -220,7 +220,7 @@ PLN UP Kendari (kantor induk)
   |---|---|---|
   | Terpisah | **PLTD Poasia, PLTD Wua-Wua, PLTD Bau-Bau, PLTD Kolaka** | TL Operasi, TL Pemeliharaan, TL K3 & Keamanan |
   | TL Ophar | seluruh unit lainnya | **TL Ophar** (TL Operasi + TL Pemeliharaan digabung, memegang Operasi **dan** Pemeliharaan termasuk Logistik & PdM) + TL K3 & Keamanan |
-  | Containerized | unit yang namanya memuat "Containerized" (PLTD Poasia Containerized) | **Tidak ada TL** — dipimpin Project Leader, yang mengambil seluruh langkah TL (Operasi, Pemeliharaan, K3) |
+  | Containerized | unit yang namanya memuat "Containerized" (PLTD Poasia Containerized) | **Tidak ada TL** — dipimpin Project Leader. Tahap TL pada approval laporan diambil TL Operasi unit induk UL-nya, untuk Laporan K3 oleh TL K3-nya (§9.3, 2026-12-25) |
 - Satu unit memiliki jabatan tunggal (singleton) per unit: Manager UL (per UL),
   TL Operasi/Pemeliharaan/Ophar/K3 (sesuai struktur), Koordinator ×5, Project Leader,
   Office ×5, PIC PdM. Jabatan aktif yang sama tidak boleh dipegang dua pegawai.
@@ -609,7 +609,8 @@ Aturan:
 - **Penanda Tangan Laporan** — delegasi jabatan penanda tangan suatu unit ke
   pemegang jabatan yang sama di unit lain (satu tingkat, tanpa rantai), mis.
   mis. TL Pemeliharaan unit A juga menandatangani unit B. Delegasi dibaca **setelah**
-  struktur TL unit (unit containerized: langkah TL = Project Leader, sehingga delegasi
+  struktur TL unit (unit containerized: langkah TL laporan = TL Operasi, untuk Laporan K3
+  TL K3, dari unit induk UL-nya sejak 2026-12-23/25; tanpa unit induk = Project Leader, sehingga delegasi
   TL lama untuk PLTD Poasia Containerized tidak dipakai lagi).
   Delegasi dapat memberi role unit-scope penanda tangan di unit itu dan
   mencabutnya kembali saat delegasi dihapus.
@@ -1210,10 +1211,11 @@ Detail penting:
     Monitoring Kelengkapan (`InputCatalog`) tidak lagi memuatnya. Poin Daily Meeting
     sebelumnya terisi dari Kegiatan Rutin, kini garis merah bila tidak ada sumber lain.
   - **Inspeksi APAR**: kolom **Merek** (2026-12-24; ketik bebas, maks. 100 huruf, disimpan ke
-    daftar APAR sehingga ikut di PDF, Excel, Laporan K3 & Pengusahaan K3) dan **Jenis APAR** (dropdown Powder, Dry Chemical, CO2, Foam, Gas
-    Cair, AF 11, AF 31 + nilai yang ada; disimpan ke daftar APAR).
+    daftar APAR sehingga ikut di PDF, Excel, Laporan K3 & Pengusahaan K3), **Jenis APAR** (dropdown Powder, Dry Chemical, CO2, Foam, Gas
+    Cair, AF 11, AF 31 + nilai yang ada; disimpan ke daftar APAR) dan **Berat (kg)** (2026-12-25;
+    angka desimal 0–9999, disimpan ke daftar APAR seperti Merek).
   - **Menu Master K3 & Keamanan dihapus; daftar dikelola di tabel input** (revisi lanjutan):
-    Inspeksi APAR (RFID/Lokasi/Merek/Jenis), Kesiapan Fasilitas Darurat (Kelompok/Fasilitas),
+    Inspeksi APAR (RFID/Lokasi/Merek/Jenis/Berat), Kesiapan Fasilitas Darurat (Kelompok/Fasilitas),
     Inspeksi Checklist (Item Pemeriksaan per form; form Tempat Kerja & Isi Kotak P3K selalu
     tersedia) dan Patroli Keamanan (Kode/Lokasi) memakai **tabel bergaya Excel**
     (`K3InputSheet`: setiap sel bisa diketik/dipilih, paste blok dari Excel, **Tambah** baris,
@@ -1886,8 +1888,10 @@ Draft ──Ajukan──▶ Diajukan ──Verifikasi (Koordinator)──▶ Ver
   `ReportSignatories::holder()` / `effectivePosition()`:
   - unit **TL Ophar**: langkah TL Operasi & TL Pemeliharaan → **TL Ophar** (jabatan
     tercetak "Team Leader Ophar"); TL K3 tetap.
-  - unit **containerized**: semua langkah TL (Operasi, Pemeliharaan, K3) → **Project
-    Leader** unit.
+  - unit **containerized**: nama TL pada formulir → **Project Leader** unit. Tahap TL pada
+    **approval laporan** (`approver()`) → **TL Operasi** unit induk UL-nya (2026-12-23), dan
+    khusus **Laporan Project K3 & Laporan Pengusahaan K3 → TL K3 & Keamanan** unit induk itu
+    (2026-12-25). Penanda tangan dapat membuka laporan tersebut hanya untuk dibaca.
   - Berlaku juga untuk Laporan Pengusahaan, Laporan UL (unit induk UL), formulir HAR,
     IK Logistik/PdM, jadwal PdM, Berita Acara/TUG/BA Fisik Pelumas/Stand Meter Operasi,
     formulir K3, dan pemantauan penanda tangan yang belum terdaftar.
@@ -2567,6 +2571,8 @@ Aturan data:
 | 2026-12-24 | **Logsheet: mode koreksi Super Admin berlaku untuk semua unit** (§8.1). Dulu mode koreksi hanya sakelar di layar pembukanya, sehingga operator tetap ditolak server. Kini statusnya disimpan di server (`Services\Operator\LogsheetCorrectionMode`, berkas `storage/framework/logsheet-correction.json`, tanpa migrasi; route `operator.logsheet.correction`, khusus Super Admin). Selama terbuka, operator di semua unit bisa mengisi dan mengubah jam yang terkunci di unitnya sendiri, di HP dan desktop. Mode ini tidak menutup sendiri; Super Admin menutupnya dengan **Tutup Mode Koreksi**. |
 | 2026-12-24 | **Tes Jam Pembangkit disesuaikan** (tanpa perubahan fungsi). Tes `LogsheetSlotStatusTest` masih menuntut aturan lama (jam dari logsheet hanya-baca), padahal sejak 2026-12-15 jam itu bisa dikoreksi di Jam Pembangkit asalkan totalnya 24 jam. Tes kini memeriksa penolakan total selain 24 jam, hari tanpa koreksi yang tetap mengikuti logsheet, dan koreksi yang bertahan tanpa mengubah logsheet. Uraian di bagian Pengusahaan ikut diperbarui. |
 | 2026-12-24 | **Logsheet PLTD Poasia Containerized: Coolant Temp IN dan OUT.** Kolom Coolant Temp mendapat sub kolom IN dan OUT (di samping 1 dan 2) di halaman, form HP, PDF, dan Excel. Karena template bawaan dipakai bersama 18 unit lain, unit ini diberi template sendiri "Cummins (PLTD Poasia Containerized)" lewat migrasi `2026_12_24_100113_create_pltd_poasia_containerized_logsheet_template`; template bawaan dan unit lain tidak berubah, dan logsheet lama unit ini tetap tampil lengkap. |
+| 2026-12-25 | **Laporan K3 unit containerized ditandatangani TL K3.** Sejak 2026-12-23 tahap Team Leader unit tanpa TL (PLTD Poasia Containerized) jatuh ke TL Operasi PLTD Poasia untuk semua laporan, termasuk K3. Kini **Laporan Project K3 dan Laporan Pengusahaan K3** ditandatangani **TL K3 & Keamanan** unit induk UL-nya (PLTD Poasia); laporan divisi lain tetap TL Operasi, dan unit lain tidak berubah karena memang sudah memakai TL K3 masing-masing. Aturan di `ReportSignatories::approver()`. Penanda tangan boleh membuka (hanya baca) laporan yang harus ditandatanganinya beserta lampirannya walaupun unitnya di luar penugasannya; hak akses unit TL K3 sendiri tidak diperluas. Migration `2026_12_24_162510` memindahkan tahap TL laporan K3 yang sudah diajukan tetapi belum ditandatangani; tanda tangan yang sudah ada tidak berubah. Tes: `Reports/TlOpharStructureTest` |
+| 2026-12-25 | **Inspeksi APAR/APAB: kolom Berat (kg).** Berat setiap tabung kini diisi di tabel (desktop, setelah Jenis APAR; angka desimal, koma dari Excel diterima) dan di form HP, serta tampil di daftar HP. Disimpan ke daftar APAR (`fire_extinguishers.berat_kg`, kolom yang sudah ada, tanpa migrasi), jadi berat yang sudah tercatat langsung muncul dan cukup diisi sekali untuk semua bulan. Ikut di PDF, Excel, Laporan K3, dan lembar Kondisi APAR & APAB Pengusahaan K3. Kolom tanggal tabel desktop dirapatkan agar tabel tetap muat di layar 1440 px. Tes: `K3/AparCheckInputTest` |
 
 ## 17. Standar Teknis
 

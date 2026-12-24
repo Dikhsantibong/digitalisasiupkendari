@@ -34,7 +34,7 @@ class ReportAttachmentController extends Controller
     public function index(Request $request): JsonResponse
     {
         $module = $this->validatedModule($request);
-        [$unit, $month, $year] = $this->resolveTarget($request, $module);
+        [$unit, $month, $year] = $this->resolveTarget($request, $module, reading: true);
         $this->authorizeView($request, $module, $unit, $month, $year);
 
         return response()->json($this->payload($request->user(), $module, $unit, $month, $year));
@@ -159,7 +159,10 @@ class ReportAttachmentController extends Controller
         $module = ReportModule::from($reportAttachment->module);
         $unit = $reportAttachment->unit()->firstOrFail();
 
-        $this->authorizeAttachmentScope($request->user(), $module, $unit);
+        // A signer reads what they sign, also from another unit of the UL.
+        if (! $this->reportWorkflows()->isSigner($request->user(), $module, $unit->id, $reportAttachment->month, $reportAttachment->year)) {
+            $this->authorizeAttachmentScope($request->user(), $module, $unit);
+        }
         $this->authorizeView($request, $module, $unit, $reportAttachment->month, $reportAttachment->year);
 
         $disk = Storage::disk('local');
@@ -218,7 +221,7 @@ class ReportAttachmentController extends Controller
     /**
      * @return array{0: Unit, 1: int, 2: int}
      */
-    private function resolveTarget(Request $request, ReportModule $module): array
+    private function resolveTarget(Request $request, ReportModule $module, bool $reading = false): array
     {
         $validated = $request->validate([
             'unit_id' => [$module->isPengusahaan() ? 'nullable' : 'required', 'integer', 'exists:units,id'],
@@ -234,7 +237,7 @@ class ReportAttachmentController extends Controller
         }
 
         $unit = Unit::query()->findOrFail((int) $validated['unit_id']);
-        abort_unless($request->user()->canAccessUnit($unit), 403);
+        abort_unless($request->user()->canAccessUnit($unit) || ($reading && $this->signsRequestedReport($request, $module)), 403);
 
         return [$unit, (int) $validated['month'], (int) $validated['year']];
     }

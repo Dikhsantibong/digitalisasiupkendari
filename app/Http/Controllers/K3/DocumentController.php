@@ -80,7 +80,7 @@ class DocumentController extends Controller
         $user = $request->user();
         $this->authorizeReportView($request, ReportModule::K3, PermissionName::K3InputView, PermissionName::K3LaporanView);
 
-        $unit = $this->resolveUnit($request);
+        $unit = $this->resolveUnit($request, reading: true);
         $now = now();
         [$month, $year] = [
             (int) ($request->integer('month') ?: $now->month),
@@ -120,7 +120,7 @@ class DocumentController extends Controller
         $user = $request->user();
         $this->authorizeReportView($request, ReportModule::K3, PermissionName::K3LaporanView);
 
-        $unit = $this->resolveUnit($request);
+        $unit = $this->resolveUnit($request, reading: true);
         $now = now();
         [$month, $year] = [
             (int) ($request->integer('month') ?: $now->month),
@@ -267,13 +267,17 @@ class DocumentController extends Controller
         return $record !== null && (int) $record->content_version === self::BODY_VERSION ? $record : null;
     }
 
-    private function resolveUnit(Request $request): Unit
+    /**
+     * The unit asked for, when the user may open it. To read the document its
+     * signers may too, also from another unit of the UL.
+     */
+    private function resolveUnit(Request $request, bool $reading = false): Unit
     {
         $user = $request->user();
 
         if ($request->filled('unit_id')) {
             $unit = Unit::query()->findOrFail($request->integer('unit_id'));
-            abort_unless($user->canAccessUnit($unit), 403);
+            abort_unless($user->canAccessUnit($unit) || ($reading && $this->signsRequestedReport($request, ReportModule::K3)), 403);
 
             return $unit;
         }

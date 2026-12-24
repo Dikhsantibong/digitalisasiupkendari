@@ -30,7 +30,7 @@ class ReportSignatories
     /** @var array<int, UnitTlStructure> */
     private array $structures = [];
 
-    /** @var array<int, Unit|null> containerized unit id => the UL's unit with a TL Operasi */
+    /** @var array<int, Unit|null> containerized unit id => the UL's unit with its own TL */
     private array $leadUnits = [];
 
     public function holder(Unit $unit, EmployeePosition $position): ?Employee
@@ -56,11 +56,12 @@ class ReportSignatories
 
     /**
      * Who takes an approval step in the unit. A containerized unit has no TL:
-     * its TL step belongs to the TL Operasi of its UL's own unit, for every
-     * divisi (user, 2026-12-23: e.g. TL Operasi PLTD Poasia for PLTD Poasia
-     * Containerized), not to its Project Leader, who already approves the step
-     * before. A UL without such a unit keeps the Project Leader. Only for
-     * approvals: the names on other forms stay with {@see holder()}.
+     * its TL step belongs to a TL of its UL's own unit (e.g. PLTD Poasia for
+     * PLTD Poasia Containerized), not to its Project Leader, who already
+     * approves the step before: the TL K3 for the K3 reports (user,
+     * 2026-12-25), the TL Operasi for every other divisi (user, 2026-12-23).
+     * A UL without such a unit keeps the Project Leader. Only for approvals:
+     * the names on other forms stay with {@see holder()}.
      *
      * @return array{position: EmployeePosition, employee: Employee|null}
      */
@@ -70,12 +71,16 @@ class ReportSignatories
             ? $this->leadUnit($unit)
             : null;
 
-        return $leadUnit === null
-            ? ['position' => $this->effectivePosition($unit, $position), 'employee' => $this->holder($unit, $position)]
-            : ['position' => EmployeePosition::TeamLeaderOperasi, 'employee' => $this->holder($leadUnit, EmployeePosition::TeamLeaderOperasi)];
+        if ($leadUnit === null) {
+            return ['position' => $this->effectivePosition($unit, $position), 'employee' => $this->holder($unit, $position)];
+        }
+
+        $lead = $position === EmployeePosition::TeamLeaderK3 ? $position : EmployeePosition::TeamLeaderOperasi;
+
+        return ['position' => $lead, 'employee' => $this->holder($leadUnit, $lead)];
     }
 
-    /** The active unit of the same UL that has its own TL Operasi (structure Terpisah). */
+    /** The active unit of the same UL that has its own TL (structure Terpisah). */
     private function leadUnit(Unit $unit): ?Unit
     {
         return $this->leadUnits[$unit->id] ??= Unit::query()

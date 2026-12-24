@@ -196,7 +196,7 @@ class K3ReportBuilder
 
             return [
                 'name' => (string) ($approver['employee']?->name ?? ''),
-                // TL Ophar, or the UL's TL Operasi, where the unit's TL structure says so.
+                // A containerized unit: the TL K3 of its UL (user, 2026-12-25).
                 'position' => $approver['position']->reportLabel(),
                 'signature' => null,
             ];

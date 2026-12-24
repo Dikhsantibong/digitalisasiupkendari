@@ -22,10 +22,10 @@ use Inertia\Response;
  * Periodic APAR/APAB condition checks (modul K3). One row per active
  * extinguisher of the unit, with condition fields for the unit/month; upserted
  * per tube. The page is also where the APAR list is kept (Master K3 menu
- * removed, user 2026-12-05): RFID / Lokasi / Merek (user, 2026-12-24) / Jenis
- * are edited in the table, a new row adds a tube, and a removed row takes the tube off the list
- * (`is_active` = false) and drops only this period's check — the checks of
- * other months stay for the reports.
+ * removed, user 2026-12-05): RFID / Lokasi / Merek (user, 2026-12-24) / Jenis /
+ * Berat (user, 2026-12-25) are edited in the table, a new row adds a tube, and
+ * a removed row takes the tube off the list (`is_active` = false) and drops
+ * only this period's check — the checks of other months stay for the reports.
  */
 class FireExtinguisherCheckController extends Controller
 {
@@ -65,6 +65,7 @@ class FireExtinguisherCheckController extends Controller
                 'location' => $ext->location,
                 'merk' => $ext->merk,
                 'jenis' => $ext->jenis,
+                'berat_kg' => $ext->berat_kg !== null ? (string) (float) $ext->berat_kg : null,
                 'tgl_periksa' => $check?->tgl_periksa?->format('Y-m-d'),
                 'kondisi_tabung' => $check?->kondisi_tabung,
                 'kondisi_nozzle' => $check?->kondisi_nozzle,
@@ -104,6 +105,7 @@ class FireExtinguisherCheckController extends Controller
             'rows.*.location' => ['sometimes', 'nullable', 'string', 'max:255'],
             'rows.*.merk' => ['sometimes', 'nullable', 'string', 'max:100'],
             'rows.*.jenis' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'rows.*.berat_kg' => ['sometimes', 'nullable', 'numeric', 'between:0,9999'],
             'removed' => ['sometimes', 'array'],
             'removed.*' => ['integer', Rule::exists('fire_extinguishers', 'id')->where('unit_id', $unit->id)],
             'rows.*.tgl_periksa' => ['nullable', 'date'],
@@ -113,7 +115,7 @@ class FireExtinguisherCheckController extends Controller
             'rows.*.kondisi_pin_segel' => ['nullable', 'string', 'max:255'],
             'rows.*.exp_date' => ['nullable', 'date'],
             'rows.*.keterangan' => ['nullable', 'string', 'max:255'],
-        ]);
+        ], attributes: ['rows.*.berat_kg' => 'berat (kg)']);
 
         $month = (int) $validated['month'];
         $year = (int) $validated['year'];
@@ -139,7 +141,7 @@ class FireExtinguisherCheckController extends Controller
                 }
 
                 // The tube's identity lives on the list itself (edited in the table).
-                $identity = array_map($clean, array_intersect_key($row, array_flip(['rfid', 'location', 'merk', 'jenis'])));
+                $identity = array_map($clean, array_intersect_key($row, array_flip(['rfid', 'location', 'merk', 'jenis', 'berat_kg'])));
 
                 if ($id === null) {
                     if (($identity['rfid'] ?? null) === null && ($identity['location'] ?? null) === null) {

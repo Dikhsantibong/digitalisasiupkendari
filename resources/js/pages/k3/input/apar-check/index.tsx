@@ -32,6 +32,7 @@ type RowData = {
     location: string | null;
     merk: string | null;
     jenis: string | null;
+    berat_kg: string | null;
     tgl_periksa: string | null;
     kondisi_tabung: string | null;
     kondisi_nozzle: string | null;
@@ -53,6 +54,9 @@ type Props = {
 
 const GOOD_BAD = ['Baik', 'Tidak Baik'];
 const PRESSURE = ['Normal', 'Kurang', 'Kosong', 'Tidak Baik'];
+/** Narrower than the browser's own date input, so the sheet fits 1440px. */
+const DATE_COLUMN =
+    'w-28 [&_input]:w-[110px] [&_input]:min-w-full [&_input]:px-1';
 
 const toSheet = (rows: RowData[]): SheetRow[] =>
     rows.map((row) => ({ ...row, _key: `apar-${row.extinguisher_id}` }));
@@ -99,7 +103,11 @@ export default function AparCheckInput({
                     return row;
                 }
 
-                const next = { ...row, [key]: value };
+                // "3,5" pasted from an Indonesian Excel.
+                const next = {
+                    ...row,
+                    [key]: key === 'berat_kg' ? value.replace(',', '.') : value,
+                };
 
                 return { ...next, label: labelOf(next) };
             }),
@@ -118,6 +126,7 @@ export default function AparCheckInput({
                 location: '',
                 merk: '',
                 jenis: '',
+                berat_kg: '',
                 tgl_periksa: '',
                 kondisi_tabung: '',
                 kondisi_nozzle: '',
@@ -166,6 +175,7 @@ export default function AparCheckInput({
                     location: row.location || null,
                     merk: row.merk || null,
                     jenis: row.jenis || null,
+                    berat_kg: row.berat_kg || null,
                     tgl_periksa: row.tgl_periksa || null,
                     kondisi_tabung: row.kondisi_tabung || null,
                     kondisi_nozzle: row.kondisi_nozzle || null,
@@ -200,10 +210,16 @@ export default function AparCheckInput({
             className: 'min-w-[112px]',
         },
         {
+            key: 'berat_kg',
+            label: 'Berat (kg)',
+            type: 'number',
+            className: 'w-12 [&_input]:px-1',
+        },
+        {
             key: 'tgl_periksa',
             label: 'Tgl Periksa',
             type: 'date',
-            className: 'w-32',
+            className: DATE_COLUMN,
         },
         {
             key: 'kondisi_tabung',
@@ -233,7 +249,12 @@ export default function AparCheckInput({
             options: GOOD_BAD,
             className: 'w-28',
         },
-        { key: 'exp_date', label: 'Exp Date', type: 'date', className: 'w-32' },
+        {
+            key: 'exp_date',
+            label: 'Exp Date',
+            type: 'date',
+            className: DATE_COLUMN,
+        },
         { key: 'keterangan', label: 'Keterangan', className: 'min-w-[95px]' },
     ];
 
@@ -247,6 +268,15 @@ export default function AparCheckInput({
             type: 'dropdown',
             options: options.jenis,
             span: 1,
+        },
+        {
+            key: 'berat_kg',
+            label: 'Berat (kg)',
+            type: 'number',
+            placeholder: 'mis. 6',
+            // Emptied stays empty, not 0.
+            parse: (value) => value,
+            span: 2,
         },
         { key: 'tgl_periksa', label: 'Tanggal Periksa', type: 'date', span: 1 },
         { key: 'exp_date', label: 'Tanggal Kadaluarsa', type: 'date', span: 1 },
@@ -329,6 +359,7 @@ export default function AparCheckInput({
                             [
                                 row.merk,
                                 row.jenis,
+                                row.berat_kg ? `${row.berat_kg} kg` : null,
                                 row.tgl_periksa || 'Belum diperiksa',
                                 row.kondisi_tabung
                                     ? `Tabung ${row.kondisi_tabung}`
