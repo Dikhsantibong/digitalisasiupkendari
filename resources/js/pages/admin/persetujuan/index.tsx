@@ -115,7 +115,9 @@ function PendingRow({ item }: { item: PendingItem }) {
                     <span className="text-sm font-semibold text-foreground">
                         {item.title}
                     </span>
-                    <StatusBadge tone="warning">{item.status}</StatusBadge>
+                    <StatusBadge tone="warning" wrap>
+                        {item.status}
+                    </StatusBadge>
                 </div>
                 <p className="mt-0.5 text-[13px] text-muted-foreground">
                     {[item.unit, item.period, item.detail]

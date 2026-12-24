@@ -317,7 +317,7 @@ export function ReportQueue({
                                 <p className="text-sm font-semibold text-foreground">
                                     {item.title}
                                 </p>
-                                <StatusBadge tone="info">
+                                <StatusBadge tone="info" wrap>
                                     {item.status}
                                 </StatusBadge>
                                 {item.waiting_days >= 3 && (
@@ -749,7 +749,10 @@ export function SignedList({
             {items.map((item) => (
                 <li
                     key={item.key}
-                    className="flex items-center gap-3 px-4 py-3"
+                    className={cn(
+                        'flex items-center gap-3 px-4 py-3',
+                        !item.final && 'max-md:flex-wrap max-md:gap-y-1.5',
+                    )}
                 >
                     <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium text-foreground">
@@ -760,9 +763,21 @@ export function SignedList({
                             {item.signed_at ? formatStamp(item.signed_at) : ''}
                         </p>
                     </div>
-                    <StatusBadge tone={item.final ? 'success' : 'info'}>
-                        {item.status}
-                    </StatusBadge>
+                    {/* A phone has no room for a waiting status beside the title: it goes below. */}
+                    <div
+                        className={cn(
+                            'contents',
+                            !item.final &&
+                                'max-md:order-last max-md:flex max-md:basis-full',
+                        )}
+                    >
+                        <StatusBadge
+                            tone={item.final ? 'success' : 'info'}
+                            wrap
+                        >
+                            {item.status}
+                        </StatusBadge>
+                    </div>
                     <Button size="sm" variant="ghost" asChild>
                         <a
                             href={item.view_url}

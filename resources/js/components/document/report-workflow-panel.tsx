@@ -242,7 +242,7 @@ export function ReportWorkflowPanel({
             <div className="flex flex-wrap items-center gap-2">
                 <ShieldCheck className="size-4 text-primary" />
                 <span className="font-medium">Status Laporan:</span>
-                <StatusBadge tone={workflow.status_tone}>
+                <StatusBadge tone={workflow.status_tone} wrap>
                     {workflow.status_label}
                 </StatusBadge>
                 {!workflow.editable && (

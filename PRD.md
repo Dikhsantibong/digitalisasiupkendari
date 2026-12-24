@@ -1444,7 +1444,8 @@ PdM (segera hadir)*.
   Semua menu input & pengusahaan mereka tetap seperti sebelumnya; akun yang tidak
   menyetujui apa pun (mis. Operator, Super Admin) tidak berubah.
   Di **HP** (shell modul) beranda menampilkan kartu **Persetujuan · N menunggu**
-  yang membuka halaman Persetujuan di dalam shell.
+  yang membuka halaman Persetujuan di dalam shell. Status laporan yang panjang
+  turun ke baris berikutnya, tidak melebarkan halaman (2026-12-25).
 
 ### 8.11 Resume Bulanan per Modul
 
@@ -2573,6 +2574,7 @@ Aturan data:
 | 2026-12-24 | **Logsheet PLTD Poasia Containerized: Coolant Temp IN dan OUT.** Kolom Coolant Temp mendapat sub kolom IN dan OUT (di samping 1 dan 2) di halaman, form HP, PDF, dan Excel. Karena template bawaan dipakai bersama 18 unit lain, unit ini diberi template sendiri "Cummins (PLTD Poasia Containerized)" lewat migrasi `2026_12_24_100113_create_pltd_poasia_containerized_logsheet_template`; template bawaan dan unit lain tidak berubah, dan logsheet lama unit ini tetap tampil lengkap. |
 | 2026-12-25 | **Laporan K3 unit containerized ditandatangani TL K3.** Sejak 2026-12-23 tahap Team Leader unit tanpa TL (PLTD Poasia Containerized) jatuh ke TL Operasi PLTD Poasia untuk semua laporan, termasuk K3. Kini **Laporan Project K3 dan Laporan Pengusahaan K3** ditandatangani **TL K3 & Keamanan** unit induk UL-nya (PLTD Poasia); laporan divisi lain tetap TL Operasi, dan unit lain tidak berubah karena memang sudah memakai TL K3 masing-masing. Aturan di `ReportSignatories::approver()`. Penanda tangan boleh membuka (hanya baca) laporan yang harus ditandatanganinya beserta lampirannya walaupun unitnya di luar penugasannya; hak akses unit TL K3 sendiri tidak diperluas. Migration `2026_12_24_162510` memindahkan tahap TL laporan K3 yang sudah diajukan tetapi belum ditandatangani; tanda tangan yang sudah ada tidak berubah. Tes: `Reports/TlOpharStructureTest` |
 | 2026-12-25 | **Inspeksi APAR/APAB: kolom Berat (kg).** Berat setiap tabung kini diisi di tabel (desktop, setelah Jenis APAR; angka desimal, koma dari Excel diterima) dan di form HP, serta tampil di daftar HP. Disimpan ke daftar APAR (`fire_extinguishers.berat_kg`, kolom yang sudah ada, tanpa migrasi), jadi berat yang sudah tercatat langsung muncul dan cukup diisi sekali untuk semua bulan. Ikut di PDF, Excel, Laporan K3, dan lembar Kondisi APAR & APAB Pengusahaan K3. Kolom tanggal tabel desktop dirapatkan agar tabel tetap muat di layar 1440 px. Tes: `K3/AparCheckInputTest` |
+| 2026-12-25 | **Persetujuan di HP: status laporan tidak lagi keluar layar** (§8.10). Badge status laporan berisi kalimat panjang yang dipaksa satu baris, sehingga halaman melebar (486 px di layar 390 px) dan menu bawah ikut terdorong. Di HP teksnya kini turun ke baris berikutnya (`StatusBadge` prop `wrap`), dan pada Riwayat Tanda Tangan status yang belum Final ada di bawah judul. Berlaku juga di beranda Manager UL, Persetujuan Super Admin, halaman dokumen laporan, dan daftar laporan Portal Pemantauan. Desktop tidak berubah. |
 
 ## 17. Standar Teknis
 

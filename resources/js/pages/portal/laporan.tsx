@@ -290,7 +290,13 @@ export default function PortalLaporan({
                                         key={row.key}
                                         className="flex flex-col gap-2 px-4 py-3"
                                     >
-                                        <div className="flex items-start justify-between gap-3">
+                                        <div
+                                            className={cn(
+                                                'flex items-start justify-between gap-3',
+                                                row.status !== 'final' &&
+                                                    'flex-col gap-1.5',
+                                            )}
+                                        >
                                             <div className="min-w-0">
                                                 <p className="text-sm font-medium text-foreground">
                                                     {row.title}
@@ -304,6 +310,7 @@ export default function PortalLaporan({
                                             </div>
                                             <StatusBadge
                                                 tone={row.status_tone as Tone}
+                                                wrap
                                             >
                                                 {row.status === 'final'
                                                     ? 'Final'
