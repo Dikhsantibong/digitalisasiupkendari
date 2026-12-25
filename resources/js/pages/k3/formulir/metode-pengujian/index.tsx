@@ -35,6 +35,7 @@ import {
     useCompactLayout,
     useSimplifiedMobileInput,
 } from '@/hooks/use-mobile-module';
+import { confirmDiscard, confirmReset } from '@/lib/confirm-dialog';
 import { dashboard } from '@/routes';
 import formulir from '@/routes/k3/formulir';
 import metodePengujianRoutes from '@/routes/k3/formulir/metode-pengujian';
@@ -127,13 +128,8 @@ export default function MetodePengujianPeralatanPage(props: Props) {
         ? options.answers
         : DEFAULT_METODE_OPTIONS;
 
-    const visit = (patch: Partial<Props['filters']>) => {
-        if (
-            dirty &&
-            !window.confirm(
-                'Ada perubahan belum disimpan. Yakin ingin berpindah halaman?',
-            )
-        ) {
+    const visit = async (patch: Partial<Props['filters']>) => {
+        if (dirty && !(await confirmDiscard())) {
             return;
         }
 
@@ -144,13 +140,8 @@ export default function MetodePengujianPeralatanPage(props: Props) {
         );
     };
 
-    const goBack = () => {
-        if (
-            dirty &&
-            !window.confirm(
-                'Ada perubahan belum disimpan. Yakin ingin kembali?',
-            )
-        ) {
+    const goBack = async () => {
+        if (dirty && !(await confirmDiscard())) {
             return;
         }
 
@@ -214,12 +205,8 @@ export default function MetodePengujianPeralatanPage(props: Props) {
         toast.success('Baris berhasil dihapus.');
     };
 
-    const resetChanges = () => {
-        if (
-            window.confirm(
-                'Batalkan seluruh perubahan dan kembalikan ke data tersimpan?',
-            )
-        ) {
+    const resetChanges = async () => {
+        if (await confirmReset()) {
             setRows(initialRows.map((r, i) => ({ ...r, _key: i + 1 })));
             setCatatan(meta.catatan ?? '');
             doc.reset();

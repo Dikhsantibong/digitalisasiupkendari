@@ -43,6 +43,11 @@ import {
 } from '@/components/ui/select';
 import { useInputSheet } from '@/hooks/use-input-sheet';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import {
+    confirmDelete,
+    confirmDiscard,
+    confirmReset,
+} from '@/lib/confirm-dialog';
 import { withStored } from '@/lib/input-sheet';
 import type { SheetColumn } from '@/lib/input-sheet';
 import { cn } from '@/lib/utils';
@@ -605,14 +610,10 @@ export default function WorkOrderInput({
         );
     };
 
-    const handleDeleteRow = (row: GridRow) => {
+    const handleDeleteRow = async (row: GridRow) => {
         const label = row.wonum ? `"${row.wonum}"` : 'baris ini';
 
-        if (
-            !window.confirm(
-                `Apakah Anda yakin ingin menghapus Work Order ${label}?`,
-            )
-        ) {
+        if (!(await confirmDelete(`Hapus Work Order ${label}?`))) {
             return;
         }
 
@@ -621,12 +622,8 @@ export default function WorkOrderInput({
         saveRows(nextRows, 'Work Order berhasil dihapus');
     };
 
-    const visit = (patch: Partial<Props['filters']>) => {
-        if (
-            !compact &&
-            dirty &&
-            !window.confirm('Perubahan belum disimpan akan hilang. Lanjutkan?')
-        ) {
+    const visit = async (patch: Partial<Props['filters']>) => {
+        if (!compact && dirty && !(await confirmDiscard())) {
             return;
         }
 
@@ -811,8 +808,8 @@ export default function WorkOrderInput({
         );
     };
 
-    const resetSheet = () => {
-        if (window.confirm('Batalkan semua perubahan yang belum disimpan?')) {
+    const resetSheet = async () => {
+        if (await confirmReset()) {
             setRows(hydrate(initialRows));
             setDirty(false);
         }

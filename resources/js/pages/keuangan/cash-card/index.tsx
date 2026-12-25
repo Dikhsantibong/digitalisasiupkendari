@@ -26,6 +26,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { confirmDiscard } from '@/lib/confirm-dialog';
 import { dashboard } from '@/routes';
 import cashCard from '@/routes/keuangan/cash-card';
 import keuanganDocument from '@/routes/keuangan/document';
@@ -130,11 +131,8 @@ export default function CashCardIndex({
         [suppliers],
     );
 
-    const visit = (patch: Partial<typeof query>) => {
-        if (
-            dirty &&
-            !window.confirm('Perubahan belum disimpan. Pindah halaman?')
-        ) {
+    const visit = async (patch: Partial<typeof query>) => {
+        if (dirty && !(await confirmDiscard())) {
             return;
         }
 

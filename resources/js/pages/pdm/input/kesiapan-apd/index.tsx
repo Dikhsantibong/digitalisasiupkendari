@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { confirmDiscard, promptText } from '@/lib/confirm-dialog';
 import { downloadKesiapanApdWorkbook } from '@/lib/pdm-input-excel';
 import { dashboard } from '@/routes';
 import pdmInput from '@/routes/pdm/input';
@@ -107,8 +108,8 @@ export default function PdmKesiapanApdInput({ unit, kop_lines, filters, options,
     const periodLabel = `${OPERASI_MONTHS[filters.month - 1]} ${filters.year}`;
     const query = { unit_id: filters.unit_id, month: filters.month, year: filters.year };
 
-    const visit = (patch: Partial<PdmInputFilters>) => {
-        if (dirty && !window.confirm('Perubahan belum disimpan akan hilang. Lanjutkan?')) {
+    const visit = async (patch: Partial<PdmInputFilters>) => {
+        if (dirty && !(await confirmDiscard())) {
             return;
         }
 
@@ -134,8 +135,8 @@ export default function PdmKesiapanApdInput({ unit, kop_lines, filters, options,
         setDirty(true);
     };
 
-    const addGroup = () => {
-        const name = window.prompt('Nama kelompok inspeksi baru', '');
+    const addGroup = async () => {
+        const name = await promptText({ title: 'Tambah kelompok inspeksi', label: 'Nama kelompok', confirmLabel: 'Tambah' });
 
         if (name && name.trim() !== '') {
             setRows([...rows, blankRow(name.trim())]);

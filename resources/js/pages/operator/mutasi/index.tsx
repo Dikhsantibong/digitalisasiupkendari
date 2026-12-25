@@ -41,6 +41,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { confirmDiscard } from '@/lib/confirm-dialog';
 import { addDays } from '@/lib/month-list';
 import { downloadMutasiWorkbook } from '@/lib/operator-mutasi-excel';
 import { cn } from '@/lib/utils';
@@ -419,11 +420,10 @@ function MutasiForm({
 
     const touch = () => setDirty(true);
 
-    const go = (query: Partial<Props['filters']> & { form?: 1 | null }) => {
-        if (
-            dirty &&
-            !window.confirm('Perubahan belum disimpan akan hilang. Lanjutkan?')
-        ) {
+    const go = async (
+        query: Partial<Props['filters']> & { form?: 1 | null },
+    ) => {
+        if (dirty && !(await confirmDiscard())) {
             return;
         }
 
@@ -454,11 +454,8 @@ function MutasiForm({
         filters.tanggal > current_slot.tanggal ||
         (filters.tanggal === current_slot.tanggal &&
             filters.shift === current_slot.shift);
-    const backToList = () => {
-        if (
-            !dirty ||
-            window.confirm('Perubahan belum disimpan akan hilang. Lanjutkan?')
-        ) {
+    const backToList = async () => {
+        if (!dirty || (await confirmDiscard())) {
             router.get(mutasiRoutes.index().url, {
                 unit_id: filters.unit_id,
                 bulan: filters.tanggal.slice(0, 7),

@@ -15,6 +15,7 @@ import {
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { useCompactLayout, useInMobileShell } from '@/hooks/use-mobile-module';
+import { confirmAction } from '@/lib/confirm-dialog';
 import { downloadPdf as savePdfFile } from '@/lib/pdf-download';
 import { cn } from '@/lib/utils';
 import operasiPengusahaan from '@/routes/operasi/pengusahaan';
@@ -705,11 +706,14 @@ export default function BeritaAcaraEditor({
         });
     };
 
-    const handleRecalculate = () => {
+    const handleRecalculate = async () => {
         if (
-            !confirm(
-                'Muat ulang angka dari data sistem? Perubahan yang belum disimpan akan hilang.',
-            )
+            !(await confirmAction({
+                title: 'Muat ulang angka dari data sistem?',
+                description: 'Perubahan yang belum disimpan akan hilang.',
+                confirmLabel: 'Muat ulang',
+                destructive: true,
+            }))
         ) {
             return;
         }

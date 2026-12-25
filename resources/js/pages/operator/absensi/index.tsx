@@ -31,6 +31,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { confirmDiscard } from '@/lib/confirm-dialog';
 import { addDays } from '@/lib/month-list';
 import { downloadAbsensiWorkbook } from '@/lib/operator-absensi-excel';
 import {
@@ -423,16 +424,11 @@ function AbsensiSheet({
         });
     };
 
-    const visit = (
+    const visit = async (
         patch: Partial<Props['filters']>,
         query: { day?: number } = {},
     ) => {
-        if (
-            dirty &&
-            !window.confirm(
-                'Ada perubahan yang belum disimpan. Tinggalkan halaman ini?',
-            )
-        ) {
+        if (dirty && !(await confirmDiscard())) {
             return;
         }
 

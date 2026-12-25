@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { confirmDiscard } from '@/lib/confirm-dialog';
 import { downloadRealisasiPrediktifWorkbook } from '@/lib/pdm-input-excel';
 import type { RealisasiExportMeta } from '@/lib/pdm-input-excel';
 import { dashboard } from '@/routes';
@@ -62,8 +63,8 @@ export default function PdmRealisasiPrediktifInput({ unit, kop_lines, filters, o
     const periodLabel = `${OPERASI_MONTHS[filters.month - 1]} ${filters.year}`;
     const query = { unit_id: filters.unit_id, month: filters.month, year: filters.year };
 
-    const visit = (patch: Partial<PdmInputFilters>) => {
-        if (dirty && !window.confirm('Perubahan belum disimpan akan hilang. Lanjutkan?')) {
+    const visit = async (patch: Partial<PdmInputFilters>) => {
+        if (dirty && !(await confirmDiscard())) {
             return;
         }
 

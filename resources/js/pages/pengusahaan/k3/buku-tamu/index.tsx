@@ -12,6 +12,7 @@ import {
     Users,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { toast } from 'sonner';
 import { ExportActions } from '@/components/export-actions';
 import {
     K3MobileActionRow,
@@ -31,6 +32,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { confirmAction, confirmDiscard } from '@/lib/confirm-dialog';
 import k3Pengusahaan from '@/routes/k3/pengusahaan';
 import { pdf as k3PengusahaanPdf } from '@/routes/k3/pengusahaan';
 import k3PengusahaanBukuTamu from '@/routes/k3/pengusahaan/buku-tamu';
@@ -153,16 +155,11 @@ export default function PengusahaanBukuTamuPage(props: Props) {
         );
     }, [items]);
 
-    const handleFilterChange = (
+    const handleFilterChange = async (
         key: 'unit_id' | 'month' | 'year',
         val: number,
     ) => {
-        if (
-            dirty &&
-            !confirm(
-                'Perubahan yang belum disimpan akan hilang. Lanjutkan ganti periode/unit?',
-            )
-        ) {
+        if (dirty && !(await confirmDiscard())) {
             return;
         }
 
@@ -244,7 +241,7 @@ export default function PengusahaanBukuTamuPage(props: Props) {
 
     const removeItem = (key: number) => {
         if (items.length <= 1) {
-            alert('Minimal harus ada 1 baris entri.');
+            toast.error('Minimal harus ada 1 baris entri.');
 
             return;
         }
@@ -261,11 +258,15 @@ export default function PengusahaanBukuTamuPage(props: Props) {
         setDirty(true);
     };
 
-    const loadSampleRows = () => {
+    const loadSampleRows = async () => {
         if (
-            !confirm(
-                'Muat contoh data mutasi buku tamu sesuai dokumen resmi SMT-FM-AK3-06.04? Baris yang belum disimpan akan digantikan.',
-            )
+            !(await confirmAction({
+                title: 'Muat contoh data mutasi buku tamu?',
+                description:
+                    'Contoh sesuai dokumen resmi SMT-FM-AK3-06.04. Baris yang belum disimpan akan digantikan.',
+                confirmLabel: 'Muat',
+                destructive: true,
+            }))
         ) {
             return;
         }
@@ -339,7 +340,7 @@ export default function PengusahaanBukuTamuPage(props: Props) {
                     const msg =
                         Object.values(err)[0] ||
                         'Gagal menyimpan data laporan mutasi buku tamu.';
-                    alert(msg);
+                    toast.error(msg);
                 },
             },
         );

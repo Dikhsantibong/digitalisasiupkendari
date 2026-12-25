@@ -28,6 +28,7 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { confirmDelete, confirmDiscard } from '@/lib/confirm-dialog';
 import { readStartStopBlock } from '@/lib/start-stop-paste';
 import type {
     PastedRun,
@@ -186,11 +187,8 @@ export function StartStopSheet({
     const machineName = (id: number | null) =>
         machines.find((m) => m.id === id)?.name ?? '';
 
-    const visit = (patch: Partial<Props['filters']>) => {
-        if (
-            dirty &&
-            !window.confirm('Perubahan belum disimpan akan hilang. Lanjutkan?')
-        ) {
+    const visit = async (patch: Partial<Props['filters']>) => {
+        if (dirty && !(await confirmDiscard())) {
             return;
         }
 
@@ -232,12 +230,13 @@ export function StartStopSheet({
         setDirty(true);
     };
 
-    const removeRow = (row: Row) => {
+    const removeRow = async (row: Row) => {
         if (
             row.id !== null &&
-            !window.confirm(
-                `Hapus data ${machineName(row.engine_id)} tanggal ${Number(row.tanggal.slice(8))}? Terhapus saat Simpan ditekan.`,
-            )
+            !(await confirmDelete(
+                `Hapus data ${machineName(row.engine_id)} tanggal ${Number(row.tanggal.slice(8))}?`,
+                'Terhapus saat Simpan ditekan.',
+            ))
         ) {
             return;
         }

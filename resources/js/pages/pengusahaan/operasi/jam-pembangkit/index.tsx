@@ -13,6 +13,7 @@ import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { confirmDiscard } from '@/lib/confirm-dialog';
 import { cn } from '@/lib/utils';
 import jamPembangkit from '@/routes/operasi/pengusahaan/jam-pembangkit';
 
@@ -222,14 +223,8 @@ export default function JamPembangkitIndex({
             return next;
         });
 
-    const visit = (patch: Partial<Filters>) => {
-        if (
-            dirty &&
-            can_write &&
-            !window.confirm(
-                'Perubahan belum disimpan. Pindah halaman dan buang perubahan?',
-            )
-        ) {
+    const visit = async (patch: Partial<Filters>) => {
+        if (dirty && can_write && !(await confirmDiscard())) {
             return;
         }
 

@@ -39,6 +39,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useInputDraft } from '@/hooks/use-input-draft';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { usePermissions } from '@/hooks/use-permissions';
+import { confirmLeaveDraft } from '@/lib/confirm-dialog';
 import { showValidationErrors } from '@/lib/form-errors';
 import {
     buildDocumentHeader,
@@ -321,13 +322,8 @@ function MonthlyPatrolCheckView({
     });
 
     // Navigation filter helper
-    const visit = (patch: Partial<Props['filters']>) => {
-        if (
-            dirty &&
-            !window.confirm(
-                'Perubahan belum disimpan tetap tersimpan sebagai draft di perangkat ini. Lanjutkan?',
-            )
-        ) {
+    const visit = async (patch: Partial<Props['filters']>) => {
+        if (dirty && !(await confirmLeaveDraft())) {
             return;
         }
 

@@ -14,8 +14,8 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Broadcast WhatsApp otomatis (user, 2026-12-21), run every minute by
- * `broadcast:kirim` — no queue worker needed:
+ * Broadcast WhatsApp otomatis (user, 2026-12-21), run by {@see BroadcastRunner}
+ * (`broadcast:kirim` every minute, or after a web response) — no queue worker needed:
  *
  * 1. queueDue(): each active schedule due now (its time passed today, on its
  *    weekdays, not yet run today) composes one message per active destination
@@ -30,6 +30,9 @@ use Illuminate\Support\Facades\DB;
  */
 class BroadcastDispatcher
 {
+    /** A message waiting longer than this is not sent by itself any more. */
+    private const STALE_HOURS = 3;
+
     public function __construct(
         private readonly MessageComposer $composer,
         private readonly BroadcastGateways $gateways,
@@ -126,28 +129,29 @@ class BroadcastDispatcher
     }
 
     /**
-     * Sends the messages waiting now.
+     * Sends the messages waiting now, also those that come in meanwhile; no new
+     * message is started once $seconds have passed.
      *
      * @return array{sent: int, retry: int, manual: int}
      */
-    public function process(Carbon $now, int $limit = 50): array
+    public function process(Carbon $now, int $limit = 50, ?int $seconds = null): array
     {
         $counts = ['sent' => 0, 'retry' => 0, 'manual' => 0];
-        $handedOver = collect();
+        $handedOver = $this->handOverStale($now);
+        $counts['manual'] = $handedOver->count();
         $numberBlocked = false;
         $delay = max(0, (int) config('wa_broadcast.delay_seconds', 8));
+        $started = hrtime(true);
+        $done = [];
 
-        $logs = BroadcastLog::query()
-            ->whereIn('status', [BroadcastStatus::Pending->value, BroadcastStatus::Retry->value])
-            ->where(fn ($query) => $query->whereNull('next_attempt_at')->orWhere('next_attempt_at', '<=', $this->stored($now)))
-            ->orderBy('id')
-            ->limit($limit)
-            ->get();
-
-        foreach ($logs as $index => $log) {
-            if ($index > 0 && $delay > 0) {
+        while (count($done) < $limit && ($log = $this->nextWaiting($now, $done)) !== null) {
+            if ($done !== [] && $delay > 0) {
                 sleep($delay);
             }
+            if ($seconds !== null && $done !== [] && (hrtime(true) - $started) / 1e9 >= $seconds) {
+                break;
+            }
+            $done[] = $log->id;
 
             // Another run may have taken it meanwhile.
             $claimed = DB::table('broadcast_logs')->where('id', $log->id)->where('status', $log->status->value)->where('attempts', $log->attempts)
@@ -168,6 +172,35 @@ class BroadcastDispatcher
         $this->fallback->notify($handedOver, $numberBlocked);
 
         return $counts;
+    }
+
+    /**
+     * @param  list<int>  $done  already tried in this run
+     */
+    private function nextWaiting(Carbon $now, array $done): ?BroadcastLog
+    {
+        return BroadcastLog::query()
+            ->whereIn('status', [BroadcastStatus::Pending->value, BroadcastStatus::Retry->value])
+            ->where(fn ($query) => $query->whereNull('next_attempt_at')->orWhere('next_attempt_at', '<=', $this->stored($now)))
+            ->whereNotIn('id', $done)
+            ->orderBy('id')
+            ->first();
+    }
+
+    /**
+     * Messages nobody sent for hours (nothing was running) hold old figures:
+     * they are not sent by themselves any more, the admin decides in Riwayat.
+     *
+     * @return Collection<int, BroadcastLog>
+     */
+    private function handOverStale(Carbon $now): Collection
+    {
+        return BroadcastLog::query()
+            ->whereIn('status', [BroadcastStatus::Pending->value, BroadcastStatus::Retry->value])
+            ->where('updated_at', '<', $this->stored($now->copy()->subHours(self::STALE_HOURS)))
+            ->get()
+            ->each(fn (BroadcastLog $log) => $this->fallback->handOver($log, 'Tidak terkirim dalam '.self::STALE_HOURS.' jam karena pengiriman otomatis tidak berjalan. Datanya sudah lama; kirim ulang bila masih diperlukan.'))
+            ->toBase();
     }
 
     /**

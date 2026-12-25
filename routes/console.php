@@ -16,4 +16,4 @@ Schedule::command('notifications:prune')->dailyAt('02:00')->timezone('Asia/Makas
 Schedule::command('har:sync-logbook-mutasi')->hourly()->timezone('Asia/Makassar')->withoutOverlapping();
 
 // Broadcast WhatsApp otomatis ke grup (Fonnte; cadangan nomor kedua lalu kirim manual). Lihat App\Services\Broadcast.
-Schedule::command('broadcast:kirim')->everyMinute()->timezone('Asia/Makassar')->withoutOverlapping(30)->runInBackground();
+Schedule::command('broadcast:kirim')->everyMinute()->timezone('Asia/Makassar')->withoutOverlapping(5)->runInBackground();

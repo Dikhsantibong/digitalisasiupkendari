@@ -22,6 +22,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { usePermissions } from '@/hooks/use-permissions';
+import { confirmDelete, confirmDiscard } from '@/lib/confirm-dialog';
 import {
     downloadFlmMonitoringWorkbook,
     FLM_PHOTOS,
@@ -178,11 +179,8 @@ export default function OperasiFlmMonitoringInput({
         year: filters.year,
     };
 
-    const visit = (patch: Partial<Filters>) => {
-        if (
-            dirty &&
-            !window.confirm('Perubahan belum disimpan akan hilang. Lanjutkan?')
-        ) {
+    const visit = async (patch: Partial<Filters>) => {
+        if (dirty && !(await confirmDiscard())) {
             return;
         }
 
@@ -417,11 +415,12 @@ export default function OperasiFlmMonitoringInput({
                         onSave={() => save(() => setOpenRow(null))}
                         saving={saving}
                         saveDisabled={isBlank(row)}
-                        onDelete={() => {
+                        onDelete={async () => {
                             if (
-                                !window.confirm(
-                                    'Hapus temuan ini? Tekan Simpan untuk menyimpan perubahan.',
-                                )
+                                !(await confirmDelete(
+                                    'Hapus temuan ini?',
+                                    'Tekan Simpan untuk menyimpan perubahan.',
+                                ))
                             ) {
                                 return;
                             }

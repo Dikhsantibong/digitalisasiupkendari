@@ -23,6 +23,7 @@ import {
     useInMobileShell,
     useSimplifiedMobileInput,
 } from '@/hooks/use-mobile-module';
+import { confirmDiscard } from '@/lib/confirm-dialog';
 import { downloadPdf } from '@/lib/pdf-download';
 import { cn } from '@/lib/utils';
 import type { RouteQueryOptions } from '@/wayfinder';
@@ -176,13 +177,8 @@ export function RincianShell({
         month: filters.month,
         year: filters.year,
     };
-    const visit = (patch: Partial<Filters>) => {
-        if (
-            dirty &&
-            !window.confirm(
-                'Perubahan belum disimpan. Pindah halaman dan buang perubahan?',
-            )
-        ) {
+    const visit = async (patch: Partial<Filters>) => {
+        if (dirty && !(await confirmDiscard())) {
             return;
         }
 

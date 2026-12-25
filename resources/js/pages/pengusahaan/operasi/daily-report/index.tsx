@@ -14,6 +14,7 @@ import { StatusBadge } from '@/components/status-badge';
 import { SummaryCard } from '@/components/summary-card';
 import { Button } from '@/components/ui/button';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { confirmDiscard } from '@/lib/confirm-dialog';
 import { cn } from '@/lib/utils';
 import dailyReport from '@/routes/operasi/pengusahaan/daily-report';
 
@@ -292,14 +293,8 @@ export default function IkhtisarSentralIndex({
         inv('pemakaian_non_operasi', column) +
         inv('pengiriman', column);
 
-    const changeFilter = (patch: Partial<Filters>) => {
-        if (
-            dirty &&
-            editable &&
-            !window.confirm(
-                'Perubahan belum disimpan. Pindah halaman dan buang perubahan?',
-            )
-        ) {
+    const changeFilter = async (patch: Partial<Filters>) => {
+        if (dirty && editable && !(await confirmDiscard())) {
             return;
         }
 

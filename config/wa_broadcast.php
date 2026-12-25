@@ -21,6 +21,12 @@ return [
         'timeout' => (int) env('FONNTE_TIMEOUT', 30),
     ],
 
+    // While the cron (schedule:run) does not run, open pages of the app send what is due. Off on a developer's computer.
+    'web_fallback' => (bool) env('WA_BROADCAST_WEB_FALLBACK', ! in_array(env('APP_ENV', 'production'), ['local', 'testing'], true)),
+
+    // Kirim sekarang runs in its own process (PHP CLI from reports.pdf_php_binary), else in the web process after the response.
+    'detached' => (bool) env('WA_BROADCAST_DETACHED', env('APP_ENV') !== 'testing'),
+
     // Seconds between two messages of one run (not seen as spam).
     'delay_seconds' => (int) env('WA_BROADCAST_DELAY_SECONDS', 8),
 

@@ -33,6 +33,11 @@ import {
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout, useInMobileShell } from '@/hooks/use-mobile-module';
+import {
+    confirmAction,
+    confirmDiscard,
+    confirmReset,
+} from '@/lib/confirm-dialog';
 import { cn } from '@/lib/utils';
 import formulirPemeliharaan from '@/routes/har/formulir-pemeliharaan';
 import pdmFormulir from '@/routes/pdm/formulir';
@@ -216,15 +221,10 @@ export function PdmFormulirPage({
     const machineName =
         machines.find((m) => m.id === filters.machine_id)?.name ?? '—';
 
-    const visit = (
+    const visit = async (
         patch: Partial<PdmFormulirProps['filters']> & { form?: 1 | null },
     ) => {
-        if (
-            dirty &&
-            !window.confirm(
-                'Ada perubahan belum disimpan. Yakin ingin berpindah?',
-            )
-        ) {
+        if (dirty && !(await confirmDiscard())) {
             return;
         }
 
@@ -309,12 +309,8 @@ export function PdmFormulirPage({
             }),
         );
 
-    const reset = () => {
-        if (
-            window.confirm(
-                'Batalkan seluruh perubahan dan kembalikan ke data tersimpan?',
-            )
-        ) {
+    const reset = async () => {
+        if (await confirmReset()) {
             setForm(props.form);
             setDirty(false);
         }
@@ -352,12 +348,16 @@ export function PdmFormulirPage({
         );
     };
 
-    const openPdf = () => {
+    const openPdf = async () => {
         if (
             dirty &&
-            !window.confirm(
-                'Perubahan belum disimpan — PDF memakai data tersimpan. Tetap buka PDF?',
-            )
+            !(await confirmAction({
+                title: 'Tetap buka PDF?',
+                description:
+                    'Perubahan belum disimpan. PDF memakai data yang tersimpan.',
+                confirmLabel: 'Buka PDF',
+                opensTab: true,
+            }))
         ) {
             return;
         }

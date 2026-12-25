@@ -29,6 +29,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { confirmAction, confirmDiscard } from '@/lib/confirm-dialog';
 import k3Pengusahaan from '@/routes/k3/pengusahaan';
 import { pdf as k3PengusahaanPdf } from '@/routes/k3/pengusahaan';
 import k3PengusahaanEmergencyFacility from '@/routes/k3/pengusahaan/emergency-facility';
@@ -136,16 +137,11 @@ export default function PengusahaanEmergencyFacilityPage(props: Props) {
         setDirty(true);
     };
 
-    const handleFilterChange = (
+    const handleFilterChange = async (
         key: 'unit_id' | 'month' | 'year' | 'periode',
         value: string | number,
     ) => {
-        if (
-            dirty &&
-            !confirm(
-                'Perubahan yang belum disimpan akan hilang jika berganti periode/unit. Lanjutkan?',
-            )
-        ) {
+        if (dirty && !(await confirmDiscard())) {
             return;
         }
 
@@ -159,15 +155,19 @@ export default function PengusahaanEmergencyFacilityPage(props: Props) {
         });
     };
 
-    const loadSampleRows = () => {
+    const loadSampleRows = async () => {
         if (!props.sample_rows || props.sample_rows.length === 0) {
             return;
         }
 
         if (
-            !confirm(
-                `Muat contoh data standar pemeriksaan Emergency Facility untuk ${filters.periode}? Data baris yang belum disimpan akan digantikan.`,
-            )
+            !(await confirmAction({
+                title: `Muat contoh data standar untuk ${filters.periode}?`,
+                description:
+                    'Contoh pemeriksaan Emergency Facility. Baris yang belum disimpan akan digantikan.',
+                confirmLabel: 'Muat',
+                destructive: true,
+            }))
         ) {
             return;
         }
@@ -301,11 +301,13 @@ export default function PengusahaanEmergencyFacilityPage(props: Props) {
         );
     };
 
-    const handleCopy = (sourcePeriode: string, isPrevMonth = false) => {
+    const handleCopy = async (sourcePeriode: string, isPrevMonth = false) => {
         if (
-            !confirm(
-                `Apakah Anda yakin ingin menyalin seluruh data dari periode ${sourcePeriode} ke ${filters.periode}? Data yang ada saat ini di ${filters.periode} akan diperbarui.`,
-            )
+            !(await confirmAction({
+                title: `Salin seluruh data dari periode ${sourcePeriode} ke ${filters.periode}?`,
+                description: `Data yang ada saat ini di ${filters.periode} akan diperbarui.`,
+                confirmLabel: 'Salin',
+            }))
         ) {
             return;
         }

@@ -20,3 +20,11 @@ MessageComposer fills {tanggal} {tanggal_panjang} {hari} {bulan} {tahun} {unit} 
 broadcast_schedules.frequency `per_jam`: due each hour at the MINUTE of send_time, from its hour to until_hour (may wrap past midnight), once per last_run_hour; missed hours are never sent afterwards. Data = BroadcastContext::lastHour(): 14:30 → "14:00", 00:30 → "24:00" of yesterday (DataEngineBlock also reads 00:00 of the next day for forms that start there). per_unit = one log per unit (unit_ids, null = BroadcastContext::unitsWithData()); a target with its own unit_id only gets that unit. Slot and unit are part of dedupe_key; daily keys unchanged.
 DataEngineBlock follows the user's chat format literally (label "kW" even where the master holds MW). Figures only from Logsheet of that hour and Master Mesin; missing = "-". Total uses kW; master values < 50 are read as MW for Cadangan Daya only = DMP of OPS+RSH − beban ("-" if one has no DMP). HOP = OpnameSheet::hariOperasi().
 FonnteGateway::groups() only reads Fonnte's stored list; /fetch-group (ban risk) only when there is no list or `?perbarui=1`, max once per 10 minutes. Never call it on every press.
+
+## Sending does not depend on the cron alone (BroadcastRunner)
+User (2026-12-26): in production nothing was ever sent, not even by Kirim sekarang, because everything waited for the server's cron. All sending now starts in `BroadcastRunner` (one run at a time by a cache lock, max 50 s per run):
+- `broadcast:kirim` by the scheduler; each run leaves a heartbeat, and the admin page shows a warning with the cron line when it is older than 5 minutes. `--dari-web` never beats it.
+- Kirim sekarang / Kirim ulang / an open Riwayat: `sendAfterResponse()` / `continueWaiting()` start a detached process, or send in the web process when that cannot start.
+- No heartbeat: `coverForScheduler()` from the bell feed runs what is due (config wa_broadcast.web_fallback, off in local/testing). Keep it in `rescue()`: the bell must never fail because of it.
+- Messages waiting longer than STALE_HOURS (3) become "Perlu dikirim manual"; never blast an old backlog into the groups.
+A test server that shares the project folder starts its process with the project's .env unless the variables are exported: check driver and database first.

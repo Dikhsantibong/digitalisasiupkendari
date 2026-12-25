@@ -44,6 +44,11 @@ import {
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout, useInMobileShell } from '@/hooks/use-mobile-module';
+import {
+    confirmDelete,
+    confirmDiscard,
+    confirmReset,
+} from '@/lib/confirm-dialog';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import pdmInput from '@/routes/pdm/input';
@@ -344,13 +349,8 @@ export default function PdmLaporanKegiatanPage({
     const anyDirty = dirty.mesin || dirty.listrik;
     const monthTitle = `${(OPERASI_MONTHS[filters.month - 1] ?? '').toUpperCase()} ${filters.year}`;
 
-    const visit = (patch: Partial<Props['filters']>) => {
-        if (
-            anyDirty &&
-            !window.confirm(
-                'Ada perubahan belum disimpan. Yakin ingin berpindah periode?',
-            )
-        ) {
+    const visit = async (patch: Partial<Props['filters']>) => {
+        if (anyDirty && !(await confirmDiscard())) {
             return;
         }
 
@@ -407,8 +407,8 @@ export default function PdmLaporanKegiatanPage({
             ),
         );
 
-    const remove = (key: number) => {
-        if (window.confirm('Hapus kegiatan ini?')) {
+    const remove = async (key: number) => {
+        if (await confirmDelete('Hapus kegiatan ini?')) {
             change((current) => current.filter((e) => e.key !== key));
         }
     };
@@ -431,12 +431,8 @@ export default function PdmLaporanKegiatanPage({
             ),
         );
 
-    const reset = () => {
-        if (
-            window.confirm(
-                'Batalkan seluruh perubahan dan kembalikan ke data tersimpan?',
-            )
-        ) {
+    const reset = async () => {
+        if (await confirmReset()) {
             setEntries({
                 mesin: toEntries(reports.mesin),
                 listrik: toEntries(reports.listrik),
@@ -653,12 +649,12 @@ export default function PdmLaporanKegiatanPage({
         );
     };
 
-    const deleteDraft = () => {
+    const deleteDraft = async () => {
         if (
             !editing ||
             editing.isNew ||
             saving ||
-            !window.confirm('Hapus kegiatan ini?')
+            !(await confirmDelete('Hapus kegiatan ini?'))
         ) {
             return;
         }

@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { confirmDiscard } from '@/lib/confirm-dialog';
 import { addDays, todayWita } from '@/lib/month-list';
 import { cn } from '@/lib/utils';
 import type { IdName } from '@/types';
@@ -133,9 +134,9 @@ function OpnameDaySheet({ title, description, indexUrl, storeUrl, pdfUrl, props 
         setDirty(true);
     };
 
-    const mayLeave = () => !dirty || window.confirm('Perubahan belum disimpan akan hilang. Lanjutkan?');
-    const visit = (patch: Partial<OpnamePageProps['filters']>) => {
-        if (mayLeave()) {
+    const mayLeave = async () => !dirty || (await confirmDiscard());
+    const visit = async (patch: Partial<OpnamePageProps['filters']>) => {
+        if (await mayLeave()) {
             router.get(indexUrl, { ...filters, ...patch }, { preserveScroll: true });
         }
     };
@@ -367,7 +368,7 @@ function OpnameDaySheet({ title, description, indexUrl, storeUrl, pdfUrl, props 
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 <SheetNav
                     bulan={filters.tanggal.slice(0, 7)}
-                    onBack={() => mayLeave() && router.get(indexUrl, { unit_id: filters.unit_id, bulan: filters.tanggal.slice(0, 7) })}
+                    onBack={async () => (await mayLeave()) && router.get(indexUrl, { unit_id: filters.unit_id, bulan: filters.tanggal.slice(0, 7) })}
                     onPrevious={() => visit({ tanggal: addDays(filters.tanggal, -1) })}
                     onNext={filters.tanggal < todayWita() ? () => visit({ tanggal: addDays(filters.tanggal, 1) }) : null}
                 />

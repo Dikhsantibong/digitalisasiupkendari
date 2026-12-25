@@ -10,6 +10,7 @@ import {
     XCircle,
 } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
+import { toast } from 'sonner';
 import { ExportActions } from '@/components/export-actions';
 import {
     K3MobileActionRow,
@@ -37,6 +38,7 @@ import {
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { confirmAction, confirmDiscard } from '@/lib/confirm-dialog';
 import k3Pengusahaan from '@/routes/k3/pengusahaan';
 import { pdf as k3PengusahaanPdf } from '@/routes/k3/pengusahaan';
 import k3PengusahaanInspeksiTempatKerja from '@/routes/k3/pengusahaan/inspeksi-tempat-kerja';
@@ -209,16 +211,11 @@ export default function PengusahaanInspeksiTempatKerjaPage(props: Props) {
         setDirty(true);
     };
 
-    const handleFilterChange = (
+    const handleFilterChange = async (
         key: 'unit_id' | 'month' | 'year',
         val: number,
     ) => {
-        if (
-            dirty &&
-            !confirm(
-                'Perubahan yang belum disimpan akan hilang. Lanjutkan ganti periode/unit?',
-            )
-        ) {
+        if (dirty && !(await confirmDiscard())) {
             return;
         }
 
@@ -273,11 +270,14 @@ export default function PengusahaanInspeksiTempatKerjaPage(props: Props) {
         setDirty(true);
     };
 
-    const loadSampleItems = () => {
+    const loadSampleItems = async () => {
         if (
-            !confirm(
-                'Muat contoh formulir checklist? Ini akan menimpa baris saat ini.',
-            )
+            !(await confirmAction({
+                title: 'Muat contoh formulir checklist?',
+                description: 'Baris saat ini akan ditimpa.',
+                confirmLabel: 'Muat',
+                destructive: true,
+            }))
         ) {
             return;
         }
@@ -328,7 +328,7 @@ export default function PengusahaanInspeksiTempatKerjaPage(props: Props) {
                     setSaving(false);
                     const msg =
                         Object.values(err)[0] || 'Gagal menyimpan data.';
-                    alert(msg);
+                    toast.error(msg);
                 },
             },
         );

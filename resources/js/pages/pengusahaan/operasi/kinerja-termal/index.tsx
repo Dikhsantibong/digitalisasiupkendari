@@ -12,6 +12,7 @@ import { PageHeader } from '@/components/page-header';
 import { SummaryCard } from '@/components/summary-card';
 import { Button } from '@/components/ui/button';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { confirmDiscard } from '@/lib/confirm-dialog';
 import { cn } from '@/lib/utils';
 import kinerjaTermal from '@/routes/operasi/pengusahaan/kinerja-termal';
 
@@ -183,14 +184,8 @@ export default function KinerjaTermalIndex({
                   0,
               ) / operating.length;
 
-    const visit = (patch: Partial<Filters>) => {
-        if (
-            dirty &&
-            can_write &&
-            !window.confirm(
-                'Perubahan belum disimpan. Pindah halaman dan buang perubahan?',
-            )
-        ) {
+    const visit = async (patch: Partial<Filters>) => {
+        if (dirty && can_write && !(await confirmDiscard())) {
             return;
         }
 

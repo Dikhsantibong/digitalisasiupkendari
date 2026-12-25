@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { usePermissions } from '@/hooks/use-permissions';
+import { confirmDelete, confirmDiscard } from '@/lib/confirm-dialog';
 import { dashboard } from '@/routes';
 import harInput from '@/routes/har/input';
 import type { IdName } from '@/types';
@@ -104,8 +105,8 @@ export function HarTabelPage({ tabel, kop_lines, unit, filters, options, rows: i
         return list;
     }, []);
 
-    const visit = (patch: Partial<HarTabelPageProps['filters']>) => {
-        if (dirty && !window.confirm('Perubahan belum disimpan akan hilang. Lanjutkan?')) {
+    const visit = async (patch: Partial<HarTabelPageProps['filters']>) => {
+        if (dirty && !(await confirmDiscard())) {
             return;
         }
 
@@ -327,8 +328,8 @@ export function HarTabelPage({ tabel, kop_lines, unit, filters, options, rows: i
                         saveDisabled={!dirty}
                         onDelete={
                             isFilled(rows[editing])
-                                ? () => {
-                                      if (window.confirm('Hapus data ini? Tekan Simpan di daftar untuk menyimpan perubahan.')) {
+                                ? async () => {
+                                      if (await confirmDelete('Hapus data ini?', 'Tekan Simpan di daftar untuk menyimpan perubahan.')) {
                                           setRows((c) => c.filter((_, i) => i !== editing));
                                           setMobileFormOpen(false);
                                           setDirty(true);

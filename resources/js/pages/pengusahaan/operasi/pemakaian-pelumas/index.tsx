@@ -15,6 +15,7 @@ import { SummaryCard } from '@/components/summary-card';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { confirmDiscard } from '@/lib/confirm-dialog';
 import { cn } from '@/lib/utils';
 import master from '@/routes/operasi/master';
 import pemakaianPelumas from '@/routes/operasi/pengusahaan/pemakaian-pelumas';
@@ -187,13 +188,8 @@ export default function PemakaianPelumasIndex({
             return { ...current, [key]: row };
         });
 
-    const visit = (patch: Partial<Props['filters']>) => {
-        if (
-            dirty &&
-            !window.confirm(
-                'Perubahan belum disimpan. Pindah halaman dan buang perubahan?',
-            )
-        ) {
+    const visit = async (patch: Partial<Props['filters']>) => {
+        if (dirty && !(await confirmDiscard())) {
             return;
         }
 

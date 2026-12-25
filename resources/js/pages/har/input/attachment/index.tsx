@@ -18,6 +18,7 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { confirmDelete } from '@/lib/confirm-dialog';
 import { dashboard } from '@/routes';
 import attachment from '@/routes/har/input/attachment';
 import type { IdName } from '@/types';
@@ -191,8 +192,8 @@ export default function AttachmentsInput({ filters, attachments, options, can_wr
                         subtitle="Lampiran Foto"
                         onBack={() => setScreen(null)}
                         canWrite={can_write}
-                        onDelete={() => {
-                            if (window.confirm('Hapus foto ini? Foto lampiran akan dihapus permanen.')) {
+                        onDelete={async () => {
+                            if (await confirmDelete('Hapus foto ini?', 'Foto lampiran akan dihapus permanen.')) {
                                 router.delete(AttachmentController.destroy(screen.id).url, { preserveScroll: true, onSuccess: () => setScreen(null) });
                             }
                         }}

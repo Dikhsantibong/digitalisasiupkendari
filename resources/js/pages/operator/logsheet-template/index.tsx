@@ -14,6 +14,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { confirmDelete } from '@/lib/confirm-dialog';
 import { headerRows, referenceRows } from '@/lib/logsheet-layout';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
@@ -421,14 +422,15 @@ function TemplateEditor({
         ]);
         setActiveSheet(key);
     };
-    const removeSheet = (key: string) => {
+    const removeSheet = async (key: string) => {
         const rest = sheets.filter((sheet) => sheet.key !== key);
 
         if (
             rest.length === 0 ||
-            !window.confirm(
-                'Hapus lembar ini? Parameternya pindah ke lembar pertama.',
-            )
+            !(await confirmDelete(
+                'Hapus lembar ini?',
+                'Parameternya pindah ke lembar pertama.',
+            ))
         ) {
             return;
         }
@@ -558,10 +560,11 @@ function TemplateEditor({
         );
     };
 
-    const destroy = () => {
+    const destroy = async () => {
         if (
-            window.confirm(
-                `Hapus template ${template.name}? Mesin yang memakainya kembali ke template bawaan.`,
+            await confirmDelete(
+                `Hapus template ${template.name}?`,
+                'Mesin yang memakainya kembali ke template bawaan.',
             )
         ) {
             router.delete(logsheetTemplate.destroy(template.id).url, {

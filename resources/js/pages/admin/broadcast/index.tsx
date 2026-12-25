@@ -1,4 +1,4 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, router, usePoll } from '@inertiajs/react';
 import {
     CheckCircle2,
     Copy,
@@ -12,7 +12,7 @@ import {
     Users,
     Wifi,
 } from 'lucide-react';
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/page-header';
@@ -45,6 +45,7 @@ import {
     TableRow,
 } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
+import { confirmAction, confirmDelete } from '@/lib/confirm-dialog';
 import { copyText } from '@/lib/kepatuhan-whatsapp';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
@@ -124,9 +125,19 @@ type GatewayNumber = {
 
 type Gateway = { driver: string; numbers: GatewayNumber[] };
 
+/** The server's cron: it sends the scheduled messages. */
+type Scheduler = {
+    running: boolean;
+    last_run_at: string | null;
+    /** Open pages of the app stand in for the cron. */
+    web_fallback: boolean;
+    cron: string;
+};
+
 type Props = {
     tab: TabKey;
     gateway: Gateway;
+    scheduler: Scheduler;
     templates: Template[];
     targets: Target[];
     schedules: Schedule[];
@@ -199,6 +210,21 @@ const xsrfToken = (): string =>
  */
 export default function BroadcastPage(props: Props) {
     const [tab, setTab] = useState<TabKey>(props.tab);
+    const sending = props.logs.some((log) => log.status === 'pending');
+    const { start, stop } = usePoll(
+        4000,
+        { only: ['logs', 'scheduler'] },
+        { autoStart: false },
+    );
+
+    // Riwayat follows the messages while they are being sent.
+    useEffect(() => {
+        if (tab === 'riwayat' && sending) {
+            start();
+        } else {
+            stop();
+        }
+    }, [tab, sending, start, stop]);
 
     const tabs: { key: TabKey; label: string; count?: number }[] = [
         { key: 'jadwal', label: 'Jadwal', count: props.schedules.length },
@@ -226,7 +252,13 @@ export default function BroadcastPage(props: Props) {
                     description="Kirim laporan harian atau per jam otomatis ke grup WhatsApp lewat Fonnte. Jika nomor diblokir atau terputus, pesan dialihkan ke nomor cadangan, lalu ke kirim manual."
                 />
 
-                <GatewayCard gateway={props.gateway} />
+                <GatewayCard
+                    gateway={props.gateway}
+                    scheduler={props.scheduler}
+                />
+                {!props.scheduler.running && (
+                    <SchedulerWarning scheduler={props.scheduler} />
+                )}
 
                 <div className="flex flex-wrap gap-1 border-b border-border">
                     {tabs.map((item) => (
@@ -258,7 +290,9 @@ export default function BroadcastPage(props: Props) {
                     ))}
                 </div>
 
-                {tab === 'jadwal' && <SchedulesTab {...props} />}
+                {tab === 'jadwal' && (
+                    <SchedulesTab {...props} onSent={() => setTab('riwayat')} />
+                )}
                 {tab === 'tujuan' && <TargetsTab {...props} />}
                 {tab === 'template' && <TemplatesTab {...props} />}
                 {tab === 'riwayat' && <LogsTab logs={props.logs} />}
@@ -267,7 +301,52 @@ export default function BroadcastPage(props: Props) {
     );
 }
 
-function GatewayCard({ gateway: initial }: { gateway: Gateway }) {
+/** Nothing is sent by itself while the server's cron does not run. */
+function SchedulerWarning({ scheduler }: { scheduler: Scheduler }) {
+    const copy = async () => {
+        if (await copyText(scheduler.cron)) {
+            toast.success('Baris cron disalin.');
+        } else {
+            toast.error('Gagal menyalin. Coba lagi.');
+        }
+    };
+
+    return (
+        <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-4">
+            <p className="text-sm font-semibold">
+                Penjadwal server (cron) tidak berjalan
+                {scheduler.last_run_at && ` sejak ${scheduler.last_run_at}`}
+            </p>
+            <p className="mt-1 text-sm text-muted-foreground">
+                {scheduler.web_fallback
+                    ? 'Untuk sementara pesan terjadwal hanya terkirim selama ada pengguna yang membuka aplikasi. Agar selalu tepat waktu, pasang baris ini di server lewat crontab -e:'
+                    : 'Pesan terjadwal tidak terkirim sendiri. Kirim sekarang tetap berfungsi. Pasang baris ini di server lewat crontab -e:'}
+            </p>
+            <div className="mt-3 flex items-center gap-2">
+                <code className="min-w-0 flex-1 overflow-x-auto rounded-md border border-border bg-card px-3 py-2 text-xs whitespace-nowrap">
+                    {scheduler.cron}
+                </code>
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    title="Salin baris cron"
+                    onClick={copy}
+                >
+                    <Copy className="size-4" />
+                </Button>
+            </div>
+        </div>
+    );
+}
+
+function GatewayCard({
+    gateway: initial,
+    scheduler,
+}: {
+    gateway: Gateway;
+    scheduler: Scheduler;
+}) {
     const [gateway, setGateway] = useState(initial);
     const [checking, setChecking] = useState(false);
 
@@ -298,6 +377,12 @@ function GatewayCard({ gateway: initial }: { gateway: Gateway }) {
                         ? 'Fonnte (kirim sungguhan)'
                         : 'Mode log — pesan hanya dicatat, tidak dikirim'}
                 </div>
+                {scheduler.running && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                        Penjadwal server berjalan, terakhir{' '}
+                        {scheduler.last_run_at}
+                    </p>
+                )}
                 {gateway.driver !== 'fonnte' && (
                     <p className="mt-1 text-xs text-muted-foreground">
                         Untuk mengirim sungguhan, isi
@@ -373,10 +458,11 @@ function DeleteButton({ url, label }: { url: string; label: string }) {
             variant="ghost"
             size="icon"
             title={`Hapus ${label}`}
-            onClick={() => {
+            onClick={async () => {
                 if (
-                    window.confirm(
-                        `Hapus ${label}? Tindakan ini tidak dapat dibatalkan.`,
+                    await confirmDelete(
+                        `Hapus ${label}?`,
+                        'Tindakan ini tidak dapat dibatalkan.',
                     )
                 ) {
                     router.delete(url, { preserveScroll: true });
@@ -418,7 +504,8 @@ function SchedulesTab({
     day_labels,
     data_days,
     frequencies,
-}: Props) {
+    onSent,
+}: Props & { onSent: () => void }) {
     const [editing, setEditing] = useState<Schedule | 'new' | null>(null);
     const targetName = (id: number) =>
         targets.find((t) => t.id === id)?.name ?? `#${id}`;
@@ -529,16 +616,20 @@ function SchedulesTab({
                                         variant="ghost"
                                         size="icon"
                                         title="Kirim sekarang"
-                                        onClick={() => {
+                                        onClick={async () => {
                                             if (
-                                                window.confirm(
-                                                    `Kirim "${schedule.name}" sekarang? ${messagesOf(schedule, targets, data_unit_ids)} pesan ke ${schedule.target_ids.length} tujuan.`,
-                                                )
+                                                await confirmAction({
+                                                    title: `Kirim "${schedule.name}" sekarang?`,
+                                                    description: `${messagesOf(schedule, targets, data_unit_ids)} pesan ke ${schedule.target_ids.length} tujuan.`,
+                                                    confirmLabel: 'Kirim',
+                                                })
                                             ) {
                                                 router.post(
                                                     broadcast.schedules.run(
                                                         schedule.id,
                                                     ).url,
+                                                    {},
+                                                    { onSuccess: onSent },
                                                 );
                                             }
                                         }}

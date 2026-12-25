@@ -41,3 +41,11 @@ User: photos for a report must not fill the phone's memory. `components/photo-pi
 - A page needs no code: a plain `<input type="file" accept="image/*">` (add `multiple` for several shots, `application/pdf` when a PDF is fine) with its usual `onChange`. No `capture` attribute and no getUserMedia in a page; always write `accept`.
 - The camera runs inside the app (`lib/camera.ts`, getUserMedia, HTTPS only): the photo exists only in memory, as a JPG under the 1.4 MB upload limit. `capture="environment"` is only the fallback when permission is refused, because the phone's own camera app may keep a copy.
 - If a Permissions-Policy header is ever added, it must keep `camera=(self)`.
+
+## Ask with lib/confirm-dialog, never window.confirm / alert / prompt
+User (2026-12-26): the browser's own "site says:" box is not wanted anywhere. `lib/confirm-dialog.ts` + the one `<ConfirmDialog />` mounted in app.tsx answer with a promise: `confirmDelete(title, description?)`, `confirmDiscard()` (unsaved input), `confirmReset()`, `confirmLeaveDraft()`, `confirmAction({title, description, confirmLabel, destructive, opensTab})`, `promptText({title, label, value})` → string | null.
+- ALWAYS `await` it: an un-awaited promise is truthy and would delete without an answer. A guard helper that asks (confirmLeave, mayLeave) is async too, and so are its callers.
+- Title = the question with the object's name, button = the verb (Hapus, Kirim, Lanjutkan). A message without a question is `toast.error(...)`.
+- `opensTab: true` when the yes opens a new tab (window.open), else the browser blocks it.
+- On the phone Back = Batal through `lib/screen-history.ts`.
+- Only `beforeunload` (closing or reloading the tab) stays the browser's own box; no page can replace it.

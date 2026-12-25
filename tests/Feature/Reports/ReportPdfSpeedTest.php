@@ -8,6 +8,7 @@ use App\Services\Reports\MergedReportPdf;
 use App\Services\Reports\OrientationPdfMerger;
 use App\Services\Reports\SectionPdfRenderer;
 use App\Services\Reports\SectionStyles;
+use App\Support\DetachedArtisan;
 use App\Support\PrintLogo;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
@@ -142,7 +143,7 @@ class ReportPdfSpeedTest extends TestCase
 
     public function test_the_render_process_gets_the_system_variables_and_a_writable_temp_folder_on_windows(): void
     {
-        $environment = (new \ReflectionMethod(BackgroundReportPdf::class, 'processEnvironment'))->invoke(null);
+        $environment = (new \ReflectionMethod(DetachedArtisan::class, 'environment'))->invoke(null);
 
         if (PHP_OS_FAMILY !== 'Windows') {
             $this->assertSame([], $environment);

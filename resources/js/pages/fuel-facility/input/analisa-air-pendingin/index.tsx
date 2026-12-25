@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { confirmDelete, confirmDiscard } from '@/lib/confirm-dialog';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import fuelFacilityInput from '@/routes/fuel-facility/input';
@@ -180,14 +181,8 @@ export default function AnalisaAirPendinginPage({
             return { ...current, [day]: row };
         });
 
-    const visit = (patch: Partial<Filters>) => {
-        if (
-            dirty &&
-            can_write &&
-            !window.confirm(
-                'Perubahan belum disimpan. Pindah halaman dan buang perubahan?',
-            )
-        ) {
+    const visit = async (patch: Partial<Filters>) => {
+        if (dirty && can_write && !(await confirmDiscard())) {
             return;
         }
 
@@ -342,12 +337,12 @@ export default function AnalisaAirPendinginPage({
 
             saveSheet(next, note, () => setDraft(null));
         };
-        const removeDraft = () => {
+        const removeDraft = async () => {
             if (
                 !draft ||
-                !window.confirm(
+                !(await confirmDelete(
                     `Hapus analisa tanggal ${draft.day} ${period_label}?`,
-                )
+                ))
             ) {
                 return;
             }

@@ -15,6 +15,7 @@ import type { PdmInputFilters } from '@/components/pdm/input-toolbar';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { confirmDiscard } from '@/lib/confirm-dialog';
 import { downloadRekomendasiWorkbook } from '@/lib/logistik-excel';
 import { dashboard } from '@/routes';
 import logistikInput from '@/routes/logistik/input';
@@ -92,11 +93,8 @@ export default function LogistikRekomendasiInput({
         year: filters.year,
     };
 
-    const visit = (patch: Partial<PdmInputFilters>) => {
-        if (
-            dirty &&
-            !window.confirm('Perubahan belum disimpan akan hilang. Lanjutkan?')
-        ) {
+    const visit = async (patch: Partial<PdmInputFilters>) => {
+        if (dirty && !(await confirmDiscard())) {
             return;
         }
 

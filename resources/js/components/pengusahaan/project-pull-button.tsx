@@ -3,6 +3,7 @@ import { DownloadCloud } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { confirmAction } from '@/lib/confirm-dialog';
 import { cn } from '@/lib/utils';
 
 /** The sheet pulled from the Input Project K3 (App\Services\K3\PengusahaanProjectPull). */
@@ -33,12 +34,16 @@ export function ProjectPullButton<TItem>({
 }) {
     const [loading, setLoading] = useState(false);
 
-    const pull = () => {
+    const pull = async () => {
         if (
             dirty &&
-            !window.confirm(
-                'Isian di layar akan diganti dengan data dari Input K3. Lanjutkan?',
-            )
+            !(await confirmAction({
+                title: 'Ganti isian di layar?',
+                description:
+                    'Isian yang belum disimpan akan diganti dengan data dari Input K3.',
+                confirmLabel: 'Ganti',
+                destructive: true,
+            }))
         ) {
             return;
         }

@@ -18,6 +18,7 @@ import type { ProjectSheetProps } from '@/components/project-leader/sheet-page';
 import { Button } from '@/components/ui/button';
 import { useInputDraft } from '@/hooks/use-input-draft';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { confirmDelete } from '@/lib/confirm-dialog';
 import { showValidationErrors } from '@/lib/form-errors';
 import { cn } from '@/lib/utils';
 import sheetRoutes from '@/routes/project-leader/input/sheet';
@@ -126,8 +127,8 @@ function Meetings({
                 realisasi: [],
             },
         ]);
-    const remove = (row: Meeting) => {
-        if (window.confirm(`Hapus agenda "${row.uraian ?? 'kosong'}"?`)) {
+    const remove = async (row: Meeting) => {
+        if (await confirmDelete(`Hapus agenda "${row.uraian ?? 'kosong'}"?`)) {
             change((current) => current.filter((item) => item !== row));
         }
     };

@@ -31,6 +31,7 @@ import {
     useCompactLayout,
     useSimplifiedMobileInput,
 } from '@/hooks/use-mobile-module';
+import { confirmDiscard, confirmReset } from '@/lib/confirm-dialog';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import formulir from '@/routes/k3/formulir';
@@ -170,13 +171,10 @@ export function FormulirRecordPage(props: FormulirRecordPageProps) {
         OPERASI_MONTHS[filters.month - 1] ?? `Bulan ${filters.month}`;
     const periodLabel = `${isWeekly ? `Minggu ke-${filters.week} ` : ''}${monthName} ${filters.year}`;
 
-    const visit = (patch: Partial<FormulirRecordPageProps['filters']>) => {
-        if (
-            dirty &&
-            !window.confirm(
-                'Ada perubahan belum disimpan. Yakin ingin berpindah halaman?',
-            )
-        ) {
+    const visit = async (
+        patch: Partial<FormulirRecordPageProps['filters']>,
+    ) => {
+        if (dirty && !(await confirmDiscard())) {
             return;
         }
 
@@ -187,13 +185,8 @@ export function FormulirRecordPage(props: FormulirRecordPageProps) {
         );
     };
 
-    const goBack = () => {
-        if (
-            dirty &&
-            !window.confirm(
-                'Ada perubahan belum disimpan. Yakin ingin kembali?',
-            )
-        ) {
+    const goBack = async () => {
+        if (dirty && !(await confirmDiscard())) {
             return;
         }
 
@@ -244,12 +237,8 @@ export function FormulirRecordPage(props: FormulirRecordPageProps) {
         setDirty(true);
     };
 
-    const resetChanges = () => {
-        if (
-            window.confirm(
-                'Batalkan seluruh perubahan dan kembalikan ke data tersimpan?',
-            )
-        ) {
+    const resetChanges = async () => {
+        if (await confirmReset()) {
             setRows(toRowState(props.sections, form.sections));
             setHeader(initialHeader);
             setCatatan(props.catatan);

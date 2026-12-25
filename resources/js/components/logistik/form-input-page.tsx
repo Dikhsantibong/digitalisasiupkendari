@@ -30,6 +30,7 @@ import { AutoWrapCellInput } from '@/components/ui/auto-wrap-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { confirmDiscard } from '@/lib/confirm-dialog';
 import {
     computeRow,
     downloadLogistikFormWorkbook,
@@ -137,11 +138,8 @@ export function LogistikFormInputPage({
             .map((column) => [column.key, column.default ?? null]),
     );
 
-    const visit = (patch: Partial<PdmInputFilters>) => {
-        if (
-            dirty &&
-            !window.confirm('Perubahan belum disimpan akan hilang. Lanjutkan?')
-        ) {
+    const visit = async (patch: Partial<PdmInputFilters>) => {
+        if (dirty && !(await confirmDiscard())) {
             return;
         }
 

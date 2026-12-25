@@ -5,6 +5,7 @@ namespace App\Services\Reports;
 use App\Enums\EmployeePosition;
 use App\Enums\ReportModule;
 use App\Models\ReportAttachment;
+use App\Support\DetachedArtisan;
 use Closure;
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Http\Request;
@@ -16,7 +17,6 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Laravel\SerializableClosure\SerializableClosure;
-use Symfony\Component\Process\Process as SymfonyProcess;
 use Throwable;
 
 use function Illuminate\Support\defer;
@@ -248,25 +248,6 @@ class BackgroundReportPdf
     }
 
     /**
-     * Under `php artisan serve` on Windows a started process loses the system's
-     * variables: without SYSTEMROOT it cannot reach MySQL, and without TEMP it
-     * writes to the Windows folder, where it may not. Both are handed on here.
-     *
-     * @return array<string, string>
-     */
-    private static function processEnvironment(): array
-    {
-        if (PHP_OS_FAMILY !== 'Windows') {
-            return [];
-        }
-
-        $folder = storage_path('app'.DIRECTORY_SEPARATOR.'pdf-tmp'.DIRECTORY_SEPARATOR.'temp');
-        File::ensureDirectoryExists($folder);
-
-        return [...getenv(), 'TEMP' => $folder, 'TMP' => $folder];
-    }
-
-    /**
      * Hands the render to its own CLI process; true once that process has claimed it.
      *
      * @param  Closure(): string  $render
@@ -290,12 +271,7 @@ class BackgroundReportPdf
                 'cleanup' => $cleanup !== null ? new SerializableClosure($cleanup) : null,
             ]));
 
-            $command = implode(' ', array_map('escapeshellarg', [SectionPdfRenderer::phpBinary(), base_path('artisan'), 'reports:render-pdf', $file]));
-            $detached = PHP_OS_FAMILY === 'Windows'
-                ? 'start "" /B '.$command.' > NUL 2>&1'
-                : 'nohup '.$command.' > /dev/null 2>&1 &';
-
-            (SymfonyProcess::fromShellCommandline($detached, base_path(), self::processEnvironment()))->setTimeout(15)->run();
+            DetachedArtisan::start('reports:render-pdf', $file);
         } catch (Throwable $exception) {
             @unlink($file);
             Log::warning('Report PDF render process could not start; rendering in the web process.', ['identity' => $identity, 'error' => $exception->getMessage()]);

@@ -10,6 +10,7 @@ import { MobileRowFields } from '@/components/mobile/row-editor';
 import type { RowField } from '@/components/mobile/row-editor';
 import { StickyActionBar } from '@/components/mobile/sticky-action-bar';
 import { Button } from '@/components/ui/button';
+import { confirmDelete } from '@/lib/confirm-dialog';
 import { cn } from '@/lib/utils';
 
 export { EntryBadge, MobileEntryCard, MobileFormScreen };
@@ -209,10 +210,12 @@ export function MobileRowFlow<R>({
                     saveDisabled={!dirty}
                     onDelete={
                         onRemove && !editing.isNew
-                            ? () => {
+                            ? async () => {
                                   if (
-                                      window.confirm(
-                                          `${removeLabel}? Tekan Simpan di daftar untuk menyimpan perubahan.`,
+                                      await confirmDelete(
+                                          `${removeLabel}?`,
+                                          'Tekan Simpan di daftar untuk menyimpan perubahan.',
+                                          removeLabel.split(' ')[0],
                                       )
                                   ) {
                                       onRemove(editing.index);

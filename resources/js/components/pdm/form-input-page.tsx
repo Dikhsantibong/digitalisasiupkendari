@@ -35,6 +35,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useInputDraft } from '@/hooks/use-input-draft';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { confirmLeaveDraft } from '@/lib/confirm-dialog';
 import { showValidationErrors } from '@/lib/form-errors';
 import { prepareImageFiles } from '@/lib/image-upload';
 import { rowSummary } from '@/lib/mobile-row-summary';
@@ -171,13 +172,8 @@ export function PdmFormInputPage({
         dirty,
     });
 
-    const visit = (patch: Partial<PdmFormInputPageProps['filters']>) => {
-        if (
-            dirty &&
-            !window.confirm(
-                'Perubahan belum disimpan tetap tersimpan sebagai draft di perangkat ini. Lanjutkan?',
-            )
-        ) {
+    const visit = async (patch: Partial<PdmFormInputPageProps['filters']>) => {
+        if (dirty && !(await confirmLeaveDraft())) {
             return;
         }
 

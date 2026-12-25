@@ -32,6 +32,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { confirmDelete } from '@/lib/confirm-dialog';
 import { markRealisasiDays, normalizeJadwalRows, toDayList, realisasiDays, toggleRealisasiDay } from '@/lib/day-list';
 import {
     buildDocumentHeader,
@@ -288,12 +289,12 @@ return;
     };
 
     // Delete row
-    const handleDeleteRow = (rowIndex: number) => {
+    const handleDeleteRow = async (rowIndex: number) => {
         if (!can_write) {
 return;
 }
 
-        if (!confirm('Hapus baris kegiatan ini?')) {
+        if (!(await confirmDelete('Hapus baris kegiatan ini?'))) {
 return;
 }
 

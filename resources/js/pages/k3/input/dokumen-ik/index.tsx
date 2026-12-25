@@ -56,6 +56,11 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import {
+    confirmAction,
+    confirmDelete,
+    confirmDiscard,
+} from '@/lib/confirm-dialog';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import k3Input from '@/routes/k3/input';
@@ -237,12 +242,14 @@ export default function DokumenIkPage({
 
     useUnsavedWarning(dirty);
 
-    const confirmLeave = (): boolean =>
+    const confirmLeave = async (): Promise<boolean> =>
         !dirty ||
-        window.confirm('Perubahan pada IK ini belum disimpan. Tetap lanjut?');
+        (await confirmDiscard(
+            'Perubahan pada IK ini belum disimpan dan akan hilang.',
+        ));
 
-    const visit = (patch: Partial<Props['filters']>) => {
-        if (confirmLeave()) {
+    const visit = async (patch: Partial<Props['filters']>) => {
+        if (await confirmLeave()) {
             router.get(
                 dokumenIk.index().url,
                 { ...filters, ...patch },
@@ -251,9 +258,9 @@ export default function DokumenIkPage({
         }
     };
 
-    const open = (doc: ServerDoc) => {
+    const open = async (doc: ServerDoc) => {
         if (draft?.id !== doc.id) {
-            if (!confirmLeave()) {
+            if (!(await confirmLeave())) {
                 return;
             }
 
@@ -264,8 +271,8 @@ export default function DokumenIkPage({
         setScreenOpen(true);
     };
 
-    const startFromTemplate = (template: Template) => {
-        if (!confirmLeave()) {
+    const startFromTemplate = async (template: Template) => {
+        if (!(await confirmLeave())) {
             return;
         }
 
@@ -350,13 +357,20 @@ export default function DokumenIkPage({
         setDirty(true);
     };
 
-    const remove = () => {
+    const remove = async () => {
         if (!draft) {
             return;
         }
 
         if (draft.id === null) {
-            if (window.confirm('Buang draf IK yang belum disimpan ini?')) {
+            if (
+                await confirmAction({
+                    title: 'Buang draf IK ini?',
+                    description: 'Draf ini belum disimpan dan akan hilang.',
+                    confirmLabel: 'Buang',
+                    destructive: true,
+                })
+            ) {
                 setDraft(docs[0] ? toDraft(docs[0]) : null);
                 setDirty(false);
                 setScreenOpen(false);
@@ -366,8 +380,9 @@ export default function DokumenIkPage({
         }
 
         if (
-            window.confirm(
-                `Hapus dokumen "${draft.judul}"? Tindakan ini tidak dapat dibatalkan.`,
+            await confirmDelete(
+                `Hapus dokumen "${draft.judul}"?`,
+                'Tindakan ini tidak dapat dibatalkan.',
             )
         ) {
             router.delete(dokumenIk.destroy(draft.id).url, {
@@ -460,8 +475,8 @@ export default function DokumenIkPage({
     // saved each IK and when, Semua / IK Saya, search — then one IK on its own
     // full screen (Kembali / Simpan, Hapus at the top). Desktop below unchanged.
     if (compact) {
-        const closeScreen = () => {
-            if (!confirmLeave()) {
+        const closeScreen = async () => {
+            if (!(await confirmLeave())) {
                 return;
             }
 
@@ -1056,12 +1071,12 @@ function IkDocumentEditor({
         setSections(list);
     };
 
-    const removeSection = (section: Section) => {
+    const removeSection = async (section: Section) => {
         if (
             filled(section.points).length === 0 ||
-            window.confirm(
+            (await confirmDelete(
                 `Hapus bagian "${section.judul || 'tanpa judul'}" beserta isinya?`,
-            )
+            ))
         ) {
             setSections(sections.filter((s) => s.key !== section.key));
         }

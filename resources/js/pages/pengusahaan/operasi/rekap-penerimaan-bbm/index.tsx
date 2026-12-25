@@ -14,6 +14,7 @@ import { PdmCellSelect } from '@/components/pdm/cell-select';
 import { SummaryCard } from '@/components/summary-card';
 import { Button } from '@/components/ui/button';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { confirmDiscard } from '@/lib/confirm-dialog';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import operasiPengusahaan from '@/routes/operasi/pengusahaan';
@@ -226,13 +227,8 @@ export default function RekapPenerimaanBbmIndex({
     const removeRow = (key: string) =>
         setRows((current) => current.filter((row) => row.key !== key));
 
-    const visit = (patch: Partial<Filters>) => {
-        if (
-            dirty &&
-            !window.confirm(
-                'Perubahan belum disimpan. Pindah halaman dan buang perubahan?',
-            )
-        ) {
+    const visit = async (patch: Partial<Filters>) => {
+        if (dirty && !(await confirmDiscard())) {
             return;
         }
 

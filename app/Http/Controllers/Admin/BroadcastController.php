@@ -16,6 +16,7 @@ use App\Services\Broadcast\Blocks\BroadcastBlock;
 use App\Services\Broadcast\BroadcastContext;
 use App\Services\Broadcast\BroadcastDispatcher;
 use App\Services\Broadcast\BroadcastGateways;
+use App\Services\Broadcast\BroadcastRunner;
 use App\Services\Broadcast\MessageComposer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -30,7 +31,7 @@ use Throwable;
 /**
  * Broadcast WhatsApp otomatis (user, 2026-12-21): templates, destinations
  * (WhatsApp groups via Fonnte), daily schedules and the Riwayat with the
- * manual fallback. Sending itself runs in `broadcast:kirim` (every minute).
+ * manual fallback. Sending itself is started by {@see BroadcastRunner}.
  * Requires broadcast.kelola (Super Admin through the Gate bypass).
  */
 class BroadcastController extends Controller
@@ -39,16 +40,19 @@ class BroadcastController extends Controller
         private readonly MessageComposer $composer,
         private readonly BroadcastGateways $gateways,
         private readonly BroadcastDispatcher $dispatcher,
+        private readonly BroadcastRunner $runner,
         private readonly ActivityLogger $activityLogger,
     ) {}
 
     public function index(Request $request): Response
     {
         $this->guard($request);
+        $this->runner->continueWaiting();
 
         return Inertia::render('admin/broadcast/index', [
             'tab' => in_array($request->string('tab')->toString(), ['template', 'tujuan', 'jadwal', 'riwayat'], true) ? $request->string('tab')->toString() : 'jadwal',
             'gateway' => $this->gateways->status(),
+            'scheduler' => $this->runner->schedulerStatus(),
             'templates' => BroadcastTemplate::query()->orderBy('name')->get()
                 ->map(fn (BroadcastTemplate $t): array => $t->only(['id', 'name', 'body', 'description', 'is_active']))->all(),
             'targets' => BroadcastTarget::query()->with('unit:id,name')->orderBy('name')->get()
@@ -234,9 +238,15 @@ class BroadcastController extends Controller
         $logs = $this->dispatcher->queueSchedule($schedule, Carbon::now(config('wa_broadcast.timezone')), $request->user(), manual: true);
         $this->activityLogger->log(ActivityEvent::Created, "Menjalankan broadcast {$schedule->name} sekarang");
 
-        return $this->done(count($logs) === 0
-            ? 'Tidak ada pesan disusun (template nonaktif atau tidak ada tujuan aktif).'
-            : count($logs).' pesan disusun dan akan dikirim dalam ±1 menit. Pantau di Riwayat.', 'riwayat');
+        if ($logs === []) {
+            Inertia::flash('toast', ['type' => 'error', 'message' => 'Tidak ada pesan disusun: template nonaktif, tidak ada tujuan aktif, atau unit yang dipilih tidak punya mesin aktif.']);
+
+            return to_route('admin.broadcast.index', ['tab' => 'riwayat']);
+        }
+
+        $this->runner->sendAfterResponse();
+
+        return $this->done(count($logs).' pesan sedang dikirim. Hasilnya tampil di Riwayat.', 'riwayat');
     }
 
     /** Sends the log again from the start (after the number is reconnected). */
@@ -245,7 +255,9 @@ class BroadcastController extends Controller
         $this->guard($request);
         $log->update(['status' => BroadcastStatus::Pending, 'attempts' => 0, 'next_attempt_at' => null, 'error' => null]);
 
-        return $this->done('Pesan dijadwalkan kirim ulang dalam ±1 menit.', 'riwayat');
+        $this->runner->sendAfterResponse();
+
+        return $this->done('Pesan sedang dikirim ulang. Hasilnya tampil di Riwayat.', 'riwayat');
     }
 
     /** The admin pasted the message into the group by hand. */

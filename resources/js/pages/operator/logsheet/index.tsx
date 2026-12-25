@@ -59,6 +59,7 @@ import {
 } from '@/components/ui/select';
 import { useInputDraft } from '@/hooks/use-input-draft';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { confirmDiscard } from '@/lib/confirm-dialog';
 import { copyTablesToClipboard } from '@/lib/copy-table-excel';
 import { showValidationErrors } from '@/lib/form-errors';
 import {
@@ -710,11 +711,8 @@ function LogsheetSheet({
         [active_sheet, parameters, grid],
     );
 
-    const backToList = () => {
-        if (
-            dirtySlots.length > 0 &&
-            !window.confirm('Isian yang belum disimpan akan hilang. Lanjutkan?')
-        ) {
+    const backToList = async () => {
+        if (dirtySlots.length > 0 && !(await confirmDiscard())) {
             return;
         }
 
@@ -726,15 +724,12 @@ function LogsheetSheet({
         });
     };
 
-    const visit = (
+    const visit = async (
         patch: Omit<Partial<Props['filters']>, 'unit_id'> & {
             unit_id?: number | null;
         },
     ) => {
-        if (
-            dirtySlots.length > 0 &&
-            !window.confirm('Isian yang belum disimpan akan hilang. Lanjutkan?')
-        ) {
+        if (dirtySlots.length > 0 && !(await confirmDiscard())) {
             return;
         }
 

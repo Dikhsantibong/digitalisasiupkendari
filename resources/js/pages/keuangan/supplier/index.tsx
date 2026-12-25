@@ -14,6 +14,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { confirmAction, confirmDelete } from '@/lib/confirm-dialog';
 import { dashboard } from '@/routes';
 import cashCard from '@/routes/keuangan/cash-card';
 import supplierRoutes from '@/routes/keuangan/supplier';
@@ -105,13 +106,15 @@ export default function SupplierIndex({
         );
     };
 
-    const remove = (supplier: Supplier) => {
+    const remove = async (supplier: Supplier) => {
         if (
-            !window.confirm(
-                supplier.used > 0
-                    ? `${supplier.name} sudah dipakai di ${supplier.used} baris cash card, sehingga hanya dinonaktifkan. Lanjutkan?`
-                    : `Hapus supplier ${supplier.name}?`,
-            )
+            !(await (supplier.used > 0
+                ? confirmAction({
+                      title: `Nonaktifkan supplier ${supplier.name}?`,
+                      description: `Sudah dipakai di ${supplier.used} baris cash card, sehingga hanya dinonaktifkan.`,
+                      confirmLabel: 'Nonaktifkan',
+                  })
+                : confirmDelete(`Hapus supplier ${supplier.name}?`)))
         ) {
             return;
         }

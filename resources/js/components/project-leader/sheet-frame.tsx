@@ -12,6 +12,7 @@ import {
     UnsavedMark,
 } from '@/components/up-kendari/sheet-page-header';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { confirmDiscard } from '@/lib/confirm-dialog';
 import input from '@/routes/project-leader/input';
 import type { IdName } from '@/types';
 
@@ -60,12 +61,8 @@ export function ProjectSheetFrame({
 }) {
     const compact = useCompactLayout();
     const unit = options.units.find((item) => item.id === filters.unit_id);
-    const visit = (patch: Partial<ProjectFilters>) => {
-        if (
-            confirmLeave &&
-            dirty &&
-            !window.confirm('Perubahan belum disimpan akan hilang. Lanjutkan?')
-        ) {
+    const visit = async (patch: Partial<ProjectFilters>) => {
+        if (confirmLeave && dirty && !(await confirmDiscard())) {
             return;
         }
 

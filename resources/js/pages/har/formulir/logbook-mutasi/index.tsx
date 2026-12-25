@@ -18,6 +18,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { usePermissions } from '@/hooks/use-permissions';
+import { confirmDelete, confirmDiscard } from '@/lib/confirm-dialog';
 import { dashboard } from '@/routes';
 import harFormulir from '@/routes/har/formulir';
 import logbookRoutes from '@/routes/har/formulir/logbook-mutasi';
@@ -137,11 +138,10 @@ export default function HarLogbookMutasiPage({
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
 
-    const go = (query: Partial<Props['filters']> & { form?: 1 | null }) => {
-        if (
-            dirty &&
-            !window.confirm('Perubahan belum disimpan akan hilang. Lanjutkan?')
-        ) {
+    const go = async (
+        query: Partial<Props['filters']> & { form?: 1 | null },
+    ) => {
+        if (dirty && !(await confirmDiscard())) {
             return;
         }
 
@@ -182,12 +182,12 @@ export default function HarLogbookMutasiPage({
         );
     };
 
-    const remove = () => {
+    const remove = async () => {
         if (
             logbook &&
-            window.confirm(
+            (await confirmDelete(
                 `Hapus logbook mutasi ${formatDate(logbook.tanggal)}?`,
-            )
+            ))
         ) {
             router.delete(logbookRoutes.destroy(logbook.id).url);
         }

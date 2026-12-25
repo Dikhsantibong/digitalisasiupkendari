@@ -29,6 +29,7 @@ import {
 import { PdmCellSelect } from '@/components/pdm/cell-select';
 import { Button } from '@/components/ui/button';
 import { useCompactLayout, useInMobileShell } from '@/hooks/use-mobile-module';
+import { confirmDiscard, confirmReset } from '@/lib/confirm-dialog';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import harPengusahaan from '@/routes/har/pengusahaan';
@@ -274,13 +275,8 @@ export default function RencanaRealisasiPage({
     const monthName = (OPERASI_MONTHS[filters.month - 1] ?? '').toUpperCase();
     const isHar = tab.scope === 'har';
 
-    const visit = (patch: Partial<Props['filters']>) => {
-        if (
-            dirty &&
-            !window.confirm(
-                'Ada perubahan belum disimpan. Yakin ingin berpindah periode?',
-            )
-        ) {
+    const visit = async (patch: Partial<Props['filters']>) => {
+        if (dirty && !(await confirmDiscard())) {
             return;
         }
 
@@ -331,12 +327,8 @@ export default function RencanaRealisasiPage({
         value: string,
     ) => updateSheet(engineId, (sheet) => ({ ...sheet, [field]: value }));
 
-    const reset = () => {
-        if (
-            window.confirm(
-                'Batalkan seluruh perubahan dan kembalikan ke data tersimpan?',
-            )
-        ) {
+    const reset = async () => {
+        if (await confirmReset()) {
             setScopes(normalize(initialScopes));
             setDirty(false);
         }

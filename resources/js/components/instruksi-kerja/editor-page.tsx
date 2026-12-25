@@ -52,6 +52,11 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import {
+    confirmAction,
+    confirmDelete,
+    confirmDiscard,
+} from '@/lib/confirm-dialog';
 import { cn } from '@/lib/utils';
 import type { IdName } from '@/types';
 
@@ -318,13 +323,15 @@ export function InstruksiKerjaEditorPage({
 
     useUnsavedWarning(dirty);
 
-    const confirmLeave = (): boolean =>
+    const confirmLeave = async (): Promise<boolean> =>
         !dirty ||
-        window.confirm('Perubahan pada IK ini belum disimpan. Tetap lanjut?');
+        (await confirmDiscard(
+            'Perubahan pada IK ini belum disimpan dan akan hilang.',
+        ));
 
-    const open = (doc: ServerDoc) => {
+    const open = async (doc: ServerDoc) => {
         if (draft?.id !== doc.id) {
-            if (!confirmLeave()) {
+            if (!(await confirmLeave())) {
                 return;
             }
 
@@ -335,8 +342,8 @@ export function InstruksiKerjaEditorPage({
         setScreenOpen(true);
     };
 
-    const startFromTemplate = (template: Template) => {
-        if (!confirmLeave()) {
+    const startFromTemplate = async (template: Template) => {
+        if (!(await confirmLeave())) {
             return;
         }
 
@@ -424,13 +431,20 @@ export function InstruksiKerjaEditorPage({
         }
     };
 
-    const remove = () => {
+    const remove = async () => {
         if (!draft) {
             return;
         }
 
         if (draft.id === null) {
-            if (window.confirm('Buang draf IK yang belum disimpan ini?')) {
+            if (
+                await confirmAction({
+                    title: 'Buang draf IK ini?',
+                    description: 'Draf ini belum disimpan dan akan hilang.',
+                    confirmLabel: 'Buang',
+                    destructive: true,
+                })
+            ) {
                 setDraft(docs[0] ? toDraft(docs[0]) : null);
                 setDirty(false);
                 setScreenOpen(false);
@@ -440,8 +454,9 @@ export function InstruksiKerjaEditorPage({
         }
 
         if (
-            window.confirm(
-                'Hapus Instruksi Kerja ini? Tindakan ini tidak dapat dibatalkan.',
+            await confirmDelete(
+                'Hapus Instruksi Kerja ini?',
+                'Tindakan ini tidak dapat dibatalkan.',
             )
         ) {
             router.delete(routes.destroy(draft.id), { preserveScroll: true });
@@ -543,8 +558,8 @@ export function InstruksiKerjaEditorPage({
     // and when, Semua / IK Saya, search — then one IK on its own full screen
     // (Kembali / Simpan, Hapus at the top). Desktop below stays as it was.
     if (compact) {
-        const closeScreen = () => {
-            if (!confirmLeave()) {
+        const closeScreen = async () => {
+            if (!(await confirmLeave())) {
                 return;
             }
 
@@ -791,8 +806,8 @@ export function InstruksiKerjaEditorPage({
                         <OperasiSelect
                             label="Unit"
                             value={String(filters.unit_id)}
-                            onChange={(v) =>
-                                confirmLeave() &&
+                            onChange={async (v) =>
+                                (await confirmLeave()) &&
                                 router.get(
                                     routes.index,
                                     { unit_id: Number(v) },
@@ -1099,12 +1114,12 @@ function IkSheetEditor({
         }
     };
 
-    const removeSection = (section: Section) => {
+    const removeSection = async (section: Section) => {
         if (
             toPoints(section.lines).length === 0 ||
-            window.confirm(
+            (await confirmDelete(
                 `Hapus bagian "${section.judul || 'tanpa judul'}" beserta isinya?`,
-            )
+            ))
         ) {
             setSections(sections.filter((s) => s.key !== section.key));
         }

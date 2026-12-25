@@ -16,6 +16,7 @@ import { SummaryCard } from '@/components/summary-card';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { confirmDiscard } from '@/lib/confirm-dialog';
 import { cn } from '@/lib/utils';
 import type { RouteQueryOptions } from '@/wayfinder';
 
@@ -168,14 +169,8 @@ export function JamMesinPage({
             return next;
         });
 
-    const visit = (patch: Partial<Filters>) => {
-        if (
-            dirty &&
-            canWrite &&
-            !window.confirm(
-                'Perubahan belum disimpan. Pindah halaman dan buang perubahan?',
-            )
-        ) {
+    const visit = async (patch: Partial<Filters>) => {
+        if (dirty && canWrite && !(await confirmDiscard())) {
             return;
         }
 

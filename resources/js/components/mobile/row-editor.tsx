@@ -17,6 +17,7 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { confirmDelete } from '@/lib/confirm-dialog';
 import { cn } from '@/lib/utils';
 
 export type RowField<R> = {
@@ -456,12 +457,14 @@ export function MobileRowEditor<R>({
                         saveDisabled={!flow.dirty}
                         onDelete={
                             onRemove
-                                ? () => {
+                                ? async () => {
                                       if (
                                           !confirmRemove ||
-                                          window.confirm(
-                                              `${removeLabel}? Tekan Simpan untuk menyimpan perubahan.`,
-                                          )
+                                          (await confirmDelete(
+                                              `${removeLabel}?`,
+                                              'Tekan Simpan untuk menyimpan perubahan.',
+                                              removeLabel.split(' ')[0],
+                                          ))
                                       ) {
                                           onRemove(screenRow);
                                           setScreenRow(null);

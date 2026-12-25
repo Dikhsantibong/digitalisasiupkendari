@@ -1,6 +1,7 @@
 // Must stay first: adds methods older Safari / Firefox lack before Inertia loads.
 import '@/lib/polyfills';
 import { createInertiaApp } from '@inertiajs/react';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { ConnectionStatus } from '@/components/connection-status';
 import { PdfDownloadOverlay } from '@/components/pdf-download-overlay';
 import { PhotoPicker } from '@/components/photo-picker';
@@ -47,6 +48,8 @@ createInertiaApp({
                 <PhotoViewer />
                 {/* "Kamera" or "Galeri" when a photo field is tapped on a phone. */}
                 <PhotoPicker />
+                {/* confirmAction(), confirmDelete(), … — never the browser's own window. */}
+                <ConfirmDialog />
                 {/* "Tidak ada koneksi internet" — only after real requests fail. */}
                 <ConnectionStatus />
                 {/* "Sesi Anda Telah Berakhir" — notifies desktop & mobile users and returns to /login. */}

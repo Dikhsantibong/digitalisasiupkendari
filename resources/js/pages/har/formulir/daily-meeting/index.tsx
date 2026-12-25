@@ -49,6 +49,7 @@ import {
 } from '@/components/ui/select';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { usePermissions } from '@/hooks/use-permissions';
+import { confirmDelete, promptText } from '@/lib/confirm-dialog';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import harFormulir from '@/routes/har/formulir';
@@ -810,7 +811,15 @@ function MeetingWorkspace({
             setCopied(true);
             window.setTimeout(() => setCopied(false), 2000);
         } catch {
-            window.prompt('Salin link absensi:', meeting.absensi_url);
+            await promptText({
+                title: 'Salin link absensi',
+                description:
+                    'Link tidak dapat disalin otomatis. Salin dari kotak di bawah.',
+                label: 'Link absensi',
+                value: meeting.absensi_url,
+                readOnly: true,
+                confirmLabel: 'Selesai',
+            });
         }
     };
 
@@ -821,18 +830,19 @@ function MeetingWorkspace({
             { preserveScroll: true },
         );
 
-    const removeMeeting = () => {
+    const removeMeeting = async () => {
         if (
-            window.confirm(
-                `Hapus meeting "${meeting.acara}" (${longDate(meeting.tanggal)}) beserta daftar hadir, tanda tangan dan foto evidennya?`,
+            await confirmDelete(
+                `Hapus meeting "${meeting.acara}"?`,
+                `Meeting ${longDate(meeting.tanggal)} terhapus beserta daftar hadir, tanda tangan dan foto evidennya.`,
             )
         ) {
             router.delete(dailyMeetingRoutes.destroy(meeting.id).url);
         }
     };
 
-    const removePeserta = (p: Peserta) => {
-        if (p.uid && window.confirm(`Hapus ${p.nama} dari daftar hadir?`)) {
+    const removePeserta = async (p: Peserta) => {
+        if (p.uid && (await confirmDelete(`Hapus ${p.nama} dari daftar hadir?`))) {
             router.delete(
                 pesertaRoutes.destroy({ dailyMeeting: meeting.id, uid: p.uid })
                     .url,

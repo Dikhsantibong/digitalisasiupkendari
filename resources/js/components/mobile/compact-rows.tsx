@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { MobileFormScreen } from '@/components/mobile/entry-screen';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { confirmDelete } from '@/lib/confirm-dialog';
 import { cn } from '@/lib/utils';
 
 export type CompactRow = {
@@ -344,10 +345,12 @@ export function MobileCompactRows({
                     saveDisabled={!dirty}
                     onDelete={
                         onRemove
-                            ? () => {
+                            ? async () => {
                                   if (
-                                      window.confirm(
-                                          `${removeLabel}? Tekan Simpan untuk menyimpan perubahan.`,
+                                      await confirmDelete(
+                                          `${removeLabel}?`,
+                                          'Tekan Simpan untuk menyimpan perubahan.',
+                                          removeLabel.split(' ')[0],
                                       )
                                   ) {
                                       setOpen(null);

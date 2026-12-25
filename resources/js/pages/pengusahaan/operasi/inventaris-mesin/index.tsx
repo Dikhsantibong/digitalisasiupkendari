@@ -12,6 +12,7 @@ import { PageHeader } from '@/components/page-header';
 import { SummaryCard } from '@/components/summary-card';
 import { Button } from '@/components/ui/button';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { confirmDiscard } from '@/lib/confirm-dialog';
 import { cn } from '@/lib/utils';
 import machines from '@/routes/admin/machines';
 import inventaris from '@/routes/operasi/pengusahaan/inventaris-mesin';
@@ -120,14 +121,8 @@ export default function InventarisMesinIndex({
             !row.machine.generator_cos_phi,
     ).length;
 
-    const visit = (patch: Partial<Filters>) => {
-        if (
-            dirty &&
-            can_write &&
-            !window.confirm(
-                'Perubahan belum disimpan. Pindah halaman dan buang perubahan?',
-            )
-        ) {
+    const visit = async (patch: Partial<Filters>) => {
+        if (dirty && can_write && !(await confirmDiscard())) {
             return;
         }
 

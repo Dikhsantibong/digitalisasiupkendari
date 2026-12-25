@@ -13,6 +13,7 @@ import { PageHeader } from '@/components/page-header';
 import { SummaryCard } from '@/components/summary-card';
 import { Button } from '@/components/ui/button';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { confirmDiscard } from '@/lib/confirm-dialog';
 import { cn } from '@/lib/utils';
 import standKwh from '@/routes/operasi/pengusahaan/stand-kwh';
 
@@ -275,13 +276,8 @@ export default function StandKwhIndex({
             },
         }));
 
-    const visit = (patch: Partial<Filters>) => {
-        if (
-            dirty &&
-            !window.confirm(
-                'Perubahan belum disimpan. Pindah halaman dan buang perubahan?',
-            )
-        ) {
+    const visit = async (patch: Partial<Filters>) => {
+        if (dirty && !(await confirmDiscard())) {
             return;
         }
 

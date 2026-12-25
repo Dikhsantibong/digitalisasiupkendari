@@ -15,6 +15,7 @@ import { AutoWrapCellInput } from '@/components/ui/auto-wrap-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { confirmDiscard } from '@/lib/confirm-dialog';
 import { downloadPermitToWorkWorkbook } from '@/lib/pdm-input-excel';
 import { dashboard } from '@/routes';
 import pdmInput from '@/routes/pdm/input';
@@ -52,8 +53,8 @@ export default function PdmPermitToWorkInput({ unit, kop_lines, filters, options
     const totalOpen = rows.filter((row) => isFilled(row) && row.status === 'open').length;
     const totalClose = rows.filter((row) => isFilled(row) && row.status === 'close').length;
 
-    const visit = (patch: Partial<PdmInputFilters>) => {
-        if (dirty && !window.confirm('Perubahan belum disimpan akan hilang. Lanjutkan?')) {
+    const visit = async (patch: Partial<PdmInputFilters>) => {
+        if (dirty && !(await confirmDiscard())) {
             return;
         }
 

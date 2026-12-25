@@ -29,6 +29,7 @@ import {
     useCompactLayout,
     useSimplifiedMobileInput,
 } from '@/hooks/use-mobile-module';
+import { confirmDiscard, confirmReset } from '@/lib/confirm-dialog';
 import { dashboard } from '@/routes';
 import k3Pengusahaan from '@/routes/k3/pengusahaan';
 import { pdf as k3PengusahaanPdf } from '@/routes/k3/pengusahaan';
@@ -138,13 +139,8 @@ export default function PengusahaanJamKerjaPage(props: Props) {
         updateField(key, parsed);
     };
 
-    const navigatePeriod = (patch: Partial<Props['filters']>) => {
-        if (
-            dirty &&
-            !window.confirm(
-                'Ada perubahan belum disimpan. Yakin ingin berpindah halaman?',
-            )
-        ) {
+    const navigatePeriod = async (patch: Partial<Props['filters']>) => {
+        if (dirty && !(await confirmDiscard())) {
             return;
         }
 
@@ -155,12 +151,8 @@ export default function PengusahaanJamKerjaPage(props: Props) {
         );
     };
 
-    const resetChanges = () => {
-        if (
-            window.confirm(
-                'Batalkan seluruh perubahan dan kembalikan ke data tersimpan?',
-            )
-        ) {
+    const resetChanges = async () => {
+        if (await confirmReset()) {
             setForm(initialRecord);
             setDirty(false);
         }

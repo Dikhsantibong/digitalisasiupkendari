@@ -35,6 +35,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useInputDraft } from '@/hooks/use-input-draft';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { usePermissions } from '@/hooks/use-permissions';
+import { confirmDelete, confirmLeaveDraft } from '@/lib/confirm-dialog';
 import { showValidationErrors } from '@/lib/form-errors';
 import {
     buildDocumentHeader,
@@ -280,15 +281,10 @@ export function PatrolCheckChecklistView({
         return list;
     }, [items]);
 
-    const visit = (
+    const visit = async (
         patch: Record<string, string | number | boolean | null | undefined>,
     ) => {
-        if (
-            dirty &&
-            !window.confirm(
-                'Perubahan belum disimpan tetap tersimpan sebagai draft di perangkat ini. Lanjutkan?',
-            )
-        ) {
+        if (dirty && !(await confirmLeaveDraft())) {
             return;
         }
 
@@ -780,9 +776,11 @@ export function PatrolCheckChecklistView({
                     saveLabel={active_entry.id ? 'Simpan Perubahan' : 'Simpan'}
                     onDelete={
                         active_entry.id !== null
-                            ? () => {
+                            ? async () => {
                                   if (
-                                      window.confirm('Hapus pemeriksaan ini?')
+                                      await confirmDelete(
+                                          'Hapus pemeriksaan ini?',
+                                      )
                                   ) {
                                       handleDeleteEntry(active_entry.id!);
                                   }
@@ -1383,9 +1381,9 @@ export function PatrolCheckChecklistView({
                                         <button
                                             type="button"
                                             title="Hapus pemeriksaan"
-                                            onClick={() => {
+                                            onClick={async () => {
                                                 if (
-                                                    window.confirm(
+                                                    await confirmDelete(
                                                         `Hapus pemeriksaan ${entry.tanggal_label} Shift ${entry.shift} (${entry.jam})?`,
                                                     )
                                                 ) {

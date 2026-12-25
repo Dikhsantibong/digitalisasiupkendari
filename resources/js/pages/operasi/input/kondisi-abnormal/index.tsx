@@ -51,6 +51,7 @@ import {
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { confirmDelete } from '@/lib/confirm-dialog';
 import { downloadKondisiAbnormalWorkbook } from '@/lib/kondisi-abnormal-excel';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
@@ -246,9 +247,9 @@ export function KondisiAbnormalInputView({
             { preserveState: true, preserveScroll: true, replace: true },
         );
 
-    const remove = (entry: Entry) => {
+    const remove = async (entry: Entry) => {
         if (
-            window.confirm(
+            await confirmDelete(
                 `Hapus laporan ${entry.jenis} tanggal ${formatDate(entry.tanggal)}?`,
             )
         ) {
@@ -727,14 +728,15 @@ function AbnormalSheet({
         setDirty(true);
     };
 
-    const removeRow = (index: number) => {
+    const removeRow = async (index: number) => {
         const row = rows[index];
 
         if (
             row.id !== null &&
-            !window.confirm(
-                `Hapus laporan "${row.uraian_kondisi || `baris ${index + 1}`}"? Terhapus saat Simpan ditekan.`,
-            )
+            !(await confirmDelete(
+                `Hapus laporan "${row.uraian_kondisi || `baris ${index + 1}`}"?`,
+                'Terhapus saat Simpan ditekan.',
+            ))
         ) {
             return;
         }

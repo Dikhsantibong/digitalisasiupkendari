@@ -31,6 +31,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { usePermissions } from '@/hooks/use-permissions';
+import { confirmDiscard } from '@/lib/confirm-dialog';
 import {
     buildDocumentHeader,
     createSheet,
@@ -168,10 +169,10 @@ export default function OperasiChecklistCommissioningMesinIndex({
     const [newStatus, setNewStatus] = useState('ON');
 
     // Navigation filter helper
-    const visit = (patch: Partial<Props['filters']>) => {
+    const visit = async (patch: Partial<Props['filters']>) => {
         if (
             dirty &&
-            !window.confirm('Perubahan belum disimpan akan hilang. Lanjutkan?')
+            !(await confirmDiscard())
         ) {
             return;
         }

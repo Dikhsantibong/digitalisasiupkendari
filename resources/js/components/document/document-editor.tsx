@@ -23,6 +23,7 @@ import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useInMobileShell } from '@/hooks/use-mobile-module';
+import { confirmAction } from '@/lib/confirm-dialog';
 import { reportBook } from '@/lib/report-book';
 import type { DocumentGrid, GridCell } from '@/lib/spreadsheet';
 import { cn } from '@/lib/utils';
@@ -285,15 +286,18 @@ export function DocumentEditor({
         );
     };
 
-    const regenerate = () => {
+    const regenerate = async () => {
         if (!regenerateUrl) {
             return;
         }
 
         if (
-            !window.confirm(
-                'Muat ulang dokumen dari data & template terbaru? Perubahan manual yang tersimpan akan ditimpa.',
-            )
+            !(await confirmAction({
+                title: 'Muat ulang dokumen dari data & template terbaru?',
+                description: 'Perubahan manual yang tersimpan akan ditimpa.',
+                confirmLabel: 'Muat ulang',
+                destructive: true,
+            }))
         ) {
             return;
         }

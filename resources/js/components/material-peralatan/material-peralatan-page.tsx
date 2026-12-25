@@ -43,6 +43,7 @@ import {
     useCompactLayout,
     useSimplifiedMobileInput,
 } from '@/hooks/use-mobile-module';
+import { confirmDelete, confirmDiscard } from '@/lib/confirm-dialog';
 import { cn } from '@/lib/utils';
 import type { IdName } from '@/types';
 
@@ -242,11 +243,8 @@ export function MaterialPeralatanPage({
         setIsDirty(false);
     };
 
-    const visit = (patch: Partial<Props['filters']>) => {
-        if (
-            isDirty &&
-            !window.confirm('Perubahan belum disimpan akan hilang. Lanjutkan?')
-        ) {
+    const visit = async (patch: Partial<Props['filters']>) => {
+        if (isDirty && !(await confirmDiscard())) {
             return;
         }
 
@@ -384,7 +382,7 @@ export function MaterialPeralatanPage({
             },
         ]);
 
-    const handleDeleteItem = (category: Kategori, index: number) => {
+    const handleDeleteItem = async (category: Kategori, index: number) => {
         const item = (category === 'PERALATAN' ? peralatan : material)[index];
 
         if (!item.id) {
@@ -394,11 +392,14 @@ export function MaterialPeralatanPage({
         }
 
         const warning = isDirty
-            ? ' Perubahan lain yang belum disimpan akan hilang.'
-            : '';
+            ? 'Perubahan lain yang belum disimpan akan hilang.'
+            : undefined;
 
         if (
-            !window.confirm(`Hapus "${item.nama_item}" dari daftar?${warning}`)
+            !(await confirmDelete(
+                `Hapus "${item.nama_item}" dari daftar?`,
+                warning,
+            ))
         ) {
             return;
         }

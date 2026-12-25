@@ -39,6 +39,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useInputDraft } from '@/hooks/use-input-draft';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { usePermissions } from '@/hooks/use-permissions';
+import { confirmDelete, confirmLeaveDraft } from '@/lib/confirm-dialog';
 import { showValidationErrors } from '@/lib/form-errors';
 import { prepareImageFiles } from '@/lib/image-upload';
 import { downloadOperasi5s5rWorkbook } from '@/lib/operasi-5s5r-excel';
@@ -226,13 +227,8 @@ export default function K3Program5s5rInput({
         dirty,
     });
 
-    const visit = (patch: Partial<Props['filters']>) => {
-        if (
-            dirty &&
-            !window.confirm(
-                'Perubahan belum disimpan tetap tersimpan sebagai draft di perangkat ini. Lanjutkan?',
-            )
-        ) {
+    const visit = async (patch: Partial<Props['filters']>) => {
+        if (dirty && !(await confirmLeaveDraft())) {
             return;
         }
 
@@ -415,12 +411,13 @@ export default function K3Program5s5rInput({
         });
     };
 
-    const clearSlot = (slot: ShiftSlot) => {
+    const clearSlot = async (slot: ShiftSlot) => {
         if (
             !can_write ||
-            !window.confirm(
-                `Hapus seluruh isian 5S 5R tanggal ${slot.date_label}? Tekan Simpan untuk menyimpan perubahan.`,
-            )
+            !(await confirmDelete(
+                `Hapus seluruh isian 5S 5R tanggal ${slot.date_label}?`,
+                'Tekan Simpan untuk menyimpan perubahan.',
+            ))
         ) {
             return;
         }

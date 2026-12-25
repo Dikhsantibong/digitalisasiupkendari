@@ -12,6 +12,7 @@ import {
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { confirmDiscard } from '@/lib/confirm-dialog';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import operasiPengusahaan from '@/routes/operasi/pengusahaan';
@@ -257,13 +258,8 @@ export default function FjkIndex({
             ),
         );
 
-    const visit = (next: Partial<Filters>) => {
-        if (
-            dirty &&
-            !window.confirm(
-                'Perubahan belum disimpan. Pindah halaman dan buang perubahan?',
-            )
-        ) {
+    const visit = async (next: Partial<Filters>) => {
+        if (dirty && !(await confirmDiscard())) {
             return;
         }
 

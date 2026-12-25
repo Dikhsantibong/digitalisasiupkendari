@@ -21,6 +21,7 @@ import { FilePreviewThumb } from '@/components/ui/file-preview-thumb';
 import { Input } from '@/components/ui/input';
 import { useInputDraft } from '@/hooks/use-input-draft';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { confirmLeaveDraft } from '@/lib/confirm-dialog';
 import { showValidationErrors } from '@/lib/form-errors';
 import { prepareImageFiles } from '@/lib/image-upload';
 import {
@@ -177,13 +178,8 @@ export function LogistikJadwalSheetPage({
         dirty,
     });
 
-    const visit = (patch: Partial<Filters>) => {
-        if (
-            dirty &&
-            !window.confirm(
-                'Perubahan belum disimpan tetap tersimpan sebagai draft di perangkat ini. Lanjutkan?',
-            )
-        ) {
+    const visit = async (patch: Partial<Filters>) => {
+        if (dirty && !(await confirmLeaveDraft())) {
             return;
         }
 

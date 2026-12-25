@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\NotificationCategory;
 use App\Models\User;
 use App\Notifications\ReminderNotification;
+use App\Services\Broadcast\BroadcastRunner;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -60,10 +61,13 @@ class NotificationController extends Controller
     }
 
     /**
-     * The bell: unread count and the latest notifications.
+     * The bell: unread count and the latest notifications. Every open page asks
+     * for it once a minute, so it also keeps the broadcast going without a cron.
      */
-    public function feed(Request $request): JsonResponse
+    public function feed(Request $request, BroadcastRunner $broadcast): JsonResponse
     {
+        rescue(fn () => $broadcast->coverForScheduler());
+
         /** @var User $user */
         $user = $request->user();
 

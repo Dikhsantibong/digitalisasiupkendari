@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { confirmDiscard } from '@/lib/confirm-dialog';
 import { rowSummary } from '@/lib/mobile-row-summary';
 import { downloadSampleMonitoringWorkbook } from '@/lib/pdm-input-excel';
 import type { SampleColumn, SampleRekapRow, SampleSection } from '@/lib/pdm-input-excel';
@@ -67,8 +68,8 @@ export default function PdmSampleMonitoringInput({ unit, kop_lines, filters, opt
     const query = { unit_id: filters.unit_id, month: filters.month, year: filters.year };
     const touch = () => setDirty(true);
 
-    const visit = (patch: Partial<PdmInputFilters>) => {
-        if (dirty && !window.confirm('Perubahan belum disimpan akan hilang. Lanjutkan?')) {
+    const visit = async (patch: Partial<PdmInputFilters>) => {
+        if (dirty && !(await confirmDiscard())) {
             return;
         }
 
