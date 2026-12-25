@@ -30,6 +30,13 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
+import {
     Table,
     TableBody,
     TableCell,
@@ -43,6 +50,8 @@ import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import broadcast from '@/routes/admin/broadcast';
 import type { Tone } from '@/types';
+
+type UnitOption = { id: number; name: string };
 
 type TabKey = 'jadwal' | 'tujuan' | 'template' | 'riwayat';
 
@@ -69,12 +78,17 @@ type Schedule = {
     name: string;
     broadcast_template_id: number;
     template_name: string | null;
+    frequency: 'harian' | 'per_jam';
     send_time: string;
+    until_hour: number | null;
     days: number[];
     data_day: 'kemarin' | 'hari_ini';
+    per_unit: boolean;
+    unit_ids: number[];
     target_ids: number[];
     is_active: boolean;
     last_run_on: string | null;
+    last_run_hour: string | null;
 };
 
 type LogStatus = 'pending' | 'retry' | 'sent' | 'manual' | 'manual_done';
@@ -82,12 +96,14 @@ type LogStatus = 'pending' | 'retry' | 'sent' | 'manual' | 'manual_done';
 type Log = {
     id: number;
     target_name: string;
+    unit_name: string | null;
     destination: string;
     message: string;
     attempts: number;
     sent_via: string | null;
     error: string | null;
     data_date: string;
+    data_slot: string | null;
     status: LogStatus;
     status_label: string;
     sent_at: string | null;
@@ -115,11 +131,14 @@ type Props = {
     targets: Target[];
     schedules: Schedule[];
     logs: Log[];
-    units: { id: number; name: string }[];
+    units: UnitOption[];
+    /** Units with an active mesin: the ones a message per unit is sent for. */
+    data_unit_ids: number[];
     blocks: { key: string; label: string; description: string }[];
     placeholders: Record<string, string>;
     day_labels: Record<string, string>;
     data_days: Record<string, string>;
+    frequencies: Record<string, string>;
     target_types: Record<string, string>;
 };
 
@@ -131,8 +150,38 @@ const STATUS_TONE: Record<LogStatus, Tone> = {
     manual_done: 'neutral',
 };
 
-const SELECT_CLASS =
-    'h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs focus-visible:border-ring focus-visible:outline-none';
+/** The Laporan Data Engine block: sent every hour, one message per unit. */
+const HOURLY_BLOCK = '[[blok:data_engine]]';
+
+const HOURS = Array.from({ length: 24 }, (_, hour) =>
+    String(hour).padStart(2, '0'),
+);
+
+/** How many hours a per_jam schedule covers (past midnight when it ends earlier). */
+function hoursOf(schedule: Pick<Schedule, 'send_time' | 'until_hour'>) {
+    const from = Number(schedule.send_time.slice(0, 2));
+
+    return (((schedule.until_hour ?? 23) - from + 24) % 24) + 1;
+}
+
+/** How many messages one run of the schedule sends. */
+function messagesOf(
+    schedule: Pick<Schedule, 'target_ids' | 'per_unit' | 'unit_ids'>,
+    targets: Target[],
+    dataUnitIds: number[],
+) {
+    const units = schedule.unit_ids.length
+        ? schedule.unit_ids.filter((id) => dataUnitIds.includes(id)).length
+        : dataUnitIds.length;
+
+    return targets
+        .filter((t) => t.is_active && schedule.target_ids.includes(t.id))
+        .reduce(
+            (total, t) =>
+                total + (schedule.per_unit && t.unit_id === null ? units : 1),
+            0,
+        );
+}
 
 /** The Laravel XSRF cookie for a fetch POST (Inertia sends it the same way). */
 const xsrfToken = (): string =>
@@ -174,7 +223,7 @@ export default function BroadcastPage(props: Props) {
             <div className="flex flex-1 flex-col gap-5 p-4 md:p-6">
                 <PageHeader
                     title="Broadcast WhatsApp"
-                    description="Kirim laporan harian otomatis ke grup WhatsApp lewat Fonnte. Jika nomor diblokir atau terputus, pesan dialihkan ke nomor cadangan, lalu ke kirim manual."
+                    description="Kirim laporan harian atau per jam otomatis ke grup WhatsApp lewat Fonnte. Jika nomor diblokir atau terputus, pesan dialihkan ke nomor cadangan, lalu ke kirim manual."
                 />
 
                 <GatewayCard gateway={props.gateway} />
@@ -364,8 +413,11 @@ function SchedulesTab({
     schedules,
     templates,
     targets,
+    units,
+    data_unit_ids,
     day_labels,
     data_days,
+    frequencies,
 }: Props) {
     const [editing, setEditing] = useState<Schedule | 'new' | null>(null);
     const targetName = (id: number) =>
@@ -375,9 +427,9 @@ function SchedulesTab({
         <section className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-2">
                 <p className="text-sm text-muted-foreground">
-                    Jadwal dijalankan otomatis setiap hari pada jamnya (WITA).
-                    Jika server sempat mati di jam itu, pesan tetap dikirim
-                    sekali begitu server menyala di hari yang sama.
+                    Jadwal dijalankan otomatis pada jamnya (WITA). Jika server
+                    sempat mati, pesan harian tetap dikirim sekali di hari yang
+                    sama; pesan per jam dilanjutkan dari jam berikutnya.
                 </p>
                 <Button
                     type="button"
@@ -418,10 +470,25 @@ function SchedulesTab({
                                 <TableCell className="font-medium">
                                     {schedule.name}
                                     <div className="text-xs text-muted-foreground">
-                                        {data_days[schedule.data_day]}
+                                        {schedule.frequency === 'per_jam'
+                                            ? 'Data jam terakhir'
+                                            : data_days[schedule.data_day]}
+                                        {schedule.per_unit &&
+                                            ' · satu pesan per unit'}
                                     </div>
                                 </TableCell>
-                                <TableCell>{schedule.send_time} WITA</TableCell>
+                                <TableCell>
+                                    {schedule.frequency === 'per_jam' ? (
+                                        <>
+                                            Setiap jam
+                                            <div className="text-xs whitespace-nowrap text-muted-foreground">
+                                                {`${schedule.send_time}–${HOURS[schedule.until_hour ?? 23]}:${schedule.send_time.slice(3)} WITA`}
+                                            </div>
+                                        </>
+                                    ) : (
+                                        `${schedule.send_time} WITA`
+                                    )}
+                                </TableCell>
                                 <TableCell className="text-xs">
                                     {schedule.days.length === 0
                                         ? 'Setiap hari'
@@ -451,7 +518,8 @@ function SchedulesTab({
                                     </StatusBadge>
                                     {schedule.last_run_on && (
                                         <div className="mt-1 text-xs text-muted-foreground">
-                                            Terakhir {schedule.last_run_on}
+                                            Terakhir {schedule.last_run_on}{' '}
+                                            {schedule.last_run_hour}
                                         </div>
                                     )}
                                 </TableCell>
@@ -464,7 +532,7 @@ function SchedulesTab({
                                         onClick={() => {
                                             if (
                                                 window.confirm(
-                                                    `Kirim "${schedule.name}" sekarang ke ${schedule.target_ids.length} tujuan?`,
+                                                    `Kirim "${schedule.name}" sekarang? ${messagesOf(schedule, targets, data_unit_ids)} pesan ke ${schedule.target_ids.length} tujuan.`,
                                                 )
                                             ) {
                                                 router.post(
@@ -505,8 +573,12 @@ function SchedulesTab({
                     schedule={editing === 'new' ? null : editing}
                     templates={templates}
                     targets={targets}
+                    units={units.filter((unit) =>
+                        data_unit_ids.includes(unit.id),
+                    )}
                     dayLabels={day_labels}
                     dataDays={data_days}
+                    frequencies={frequencies}
                     onClose={() => setEditing(null)}
                 />
             )}
@@ -518,27 +590,71 @@ function ScheduleDialog({
     schedule,
     templates,
     targets,
+    units,
     dayLabels,
     dataDays,
+    frequencies,
     onClose,
 }: {
     schedule: Schedule | null;
     templates: Template[];
     targets: Target[];
+    units: UnitOption[];
     dayLabels: Record<string, string>;
     dataDays: Record<string, string>;
+    frequencies: Record<string, string>;
     onClose: () => void;
 }) {
+    // A new schedule starts with the timing its template is made for.
+    const timingFor = (
+        templateId: number,
+    ): Pick<Schedule, 'frequency' | 'send_time' | 'until_hour' | 'per_unit'> =>
+        templates.find((t) => t.id === templateId)?.body.includes(HOURLY_BLOCK)
+            ? {
+                  frequency: 'per_jam',
+                  send_time: '00:30',
+                  until_hour: 23,
+                  per_unit: true,
+              }
+            : {
+                  frequency: 'harian',
+                  send_time: '07:00',
+                  until_hour: null,
+                  per_unit: false,
+              };
     const [form, setForm] = useState({
+        ...timingFor(templates[0]?.id ?? 0),
+        ...(schedule && {
+            frequency: schedule.frequency,
+            send_time: schedule.send_time,
+            until_hour: schedule.until_hour,
+            per_unit: schedule.per_unit,
+        }),
         name: schedule?.name ?? '',
         broadcast_template_id:
             schedule?.broadcast_template_id ?? templates[0]?.id ?? 0,
-        send_time: schedule?.send_time ?? '07:00',
         days: schedule?.days ?? [],
         data_day: schedule?.data_day ?? 'kemarin',
+        unit_ids: schedule?.unit_ids ?? [],
         target_ids: schedule?.target_ids ?? [],
         is_active: schedule?.is_active ?? true,
     });
+    const hourly = form.frequency === 'per_jam';
+    const [fromHour, minute] = form.send_time.split(':');
+    const perRun = messagesOf(
+        form,
+        targets,
+        units.map((unit) => unit.id),
+    );
+    const perDay = perRun * (hourly ? hoursOf(form) : 1);
+    const setMinute = (value: string) => {
+        const next = Math.min(59, Math.max(0, Math.trunc(Number(value)) || 0));
+
+        setForm({
+            ...form,
+            send_time: `${fromHour}:${String(next).padStart(2, '0')}`,
+        });
+    };
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [saving, setSaving] = useState(false);
 
@@ -569,14 +685,13 @@ function ScheduleDialog({
 
     return (
         <Dialog open onOpenChange={(open) => !open && onClose()}>
-            <DialogContent className="sm:max-w-xl">
+            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
                 <DialogHeader>
                     <DialogTitle>
                         {schedule ? 'Ubah Jadwal' : 'Tambah Jadwal'}
                     </DialogTitle>
                     <DialogDescription>
-                        Template dikirim ke tujuan yang dipilih setiap hari pada
-                        jam ini (WITA).
+                        Template dikirim otomatis ke tujuan yang dipilih (WITA).
                     </DialogDescription>
                 </DialogHeader>
                 <div className="grid gap-3">
@@ -589,66 +704,133 @@ function ScheduleDialog({
                             placeholder="mis. Laporan harian pagi"
                         />
                     </Field>
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid gap-3 sm:grid-cols-2">
                         <Field
                             label="Template"
                             error={errors.broadcast_template_id}
                         >
-                            <select
-                                className={SELECT_CLASS}
-                                value={form.broadcast_template_id}
-                                onChange={(e) =>
+                            <Dropdown
+                                value={String(form.broadcast_template_id)}
+                                options={templates.map((t) => [
+                                    String(t.id),
+                                    t.is_active
+                                        ? t.name
+                                        : `${t.name} (nonaktif)`,
+                                ])}
+                                onChange={(value) =>
                                     setForm({
                                         ...form,
-                                        broadcast_template_id: Number(
-                                            e.target.value,
-                                        ),
+                                        broadcast_template_id: Number(value),
+                                        ...(!schedule &&
+                                            timingFor(Number(value))),
                                     })
                                 }
-                            >
-                                {templates.map((t) => (
-                                    <option key={t.id} value={t.id}>
-                                        {t.name}
-                                        {t.is_active ? '' : ' (nonaktif)'}
-                                    </option>
-                                ))}
-                            </select>
+                            />
                         </Field>
-                        <Field
-                            label="Jam kirim (WITA)"
-                            error={errors.send_time}
-                        >
-                            <Input
-                                type="time"
-                                value={form.send_time}
-                                onChange={(e) =>
+                        <Field label="Frekuensi" error={errors.frequency}>
+                            <Dropdown
+                                value={form.frequency}
+                                options={Object.entries(frequencies)}
+                                onChange={(value) =>
                                     setForm({
                                         ...form,
-                                        send_time: e.target.value,
+                                        frequency:
+                                            value as Schedule['frequency'],
                                     })
                                 }
                             />
                         </Field>
                     </div>
-                    <Field label="Data yang dikirim" error={errors.data_day}>
-                        <select
-                            className={SELECT_CLASS}
-                            value={form.data_day}
-                            onChange={(e) =>
-                                setForm({
-                                    ...form,
-                                    data_day: e.target
-                                        .value as Schedule['data_day'],
-                                })
-                            }
-                        >
-                            {Object.entries(dataDays).map(([value, label]) => (
-                                <option key={value} value={value}>
-                                    {label}
-                                </option>
-                            ))}
-                        </select>
-                    </Field>
+                    {hourly ? (
+                        <div>
+                            <div className="grid grid-cols-3 gap-3">
+                                <Field
+                                    label="Dari jam"
+                                    error={errors.send_time}
+                                >
+                                    <Dropdown
+                                        value={fromHour}
+                                        options={HOURS.map((h) => [
+                                            h,
+                                            `${h}.00`,
+                                        ])}
+                                        onChange={(value) =>
+                                            setForm({
+                                                ...form,
+                                                send_time: `${value}:${minute}`,
+                                            })
+                                        }
+                                    />
+                                </Field>
+                                <Field
+                                    label="Sampai jam"
+                                    error={errors.until_hour}
+                                >
+                                    <Dropdown
+                                        value={HOURS[form.until_hour ?? 23]}
+                                        options={HOURS.map((h) => [
+                                            h,
+                                            `${h}.00`,
+                                        ])}
+                                        onChange={(value) =>
+                                            setForm({
+                                                ...form,
+                                                until_hour: Number(value),
+                                            })
+                                        }
+                                    />
+                                </Field>
+                                <Field label="Menit ke-">
+                                    <Input
+                                        type="number"
+                                        min={0}
+                                        max={59}
+                                        value={Number(minute)}
+                                        onChange={(e) =>
+                                            setMinute(e.target.value)
+                                        }
+                                    />
+                                </Field>
+                            </div>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                                {`Contoh: pukul 14.${minute} mengirim data logsheet jam 14.00. Beri waktu operator mengisi jam itu lebih dulu.`}
+                            </p>
+                        </div>
+                    ) : (
+                        <div className="grid grid-cols-2 gap-3">
+                            <Field
+                                label="Jam kirim (WITA)"
+                                error={errors.send_time}
+                            >
+                                <Input
+                                    type="time"
+                                    value={form.send_time}
+                                    onChange={(e) =>
+                                        setForm({
+                                            ...form,
+                                            send_time: e.target.value,
+                                        })
+                                    }
+                                />
+                            </Field>
+                            <Field
+                                label="Data yang dikirim"
+                                error={errors.data_day}
+                            >
+                                <Dropdown
+                                    value={form.data_day}
+                                    options={Object.entries(dataDays)}
+                                    onChange={(value) =>
+                                        setForm({
+                                            ...form,
+                                            data_day:
+                                                value as Schedule['data_day'],
+                                        })
+                                    }
+                                />
+                            </Field>
+                        </div>
+                    )}
                     <Field
                         label="Hari (kosongkan = setiap hari)"
                         error={errors.days}
@@ -708,6 +890,54 @@ function ScheduleDialog({
                             ))}
                         </div>
                     </Field>
+                    <label className="flex items-center gap-2 text-sm">
+                        <Checkbox
+                            checked={form.per_unit}
+                            onCheckedChange={(checked) =>
+                                setForm({
+                                    ...form,
+                                    per_unit: checked === true,
+                                })
+                            }
+                        />
+                        Satu pesan per unit
+                    </label>
+                    {form.per_unit && (
+                        <Field
+                            label="Unit yang dikirim (kosongkan = semua unit)"
+                            error={errors.unit_ids}
+                        >
+                            <div className="grid max-h-44 gap-1.5 overflow-y-auto rounded-md border border-border p-2 sm:grid-cols-2">
+                                {units.map((unit) => (
+                                    <label
+                                        key={unit.id}
+                                        className="flex items-center gap-2 text-sm"
+                                    >
+                                        <Checkbox
+                                            checked={form.unit_ids.includes(
+                                                unit.id,
+                                            )}
+                                            onCheckedChange={() =>
+                                                setForm({
+                                                    ...form,
+                                                    unit_ids: toggle(
+                                                        form.unit_ids,
+                                                        unit.id,
+                                                    ),
+                                                })
+                                            }
+                                        />
+                                        {unit.name}
+                                    </label>
+                                ))}
+                            </div>
+                        </Field>
+                    )}
+                    {perDay > 1 && (
+                        <p className="rounded-md bg-secondary px-3 py-2 text-xs text-muted-foreground">
+                            {`${hourly ? `${perRun} pesan setiap jam, ` : ''}${perDay} pesan sehari, ± ${(perDay * 30).toLocaleString('id-ID')} per 30 hari. Pastikan kuota paket Fonnte mencukupi.`}
+                        </p>
+                    )}
                     <label className="flex items-center gap-2 text-sm">
                         <Checkbox
                             checked={form.is_active}
@@ -845,7 +1075,7 @@ function TargetDialog({
     onClose,
 }: {
     target: Target | null;
-    units: { id: number; name: string }[];
+    units: UnitOption[];
     types: Record<string, string>;
     canFetchGroups: boolean;
     onClose: () => void;
@@ -864,14 +1094,19 @@ function TargetDialog({
     );
     const [loadingGroups, setLoadingGroups] = useState(false);
 
-    const fetchGroups = async () => {
+    const fetchGroups = async (refresh: boolean) => {
         setLoadingGroups(true);
 
         try {
-            const response = await fetch(broadcast.groups().url, {
-                headers: { Accept: 'application/json' },
-                credentials: 'same-origin',
-            });
+            const response = await fetch(
+                broadcast.groups(
+                    refresh ? { query: { perbarui: 1 } } : undefined,
+                ).url,
+                {
+                    headers: { Accept: 'application/json' },
+                    credentials: 'same-origin',
+                },
+            );
             const data = (await response.json()) as {
                 groups: { id: string; name: string }[];
                 error?: string;
@@ -927,22 +1162,16 @@ function TargetDialog({
                         />
                     </Field>
                     <Field label="Jenis" error={errors.type}>
-                        <select
-                            className={SELECT_CLASS}
+                        <Dropdown
                             value={form.type}
-                            onChange={(e) =>
+                            options={Object.entries(types)}
+                            onChange={(value) =>
                                 setForm({
                                     ...form,
-                                    type: e.target.value as Target['type'],
+                                    type: value as Target['type'],
                                 })
                             }
-                        >
-                            {Object.entries(types).map(([value, label]) => (
-                                <option key={value} value={value}>
-                                    {label}
-                                </option>
-                            ))}
-                        </select>
+                        />
                     </Field>
                     <Field
                         label={
@@ -970,7 +1199,7 @@ function TargetDialog({
                                 <Button
                                     type="button"
                                     variant="outline"
-                                    onClick={fetchGroups}
+                                    onClick={() => fetchGroups(false)}
                                     disabled={loadingGroups}
                                     className="shrink-0 gap-1.5"
                                 >
@@ -1011,27 +1240,30 @@ function TargetDialog({
                                 ))}
                             </div>
                         )}
+                        {groups && (
+                            <p className="mt-1 text-xs text-muted-foreground">
+                                Grupnya tidak ada?{' '}
+                                <button
+                                    type="button"
+                                    onClick={() => fetchGroups(true)}
+                                    disabled={loadingGroups}
+                                    className="cursor-pointer font-medium text-primary underline underline-offset-2 disabled:opacity-50"
+                                >
+                                    Perbarui daftar dari WhatsApp
+                                </button>{' '}
+                                setelah nomor broadcast masuk grup itu. Jangan
+                                terlalu sering, nomor bisa diblokir.
+                            </p>
+                        )}
                     </Field>
                     <Field label="Data unit" error={errors.unit_id}>
-                        <select
-                            className={SELECT_CLASS}
-                            value={form.unit_id ?? ''}
-                            onChange={(e) =>
-                                setForm({
-                                    ...form,
-                                    unit_id: e.target.value
-                                        ? Number(e.target.value)
-                                        : null,
-                                })
+                        <UnitDropdown
+                            units={units}
+                            value={form.unit_id}
+                            onChange={(unit_id) =>
+                                setForm({ ...form, unit_id })
                             }
-                        >
-                            <option value="">Semua unit</option>
-                            {units.map((unit) => (
-                                <option key={unit.id} value={unit.id}>
-                                    {unit.name}
-                                </option>
-                            ))}
-                        </select>
+                        />
                     </Field>
                     <label className="flex items-center gap-2 text-sm">
                         <Checkbox
@@ -1168,7 +1400,7 @@ function TemplateDialog({
     onClose,
 }: {
     template: Template | null;
-    units: { id: number; name: string }[];
+    units: UnitOption[];
     blocks: Props['blocks'];
     placeholders: Record<string, string>;
     onClose: () => void;
@@ -1184,6 +1416,7 @@ function TemplateDialog({
     const [previewUnit, setPreviewUnit] = useState<number | null>(null);
     const [preview, setPreview] = useState<string | null>(null);
     const [previewing, setPreviewing] = useState(false);
+    const hourly = form.body.includes(HOURLY_BLOCK);
 
     const insert = (text: string) =>
         setForm({ ...form, body: `${form.body}${text}` });
@@ -1200,7 +1433,11 @@ function TemplateDialog({
                     'X-XSRF-TOKEN': xsrfToken(),
                 },
                 credentials: 'same-origin',
-                body: JSON.stringify({ body: form.body, unit_id: previewUnit }),
+                body: JSON.stringify({
+                    body: form.body,
+                    unit_id: previewUnit,
+                    last_hour: hourly,
+                }),
             });
             const data = (await response.json()) as { message?: string };
 
@@ -1349,24 +1586,13 @@ function TemplateDialog({
                                 <Label className="text-xs">
                                     Pratinjau untuk unit
                                 </Label>
-                                <select
-                                    className={cn(SELECT_CLASS, 'mt-1')}
-                                    value={previewUnit ?? ''}
-                                    onChange={(e) =>
-                                        setPreviewUnit(
-                                            e.target.value
-                                                ? Number(e.target.value)
-                                                : null,
-                                        )
-                                    }
-                                >
-                                    <option value="">Semua unit</option>
-                                    {units.map((unit) => (
-                                        <option key={unit.id} value={unit.id}>
-                                            {unit.name}
-                                        </option>
-                                    ))}
-                                </select>
+                                <div className="mt-1">
+                                    <UnitDropdown
+                                        units={units}
+                                        value={previewUnit}
+                                        onChange={setPreviewUnit}
+                                    />
+                                </div>
                             </div>
                             <Button
                                 type="button"
@@ -1389,7 +1615,8 @@ function TemplateDialog({
                             </pre>
                         )}
                         <p className="text-xs text-muted-foreground">
-                            Pratinjau memakai data kemarin.
+                            Pratinjau memakai data{' '}
+                            {hourly ? 'jam terakhir hari ini' : 'kemarin'}.
                         </p>
                     </div>
                 </div>
@@ -1415,7 +1642,7 @@ function LogsTab({ logs }: { logs: Log[] }) {
     const copy = async (log: Log) => {
         if (await copyText(log.message)) {
             toast.success(
-                `Pesan untuk ${log.target_name} disalin. Tempel di grupnya.`,
+                `Pesan untuk ${log.target_name}${log.unit_name ? ` (${log.unit_name})` : ''} disalin. Tempel di grupnya.`,
             );
         } else {
             toast.error('Gagal menyalin. Coba lagi.');
@@ -1428,7 +1655,8 @@ function LogsTab({ logs }: { logs: Log[] }) {
                 Pesan berstatus <b>Perlu dikirim manual</b> tidak dapat dikirim
                 otomatis. Salin pesannya, tempel di grup, lalu tandai sudah
                 dikirim. Setelah nomor tersambung lagi, pesan juga bisa dikirim
-                ulang. Daftar ini menampilkan 100 pesan terakhir.
+                ulang. Daftar ini menampilkan 100 pesan terakhir dan yang masih
+                perlu dikirim manual.
             </p>
             <div className="rounded-md border border-border">
                 <Table>
@@ -1454,9 +1682,14 @@ function LogsTab({ logs }: { logs: Log[] }) {
                                     </TableCell>
                                     <TableCell className="font-medium">
                                         {log.target_name}
+                                        {log.unit_name && (
+                                            <div className="text-xs font-normal text-muted-foreground">
+                                                {log.unit_name}
+                                            </div>
+                                        )}
                                     </TableCell>
-                                    <TableCell className="text-xs">
-                                        {log.data_date}
+                                    <TableCell className="text-xs whitespace-nowrap">
+                                        {log.data_date} {log.data_slot}
                                     </TableCell>
                                     <TableCell>
                                         <StatusBadge
@@ -1565,6 +1798,58 @@ function LogsTab({ logs }: { logs: Log[] }) {
                 </Table>
             </div>
         </section>
+    );
+}
+
+function Dropdown({
+    value,
+    options,
+    onChange,
+}: {
+    value: string;
+    options: [string, string][];
+    onChange: (value: string) => void;
+}) {
+    return (
+        <Select value={value} onValueChange={onChange}>
+            <SelectTrigger className="w-full">
+                <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+                {options.map(([key, label]) => (
+                    <SelectItem key={key} value={key}>
+                        {label}
+                    </SelectItem>
+                ))}
+            </SelectContent>
+        </Select>
+    );
+}
+
+/** One unit, or every unit (null). */
+function UnitDropdown({
+    units,
+    value,
+    onChange,
+}: {
+    units: UnitOption[];
+    value: number | null;
+    onChange: (value: number | null) => void;
+}) {
+    return (
+        <Dropdown
+            value={value === null ? 'semua' : String(value)}
+            options={[
+                ['semua', 'Semua unit'],
+                ...units.map((unit): [string, string] => [
+                    String(unit.id),
+                    unit.name,
+                ]),
+            ]}
+            onChange={(next) =>
+                onChange(next === 'semua' ? null : Number(next))
+            }
+        />
     );
 }
 

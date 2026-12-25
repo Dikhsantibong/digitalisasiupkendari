@@ -21,6 +21,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -54,29 +55,47 @@ class BroadcastController extends Controller
                 ->map(fn (BroadcastTarget $t): array => [...$t->only(['id', 'name', 'type', 'destination', 'unit_id', 'is_active']), 'unit_name' => $t->unit?->name])->all(),
             'schedules' => BroadcastSchedule::query()->with(['template:id,name', 'targets:id'])->orderBy('send_time')->get()
                 ->map(fn (BroadcastSchedule $s): array => [
-                    ...$s->only(['id', 'name', 'broadcast_template_id', 'send_time', 'data_day', 'is_active']),
+                    ...$s->only(['id', 'name', 'broadcast_template_id', 'frequency', 'send_time', 'until_hour', 'data_day', 'per_unit', 'is_active']),
                     'days' => array_map('intval', $s->days ?? []),
+                    'unit_ids' => array_map('intval', $s->unit_ids ?? []),
                     'template_name' => $s->template?->name,
                     'target_ids' => $s->targets->pluck('id')->all(),
                     'last_run_on' => $s->last_run_on?->toDateString(),
+                    'last_run_hour' => $s->isHourly() && $s->last_run_hour !== null ? substr($s->last_run_hour, 11).':00' : null,
                 ])->all(),
-            'logs' => BroadcastLog::query()->latest('id')->limit(100)->get()
-                ->map(fn (BroadcastLog $log): array => [
-                    ...$log->only(['id', 'target_name', 'destination', 'message', 'attempts', 'sent_via', 'error']),
-                    'data_date' => $log->data_date->toDateString(),
-                    'status' => $log->status->value,
-                    'status_label' => $log->status->label(),
-                    'sent_at' => $log->sent_at?->timezone(config('wa_broadcast.timezone'))->format('d/m/Y H:i'),
-                    'created_at' => $log->created_at?->timezone(config('wa_broadcast.timezone'))->format('d/m/Y H:i'),
-                    'next_attempt_at' => $log->next_attempt_at?->timezone(config('wa_broadcast.timezone'))->format('d/m/Y H:i'),
-                ])->all(),
+            'logs' => $this->recentLogs()->map(fn (BroadcastLog $log): array => [
+                ...$log->only(['id', 'target_name', 'unit_name', 'destination', 'data_slot', 'message', 'attempts', 'sent_via', 'error']),
+                'data_date' => $log->data_date->toDateString(),
+                'status' => $log->status->value,
+                'status_label' => $log->status->label(),
+                'sent_at' => $log->sent_at?->timezone(config('wa_broadcast.timezone'))->format('d/m/Y H:i'),
+                'created_at' => $log->created_at?->timezone(config('wa_broadcast.timezone'))->format('d/m/Y H:i'),
+                'next_attempt_at' => $log->next_attempt_at?->timezone(config('wa_broadcast.timezone'))->format('d/m/Y H:i'),
+            ])->all(),
             'units' => Unit::query()->where('is_active', true)->orderBy('name')->get(['id', 'name'])->all(),
+            'data_unit_ids' => BroadcastContext::unitsWithData()->pluck('id')->all(),
             'blocks' => collect($this->composer->blocks())->map(fn (BroadcastBlock $b): array => ['key' => $b->key(), 'label' => $b->label(), 'description' => $b->description()])->values()->all(),
             'placeholders' => $this->composer->placeholders(),
             'day_labels' => BroadcastSchedule::DAY_LABELS,
             'data_days' => BroadcastSchedule::DATA_DAYS,
+            'frequencies' => BroadcastSchedule::FREQUENCIES,
             'target_types' => BroadcastTarget::TYPES,
         ]);
+    }
+
+    /**
+     * The last 100 messages, plus older ones still waiting to be sent by hand:
+     * a schedule per jam fills 100 rows within hours.
+     *
+     * @return Collection<int, BroadcastLog>
+     */
+    private function recentLogs(): Collection
+    {
+        $ids = BroadcastLog::query()->latest('id')->limit(100)->pluck('id')
+            ->merge(BroadcastLog::query()->where('status', BroadcastStatus::Manual)->latest('id')->limit(50)->pluck('id'))
+            ->unique();
+
+        return BroadcastLog::query()->whereIn('id', $ids)->latest('id')->get();
     }
 
     public function status(Request $request): JsonResponse
@@ -86,7 +105,7 @@ class BroadcastController extends Controller
         return response()->json($this->gateways->status(checkDevices: true));
     }
 
-    /** WhatsApp groups the main number is in (to pick a destination id). */
+    /** WhatsApp groups the main number is in (to pick a destination id); `perbarui` asks WhatsApp again. */
     public function groups(Request $request): JsonResponse
     {
         $this->guard($request);
@@ -96,7 +115,7 @@ class BroadcastController extends Controller
         }
 
         try {
-            return response()->json(['groups' => $this->gateways->fonnte($request->string('nomor')->toString() === 'cadangan' ? 'cadangan' : 'utama')->groups()]);
+            return response()->json(['groups' => $this->gateways->fonnte($request->string('nomor')->toString() === 'cadangan' ? 'cadangan' : 'utama')->groups($request->boolean('perbarui'))]);
         } catch (Throwable $e) {
             return response()->json(['groups' => [], 'error' => $e->getMessage()], 422);
         }
@@ -109,12 +128,17 @@ class BroadcastController extends Controller
             'body' => ['required', 'string', 'max:20000'],
             'unit_id' => ['nullable', 'integer', 'exists:units,id'],
             'date' => ['nullable', 'date_format:Y-m-d'],
+            // The data of the last whole hour, as a schedule per jam sends it.
+            'last_hour' => ['boolean'],
         ]);
 
-        $date = isset($data['date']) ? Carbon::parse($data['date'], config('wa_broadcast.timezone')) : Carbon::now(config('wa_broadcast.timezone'))->subDay();
+        $now = Carbon::now(config('wa_broadcast.timezone'));
+        [$date, $slot] = $request->boolean('last_hour')
+            ? BroadcastContext::lastHour($now)
+            : [isset($data['date']) ? Carbon::parse($data['date'], config('wa_broadcast.timezone')) : $now->copy()->subDay(), null];
         $unit = isset($data['unit_id']) ? Unit::query()->find($data['unit_id']) : null;
 
-        return response()->json(['message' => $this->composer->compose($data['body'], new BroadcastContext($date->startOfDay(), $unit))]);
+        return response()->json(['message' => $this->composer->compose($data['body'], new BroadcastContext($date->startOfDay(), $unit, $slot))]);
     }
 
     public function storeTemplate(Request $request): RedirectResponse
@@ -273,7 +297,9 @@ class BroadcastController extends Controller
             'is_active' => ['boolean'],
         ], [
             'destination.regex' => $request->input('type') === 'group'
-                ? 'ID grup harus berformat angka@g.us (ambil dari tombol "Ambil daftar grup").'
+                ? (str_contains((string) $request->input('destination'), 'chat.whatsapp.com')
+                    ? 'Tautan undangan bukan ID grup. Masukkan nomor broadcast ke grup itu, lalu pilih grupnya dari tombol "Ambil daftar grup".'
+                    : 'ID grup harus berformat angka@g.us (ambil dari tombol "Ambil daftar grup").')
                 : 'Nomor WhatsApp hanya angka, mis. 081234567890.',
         ]);
 
@@ -288,7 +314,12 @@ class BroadcastController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'broadcast_template_id' => ['required', 'integer', 'exists:broadcast_templates,id'],
+            'frequency' => ['sometimes', Rule::in(array_keys(BroadcastSchedule::FREQUENCIES))],
             'send_time' => ['required', 'date_format:H:i'],
+            'until_hour' => ['nullable', 'integer', 'between:0,23'],
+            'per_unit' => ['sometimes', 'boolean'],
+            'unit_ids' => ['nullable', 'array'],
+            'unit_ids.*' => ['integer', 'exists:units,id'],
             'days' => ['nullable', 'array'],
             'days.*' => ['integer', 'between:1,7'],
             'data_day' => ['required', Rule::in(array_keys(BroadcastSchedule::DATA_DAYS))],
@@ -299,13 +330,20 @@ class BroadcastController extends Controller
 
         $days = array_values(array_unique(array_map('intval', $data['days'] ?? [])));
         sort($days);
+        $hourly = ($data['frequency'] ?? null) === BroadcastSchedule::HOURLY;
+        $perUnit = (bool) ($data['per_unit'] ?? false);
 
         return [[
             'name' => $data['name'],
             'broadcast_template_id' => $data['broadcast_template_id'],
+            'frequency' => $hourly ? BroadcastSchedule::HOURLY : 'harian',
             'send_time' => $data['send_time'],
+            'until_hour' => $hourly ? ($data['until_hour'] ?? 23) : null,
             'days' => $days === [] || count($days) === 7 ? null : $days,
-            'data_day' => $data['data_day'],
+            // Per jam always carries the last whole hour.
+            'data_day' => $hourly ? 'hari_ini' : $data['data_day'],
+            'per_unit' => $perUnit,
+            'unit_ids' => $perUnit && ! empty($data['unit_ids']) ? array_values(array_unique(array_map('intval', $data['unit_ids']))) : null,
             'is_active' => (bool) ($data['is_active'] ?? true),
         ], array_map('intval', $data['target_ids'])];
     }

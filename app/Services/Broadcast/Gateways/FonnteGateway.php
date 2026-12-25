@@ -4,6 +4,7 @@ namespace App\Services\Broadcast\Gateways;
 
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Throwable;
@@ -22,6 +23,9 @@ class FonnteGateway implements WhatsappGateway
 
     /** Reasons meaning this message can never be sent. */
     private const PERMANENT_REASONS = ['target invalid', 'input invalid', 'json format invalid', 'url invalid', 'file'];
+
+    /** Pause between two refreshes of the group list. */
+    public const REFRESH_MINUTES = 10;
 
     public function __construct(
         private readonly string $label,
@@ -71,19 +75,29 @@ class FonnteGateway implements WhatsappGateway
     }
 
     /**
-     * WhatsApp groups the number is in: refreshes Fonnte's list first
-     * (/fetch-group), then reads it (/get-whatsapp-group).
+     * WhatsApp groups the number is in, from the list Fonnte keeps
+     * (/get-whatsapp-group). Only $refresh asks WhatsApp again (/fetch-group):
+     * Fonnte warns that calling it repeatedly gets a number banned, so it is
+     * for a number that just joined a group, or that has no list yet.
      *
      * @return list<array{id: string, name: string}>
      */
-    public function groups(): array
+    public function groups(bool $refresh = false): array
     {
         if (blank($this->token)) {
             throw new \RuntimeException("Token Fonnte nomor {$this->label} belum diatur.");
         }
 
-        rescue(fn () => $this->client($this->token)->post('/fetch-group'), report: false);
+        if ($refresh) {
+            $this->refreshGroups();
+        }
+
         $body = (array) $this->client($this->token)->post('/get-whatsapp-group')->json();
+
+        if (! $refresh && ($body['status'] ?? false) !== true && Str::contains(Str::lower((string) ($body['detail'] ?? $body['reason'] ?? '')), 'no whatsapp group')) {
+            $this->refreshGroups();
+            $body = (array) $this->client($this->token)->post('/get-whatsapp-group')->json();
+        }
 
         if (($body['status'] ?? false) !== true) {
             throw new \RuntimeException((string) ($body['detail'] ?? $body['reason'] ?? 'Gagal mengambil daftar grup.'));
@@ -94,6 +108,24 @@ class FonnteGateway implements WhatsappGateway
             ->filter(fn (array $group): bool => $group['id'] !== '')
             ->values()
             ->all();
+    }
+
+    /** Fonnte reads the number's groups from WhatsApp again, at most once per REFRESH_MINUTES. */
+    private function refreshGroups(): void
+    {
+        $key = "fonnte-fetch-group-{$this->label}";
+
+        if (! Cache::add($key, true, now()->addMinutes(self::REFRESH_MINUTES))) {
+            throw new \RuntimeException('Daftar grup baru saja diperbarui. Tunggu '.self::REFRESH_MINUTES.' menit sebelum memperbarui lagi, agar nomor tidak diblokir WhatsApp.');
+        }
+
+        $body = (array) $this->client($this->token)->timeout(60)->post('/fetch-group')->json();
+
+        if (($body['status'] ?? false) !== true) {
+            Cache::forget($key);
+
+            throw new \RuntimeException('Gagal memperbarui daftar grup: '.($body['detail'] ?? $body['reason'] ?? 'Fonnte tidak menjawab.'));
+        }
     }
 
     /**

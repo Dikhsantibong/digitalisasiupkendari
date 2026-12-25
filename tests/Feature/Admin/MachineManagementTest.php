@@ -127,7 +127,7 @@ class MachineManagementTest extends TestCase
             'unit_id' => $unit->id, 'name' => 'MIRRLEES #4', 'is_active' => '1', 'capacity_kw' => '2000',
             'tahun_operasi' => '1984', 'trafo_merk' => 'UNINDO', 'trafo_tegangan' => '20/6,3', 'trafo_kapasitas_kva' => '2500',
             'sistem' => 'SUB SISTEM KENDARI', 'tegangan_jaringan' => 'TM', 'daya_mampu_gross_kw' => '1300', 'daya_mampu_netto_kw' => '1250',
-            'status_pembangkit' => 'NO', 'slo_expired_at' => '2027-03-31',
+            'daya_mampu_pasok_kw' => '1200', 'status_pembangkit' => 'NO', 'slo_expired_at' => '2027-03-31',
         ];
 
         $this->actingAs($this->userWithRole(RoleName::SuperAdmin))
@@ -140,10 +140,12 @@ class MachineManagementTest extends TestCase
             $machine->tegangan_jaringan, $machine->daya_mampu_gross_kw, $machine->daya_mampu_netto_kw, $machine->status_pembangkit, $machine->slo_expired_at->toDateString(),
         ]);
 
+        $this->assertSame('1200.000', $machine->daya_mampu_pasok_kw);
+
         // All optional; a bad value is refused.
         $this->actingAs($this->userWithRole(RoleName::SuperAdmin))
-            ->post(route('admin.machines.store'), [...$payload, 'name' => 'X', 'tahun_operasi' => '1800', 'daya_mampu_gross_kw' => '-1', 'slo_expired_at' => 'bukan tanggal'])
-            ->assertSessionHasErrors(['tahun_operasi', 'daya_mampu_gross_kw', 'slo_expired_at']);
+            ->post(route('admin.machines.store'), [...$payload, 'name' => 'X', 'tahun_operasi' => '1800', 'daya_mampu_gross_kw' => '-1', 'daya_mampu_pasok_kw' => '-1', 'slo_expired_at' => 'bukan tanggal'])
+            ->assertSessionHasErrors(['tahun_operasi', 'daya_mampu_gross_kw', 'daya_mampu_pasok_kw', 'slo_expired_at']);
         $this->actingAs($this->userWithRole(RoleName::SuperAdmin))
             ->post(route('admin.machines.store'), ['unit_id' => $unit->id, 'name' => 'MAK #9', 'is_active' => '1'])
             ->assertSessionHasNoErrors();

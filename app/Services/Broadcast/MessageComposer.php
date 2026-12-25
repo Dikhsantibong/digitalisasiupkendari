@@ -4,14 +4,16 @@ namespace App\Services\Broadcast;
 
 use App\Models\BroadcastTemplate;
 use App\Services\Broadcast\Blocks\BroadcastBlock;
+use App\Services\Broadcast\Blocks\DataEngineBlock;
 use App\Services\Broadcast\Blocks\StatusMesinBlock;
 use App\Support\Indonesian;
 use Throwable;
 
 /**
  * Turns a template into the message text for a date and unit:
- * - {tanggal} 20/12/2026, {tanggal_panjang} Minggu, 20 Desember 2026, {hari},
- *   {bulan}, {tahun}, {unit}, {jam_kirim};
+ * - {tanggal} 20/12/2026, {tanggal_teks} 20 Desember 2026, {tanggal_panjang}
+ *   Minggu, 20 Desember 2026, {hari}, {bulan}, {tahun}, {unit}, {jam} (hour of
+ *   the data, 14.00), {jam_kirim};
  * - [[blok:key]] → the block's text ({@see BroadcastBlock}). An unknown key is
  *   left visible as "[blok key tidak dikenal]"; a block that fails writes
  *   "(data … gagal dimuat)" instead of stopping the whole message.
@@ -21,6 +23,7 @@ class MessageComposer
     /** @var list<class-string<BroadcastBlock>> */
     public const BLOCKS = [
         StatusMesinBlock::class,
+        DataEngineBlock::class,
     ];
 
     /**
@@ -43,11 +46,13 @@ class MessageComposer
     {
         return [
             '{tanggal}' => 'Tanggal data, mis. 20/12/2026',
+            '{tanggal_teks}' => 'mis. 20 Desember 2026',
             '{tanggal_panjang}' => 'mis. Minggu, 20 Desember 2026',
             '{hari}' => 'Nama hari tanggal data',
             '{bulan}' => 'Nama bulan tanggal data',
             '{tahun}' => 'Tahun tanggal data',
             '{unit}' => 'Nama unit tujuan (atau "Semua Unit")',
+            '{jam}' => 'Jam data (WITA), mis. 14.00',
             '{jam_kirim}' => 'Jam pesan disusun (WITA)',
         ];
     }
@@ -61,11 +66,13 @@ class MessageComposer
 
         $text = strtr($body, [
             '{tanggal}' => $date->format('d/m/Y'),
+            '{tanggal_teks}' => "{$date->day} {$bulan} {$date->year}",
             '{tanggal_panjang}' => "{$hari}, {$date->day} {$bulan} {$date->year}",
             '{hari}' => $hari,
             '{bulan}' => $bulan,
             '{tahun}' => (string) $date->year,
             '{unit}' => $context->unit?->name ?? 'Semua Unit',
+            '{jam}' => str_replace(':', '.', $context->hour()),
             '{jam_kirim}' => now(config('wa_broadcast.timezone'))->format('H:i'),
         ]);
 
@@ -87,6 +94,6 @@ class MessageComposer
             }
         }, $text);
 
-        return trim((string) preg_replace("/\n{3,}/", "\n\n", $text));
+        return trim((string) preg_replace("/\n{4,}/", "\n\n\n", $text));
     }
 }

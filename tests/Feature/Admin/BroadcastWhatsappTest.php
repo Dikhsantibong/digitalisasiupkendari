@@ -210,7 +210,7 @@ class BroadcastWhatsappTest extends TestCase
         $unit = Unit::factory()->create(['name' => 'PLTD Poasia']);
 
         $this->actingAs($this->admin)->post(route('admin.broadcast.templates.store'), ['name' => 'Harian', 'body' => 'Halo {unit}', 'is_active' => true])->assertRedirect();
-        $template = BroadcastTemplate::query()->sole();
+        $template = BroadcastTemplate::query()->where('name', 'Harian')->sole();
 
         $this->actingAs($this->admin)->post(route('admin.broadcast.targets.store'), ['name' => 'WAG', 'type' => 'group', 'destination' => '6281234567890', 'unit_id' => $unit->id])
             ->assertSessionHasErrors('destination');
@@ -224,6 +224,7 @@ class BroadcastWhatsappTest extends TestCase
         ])->assertRedirect();
         $schedule = BroadcastSchedule::query()->sole();
         $this->assertNull($schedule->days);
+        $this->assertSame(['harian', null, false, null], [$schedule->frequency, $schedule->until_hour, $schedule->per_unit, $schedule->unit_ids]);
         $this->assertSame([$target->id], $schedule->targets()->pluck('broadcast_targets.id')->all());
 
         $this->actingAs($this->admin)->postJson(route('admin.broadcast.preview'), ['body' => 'Halo {unit} {tanggal}', 'unit_id' => $unit->id])
@@ -249,8 +250,30 @@ class BroadcastWhatsappTest extends TestCase
             'api.fonnte.com/get-whatsapp-group' => Http::response(['status' => true, 'data' => [['id' => '120363042@g.us', 'name' => 'WAG Operasi']]]),
         ]);
 
+        // Reading the list never asks WhatsApp again: that gets a number banned.
         $this->actingAs($this->admin)->getJson(route('admin.broadcast.groups'))
             ->assertOk()->assertJsonPath('groups.0.id', '120363042@g.us');
+        Http::assertNotSent(fn (HttpRequest $request): bool => str_contains($request->url(), 'fetch-group'));
+
+        // Perbarui does, once per ten minutes.
+        $this->actingAs($this->admin)->getJson(route('admin.broadcast.groups', ['perbarui' => 1]))->assertOk();
+        $this->actingAs($this->admin)->getJson(route('admin.broadcast.groups', ['perbarui' => 1]))->assertStatus(422);
+        $this->assertCount(1, Http::recorded(fn (HttpRequest $request): bool => str_contains($request->url(), 'fetch-group')));
+    }
+
+    public function test_a_number_without_a_group_list_fetches_it_once(): void
+    {
+        $this->useFonnte(backup: false);
+        Http::fake([
+            'api.fonnte.com/fetch-group' => Http::response(['status' => true]),
+            'api.fonnte.com/get-whatsapp-group' => Http::sequence()
+                ->push(['status' => false, 'detail' => 'you have no whatsapp group yet'])
+                ->push(['status' => true, 'data' => [['id' => '120363042@g.us', 'name' => 'WAG Operasi']]]),
+        ]);
+
+        $this->actingAs($this->admin)->getJson(route('admin.broadcast.groups'))
+            ->assertOk()->assertJsonPath('groups.0.name', 'WAG Operasi');
+        $this->assertCount(1, Http::recorded(fn (HttpRequest $request): bool => str_contains($request->url(), 'fetch-group')));
     }
 
     private function useFonnte(bool $backup): void

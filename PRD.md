@@ -552,7 +552,7 @@ Aturan tambahan:
 |---|---|---|
 | Unit Layanan | Kode, nama, deskripsi, aktif | Super Admin (Manager UL lihat) |
 | Unit Pembangkit | Kode, nama, tipe, UL, kapasitas, lokasi, status, kontrak (11/6 KIT), **Struktur Team Leader** (Terpisah / TL Ophar / Containerized), titik absensi, **Hak Akses Unit** | Super Admin; Manager UL ubah |
-| Master Mesin | Mesin per unit, jenis BBM (`fuel_type`), jenis pelumas (pivot), data penggerak & generator, daya | Super Admin, Manager UL |
+| Master Mesin | Mesin per unit, jenis BBM (`fuel_type`), jenis pelumas (pivot), data penggerak & generator, daya (terpasang, gross, DMN, DMP) | Super Admin, Manager UL |
 | Master Pegawai | NIP, nama, jabatan (`EmployeePosition`), unit, akun user, **regu A–D**, Leader Shift, tanda tangan, **status kontrak**, data pribadi (alamat, No. KTP, No. NPWP, email pribadi, No. HP, keterangan), **BPJS** (KPJ, Kode TK, Kesehatan), **rekening DPLK**, **ijazah** (jenjang SMA–S3 + berkas) & **sertifikat** (nama, berlaku sampai, berkas) | Super Admin, Manager UL |
 | Master Operasi | Feeder, Pasokan Cadangan, Tangki BBM (+ **Jenis Tangki**: Storage / Setlink / Transfer / Service), Jenis Pelumas, **kWh Meter** (kategori kWh Produksi / kWh PS / Susut Trafo, opsional mesin), Faktor Kalibrasi, Jenis BBM, Kode Status (global), Kode Absensi/Shift (global), Pola Shift per Regu | `operasi.master.*` |
 | Master Pemeliharaan | Jenis Pemeliharaan, Siklus, Status WO, Work Group, Kategori SR (global) | `har.master.*` |
@@ -626,6 +626,20 @@ Aturan:
 - **Mode Maintenance** (`/admin/maintenance`, khusus **Super Admin**, diblokir saat
   impersonasi) — mengaktifkan/menonaktifkan halaman pemeliharaan `503` dengan
   judul, pesan, dan estimasi selesai kustom bagi seluruh pengguna selain Super Admin.
+- **Broadcast WhatsApp** (`/admin/broadcast-whatsapp`, izin `broadcast.kelola`) — pesan
+  otomatis ke grup WhatsApp lewat Fonnte (nomor cadangan, lalu kirim manual). Jadwal
+  **sekali sehari** atau **setiap jam** (dari jam, sampai jam, menit ke-); per jam selalu
+  membawa data jam bulat terakhir (14.30 → 14.00; 00.30 → 24.00 hari sebelumnya) dan jam
+  yang terlewat saat server mati tidak disusulkan. **Satu pesan per unit** (semua unit
+  bermesin aktif atau unit pilihan) atau satu pesan berisi semua unit.
+  Template bawaan **Laporan Data Engine per Jam**:
+  - Daya Terpasang, DMN, DMP dari Master Mesin (DMP kosong = DMN); beban, kVAR, cos φ,
+    status, keterangan dari Logsheet pada jam itu; yang tidak ada ditulis "-".
+  - Total Beban = jumlah beban mesin (kW).
+  - Cadangan Daya = DMP mesin OPS dan RSH − Total Beban; "-" bila salah satunya belum
+    punya DMN/DMP. Angka master di bawah 50 dibaca sebagai MW, hanya untuk hitungan ini.
+  - HOP = stok BBM semua tangki pada Opname BBM terakhir ÷ rata-rata pemakaian flowmeter
+    per hari, dari opname 7 hari terakhir.
 
 ### 7.6 Impersonasi (beralih akun)
 
@@ -2576,6 +2590,7 @@ Aturan data:
 | 2026-12-25 | **Inspeksi APAR/APAB: kolom Berat (kg).** Berat setiap tabung kini diisi di tabel (desktop, setelah Jenis APAR; angka desimal, koma dari Excel diterima) dan di form HP, serta tampil di daftar HP. Disimpan ke daftar APAR (`fire_extinguishers.berat_kg`, kolom yang sudah ada, tanpa migrasi), jadi berat yang sudah tercatat langsung muncul dan cukup diisi sekali untuk semua bulan. Ikut di PDF, Excel, Laporan K3, dan lembar Kondisi APAR & APAB Pengusahaan K3. Kolom tanggal tabel desktop dirapatkan agar tabel tetap muat di layar 1440 px. Tes: `K3/AparCheckInputTest` |
 | 2026-12-25 | **Persetujuan di HP: status laporan tidak lagi keluar layar** (§8.10). Badge status laporan berisi kalimat panjang yang dipaksa satu baris, sehingga halaman melebar (486 px di layar 390 px) dan menu bawah ikut terdorong. Di HP teksnya kini turun ke baris berikutnya (`StatusBadge` prop `wrap`), dan pada Riwayat Tanda Tangan status yang belum Final ada di bawah judul. Berlaku juga di beranda Manager UL, Persetujuan Super Admin, halaman dokumen laporan, dan daftar laporan Portal Pemantauan. Desktop tidak berubah. |
 | 2026-12-25 | **Logsheet di HP: selalu mulai dari Status Mesin, dengan status terakhir terpilih** (§8.1). Sejak 2026-12-23 langkah status dilewati bila semua mesin sudah punya status, sehingga operator langsung mendarat di daftar lembar dan bingung. Di HP, membuka logsheet hari ini kini selalu menampilkan Langkah 1 dulu; status terakhir setiap mesin (beserta keterangannya) sudah terpilih. Tidak ada perubahan: satu ketukan **Lanjut isi logsheet**, tidak ada yang disimpan. Ada perubahan: **Simpan Status** → konfirmasi hanya untuk mesin yang diubah, dengan keterangan opsional untuk mesin yang berhenti (`machines.*.machine_status_note` di `operator.logsheet.statuses`). Berpindah mesin / lembar / jam atau menyimpan tidak menanyakan ulang; keluar dari halaman atau muat ulang memulai dari Langkah 1 lagi, juga dari tautan pengingat (lembar yang dituju dibuka setelah Lanjut). Di Langkah 2 dua kotak status (ringkasan dan enam tombol) menjadi satu baris dengan tombol **Ubah status**. Setelah disimpan, mesin OPS dibuka lebih dulu daripada mesin standby yang masih punya lembar wajib. Tanggal lampau, akun peninjau, dan tampilan desktop tidak berubah. Sekalian: status yang tidak diubah tidak lagi kehilangan keterangannya saat daftar status disimpan (desktop juga). Tes di `LogsheetMachineStatusTest`. |
+| 2026-12-25 | **Broadcast WhatsApp per jam: Laporan Data Engine, satu chat per unit** (§7.5). Jadwal broadcast kini bisa **Setiap jam** (dari jam, sampai jam, menit ke-) selain sekali sehari, dan **Satu pesan per unit** untuk semua atau sebagian unit. Template baru **Laporan Data Engine per Jam** mengikuti format chat dari pengguna; blok baru `[[blok:data_engine]]` (`DataEngineBlock`) mengisi HOP, daya terpasang, DMN, DMP, beban, kVAR, cos φ, status, keterangan, Total Beban, dan Cadangan Daya dari Logsheet dan Master Mesin. Nilai baru `{jam}` dan `{tanggal_teks}`. Master Mesin mendapat **Daya Mampu Pasok / DMP** (`daya_mampu_pasok_kw`, kosong = DMN). Perbaikan broadcast: **Ambil daftar grup** hanya membaca daftar tersimpan di Fonnte, pembaruan dari WhatsApp lewat tombol terpisah paling sering 10 menit sekali (Fonnte memperingatkan risiko nomor diblokir); tautan undangan grup ditolak dengan penjelasan; dialog Jadwal menampilkan jumlah pesan per hari; Riwayat menampilkan unit dan jam data serta tetap memuat pesan lama yang masih perlu dikirim manual (maks. 50); dropdown memakai komponen Select aplikasi. Jadwal harian yang sudah ada tidak berubah. Migrasi `2026_12_25_100000`–`100200` (hanya menambah kolom dan template; tujuan dan jadwal dibuat sendiri di menu). Tes di `BroadcastPerJamTest`, `BroadcastWhatsappTest`, `MachineManagementTest`. |
 
 ## 17. Standar Teknis
 

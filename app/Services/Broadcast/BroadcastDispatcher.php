@@ -6,7 +6,9 @@ use App\Enums\BroadcastStatus;
 use App\Models\BroadcastLog;
 use App\Models\BroadcastSchedule;
 use App\Models\BroadcastTarget;
+use App\Models\Unit;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -18,7 +20,9 @@ use Illuminate\Support\Facades\DB;
  * 1. queueDue(): each active schedule due now (its time passed today, on its
  *    weekdays, not yet run today) composes one message per active destination
  *    into broadcast_logs. dedupe_key "jadwal|schedule|target|date" makes a
- *    second run of the same day a no-op.
+ *    second run of the same day a no-op. A schedule per unit composes one
+ *    message per unit and destination, a schedule per jam one per hour (both
+ *    are added to the key).
  * 2. process(): sends the waiting messages, one by one with a pause between
  *    them. Each is tried on the main number, then the backup number when the
  *    main one is blocked. A temporary failure is retried later (5, 15 min);
@@ -43,7 +47,10 @@ class BroadcastDispatcher
             ->filter(fn (BroadcastSchedule $schedule): bool => $schedule->isDue($now))
             ->each(function (BroadcastSchedule $schedule) use ($now, $queued): void {
                 $queued->push(...$this->queueSchedule($schedule, $now));
-                $schedule->update(['last_run_on' => $now->toDateString()]);
+                $schedule->update([
+                    'last_run_on' => $now->toDateString(),
+                    ...($schedule->isHourly() ? ['last_run_hour' => $now->format('Y-m-d H')] : []),
+                ]);
             });
 
         return $queued;
@@ -61,33 +68,61 @@ class BroadcastDispatcher
             return [];
         }
 
-        $date = $schedule->dataDate($now);
+        [$date, $slot] = $schedule->isHourly() ? BroadcastContext::lastHour($now) : [$schedule->dataDate($now), null];
         $logs = [];
 
         foreach ($schedule->targets->where('is_active', true) as $target) {
             /** @var BroadcastTarget $target */
-            $key = $manual
-                ? "manual|{$schedule->id}|{$target->id}|{$date->toDateString()}|".$now->format('YmdHis')
-                : "jadwal|{$schedule->id}|{$target->id}|{$date->toDateString()}";
+            foreach ($this->unitsOf($schedule, $target) as $unit) {
+                $key = implode('|', array_filter([
+                    $manual ? 'manual' : 'jadwal',
+                    $schedule->id,
+                    $target->id,
+                    $date->toDateString(),
+                    $slot,
+                    $schedule->per_unit ? 'unit-'.$unit?->id : null,
+                    $manual ? $now->format('YmdHis') : null,
+                ]));
 
-            $log = BroadcastLog::query()->firstOrCreate(['dedupe_key' => $key], [
-                'broadcast_schedule_id' => $schedule->id,
-                'broadcast_template_id' => $schedule->broadcast_template_id,
-                'broadcast_target_id' => $target->id,
-                'target_name' => $target->name,
-                'destination' => $target->destination,
-                'data_date' => $date->toDateString(),
-                'message' => $this->composer->compose($schedule->template, new BroadcastContext($date, $target->unit)),
-                'status' => BroadcastStatus::Pending,
-                'triggered_by' => $by?->id,
-            ]);
+                $log = BroadcastLog::query()->firstOrCreate(['dedupe_key' => $key], [
+                    'broadcast_schedule_id' => $schedule->id,
+                    'broadcast_template_id' => $schedule->broadcast_template_id,
+                    'broadcast_target_id' => $target->id,
+                    'target_name' => $target->name,
+                    'unit_name' => $schedule->per_unit ? $unit?->name : null,
+                    'destination' => $target->destination,
+                    'data_date' => $date->toDateString(),
+                    'data_slot' => $slot,
+                    'message' => $this->composer->compose($schedule->template, new BroadcastContext($date, $unit, $slot)),
+                    'status' => BroadcastStatus::Pending,
+                    'triggered_by' => $by?->id,
+                ]);
 
-            if ($log->wasRecentlyCreated) {
-                $logs[] = $log;
+                if ($log->wasRecentlyCreated) {
+                    $logs[] = $log;
+                }
             }
         }
 
         return $logs;
+    }
+
+    /**
+     * The units a destination gets a message for: its own unit (null = one
+     * message with every unit); on a schedule per unit a destination for every
+     * unit gets one each — the chosen units, else all with an active mesin.
+     *
+     * @return list<Unit|null>
+     */
+    private function unitsOf(BroadcastSchedule $schedule, BroadcastTarget $target): array
+    {
+        if (! $schedule->per_unit || $target->unit_id !== null) {
+            return [$target->unit];
+        }
+
+        return BroadcastContext::unitsWithData()
+            ->when(! empty($schedule->unit_ids), fn (Builder $query) => $query->whereIn('id', $schedule->unit_ids))
+            ->get()->all();
     }
 
     /**

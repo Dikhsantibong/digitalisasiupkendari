@@ -145,6 +145,7 @@ class MachineController extends Controller
             'tegangan_jaringan' => $machine->tegangan_jaringan,
             'daya_mampu_gross_kw' => $machine->daya_mampu_gross_kw,
             'daya_mampu_netto_kw' => $machine->daya_mampu_netto_kw,
+            'daya_mampu_pasok_kw' => $machine->daya_mampu_pasok_kw,
             'status_pembangkit' => $machine->status_pembangkit,
             'slo_expired_at' => $machine->slo_expired_at?->toDateString(),
             'generator_merk' => $machine->generator_merk,

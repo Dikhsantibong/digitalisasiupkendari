@@ -40,7 +40,8 @@ use Illuminate\Support\Carbon;
  * @property string|null $sistem e.g. "SUB SISTEM KENDARI"
  * @property string|null $tegangan_jaringan TM / TR / TT
  * @property string|null $daya_mampu_gross_kw
- * @property string|null $daya_mampu_netto_kw Daya mampu netto / pasok
+ * @property string|null $daya_mampu_netto_kw Daya mampu netto (DMN)
+ * @property string|null $daya_mampu_pasok_kw Daya mampu pasok (DMP); null = same as DMN
  * @property string|null $status_pembangkit e.g. NO, MOH, PO, MB
  * @property Carbon|null $slo_expired_at
  * @property string $kwh_faktor_kali_produksi
@@ -84,6 +85,7 @@ use Illuminate\Support\Carbon;
     'capacity_kw',
     'daya_mampu_gross_kw',
     'daya_mampu_netto_kw',
+    'daya_mampu_pasok_kw',
     'status_pembangkit',
     'slo_expired_at',
     'kwh_faktor_kali_produksi',
@@ -110,6 +112,7 @@ class Machine extends Model
             'trafo_kapasitas_kva' => 'decimal:2',
             'daya_mampu_gross_kw' => 'decimal:2',
             'daya_mampu_netto_kw' => 'decimal:2',
+            'daya_mampu_pasok_kw' => 'decimal:3',
             'slo_expired_at' => 'date',
             'generator_volt' => 'integer',
             'generator_kva' => 'decimal:2',

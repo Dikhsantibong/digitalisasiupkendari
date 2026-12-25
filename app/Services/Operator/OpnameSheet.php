@@ -195,6 +195,28 @@ class OpnameSheet
         return $this->flowmeterOf($this->record($unit, $tanggal, OpnameJenis::Bbm));
     }
 
+    /**
+     * HOP (Hari Operasi Pembangkit) on a date: the BBM in every tank at the
+     * last Opname BBM ÷ the average pemakaian per day (flowmeter), both of the
+     * week up to that date. Null without an opname that week, or without any
+     * pemakaian.
+     */
+    public function hariOperasi(Unit $unit, string $tanggal): ?float
+    {
+        $week = OperatorOpname::query()
+            ->where('unit_id', $unit->id)->where('jenis', OpnameJenis::Bbm)
+            ->whereDate('tanggal', '<=', $tanggal)
+            ->whereDate('tanggal', '>', Carbon::parse($tanggal)->subWeek()->toDateString())
+            ->orderByDesc('tanggal')->get();
+
+        $stock = $week
+            ->map(fn (OperatorOpname $record): Collection => collect($record->data)->flatMap(fn (array $rows): array => array_values($rows))->pluck('liter')->filter(fn ($liter): bool => is_numeric($liter)))
+            ->first(fn (Collection $tanks): bool => $tanks->isNotEmpty())?->sum();
+        $usage = $week->map(fn (OperatorOpname $record): ?float => $this->flowmeterOf($record))->filter(fn (?float $liter): bool => $liter !== null && $liter > 0)->avg();
+
+        return $stock === null || $usage === null ? null : round($stock / $usage, 1);
+    }
+
     private function flowmeterOf(?OperatorOpname $bbm): ?float
     {
         $flowmeter = $bbm?->data['administrasi'] ?? [];

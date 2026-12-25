@@ -41,6 +41,7 @@ class MachineRequest extends FormRequest
             'tegangan_jaringan' => ['nullable', 'string', 'max:20'],
             'daya_mampu_gross_kw' => ['nullable', 'numeric', 'min:0', 'max:9999999999'],
             'daya_mampu_netto_kw' => ['nullable', 'numeric', 'min:0', 'max:9999999999'],
+            'daya_mampu_pasok_kw' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
             'status_pembangkit' => ['nullable', 'string', 'max:20'],
             'slo_expired_at' => ['nullable', 'date'],
             'generator_merk' => ['nullable', 'string', 'max:80'],

@@ -21,8 +21,10 @@ use Illuminate\Support\Carbon;
  * @property int|null $broadcast_template_id
  * @property int|null $broadcast_target_id
  * @property string $target_name
+ * @property string|null $unit_name the unit of a per-unit message
  * @property string $destination
  * @property Carbon $data_date
+ * @property string|null $data_slot the hour of the data of a per_jam message, "14:00"
  * @property string $message
  * @property BroadcastStatus $status
  * @property int $attempts
@@ -39,8 +41,8 @@ use Illuminate\Support\Carbon;
  * @property-read BroadcastSchedule|null $schedule
  */
 #[Fillable([
-    'dedupe_key', 'broadcast_schedule_id', 'broadcast_template_id', 'broadcast_target_id', 'target_name', 'destination',
-    'data_date', 'message', 'status', 'attempts', 'next_attempt_at', 'driver', 'sent_via', 'provider_message_id', 'error',
+    'dedupe_key', 'broadcast_schedule_id', 'broadcast_template_id', 'broadcast_target_id', 'target_name', 'unit_name', 'destination',
+    'data_date', 'data_slot', 'message', 'status', 'attempts', 'next_attempt_at', 'driver', 'sent_via', 'provider_message_id', 'error',
     'sent_at', 'triggered_by', 'handled_by',
 ])]
 class BroadcastLog extends Model

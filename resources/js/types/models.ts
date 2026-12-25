@@ -82,6 +82,7 @@ export type MachineRow = {
     tegangan_jaringan?: string | null;
     daya_mampu_gross_kw?: string | number | null;
     daya_mampu_netto_kw?: string | number | null;
+    daya_mampu_pasok_kw?: string | number | null;
     status_pembangkit?: string | null;
     slo_expired_at?: string | null;
     generator_merk?: string | null;

@@ -480,7 +480,7 @@ export function MachineForm({ action, machine, options, submitLabel }: Props) {
                                 />
                             </FormField>
                             <FormField
-                                label="Daya Mampu Netto / Pasok (kW)"
+                                label="Daya Mampu Netto / DMN (kW)"
                                 htmlFor="daya_mampu_netto_kw"
                                 error={errors.daya_mampu_netto_kw}
                             >
@@ -492,6 +492,24 @@ export function MachineForm({ action, machine, options, submitLabel }: Props) {
                                     min="0"
                                     defaultValue={
                                         machine?.daya_mampu_netto_kw ?? ''
+                                    }
+                                    autoComplete="off"
+                                />
+                            </FormField>
+                            <FormField
+                                label="Daya Mampu Pasok / DMP (kW)"
+                                htmlFor="daya_mampu_pasok_kw"
+                                hint="Kosongkan bila sama dengan DMN"
+                                error={errors.daya_mampu_pasok_kw}
+                            >
+                                <Input
+                                    id="daya_mampu_pasok_kw"
+                                    name="daya_mampu_pasok_kw"
+                                    type="number"
+                                    step="any"
+                                    min="0"
+                                    defaultValue={
+                                        machine?.daya_mampu_pasok_kw ?? ''
                                     }
                                     autoComplete="off"
                                 />

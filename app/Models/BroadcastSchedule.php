@@ -16,23 +16,41 @@ use Illuminate\Support\Carbon;
  * hari_ini) and the destinations. last_run_on = the date it last ran, so a
  * run missed at its minute still goes out later the same day, once.
  *
+ * frequency "per_jam" (user, 2026-12-25) goes out every hour at the minute of
+ * send_time, from its hour until until_hour (past midnight when that is
+ * earlier), with the data of the last whole hour; an hour missed entirely is
+ * not sent afterwards. per_unit = one message per unit (unit_ids, null = every
+ * active unit) instead of one message with all of them.
+ *
  * @property int $id
  * @property string $name
  * @property int $broadcast_template_id
+ * @property string $frequency harian | per_jam
  * @property string $send_time
+ * @property int|null $until_hour last hour of a per_jam schedule (0–23)
  * @property list<int>|null $days
  * @property string $data_day
+ * @property bool $per_unit
+ * @property list<int>|null $unit_ids
  * @property bool $is_active
  * @property Carbon|null $last_run_on
+ * @property string|null $last_run_hour "Y-m-d H" (WITA) of a per_jam schedule
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read BroadcastTemplate $template
  */
-#[Fillable(['name', 'broadcast_template_id', 'send_time', 'days', 'data_day', 'is_active', 'last_run_on'])]
+#[Fillable([
+    'name', 'broadcast_template_id', 'frequency', 'send_time', 'until_hour', 'days', 'data_day', 'per_unit', 'unit_ids',
+    'is_active', 'last_run_on', 'last_run_hour',
+])]
 class BroadcastSchedule extends Model
 {
     /** @use HasFactory<BroadcastScheduleFactory> */
     use HasFactory;
+
+    public const HOURLY = 'per_jam';
+
+    public const FREQUENCIES = ['harian' => 'Sekali sehari', self::HOURLY => 'Setiap jam'];
 
     public const DATA_DAYS = ['kemarin' => 'Data kemarin', 'hari_ini' => 'Data hari ini'];
 
@@ -46,6 +64,9 @@ class BroadcastSchedule extends Model
         return [
             'broadcast_template_id' => 'integer',
             'days' => 'array',
+            'until_hour' => 'integer',
+            'per_unit' => 'boolean',
+            'unit_ids' => 'array',
             'is_active' => 'boolean',
             'last_run_on' => 'date:Y-m-d',
         ];
@@ -67,10 +88,15 @@ class BroadcastSchedule extends Model
         return $this->belongsToMany(BroadcastTarget::class, 'broadcast_schedule_target');
     }
 
-    /** Whether it should run at this moment (WITA) and has not run today. */
+    public function isHourly(): bool
+    {
+        return $this->frequency === self::HOURLY;
+    }
+
+    /** Whether it should run at this moment (WITA) and has not run today — or, per jam, this hour. */
     public function isDue(Carbon $now): bool
     {
-        if (! $this->is_active || $this->last_run_on?->isSameDay($now)) {
+        if (! $this->is_active || (! $this->isHourly() && $this->last_run_on?->isSameDay($now))) {
             return false;
         }
 
@@ -78,7 +104,18 @@ class BroadcastSchedule extends Model
             return false;
         }
 
-        return $now->format('H:i') >= $this->send_time;
+        return $this->isHourly() ? $this->isHourDue($now) : $now->format('H:i') >= $this->send_time;
+    }
+
+    private function isHourDue(Carbon $now): bool
+    {
+        [$from, $minute] = array_map('intval', explode(':', $this->send_time));
+        $until = $this->until_hour ?? 23;
+        $inWindow = $from <= $until
+            ? $now->hour >= $from && $now->hour <= $until
+            : $now->hour >= $from || $now->hour <= $until;
+
+        return $inWindow && $now->minute >= $minute && $this->last_run_hour !== $now->format('Y-m-d H');
     }
 
     /** The date whose data the message carries when run on $now. */

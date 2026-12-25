@@ -17,3 +17,6 @@ The bypass is deliberate: it means permissions added by future modules reach Sup
 
 ## Master Pegawai personal data (2026-12-23)
 `employees` holds contract_status, address, id_card_number (KTP), npwp, personal_email (not the login e-mail), phone, education_level, diploma_path, notes; `employee_certificates` the sertifikat (name + optional scan). The list is open to many roles, so personal data goes only through `presentPersonalData()` / `withPersonalData()` to holders of `employee.update`; the columns are `#[Hidden]` on the model. Scans live on the private `local` disk under `pegawai/{id}`, never `public`. Since 2026-12-24 also bpjs_kpj, bpjs_member_code, bpjs_health_number, dplk_account_number and `valid_until` of a certificate; the Project Leader fills the tenaga kerja of the own unit through Data Tenaga Kerja (project-leader.md), the only other way in. The certificate list is synced only when the request carries `sync_certificates`. Deleting an employee deletes that folder, so every test that saves or deletes employees must call `Storage::fake('local')`: a test once removed the real `pegawai/1`.
+
+## DMN and DMP of a mesin
+`machines.daya_mampu_netto_kw` = DMN, `daya_mampu_pasok_kw` = DMP (user, 2026-12-25); DMP null means the same as DMN — read it as `daya_mampu_pasok_kw ?? daya_mampu_netto_kw`, never copy DMN into it.
