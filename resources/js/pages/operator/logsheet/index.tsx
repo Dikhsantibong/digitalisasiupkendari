@@ -14,7 +14,7 @@ import {
     PowerOff,
     Save,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { InputDraftNotice } from '@/components/input-draft-notice';
 import { OperasiSelect } from '@/components/operasi/filter-select';
@@ -167,6 +167,15 @@ type Props = {
     /** Unified UL scope exclusively for TL Operasi & TL Pemeliharaan, user 2026-12-15. */
     ul_scope?: UlScope | null;
 };
+
+/**
+ * The phone opens the logsheet on Langkah 1, Status Mesin, every time (user,
+ * 2026-12-25). Once passed ("unit|tanggal") it stays passed across the Inertia
+ * visits of the logsheet (another mesin / lembar); leaving the page or a reload
+ * starts at Langkah 1 again.
+ */
+const statusPassed: { key: string | null } = { key: null };
+let leaveListenerAttached = false;
 
 /** Pages rendered before the status existed (older props) behave as OPS. */
 const DEFAULT_MACHINE_STATUS: MachineStatusInfo = {
@@ -443,6 +452,23 @@ function LogsheetSheet({
     // Two steps (user, 2026-12-09): 1. Status Mesin Hari Ini — every machine;
     // 2. the readings, offered only for the OPS machines. The list can be reopened any time.
     const [statusListOpen, setStatusListOpen] = useState(false);
+    const statusKey = `${filters.unit_id}|${filters.log_date}`;
+    const [statusPassedKey, setStatusPassedKey] = useState(
+        () => statusPassed.key,
+    );
+
+    useEffect(() => {
+        if (leaveListenerAttached) {
+            return;
+        }
+
+        leaveListenerAttached = true;
+        router.on('navigate', (event) => {
+            if (event.detail.page.component !== 'operator/logsheet/index') {
+                statusPassed.key = null;
+            }
+        });
+    }, []);
 
     if (periodKey !== prevPeriodKey) {
         setPrevPeriodKey(periodKey);
@@ -821,15 +847,18 @@ function LogsheetSheet({
     );
     const selectedMachine =
         machine_statuses.find((m) => m.id === filters.engine_id) ?? null;
-    // The last status entered stays in effect (user, 2026-12-23): Langkah 1 only comes up by
-    // itself while a machine was never marked; "Ubah status" reopens it any time.
+    // The last status entered stays in effect (user, 2026-12-23): on the desktop Langkah 1 only
+    // comes up by itself while a machine was never marked. The phone always starts there, with
+    // the last status picked already (user, 2026-12-25). "Ubah status" reopens it any time.
     const unpicked = machine_statuses.filter((m) => m.code === null).length;
     const statusStep =
         !isReview &&
         canWritePermission &&
         !noEngine &&
         machine_statuses.length > 0 &&
-        (statusListOpen || (status_required && unpicked > 0));
+        (statusListOpen ||
+            (status_required &&
+                (unpicked > 0 || (compact && statusPassedKey !== statusKey))));
     // In mode koreksi the desktop table stays: its hours get their own status mesin.
     const stoppedHidden =
         !isReview &&
@@ -848,10 +877,18 @@ function LogsheetSheet({
     /** Langkah 2: open the readings of a running machine (the current one when it runs). */
     const openRunning = (list: MachineDayStatus[]) => {
         const running = list.filter(canFill);
-        const target =
-            running.find((m) => m.id === filters.engine_id) ?? running[0];
+        // Phone: a machine that runs comes before one on standby with a lembar still due.
+        const first =
+            (compact && running.find((m) => m.code === 'OPS')) || running[0];
+        const target = running.find((m) => m.id === filters.engine_id) ?? first;
 
         setStatusListOpen(false);
+        statusPassed.key = statusKey;
+        setStatusPassedKey(statusKey);
+
+        if (compact) {
+            window.scrollTo({ top: 0 });
+        }
 
         if (!target) {
             return;
@@ -1381,7 +1418,7 @@ function LogsheetSheet({
                                 />
                             </label>
                         </div>
-                        {!noEngine && (
+                        {!noEngine && !statusStep && (
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div className="flex flex-wrap items-center gap-2">
                                     <Button
@@ -1679,7 +1716,7 @@ function LogsheetSheet({
                             }
                         }}
                         onClose={
-                            statusListOpen && unpicked === 0
+                            (statusListOpen || compact) && unpicked === 0
                                 ? () => openRunning(machine_statuses)
                                 : undefined
                         }
@@ -1687,6 +1724,7 @@ function LogsheetSheet({
                 )}
 
                 {!isReview &&
+                    !compact &&
                     canWritePermission &&
                     !noEngine &&
                     !statusStep &&
@@ -1723,6 +1761,21 @@ function LogsheetSheet({
                         compact={compact}
                         fillableSheetNames={fillableSheets.map((s) => s.name)}
                         activeSheetFillable={operating}
+                        onEdit={
+                            compact &&
+                            canWritePermission &&
+                            machine_statuses.length > 0
+                                ? () => {
+                                      setStatusListOpen(true);
+                                      window.scrollTo({ top: 0 });
+                                  }
+                                : undefined
+                        }
+                        summary={
+                            machine_statuses.length > 1
+                                ? `${runningMachines.length} dari ${machine_statuses.length} mesin OPS`
+                                : undefined
+                        }
                     />
                 )}
 
@@ -1735,8 +1788,17 @@ function LogsheetSheet({
                             ditampilkan.
                         </p>
                         <p className="text-[12.5px] text-muted-foreground">
-                            Pilih <b>OPS</b> pada Status Mesin di atas bila
-                            mesin beroperasi kembali.
+                            {compact ? (
+                                <>
+                                    Tekan <b>Ubah status</b> di atas bila mesin
+                                    beroperasi kembali.
+                                </>
+                            ) : (
+                                <>
+                                    Pilih <b>OPS</b> pada Status Mesin di atas
+                                    bila mesin beroperasi kembali.
+                                </>
+                            )}
                         </p>
                         {fillableSheets.length > 0 && (
                             <div className="mt-1 flex flex-wrap justify-center gap-2">
@@ -2750,7 +2812,10 @@ function LogsheetSheet({
                     const slotReadOnly = !can_write || isLocked(slot);
 
                     return (
-                        <Dialog open={open} onOpenChange={setOpen}>
+                        <Dialog
+                            open={open && !statusStep}
+                            onOpenChange={setOpen}
+                        >
                             <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
                                 <DialogTitle>
                                     {slotReadOnly

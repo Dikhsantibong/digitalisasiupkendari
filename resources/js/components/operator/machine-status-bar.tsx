@@ -72,6 +72,8 @@ export function MachineStatusBar({
     compact = false,
     fillableSheetNames = [],
     activeSheetFillable = false,
+    onEdit,
+    summary,
 }: {
     status: MachineStatusInfo;
     canChange: boolean;
@@ -80,6 +82,10 @@ export function MachineStatusBar({
     compact?: boolean;
     fillableSheetNames?: string[];
     activeSheetFillable?: boolean;
+    /** Phone (user, 2026-12-25): one line that goes back to Langkah 1, instead of a second set of buttons. */
+    onEdit?: () => void;
+    /** Shown in that line, e.g. "1 dari 4 mesin OPS". */
+    summary?: string;
 }) {
     const [pending, setPending] = useState<MachineStatusOption | null>(null);
     const [note, setNote] = useState('');
@@ -119,6 +125,17 @@ export function MachineStatusBar({
         setPending(option);
     };
 
+    const title = (
+        <>
+            {operating ? (
+                <Power className="size-4 text-emerald-600" />
+            ) : (
+                <PowerOff className="size-4 text-amber-600" />
+            )}
+            Status Mesin
+        </>
+    );
+
     return (
         <div
             className={cn(
@@ -130,23 +147,42 @@ export function MachineStatusBar({
                       : 'border-amber-500/40 bg-amber-500/10',
             )}
         >
-            <div className="flex flex-wrap items-center gap-2">
-                <span className="flex items-center gap-1.5 text-[13px] font-semibold text-foreground">
-                    {operating ? (
-                        <Power className="size-4 text-emerald-600" />
-                    ) : (
-                        <PowerOff className="size-4 text-amber-600" />
-                    )}
-                    Status Mesin
-                </span>
-                <MachineStatusBadge code={status.code} />
-                <span className="text-[12.5px] text-muted-foreground">
-                    {status.label}
-                    {status.note ? ` — ${status.note}` : ''}
-                </span>
-            </div>
+            {onEdit ? (
+                <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                        <span className="flex items-center gap-1.5 text-[13px] font-semibold text-foreground">
+                            {title}
+                            <MachineStatusBadge code={status.code} />
+                        </span>
+                        <span className="mt-0.5 block text-[12px] break-words text-muted-foreground">
+                            {[status.label, status.note, summary]
+                                .filter(Boolean)
+                                .join(' · ')}
+                        </span>
+                    </div>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={onEdit}
+                        className="shrink-0"
+                    >
+                        Ubah status
+                    </Button>
+                </div>
+            ) : (
+                <div className="flex flex-wrap items-center gap-2">
+                    <span className="flex items-center gap-1.5 text-[13px] font-semibold text-foreground">
+                        {title}
+                    </span>
+                    <MachineStatusBadge code={status.code} />
+                    <span className="text-[12.5px] text-muted-foreground">
+                        {status.label}
+                        {status.note ? ` — ${status.note}` : ''}
+                    </span>
+                </div>
+            )}
 
-            {canChange && (
+            {canChange && !onEdit && (
                 <div
                     className={cn(
                         'gap-1.5',
@@ -215,7 +251,7 @@ export function MachineStatusBar({
                             . Data yang sudah terisi tetap tersimpan.
                         </>
                     )}
-                    {canChange
+                    {canChange && !onEdit
                         ? ' Pilih OPS bila mesin beroperasi kembali.'
                         : ''}
                 </p>
@@ -299,6 +335,9 @@ export type MachineDayStatus = {
  * (user, 2026-12-23). The operator sets every machine (nothing is sent yet),
  * confirms the summary, and all of them are saved in one request (user,
  * 2026-12-22); then the page opens the readings of the OPS machines (Langkah 2).
+ * The phone opens here every time with the last statuses picked (user,
+ * 2026-12-25): unchanged goes on with one tap; otherwise only the changed
+ * machines are confirmed and sent, a stop with an optional note.
  */
 export function MachineStatusStep({
     machines,
@@ -318,7 +357,7 @@ export function MachineStatusStep({
     compact?: boolean;
     /** Called once the confirmed statuses are saved, with the fresh list of the server. */
     onSaved: (fresh: MachineDayStatus[]) => void;
-    /** Present when the list was reopened from the logsheet (all filled already). */
+    /** Goes on to the logsheet without saving; absent while a machine was never marked. */
     onClose?: () => void;
 }) {
     // Starts from the last status of each machine.
@@ -329,15 +368,24 @@ export function MachineStatusStep({
                 .map((m) => [m.id, m.code as string]),
         ),
     );
+    const [notes, setNotes] = useState<Record<number, string>>({});
     const [confirming, setConfirming] = useState(false);
     const [saving, setSaving] = useState(false);
 
     const picked = machines.filter((m) => draft[m.id] !== undefined).length;
     const done = picked === machines.length;
-    const changed = machines.some((m) => draft[m.id] !== (m.code ?? undefined));
+    const changedMachines = machines.filter(
+        (m) => draft[m.id] !== (m.code ?? undefined),
+    );
+    const changed = changedMachines.length > 0;
+    const toSend = compact ? changedMachines : machines;
+    const neverMarked = machines.some((m) => m.code === null);
     const optionOf = (code: string | undefined) =>
         options.find((o) => o.code === code);
     const running = machines.filter((m) => draft[m.id] === 'OPS').length;
+    // Nothing runs, yet a lembar stays due in that status (e.g. CCR 2 while RSH).
+    const standbyDue =
+        running === 0 && machines.some((m) => (m.fill_sheets?.length ?? 0) > 0);
 
     const choose = (machine: MachineDayStatus, code: string) =>
         setDraft((current) => ({ ...current, [machine.id]: code }));
@@ -348,10 +396,13 @@ export function MachineStatusStep({
             logsheet.statuses().url,
             {
                 log_date: logDate,
-                machines: machines.map((m) => ({
+                machines: toSend.map((m) => ({
                     unit_id: m.unit_id ?? unitId,
                     engine_id: m.id,
                     machine_status: draft[m.id],
+                    ...(notes[m.id]?.trim() && draft[m.id] !== 'OPS'
+                        ? { machine_status_note: notes[m.id].trim() }
+                        : {}),
                 })),
             },
             {
@@ -381,37 +432,50 @@ export function MachineStatusStep({
                             Langkah 1 dari 2
                         </p>
                         <p className="text-[16px] font-semibold text-foreground">
-                            Status Mesin Hari Ini
+                            {compact ? 'Status Mesin' : 'Status Mesin Hari Ini'}
                         </p>
-                        <p className="text-[12.5px] text-muted-foreground">
-                            {dateLabel}. Pilih status setiap mesin, lalu tekan{' '}
-                            <b className="text-foreground">Simpan Status</b>{' '}
-                            untuk konfirmasi. Logsheet mesin yang{' '}
-                            <b className="text-emerald-700 dark:text-emerald-400">
-                                OPS
-                            </b>{' '}
-                            dibuka setelah tersimpan.
-                        </p>
-                    </div>
-                    <span
-                        className={cn(
-                            'shrink-0 rounded-full px-2.5 py-1 text-[12px] font-semibold tabular-nums',
-                            done
-                                ? 'bg-emerald-600/10 text-emerald-700 dark:text-emerald-400'
-                                : 'bg-amber-500/15 text-amber-800 dark:text-amber-300',
+                        {compact && !neverMarked ? (
+                            <p className="text-[12.5px] text-muted-foreground">
+                                Yang terpilih adalah status terakhir setiap
+                                mesin. Ubah bila sudah berbeda, lalu lanjut isi
+                                logsheet.
+                            </p>
+                        ) : (
+                            <p className="text-[12.5px] text-muted-foreground">
+                                {dateLabel}. Pilih status setiap mesin, lalu
+                                tekan{' '}
+                                <b className="text-foreground">Simpan Status</b>{' '}
+                                untuk konfirmasi. Logsheet mesin yang{' '}
+                                <b className="text-emerald-700 dark:text-emerald-400">
+                                    OPS
+                                </b>{' '}
+                                dibuka setelah tersimpan.
+                            </p>
                         )}
-                    >
-                        {picked}/{machines.length} dipilih
-                    </span>
+                    </div>
+                    {(!compact || neverMarked) && (
+                        <span
+                            className={cn(
+                                'shrink-0 rounded-full px-2.5 py-1 text-[12px] font-semibold tabular-nums',
+                                done
+                                    ? 'bg-emerald-600/10 text-emerald-700 dark:text-emerald-400'
+                                    : 'bg-amber-500/15 text-amber-800 dark:text-amber-300',
+                            )}
+                        >
+                            {picked}/{machines.length} dipilih
+                        </span>
+                    )}
                 </div>
-                <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted">
-                    <div
-                        className="h-full rounded-full bg-emerald-500 transition-all"
-                        style={{
-                            width: `${machines.length > 0 ? (picked / machines.length) * 100 : 0}%`,
-                        }}
-                    />
-                </div>
+                {(!compact || neverMarked) && (
+                    <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted">
+                        <div
+                            className="h-full rounded-full bg-emerald-500 transition-all"
+                            style={{
+                                width: `${machines.length > 0 ? (picked / machines.length) * 100 : 0}%`,
+                            }}
+                        />
+                    </div>
+                )}
             </div>
 
             <div
@@ -422,6 +486,12 @@ export function MachineStatusStep({
             >
                 {machines.map((machine) => {
                     const code = draft[machine.id];
+                    // Phone: what the last status was once another is picked, else its reason.
+                    const hint = !compact
+                        ? null
+                        : machine.code !== null && code !== machine.code
+                          ? `Status terakhir: ${machine.code}`
+                          : machine.note;
 
                     return (
                         <div
@@ -434,8 +504,13 @@ export function MachineStatusStep({
                             )}
                         >
                             <div className="flex items-center justify-between gap-2">
-                                <span className="font-semibold text-foreground">
+                                <span className="min-w-0 font-semibold text-foreground">
                                     {machine.name}
+                                    {hint && (
+                                        <span className="block text-[11.5px] font-normal break-words text-muted-foreground">
+                                            {hint}
+                                        </span>
+                                    )}
                                 </span>
                                 {code === undefined ? (
                                     <span className="flex items-center gap-1.5">
@@ -502,13 +577,21 @@ export function MachineStatusStep({
                 <span className="text-[13px] text-foreground">
                     {!done
                         ? `${machines.length - picked} mesin belum dipilih statusnya.`
-                        : running > 0
-                          ? `${running} dari ${machines.length} mesin OPS — logsheetnya dibuka setelah disimpan.`
-                          : 'Tidak ada mesin OPS — logsheet tidak perlu diisi.'}
+                        : compact && changed
+                          ? `${changedMachines.length} status mesin diubah. Simpan sebelum mengisi logsheet.`
+                          : compact && running > 0
+                            ? `${running} dari ${machines.length} mesin OPS. Tidak ada perubahan status.`
+                            : compact && standbyDue
+                              ? 'Tidak ada mesin OPS, tetapi ada lembar yang tetap diisi saat standby.'
+                              : running > 0
+                                ? `${running} dari ${machines.length} mesin OPS — logsheetnya dibuka setelah disimpan.`
+                                : 'Tidak ada mesin OPS — logsheet tidak perlu diisi.'}
                 </span>
                 {onClose && !changed ? (
                     <Button onClick={() => onClose()}>
-                        Lanjut isi logsheet
+                        {compact && running === 0 && !standbyDue
+                            ? 'Lanjut'
+                            : 'Lanjut isi logsheet'}
                     </Button>
                 ) : (
                     <Button
@@ -524,35 +607,68 @@ export function MachineStatusStep({
                 open={confirming}
                 onOpenChange={(open) => !saving && setConfirming(open)}
             >
-                <DialogContent className="sm:max-w-md">
+                <DialogContent
+                    className="sm:max-w-md"
+                    onOpenAutoFocus={(event) => {
+                        // Phone: focusing the note would open the keyboard over the summary.
+                        if (compact) {
+                            event.preventDefault();
+                            (
+                                event.currentTarget as HTMLElement | null
+                            )?.focus();
+                        }
+                    }}
+                >
                     <DialogHeader>
                         <DialogTitle>Konfirmasi status mesin</DialogTitle>
                         <DialogDescription>
                             {dateLabel}. Periksa kembali sebelum dikirim.
+                            {toSend.length < machines.length &&
+                                ' Mesin lain tetap memakai status terakhirnya.'}
                         </DialogDescription>
                     </DialogHeader>
                     <ul className="flex max-h-[50vh] flex-col divide-y divide-border overflow-y-auto rounded-lg border border-border">
-                        {machines.map((machine) => {
+                        {toSend.map((machine) => {
                             const code = draft[machine.id];
                             const before = machine.code;
 
                             return (
                                 <li
                                     key={machine.id}
-                                    className="flex items-center justify-between gap-3 px-3 py-2 text-[13px]"
+                                    className="flex flex-col gap-2 px-3 py-2 text-[13px]"
                                 >
-                                    <span className="min-w-0 truncate font-medium text-foreground">
-                                        {machine.name}
-                                    </span>
-                                    <span className="flex shrink-0 items-center gap-1.5 text-[12px] text-muted-foreground">
-                                        {before && before !== code && (
-                                            <span className="tabular-nums">
-                                                {before} →
-                                            </span>
-                                        )}
-                                        {optionOf(code)?.label}
-                                        <MachineStatusBadge code={code ?? ''} />
-                                    </span>
+                                    <div className="flex items-center justify-between gap-3">
+                                        <span className="min-w-0 truncate font-medium text-foreground">
+                                            {machine.name}
+                                        </span>
+                                        <span className="flex shrink-0 items-center gap-1.5 text-[12px] text-muted-foreground">
+                                            {before && before !== code && (
+                                                <span className="tabular-nums">
+                                                    {before} →
+                                                </span>
+                                            )}
+                                            {optionOf(code)?.label}
+                                            <MachineStatusBadge
+                                                code={code ?? ''}
+                                            />
+                                        </span>
+                                    </div>
+                                    {compact && code !== 'OPS' && (
+                                        <Input
+                                            value={notes[machine.id] ?? ''}
+                                            maxLength={255}
+                                            disabled={saving}
+                                            aria-label={`Keterangan ${machine.name}`}
+                                            placeholder="Keterangan (opsional)"
+                                            onChange={(e) =>
+                                                setNotes((current) => ({
+                                                    ...current,
+                                                    [machine.id]:
+                                                        e.target.value,
+                                                }))
+                                            }
+                                        />
+                                    )}
                                 </li>
                             );
                         })}

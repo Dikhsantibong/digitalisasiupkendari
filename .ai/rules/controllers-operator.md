@@ -167,7 +167,7 @@ User (2026-12-22): pick the status of every machine first, confirm, then send th
 `App\Services\Operator\StartStopSheet` (rows + sync) is used by `Operator\StartStopController` (one unit) and `Operasi\PengusahaanStartStopMesinController` (every unit of the UL). Change validation or saving there only, never in one controller, so both pages keep the same rules.
 
 ## The last status mesin stays in effect (2026-12-23)
-User (2026-12-23): the logsheet must not keep asking for the status mesin; the last one entered is read until another is entered, across days. A machine on standby all day is not an empty logsheet.
+User (2026-12-23): the logsheet must not keep asking for the status mesin; the last one entered is read until another is entered, across days. A machine on standby all day is not an empty logsheet. (Phone since 2026-12-25: Langkah 1 opens every time with these statuses picked — see operator.md.)
 - One source: `App\Services\Operasi\LogsheetMachineHours` — `lastKnown(ids, before)` (status + note), `carriedDays(ids, from, to)` (`before` per day; `resting` = days with no entry while the last status was non-OPS, never the future) and `stoppedAt(sheet, carried, slot)`. Never read a missing row as OPS; use these.
 - Read-only: nothing is written for a carried day. Users: LogsheetController (`statusOn`, `machineStatuses`, `ensureOperating`), SuperAdminOversight, ResumeCompliance, InputCompleteness, JamMesinSheet, MutasiMachineStatus, LogsheetExportBuilder, LogsheetDailyReview, JadwalRealisasiSync.
 - A carried OPS excuses nothing: OPS without readings is still reported, gets no Jam Operasi made up, and a reviewer still sees "Belum diisi".

@@ -166,6 +166,55 @@ class LogsheetMachineStatusTest extends TestCase
         $this->assertSame($operator->id, $sheets[$second->id]->input_by);
     }
 
+    public function test_langkah_1_saves_only_the_changed_machines_of_the_phone_with_their_note(): void
+    {
+        $operator = $this->userWithRole(RoleName::Operator, $this->unit);
+        $standby = Machine::factory()->create(['unit_id' => $this->unit->id, 'is_active' => true]);
+        OperatorLogsheet::factory()->create([
+            'unit_id' => $this->unit->id, 'engine_id' => $standby->id, 'log_date' => '2026-08-09',
+            'machine_status' => MachineStatus::Rsh, 'slot_statuses' => ['08:00' => 'RSH'], 'machine_status_note' => 'Cadangan',
+        ]);
+        $this->travelTo(Carbon::parse('2026-08-10 07:45', 'Asia/Makassar'));
+
+        // The phone sends the machine that changed; the other keeps its last status and reason.
+        $this->actingAs($operator)->post(route('operator.logsheet.statuses'), [
+            'log_date' => '2026-08-10',
+            'machines' => [['unit_id' => $this->unit->id, 'engine_id' => $this->engine->id, 'machine_status' => 'FO', 'machine_status_note' => ' Trip jam 07:30 ']],
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $marked = OperatorLogsheet::query()->whereDate('log_date', '2026-08-10')->sole();
+        $this->assertSame($this->engine->id, $marked->engine_id);
+        $this->assertSame(MachineStatus::Fo, $marked->machine_status);
+        $this->assertSame('Trip jam 07:30', $marked->machine_status_note);
+        $statuses = collect($this->actingAs($operator)->get(route('operator.logsheet.index', ['unit_id' => $this->unit->id]))->viewData('page')['props']['machine_statuses'])->keyBy('id');
+        $this->assertSame(['FO', 'Trip jam 07:30'], [$statuses[$this->engine->id]['code'], $statuses[$this->engine->id]['note']]);
+        $this->assertSame(['RSH', 'Cadangan'], [$statuses[$standby->id]['code'], $statuses[$standby->id]['note']]);
+
+        // The desktop sends every machine without notes: an unchanged status keeps its reason…
+        $send = fn (string $engine, string $standbyStatus) => $this->actingAs($operator)->post(route('operator.logsheet.statuses'), [
+            'log_date' => '2026-08-10',
+            'machines' => [
+                ['unit_id' => $this->unit->id, 'engine_id' => $this->engine->id, 'machine_status' => $engine],
+                ['unit_id' => $this->unit->id, 'engine_id' => $standby->id, 'machine_status' => $standbyStatus],
+            ],
+        ])->assertSessionHasNoErrors();
+        $note = fn (Machine $machine): ?string => OperatorLogsheet::query()->where('engine_id', $machine->id)->whereDate('log_date', '2026-08-10')->sole()->machine_status_note;
+
+        $send('FO', 'RSH');
+        $this->assertSame('Trip jam 07:30', $note($this->engine));
+        $this->assertSame('Cadangan', $note($standby));
+
+        // …another status drops it.
+        $send('OPS', 'MO');
+        $this->assertNull($note($this->engine));
+        $this->assertNull($note($standby));
+
+        $this->actingAs($operator)->post(route('operator.logsheet.statuses'), [
+            'log_date' => '2026-08-10',
+            'machines' => [['unit_id' => $this->unit->id, 'engine_id' => $this->engine->id, 'machine_status' => 'FO', 'machine_status_note' => str_repeat('a', 256)]],
+        ])->assertSessionHasErrors('machines.0.machine_status_note');
+    }
+
     public function test_langkah_1_at_once_is_all_or_nothing_and_refuses_other_units_and_readers(): void
     {
         $operator = $this->userWithRole(RoleName::Operator, $this->unit);

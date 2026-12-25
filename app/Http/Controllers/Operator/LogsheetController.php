@@ -431,7 +431,9 @@ class LogsheetController extends Controller
     /**
      * Langkah 1 confirmed at once (user, 2026-12-22): the operator picks the
      * status of every machine first, confirms, and all of them are saved in
-     * one request — each exactly as {@see status()} saves one.
+     * one request — each exactly as {@see status()} saves one. The phone sends
+     * only the machines whose status changed (user, 2026-12-25). A status left
+     * as it was keeps its note when none is sent.
      */
     public function statuses(Request $request): RedirectResponse
     {
@@ -444,6 +446,7 @@ class LogsheetController extends Controller
             'machines.*.unit_id' => ['required', 'integer'],
             'machines.*.engine_id' => ['required', 'integer', 'distinct'],
             'machines.*.machine_status' => ['required', Rule::enum(MachineStatus::class)],
+            'machines.*.machine_status_note' => ['nullable', 'string', 'max:255'],
         ], [
             'machines.required' => 'Pilih status mesin terlebih dahulu.',
         ]);
@@ -454,12 +457,15 @@ class LogsheetController extends Controller
             $unit = Unit::query()->findOrFail((int) $row['unit_id']);
             abort_unless($user->canAccessUnit($unit), 403);
             $engine = Machine::query()->where('unit_id', $unit->id)->findOrFail((int) $row['engine_id']);
-            $targets[] = [$unit, $engine, MachineStatus::from($row['machine_status'])];
+            $status = MachineStatus::from($row['machine_status']);
+            $current = $this->statusOn($engine->id, $logDate, OperatorLogsheet::query()
+                ->where('engine_id', $engine->id)->whereDate('log_date', $logDate)->first());
+            $targets[] = [$unit, $engine, $status, $row['machine_status_note'] ?? ($current['status'] === $status ? $current['note'] : null)];
         }
 
         DB::transaction(function () use ($targets, $user, $logDate): void {
-            foreach ($targets as [$unit, $engine, $status]) {
-                $this->markStatus($user, $unit, $engine, $logDate, $status);
+            foreach ($targets as [$unit, $engine, $status, $note]) {
+                $this->markStatus($user, $unit, $engine, $logDate, $status, $note);
             }
         });
 

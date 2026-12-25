@@ -32,3 +32,10 @@ Logsheet, Opname BBM/Pelumas/kWh and Lembar Mutasi open on a month table on desk
 - The chosen day lives in `AbsensiPage` (`phoneDay`), above the keyed sheet, so a save keeps it; a date in another month goes through `?day=`.
 - Right-click on a desktop cell only opens "Ubah Status Kehadiran"; painting is left button only (`e.button === 0`).
 - Master data ends Sore at "24:00", which a time field and `date_format:H:i` refuse: prefill "00:00". Server errors of the dialog are shown inside it.
+
+## Phone logsheet always opens on Status Mesin, last status picked (user, 2026-12-25)
+User: opening the logsheet on a phone must not land on the lembar list; it goes to Status Mesin first, with the last status entered already picked, so nobody is confused or asked to type it again.
+- Phone only (`compact`): `statusStep` is on until passed for `unit|log_date` (module variable `statusPassed` in operator/logsheet/index.tsx, because `visit()` remounts the page). Switching mesin / lembar / hour or saving does not ask again; leaving the page or a reload does, also from a reminder link (its lembar opens after "Lanjut"). Past dates and reviewers skip it. The desktop still asks only while a machine was never marked.
+- Unchanged = one tap "Lanjut isi logsheet", nothing is saved (a carried status is never written). Changed = "Simpan Status" → confirm, and the phone sends only the changed machines to `operator.logsheet.statuses`, a stop with an optional `machine_status_note`.
+- Langkah 2 shows one status line (`MachineStatusBar onEdit`) with "Ubah status" back to Langkah 1. Don't bring the six buttons back there: two places to set the status was part of the confusion.
+- `statuses()` keeps the note of a status that did not change when no note is sent (the desktop sends every machine).
