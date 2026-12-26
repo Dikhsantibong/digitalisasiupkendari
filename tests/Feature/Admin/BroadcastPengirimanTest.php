@@ -102,12 +102,13 @@ class BroadcastPengirimanTest extends TestCase
 
     public function test_the_page_tells_whether_the_scheduler_runs(): void
     {
+        config(['reports.pdf_php_binary' => '/opt/alt/php84/usr/bin/php']);
         $page = fn () => $this->actingAs($this->admin)->get(route('admin.broadcast.index'));
 
         $page()->assertInertia(fn ($inertia) => $inertia
             ->where('scheduler.running', false)
             ->where('scheduler.last_run_at', null)
-            ->where('scheduler.cron', fn (string $cron): bool => str_starts_with($cron, '* * * * * cd ') && str_contains($cron, 'php artisan schedule:run')));
+            ->where('scheduler.cron', '* * * * * /opt/alt/php84/usr/bin/php '.base_path().'/artisan schedule:run >> /dev/null 2>&1'));
 
         // Sending from the page is not the scheduler.
         $this->artisan('broadcast:kirim', ['--dari-web' => true])->assertSuccessful();

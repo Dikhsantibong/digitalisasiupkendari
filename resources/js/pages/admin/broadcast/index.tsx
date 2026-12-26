@@ -181,17 +181,21 @@ function messagesOf(
     targets: Target[],
     dataUnitIds: number[],
 ) {
-    const units = schedule.unit_ids.length
-        ? schedule.unit_ids.filter((id) => dataUnitIds.includes(id)).length
-        : dataUnitIds.length;
+    // The units chosen on the schedule decide, else the unit of the destination.
+    const unitsOf = (target: Target) => {
+        if (schedule.per_unit && schedule.unit_ids.length) {
+            return schedule.unit_ids.filter((id) => dataUnitIds.includes(id))
+                .length;
+        }
+
+        return schedule.per_unit && target.unit_id === null
+            ? dataUnitIds.length
+            : 1;
+    };
 
     return targets
         .filter((t) => t.is_active && schedule.target_ids.includes(t.id))
-        .reduce(
-            (total, t) =>
-                total + (schedule.per_unit && t.unit_id === null ? units : 1),
-            0,
-        );
+        .reduce((total, t) => total + unitsOf(t), 0);
 }
 
 /** The Laravel XSRF cookie for a fetch POST (Inertia sends it the same way). */
@@ -974,7 +978,10 @@ function ScheduleDialog({
                                     />
                                     {target.name}
                                     <span className="text-xs text-muted-foreground">
-                                        {target.unit_name ?? 'Semua unit'}
+                                        {form.per_unit && form.unit_ids.length
+                                            ? 'Unit yang ditandai'
+                                            : (target.unit_name ??
+                                              'Semua unit')}
                                         {target.is_active ? '' : ' · nonaktif'}
                                     </span>
                                 </label>
@@ -995,7 +1002,7 @@ function ScheduleDialog({
                     </label>
                     {form.per_unit && (
                         <Field
-                            label="Unit yang dikirim (kosongkan = semua unit)"
+                            label="Unit yang dikirim (kosongkan = sesuai unit tujuan)"
                             error={errors.unit_ids}
                         >
                             <div className="grid max-h-44 gap-1.5 overflow-y-auto rounded-md border border-border p-2 sm:grid-cols-2">
@@ -1066,8 +1073,8 @@ function TargetsTab({ targets, units, target_types, gateway }: Props) {
             <div className="flex items-center justify-between gap-2">
                 <p className="text-sm text-muted-foreground">
                     Nomor broadcast (dan nomor cadangan) harus sudah menjadi
-                    anggota grup tujuan. Unit menentukan data unit mana yang
-                    dikirim ke grup ini.
+                    anggota grup tujuan. Data unit dipakai bila jadwalnya tidak
+                    menandai unit sendiri.
                 </p>
                 <Button
                     type="button"

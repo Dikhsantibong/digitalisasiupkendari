@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Enums\BroadcastStatus;
 use App\Enums\MachineStatus;
 use App\Enums\OpnameJenis;
 use App\Enums\RoleName;
@@ -244,12 +245,46 @@ class BroadcastPerJamTest extends TestCase
         $this->artisan('broadcast:kirim')->assertSuccessful();
         $this->assertSame(['PLTD Wua-Wua'], BroadcastLog::query()->pluck('unit_name')->all());
 
-        // A destination with its own unit only gets that unit.
+        // Without chosen units a destination with its own unit only gets that unit.
         BroadcastLog::query()->delete();
+        $schedule->update(['unit_ids' => null]);
         $schedule->targets->first()->update(['unit_id' => $this->kolaka->id]);
         $this->at('2026-12-25 23:10');
         $this->artisan('broadcast:kirim')->assertSuccessful();
         $this->assertSame(['PLTD Kolaka'], BroadcastLog::query()->pluck('unit_name')->all());
+    }
+
+    /** User (2026-12-26): only PLTD Poasia, the unit of the destination, was sent instead of the units ticked on the schedule. */
+    public function test_the_units_chosen_on_the_schedule_go_before_the_unit_of_the_destination(): void
+    {
+        $this->seedAccessControl();
+        $admin = $this->userWithRole(RoleName::SuperAdmin);
+        $poasia = Unit::factory()->create(['name' => 'PLTD Poasia', 'is_active' => true]);
+        Machine::factory()->create(['unit_id' => $poasia->id, 'is_active' => true]);
+        $schedule = $this->hourly(['unit_ids' => [$poasia->id, $this->wuaWua->id, $this->kolaka->id]]);
+        $schedule->targets->first()->update(['unit_id' => $poasia->id]);
+        $sent = fn (): array => BroadcastLog::query()->where('status', BroadcastStatus::Sent)->orderBy('id')->pluck('unit_name')->all();
+
+        // On its hour, every ticked unit once.
+        $this->artisan('broadcast:kirim')->assertSuccessful();
+        $this->artisan('broadcast:kirim')->assertSuccessful();
+        $this->assertSame(['PLTD Kolaka', 'PLTD Poasia', 'PLTD Wua-Wua'], $sent());
+
+        // Kirim sekarang the same; a unit not ticked stays out, also when it is the destination's.
+        BroadcastLog::query()->delete();
+        $schedule->update(['unit_ids' => [$this->wuaWua->id, $this->kolaka->id]]);
+        $this->actingAs($admin)->post(route('admin.broadcast.schedules.run', $schedule))->assertRedirect();
+        $this->assertSame(['PLTD Kolaka', 'PLTD Wua-Wua'], $sent());
+
+        // One message instead of one per unit: the unit of the destination, whatever was ticked before.
+        BroadcastLog::query()->delete();
+        $schedule->update(['per_unit' => false]);
+        $this->at('2026-12-25 15:30');
+        $this->artisan('broadcast:kirim')->assertSuccessful();
+        $log = BroadcastLog::query()->sole();
+        $this->assertNull($log->unit_name);
+        $this->assertStringContainsString('PLTD Poasia', $log->message);
+        $this->assertStringNotContainsString('PLTD Kolaka', $log->message);
     }
 
     public function test_the_admin_sets_a_schedule_per_jam(): void

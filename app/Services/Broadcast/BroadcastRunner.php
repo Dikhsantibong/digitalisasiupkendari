@@ -4,6 +4,7 @@ namespace App\Services\Broadcast;
 
 use App\Enums\BroadcastStatus;
 use App\Models\BroadcastLog;
+use App\Services\Reports\SectionPdfRenderer;
 use App\Support\DetachedArtisan;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Carbon;
@@ -134,8 +135,9 @@ class BroadcastRunner
             'running' => $this->schedulerRuns(),
             'last_run_at' => $last?->timezone(config('wa_broadcast.timezone'))->format('d/m/Y H:i'),
             'web_fallback' => (bool) config('wa_broadcast.web_fallback'),
+            // The full path of PHP: plain "php" can be another version on shared hosting (production, 2026-12-26).
             // A release folder of a zero-downtime deploy goes away; "current" stays.
-            'cron' => '* * * * * cd '.preg_replace('#/releases/[^/]+$#', '/current', base_path()).' && php artisan schedule:run >> /dev/null 2>&1',
+            'cron' => '* * * * * '.SectionPdfRenderer::phpBinary().' '.preg_replace('#/releases/[^/]+$#', '/current', base_path()).'/artisan schedule:run >> /dev/null 2>&1',
         ];
     }
 

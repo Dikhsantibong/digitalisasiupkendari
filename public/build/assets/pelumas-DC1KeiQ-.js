@@ -1,0 +1,1 @@
+import{n as e,t}from"./jsx-runtime-DGUYArqF.js";import{n}from"./form-input-page-CZhbKoqW.js";import{t as r}from"./recap-page-CWkO-iCv.js";var i=e(),a=t();function o(e){let t=(0,i.c)(2),n;return t[0]===e?n=t[1]:(n=(0,a.jsx)(r,{...e}),t[0]=e,t[1]=n),n}o.layout={breadcrumbs:n(`pelumas`,`Laporan Pengukuran Kualitas Pelumas`)};export{o as default};

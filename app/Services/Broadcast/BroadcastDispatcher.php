@@ -112,19 +112,23 @@ class BroadcastDispatcher
 
     /**
      * The units a destination gets a message for: its own unit (null = one
-     * message with every unit); on a schedule per unit a destination for every
-     * unit gets one each — the chosen units, else all with an active mesin.
+     * message with every unit). On a schedule per unit the units chosen there
+     * decide, also for a destination with its own unit (user, 2026-12-26);
+     * without a choice a destination for every unit gets one each of all units
+     * with an active mesin.
      *
      * @return list<Unit|null>
      */
     private function unitsOf(BroadcastSchedule $schedule, BroadcastTarget $target): array
     {
-        if (! $schedule->per_unit || $target->unit_id !== null) {
+        $chosen = $schedule->unit_ids ?? [];
+
+        if (! $schedule->per_unit || ($chosen === [] && $target->unit_id !== null)) {
             return [$target->unit];
         }
 
         return BroadcastContext::unitsWithData()
-            ->when(! empty($schedule->unit_ids), fn (Builder $query) => $query->whereIn('id', $schedule->unit_ids))
+            ->when($chosen !== [], fn (Builder $query) => $query->whereIn('id', $chosen))
             ->get()->all();
     }
 

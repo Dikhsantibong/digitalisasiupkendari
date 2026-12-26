@@ -19,8 +19,9 @@ use Illuminate\Support\Carbon;
  * frequency "per_jam" (user, 2026-12-25) goes out every hour at the minute of
  * send_time, from its hour until until_hour (past midnight when that is
  * earlier), with the data of the last whole hour; an hour missed entirely is
- * not sent afterwards. per_unit = one message per unit (unit_ids, null = every
- * active unit) instead of one message with all of them.
+ * not sent afterwards. per_unit = one message per unit (unit_ids; null = the
+ * unit of the destination, or every active unit when it has none) instead of
+ * one message with all of them.
  *
  * @property int $id
  * @property string $name
