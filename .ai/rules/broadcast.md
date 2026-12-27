@@ -28,6 +28,13 @@ FonnteGateway::groups() only reads Fonnte's stored list; /fetch-group (ban risk)
 - No key → the block is empty and the message equals the one without weather. No answer or no coordinates → "- (…)"; never let it stop or delay a message: one cache miss reads all units in one Http::pool (5 s, one retry), kept 10 minutes, a failure 2 minutes.
 - The key is in the address: never log or report() the exception of a weather request, only the status.
 
+## Infografis per unit (user, 2026-12-28: "JAM 6, 11, 14, 18, 19"; text stays every hour)
+broadcast_schedules.image_hours (hours of the DATA, 0 = 24:00; default BroadcastSchedule::IMAGE_HOURS). At those hours queueSchedule() adds one more log per unit with `card` filled, after all the texts: a picture never delays or replaces a text. `sendsImage()` decides (per_jam + per_unit + template with `[[blok:data_engine]]`; Kirim sekarang always). `imageHoursOf()` on the page follows the same rule: change both together.
+- Figures come once from EngineReport, for the chat (DataEngineBlock) and the picture (EngineCard). Never compute a figure in either of them.
+- EngineCardImage draws with GD. Never replace it by an AI image model: they get figures wrong. The typeface (resources/fonts, OFL) has no φ, ±, ², ³: a text with letters outside it falls back to DejaVu, emoji are dropped.
+- No image file is stored: `broadcast_logs.card` keeps the data and `admin.broadcast.logs.image` draws it again.
+- Fonnte gets the PNG as `file` (upload), so no public address is needed; packages Super / Advanced / Ultra only. Do not call asForm() on that request: its Content-Type header stays and the upload arrives empty.
+
 ## Sending does not depend on the cron alone (BroadcastRunner)
 User (2026-12-26): in production nothing was ever sent, not even by Kirim sekarang, because everything waited for the server's cron. All sending now starts in `BroadcastRunner` (one run at a time by a cache lock, max 50 s per run):
 - `broadcast:kirim` by the scheduler; each run leaves a heartbeat, and the admin page shows a warning with the cron line when it is older than 5 minutes. `--dari-web` never beats it.

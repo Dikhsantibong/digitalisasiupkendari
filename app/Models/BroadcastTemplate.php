@@ -44,4 +44,10 @@ class BroadcastTemplate extends Model
     {
         return $this->hasMany(BroadcastSchedule::class);
     }
+
+    /** Whether the body carries the data block [[blok:$key]]. */
+    public function hasBlock(string $key): bool
+    {
+        return preg_match('/\[\[\s*blok\s*:\s*'.preg_quote($key, '/').'\s*\]\]/i', $this->body) === 1;
+    }
 }

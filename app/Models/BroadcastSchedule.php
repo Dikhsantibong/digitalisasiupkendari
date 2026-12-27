@@ -23,6 +23,9 @@ use Illuminate\Support\Carbon;
  * unit of the destination, or every active unit when it has none) instead of
  * one message with all of them.
  *
+ * image_hours (user, 2026-12-28) = the hours of the data (0 = 24.00) at which the
+ * infografis of each unit follows the text of a Laporan Data Engine per unit.
+ *
  * @property int $id
  * @property string $name
  * @property int $broadcast_template_id
@@ -33,6 +36,7 @@ use Illuminate\Support\Carbon;
  * @property string $data_day
  * @property bool $per_unit
  * @property list<int>|null $unit_ids
+ * @property list<int>|null $image_hours 0–23; null = text only
  * @property bool $is_active
  * @property Carbon|null $last_run_on
  * @property string|null $last_run_hour "Y-m-d H" (WITA) of a per_jam schedule
@@ -42,7 +46,7 @@ use Illuminate\Support\Carbon;
  */
 #[Fillable([
     'name', 'broadcast_template_id', 'frequency', 'send_time', 'until_hour', 'days', 'data_day', 'per_unit', 'unit_ids',
-    'is_active', 'last_run_on', 'last_run_hour',
+    'image_hours', 'is_active', 'last_run_on', 'last_run_hour',
 ])]
 class BroadcastSchedule extends Model
 {
@@ -54,6 +58,9 @@ class BroadcastSchedule extends Model
     public const FREQUENCIES = ['harian' => 'Sekali sehari', self::HOURLY => 'Setiap jam'];
 
     public const DATA_DAYS = ['kemarin' => 'Data kemarin', 'hari_ini' => 'Data hari ini'];
+
+    /** The hours the user asked the infografis for. */
+    public const IMAGE_HOURS = [6, 11, 14, 18, 19];
 
     public const DAY_LABELS = [1 => 'Senin', 2 => 'Selasa', 3 => 'Rabu', 4 => 'Kamis', 5 => 'Jumat', 6 => 'Sabtu', 7 => 'Minggu'];
 
@@ -68,6 +75,7 @@ class BroadcastSchedule extends Model
             'until_hour' => 'integer',
             'per_unit' => 'boolean',
             'unit_ids' => 'array',
+            'image_hours' => 'array',
             'is_active' => 'boolean',
             'last_run_on' => 'date:Y-m-d',
         ];
@@ -92,6 +100,19 @@ class BroadcastSchedule extends Model
     public function isHourly(): bool
     {
         return $this->frequency === self::HOURLY;
+    }
+
+    /**
+     * Whether the infografis goes out too with the data of $slot. Kirim sekarang
+     * ($manual) always brings it, so it can be seen at any hour.
+     */
+    public function sendsImage(?string $slot, bool $manual = false): bool
+    {
+        if ($slot === null || empty($this->image_hours) || ! $this->per_unit || ! $this->template?->hasBlock('data_engine')) {
+            return false;
+        }
+
+        return $manual || in_array((int) substr($slot, 0, 2) % 24, array_map('intval', $this->image_hours), true);
     }
 
     /** Whether it should run at this moment (WITA) and has not run today — or, per jam, this hour. */

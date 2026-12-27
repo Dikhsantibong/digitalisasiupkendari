@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 /**
  * Broadcast WhatsApp otomatis (user, 2026-12-21), run by {@see BroadcastRunner}
@@ -22,7 +23,9 @@ use Illuminate\Support\Facades\DB;
  *    into broadcast_logs. dedupe_key "jadwal|schedule|target|date" makes a
  *    second run of the same day a no-op. A schedule per unit composes one
  *    message per unit and destination, a schedule per jam one per hour (both
- *    are added to the key).
+ *    are added to the key). At its image hours the infografis of each unit
+ *    follows as a message of its own, behind all the texts: a picture that
+ *    fails never holds up or replaces a text.
  * 2. process(): sends the waiting messages, one by one with a pause between
  *    them. Each is tried on the main number, then the backup number when the
  *    main one is blocked. A temporary failure is retried later (5, 15 min);
@@ -37,6 +40,8 @@ class BroadcastDispatcher
         private readonly MessageComposer $composer,
         private readonly BroadcastGateways $gateways,
         private readonly BroadcastFallback $fallback,
+        private readonly EngineCard $cards,
+        private readonly EngineCardImage $images,
     ) {}
 
     /**
@@ -72,7 +77,9 @@ class BroadcastDispatcher
         }
 
         [$date, $slot] = $schedule->isHourly() ? BroadcastContext::lastHour($now) : [$schedule->dataDate($now), null];
+        $withImage = $schedule->sendsImage($slot, $manual);
         $logs = [];
+        $pictures = [];
 
         foreach ($schedule->targets->where('is_active', true) as $target) {
             /** @var BroadcastTarget $target */
@@ -87,7 +94,7 @@ class BroadcastDispatcher
                     $manual ? $now->format('YmdHis') : null,
                 ]));
 
-                $log = BroadcastLog::query()->firstOrCreate(['dedupe_key' => $key], [
+                $about = [
                     'broadcast_schedule_id' => $schedule->id,
                     'broadcast_template_id' => $schedule->broadcast_template_id,
                     'broadcast_target_id' => $target->id,
@@ -96,18 +103,29 @@ class BroadcastDispatcher
                     'destination' => $target->destination,
                     'data_date' => $date->toDateString(),
                     'data_slot' => $slot,
-                    'message' => $this->composer->compose($schedule->template, new BroadcastContext($date, $unit, $slot)),
                     'status' => BroadcastStatus::Pending,
                     'triggered_by' => $by?->id,
+                ];
+                $logs[] = BroadcastLog::query()->firstOrCreate(['dedupe_key' => $key], [
+                    ...$about,
+                    'message' => $this->composer->compose($schedule->template, new BroadcastContext($date, $unit, $slot)),
                 ]);
 
-                if ($log->wasRecentlyCreated) {
-                    $logs[] = $log;
+                if ($withImage && $unit !== null) {
+                    $pictures[] = ["{$key}|gambar", $about, $unit];
                 }
             }
         }
 
-        return $logs;
+        $cards = [];
+        foreach ($pictures as [$key, $about, $unit]) {
+            $card = $cards[$unit->id] ??= rescue(fn (): array => $this->cards->of($unit, $date, (string) $slot));
+            if ($card !== null) {
+                $logs[] = BroadcastLog::query()->firstOrCreate(['dedupe_key' => $key], [...$about, 'message' => EngineCard::caption($card), 'card' => $card]);
+            }
+        }
+
+        return array_values(array_filter($logs, fn (BroadcastLog $log): bool => $log->wasRecentlyCreated));
     }
 
     /**
@@ -214,11 +232,20 @@ class BroadcastDispatcher
      */
     public function deliver(BroadcastLog $log, Carbon $now): array
     {
+        try {
+            $image = $log->card === null ? null : $this->images->png($log->card);
+        } catch (Throwable $e) {
+            report($e);
+            $this->fallback->handOver($log, 'Gambar gagal dibuat di server. Pesan teks jam yang sama tetap dikirim.');
+
+            return ['status' => 'manual', 'blocked' => false];
+        }
+
         $errors = [];
         $allBlocked = true;
 
         foreach ($this->gateways->chain() as $gateway) {
-            $result = $gateway->send($log->destination, $log->message);
+            $result = $gateway->send($log->destination, $log->message, $image);
 
             if ($result->sent) {
                 $log->update([

@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Enums\BroadcastStatus;
+use App\Services\Broadcast\EngineCard;
+use App\Services\Broadcast\EngineCardImage;
 use Database\Factories\BroadcastLogFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -13,7 +15,11 @@ use Illuminate\Support\Carbon;
 /**
  * One message to one destination: its text as composed (kept, so the admin can
  * paste exactly the same text when the gateway fails), status, tries and what
- * the gateway answered. dedupe_key keeps a schedule from sending twice.
+ * the gateway answered. dedupe_key keeps a schedule from sending twice. A
+ * message with a card is sent as a picture drawn from it ({@see EngineCardImage}),
+ * with its text underneath.
+ *
+ * @phpstan-import-type Card from EngineCard
  *
  * @property int $id
  * @property string $dedupe_key
@@ -26,6 +32,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon $data_date
  * @property string|null $data_slot the hour of the data of a per_jam message, "14:00"
  * @property string $message
+ * @property Card|null $card
  * @property BroadcastStatus $status
  * @property int $attempts
  * @property Carbon|null $next_attempt_at
@@ -42,7 +49,7 @@ use Illuminate\Support\Carbon;
  */
 #[Fillable([
     'dedupe_key', 'broadcast_schedule_id', 'broadcast_template_id', 'broadcast_target_id', 'target_name', 'unit_name', 'destination',
-    'data_date', 'data_slot', 'message', 'status', 'attempts', 'next_attempt_at', 'driver', 'sent_via', 'provider_message_id', 'error',
+    'data_date', 'data_slot', 'message', 'card', 'status', 'attempts', 'next_attempt_at', 'driver', 'sent_via', 'provider_message_id', 'error',
     'sent_at', 'triggered_by', 'handled_by',
 ])]
 class BroadcastLog extends Model
@@ -57,6 +64,7 @@ class BroadcastLog extends Model
     {
         return [
             'data_date' => 'date:Y-m-d',
+            'card' => 'array',
             'status' => BroadcastStatus::class,
             'attempts' => 'integer',
             'next_attempt_at' => 'datetime',

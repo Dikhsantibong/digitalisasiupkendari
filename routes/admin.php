@@ -93,6 +93,7 @@ Route::middleware(['auth', 'verified'])
             Route::get('status', [BroadcastController::class, 'status'])->name('status');
             Route::get('grup', [BroadcastController::class, 'groups'])->middleware('throttle:10,1')->name('groups');
             Route::post('pratinjau', [BroadcastController::class, 'preview'])->name('preview');
+            Route::get('contoh-gambar', [BroadcastController::class, 'sampleImage'])->middleware('throttle:30,1')->name('sample-image');
             Route::post('template', [BroadcastController::class, 'storeTemplate'])->name('templates.store');
             Route::put('template/{template}', [BroadcastController::class, 'updateTemplate'])->name('templates.update');
             Route::delete('template/{template}', [BroadcastController::class, 'destroyTemplate'])->name('templates.destroy');
@@ -103,6 +104,7 @@ Route::middleware(['auth', 'verified'])
             Route::put('jadwal/{schedule}', [BroadcastController::class, 'updateSchedule'])->name('schedules.update');
             Route::delete('jadwal/{schedule}', [BroadcastController::class, 'destroySchedule'])->name('schedules.destroy');
             Route::post('jadwal/{schedule}/kirim-sekarang', [BroadcastController::class, 'runSchedule'])->middleware('throttle:6,1')->name('schedules.run');
+            Route::get('riwayat/{log}/gambar', [BroadcastController::class, 'logImage'])->name('logs.image');
             Route::post('riwayat/{log}/kirim-ulang', [BroadcastController::class, 'retryLog'])->name('logs.retry');
             Route::post('riwayat/{log}/sudah-manual', [BroadcastController::class, 'markManualDone'])->name('logs.manual-done');
         });

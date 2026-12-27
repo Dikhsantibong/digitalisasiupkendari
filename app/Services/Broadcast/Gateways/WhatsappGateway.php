@@ -12,5 +12,8 @@ interface WhatsappGateway
     /** Short name stored in broadcast_logs.sent_via, e.g. "utama", "cadangan", "log". */
     public function name(): string;
 
-    public function send(string $destination, string $message): GatewayResult;
+    /**
+     * @param  string|null  $image  a PNG; $message is then the text under it
+     */
+    public function send(string $destination, string $message, ?string $image = null): GatewayResult;
 }

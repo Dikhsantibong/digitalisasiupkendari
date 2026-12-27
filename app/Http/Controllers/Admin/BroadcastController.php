@@ -17,13 +17,17 @@ use App\Services\Broadcast\BroadcastContext;
 use App\Services\Broadcast\BroadcastDispatcher;
 use App\Services\Broadcast\BroadcastGateways;
 use App\Services\Broadcast\BroadcastRunner;
+use App\Services\Broadcast\EngineCard;
+use App\Services\Broadcast\EngineCardImage;
 use App\Services\Broadcast\MessageComposer;
 use App\Services\Broadcast\UnitWeather;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -65,6 +69,7 @@ class BroadcastController extends Controller
                     ...$s->only(['id', 'name', 'broadcast_template_id', 'frequency', 'send_time', 'until_hour', 'data_day', 'per_unit', 'is_active']),
                     'days' => array_map('intval', $s->days ?? []),
                     'unit_ids' => array_map('intval', $s->unit_ids ?? []),
+                    'image_hours' => array_map('intval', $s->image_hours ?? []),
                     'template_name' => $s->template?->name,
                     'target_ids' => $s->targets->pluck('id')->all(),
                     'last_run_on' => $s->last_run_on?->toDateString(),
@@ -72,6 +77,7 @@ class BroadcastController extends Controller
                 ])->all(),
             'logs' => $this->recentLogs()->map(fn (BroadcastLog $log): array => [
                 ...$log->only(['id', 'target_name', 'unit_name', 'destination', 'data_slot', 'message', 'attempts', 'sent_via', 'error']),
+                'has_image' => $log->card !== null,
                 'data_date' => $log->data_date->toDateString(),
                 'status' => $log->status->value,
                 'status_label' => $log->status->label(),
@@ -86,6 +92,7 @@ class BroadcastController extends Controller
             'day_labels' => BroadcastSchedule::DAY_LABELS,
             'data_days' => BroadcastSchedule::DATA_DAYS,
             'frequencies' => BroadcastSchedule::FREQUENCIES,
+            'default_image_hours' => BroadcastSchedule::IMAGE_HOURS,
             'target_types' => BroadcastTarget::TYPES,
         ]);
     }
@@ -146,6 +153,36 @@ class BroadcastController extends Controller
         $unit = isset($data['unit_id']) ? Unit::query()->find($data['unit_id']) : null;
 
         return response()->json(['message' => $this->composer->compose($data['body'], new BroadcastContext($date->startOfDay(), $unit, $slot))]);
+    }
+
+    /** The infografis of a unit with the data of the last whole hour, as a schedule would send it now. */
+    public function sampleImage(Request $request, EngineCard $cards, EngineCardImage $images): HttpResponse
+    {
+        $this->guard($request);
+        $request->validate(['unit_id' => ['required', 'integer', 'exists:units,id']]);
+        [$date, $slot] = BroadcastContext::lastHour(Carbon::now(config('wa_broadcast.timezone')));
+
+        return $this->png($images->png($cards->of(Unit::query()->findOrFail($request->integer('unit_id')), $date, $slot)), 'no-store');
+    }
+
+    /** The infografis of a message, drawn again from the data it was sent with; `unduh` saves it. */
+    public function logImage(Request $request, BroadcastLog $log, EngineCardImage $images): HttpResponse
+    {
+        $this->guard($request);
+        abort_if($log->card === null, 404);
+
+        $response = $this->png($images->png($log->card), 'max-age=3600');
+        if ($request->boolean('unduh')) {
+            $name = Str::slug("data-engine {$log->unit_name} {$log->data_date->toDateString()} ".str_replace(':', '', (string) $log->data_slot));
+            $response->header('Content-Disposition', "attachment; filename=\"{$name}.png\"");
+        }
+
+        return $response;
+    }
+
+    private function png(string $png, string $cache): HttpResponse
+    {
+        return response($png, 200, ['Content-Type' => 'image/png', 'Cache-Control' => "private, {$cache}"]);
     }
 
     public function storeTemplate(Request $request): RedirectResponse
@@ -335,6 +372,8 @@ class BroadcastController extends Controller
             'per_unit' => ['sometimes', 'boolean'],
             'unit_ids' => ['nullable', 'array'],
             'unit_ids.*' => ['integer', 'exists:units,id'],
+            'image_hours' => ['nullable', 'array'],
+            'image_hours.*' => ['integer', 'between:0,23'],
             'days' => ['nullable', 'array'],
             'days.*' => ['integer', 'between:1,7'],
             'data_day' => ['required', Rule::in(array_keys(BroadcastSchedule::DATA_DAYS))],
@@ -347,6 +386,8 @@ class BroadcastController extends Controller
         sort($days);
         $hourly = ($data['frequency'] ?? null) === BroadcastSchedule::HOURLY;
         $perUnit = (bool) ($data['per_unit'] ?? false);
+        $imageHours = $hourly && $perUnit ? array_values(array_unique(array_map('intval', $data['image_hours'] ?? []))) : [];
+        sort($imageHours);
 
         return [[
             'name' => $data['name'],
@@ -359,6 +400,7 @@ class BroadcastController extends Controller
             'data_day' => $hourly ? 'hari_ini' : $data['data_day'],
             'per_unit' => $perUnit,
             'unit_ids' => $perUnit && ! empty($data['unit_ids']) ? array_values(array_unique(array_map('intval', $data['unit_ids']))) : null,
+            'image_hours' => $imageHours === [] ? null : $imageHours,
             'is_active' => (bool) ($data['is_active'] ?? true),
         ], array_map('intval', $data['target_ids'])];
     }

@@ -652,6 +652,18 @@ Aturan:
       tersedia)" dan pesan tetap terkirim; unit tanpa koordinat tertulis "- (titik koordinat unit belum diatur)".
     - Halaman Broadcast menampilkan status Data cuaca (belum diatur, aktif, bermasalah beserta sebabnya) dan
       unit yang belum punya titik koordinat.
+  - **Infografis** (2026-12-28): pada jam data **06, 11, 14, 18, dan 19** (dapat diubah di jadwal), pesan teks
+    diikuti satu gambar per unit: total beban, cadangan daya, HOP, jumlah mesin operasi, beban tiap mesin
+    terhadap DMP beserta status, kVAR, cos φ, keterangan, dan cuaca. Teks tetap dikirim setiap jam.
+    - Hanya untuk jadwal per jam, satu pesan per unit, dengan template berisi `[[blok:data_engine]]`.
+      **Kirim sekarang** selalu menyertakan gambar bila jadwalnya memakai gambar, pada jam berapa pun.
+    - Gambar **digambar sendiri oleh server** (PHP GD), bukan oleh AI, dari data yang sama dengan teks; yang tidak
+      ada ditulis "-". Berkas gambar tidak disimpan: yang disimpan datanya, dan gambar dibuat saat dikirim atau dibuka.
+    - Semua teks dikirim lebih dulu, lalu gambarnya sebagai pesan tersendiri. Gambar yang gagal dibuat atau ditolak
+      tidak menahan teks; ia masuk *Perlu dikirim manual* dan dapat diunduh dari Riwayat.
+    - Nomor pengirim (juga nomor cadangan) perlu paket Fonnte **Super, Advanced, atau Ultra**. Setiap gambar
+      dihitung satu pesan.
+    - Dialog Jadwal menampilkan contoh gambar memakai data jam terakhir.
 
   Pengiriman (2026-12-26):
   - Pesan terjadwal dikirim oleh cron `schedule:run` setiap menit. Halaman menampilkan kapan
@@ -2642,6 +2654,7 @@ Aturan data:
 | 2026-12-27 | **Kepala halaman Jadwal dan Input K3 disamakan dengan Operasi** (§8.6, §8.7, §12.2). Tiap halaman K3 punya susunan sendiri: tombol kembali hanya ikon, breadcrumb tidak ada atau terputus, keterangan mengulang judul, dan kop berupa kotak dengan logo lepas. Kini 18 halaman Input, 3 Jadwal, dan 22 halaman Akses 2 memakai susunan Patrol Check Mesin: breadcrumb lengkap, tombol *Kembali ke …*, judul dengan unit, periode, dan status simpan dalam satu baris, lalu tombol di kanan. Kop menjadi satu tabel berbingkai tiga kolom; isi, nomor dokumen, dan cara mengubahnya tetap. Tanda *Ada perubahan belum disimpan* di kartu filter diganti lencana *Belum Disimpan* di samping judul (5S5R tetap menampilkannya bersama jumlah hari terisi, seperti di Operasi). Jadwal Kegiatan Operasi dan Pemeliharaan ikut berubah karena memakai komponen yang sama. PDF, Excel, data, dan isian di HP tidak berubah; di HP hanya label kelompok Super Admin yang menjadi *Input/Formulir K3 & Keamanan (Akses 2)*. `InputPageHeader`, `K3Kop`, `SheetKop`. |
 | 2026-12-27 | **Laporan K3 & KAM ditata ulang, garis tabel hitam, dan datanya persis dari halaman input** (§9.1). Susunan: Sampul · Daftar Isi dengan nomor halaman dan status Terisi/Belum diisi (pengganti Rekapitulasi) · 22 lembar sesuai urutan menu, masing-masing dengan kop halaman inputnya. Garis semua tabel dan kop hitam, huruf lebih besar, lebar kolom diatur, tidak ada judul ganda atau nomor halaman palsu. Data yang diperbaiki: tanggal `05/11/2026` tercetak terbalik menjadi 11 Mei; tanda ✓ tercetak `?`; No. Dokumen/Revisi/Tanggal yang diisi di halaman input diabaikan; hari dan jam kerja per orang dijumlahkan antarunit; kolom lokasi P3K tampil dua kali; hari merah memakai Sabtu, bukan hari libur nasional; status sertifikat (AKTIF/EXPIRED/BELUM), inspektur, dan foto eviden patrol tidak tercetak; total patrol tidak sama dengan jumlah scan. PDF per menu dan Excel ikut berubah. `BODY_VERSION` 4: isi yang pernah disunting lalu disimpan pada versi lama dibangun ulang dari data. Laporan Operasi, Pemeliharaan, dan Laporan Project K3 tidak berubah. `K3PengusahaanReport`, `UlReportScope::NOT_SUMMED`. |
 | 2026-12-27 | **Data cuaca di Broadcast WhatsApp** (§7.5, §12.5). Pesan Laporan Data Engine kini memuat cuaca terkini tiap unit menurut titik koordinat di Lokasi Absensi, lewat blok data baru `[[blok:cuaca]]` (`CuacaBlock`, `UnitWeather`) yang juga dapat dipasang di template lain. Penyedia: OpenWeather, karena berdasarkan koordinat, diperbarui ± 10 menit, dan paket gratisnya boleh untuk perusahaan (Open-Meteo gratis hanya non-komersial; BMKG berupa prakiraan per kelurahan). Migrasi `2026_12_27_100000` menambah blok itu di bawah `[[blok:data_engine]]` pada semua template yang memakainya, tanpa mengubah isi lain. Aktif setelah `OPENWEATHER_API_KEY` diisi; gangguan cuaca tidak pernah menahan pesan. |
+| 2026-12-28 | **Infografis Data Engine di Broadcast WhatsApp** (§7.5). Permintaan pengguna: gambar untuk pukul 06, 11, 14, 18, dan 19, teks tetap tiap jam. Jadwal per jam punya *Gambar untuk data jam* (`broadcast_schedules.image_hours`); pada jam itu tiap unit mendapat pesan kedua berupa gambar PNG 1080 px (`EngineCard`, `EngineCardImage`, huruf Instrument Sans di `resources/fonts`), diunggah ke Fonnte sebagai `file` dengan teks singkat di bawahnya. Angka teks dan gambar berasal dari satu tempat (`EngineReport`, dipisahkan dari `DataEngineBlock`; isi teks tidak berubah). Data gambar disimpan di `broadcast_logs.card`; berkasnya tidak disimpan. Migrasi `2026_12_28_100000` menambah kedua kolom dan langsung mengisi kelima jam itu pada jadwal Data Engine per unit yang sudah ada. Tidak memakai AI pembuat gambar karena angkanya sering salah. |
 
 ## 17. Standar Teknis
 

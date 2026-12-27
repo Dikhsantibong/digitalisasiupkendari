@@ -14,7 +14,9 @@ use Throwable;
  * Authorization header (no "Bearer"); a group is targeted by its id "…@g.us".
  * connectOnly=true makes Fonnte refuse (status false) while the number is
  * disconnected instead of silently queueing — so a blocked number is noticed
- * and the backup number / manual fallback takes over the same day.
+ * and the backup number / manual fallback takes over the same day. A picture is
+ * uploaded with the message ("file", packages Super / Advanced / Ultra only), so
+ * it never needs a public address.
  */
 class FonnteGateway implements WhatsappGateway
 {
@@ -39,14 +41,17 @@ class FonnteGateway implements WhatsappGateway
         return $this->label;
     }
 
-    public function send(string $destination, string $message): GatewayResult
+    public function send(string $destination, string $message, ?string $image = null): GatewayResult
     {
         if (blank($this->token)) {
             return GatewayResult::blocked("Token Fonnte nomor {$this->label} belum diatur.");
         }
 
         try {
-            $response = $this->client($this->token)->post('/send', [
+            $client = $image === null
+                ? $this->client($this->token)
+                : $this->baseClient($this->token)->attach('file', $image, 'laporan-data-engine.png', ['Content-Type' => 'image/png']);
+            $response = $client->post('/send', [
                 'target' => $destination,
                 'message' => $message,
                 'countryCode' => '62',
@@ -190,10 +195,15 @@ class FonnteGateway implements WhatsappGateway
 
     private function client(string $token): PendingRequest
     {
+        return $this->baseClient($token)->asForm();
+    }
+
+    /** Without asForm(): its Content-Type header would stay on an upload and Fonnte could not read it. */
+    private function baseClient(string $token): PendingRequest
+    {
         return Http::baseUrl($this->baseUrl)
             ->withHeaders(['Authorization' => $token])
             ->acceptJson()
-            ->asForm()
             ->timeout($this->timeout);
     }
 }

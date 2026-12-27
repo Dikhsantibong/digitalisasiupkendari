@@ -46,11 +46,13 @@ class BroadcastFallback
             ? 'Nomor WhatsApp broadcast sedang terputus / diblokir / kuota habis.'
             : 'Pengiriman otomatis gagal setelah beberapa kali dicoba.';
 
+        $take = $logs->contains(fn (BroadcastLog $log): bool => $log->card !== null) ? 'Salin pesan atau unduh gambar' : 'Salin pesan';
+
         $notification = new ReminderNotification(
             NotificationCategory::Laporan,
             'broadcast',
             "Broadcast WhatsApp perlu dikirim manual ({$logs->count()} pesan)",
-            "{$why} Salin pesan untuk {$targets}{$more} dari Riwayat Broadcast lalu tempel di grup.",
+            "{$why} {$take} untuk {$targets}{$more} dari Riwayat Broadcast lalu tempel di grup.",
             route('admin.broadcast.index', ['tab' => 'riwayat'], absolute: false),
             'broadcast-manual-'.now()->format('YmdHi'),
         );

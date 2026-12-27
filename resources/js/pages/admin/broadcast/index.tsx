@@ -2,6 +2,7 @@ import { Head, router, usePoll } from '@inertiajs/react';
 import {
     CheckCircle2,
     Copy,
+    Download,
     Eye,
     Loader2,
     Pencil,
@@ -36,6 +37,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
     Table,
     TableBody,
@@ -86,6 +88,8 @@ type Schedule = {
     data_day: 'kemarin' | 'hari_ini';
     per_unit: boolean;
     unit_ids: number[];
+    /** Hours of the data at which the infografis of each unit follows the text. */
+    image_hours: number[];
     target_ids: number[];
     is_active: boolean;
     last_run_on: string | null;
@@ -100,6 +104,8 @@ type Log = {
     unit_name: string | null;
     destination: string;
     message: string;
+    /** Sent as an infografis, with the message under it. */
+    has_image: boolean;
     attempts: number;
     sent_via: string | null;
     error: string | null;
@@ -161,6 +167,7 @@ type Props = {
     day_labels: Record<string, string>;
     data_days: Record<string, string>;
     frequencies: Record<string, string>;
+    default_image_hours: number[];
     target_types: Record<string, string>;
 };
 
@@ -179,11 +186,37 @@ const HOURS = Array.from({ length: 24 }, (_, hour) =>
     String(hour).padStart(2, '0'),
 );
 
-/** How many hours a per_jam schedule covers (past midnight when it ends earlier). */
+/** The hours a per_jam schedule covers (past midnight when it ends earlier). */
 function hoursOf(schedule: Pick<Schedule, 'send_time' | 'until_hour'>) {
     const from = Number(schedule.send_time.slice(0, 2));
+    const count = (((schedule.until_hour ?? 23) - from + 24) % 24) + 1;
 
-    return (((schedule.until_hour ?? 23) - from + 24) % 24) + 1;
+    return Array.from({ length: count }, (_, i) => (from + i) % 24);
+}
+
+/** The hours at which it also sends the infografis: a Data Engine schedule, per unit. */
+function imageHoursOf(
+    schedule: Pick<
+        Schedule,
+        | 'broadcast_template_id'
+        | 'frequency'
+        | 'send_time'
+        | 'until_hour'
+        | 'per_unit'
+        | 'image_hours'
+    >,
+    templates: Template[],
+) {
+    const canSend =
+        schedule.frequency === 'per_jam' &&
+        schedule.per_unit &&
+        templates
+            .find((t) => t.id === schedule.broadcast_template_id)
+            ?.body.includes(HOURLY_BLOCK);
+
+    return canSend
+        ? hoursOf(schedule).filter((h) => schedule.image_hours.includes(h))
+        : [];
 }
 
 /** How many messages one run of the schedule sends. */
@@ -571,6 +604,7 @@ function SchedulesTab({
     day_labels,
     data_days,
     frequencies,
+    default_image_hours,
     onSent,
 }: Props & { onSent: () => void }) {
     const [editing, setEditing] = useState<Schedule | 'new' | null>(null);
@@ -638,6 +672,17 @@ function SchedulesTab({
                                             <div className="text-xs whitespace-nowrap text-muted-foreground">
                                                 {`${schedule.send_time}–${HOURS[schedule.until_hour ?? 23]}:${schedule.send_time.slice(3)} WITA`}
                                             </div>
+                                            {imageHoursOf(schedule, templates)
+                                                .length > 0 && (
+                                                <div className="text-xs text-muted-foreground">
+                                                    {`Gambar jam ${imageHoursOf(
+                                                        schedule,
+                                                        templates,
+                                                    )
+                                                        .map((h) => HOURS[h])
+                                                        .join(', ')}`}
+                                                </div>
+                                            )}
                                         </>
                                     ) : (
                                         `${schedule.send_time} WITA`
@@ -684,10 +729,22 @@ function SchedulesTab({
                                         size="icon"
                                         title="Kirim sekarang"
                                         onClick={async () => {
+                                            const count = messagesOf(
+                                                schedule,
+                                                targets,
+                                                data_unit_ids,
+                                            );
+                                            const images = imageHoursOf(
+                                                schedule,
+                                                templates,
+                                            ).length
+                                                ? ` dan ${count} gambar`
+                                                : '';
+
                                             if (
                                                 await confirmAction({
                                                     title: `Kirim "${schedule.name}" sekarang?`,
-                                                    description: `${messagesOf(schedule, targets, data_unit_ids)} pesan ke ${schedule.target_ids.length} tujuan.`,
+                                                    description: `${count} pesan${images} ke ${schedule.target_ids.length} tujuan.`,
                                                     confirmLabel: 'Kirim',
                                                 })
                                             ) {
@@ -737,6 +794,7 @@ function SchedulesTab({
                     dayLabels={day_labels}
                     dataDays={data_days}
                     frequencies={frequencies}
+                    defaultImageHours={default_image_hours}
                     onClose={() => setEditing(null)}
                 />
             )}
@@ -752,6 +810,7 @@ function ScheduleDialog({
     dayLabels,
     dataDays,
     frequencies,
+    defaultImageHours,
     onClose,
 }: {
     schedule: Schedule | null;
@@ -761,24 +820,30 @@ function ScheduleDialog({
     dayLabels: Record<string, string>;
     dataDays: Record<string, string>;
     frequencies: Record<string, string>;
+    defaultImageHours: number[];
     onClose: () => void;
 }) {
     // A new schedule starts with the timing its template is made for.
     const timingFor = (
         templateId: number,
-    ): Pick<Schedule, 'frequency' | 'send_time' | 'until_hour' | 'per_unit'> =>
+    ): Pick<
+        Schedule,
+        'frequency' | 'send_time' | 'until_hour' | 'per_unit' | 'image_hours'
+    > =>
         templates.find((t) => t.id === templateId)?.body.includes(HOURLY_BLOCK)
             ? {
                   frequency: 'per_jam',
                   send_time: '00:30',
                   until_hour: 23,
                   per_unit: true,
+                  image_hours: defaultImageHours,
               }
             : {
                   frequency: 'harian',
                   send_time: '07:00',
                   until_hour: null,
                   per_unit: false,
+                  image_hours: [],
               };
     const [form, setForm] = useState({
         ...timingFor(templates[0]?.id ?? 0),
@@ -787,6 +852,7 @@ function ScheduleDialog({
             send_time: schedule.send_time,
             until_hour: schedule.until_hour,
             per_unit: schedule.per_unit,
+            image_hours: schedule.image_hours,
         }),
         name: schedule?.name ?? '',
         broadcast_template_id:
@@ -804,7 +870,26 @@ function ScheduleDialog({
         targets,
         units.map((unit) => unit.id),
     );
-    const perDay = perRun * (hourly ? hoursOf(form) : 1);
+    const canSendImages =
+        hourly &&
+        form.per_unit &&
+        templates
+            .find((t) => t.id === form.broadcast_template_id)
+            ?.body.includes(HOURLY_BLOCK) === true;
+    const imagesPerDay = perRun * imageHoursOf(form, templates).length;
+    const perDay = perRun * (hourly ? hoursOf(form).length : 1) + imagesPerDay;
+    // The infografis is shown for one of the units the schedule sends.
+    const sampleUnit =
+        units.find((unit) =>
+            form.unit_ids.length
+                ? form.unit_ids.includes(unit.id)
+                : targets.some(
+                      (t) =>
+                          form.target_ids.includes(t.id) &&
+                          t.unit_id === unit.id,
+                  ),
+        ) ?? units[0];
+    const [sample, setSample] = useState<UnitOption | null>(null);
     const setMinute = (value: string) => {
         const next = Math.min(59, Math.max(0, Math.trunc(Number(value)) || 0));
 
@@ -1094,9 +1179,98 @@ function ScheduleDialog({
                             </div>
                         </Field>
                     )}
+                    {canSendImages && (
+                        <div className="grid gap-2">
+                            <label className="flex items-center gap-2 text-sm">
+                                <Checkbox
+                                    checked={form.image_hours.length > 0}
+                                    onCheckedChange={(checked) =>
+                                        setForm({
+                                            ...form,
+                                            image_hours:
+                                                checked === true
+                                                    ? defaultImageHours
+                                                    : [],
+                                        })
+                                    }
+                                />
+                                Kirim juga gambar infografis tiap unit
+                            </label>
+                            {form.image_hours.length > 0 && (
+                                <>
+                                    <Field
+                                        label="Gambar untuk data jam"
+                                        error={errors.image_hours}
+                                    >
+                                        <div className="grid grid-cols-4 gap-1.5 rounded-md border border-border p-2 sm:grid-cols-6">
+                                            {hoursOf(form).map((hour) => (
+                                                <label
+                                                    key={hour}
+                                                    className="flex items-center gap-1.5 text-sm tabular-nums"
+                                                >
+                                                    <Checkbox
+                                                        checked={form.image_hours.includes(
+                                                            hour,
+                                                        )}
+                                                        onCheckedChange={() =>
+                                                            setForm({
+                                                                ...form,
+                                                                image_hours:
+                                                                    toggle(
+                                                                        form.image_hours,
+                                                                        hour,
+                                                                    ),
+                                                            })
+                                                        }
+                                                    />
+                                                    {HOURS[hour]}.00
+                                                </label>
+                                            ))}
+                                        </div>
+                                    </Field>
+                                    <p className="text-xs text-muted-foreground">
+                                        Gambar dikirim setelah pesan teks jam
+                                        itu, dengan angka yang sama. Nomor
+                                        pengirim perlu paket Fonnte Super,
+                                        Advanced, atau Ultra.
+                                    </p>
+                                    {sampleUnit && (
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            className="w-fit gap-1.5"
+                                            onClick={() =>
+                                                setSample(
+                                                    sample ? null : sampleUnit,
+                                                )
+                                            }
+                                        >
+                                            <Eye className="size-4" />
+                                            {sample
+                                                ? 'Tutup contoh gambar'
+                                                : 'Lihat contoh gambar'}
+                                        </Button>
+                                    )}
+                                    {sample && (
+                                        <Infographic
+                                            src={
+                                                broadcast.sampleImage({
+                                                    query: {
+                                                        unit_id: sample.id,
+                                                    },
+                                                }).url
+                                            }
+                                            title={`Contoh ${sample.name}, data jam terakhir`}
+                                        />
+                                    )}
+                                </>
+                            )}
+                        </div>
+                    )}
                     {perDay > 1 && (
                         <p className="rounded-md bg-secondary px-3 py-2 text-xs text-muted-foreground">
-                            {`${hourly ? `${perRun} pesan setiap jam, ` : ''}${perDay} pesan sehari, ± ${(perDay * 30).toLocaleString('id-ID')} per 30 hari. Pastikan kuota paket Fonnte mencukupi.`}
+                            {`${hourly ? `${perRun} pesan setiap jam, ` : ''}${perDay} pesan sehari${imagesPerDay ? ` termasuk ${imagesPerDay} gambar` : ''}, ± ${(perDay * 30).toLocaleString('id-ID')} per 30 hari. Pastikan kuota paket Fonnte mencukupi.`}
                         </p>
                     )}
                     <label className="flex items-center gap-2 text-sm">
@@ -1814,10 +1988,10 @@ function LogsTab({ logs }: { logs: Log[] }) {
         <section className="flex flex-col gap-3">
             <p className="text-sm text-muted-foreground">
                 Pesan berstatus <b>Perlu dikirim manual</b> tidak dapat dikirim
-                otomatis. Salin pesannya, tempel di grup, lalu tandai sudah
-                dikirim. Setelah nomor tersambung lagi, pesan juga bisa dikirim
-                ulang. Daftar ini menampilkan 100 pesan terakhir dan yang masih
-                perlu dikirim manual.
+                otomatis. Salin pesannya (atau unduh gambarnya), tempel di grup,
+                lalu tandai sudah dikirim. Setelah nomor tersambung lagi, pesan
+                juga bisa dikirim ulang. Daftar ini menampilkan 100 pesan
+                terakhir dan yang masih perlu dikirim manual.
             </p>
             <div className="rounded-md border border-border">
                 <Table>
@@ -1851,6 +2025,11 @@ function LogsTab({ logs }: { logs: Log[] }) {
                                     </TableCell>
                                     <TableCell className="text-xs whitespace-nowrap">
                                         {log.data_date} {log.data_slot}
+                                        {log.has_image && (
+                                            <div className="text-muted-foreground">
+                                                Gambar infografis
+                                            </div>
+                                        )}
                                     </TableCell>
                                     <TableCell>
                                         <StatusBadge
@@ -1897,6 +2076,30 @@ function LogsTab({ logs }: { logs: Log[] }) {
                                         >
                                             <Copy className="size-4" />
                                         </Button>
+                                        {log.has_image && (
+                                            <Button
+                                                asChild
+                                                variant="ghost"
+                                                size="icon"
+                                                title="Unduh gambar"
+                                            >
+                                                <a
+                                                    href={
+                                                        broadcast.logs.image(
+                                                            log.id,
+                                                            {
+                                                                query: {
+                                                                    unduh: 1,
+                                                                },
+                                                            },
+                                                        ).url
+                                                    }
+                                                    download
+                                                >
+                                                    <Download className="size-4" />
+                                                </a>
+                                            </Button>
+                                        )}
                                         {log.status === 'manual' && (
                                             <>
                                                 <Button
@@ -1947,6 +2150,16 @@ function LogsTab({ logs }: { logs: Log[] }) {
                                             colSpan={6}
                                             className="bg-secondary"
                                         >
+                                            {log.has_image && (
+                                                <Infographic
+                                                    src={
+                                                        broadcast.logs.image(
+                                                            log.id,
+                                                        ).url
+                                                    }
+                                                    title={`${log.unit_name ?? log.target_name}, ${log.data_date} ${log.data_slot ?? ''}`}
+                                                />
+                                            )}
                                             <pre className="text-xs whitespace-pre-wrap">
                                                 {log.message}
                                             </pre>
@@ -1959,6 +2172,40 @@ function LogsTab({ logs }: { logs: Log[] }) {
                 </Table>
             </div>
         </section>
+    );
+}
+
+/** The infografis as it is sent; drawn by the server, so it takes a moment. */
+function Infographic({ src, title }: { src: string; title: string }) {
+    const [state, setState] = useState<'loading' | 'shown' | 'failed'>(
+        'loading',
+    );
+
+    if (state === 'failed') {
+        return (
+            <p className="py-2 text-xs text-destructive">
+                Gambar gagal dimuat. Tutup lalu buka lagi.
+            </p>
+        );
+    }
+
+    return (
+        <div className="relative mb-2 w-full max-w-xs">
+            {state === 'loading' && (
+                <Skeleton className="aspect-[4/5] w-full rounded-md" />
+            )}
+            <img
+                src={src}
+                alt={title}
+                data-photo
+                onLoad={() => setState('shown')}
+                onError={() => setState('failed')}
+                className={cn(
+                    'w-full cursor-pointer rounded-md border border-border',
+                    state === 'loading' && 'absolute inset-0 opacity-0',
+                )}
+            />
+        </div>
     );
 }
 

@@ -15,9 +15,12 @@ class LogGateway implements WhatsappGateway
         return 'log';
     }
 
-    public function send(string $destination, string $message): GatewayResult
+    public function send(string $destination, string $message, ?string $image = null): GatewayResult
     {
-        Log::info('[Broadcast WA — tidak dikirim, driver log] ke '.$destination, ['message' => $message]);
+        Log::info('[Broadcast WA — tidak dikirim, driver log] ke '.$destination, [
+            'message' => $message,
+            ...($image === null ? [] : ['image_bytes' => strlen($image)]),
+        ]);
 
         return GatewayResult::sent('log-'.now()->format('YmdHis'));
     }
