@@ -43,19 +43,34 @@ class FonnteGateway implements WhatsappGateway
 
     public function send(string $destination, string $message, ?string $image = null): GatewayResult
     {
+        return $this->post($destination, $message, $image === null ? null : ['contents' => $image, 'name' => 'laporan-data-engine.png', 'type' => 'image/png']);
+    }
+
+    public function sendPdf(string $destination, string $message, string $pdf, string $filename): GatewayResult
+    {
+        return $this->post($destination, $message, ['contents' => $pdf, 'name' => $filename, 'type' => 'application/pdf'], ['filename' => $filename]);
+    }
+
+    /**
+     * @param  array{contents: string, name: string, type: string}|null  $file
+     * @param  array<string, string>  $fields
+     */
+    private function post(string $destination, string $message, ?array $file, array $fields = []): GatewayResult
+    {
         if (blank($this->token)) {
             return GatewayResult::blocked("Token Fonnte nomor {$this->label} belum diatur.");
         }
 
         try {
-            $client = $image === null
+            $client = $file === null
                 ? $this->client($this->token)
-                : $this->baseClient($this->token)->attach('file', $image, 'laporan-data-engine.png', ['Content-Type' => 'image/png']);
+                : $this->baseClient($this->token)->attach('file', $file['contents'], $file['name'], ['Content-Type' => $file['type']]);
             $response = $client->post('/send', [
                 'target' => $destination,
                 'message' => $message,
                 'countryCode' => '62',
                 'connectOnly' => 'true',
+                ...$fields,
             ]);
         } catch (ConnectionException $e) {
             return GatewayResult::temporary('Tidak dapat terhubung ke Fonnte: '.$e->getMessage());

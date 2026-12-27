@@ -2,7 +2,7 @@
     REKAP PEMAKAIAN BAHAN BAKAR MINYAK / REKAP PEMAKAIAN PELUMAS
     (LaporanPembangkitPages::pemakaianBbm / pemakaianPelumas): per day, per
     jenis and mesin. Params: $unit, $title, $period_label, $blocks, $days,
-    $totals, $key_of, $id_field, $unit_label.
+    $totals, $key_of, $id_field, $unit_label, $source, optional $from_opname.
 --}}
 @php
     $n = fn (float $v): string => $v == 0 ? '-' : number_format($v, 2, ',', '.');
@@ -61,6 +61,11 @@
             </tr>
         </tbody>
     </table>
-    <div class="note">Sumber: {{ $source }} (Input Operasi).</div>
+    @if ($from_opname ?? false)
+        {{-- Opname Pelumas is per unit: no mesin to print (LaporanPembangkitPages::pemakaianPelumas). --}}
+        <div class="note">Sumber: Opname Pelumas (Input Operator), dicatat per jenis pelumas untuk satu unit sehingga tercetak di kolom JUMLAH. Angka per mesin: {{ $source }} (Input Operasi).</div>
+    @else
+        <div class="note">Sumber: {{ $source }} (Input Operasi).</div>
+    @endif
 </body>
 </html>

@@ -84,11 +84,42 @@ class LaporanPengusahaanDocumentTest extends TestCase
             ->firstOrFail();
 
         $this->assertStringContainsString('pc-cover', (string) $record->content_html);
-        $this->assertStringContainsString('background/bg-login.jpeg', (string) $record->content_html);
+        $this->assertStringContainsString('images/laporan/sampul.svg', (string) $record->content_html);
+        $this->assertStringNotContainsString('bg-login', (string) $record->content_html);
         $this->assertStringContainsString('k3-p-section k3-p-landscape', (string) $record->content_html);
         $this->assertStringContainsString('DAFTAR ISI', (string) $record->content_html);
         // The Laporan Pengusahaan K3 has no Lembar Pengesahan.
         $this->assertStringNotContainsString('LEMBAR PENGESAHAN', (string) $record->content_html);
+    }
+
+    public function test_a_document_saved_with_the_photo_cover_shows_the_current_cover(): void
+    {
+        $unit = Unit::factory()->create();
+        $user = $this->userWithRole(RoleName::TeamLeaderK3, $unit);
+        $saved = '<div class="k3-p-section"><div class="pc-cover"><table class="pc-header"><tbody><tr>'
+            .'<td class="pc-logo-left"><img src="http://localhost/logo/sidebar-logo.png"></td>'
+            .'<td class="pc-head-text"><div class="pc-company">PT. PLN NUSANTARA POWER</div><div class="pc-unit">UNIT YANG DISUNTING</div></td>'
+            .'<td class="pc-logo-right"><img src="http://localhost/logo/k3.png"></td></tr></tbody></table>'
+            .'<div class="pc-title-box"><h1 class="pc-title">JUDUL YANG DISUNTING</h1></div>'
+            .'<div class="pc-photo-frame"><img class="pc-photo" src="http://localhost/background/bg-login.jpeg"></div></div></div><p>Isi tetap</p>';
+        $this->actingAs($user)->post(route('k3.laporan.pengusahaan.store'), ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026, 'format' => 'html', 'content_html' => $saved])->assertRedirect();
+        $record = K3DocumentRecord::query()->where('unit_id', $unit->id)->where('type', 'pengusahaan')->firstOrFail();
+        $stored = (string) $record->content_html;
+        $this->assertStringContainsString('bg-login', $stored);
+
+        $this->actingAs($user)->get(route('k3.laporan.pengusahaan.edit', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))
+            ->assertInertia(fn ($page) => $page->loadDeferredProps('document', function ($page): void {
+                $content = (string) $page->toArray()['props']['content'];
+                $this->assertStringNotContainsString('bg-login', $content);
+                $this->assertStringContainsString('class="pc-photo" src="/images/laporan/sampul.svg"', $content);
+                // The company lines, as edited, are under the letterhead instead of between the logos.
+                $this->assertMatchesRegularExpression('#</table><div class="pc-org"><div class="pc-company">PT\. PLN NUSANTARA POWER</div><div class="pc-unit">UNIT YANG DISUNTING</div></div>#', $content);
+                foreach (['UNIT YANG DISUNTING', 'JUDUL YANG DISUNTING', 'Isi tetap'] as $text) {
+                    $this->assertSame(1, substr_count($content, $text));
+                }
+            }));
+        $this->actingAs($user)->get(route('k3.laporan.pengusahaan.pdf', ['unit_id' => $unit->id, 'month' => 8, 'year' => 2026]))->assertOk();
+        $this->assertSame($stored, (string) $record->fresh()->content_html);
     }
 
     public function test_the_pengusahaan_document_exports_to_pdf_with_merged_orientations(): void

@@ -6,12 +6,14 @@ namespace App\Models;
 use App\Enums\NotificationCategory;
 use App\Enums\PermissionName;
 use App\Enums\RoleName;
+use App\Enums\RoleScope;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Middleware\EnsureReadOnlyAccess;
 use App\Services\AccessControl;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -140,6 +142,28 @@ class User extends Authenticatable implements PasskeyUser
         return $this->belongsToMany(Role::class, 'role_assignments')
             ->withPivot(['service_unit_id', 'unit_id'])
             ->withTimestamps();
+    }
+
+    /**
+     * The accounts `$editor` may link to a pegawai: those of the own units / UL,
+     * as in the list of Pengguna, and none that sees the whole organisation. The
+     * link decides who signs the reports of a jabatan.
+     *
+     * @param  Builder<User>  $query
+     */
+    public function scopeLinkableBy(Builder $query, User $editor): void
+    {
+        if ($editor->hasGlobalAccess()) {
+            return;
+        }
+
+        $query
+            ->whereHas('roleAssignments', function (Builder $query) use ($editor): void {
+                $query->where(fn (Builder $query) => $query
+                    ->whereIn('unit_id', $editor->accessibleUnitIds())
+                    ->orWhereIn('service_unit_id', $editor->accessibleServiceUnitIds()));
+            })
+            ->whereDoesntHave('roles', fn (Builder $query) => $query->where('roles.scope', RoleScope::Global->value));
     }
 
     /**

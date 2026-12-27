@@ -483,4 +483,4 @@ body { font-size: 11px; color: #000; }
     max-height: 34px !important;
 }
 
-@include('reports.partials.pengusahaan-cover-styles')
+@include('reports.partials.pengusahaan-cover-styles', ['bleed' => '-16mm -12mm -22mm -12mm'])

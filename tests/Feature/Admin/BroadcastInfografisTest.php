@@ -312,6 +312,19 @@ class BroadcastInfografisTest extends TestCase
         $this->assertSame([[6, 11, 14, 18, 19], null, null], [$data->fresh()->image_hours, $oneMessage->fresh()->image_hours, $other->fresh()->image_hours]);
     }
 
+    /** User (2026-12-28): a corporate look with the PLN Nusantara Power logo, in the colours of the report covers. */
+    public function test_the_picture_has_the_letterhead_with_the_logo(): void
+    {
+        $picture = imagecreatefromstring(app(EngineCardImage::class)->png(app(EngineCard::class)->of($this->kolaka, Carbon::parse('2026-12-28'), '14:00')));
+        $this->assertNotFalse($picture);
+        $color = fn (int $x, int $y): string => sprintf('%06X', imagecolorat($picture, $x, $y) & 0xFFFFFF);
+
+        // The yellow field of the logo starts at the margin: its transparent edge is cut off.
+        [$red, $green, $blue] = array_map(hexdec(...), str_split($color(62, 42), 2));
+        $this->assertTrue($red > 240 && $green > 225 && $blue < 60, $color(62, 42));
+        $this->assertSame(['FFFFFF', '05A4E3', 'FDF200', 'E21E26', '0B3B54'], [$color(20, 20), $color(100, 143), $color(850, 143), $color(1030, 143), $color(20, 200)]);
+    }
+
     public function test_it_draws_every_kind_of_unit(): void
     {
         $image = app(EngineCardImage::class);

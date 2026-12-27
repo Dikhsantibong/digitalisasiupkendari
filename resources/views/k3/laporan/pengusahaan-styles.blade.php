@@ -404,7 +404,7 @@
     .font-bold { font-weight: bold !important; }
     .text-muted { color: #64748b !important; }
 
-    @include('reports.partials.pengusahaan-cover-styles')
+    @include('reports.partials.pengusahaan-cover-styles', ['bleed' => $coverBleed ?? '-1.2cm'])
 
     /* --- Editor-only spacing (TinyMCE) -------------------------------------
        The document resets body margins for dompdf (the PDF margins come from
@@ -414,14 +414,6 @@
     body.mce-content-body {
         margin: 0 !important;
         padding: 16px 22px !important;
-    }
-    .mce-content-body .pc-cover {
-        max-width: 210mm;
-        margin: 0 auto;
-        padding: 12px 16px 20px 16px;
-        border: 1px solid #cbd5e1;
-        box-shadow: 0 2px 14px rgba(0, 0, 0, 0.12);
-        background: #ffffff;
     }
     /* Page breaks are inert on screen: show a clear gap between "pages". */
     .mce-content-body .page-break {

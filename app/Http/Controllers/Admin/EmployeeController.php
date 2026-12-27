@@ -140,7 +140,7 @@ class EmployeeController extends Controller
                 ...$this->presentEmployee($employee->load('user:id,name,email')),
                 ...$this->presentPersonalData($employee),
             ],
-            'options' => $this->options($request),
+            'options' => $this->options($request, $employee),
         ]);
     }
 
@@ -357,7 +357,7 @@ class EmployeeController extends Controller
      *
      * @return array<string, mixed>
      */
-    private function options(Request $request): array
+    private function options(Request $request, ?Employee $employee = null): array
     {
         return [
             'units' => Unit::query()
@@ -386,9 +386,11 @@ class EmployeeController extends Controller
             'max_document_kb' => EmployeeRequest::maxDocumentKb(),
             'max_request_kb' => intdiv(ini_parse_quantity((string) ini_get('post_max_size')), 1024),
             // Login accounts an employee can be linked to (User → Employee), for
-            // verifying & signing the Laporan Pembangkit.
+            // verifying & signing the Laporan Pembangkit. The account linked now is
+            // always there: a choice missing from the list is lost on saving.
             'users' => User::query()
-                ->where('is_active', true)
+                ->where(fn (Builder $query) => $query->where('is_active', true)->linkableBy($request->user()))
+                ->when($employee?->user_id, fn (Builder $query, int $id) => $query->orWhere('id', $id))
                 ->orderBy('name')
                 ->get(['id', 'name', 'email'])
                 ->map(fn (User $user): array => ['id' => $user->id, 'name' => "{$user->name} ({$user->email})"])

@@ -3,6 +3,8 @@
 namespace App\Providers;
 
 use App\Listeners\RecordSuccessfulLogin;
+use App\Services\Broadcast\Bot\BotInterpreter;
+use App\Services\Broadcast\Bot\ClaudeBotInterpreter;
 use App\Services\Har\ManualWorkOrderSource;
 use App\Services\Har\WorkOrderSource;
 use App\Services\Reports\SignatureMarkResolver;
@@ -29,6 +31,9 @@ class AppServiceProvider extends ServiceProvider
         // now; swap this binding for WpcWorkOrderSource when the WPC integration
         // is built — no controller or report changes needed.
         $this->app->bind(WorkOrderSource::class, ManualWorkOrderSource::class);
+
+        // The AI that reads free questions to the WhatsApp bot; it stays off until WA_BOT_AI_KEY is set.
+        $this->app->bind(BotInterpreter::class, ClaudeBotInterpreter::class);
 
         // Controls how signed/approved report signatures render ('qr', 'image', 'text',
         // or a custom signature provider class implementing SignatureMarkResolver).

@@ -176,7 +176,7 @@ function pageStyles(contentStyles: string): string {
         body { font-family: 'DejaVu Sans', Arial, sans-serif; font-size: 12px; color: #000; margin: 0; background: #fff; }
         table { border-collapse: collapse; }
         ${contentStyles.replace(/<\/?style[^>]*>/gi, '')}
-        .op-cover, .har-cover, .k3-cover { margin: 0; width: 210mm; height: 297mm; }`;
+        .op-cover, .har-cover, .k3-cover, .pc-cover { margin: 0; width: 210mm; height: 297mm; }`;
 }
 
 /** Lay the report out in a hidden page with the document's styles. */

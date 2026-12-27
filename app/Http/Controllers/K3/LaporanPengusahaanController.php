@@ -69,7 +69,7 @@ class LaporanPengusahaanController extends Controller
 
                 return [
                     'document_number' => $data['document']['number'] ?? 'FMKD-314-10.3.3',
-                    'content' => $record?->content_html ?? $this->builder->pengusahaanBodyHtml($data),
+                    'content' => self::withCurrentCover($record?->content_html ?? $this->builder->pengusahaanBodyHtml($data)),
                     'content_styles' => $this->builder->pengusahaanStyles(),
                     'letterhead' => $this->builder->letterhead($data),
                     'grid' => $record?->content_grid ?? $this->gridBuilder->buildPengusahaan($data),

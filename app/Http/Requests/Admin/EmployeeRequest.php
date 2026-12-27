@@ -5,6 +5,7 @@ namespace App\Http\Requests\Admin;
 use App\Enums\ContractStatus;
 use App\Enums\EducationLevel;
 use App\Models\Employee;
+use App\Models\User;
 use App\Services\Operator\AttendanceRoster;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -126,7 +127,7 @@ class EmployeeRequest extends FormRequest
      */
     public function after(): array
     {
-        return [$this->validateShiftLeader(...), function (Validator $validator): void {
+        return [$this->validateScope(...), $this->validateShiftLeader(...), function (Validator $validator): void {
             if ($validator->errors()->isNotEmpty()) {
                 return;
             }
@@ -163,6 +164,45 @@ class EmployeeRequest extends FormRequest
         $attributes['is_shift_leader'] = $attributes['regu'] !== null && (bool) ($attributes['is_shift_leader'] ?? false);
 
         return $attributes;
+    }
+
+    /**
+     * The form only offers the units, UL and accounts of who fills it in; a
+     * request made by hand may not go further. What the pegawai already has may
+     * stay. First of the checks: the others name pegawai of the chosen unit.
+     */
+    private function validateScope(Validator $validator): void
+    {
+        /** @var User $editor */
+        $editor = $this->user();
+
+        $unitId = $this->newChoice($validator, 'unit_id');
+        if ($unitId !== null && ! $editor->canAccessUnit($unitId)) {
+            $validator->errors()->add('unit_id', 'Unit pembangkit ini di luar lingkup Anda.');
+        }
+
+        $serviceUnitId = $this->newChoice($validator, 'service_unit_id');
+        if ($serviceUnitId !== null && ! $editor->canAccessServiceUnit($serviceUnitId)) {
+            $validator->errors()->add('service_unit_id', 'Unit layanan ini di luar lingkup Anda.');
+        }
+
+        $userId = $this->newChoice($validator, 'user_id');
+        if ($userId !== null && User::query()->linkableBy($editor)->whereKey($userId)->doesntExist()) {
+            $validator->errors()->add('user_id', 'Akun ini di luar lingkup Anda. Minta Super Admin untuk menautkannya.');
+        }
+    }
+
+    /** The id chosen in a valid field, unless the pegawai had it already. */
+    private function newChoice(Validator $validator, string $field): ?int
+    {
+        if (! $this->filled($field) || $validator->errors()->has($field)) {
+            return null;
+        }
+
+        $employee = $this->route('employee');
+        $id = $this->integer($field);
+
+        return $employee instanceof Employee && (int) $employee->getAttribute($field) === $id ? null : $id;
     }
 
     private function validateShiftLeader(Validator $validator): void

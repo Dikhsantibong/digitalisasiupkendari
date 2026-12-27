@@ -39,4 +39,20 @@ return [
     // Tries before the message is handed to the admin; minutes between tries.
     'max_attempts' => (int) env('WA_BROADCAST_MAX_ATTEMPTS', 3),
     'retry_minutes' => [5, 15],
+
+    // Bot WhatsApp: answers the commands that registered accounts send to the main number (user, 2026-12-28).
+    'bot' => [
+        'enabled' => (bool) env('WA_BOT_ENABLED', false),
+        // Largest PDF Fonnte passes on: 10 MB on Super, 25 MB on Advanced, 100 MB on Ultra.
+        'max_file_mb' => (int) env('WA_BOT_MAX_FILE_MB', 10),
+        // Stage 2: Claude reads chats like "bot, berapa beban poasia jam 14?". Without a key the bot only knows its commands.
+        'ai' => [
+            'key' => env('WA_BOT_AI_KEY'),
+            'model' => env('WA_BOT_AI_MODEL', 'claude-opus-5-6'),
+            // Questions a day for all accounts together, so the costs have a ceiling.
+            'daily_limit' => (int) env('WA_BOT_AI_DAILY_LIMIT', 200),
+            'timeout' => (int) env('WA_BOT_AI_TIMEOUT', 20),
+            'base_url' => env('WA_BOT_AI_BASE_URL', 'https://api.anthropic.com'),
+        ],
+    ],
 ];

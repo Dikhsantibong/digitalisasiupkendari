@@ -6,6 +6,7 @@ use App\Enums\ActivityEvent;
 use App\Enums\BroadcastStatus;
 use App\Enums\PermissionName;
 use App\Http\Controllers\Controller;
+use App\Models\BotMessage;
 use App\Models\BroadcastLog;
 use App\Models\BroadcastSchedule;
 use App\Models\BroadcastTarget;
@@ -13,6 +14,9 @@ use App\Models\BroadcastTemplate;
 use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\Broadcast\Blocks\BroadcastBlock;
+use App\Services\Broadcast\Bot\BotNumbers;
+use App\Services\Broadcast\Bot\BotQuestions;
+use App\Services\Broadcast\Bot\BotRunner;
 use App\Services\Broadcast\BroadcastContext;
 use App\Services\Broadcast\BroadcastDispatcher;
 use App\Services\Broadcast\BroadcastGateways;
@@ -47,6 +51,8 @@ class BroadcastController extends Controller
         private readonly BroadcastDispatcher $dispatcher,
         private readonly BroadcastRunner $runner,
         private readonly UnitWeather $weather,
+        private readonly BotNumbers $botNumbers,
+        private readonly BotQuestions $botQuestions,
         private readonly ActivityLogger $activityLogger,
     ) {}
 
@@ -56,10 +62,11 @@ class BroadcastController extends Controller
         $this->runner->continueWaiting();
 
         return Inertia::render('admin/broadcast/index', [
-            'tab' => in_array($request->string('tab')->toString(), ['template', 'tujuan', 'jadwal', 'riwayat'], true) ? $request->string('tab')->toString() : 'jadwal',
+            'tab' => in_array($request->string('tab')->toString(), ['template', 'tujuan', 'jadwal', 'riwayat', 'bot'], true) ? $request->string('tab')->toString() : 'jadwal',
             'gateway' => $this->gateways->status(),
             'scheduler' => $this->runner->schedulerStatus(),
             'weather' => $this->weather->status(),
+            'bot' => $this->bot(),
             'templates' => BroadcastTemplate::query()->orderBy('name')->get()
                 ->map(fn (BroadcastTemplate $t): array => $t->only(['id', 'name', 'body', 'description', 'is_active']))->all(),
             'targets' => BroadcastTarget::query()->with('unit:id,name')->orderBy('name')->get()
@@ -95,6 +102,34 @@ class BroadcastController extends Controller
             'default_image_hours' => BroadcastSchedule::IMAGE_HOURS,
             'target_types' => BroadcastTarget::TYPES,
         ]);
+    }
+
+    /**
+     * The bot that answers commands to the number. Switched off, its table is not even read.
+     *
+     * @return array{enabled: bool, webhook: string|null, accounts: int, ai: array<string, mixed>|null, messages: list<array<string, mixed>>}
+     */
+    private function bot(): array
+    {
+        if (! BotRunner::enabled()) {
+            return ['enabled' => false, 'webhook' => null, 'accounts' => 0, 'ai' => null, 'messages' => []];
+        }
+
+        return [
+            'enabled' => true,
+            'webhook' => route('whatsapp.webhook', BotRunner::secret()),
+            'accounts' => $this->botNumbers->registered(),
+            'ai' => $this->botQuestions->status(),
+            'messages' => array_values(BotMessage::query()->with('user:id,name')->latest('id')->limit(50)->get()
+                ->map(fn (BotMessage $message): array => [
+                    ...$message->only(['id', 'text', 'read_by_ai', 'document', 'error']),
+                    // A number without an account is shown, so the admin can register it.
+                    'from' => $message->user?->name ?? $message->sender,
+                    'status' => $message->status->value,
+                    'status_label' => $message->status->label(),
+                    'created_at' => $message->created_at?->timezone(config('wa_broadcast.timezone'))->format('d/m/Y H:i'),
+                ])->all()),
+        ];
     }
 
     /**

@@ -17,6 +17,37 @@ use App\Support\SafeRegex;
  */
 trait EmbedsReportLogo
 {
+    private const COVER_ARTWORK = 'images/laporan/sampul.svg';
+
+    /**
+     * User (2026-12-28): the covers of the Laporan Operasi, Pemeliharaan & K3
+     * have no photo any more. A document saved with the former cover gets the
+     * current one when shown / printed: the artwork in place of the photo, and
+     * the company lines (as saved) out of the letterhead into the block below.
+     * The saved HTML is not rewritten.
+     */
+    protected static function withCurrentCover(string $html): string
+    {
+        if (! str_contains($html, 'pc-cover') || ! str_contains($html, 'background/bg-login.jpeg')) {
+            return $html;
+        }
+
+        $html = SafeRegex::replace('#src=(["\'])(?!data:)[^"\']*background/bg-login\.jpeg\1#i', 'src="/'.self::COVER_ARTWORK.'"', $html);
+
+        $cell = strpos($html, 'pc-head-text');
+        $from = $cell === false ? false : strpos($html, '>', $cell);
+        $to = $from === false ? false : strpos($html, '</td>', $from);
+        $end = $to === false ? false : strpos($html, '</table>', $to);
+        if ($end === false) {
+            return $html;
+        }
+
+        return substr($html, 0, $from + 1)
+            .substr($html, $to, $end + 8 - $to)
+            .'<div class="pc-org">'.substr($html, $from + 1, $to - $from - 1).'</div>'
+            .substr($html, $end + 8);
+    }
+
     protected function embedAssets(string $html): string
     {
         $plnPath = public_path('logo/sidebar-logo.png');
@@ -49,12 +80,13 @@ trait EmbedsReportLogo
             );
         }
 
-        // The cover photo of the Laporan Pengusahaan (HAR, K3 & Operasi).
-        $coverPath = public_path('background/bg-login.jpeg');
+        // The cover artwork of the Laporan Operasi, Pemeliharaan & K3.
+        $html = self::withCurrentCover($html);
+        $coverPath = public_path(self::COVER_ARTWORK);
         if (is_file($coverPath)) {
-            $coverUri = 'data:image/jpeg;base64,'.base64_encode((string) file_get_contents($coverPath));
+            $coverUri = 'data:image/svg+xml;base64,'.base64_encode((string) file_get_contents($coverPath));
             $html = SafeRegex::replace(
-                '#src=(["\'])(?!data:)[^"\']*background/bg-login\.jpeg\1#i',
+                '#src=(["\'])(?!data:)[^"\']*images/laporan/sampul\.svg\1#i',
                 'src="'.$coverUri.'"',
                 $html,
             );

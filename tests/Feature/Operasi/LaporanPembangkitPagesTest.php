@@ -3,6 +3,7 @@
 namespace Tests\Feature\Operasi;
 
 use App\Enums\JamMesinJenis;
+use App\Enums\OpnameJenis;
 use App\Enums\RoleName;
 use App\Enums\TankFuelType;
 use App\Models\BbmType;
@@ -15,6 +16,7 @@ use App\Models\OperasiJamMesin;
 use App\Models\OperasiPemakaianBbm;
 use App\Models\OperasiPemakaianPelumas;
 use App\Models\OperasiRekap;
+use App\Models\OperatorOpname;
 use App\Models\OperatorStartStop;
 use App\Models\ServiceUnit;
 use App\Models\Unit;
@@ -203,5 +205,89 @@ class LaporanPembangkitPagesTest extends TestCase
         $this->assertStringContainsString('1.000,00', $byKey['pemakaian-bbm']['parts'][0]['body']);
         $this->assertStringContainsString('MIRRLEES #4', $byKey['nerc-gads']['parts'][0]['body']);
         $this->assertStringContainsString('Ns. 83912', $byKey['data-pembangkit']['parts'][0]['body']);
+    }
+
+    /**
+     * @param  array<int, array{0: float|null, 1: float|null}>  $stands  lubricant id → stand awal, stand akhir
+     */
+    private function opnamePelumas(Unit $unit, string $tanggal, array $stands): void
+    {
+        OperatorOpname::query()->create([
+            'unit_id' => $unit->id, 'jenis' => OpnameJenis::Pelumas, 'tanggal' => $tanggal,
+            'data' => ['pelumas' => collect($stands)->mapWithKeys(fn (array $stand, int $id): array => ["l{$id}" => array_filter(['awal' => $stand[0], 'akhir' => $stand[1]], fn (?float $value): bool => $value !== null)])->all()],
+        ]);
+    }
+
+    public function test_the_rekap_pelumas_takes_the_operators_opname(): void
+    {
+        $kedua = Machine::factory()->forUnit($this->unit)->create(['name' => 'MIRRLEES #5', 'is_active' => true]);
+        $aurelia = LubricantType::factory()->forUnit($this->unit)->create(['name' => 'Total Aurelia', 'unit_of_measure' => 'drum']);
+        $trafo = LubricantType::factory()->forUnit($this->unit)->create(['name' => 'Trafolube A', 'unit_of_measure' => 'liter']);
+        $trafo->machines()->attach($this->mesin->id);
+
+        // Stock: 40 → 38 → 37; the empty stand awal of the 2nd is the stand akhir of the 1st; a delivery on the 3rd is no pemakaian.
+        $this->opnamePelumas($this->unit, '2026-08-01', [$aurelia->id => [40.0, 38.0], $trafo->id => [100.0, 105.5]]);
+        $this->opnamePelumas($this->unit, '2026-08-02', [$aurelia->id => [null, 37.0], $trafo->id => [105.5, 105.5]]);
+        $this->opnamePelumas($this->unit, '2026-08-03', [$aurelia->id => [37.0, 60.0]]);
+        // The months around it stay out.
+        $this->opnamePelumas($this->unit, '2026-07-31', [$aurelia->id => [45.0, 40.0]]);
+        $this->opnamePelumas($this->unit, '2026-09-01', [$aurelia->id => [60.0, 50.0]]);
+
+        $page = $this->build('pemakaianPelumas');
+        $id = (string) $aurelia->id;
+
+        $this->assertTrue($page['from_opname']);
+        $this->assertSame([2.0, 1.0, 0.0], array_map(fn (int $day): float => $page['days'][$day]['by_block'][$id], [0, 1, 2]));
+        $this->assertSame(3.0, $page['totals']['by_block'][$id]);
+        // Two mesin use it: the opname cannot say which, so no mesin gets the amount.
+        $this->assertSame([0.0, 0.0], [$page['totals']['values']["{$id}_{$this->mesin->id}"], $page['totals']['values']["{$id}_{$kedua->id}"]]);
+        // A stand that only rises is a counter; the jenis has one mesin, which gets the amount.
+        $this->assertSame(5.5, $page['totals']['values']["{$trafo->id}_{$this->mesin->id}"]);
+        $this->assertSame(5.5, $page['totals']['by_block'][(string) $trafo->id]);
+
+        $body = view('operasi.laporan.pembangkit.pemakaian-harian', [...$page, 'unit' => $this->unit, 'period_label' => 'AGUSTUS 2026', 'title' => 'REKAP PEMAKAIAN PELUMAS', 'source' => 'Pemakaian Pelumas (tambah + ganti)'])->render();
+        $this->assertStringContainsString('Sumber: Opname Pelumas (Input Operator)', $body);
+
+        // A delivery alone, in a month without any fall, is still seen as one: the stand fell the month before.
+        $september = UlReportScope::run($this->unit, fn (): array => app(LaporanPembangkitPages::class)->pemakaianPelumas($this->unit, 9, 2026));
+        $this->assertSame(10.0, $september['totals']['by_block'][$id]);
+        $this->opnamePelumas($this->unit, '2026-10-01', [$aurelia->id => [50.0, 80.0]]);
+        $oktober = UlReportScope::run($this->unit, fn (): array => app(LaporanPembangkitPages::class)->pemakaianPelumas($this->unit, 10, 2026));
+        $this->assertSame(0.0, $oktober['totals']['by_block'][$id]);
+        $this->assertFalse($oktober['from_opname']);
+    }
+
+    public function test_pemakaian_pelumas_of_operasi_goes_before_the_opname_of_that_day(): void
+    {
+        Machine::factory()->forUnit($this->unit)->create(['name' => 'MIRRLEES #5', 'is_active' => true]);
+        $oli = LubricantType::factory()->forUnit($this->unit)->create(['name' => 'Meditran SX', 'unit_of_measure' => 'liter']);
+        OperasiPemakaianPelumas::query()->create(['unit_id' => $this->unit->id, 'month' => 8, 'year' => 2026, 'raw_readings' => [$oli->id.'_'.$this->mesin->id => [1 => 45]], 'readings_ganti' => []]);
+        $this->opnamePelumas($this->unit, '2026-08-01', [$oli->id => [200.0, 150.0]]);
+        $this->opnamePelumas($this->unit, '2026-08-02', [$oli->id => [150.0, 130.0]]);
+
+        $page = $this->build('pemakaianPelumas');
+
+        $this->assertSame([45.0, 20.0], [$page['days'][0]['total'], $page['days'][1]['total']]);
+        $this->assertSame(65.0, $page['totals']['total']);
+        // Nothing is written back.
+        $this->assertSame([$oli->id.'_'.$this->mesin->id => [1 => 45]], OperasiPemakaianPelumas::query()->sole()->raw_readings);
+    }
+
+    public function test_the_opname_of_every_unit_of_the_ul_is_read(): void
+    {
+        $lain = Unit::factory()->forServiceUnit($this->unit->serviceUnit)->create(['name' => 'PLTD Poasia Containerized', 'is_active' => true]);
+        Machine::factory()->count(2)->forUnit($lain)->create(['is_active' => true]);
+        Machine::factory()->forUnit($this->unit)->create(['name' => 'MIRRLEES #5', 'is_active' => true]);
+        $aurelia = LubricantType::factory()->forUnit($this->unit)->create(['name' => 'Total Aurelia', 'unit_of_measure' => 'drum']);
+        $meditran = LubricantType::factory()->forUnit($lain)->create(['name' => 'Meditran SX Plus', 'unit_of_measure' => 'drum']);
+        $this->opnamePelumas($this->unit, '2026-08-01', [$aurelia->id => [10.0, 9.0]]);
+        $this->opnamePelumas($lain, '2026-08-01', [$meditran->id => [20.0, 18.0]]);
+        $this->opnamePelumas($this->unit, '2026-08-02', [$aurelia->id => [null, 7.0]]);
+        $this->opnamePelumas($lain, '2026-08-02', [$meditran->id => [null, 15.0]]);
+
+        $page = $this->build('pemakaianPelumas');
+
+        $this->assertEquals([(string) $aurelia->id => 3.0, (string) $meditran->id => 5.0], $page['totals']['by_block']);
+        $this->assertSame([3.0, 5.0], [$page['days'][0]['total'], $page['days'][1]['total']]);
     }
 }

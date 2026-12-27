@@ -16,6 +16,8 @@ import {
 import { Fragment, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
+import { BotTab } from '@/components/broadcast/bot-tab';
+import type { Bot } from '@/components/broadcast/bot-tab';
 import { PageHeader } from '@/components/page-header';
 import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
@@ -56,7 +58,7 @@ import type { Tone } from '@/types';
 
 type UnitOption = { id: number; name: string };
 
-type TabKey = 'jadwal' | 'tujuan' | 'template' | 'riwayat';
+type TabKey = 'jadwal' | 'tujuan' | 'template' | 'riwayat' | 'bot';
 
 type Template = {
     id: number;
@@ -155,6 +157,7 @@ type Props = {
     gateway: Gateway;
     scheduler: Scheduler;
     weather: Weather;
+    bot: Bot;
     templates: Template[];
     targets: Target[];
     schedules: Schedule[];
@@ -289,6 +292,7 @@ export default function BroadcastPage(props: Props) {
                 props.logs.filter((log) => log.status === 'manual').length ||
                 undefined,
         },
+        { key: 'bot', label: 'Bot' },
     ];
 
     return (
@@ -345,6 +349,7 @@ export default function BroadcastPage(props: Props) {
                 {tab === 'tujuan' && <TargetsTab {...props} />}
                 {tab === 'template' && <TemplatesTab {...props} />}
                 {tab === 'riwayat' && <LogsTab logs={props.logs} />}
+                {tab === 'bot' && <BotTab bot={props.bot} />}
             </div>
         </>
     );

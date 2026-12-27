@@ -13,8 +13,12 @@ use RuntimeException;
  * model: those still get figures wrong, and a wrong beban looks as real as the
  * right one.
  *
- * Drawn at twice its size and scaled down for smooth edges. Flat like the rest
- * of the application (design.md), in its own typeface (resources/fonts).
+ * Drawn at twice its size and scaled down for smooth edges, in the application's
+ * typeface (resources/fonts). User (2026-12-28): a premium corporate look with the
+ * PLN Nusantara Power logo, so it shares the colours, the three-colour line and the
+ * lightning bolt of the report covers (public/images/laporan/sampul.svg): a white
+ * letterhead, a navy band with the main figures, then plain ruled rows. No cards,
+ * no pills, no rounded corners.
  *
  * @phpstan-import-type Card from EngineCard
  * @phpstan-import-type EngineRow from EngineReport
@@ -26,18 +30,23 @@ class EngineCardImage
 
     private const WIDTH = 1080;
 
-    private const MARGIN = 48;
+    private const MARGIN = 52;
 
-    private const PADDING = 24;
+    /** Where the navy band under the letterhead starts and ends. */
+    private const BAND = [148, 420];
+
+    /** The title of the machine table, above its first row. */
+    private const TABLE_HEAD = 88;
 
     /** From this many machines on the rows are closer together, so the picture stays readable on a phone. */
     private const COMPACT_FROM = 8;
 
     private const COLORS = [
-        'page' => 'F3F6F9', 'panel' => 'FFFFFF', 'ink' => '14232F', 'muted' => '5B6B78', 'line' => 'D3DCE4', 'primary' => '0B67A3', 'track' => 'E4EAF0',
+        'page' => 'FFFFFF', 'mist' => 'F1F6F9', 'ink' => '10242F', 'muted' => '556874', 'line' => 'D5DEE4', 'track' => 'E1E9EE',
+        'navy' => '0B3B54', 'bolt' => '10506F', 'navy_line' => '3F6C82', 'sky' => 'A9DAEF',
+        'pln_blue' => '05A4E3', 'pln_yellow' => 'FDF200', 'pln_red' => 'E21E26', 'primary' => '0688BE',
         'cloud' => '7D93A5', 'sun' => 'E0A100', 'moon' => '5B7A99',
-        'green' => '1E7F4F', 'green_soft' => 'E3F4EA', 'blue' => '0B67A3', 'blue_soft' => 'E2EFF8', 'red' => 'B42318', 'red_soft' => 'FCE8E6',
-        'amber' => '9A5B00', 'amber_soft' => 'FCF0DA', 'gray' => '5B6B78', 'gray_soft' => 'E9EEF2',
+        'green' => '1E7F4F', 'blue' => '0B67A3', 'red' => 'B42318', 'amber' => '9A5B00', 'gray' => '556874',
     ];
 
     private GdImage $image;
@@ -58,9 +67,9 @@ class EngineCardImage
         $this->bold = resource_path('fonts/InstrumentSans-SemiBold.ttf');
 
         $heights = array_map(fn (array $machine): int => $this->rowHeight($machine, count($card['machines'])), $card['machines']);
-        $table = 66 + max(array_sum($heights), 80);
+        $table = self::TABLE_HEAD + max(array_sum($heights), 80) + 28;
         $weather = $card['weather'] === null ? 0 : 200;
-        $height = 392 + $table + 24 + $weather + 56;
+        $height = self::BAND[1] + $table + $weather + 68;
 
         $image = imagecreatetruecolor(self::WIDTH * self::SCALE, $height * self::SCALE);
         if ($image === false) {
@@ -72,32 +81,61 @@ class EngineCardImage
         $this->box(0, 0, self::WIDTH, $height, 'page', 0);
         $this->header($card);
         $this->figures($card);
-        $this->machines($card, 392, $table, $heights);
+        $this->machines($card, self::BAND[1], $heights);
         if ($card['weather'] !== null) {
-            $this->weather($card['weather'], 392 + $table + 24);
+            $this->weather($card['weather'], self::BAND[1] + $table);
         }
-        $this->text('KIT-SIPP, PLN Nusantara Power UP Kendari', self::MARGIN, $height - 28, 24, 'muted');
+        $this->box(0, $height - 68, self::WIDTH, 1, 'line', 0);
+        $this->text('KIT-SIPP, PLN Nusantara Power UP Kendari', self::MARGIN, $height - 26, 24, 'muted');
         if ($card['weather'] !== null) {
-            $this->text('Data cuaca © OpenWeather', self::WIDTH - self::MARGIN, $height - 28, 24, 'muted', align: 'right');
+            $this->text('Data cuaca © OpenWeather', self::WIDTH - self::MARGIN, $height - 26, 24, 'muted', align: 'right');
         }
 
         return $this->export($height);
     }
 
     /**
+     * The letterhead, the line in the PLN colours and the navy band with the unit and its hour.
+     *
      * @param  Card  $card
      */
     private function header(array $card): void
     {
         $right = self::WIDTH - self::MARGIN;
         $hour = EngineCard::hour($card).' Wita';
+        [$top, $bottom] = self::BAND;
 
-        $this->box(0, 0, self::WIDTH, 176, 'primary', 0);
-        $this->text('Laporan Data Engine', self::MARGIN, 62, 28, 'panel');
-        $this->text(EngineCard::day($card), $right, 62, 28, 'panel', align: 'right');
-        $this->text($hour, $right, 134, 54, 'panel', bold: true, align: 'right');
-        $room = $right - self::MARGIN - $this->width($hour, 54, true) - 40;
-        $this->text($card['unit'], self::MARGIN, 134, $this->fit($card['unit'], 64, $room, 40), 'panel', bold: true, max: $room);
+        $this->box(0, $top, self::WIDTH, $bottom - $top, 'navy', 0);
+        $bolt = [[716, 148], [890, 148], [686, 621], [1080, 467], [1080, 700], [312, 700]];
+        imagefilledpolygon($this->image, array_merge(...array_map(fn (array $point): array => [$this->px($point[0]), $this->px($point[1])], $bolt)), $this->colors['bolt']);
+        // The bolt runs out of the band: the page starts again under it.
+        $this->box(0, $bottom, self::WIDTH, 800, 'page', 0);
+        foreach ([['pln_blue', 0, 772], ['pln_yellow', 772, 206], ['pln_red', 978, 102]] as [$color, $x, $width]) {
+            $this->box($x, $top - 10, $width, 10, $color, 0);
+        }
+
+        $this->logo(self::MARGIN, 32, 74);
+        $this->text('Laporan Data Engine', $right, 66, 32, 'ink', bold: true, align: 'right');
+        $this->text(EngineCard::day($card), $right, 104, 27, 'muted', align: 'right');
+
+        $this->text($hour, $right, $top + 86, 52, 'page', bold: true, align: 'right');
+        $room = $right - self::MARGIN - $this->width($hour, 52, true) - 40;
+        $this->text($card['unit'], self::MARGIN, $top + 86, $this->fit($card['unit'], 64, $room, 40), 'page', bold: true, max: $room);
+    }
+
+    /** The logo of the letterheads, without the transparent edge of its file. */
+    private function logo(float $x, float $y, float $height): void
+    {
+        $file = is_file(public_path('logo/sidebar-logo.png')) ? @imagecreatefrompng(public_path('logo/sidebar-logo.png')) : false;
+        if ($file === false) {
+            $this->text('PLN Nusantara Power', $x, $y + 50, 34, 'navy', bold: true);
+
+            return;
+        }
+
+        $logo = imagecropauto($file, IMG_CROP_SIDES) ?: $file;
+        [$width, $tall] = [imagesx($logo), imagesy($logo)];
+        imagecopyresampled($this->image, $logo, $this->px($x), $this->px($y), 0, 0, $this->px($height * $width / $tall), $this->px($height), $width, $tall);
     }
 
     /**
@@ -105,21 +143,27 @@ class EngineCardImage
      */
     private function figures(array $card): void
     {
-        $tiles = [
+        $figures = [
             ['Total beban', EngineCard::number($card['total_load']), 'kW'],
             ['Cadangan daya', EngineCard::number($card['reserve']), 'kW'],
             ['HOP', EngineCard::number($card['hop']), 'hari'],
             ['Mesin operasi', (string) EngineCard::running($card), 'dari '.count($card['machines'])],
         ];
-        $width = (self::WIDTH - 2 * self::MARGIN - 3 * 20) / 4;
+        $top = self::BAND[0] + 122;
+        $width = (self::WIDTH - 2 * self::MARGIN) / 4;
+        $this->box(self::MARGIN, $top, self::WIDTH - 2 * self::MARGIN, 1, 'navy_line', 0);
 
-        foreach ($tiles as $i => [$label, $value, $unit]) {
-            $x = self::MARGIN + $i * ($width + 20);
-            $this->panel($x, 204, $width, 164);
-            $this->text($label, $x + 20, 250, 25, 'muted');
-            $size = $this->fit($value, 56, $width - 48 - $this->width($unit, 26), 28);
-            $this->text($value, $x + 20, 330, $size, 'ink', bold: true);
-            $this->text($unit, $x + 30 + $this->width($value, $size, true), 330, 26, 'muted');
+        foreach ($figures as $i => [$label, $value, $unit]) {
+            $x = self::MARGIN + $i * $width + ($i === 0 ? 0 : 24);
+            if ($i > 0) {
+                $this->box($x - 24, $top + 24, 1, 102, 'navy_line', 0);
+            }
+            $this->text($label, $x, $top + 48, 25, 'sky');
+            $size = $this->fit($value, 54, $width - 44 - $this->width($unit, 25), 28);
+            $this->text($value, $x, $top + 114, $size, 'page', bold: true);
+            if ($value !== '-') {
+                $this->text($unit, $x + 10 + $this->width($value, $size, true), $top + 114, 25, 'sky');
+            }
         }
     }
 
@@ -127,31 +171,33 @@ class EngineCardImage
      * @param  Card  $card
      * @param  list<int>  $heights
      */
-    private function machines(array $card, int $top, int $height, array $heights): void
+    private function machines(array $card, int $top, array $heights): void
     {
-        $left = self::MARGIN + self::PADDING;
+        $left = self::MARGIN;
         $right = self::WIDTH - $left;
-        $this->panel(self::MARGIN, $top, self::WIDTH - 2 * self::MARGIN, $height);
-        $this->text('Beban tiap mesin', $left, $top + 45, 30, 'ink', bold: true);
-        $this->text('beban / daya mampu (DMP), kW', $right, $top + 45, 24, 'muted', align: 'right');
+        $this->text('Beban tiap mesin', $left, $top + 62, 32, 'navy', bold: true);
+        $this->text('beban / daya mampu (DMP), kW', $right, $top + 62, 25, 'muted', align: 'right');
+        $this->box($left, $top + self::TABLE_HEAD - 4, $right - $left, 3, 'navy', 0);
 
         if ($card['machines'] === []) {
-            $this->text('Tidak ada mesin aktif.', $left, $top + 112, 26, 'muted');
+            $this->text('Tidak ada mesin aktif.', $left, $top + self::TABLE_HEAD + 52, 27, 'muted');
 
             return;
         }
 
         $names = min(330, max(array_map(fn (array $machine): float => $this->width($machine['name'], 33, true), $card['machines'])));
         $tight = count($card['machines']) >= self::COMPACT_FROM ? 8 : 0;
-        $y = $top + 66;
+        $y = $top + self::TABLE_HEAD;
 
         foreach ($card['machines'] as $i => $machine) {
             [$label, $tone] = self::status($machine['status']);
-            $this->box($left, $y, $right - $left, 1, 'line', 0);
+            if ($i > 0) {
+                $this->box($left, $y, $right - $left, 1, 'line', 0);
+            }
             $line = $y + 48 - $tight;
             $this->text($machine['name'], $left, $line, 33, 'ink', bold: true, max: $names);
-            $this->box($left + $names + 24, $line - 31, $this->width($label, 23, true) + 28, 40, "{$tone}_soft", 6);
-            $this->text($label, $left + $names + 38, $line - 3, 23, $tone, bold: true);
+            $this->box($left + $names + 28, $line - 19, 15, 15, $tone, 0);
+            $this->text($label, $left + $names + 53, $line - 2, 25, $tone, bold: true);
 
             $dmp = '/ '.EngineCard::number($machine['dmp_kw'], 0);
             $this->text($dmp, $right, $line, 27, 'muted', align: 'right');
@@ -159,7 +205,7 @@ class EngineCardImage
 
             $line += 43 - $tight / 2;
             if ($machine['load'] !== null) {
-                $this->load($machine, $left, $right, $line, $tone);
+                $this->load($machine, $left, $right, $line);
                 $line += 36;
             }
             if ($machine['note'] !== null) {
@@ -175,7 +221,7 @@ class EngineCardImage
      *
      * @param  EngineRow  $machine
      */
-    private function load(array $machine, float $left, float $right, float $line, string $tone): void
+    private function load(array $machine, float $left, float $right, float $line): void
     {
         $factor = 'Cos phi '.EngineCard::number($machine['cos_phi']);
         $this->text($factor, $right, $line, 25, 'muted', align: 'right');
@@ -188,9 +234,9 @@ class EngineCardImage
         }
 
         $share = max(0.0, $machine['load'] / $machine['dmp_kw']);
-        $this->box($left, $line - 19, 500, 20, 'track', 4);
+        $this->box($left, $line - 15, 500, 12, 'track', 0);
         if ($share > 0) {
-            $this->box($left, $line - 19, max(8, 500 * min(1.0, $share)), 20, $tone, 4);
+            $this->box($left, $line - 15, max(4, 500 * min(1.0, $share)), 12, 'primary', 0);
         }
         $this->text(round($share * 100).'%', $left + 516, $line, 25, 'ink', bold: true);
     }
@@ -227,15 +273,15 @@ class EngineCardImage
      */
     private function weather(array $weather, int $top): void
     {
-        $left = self::MARGIN + self::PADDING;
-        $right = self::WIDTH - $left;
+        $right = self::WIDTH - self::MARGIN;
         $observed = Carbon::createFromTimestamp($weather['observed_at'], config('wa_broadcast.timezone'));
 
-        $this->panel(self::MARGIN, $top, self::WIDTH - 2 * self::MARGIN, 176);
-        $this->weatherIcon($weather['condition'], $observed->hour < 6 || $observed->hour >= 18, $left + 86, $top + 82);
-        $this->text(EngineCard::number($weather['temperature'], 1).' °C', 262, $top + 76, 54, 'ink', bold: true);
-        $this->text($weather['condition'], 262, $top + 116, 27, 'ink', max: 320);
-        $this->text('Cuaca pukul '.$observed->format('H.i').' Wita', 262, $top + 150, 24, 'muted');
+        $this->box(0, $top, self::WIDTH, 200, 'mist', 0);
+        $top += 12;
+        $this->weatherIcon($weather['condition'], $observed->hour < 6 || $observed->hour >= 18, self::MARGIN + 74, $top + 82);
+        $this->text(EngineCard::number($weather['temperature'], 1).' °C', 240, $top + 76, 54, 'navy', bold: true);
+        $this->text($weather['condition'], 240, $top + 117, 28, 'ink', max: 330);
+        $this->text('Cuaca pukul '.$observed->format('H.i').' Wita', 240, $top + 152, 24, 'muted');
 
         $wind = $weather['wind_kmh'] === null ? '-' : EngineCard::number($weather['wind_kmh'], 0).' km/jam'.($weather['wind_from'] === null || round($weather['wind_kmh']) < 1 ? '' : ", {$weather['wind_from']}");
         $facts = [
@@ -260,15 +306,15 @@ class EngineCardImage
             $this->circle($sky[0], $sky[1], $size, $night ? 'moon' : 'sun');
             if ($night) {
                 // The crescent opens to the side the cloud covers.
-                $this->circle($sky[0] + $size * ($partly ? -0.26 : 0.26), $sky[1] - $size * 0.14, $size * 0.82, 'panel');
+                $this->circle($sky[0] + $size * ($partly ? -0.26 : 0.26), $sky[1] - $size * 0.14, $size * 0.82, 'mist');
             }
             if (! $partly) {
                 return;
             }
         }
 
-        // A white rim keeps the cloud apart from the sun behind it.
-        foreach ($partly ? [['panel', 8], ['cloud', 0]] : [['cloud', 0]] as [$color, $rim]) {
+        // A rim in the colour of the band keeps the cloud apart from the sun behind it.
+        foreach ($partly ? [['mist', 8], ['cloud', 0]] : [['cloud', 0]] as [$color, $rim]) {
             foreach ([[-34, 4, 58], [4, -14, 76], [44, 6, 54]] as [$dx, $dy, $size]) {
                 $this->circle($x + $dx, $y + $dy, $size + $rim, $color);
             }
@@ -289,12 +335,6 @@ class EngineCardImage
             $this->box($x - 58, $y + 46, 116, 7, 'cloud', 3);
             $this->box($x - 40, $y + 62, 80, 7, 'cloud', 3);
         }
-    }
-
-    private function panel(float $x, float $y, float $width, float $height): void
-    {
-        $this->box($x, $y, $width, $height, 'line', 10);
-        $this->box($x + 1.5, $y + 1.5, $width - 3, $height - 3, 'panel', 9);
     }
 
     private function box(float $x, float $y, float $width, float $height, string $color, float $radius): void

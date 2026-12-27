@@ -16,4 +16,9 @@ interface WhatsappGateway
      * @param  string|null  $image  a PNG; $message is then the text under it
      */
     public function send(string $destination, string $message, ?string $image = null): GatewayResult;
+
+    /**
+     * @param  string  $message  the text under the PDF
+     */
+    public function sendPdf(string $destination, string $message, string $pdf, string $filename): GatewayResult;
 }

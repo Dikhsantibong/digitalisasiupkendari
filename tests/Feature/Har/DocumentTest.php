@@ -329,9 +329,10 @@ class DocumentTest extends TestCase
                 ->where('can_write', true)
                 ->loadDeferredProps('document', fn ($page) => $page
                     ->where('document_number', 'FMKD-314-10.3.3')
-                    // The shared Laporan Pengusahaan cover (as K3 & Operasi) with its photo.
+                    // The shared cover (as K3 & Operasi): corporate artwork, no photo.
                     ->where('content', fn (string $html) => str_contains($html, 'pc-cover')
-                        && str_contains($html, '/background/bg-login.jpeg')
+                        && str_contains($html, '/images/laporan/sampul.svg')
+                        && ! str_contains($html, 'bg-login')
                         && str_contains($html, '/logo/sidebar-logo.png')
                         && str_contains($html, '/logo/k3.png')
                     )

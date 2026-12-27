@@ -3,6 +3,9 @@ paths:
   - 'app/Services/Broadcast/**'
   - 'app/Http/Controllers/Admin/BroadcastController.php'
   - 'resources/js/pages/admin/broadcast/**'
+  - 'resources/js/components/broadcast/**'
+  - 'app/Http/Controllers/WhatsappWebhookController.php'
+  - 'app/Console/Commands/AnswerBotMessages.php'
 ---
 
 # Broadcast WhatsApp otomatis
@@ -31,9 +34,28 @@ FonnteGateway::groups() only reads Fonnte's stored list; /fetch-group (ban risk)
 ## Infografis per unit (user, 2026-12-28: "JAM 6, 11, 14, 18, 19"; text stays every hour)
 broadcast_schedules.image_hours (hours of the DATA, 0 = 24:00; default BroadcastSchedule::IMAGE_HOURS). At those hours queueSchedule() adds one more log per unit with `card` filled, after all the texts: a picture never delays or replaces a text. `sendsImage()` decides (per_jam + per_unit + template with `[[blok:data_engine]]`; Kirim sekarang always). `imageHoursOf()` on the page follows the same rule: change both together.
 - Figures come once from EngineReport, for the chat (DataEngineBlock) and the picture (EngineCard). Never compute a figure in either of them.
+- Look (user, 2026-12-28: "premium corporate dan bukan ai generate", with `public/logo/sidebar-logo.png`): white letterhead with the logo, three-colour PLN line, navy band with the bolt of `images/laporan/sampul.svg`, plain ruled rows, square corners. No cards, pills or gradients. Colours and bolt are shared with the report covers: change both together. The logo's transparent edge is cropped when drawn (`imagecropauto`).
 - EngineCardImage draws with GD. Never replace it by an AI image model: they get figures wrong. The typeface (resources/fonts, OFL) has no φ, ±, ², ³: a text with letters outside it falls back to DejaVu, emoji are dropped.
 - No image file is stored: `broadcast_logs.card` keeps the data and `admin.broadcast.logs.image` draws it again.
 - Fonnte gets the PNG as `file` (upload), so no public address is needed; packages Super / Advanced / Ultra only. Do not call asForm() on that request: its Content-Type header stays and the upload arrives empty.
+
+## Bot WhatsApp, stage 1: commands without AI (user, 2026-12-28)
+Fonnte webhook → `WhatsappWebhookController` → `BotRunner::receive()` stores the command → `bot:jawab` (own process, web process as fallback, cron as safety net) answers with the main gateway. Read only: it never changes data.
+- The number is the key to the account: only `users.phone` (menu Pengguna, administrators). Never `employees.phone`: a Manager UL edits it and may link the pegawai to another account of the UL, so it would open somebody else's access. Two active accounts with one number = refused.
+- Access is that of the application: permission + `canAccessUnit()`, never a role name. A report is made by running its own PDF route as the user (`BotReportPdf`); it boots the HTTP kernel first, or an Artisan command knows no middleware ("Target class [web]").
+- The number belongs to a person too: `BotCommandParser::parse()` returns null for anything that is not clearly a command, and then nothing is answered or stored. Same for groups. Do not loosen it to "helpful" replies.
+- Fonnte repeats a post up to 15 times without a 200: always answer 200 at once (also when switched off), de-duplicate by `inboxid`. It signs nothing, so the secret in the address (from APP_KEY) is the only proof; answers only ever go to the registered number.
+- No answer may itself parse as a command (test_no_answer_can_start_the_bot_again): with self chat on, the bot would talk to itself.
+- Switched off, nothing reads `bot_messages`, so the page works before the migration.
+- `WhatsappGateway::sendPdf()` is for the bot; `send()` (text, PNG) must stay as it is.
+- Never write "Pengusahaan" in an answer or file name.
+
+## Bot WhatsApp, stage 2: AI is optional (user, 2026-12-28: "siapkan saja arsitekturnya … saya masih gunakan yang tanpa AI")
+`BotQuestions::command()` asks `BotInterpreter` (bound to `ClaudeBotInterpreter`, `anthropic-ai/sdk`) only when `WA_BOT_AI_KEY` is set, the chat starts with "bot", "/" or "!", the account is known and `BotCommandParser` found no readable command. Without a key stage 1 must stay exactly as it is.
+- The AI turns the sentence into a `BotCommand`, nothing else. Never send it figures, names or numbers, and never let it write an answer: rights and figures stay in `BotAnswers`.
+- Every failure (key, credit, limit, timeout, refusal) ends in the stage 1 answer and a reason in the Bot tab.
+- Never `report()` or log an SDK exception: it holds the request with the key.
+- Tests bind a fake interpreter or HTTP client; phpunit.xml keeps the key empty.
 
 ## Sending does not depend on the cron alone (BroadcastRunner)
 User (2026-12-26): in production nothing was ever sent, not even by Kirim sekarang, because everything waited for the server's cron. All sending now starts in `BroadcastRunner` (one run at a time by a cache lock, max 50 s per run):

@@ -294,6 +294,53 @@ class OpnameSheet
     }
 
     /**
+     * The month's pemakaian per jenis pelumas and day from Opname Pelumas, for
+     * the Laporan Operasi (user, 2026-12-28): the day's sub total. A stand that
+     * went down at least once in this or the two months before is the stock, so
+     * its falls are the pemakaian and its rises are a penerimaan (left out); a
+     * stand that only rises is a counter, whose rise is the pemakaian.
+     *
+     * @return array<int, array<int, float>> lubricant id → day → amount, in the satuan of the jenis pelumas
+     */
+    public function pelumasUsage(Unit $unit, int $month, int $year): array
+    {
+        $sections = $this->sections($unit, OpnameJenis::Pelumas);
+        $start = Carbon::create($year, $month, 1);
+        $bulan = $start->format('Y-m');
+        $records = OperatorOpname::query()
+            ->where('unit_id', $unit->id)->where('jenis', OpnameJenis::Pelumas)
+            ->whereDate('tanggal', '>=', $start->copy()->subMonthsNoOverflow(2)->toDateString())
+            ->whereDate('tanggal', '<=', $start->copy()->endOfMonth()->toDateString())
+            ->orderBy('tanggal')->get();
+
+        $subtotals = [];
+        // In a report per UL the units each have their own opname; a stand is only carried within its unit.
+        foreach ($records->groupBy('unit_id') as $sheets) {
+            $previous = [];
+            foreach ($sheets as $sheet) {
+                $values = $this->carry($sections, $sheet->data ?? [], $previous);
+                foreach ($this->listFigures($sections, OpnameJenis::Pelumas, $values, null) as $key => $subtotal) {
+                    $subtotals[$key][$sheet->tanggal->toDateString()] = round((float) $subtotal, 2);
+                }
+                $previous = $sheet->data ?? [];
+            }
+        }
+
+        $usage = [];
+        foreach ($subtotals as $key => $days) {
+            $isStock = min($days) < 0;
+            foreach ($days as $tanggal => $subtotal) {
+                $amount = $isStock ? -$subtotal : $subtotal;
+                if ($amount > 0 && str_starts_with($tanggal, $bulan)) {
+                    $usage[(int) substr($key, 1)][(int) substr($tanggal, 8)] = $amount;
+                }
+            }
+        }
+
+        return $usage;
+    }
+
+    /**
      * @param  list<Section>  $sections
      * @return list<array{key: string, label: string, unit: string|null, digits: int, total: bool}>
      */

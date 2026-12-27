@@ -20,6 +20,7 @@ use App\Http\Controllers\ReportWorkflowController;
 use App\Http\Controllers\RiwayatController;
 use App\Http\Controllers\SignatureVerificationController;
 use App\Http\Controllers\SlaController;
+use App\Http\Controllers\WhatsappWebhookController;
 use App\Services\Reports\ModuleResume;
 use App\Services\Reports\SlaCatalog;
 use App\Services\Reports\UlReport;
@@ -42,6 +43,12 @@ Route::get('verifikasi-dokumen/{code}/{token}', [DocumentAuditVerificationContro
     ->where('code', '[A-Z0-9-]+')
     ->where('token', '[a-f0-9]+')
     ->name('document.audit.verify');
+
+// Bot WhatsApp: Fonnte posts the chats of the broadcast number here; no session, the secret in the address is the key.
+Route::post('webhook/whatsapp/{secret}', WhatsappWebhookController::class)
+    ->withoutMiddleware('web')
+    ->middleware('throttle:300,1')
+    ->name('whatsapp.webhook');
 
 // Lightweight session heartbeat check (returns 200 when active, 401 JSON when expired).
 Route::middleware(['auth'])->get('session/check', fn () => response()->json(['authenticated' => true]))->name('session.check');

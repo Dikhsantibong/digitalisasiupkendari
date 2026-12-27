@@ -388,9 +388,13 @@ export function buildReadViewCss(
         .op-cover-bg, .har-cover-bg, .k3-cover-bg {
             max-width: 100%;
         }
+        /* A whole A4 page, edge to edge and centred on a wider sheet. */
+        .doc-sheet-body.is-cover:has(.pc-cover) {
+            padding: 0;
+        }
         .pc-cover {
-            max-width: 210mm;
-            margin: 0 auto;
+            left: 50%;
+            margin: 0 0 0 -105mm;
         }
     `;
 }

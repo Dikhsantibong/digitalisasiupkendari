@@ -1,5 +1,5 @@
 {{-- Laporan K3 & KAM and the PDF of its menus: the shared cover & page styles plus the lembar itself (user, 2026-12-27: every table line black). --}}
-@include('k3.laporan.pengusahaan-styles')
+@include('k3.laporan.pengusahaan-styles', ['coverBleed' => '-11mm -10mm -15mm -10mm'])
 <style>
     @page { margin: 11mm 10mm 15mm 10mm; }
     .k3p-kop, .k3p-table { width: 100%; border-collapse: collapse; color: #000; font-family: Arial, Helvetica, sans-serif; }

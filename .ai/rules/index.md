@@ -4,9 +4,9 @@ Before planning or editing, find the row whose globs match the file's path and r
 
 | Applies to | Rule file |
 | --- | --- |
-| app/Http/Controllers/Admin/** | .ai/rules/admin.md |
+| app/Http/Controllers/Admin/**, app/Http/Requests/Admin/** | .ai/rules/admin.md |
 | app/** | .ai/rules/app.md |
-| app/Services/Broadcast/**, app/Http/Controllers/Admin/BroadcastController.php, resources/js/pages/admin/broadcast/** | .ai/rules/broadcast.md |
+| app/Services/Broadcast/**, app/Http/Controllers/Admin/BroadcastController.php, resources/js/pages/admin/broadcast/**, resources/js/components/broadcast/**, app/Http/Controllers/WhatsappWebhookController.php, app/Console/Commands/AnswerBotMessages.php | .ai/rules/broadcast.md |
 | resources/js/components/har/** | .ai/rules/components-har.md |
 | resources/js/components/mobile/** | .ai/rules/components-mobile.md |
 | resources/js/pages/**, resources/js/components/** | .ai/rules/components.md |
@@ -50,7 +50,7 @@ Before planning or editing, find the row whose globs match the file's path and r
 | resources/js/pages/pengusahaan/** | .ai/rules/pengusahaan.md |
 | app/Http/Controllers/Portal/** | .ai/rules/portal.md |
 | app/Support/ProjectLeaderSheets.php, app/Services/ProjectLeader/**, app/Http/Controllers/ProjectLeader/**, app/Http/Requests/ProjectLeader/**, resources/js/pages/project-leader/**, resources/js/components/project-leader/**, resources/js/lib/project-leader-menus.ts, resources/views/project-leader/**, routes/project-leader.php | .ai/rules/project-leader.md |
-| app/Services/Reports/** | .ai/rules/reports.md |
+| app/Services/Reports/**, resources/views/reports/partials/pengusahaan-cover*, app/Http/Controllers/Concerns/EmbedsReportLogo.php | .ai/rules/reports.md |
 | app/Services/Jadwal/** | .ai/rules/services-jadwal.md |
 | app/Services/Impersonation.php, app/Services/UnsafeConditionSync.php | .ai/rules/services.md |
 | app/Support/UpKendari*.php, app/Services/UpKendari/**, app/Http/Controllers/UpKendari/**, resources/js/pages/up-kendari/**, resources/js/components/up-kendari/**, resources/views/up-kendari/**, routes/up-kendari.php | .ai/rules/up-kendari.md |

@@ -75,7 +75,7 @@ class LaporanPengusahaanController extends Controller
                 return [
                     'document_number' => $data['document']['number'],
                     'content' => $record?->content_html !== null
-                        ? $this->document->refreshSignatureBlock($record->content_html, $unit, $month, $year, $request->user())
+                        ? self::withCurrentCover($this->document->refreshSignatureBlock($record->content_html, $unit, $month, $year, $request->user()))
                         : $this->document->bodyHtml($data),
                     'content_styles' => $this->document->styles($data),
                     'letterhead' => $this->document->letterhead($data),

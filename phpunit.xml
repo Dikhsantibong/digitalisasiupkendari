@@ -38,5 +38,6 @@
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
         <env name="OPENWEATHER_API_KEY" value=""/>
+        <env name="WA_BOT_AI_KEY" value=""/>
     </php>
 </phpunit>

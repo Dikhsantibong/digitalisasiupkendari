@@ -1,5 +1,6 @@
 <?php
 
+use App\Services\Broadcast\Bot\BotRunner;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -17,3 +18,6 @@ Schedule::command('har:sync-logbook-mutasi')->hourly()->timezone('Asia/Makassar'
 
 // Broadcast WhatsApp otomatis ke grup (Fonnte; cadangan nomor kedua lalu kirim manual). Lihat App\Services\Broadcast.
 Schedule::command('broadcast:kirim')->everyMinute()->timezone('Asia/Makassar')->withoutOverlapping(5)->runInBackground();
+
+// Bot WhatsApp: perintah yang belum terjawab karena proses langsungnya tidak jalan. Tanpa perintah menunggu, tidak ada proses yang dibuat.
+Schedule::command('bot:jawab')->everyMinute()->when(fn (): bool => BotRunner::enabled() && rescue(fn (): bool => BotRunner::hasWaiting(), false))->runInBackground();

@@ -579,6 +579,9 @@ Aturan:
   Daftar pegawai hanya menampilkan status kontrak & jenjang; data pribadi dan berkasnya **hanya untuk pemegang
   `employee.update`** (Super Admin, Manager UL) di formulir dan Excel; **Project Leader** melihat & mengisinya lewat lembar
   **Data Tenaga Kerja** untuk tenaga kerja unitnya saja (§8.17), tersimpan di data yang sama. PDF & Import Master Excel tidak memuatnya.
+- **Lingkup pengisian** (2026-12-28): Manager UL hanya dapat menempatkan pegawai di unit dan UL-nya sendiri, dan menautkannya
+  ke akun yang bertugas di UL itu. Akun tingkat UP dan Super Admin hanya ditautkan oleh Super Admin. Diperiksa di server;
+  tautan yang sudah ada tidak berubah.
 - Jumlah anggota regu tidak dibatasi.
 - Master turunan memakai satu engine generik (skema field → validasi & form
   otomatis).
@@ -664,6 +667,9 @@ Aturan:
     - Nomor pengirim (juga nomor cadangan) perlu paket Fonnte **Super, Advanced, atau Ultra**. Setiap gambar
       dihitung satu pesan.
     - Dialog Jadwal menampilkan contoh gambar memakai data jam terakhir.
+    - Tampilan korporat (2026-12-28): kop putih berlogo PLN Nusantara Power (`public/logo/sidebar-logo.png`), garis
+      biru-kuning-merah, pita biru tua berisi unit, jam, dan empat angka utama, lalu tabel mesin bergaris tipis dan
+      cuaca. Warna dan motif petirnya sama dengan sampul laporan (§9.1).
 
   Pengiriman (2026-12-26):
   - Pesan terjadwal dikirim oleh cron `schedule:run` setiap menit. Halaman menampilkan kapan
@@ -673,6 +679,32 @@ Aturan:
   - Selama cron mati, pesan yang jatuh tempo dikirim saat ada pengguna yang membuka aplikasi
     (paling sering sekali per menit). Ini cadangan; cron tetap diperlukan agar tepat waktu.
   - Pesan yang tertahan lebih dari 3 jam tidak dikirim otomatis, tetapi menjadi *Perlu dikirim manual*.
+
+- **Bot WhatsApp** (2026-12-28; perintah tanpa AI, dengan AI sebagai pilihan): akun terdaftar meminta data dan laporan lewat **chat
+  pribadi** ke nomor utama broadcast. Bot hanya membaca; tidak dapat mengubah data atau menyetujui laporan.
+  - Perintah: `menu`, `data <unit>` (juga `jam 14`, `kemarin`), `status mesin [unit]`, `logsheet` (mesin yang
+    belum lengkap; sebelum pukul 09.00 yang diperiksa hari kemarin), `cuaca <unit>` (bila cuaca aktif), dan
+    `laporan <bidang> <unit> <bulan>` yang dibalas **berkas PDF**. `laporan k3` = laporan bidang per UL bila akun
+    boleh membukanya, selain itu Laporan Project; `laporan project k3` selalu Laporan Project.
+  - Nama unit yang dipakai beberapa unit (Kolaka, Langara, Bau-Bau) ditanyakan balik; salah ketik diberi saran.
+  - **Hak akses sama dengan aplikasi**: izin dan unit akun pemilik nomor. PDF dibuat lewat halaman laporannya sendiri
+    atas nama akun itu, sehingga watermark DRAFT, lampiran, dan barcode audit sama.
+  - Pengenal akun = **Nomor Telepon di menu Pengguna**, satu nomor satu akun aktif. No. HP di Data Pegawai tidak
+    dipakai, karena Manager UL dapat mengubahnya dan menautkan pegawai ke akun lain di UL-nya. Nomor tak terdaftar atau
+    dipakai beberapa akun ditolak (diberi tahu sekali sehari) dan tidak pernah menerima data.
+  - Chat yang bukan perintah, chat grup, dan selain teks tidak dijawab dan **tidak disimpan**. Yang disimpan hanya
+    perintahnya (tabel `bot_messages`, 90 hari).
+  - Batas 20 perintah per 10 menit per nomor; laporan dibuat satu per satu. PDF melebihi batas paket Fonnte
+    (`WA_BOT_MAX_FILE_MB`) atau gagal terkirim diganti tautan ke aplikasi. Mode pemeliharaan: hanya Super Admin yang dijawab.
+  - Halaman Broadcast, tab **Bot**: alamat webhook untuk Fonnte, langkah pemasangan, jumlah akun bernomor, dan 50
+    perintah terakhir beserta statusnya. Mati selama `WA_BOT_ENABLED` belum diisi `true`.
+  - **Tahap 2, kalimat biasa dengan AI (pilihan):** aktif hanya bila `WA_BOT_AI_KEY` diisi. Tanpa kunci, semua di atas
+    berjalan sama. Chat berawalan "bot", "/", atau "!" yang bukan perintah, misalnya "bot, berapa beban poasia jam 14?",
+    dibaca Claude (Anthropic) dan diubah menjadi salah satu perintah di atas; perintah biasa tidak pernah lewat AI.
+    - AI hanya memilih perintah. Angka, hak akses, dan PDF tetap dari aplikasi. Yang dikirim ke luar hanya isi
+      pertanyaan, daftar nama unit, dan waktu; tidak ada data mesin, nama, atau nomor pengirim.
+    - Kunci salah, saldo habis, batas harian tercapai, atau layanan mati: bot menjawab seperti tanpa AI, dan sebabnya
+      tertulis di tab Bot bersama model dan jumlah pertanyaan hari ini. Pertanyaan yang dibaca AI ditandai *Dibaca AI*.
 
 ### 7.6 Impersonasi (beralih akun)
 
@@ -829,6 +861,11 @@ Detail Opname (BBM, Pelumas, kWh):
   mesin selama unit belum mengisi master kWh Meter; Susut Trafo wajib dari master).
 - Stand awal otomatis = stand akhir baris yang sama pada opname sebelumnya;
   sub total = stand akhir − stand awal (dihitung, tidak disimpan).
+- **Opname Pelumas mengisi Rekap Pemakaian Pelumas** di Laporan Operasi (2026-12-28). Stand dibaca sebagai stok: turun =
+  pemakaian, naik = penerimaan (tidak dihitung). Stand yang hanya pernah naik dibaca sebagai counter: naik = pemakaian.
+  Opname dicatat per jenis, bukan per mesin, sehingga angkanya masuk kolom JUMLAH jenis itu, atau ke mesinnya bila
+  jenis itu hanya dipakai satu mesin. Jenis + tanggal yang sudah diisi di Pemakaian Pelumas (Input Operasi) tetap
+  memakai isian itu.
 - Satu lembar per unit + tanggal + jenis (`operator_opnames.data` JSON); lembar
   dikosongkan seluruhnya = dihapus.
 
@@ -1847,6 +1884,10 @@ Prinsip isi laporan:
   ada data").
 - Portrait & landscape digabung dalam satu PDF; Daftar Isi berisi nomor halaman
   nyata; sampul tanpa nomor.
+- **Sampul Laporan Operasi, Pemeliharaan, dan K3 & KAM** (2026-12-28): satu desain korporat selembar A4 penuh dengan warna
+  PLN (biru tua, biru, kuning, merah) dan motif petir, tanpa foto. Isinya tetap: logo PLN dan K3, judul, bidang,
+  periode, nama perusahaan dan unit. Sama di PDF, tampilan baca, editor, dan Excel. Dokumen yang tersimpan dengan
+  sampul lama ikut tampil dengan sampul baru; isinya tidak ditulis ulang.
 
 ### 9.2 Editor dokumen
 
@@ -2188,7 +2229,16 @@ Draft ──Ajukan (Admin UL)──▶ Diajukan ──TL (Pengusahaan: TL Operas
   terpisah; `false` bila server melarangnya) di `.env`, keduanya opsional.
 - Cuaca di Broadcast: `OPENWEATHER_API_KEY` di `.env` (akun gratis openweathermap.org); server harus boleh
   mengakses `api.openweathermap.org`.
-- Deploy: `php artisan migrate`, `npm run build`, seeder role/permission bila
+- Bot WhatsApp: `WA_BOT_ENABLED=true` di `.env` setelah `php artisan migrate`, lalu salin alamat webhook dari halaman
+  Broadcast (tab Bot) ke Fonnte → Device → Edit, dengan Autoread dan Personal menyala. Alamat itu rahasia dan dibentuk dari
+  `APP_KEY`: bila `APP_KEY` diganti, alamatnya berubah dan harus disalin ulang. `WA_BOT_MAX_FILE_MB` = batas berkas
+  paket Fonnte (Super 10, Advanced 25, Ultra 100); PDF hanya terkirim pada paket-paket itu. Perintah dijawab proses
+  `bot:jawab`; cron menjadi cadangannya.
+- AI untuk bot (pilihan): `WA_BOT_AI_KEY` = kunci API Anthropic (console.anthropic.com, berbayar menurut pemakaian);
+  kosong = tanpa AI. `WA_BOT_AI_MODEL` (bawaan `claude-opus-5-6`, yang mensyaratkan penyimpanan data 30 hari di
+  Anthropic; lebih murah: `claude-sonnet-5-6`, `claude-haiku-5-5`), `WA_BOT_AI_DAILY_LIMIT` (200 pertanyaan per hari),
+  `WA_BOT_AI_TIMEOUT` (20 detik). Server harus boleh mengakses `api.anthropic.com`. Kunci hanya di `.env`.
+- Deploy: `composer install` (bila `composer.lock` berubah), `php artisan migrate`, `npm run build`, seeder role/permission bila
   katalog berubah (`RolePermissionSeeder`, idempoten).
 
 ---
@@ -2655,6 +2705,12 @@ Aturan data:
 | 2026-12-27 | **Laporan K3 & KAM ditata ulang, garis tabel hitam, dan datanya persis dari halaman input** (§9.1). Susunan: Sampul · Daftar Isi dengan nomor halaman dan status Terisi/Belum diisi (pengganti Rekapitulasi) · 22 lembar sesuai urutan menu, masing-masing dengan kop halaman inputnya. Garis semua tabel dan kop hitam, huruf lebih besar, lebar kolom diatur, tidak ada judul ganda atau nomor halaman palsu. Data yang diperbaiki: tanggal `05/11/2026` tercetak terbalik menjadi 11 Mei; tanda ✓ tercetak `?`; No. Dokumen/Revisi/Tanggal yang diisi di halaman input diabaikan; hari dan jam kerja per orang dijumlahkan antarunit; kolom lokasi P3K tampil dua kali; hari merah memakai Sabtu, bukan hari libur nasional; status sertifikat (AKTIF/EXPIRED/BELUM), inspektur, dan foto eviden patrol tidak tercetak; total patrol tidak sama dengan jumlah scan. PDF per menu dan Excel ikut berubah. `BODY_VERSION` 4: isi yang pernah disunting lalu disimpan pada versi lama dibangun ulang dari data. Laporan Operasi, Pemeliharaan, dan Laporan Project K3 tidak berubah. `K3PengusahaanReport`, `UlReportScope::NOT_SUMMED`. |
 | 2026-12-27 | **Data cuaca di Broadcast WhatsApp** (§7.5, §12.5). Pesan Laporan Data Engine kini memuat cuaca terkini tiap unit menurut titik koordinat di Lokasi Absensi, lewat blok data baru `[[blok:cuaca]]` (`CuacaBlock`, `UnitWeather`) yang juga dapat dipasang di template lain. Penyedia: OpenWeather, karena berdasarkan koordinat, diperbarui ± 10 menit, dan paket gratisnya boleh untuk perusahaan (Open-Meteo gratis hanya non-komersial; BMKG berupa prakiraan per kelurahan). Migrasi `2026_12_27_100000` menambah blok itu di bawah `[[blok:data_engine]]` pada semua template yang memakainya, tanpa mengubah isi lain. Aktif setelah `OPENWEATHER_API_KEY` diisi; gangguan cuaca tidak pernah menahan pesan. |
 | 2026-12-28 | **Infografis Data Engine di Broadcast WhatsApp** (§7.5). Permintaan pengguna: gambar untuk pukul 06, 11, 14, 18, dan 19, teks tetap tiap jam. Jadwal per jam punya *Gambar untuk data jam* (`broadcast_schedules.image_hours`); pada jam itu tiap unit mendapat pesan kedua berupa gambar PNG 1080 px (`EngineCard`, `EngineCardImage`, huruf Instrument Sans di `resources/fonts`), diunggah ke Fonnte sebagai `file` dengan teks singkat di bawahnya. Angka teks dan gambar berasal dari satu tempat (`EngineReport`, dipisahkan dari `DataEngineBlock`; isi teks tidak berubah). Data gambar disimpan di `broadcast_logs.card`; berkasnya tidak disimpan. Migrasi `2026_12_28_100000` menambah kedua kolom dan langsung mengisi kelima jam itu pada jadwal Data Engine per unit yang sudah ada. Tidak memakai AI pembuat gambar karena angkanya sering salah. |
+| 2026-12-28 | **Bot WhatsApp tahap 1: bot perintah tanpa AI** (§7.5, §12.5). Akun yang nomornya terdaftar di menu Pengguna dapat mengirim chat pribadi ke nomor broadcast, misalnya `data poasia`, `status mesin`, `logsheet`, atau `laporan k3 wua-wua november`, dan dijawab data atau berkas PDF sesuai izin dan unit akunnya. Fonnte meneruskan chat ke `POST /webhook/whatsapp/{rahasia}` (`WhatsappWebhookController`, tanpa sesi); perintah dicatat sekali per `inboxid` di `bot_messages` dan dijawab proses terpisah `bot:jawab` (`BotRunner`, `BotCommandParser`, `BotAnswers`, `BotReportPdf` di `app/Services/Broadcast/Bot`). Pengirim WhatsApp mendapat `sendPdf()`; pengiriman teks dan gambar broadcast tidak berubah. Tab **Bot** baru di halaman Broadcast. Bawaan mati (`WA_BOT_ENABLED`). Migrasi `2026_12_28_110000`. Tahap 2 (tanya jawab bebas dengan AI) belum dibuat dan memerlukan persetujuan tersendiri. |
+| 2026-12-28 | **Data Pegawai dibatasi di server pada UL pengisinya** (§7.4). Sebelumnya daftar unit hanya dibatasi di form dan daftar *Akun Pengguna* memuat semua akun aktif, sehingga Manager UL dapat menyimpan pegawai ke UL lain atau menautkannya ke akun mana pun, termasuk Super Admin (akun tertaut menentukan siapa yang menandatangani laporan). Kini unit, unit layanan, dan akun di luar lingkup ditolak (`EmployeeRequest::validateScope`), dan form hanya menampilkan akun di UL itu (`User::linkableBy`); akun dengan role tingkat UP / Super Admin hanya dapat ditautkan Super Admin. Tautan yang sudah ada tetap dan selalu tampil di form, juga bila akunnya nonaktif. Super Admin tidak berubah. Tanpa migrasi. |
+| 2026-12-28 | **Bot WhatsApp tahap 2: siap memakai AI, tetap jalan tanpa AI** (§7.5, §12.5). Tanpa `WA_BOT_AI_KEY` tidak ada yang berubah. Dengan kunci, chat berawalan "bot" yang bukan perintah dibaca Claude lewat paket resmi `anthropic-ai/sdk` dan diubah menjadi perintah yang sudah ada (`BotInterpreter`, `ClaudeBotInterpreter`, `BotQuestions`); AI tidak pernah menerima atau menulis angka. Batas harian dan sebab kegagalan tampil di tab Bot. Belum diuji dengan kunci sungguhan. Perlu `composer install` di server |
+| 2026-12-28 | **Rekap Pemakaian Pelumas di Laporan Operasi menarik Opname Pelumas Operator** (§8.1). Sebelumnya hanya membaca Pemakaian Pelumas (Input Operasi), sehingga tercetak "-" bila lembar itu kosong walau Operator sudah mengisi opname. Kini hari dan jenis yang kosong diisi dari opname seluruh unit UL (`OpnameSheet::pelumasUsage`); isian Operasi tetap didahulukan dan tidak ada data yang ditulis. Halaman input, Persediaan, Perincian, TUG, dan dashboard tidak berubah |
+| 2026-12-28 | **Sampul laporan non project bergaya korporat** (§9.1). Foto pada sampul Laporan Operasi, Pemeliharaan, dan K3 & KAM diganti desain berwarna PLN (`public/images/laporan/sampul.svg`, `reports/partials/pengusahaan-cover*`). Teks dan data sampul tidak berubah; dokumen tersimpan ikut memakainya tanpa ditulis ulang (`EmbedsReportLogo::withCurrentCover`) |
+| 2026-12-28 | **Gambar broadcast bergaya korporat dengan logo PLN Nusantara Power** (§7.5). `EngineCardImage` digambar ulang: kop berlogo, pita biru tua, dan tabel bergaris tipis, sewarna dengan sampul laporan. Data dan keterangannya sama |
 
 ## 17. Standar Teknis
 

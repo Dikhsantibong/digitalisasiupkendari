@@ -1,13 +1,11 @@
-import type { ComponentProps } from 'react';
-import RencanaRealisasiPage from '@/pages/pengusahaan/har/rencana-realisasi/index';
+import { RencanaRealisasiPage } from '@/components/har/rencana-realisasi-page';
+import type { RencanaRealisasiPageProps } from '@/components/har/rencana-realisasi-page';
 import { dashboard } from '@/routes';
 import jadwal from '@/routes/har/jadwal';
 import monitoringPelumas from '@/routes/har/jadwal/monitoring-pelumas';
 import pengukuranAir from '@/routes/har/jadwal/pengukuran-air';
 
-export type PengukuranJadwalProps = ComponentProps<
-    typeof RencanaRealisasiPage
-> & {
+export type PengukuranJadwalProps = RencanaRealisasiPageProps & {
     jadwal: { scope: 'air' | 'pelumas'; title: string; description: string };
 };
 

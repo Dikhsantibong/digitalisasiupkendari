@@ -9,6 +9,7 @@ use App\Models\Machine;
 use App\Models\OperasiPemakaianBbm;
 use App\Models\OperasiPemakaianPelumas;
 use App\Models\Unit;
+use App\Services\Operator\OpnameSheet;
 use App\Services\Operator\StartStopSheet;
 use App\Services\Reports\UlReportScope;
 use Carbon\CarbonInterface;
@@ -47,6 +48,7 @@ class LaporanPembangkitPages
         private readonly MesinHarianSheet $mesin,
         private readonly PemakaianBbmSheet $bbm,
         private readonly PemakaianPelumasSheet $pelumas,
+        private readonly OpnameSheet $opname,
         private readonly RekapPenerimaanBbmSheet $penerimaan,
         private readonly StartStopSheet $startStop,
     ) {}
@@ -459,9 +461,12 @@ class LaporanPembangkitPages
 
     /**
      * REKAP PEMAKAIAN PELUMAS: Pemakaian Pelumas (tambah + ganti) per day, per
-     * jenis pelumas and mesin.
+     * jenis pelumas and mesin. A day it does not hold for a jenis comes from the
+     * operators' Opname Pelumas (user, 2026-12-28). The opname is per unit, not
+     * per mesin: its amount goes to the mesin only when the jenis has one, else
+     * to the JUMLAH of the jenis.
      *
-     * @return array<string, mixed> see {@see self::daily()}
+     * @return array<string, mixed> see {@see self::daily()}, with `from_opname`
      */
     public function pemakaianPelumas(Unit $unit, int $month, int $year): array
     {
@@ -470,7 +475,28 @@ class LaporanPembangkitPages
         $record = UlReportScope::first(OperasiPemakaianPelumas::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year));
         $readings = $this->pelumas->sanitize($record?->raw_readings ?? [], $lubricants, $daysInMonth);
 
-        return $this->daily($lubricants, fn (int $id, int $machineId): string => $this->pelumas->key($id, $machineId), 'id', $readings, $month, $year, $daysInMonth);
+        $opname = $this->opname->pelumasUsage($unit, $month, $year);
+        $perBlock = [];
+        $fromOpname = false;
+        foreach ($lubricants as $lubricant) {
+            $keys = array_map(fn (array $machine): string => $this->pelumas->key($lubricant['id'], $machine['id']), $lubricant['machines']);
+            foreach ($opname[$lubricant['id']] ?? [] as $day => $amount) {
+                if (array_filter($keys, fn (string $key): bool => isset($readings[$key][$day])) !== []) {
+                    continue;
+                }
+                $fromOpname = true;
+                if (count($keys) === 1) {
+                    $readings[$keys[0]][$day] = $amount;
+                } else {
+                    $perBlock[(string) $lubricant['id']][$day] = $amount;
+                }
+            }
+        }
+
+        return [
+            ...$this->daily($lubricants, fn (int $id, int $machineId): string => $this->pelumas->key($id, $machineId), 'id', $readings, $month, $year, $daysInMonth, $perBlock),
+            'from_opname' => $fromOpname,
+        ];
     }
 
     /**
@@ -479,16 +505,17 @@ class LaporanPembangkitPages
      *
      * @param  list<array<string, mixed>>  $blocks
      * @param  array<string, array<int, float>>  $readings
+     * @param  array<array-key, array<int, float>>  $perBlock  amounts known per block only (no mesin), by block and day
      * @return array{blocks: list<array<string, mixed>>, days: list<array<string, mixed>>, totals: array<string, mixed>, key_of: \Closure, id_field: string}
      */
-    private function daily(array $blocks, \Closure $keyOf, string $idField, array $readings, int $month, int $year, int $daysInMonth): array
+    private function daily(array $blocks, \Closure $keyOf, string $idField, array $readings, int $month, int $year, int $daysInMonth, array $perBlock = []): array
     {
         $days = [];
         for ($day = 1; $day <= $daysInMonth; $day++) {
             $values = [];
             $byBlock = [];
             foreach ($blocks as $block) {
-                $byBlock[(string) $block[$idField]] = 0.0;
+                $byBlock[(string) $block[$idField]] = (float) ($perBlock[$block[$idField]][$day] ?? 0);
                 foreach ($block['machines'] as $machine) {
                     $key = $keyOf($block[$idField], $machine['id']);
                     $values[$key] = (float) ($readings[$key][$day] ?? 0);
