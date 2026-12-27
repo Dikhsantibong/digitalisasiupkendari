@@ -1,15 +1,8 @@
 import { Head, router } from '@inertiajs/react';
-import {
-    ArrowLeft,
-    Droplets,
-    Plus,
-    Printer,
-    RotateCcw,
-    Save,
-    Trash2,
-} from 'lucide-react';
+import { Droplets, Plus, Printer, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
+import { InputPageHeader } from '@/components/input-page-header';
 import {
     K3InputExportButtons,
     K3MobilePdfButton,
@@ -27,11 +20,11 @@ import {
     OPERASI_MONTHS,
     OperasiSelect,
 } from '@/components/operasi/filter-select';
-import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { SheetKop } from '@/components/up-kendari/sheet-page-header';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { dashboard } from '@/routes';
 import k3Input from '@/routes/k3/input';
@@ -763,30 +756,69 @@ export default function AirLimbahPage({
                 </div>
             ) : (
                 <div className="flex flex-1 flex-col gap-4 p-4 md:p-6 print:hidden">
-                    <PageHeader
+                    <InputPageHeader
+                        back={k3Input.index()}
+                        backLabel="Kembali ke Input K3"
                         title="Logbook Pemantauan Pemanfaatan Air Limbah"
-                        description={`Pencatatan volume dan debit pemanfaatan air limbah untuk penyiraman taman & penghijauan - ${unit.name} (${monthLabel} ${filters.year}).`}
+                        unit={unit.name}
+                        period={`${monthLabel} ${filters.year}`}
+                        dirty={dirty}
                         actions={
-                            <div className="flex flex-wrap items-center gap-2">
-                                {dirty && (
-                                    <Badge
-                                        variant="outline"
-                                        className="border-amber-500 bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
-                                    >
-                                        Ada perubahan belum disimpan
-                                    </Badge>
+                            <>
+                                {can_write && (
+                                    <>
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={addInlineRow}
+                                            className="gap-1.5"
+                                        >
+                                            <Plus className="size-4" />
+                                            Tambah Baris
+                                        </Button>
+                                        <Button
+                                            size="sm"
+                                            onClick={() => handleSave()}
+                                            disabled={!dirty || saving}
+                                            className="gap-1.5"
+                                        >
+                                            <Save className="size-4" />
+                                            {saving
+                                                ? 'Menyimpan...'
+                                                : 'Simpan Perubahan'}
+                                        </Button>
+                                        {dirty && (
+                                            <Button
+                                                variant="ghost"
+                                                size="sm"
+                                                onClick={handleReset}
+                                                className="gap-1 text-muted-foreground"
+                                            >
+                                                <RotateCcw className="size-3.5" />
+                                                Batal
+                                            </Button>
+                                        )}
+                                    </>
                                 )}
+                                <K3InputExportButtons
+                                    input="air-limbah"
+                                    query={{
+                                        unit_id: filters.unit_id,
+                                        month: filters.month,
+                                        year: filters.year,
+                                    }}
+                                    pdfUrl={pdfUrl}
+                                />
                                 <Button
                                     variant="outline"
                                     size="sm"
-                                    onClick={() =>
-                                        router.get(k3Input.index().url)
-                                    }
+                                    onClick={handlePrint}
+                                    className="gap-1.5"
                                 >
-                                    <ArrowLeft className="mr-1.5 size-4" />
-                                    Kembali ke Input K3
+                                    <Printer className="size-4" />
+                                    Print
                                 </Button>
-                            </div>
+                            </>
                         }
                     />
 
@@ -824,110 +856,19 @@ export default function AirLimbahPage({
                                 }
                             />
                         </div>
-
-                        <div className="flex flex-wrap items-center gap-2">
-                            {can_write && (
-                                <>
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={addInlineRow}
-                                        className="gap-1.5"
-                                    >
-                                        <Plus className="size-4" />
-                                        Tambah Baris
-                                    </Button>
-                                    <Button
-                                        size="sm"
-                                        onClick={() => handleSave()}
-                                        disabled={!dirty || saving}
-                                        className="gap-1.5"
-                                    >
-                                        <Save className="size-4" />
-                                        {saving
-                                            ? 'Menyimpan...'
-                                            : 'Simpan Perubahan'}
-                                    </Button>
-                                    {dirty && (
-                                        <Button
-                                            variant="ghost"
-                                            size="sm"
-                                            onClick={handleReset}
-                                            className="gap-1 text-muted-foreground"
-                                        >
-                                            <RotateCcw className="size-3.5" />
-                                            Batal
-                                        </Button>
-                                    )}
-                                </>
-                            )}
-                            <K3InputExportButtons
-                                input="air-limbah"
-                                query={{
-                                    unit_id: filters.unit_id,
-                                    month: filters.month,
-                                    year: filters.year,
-                                }}
-                                pdfUrl={pdfUrl}
-                            />
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={handlePrint}
-                                className="gap-1.5"
-                            >
-                                <Printer className="size-4" />
-                                Print
-                            </Button>
-                        </div>
                     </div>
 
                     {/* Official Header Preview Container */}
                     <div className="overflow-hidden rounded-lg border border-border bg-card shadow-sm">
                         {/* Official PLN & MKP Kop Header */}
-                        <div className="grid grid-cols-[56px_1fr_56px] items-center border-b border-border bg-muted/40 p-2 text-center sm:grid-cols-[140px_1fr_140px] sm:p-4">
-                            <div className="flex items-center justify-center p-1">
-                                <img
-                                    src="/logo/sidebar-logo.png"
-                                    alt="PLN Nusantara Power"
-                                    className="max-h-8 max-w-full object-contain sm:max-h-12 sm:max-w-[130px]"
-                                    onError={(e) => {
-                                        (
-                                            e.target as HTMLElement
-                                        ).style.display = 'none';
-                                    }}
-                                />
-                            </div>
-                            <div className="space-y-0.5 px-2">
-                                <h2 className="text-xs font-bold tracking-wider text-muted-foreground uppercase md:text-sm">
-                                    Jasa Pendukung Teknis UP Kendari {unit.name}
-                                </h2>
-                                <h3 className="text-xs font-semibold tracking-wide text-foreground uppercase md:text-sm">
-                                    Laporan Project Sentral {unit.name}
-                                </h3>
-                                <h1 className="text-sm font-extrabold tracking-wide text-primary uppercase md:text-base">
-                                    Logbook Pemantauan Pemanfaatan Air Limbah
-                                </h1>
-                                <p className="text-[11px] text-muted-foreground">
-                                    Periode:{' '}
-                                    <span className="font-semibold text-foreground">
-                                        {monthLabel} {filters.year}
-                                    </span>
-                                </p>
-                            </div>
-                            <div className="flex items-center justify-center p-1">
-                                <img
-                                    src="/logo/mkp.jpg"
-                                    alt="MKP Mitra Karya Prima"
-                                    className="max-h-8 max-w-full object-contain sm:max-h-12 sm:max-w-[130px]"
-                                    onError={(e) => {
-                                        (
-                                            e.target as HTMLElement
-                                        ).style.display = 'none';
-                                    }}
-                                />
-                            </div>
-                        </div>
+                        <SheetKop
+                            lines={[
+                                `Jasa Pendukung Teknis UP Kendari ${unit.name}`,
+                                `Laporan Project Sentral ${unit.name}`,
+                                'Logbook Pemantauan Pemanfaatan Air Limbah',
+                                `Periode ${monthLabel} ${filters.year}`,
+                            ]}
+                        />
 
                         {/* Table View */}
                         {can_write && (

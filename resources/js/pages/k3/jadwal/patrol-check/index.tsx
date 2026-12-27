@@ -1,7 +1,6 @@
 import { Head, router } from '@inertiajs/react';
 import {
     Activity,
-    ArrowLeft,
     CheckCheck,
     Download,
     Info,
@@ -12,6 +11,7 @@ import {
     Trash2,
 } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
+import { InputPageHeader } from '@/components/input-page-header';
 import { EmployeePicPicker } from '@/components/jadwal/employee-picker';
 import type { EmployeeOption } from '@/components/jadwal/employee-picker';
 import {
@@ -28,7 +28,6 @@ import {
     OperasiSelect,
 } from '@/components/operasi/filter-select';
 import { AutoWrapCellInput } from '@/components/ui/auto-wrap-input';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -620,114 +619,98 @@ export default function K3PatrolCheckPage({
             ) : (
                 <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                     {/* Header bar */}
-                    <div className="no-print flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="flex items-center gap-3">
-                            <Button
-                                variant="outline"
-                                size="icon"
-                                onClick={() => router.get(jadwal.index().url)}
-                                title="Kembali ke Daftar Jadwal"
-                            >
-                                <ArrowLeft className="size-4" />
-                            </Button>
-                            <div>
-                                <div className="flex items-center gap-2">
-                                    <h1 className="text-xl font-bold text-foreground">
-                                        Jadwal Patrol Check Harian K3L &amp;
-                                        Lingkungan
-                                    </h1>
-                                    <Badge
+                    <InputPageHeader
+                        back={jadwal.index()}
+                        backLabel="Kembali ke Jadwal"
+                        title="Jadwal Patrol Check Harian K3L & Lingkungan"
+                        unit={unit.name}
+                        period={`${OPERASI_MONTHS[filters.month - 1]} ${filters.year}`}
+                        dirty={dirty}
+                        hint="Klik kotak tanggal pada baris RENC / REAL — otomatis terisi 1. Target = jumlah rencana, persentase = realisasi ÷ target."
+                        actions={
+                            <>
+                                {dirty && (
+                                    <Button
                                         variant="outline"
-                                        className="border-primary/30 bg-primary/10 text-primary"
+                                        size="sm"
+                                        onClick={handleReset}
+                                        disabled={saving}
+                                        className="gap-1.5 text-muted-foreground"
                                     >
-                                        {unit.name}
-                                    </Badge>
-                                </div>
-                                <p className="text-xs text-muted-foreground">
-                                    Klik kotak tanggal pada baris RENC / REAL —
-                                    otomatis terisi 1. Target = jumlah rencana,
-                                    persentase = realisasi ÷ target.
-                                </p>
-                            </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2">
-                            {dirty && (
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={handleReset}
-                                    disabled={saving}
-                                    className="gap-1.5 text-xs text-muted-foreground"
-                                >
-                                    <RotateCcw className="size-3.5" />
-                                    Reset
-                                </Button>
-                            )}
-                            {can_write &&
-                                (!compact || mobileEditing || dirty) && (
-                                    <>
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            onClick={handleMarkPlanWorkingDays}
-                                            className="gap-1.5 text-xs"
-                                            title="Isi rencana untuk seluruh hari kerja"
-                                        >
-                                            <CheckCheck className="size-3.5 text-primary" />
-                                            Tandai Rencana Hari Kerja
-                                        </Button>
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            onClick={
-                                                compact
-                                                    ? () => setIsAddOpen(true)
-                                                    : addBlankRow
-                                            }
-                                            className="gap-1.5 text-xs"
-                                        >
-                                            <Plus className="size-3.5" />
-                                            Tambah Pekerjaan
-                                        </Button>
-                                        <Button
-                                            size="sm"
-                                            onClick={handleSave}
-                                            disabled={saving || !dirty}
-                                            className="gap-1.5 text-xs"
-                                        >
-                                            <Save className="size-3.5" />
-                                            {saving ? 'Menyimpan…' : 'Simpan'}
-                                        </Button>
-                                    </>
+                                        <RotateCcw className="size-4" />
+                                        Reset
+                                    </Button>
                                 )}
-                            <a
-                                href={`${patrolCheck.pdf().url}?unit_id=${filters.unit_id}&month=${filters.month}&year=${filters.year}`}
-                                target="_blank"
-                                rel="noreferrer"
-                            >
+                                {can_write &&
+                                    (!compact || mobileEditing || dirty) && (
+                                        <>
+                                            <Button
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={
+                                                    handleMarkPlanWorkingDays
+                                                }
+                                                className="gap-1.5"
+                                                title="Isi rencana untuk seluruh hari kerja"
+                                            >
+                                                <CheckCheck className="size-4 text-primary" />
+                                                Tandai Rencana Hari Kerja
+                                            </Button>
+                                            <Button
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={
+                                                    compact
+                                                        ? () =>
+                                                              setIsAddOpen(true)
+                                                        : addBlankRow
+                                                }
+                                                className="gap-1.5"
+                                            >
+                                                <Plus className="size-4" />
+                                                Tambah Pekerjaan
+                                            </Button>
+                                            <Button
+                                                size="sm"
+                                                onClick={handleSave}
+                                                disabled={saving || !dirty}
+                                                className="gap-1.5"
+                                            >
+                                                <Save className="size-4" />
+                                                {saving
+                                                    ? 'Menyimpan…'
+                                                    : 'Simpan'}
+                                            </Button>
+                                        </>
+                                    )}
+                                <a
+                                    href={`${patrolCheck.pdf().url}?unit_id=${filters.unit_id}&month=${filters.month}&year=${filters.year}`}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                >
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        className="gap-1.5"
+                                        title="Unduh format PDF resmi"
+                                    >
+                                        <Download className="size-4 text-rose-600" />
+                                        PDF
+                                    </Button>
+                                </a>
                                 <Button
                                     variant="outline"
                                     size="sm"
-                                    className="gap-1.5 text-xs"
-                                    title="Unduh format PDF resmi"
+                                    onClick={() => window.print()}
+                                    className="gap-1.5"
+                                    title="Cetak Lanskap"
                                 >
-                                    <Download className="size-3.5 text-rose-600" />
-                                    PDF
+                                    <Printer className="size-4" />
+                                    Cetak
                                 </Button>
-                            </a>
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => window.print()}
-                                className="gap-1.5 text-xs"
-                                title="Cetak Lanskap"
-                            >
-                                <Printer className="size-3.5" />
-                                Cetak
-                            </Button>
-                        </div>
-                    </div>
+                            </>
+                        }
+                    />
 
                     {/* Filters */}
                     <div className="no-print flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3 shadow-xs">
@@ -776,12 +759,6 @@ export default function K3PatrolCheckPage({
                                 {overallSla}%
                             </span>
                         </div>
-                        {dirty && (
-                            <div className="flex items-center gap-1.5 pb-1 text-xs font-medium text-amber-600 dark:text-amber-400">
-                                <span className="size-2 animate-pulse rounded-full bg-amber-500" />
-                                Ada perubahan belum disimpan
-                            </div>
-                        )}
                     </div>
 
                     {/* Printable card */}

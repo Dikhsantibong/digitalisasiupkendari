@@ -1,6 +1,5 @@
 import { Head, router } from '@inertiajs/react';
 import {
-    ArrowLeft,
     Download,
     FileSpreadsheet,
     FileText,
@@ -12,6 +11,7 @@ import {
     Trash2,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { InputPageHeader } from '@/components/input-page-header';
 import {
     K3MobileFilterCard,
     K3MobileHeader,
@@ -26,7 +26,6 @@ import {
     OperasiSelect,
 } from '@/components/operasi/filter-select';
 import { AutoWrapCellInput } from '@/components/ui/auto-wrap-input';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -45,6 +44,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { SheetKop } from '@/components/up-kendari/sheet-page-header';
 import {
     useCompactLayout,
     useSimplifiedMobileInput,
@@ -775,115 +775,95 @@ export default function K3JadwalPembuatanIk({
             ) : (
                 <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                     {/* Screen Header Bar */}
-                    <div className="no-print flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="flex items-center gap-3">
-                            <Button
-                                variant="outline"
-                                size="icon"
-                                onClick={() => router.get(jadwal.index().url)}
-                                title="Kembali ke Daftar Jadwal"
-                            >
-                                <ArrowLeft className="size-4" />
-                            </Button>
-                            <div>
-                                <div className="flex items-center gap-2">
-                                    <h1 className="text-xl font-bold text-foreground">
-                                        Jadwal Pembuatan IK K3
-                                    </h1>
-                                    <Badge
+                    <InputPageHeader
+                        back={jadwal.index()}
+                        backLabel="Kembali ke Jadwal"
+                        title="Jadwal Pembuatan IK K3"
+                        unit={unit.name}
+                        period={String(filters.year)}
+                        dirty={dirty}
+                        actions={
+                            <>
+                                {dirty && (
+                                    <Button
                                         variant="outline"
-                                        className="border-primary/30 bg-primary/10 text-primary"
+                                        size="sm"
+                                        onClick={handleReset}
+                                        disabled={saving}
+                                        className="gap-1.5 text-muted-foreground"
                                     >
-                                        {unit.name}
-                                    </Badge>
-                                </div>
-                                <p className="text-xs text-muted-foreground">
-                                    Perencanaan dan realisasi penyusunan
-                                    Instruksi Kerja (IK) K3 &amp; Lingkungan
-                                    tahunan.
-                                </p>
-                            </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2">
-                            {dirty && (
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={handleReset}
-                                    disabled={saving}
-                                    className="gap-1.5 text-xs text-muted-foreground"
-                                >
-                                    <RotateCcw className="size-3.5" />
-                                    Reset
-                                </Button>
-                            )}
-                            {can_write &&
-                                (!compact || mobileEditing || dirty) && (
-                                    <>
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            onClick={
-                                                compact
-                                                    ? () => setIsAddOpen(true)
-                                                    : addBlankRow
-                                            }
-                                            className="gap-1.5"
-                                        >
-                                            <Plus className="size-3.5" />
-                                            Tambah IK
-                                        </Button>
-                                        <Button
-                                            size="sm"
-                                            onClick={handleSave}
-                                            disabled={saving || !dirty}
-                                            className="gap-1.5"
-                                        >
-                                            <Save className="size-3.5" />
-                                            {saving
-                                                ? 'Menyimpan…'
-                                                : 'Simpan Jadwal'}
-                                        </Button>
-                                    </>
+                                        <RotateCcw className="size-4" />
+                                        Reset
+                                    </Button>
                                 )}
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={handleExportExcel}
-                                className="gap-1.5"
-                                title="Unduh format Excel (.xlsx)"
-                            >
-                                <FileSpreadsheet className="size-3.5 text-emerald-600" />
-                                Excel
-                            </Button>
-                            <a
-                                href={`${pembuatanIk.pdf().url}?unit_id=${filters.unit_id}&year=${filters.year}`}
-                                target="_blank"
-                                rel="noreferrer"
-                            >
+                                {can_write &&
+                                    (!compact || mobileEditing || dirty) && (
+                                        <>
+                                            <Button
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={
+                                                    compact
+                                                        ? () =>
+                                                              setIsAddOpen(true)
+                                                        : addBlankRow
+                                                }
+                                                className="gap-1.5"
+                                            >
+                                                <Plus className="size-4" />
+                                                Tambah IK
+                                            </Button>
+                                            <Button
+                                                size="sm"
+                                                onClick={handleSave}
+                                                disabled={saving || !dirty}
+                                                className="gap-1.5"
+                                            >
+                                                <Save className="size-4" />
+                                                {saving
+                                                    ? 'Menyimpan…'
+                                                    : 'Simpan Jadwal'}
+                                            </Button>
+                                        </>
+                                    )}
                                 <Button
                                     variant="outline"
                                     size="sm"
+                                    onClick={handleExportExcel}
                                     className="gap-1.5"
-                                    title="Unduh format PDF resmi"
+                                    title="Unduh format Excel (.xlsx)"
                                 >
-                                    <Download className="size-3.5 text-rose-600" />
-                                    PDF
+                                    <FileSpreadsheet className="size-4 text-emerald-600" />
+                                    Excel
                                 </Button>
-                            </a>
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={handlePrint}
-                                className="gap-1.5"
-                                title="Cetak Lanskap"
-                            >
-                                <Printer className="size-3.5" />
-                                Cetak
-                            </Button>
-                        </div>
-                    </div>
+                                <a
+                                    href={`${pembuatanIk.pdf().url}?unit_id=${filters.unit_id}&year=${filters.year}`}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                >
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        className="gap-1.5"
+                                        title="Unduh format PDF resmi"
+                                    >
+                                        <Download className="size-4 text-rose-600" />
+                                        PDF
+                                    </Button>
+                                </a>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={handlePrint}
+                                    className="gap-1.5"
+                                    title="Cetak Lanskap"
+                                >
+                                    <Printer className="size-4" />
+                                    Cetak
+                                </Button>
+                            </>
+                        }
+                    />
 
                     {/* Filters Row */}
                     <div className="no-print flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3 shadow-xs">
@@ -907,65 +887,18 @@ export default function K3JadwalPembuatanIk({
                                 label: String(y),
                             }))}
                         />
-
-                        {dirty && (
-                            <div className="flex items-center gap-1.5 pb-1 text-xs font-medium text-amber-600 dark:text-amber-400">
-                                <span className="size-2 animate-pulse rounded-full bg-amber-500" />
-                                Ada perubahan belum disimpan
-                            </div>
-                        )}
                     </div>
 
                     {/* Main Printable Card */}
                     <div className="print-container overflow-hidden rounded-md border border-border bg-card shadow-xs">
                         {/* Official Document Header (Exact match to reference image box layout) */}
-                        <div className="border-b border-border p-4">
-                            <div className="grid grid-cols-12 items-center border border-black dark:border-border">
-                                {/* Left Logo: PLN Nusantara Power */}
-                                <div className="col-span-3 flex items-center justify-center border-r border-black p-2 dark:border-border">
-                                    <img
-                                        src="/logo/sidebar-logo.png"
-                                        alt="PLN Nusantara Power"
-                                        className="max-h-12 object-contain"
-                                        onError={(e) => {
-                                            (
-                                                e.target as HTMLElement
-                                            ).style.display = 'none';
-                                        }}
-                                    />
-                                </div>
-
-                                {/* Center 3-row Title Box */}
-                                <div className="col-span-6 text-center text-xs font-bold text-foreground">
-                                    <div className="border-b border-black py-1.5 tracking-wide uppercase dark:border-border">
-                                        JASA PENDUKUNG TEKNIS 6 SITE - KIT UP
-                                        KENDARI
-                                    </div>
-                                    <div className="border-b border-black py-1.5 uppercase dark:border-border">
-                                        LAPORAN PROJECT{' '}
-                                        {unit.name.toUpperCase()}
-                                    </div>
-                                    <div className="py-1.5 uppercase">
-                                        JADWAL PEMBUATAN IK K3 PEMBANGKIT -
-                                        TAHUN {filters.year}
-                                    </div>
-                                </div>
-
-                                {/* Right Logo: MKP */}
-                                <div className="col-span-3 flex items-center justify-center border-l border-black p-2 dark:border-border">
-                                    <img
-                                        src="/logo/mkp.jpg"
-                                        alt="Mitra Karya Prima"
-                                        className="max-h-12 object-contain"
-                                        onError={(e) => {
-                                            (
-                                                e.target as HTMLElement
-                                            ).style.display = 'none';
-                                        }}
-                                    />
-                                </div>
-                            </div>
-                        </div>
+                        <SheetKop
+                            lines={[
+                                'JASA PENDUKUNG TEKNIS 6 SITE - KIT UP KENDARI',
+                                `LAPORAN PROJECT ${unit.name}`,
+                                `JADWAL PEMBUATAN IK K3 PEMBANGKIT - TAHUN ${filters.year}`,
+                            ]}
+                        />
 
                         {/* Table Container */}
                         {compact ? (

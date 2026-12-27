@@ -21,6 +21,12 @@ return [
         'timeout' => (int) env('FONNTE_TIMEOUT', 30),
     ],
 
+    // Cuaca terkini per unit (blok cuaca), at the coordinates of Lokasi Absensi. Without a key the block stays empty.
+    'weather' => [
+        'base_url' => env('OPENWEATHER_BASE_URL', 'https://api.openweathermap.org'),
+        'key' => env('OPENWEATHER_API_KEY'),
+    ],
+
     // While the cron (schedule:run) does not run, open pages of the app send what is due. Off on a developer's computer.
     'web_fallback' => (bool) env('WA_BROADCAST_WEB_FALLBACK', ! in_array(env('APP_ENV', 'production'), ['local', 'testing'], true)),
 

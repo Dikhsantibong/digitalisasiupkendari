@@ -18,6 +18,7 @@ use App\Services\Broadcast\BroadcastDispatcher;
 use App\Services\Broadcast\BroadcastGateways;
 use App\Services\Broadcast\BroadcastRunner;
 use App\Services\Broadcast\MessageComposer;
+use App\Services\Broadcast\UnitWeather;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -41,6 +42,7 @@ class BroadcastController extends Controller
         private readonly BroadcastGateways $gateways,
         private readonly BroadcastDispatcher $dispatcher,
         private readonly BroadcastRunner $runner,
+        private readonly UnitWeather $weather,
         private readonly ActivityLogger $activityLogger,
     ) {}
 
@@ -53,6 +55,7 @@ class BroadcastController extends Controller
             'tab' => in_array($request->string('tab')->toString(), ['template', 'tujuan', 'jadwal', 'riwayat'], true) ? $request->string('tab')->toString() : 'jadwal',
             'gateway' => $this->gateways->status(),
             'scheduler' => $this->runner->schedulerStatus(),
+            'weather' => $this->weather->status(),
             'templates' => BroadcastTemplate::query()->orderBy('name')->get()
                 ->map(fn (BroadcastTemplate $t): array => $t->only(['id', 'name', 'body', 'description', 'is_active']))->all(),
             'targets' => BroadcastTarget::query()->with('unit:id,name')->orderBy('name')->get()

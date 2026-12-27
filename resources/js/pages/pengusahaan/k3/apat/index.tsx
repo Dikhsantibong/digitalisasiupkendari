@@ -17,6 +17,8 @@ import { K3Sheet, sheetPrintCss } from '@/components/pengusahaan/k3-sheet';
 import type { SheetMeta } from '@/components/pengusahaan/k3-sheet';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { dashboard } from '@/routes';
+import k3Pengusahaan from '@/routes/k3/pengusahaan';
 import k3PengusahaanApat from '@/routes/k3/pengusahaan/apat';
 import type { IdName } from '@/types';
 
@@ -470,8 +472,6 @@ export default function PengusahaanApatPage({
             <K3Sheet
                 page="apat"
                 title="Kondisi Alat Pemadam Api Tradisional (APAT)"
-                formCode="SMT-FM-AK3-12.04"
-                description="Pemeriksaan dan monitoring kesiapan alat pemadam api tradisional"
                 docTitle="KONDISI ALAT PEMADAM API TRADISIONAL"
                 unit={unit}
                 filters={filters}
@@ -517,3 +517,14 @@ export default function PengusahaanApatPage({
         </>
     );
 }
+
+PengusahaanApatPage.layout = {
+    breadcrumbs: [
+        { title: 'Dashboard', href: dashboard() },
+        { title: 'Input K3 & Keamanan', href: k3Pengusahaan.index('input') },
+        {
+            title: 'Kondisi Alat Pemadam Api Tradisional (APAT)',
+            href: k3PengusahaanApat.index(),
+        },
+    ],
+};

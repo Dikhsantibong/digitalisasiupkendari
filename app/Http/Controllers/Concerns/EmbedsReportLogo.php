@@ -60,9 +60,10 @@ trait EmbedsReportLogo
             );
         }
 
-        // Convert any stored images (signatures, attachments) to base64 data URI for dompdf
+        // Convert any stored images (signatures, attachments) to base64 data URI for dompdf.
+        // The public disk is served as /storage/… or, by PublicMediaController, as /media/public/….
         $html = SafeRegex::replaceCallback(
-            '#src=(["\'])(?:https?://[^/"\']+)?/storage/([^"\']+)\1#i',
+            '#src=(["\'])(?:https?://[^/"\']+)?/(?:storage|media/public)/([^"\']+)\1#i',
             function (array $matches): string {
                 $relative = urldecode($matches[2]);
                 $fullPath = storage_path('app/public/'.$relative);

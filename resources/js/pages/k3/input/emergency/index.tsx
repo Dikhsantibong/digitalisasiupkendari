@@ -1,5 +1,6 @@
 import { Head, router } from '@inertiajs/react';
 import { useState } from 'react';
+import { InputPageHeader } from '@/components/input-page-header';
 import {
     K3InputExportButtons,
     K3MobilePdfButton,
@@ -16,7 +17,6 @@ import {
     OPERASI_MONTHS,
     OperasiSelect,
 } from '@/components/operasi/filter-select';
-import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { dashboard } from '@/routes';
@@ -336,22 +336,22 @@ export default function EmergencyInput({
                 </div>
             ) : (
                 <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
-                    <PageHeader
+                    <InputPageHeader
+                        back={k3Input.index()}
+                        backLabel="Kembali ke Input K3"
                         title="Kesiapan Fasilitas Darurat"
-                        description="Daftar & Ready/Not Ready tiap fasilitas darurat per periode (bulanan atau mingguan). Isi langsung di tabel seperti Excel; Tambah Fasilitas menambah item, ikon hapus mengeluarkannya dari daftar setelah Simpan (riwayat periode lain tetap). % kesiapan dihitung otomatis dari Ready/Total."
+                        unit={
+                            options.units.find((u) => u.id === filters.unit_id)
+                                ?.name
+                        }
+                        period={`${OPERASI_MONTHS[filters.month - 1]} ${filters.year}`}
+                        dirty={dirty}
+                        hint="Isi langsung di tabel seperti Excel; % kesiapan dihitung otomatis dari Ready/Total. Tambah Fasilitas menambah baris; ikon hapus mengeluarkannya dari daftar setelah Simpan (riwayat periode lain tetap)."
                         actions={
-                            <div className="flex flex-wrap gap-2">
-                                <K3InputExportButtons
-                                    input="emergency"
-                                    query={{
-                                        unit_id: filters.unit_id,
-                                        month: filters.month,
-                                        year: filters.year,
-                                        week: filters.week,
-                                    }}
-                                />
+                            <>
                                 {can_write && (
                                     <Button
+                                        size="sm"
                                         onClick={() => save()}
                                         disabled={saving || !dirty}
                                     >
@@ -362,7 +362,16 @@ export default function EmergencyInput({
                                               : 'Tersimpan'}
                                     </Button>
                                 )}
-                            </div>
+                                <K3InputExportButtons
+                                    input="emergency"
+                                    query={{
+                                        unit_id: filters.unit_id,
+                                        month: filters.month,
+                                        year: filters.year,
+                                        week: filters.week,
+                                    }}
+                                />
+                            </>
                         }
                     />
 
@@ -404,11 +413,6 @@ export default function EmergencyInput({
                             onChange={(value) => visit({ week: value })}
                             options={options.weeks}
                         />
-                        {dirty && !saving && (
-                            <span className="text-[13px] text-amber-600">
-                                Ada perubahan belum disimpan.
-                            </span>
-                        )}
                     </div>
 
                     <K3InputSheet<GridRow>
@@ -431,6 +435,7 @@ export default function EmergencyInput({
 EmergencyInput.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
+        { title: 'Input K3 & Keamanan', href: k3Input.index() },
         { title: 'Kesiapan Fasilitas Darurat', href: emergency.index() },
     ],
 };

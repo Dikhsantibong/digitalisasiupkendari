@@ -34,8 +34,11 @@ class LaporanPengusahaanController extends Controller
     use InteractsWithReportWorkflow;
     use ResolvesUlReport;
 
-    /** v2 = Lembar Pengesahan removed; v3 = one report per UL (every unit of the UL combined, 2026-12-04). */
-    private const BODY_VERSION = 3;
+    /**
+     * v2 = Lembar Pengesahan removed; v3 = one report per UL (every unit of the UL combined, 2026-12-04);
+     * v4 = Daftar Isi, one lembar per form in menu order with the kop of its input page, black table lines (2026-12-27).
+     */
+    private const BODY_VERSION = 4;
 
     private const FOOTER = 'PT PLN NUSANTARA POWER UP KENDARI - LAPORAN KINERJA K3 & KAM';
 
@@ -94,31 +97,21 @@ class LaporanPengusahaanController extends Controller
         $data = UlReportScope::run($unit, fn (): array => $this->builder->buildPengusahaan($unit, $month, $year));
         $bodyHtml = $record?->content_html ?? UlReportScope::run($unit, fn (): string => $this->builder->pengusahaanBodyHtml($data));
 
-        if ($record !== null && $record->format === 'grid' && ! empty($record->content_grid)) {
-            $kind = 'grid';
-            $body = $this->embedAssets($this->builder->letterhead($data).$this->grids->gridToHtml($record->content_grid));
-            $segments = [['show' => '', 'orientation' => 'landscape']];
-            $only = [];
-        } else {
-            $kind = 'text';
-            $body = $this->embedAssets($bodyHtml);
-            // Portrait cover & narrow sections, landscape wide tables (and the photo
-            // appendix of documents saved before the report moved to pengusahaan data).
-            $segments = array_values(array_filter([
-                ['show' => 'seg-cover-info', 'orientation' => 'portrait'],
-                ['show' => 'seg-tables-wide', 'orientation' => 'landscape'],
-                ['show' => 'seg-attachments', 'orientation' => 'portrait'],
-            ], fn (array $segment): bool => str_contains($body, $segment['show'])));
-            $only = array_column($segments, 'show');
-        }
+        $isGrid = $record !== null && $record->format === 'grid' && ! empty($record->content_grid);
+        $body = $isGrid
+            ? $this->embedAssets($this->builder->letterhead($data).$this->grids->gridToHtml($record->content_grid))
+            // Every lembar prints in its own orientation; portrait and landscape pages are merged in order.
+            : $this->embedAssets($bodyHtml);
 
         // Rendered in the background and kept until the content changes (BackgroundReportPdf).
         return app(BackgroundReportPdf::class)->respond(
             $request,
             "k3-pengusahaan-{$unit->id}-{$year}-{$month}",
-            [$kind, $styles, $body, BackgroundReportPdf::attachmentsSignature(ReportModule::K3Pengusahaan, $unit->id, $month, $year)],
+            [$isGrid ? 'grid' : 'text', $styles, $body, BackgroundReportPdf::attachmentsSignature(ReportModule::K3Pengusahaan, $unit->id, $month, $year)],
             static fn (): string => app(ReportAttachmentMerger::class)->append(
-                $merger->render($styles, $body, $segments, $only, self::FOOTER),
+                $isGrid
+                    ? $merger->render($styles, $body, [['show' => '', 'orientation' => 'landscape']], [], self::FOOTER)
+                    : $merger->renderSections($styles, $body, 'k3-p-section', 'k3-p-landscape', self::FOOTER, unnumberedPages: 1),
                 ReportModule::K3Pengusahaan, $unit->id, $month, $year,
             ),
             'Laporan-Pengusahaan-K3-'.$unit->id.'-'.$month.'-'.$year.'.pdf',

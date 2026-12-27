@@ -1,7 +1,6 @@
 import { Head, router } from '@inertiajs/react';
 import {
     AlertTriangle,
-    ArrowLeft,
     CheckCircle2,
     Plus,
     RotateCcw,
@@ -10,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { ExportActions } from '@/components/export-actions';
+import { InputPageHeader } from '@/components/input-page-header';
 import {
     K3MobileFilterCard,
     K3MobileHeader,
@@ -20,6 +20,7 @@ import {
     OPERASI_MONTHS,
     OperasiSelect,
 } from '@/components/operasi/filter-select';
+import { K3Kop } from '@/components/pengusahaan/k3-kop';
 import { ProjectPullButton } from '@/components/pengusahaan/project-pull-button';
 import type { ProjectPull } from '@/components/pengusahaan/project-pull-button';
 import { Badge } from '@/components/ui/badge';
@@ -28,6 +29,7 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { dashboard } from '@/routes';
 import k3Pengusahaan from '@/routes/k3/pengusahaan';
 import { pdf as k3PengusahaanPdf } from '@/routes/k3/pengusahaan';
 import k3PengusahaanKecelakaanInstalasi from '@/routes/k3/pengusahaan/kecelakaan-instalasi';
@@ -453,51 +455,22 @@ export default function PengusahaanKecelakaanInstalasiPage(props: Props) {
 
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 {/* Header bar */}
-                <div className="no-print flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex items-center gap-3">
-                        <Button
-                            variant="outline"
-                            size="icon"
-                            onClick={() =>
-                                router.get(k3Pengusahaan.index('input').url)
-                            }
-                            title="Kembali ke Input K3"
-                        >
-                            <ArrowLeft className="size-4" />
-                        </Button>
-                        <div>
-                            <div className="flex items-center gap-2">
-                                <h1 className="text-xl font-bold text-foreground">
-                                    Laporan Bulanan Kecelakaan Instalasi
-                                </h1>
-                                <Badge
-                                    variant="outline"
-                                    className="border-primary/30 bg-primary/10 text-primary"
-                                >
-                                    {unit.name}
-                                </Badge>
-                                <Badge
-                                    variant={
-                                        isNihil ? 'secondary' : 'destructive'
-                                    }
-                                    className="font-semibold"
-                                >
-                                    {isNihil
-                                        ? 'NIHIL'
-                                        : `${items.length} Kejadian`}
-                                </Badge>
-                                <Badge variant="outline" className="text-xs">
-                                    {monthName} {filters.year}
-                                </Badge>
-                            </div>
-                            <p className="text-xs text-muted-foreground">
-                                Akses 2 — Laporan kejadian kecelakaan instalasi
-                                dan kerugian material (Kepdir PT PLN No.
-                                0251.P/DIR/2016).
-                            </p>
-                        </div>
-                    </div>
-                </div>
+                <InputPageHeader
+                    back={k3Pengusahaan.index('input')}
+                    backLabel="Kembali ke Input K3"
+                    title="Laporan Bulanan Kecelakaan Instalasi"
+                    unit={unit.name}
+                    period={`${monthName} ${filters.year}`}
+                    saved={has_saved}
+                    dirty={dirty}
+                >
+                    <Badge
+                        variant={isNihil ? 'secondary' : 'destructive'}
+                        className="font-semibold"
+                    >
+                        {isNihil ? 'NIHIL' : `${items.length} Kejadian`}
+                    </Badge>
+                </InputPageHeader>
 
                 {/* Filter and Status Switcher */}
                 <Card className="no-print p-3">
@@ -628,73 +601,18 @@ export default function PengusahaanKecelakaanInstalasiPage(props: Props) {
                 {/* Printable container (A4 Landscape) */}
                 <div className="print-container overflow-hidden rounded-md border border-border bg-card p-6 shadow-xs">
                     {/* KOP Dokumen Resmi Kembar Logo PLN & Lambang K3 */}
-                    <div className="ki-header-box relative rounded border-2 border-black p-4 dark:border-border">
-                        {/* Logo PLN Kiri */}
-                        <div className="absolute top-4 left-4 flex items-center">
-                            <img
-                                src="/logo/sidebar-logo.png"
-                                alt="PLN Nusantara Power"
-                                className="max-h-14 object-contain"
-                                onError={(e) => {
-                                    (e.target as HTMLElement).style.display =
-                                        'none';
-                                }}
-                            />
-                        </div>
-
-                        {/* Lambang K3 Kanan */}
-                        <div className="absolute top-4 right-4 flex items-center">
-                            <img
-                                src="/logo/k3.png"
-                                alt="Logo K3"
-                                className="max-h-14 object-contain"
-                                onError={(e) => {
-                                    (e.target as HTMLElement).style.display =
-                                        'none';
-                                }}
-                            />
-                        </div>
-
-                        {/* Teks Instansi Tengah */}
-                        <div className="px-24 text-center">
-                            <div className="text-sm font-extrabold tracking-wide text-foreground uppercase">
-                                PT. PLN NUSANTARA POWER
-                            </div>
-                            <div className="text-xs font-bold text-foreground uppercase">
-                                UNIT PEMBANGKITAN KENDARI
-                            </div>
-                            <div className="text-xs font-bold text-foreground uppercase">
-                                UNIT LAYANAN{' '}
-                                {unit.name.toUpperCase().startsWith('ULPLTD') ||
-                                unit.name.toUpperCase().startsWith('UP')
-                                    ? unit.name.toUpperCase()
-                                    : `PUSAT LISTRIK TENAGA DIESEL ${unit.name.toUpperCase()}`}
-                            </div>
-                        </div>
-
-                        {/* Garis Ganda Pemisah */}
-                        <div className="my-3 border-b-2 border-black dark:border-border" />
-
-                        {/* Judul Dokumen & Referensi Regulasi */}
-                        <div className="flex flex-col items-center gap-2 sm:flex-row sm:items-start sm:justify-between">
-                            <div className="flex-1 text-center sm:pl-32">
-                                <div className="text-xs font-bold tracking-wider text-foreground uppercase">
-                                    LAPORAN BULANAN
-                                </div>
-                                <div className="text-sm font-black tracking-wide text-foreground uppercase">
-                                    KECELAKAAN INSTALASI
-                                </div>
-                                <div className="text-xs font-bold text-foreground uppercase">
-                                    BULAN {monthName.toUpperCase()} TAHUN{' '}
-                                    {filters.year}
-                                </div>
-                            </div>
-                            <div className="text-center text-[10px] leading-tight text-muted-foreground italic sm:text-right">
+                    <K3Kop
+                        className="ki-header-box"
+                        unitName={unit.name}
+                        title="LAPORAN BULANAN KECELAKAAN INSTALASI"
+                        subtitle={`BULAN ${monthName.toUpperCase()} TAHUN ${filters.year}`}
+                        aside={
+                            <>
                                 <div>{lampiranTeks}</div>
                                 <div>{nomorKeputusan}</div>
-                            </div>
-                        </div>
-                    </div>
+                            </>
+                        }
+                    />
 
                     {/* Tabel Laporan Kecelakaan Instalasi */}
                     <div className="mt-4 overflow-x-auto">
@@ -1063,3 +981,14 @@ export default function PengusahaanKecelakaanInstalasiPage(props: Props) {
         </>
     );
 }
+
+PengusahaanKecelakaanInstalasiPage.layout = {
+    breadcrumbs: [
+        { title: 'Dashboard', href: dashboard() },
+        { title: 'Input K3 & Keamanan', href: k3Pengusahaan.index('input') },
+        {
+            title: 'Laporan Bulanan Kecelakaan Instalasi',
+            href: k3PengusahaanKecelakaanInstalasi.index(),
+        },
+    ],
+};

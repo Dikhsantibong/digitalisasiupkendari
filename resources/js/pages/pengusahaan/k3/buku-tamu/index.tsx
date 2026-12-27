@@ -1,9 +1,6 @@
 import { Head, router } from '@inertiajs/react';
 import {
-    ArrowLeft,
     BookUser,
-    CheckCircle2,
-    Eye,
     Plus,
     RotateCcw,
     Save,
@@ -14,6 +11,7 @@ import {
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { ExportActions } from '@/components/export-actions';
+import { InputPageHeader } from '@/components/input-page-header';
 import {
     K3MobileActionRow,
     K3MobileFilterCard,
@@ -27,12 +25,13 @@ import {
     OperasiSelect,
 } from '@/components/operasi/filter-select';
 import { dmyToIso, isoToDmy } from '@/components/pengusahaan/k3-cells';
-import { Badge } from '@/components/ui/badge';
+import { K3Kop } from '@/components/pengusahaan/k3-kop';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { confirmAction, confirmDiscard } from '@/lib/confirm-dialog';
+import { dashboard } from '@/routes';
 import k3Pengusahaan from '@/routes/k3/pengusahaan';
 import { pdf as k3PengusahaanPdf } from '@/routes/k3/pengusahaan';
 import k3PengusahaanBukuTamu from '@/routes/k3/pengusahaan/buku-tamu';
@@ -523,67 +522,22 @@ export default function PengusahaanBukuTamuPage(props: Props) {
     }
 
     return (
-        <div className="space-y-6 p-4 sm:p-6 lg:p-8">
+        <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
             <style>{PRINT_CSS}</style>
             <Head
                 title={`Laporan Mutasi Buku Tamu - ${unit.name} (${monthName} ${filters.year})`}
             />
 
             {/* TOP BAR / NAVIGATION (NO PRINT) */}
-            <div className="no-print flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-center gap-3">
-                    <Button
-                        variant="outline"
-                        size="icon"
-                        className="size-9 shrink-0"
-                        onClick={() =>
-                            router.get(k3Pengusahaan.index('input').url)
-                        }
-                        title="Kembali ke Menu K3 Input"
-                    >
-                        <ArrowLeft className="size-4" />
-                    </Button>
-                    <div>
-                        <div className="flex items-center gap-2">
-                            <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-                                Laporan Mutasi Buku Tamu
-                            </h1>
-                            <Badge
-                                variant={has_saved ? 'default' : 'outline'}
-                                className={
-                                    has_saved
-                                        ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                                        : 'border-amber-500 text-amber-600 dark:text-amber-400'
-                                }
-                            >
-                                {has_saved ? (
-                                    <>
-                                        <CheckCircle2 className="mr-1 size-3" />{' '}
-                                        Tersimpan
-                                    </>
-                                ) : (
-                                    <>
-                                        <Eye className="mr-1 size-3" /> Draft /
-                                        Template
-                                    </>
-                                )}
-                            </Badge>
-                            {dirty && (
-                                <Badge
-                                    variant="secondary"
-                                    className="bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300"
-                                >
-                                    Belum Disimpan
-                                </Badge>
-                            )}
-                        </div>
-                        <p className="text-xs text-muted-foreground sm:text-sm">
-                            Formulir No. {noDokumen} — Rekapitulasi mutasi dan
-                            kehadiran tamu berkunjung ke unit pembangkit.
-                        </p>
-                    </div>
-                </div>
-            </div>
+            <InputPageHeader
+                back={k3Pengusahaan.index('input')}
+                backLabel="Kembali ke Input K3"
+                title="Laporan Mutasi Buku Tamu"
+                unit={unit.name}
+                period={`${monthName} ${filters.year}`}
+                saved={has_saved}
+                dirty={dirty}
+            />
 
             {/* FILTER BAR (NO PRINT) */}
             <Card className="no-print border border-border p-3 shadow-xs">
@@ -710,121 +664,20 @@ export default function PengusahaanBukuTamuPage(props: Props) {
             {/* PRINT CONTAINER / REPORT SHEET */}
             <div className="print-container rounded-lg border border-border bg-card p-4 text-card-foreground shadow-xs sm:p-6">
                 {/* KOP RESMI PLN NUSANTARA POWER & LAMBANG K3 */}
-                <div className="relative rounded border-2 border-black p-3 dark:border-border">
-                    {/* Logo PLN Kiri */}
-                    <div className="absolute top-3 left-3 flex items-center">
-                        <img
-                            src="/logo/sidebar-logo.png"
-                            alt="PLN Nusantara Power"
-                            className="max-h-12 object-contain"
-                            onError={(e) => {
-                                (e.target as HTMLElement).style.display =
-                                    'none';
-                            }}
-                        />
-                    </div>
-
-                    {/* Lambang K3 Kanan */}
-                    <div className="absolute top-3 right-3 flex items-center">
-                        <img
-                            src="/logo/k3.png"
-                            alt="Logo K3"
-                            className="max-h-12 object-contain"
-                            onError={(e) => {
-                                (e.target as HTMLElement).style.display =
-                                    'none';
-                            }}
-                        />
-                    </div>
-
-                    {/* Header Text Tengah */}
-                    <div className="px-16 text-center">
-                        <div className="text-xs font-black tracking-wide text-foreground sm:text-sm">
-                            PT. PLN NUSANTARA POWER
-                        </div>
-                        <div className="text-[11px] font-bold tracking-wider text-foreground sm:text-xs">
-                            UNIT PEMBANGKITAN KENDARI
-                        </div>
-                        <div className="text-[10px] font-semibold text-foreground uppercase sm:text-[11px]">
-                            UNIT LAYANAN {unit.name}
-                        </div>
-                    </div>
-                </div>
-
-                {/* FORM TITLE & METADATA BOX */}
-                <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_260px] sm:items-stretch">
-                    {/* Left: Document Title */}
-                    <div className="flex items-center justify-center border-2 border-black p-2.5 text-center dark:border-border">
-                        <h2 className="text-xs font-black tracking-wide text-foreground uppercase sm:text-sm">
-                            LAPORAN MUTASI BUKU TAMU PERIODE BULAN{' '}
-                            {monthName.toUpperCase()} TAHUN {filters.year}
-                        </h2>
-                    </div>
-
-                    {/* Right: Document Control Box */}
-                    <div className="border-2 border-black text-[10px] sm:text-[11px] dark:border-border">
-                        <div className="grid grid-cols-[85px_1fr] border-b border-black dark:border-border">
-                            <div className="border-r border-black p-1 font-bold dark:border-border">
-                                No.Formulir
-                            </div>
-                            <div className="p-1 font-semibold">
-                                {can_write ? (
-                                    <input
-                                        type="text"
-                                        value={noDokumen}
-                                        onChange={(e) => {
-                                            setNoDokumen(e.target.value);
-                                            setDirty(true);
-                                        }}
-                                        className="w-full bg-transparent font-semibold focus:outline-none"
-                                    />
-                                ) : (
-                                    noDokumen
-                                )}
-                            </div>
-                        </div>
-                        <div className="grid grid-cols-[85px_1fr] border-b border-black dark:border-border">
-                            <div className="border-r border-black p-1 font-bold dark:border-border">
-                                Revisi
-                            </div>
-                            <div className="p-1 font-semibold">
-                                {can_write ? (
-                                    <input
-                                        type="text"
-                                        value={revisi}
-                                        onChange={(e) => {
-                                            setRevisi(e.target.value);
-                                            setDirty(true);
-                                        }}
-                                        className="w-full bg-transparent font-semibold focus:outline-none"
-                                    />
-                                ) : (
-                                    revisi
-                                )}
-                            </div>
-                        </div>
-                        <div className="grid grid-cols-[85px_1fr]">
-                            <div className="border-r border-black p-1 font-bold dark:border-border">
-                                Tanggal
-                            </div>
-                            <div className="p-1 font-semibold">
-                                {can_write ? (
-                                    <input
-                                        type="text"
-                                        value={tanggalDokumen}
-                                        onChange={(e) => {
-                                            setTanggalDokumen(e.target.value);
-                                            setDirty(true);
-                                        }}
-                                        className="w-full bg-transparent font-semibold focus:outline-none"
-                                    />
-                                ) : (
-                                    tanggalDokumen
-                                )}
-                            </div>
-                        </div>
-                    </div>
-                </div>
+                <K3Kop
+                    className="buku-tamu-header-box"
+                    unitName={unit.name}
+                    unitLine={`UNIT LAYANAN ${unit.name}`}
+                    title="LAPORAN MUTASI BUKU TAMU"
+                    subtitle={`PERIODE BULAN ${monthName.toUpperCase()} TAHUN ${filters.year}`}
+                    canWrite={can_write}
+                    onEdit={() => setDirty(true)}
+                    document={[
+                        ['No.Formulir', noDokumen, setNoDokumen],
+                        ['Revisi', revisi, setRevisi],
+                        ['Tanggal', tanggalDokumen, setTanggalDokumen],
+                    ]}
+                />
 
                 {/* VISITOR LOG TABLE */}
                 <div className="mt-3 overflow-x-auto">
@@ -1201,3 +1054,14 @@ export default function PengusahaanBukuTamuPage(props: Props) {
         </div>
     );
 }
+
+PengusahaanBukuTamuPage.layout = {
+    breadcrumbs: [
+        { title: 'Dashboard', href: dashboard() },
+        { title: 'Input K3 & Keamanan', href: k3Pengusahaan.index('input') },
+        {
+            title: 'Laporan Mutasi Buku Tamu',
+            href: k3PengusahaanBukuTamu.index(),
+        },
+    ],
+};

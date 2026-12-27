@@ -62,8 +62,8 @@ export const MOBILE_MENU_GROUPS = [
     { key: 'k3-formulir', label: 'Formulir K3 & Keamanan' },
     { key: 'k3-laporan', label: 'Laporan K3 & Keamanan' },
     // Super Admin: the K3 Pengusahaan (Akses 2) pages apart from the K3 Project ones of the same name.
-    { key: 'sa-k3u-input', label: 'Input K3 Pengusahaan (Akses 2)' },
-    { key: 'sa-k3u-formulir', label: 'Formulir K3 Pengusahaan (Akses 2)' },
+    { key: 'sa-k3u-input', label: 'Input K3 & Keamanan (Akses 2)' },
+    { key: 'sa-k3u-formulir', label: 'Formulir K3 & Keamanan (Akses 2)' },
     { key: 'log-jadwal', label: 'Jadwal Logistik & Gudang', home: 'Jadwal' },
     { key: 'log-input', label: 'Input Logistik & Gudang' },
     { key: 'log-laporan', label: 'Laporan Logistik & Gudang' },

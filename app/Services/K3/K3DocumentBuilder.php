@@ -90,6 +90,6 @@ class K3DocumentBuilder
 
     public function pengusahaanStyles(): string
     {
-        return View::make('k3.laporan.pengusahaan-styles')->render();
+        return View::make('k3.laporan.pengusahaan-sheet-styles')->render();
     }
 }

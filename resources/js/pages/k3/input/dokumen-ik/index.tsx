@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import type { ClipboardEvent, KeyboardEvent, ReactNode } from 'react';
+import { InputPageHeader } from '@/components/input-page-header';
 import {
     A4Sheet,
     AutoText,
@@ -45,7 +46,6 @@ import {
     OPERASI_MONTHS,
     OperasiSelect,
 } from '@/components/operasi/filter-select';
-import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -722,12 +722,17 @@ export default function DokumenIkPage({
                         }
                     />
                 ) : (
-                    <PageHeader
+                    <InputPageHeader
+                        back={k3Input.index()}
+                        backLabel="Kembali ke Input K3"
                         title="Dokumen IK K3 Lingkungan Pembangkit"
-                        description="Pilih template, lalu klik langsung pada dokumen untuk mengubah isinya — tampilan sama dengan hasil cetak. IK yang tersimpan otomatis dilampirkan di Laporan K3 periode ini."
+                        unit={unit.name}
+                        period={periodLabel}
+                        hint="Pilih template, lalu klik langsung pada dokumen untuk mengubah isinya — tampilan sama dengan hasil cetak. IK yang tersimpan otomatis dilampirkan di Laporan K3 periode ini."
                         actions={
                             docs.length > 0 ? (
                                 <Button
+                                    size="sm"
                                     variant="outline"
                                     onClick={() =>
                                         window.open(

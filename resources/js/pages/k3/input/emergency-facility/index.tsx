@@ -1,6 +1,7 @@
 import { Head, router } from '@inertiajs/react';
 import { Plus, RefreshCw, Save, Trash2 } from 'lucide-react';
 import { Fragment, useState } from 'react';
+import { InputPageHeader } from '@/components/input-page-header';
 import {
     K3InputExportButtons,
     K3MobilePdfButton,
@@ -16,7 +17,6 @@ import {
     OPERASI_MONTHS,
     OperasiSelect,
 } from '@/components/operasi/filter-select';
-import { PageHeader } from '@/components/page-header';
 import { AutoWrapCellInput } from '@/components/ui/auto-wrap-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -66,6 +66,7 @@ const hydrate = (rows: ServerRow[]): Row[] =>
     rows.map((r, i) => ({ ...r, _key: i }));
 
 export default function EmergencyFacilityInput({
+    unit,
     filters,
     groups,
     rows: initial,
@@ -402,23 +403,21 @@ export default function EmergencyFacilityInput({
         <>
             <Head title="Pemeriksaan Emergency Facility" />
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
-                <PageHeader
+                <InputPageHeader
+                    back={k3Input.index()}
+                    backLabel="Kembali ke Input K3"
                     title="Pemeriksaan Emergency Facility"
-                    description="Matriks kesiapan peralatan darurat per kelompok. % Kesiapan dihitung otomatis dari Jml Ready ÷ Jml Total."
+                    unit={unit.name}
+                    period={`${OPERASI_MONTHS[filters.month - 1]} ${filters.year}`}
+                    dirty={dirty}
+                    hint="% Kesiapan dihitung otomatis dari Jml Ready ÷ Jml Total."
                     actions={
-                        <div className="flex flex-wrap gap-2">
-                            <K3InputExportButtons
-                                input="emergency-facility"
-                                query={{
-                                    unit_id: filters.unit_id,
-                                    month: filters.month,
-                                    year: filters.year,
-                                }}
-                            />
+                        <>
                             {can_write && (
                                 <>
                                     {autoByName.size > 0 && (
                                         <Button
+                                            size="sm"
                                             variant="outline"
                                             onClick={pullAuto}
                                             className="gap-2"
@@ -428,6 +427,7 @@ export default function EmergencyFacilityInput({
                                         </Button>
                                     )}
                                     <Button
+                                        size="sm"
                                         onClick={() => save()}
                                         disabled={saving || !dirty}
                                         className="gap-2"
@@ -437,7 +437,15 @@ export default function EmergencyFacilityInput({
                                     </Button>
                                 </>
                             )}
-                        </div>
+                            <K3InputExportButtons
+                                input="emergency-facility"
+                                query={{
+                                    unit_id: filters.unit_id,
+                                    month: filters.month,
+                                    year: filters.year,
+                                }}
+                            />
+                        </>
                     }
                 />
                 {autoNote}
@@ -469,11 +477,6 @@ export default function EmergencyFacilityInput({
                             label: String(y),
                         }))}
                     />
-                    {dirty && (
-                        <span className="pb-1 text-[13px] text-amber-600">
-                            Ada perubahan belum disimpan.
-                        </span>
-                    )}
                 </div>
 
                 {compact ? (

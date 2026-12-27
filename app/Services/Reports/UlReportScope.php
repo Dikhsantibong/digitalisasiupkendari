@@ -262,6 +262,9 @@ class UlReportScope
     private const NOT_SUMMED = [
         'id', 'unit_id', 'month', 'year', 'tanggal', 'input_by', 'created_by', 'approved_by', 'report_period_id',
         'halaman', 'revisi', 'hari_kerja', 'jam_jalan_perhari', 'jam_kerja_standart',
+        // Laporan Hari Kerja dan Jam Kerja Karyawan: the days and hours of one person.
+        'hari_tetap', 'hari_tetap_shift', 'hari_tidak_tetap', 'hari_tidak_tetap_shift',
+        'jam_tetap', 'jam_tetap_shift', 'jam_tidak_tetap', 'jam_tidak_tetap_shift',
     ];
 
     /**

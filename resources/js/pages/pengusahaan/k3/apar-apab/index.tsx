@@ -20,6 +20,8 @@ import { ProjectPullButton } from '@/components/pengusahaan/project-pull-button'
 import type { ProjectPull } from '@/components/pengusahaan/project-pull-button';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { dashboard } from '@/routes';
+import k3Pengusahaan from '@/routes/k3/pengusahaan';
 import k3PengusahaanAparApab from '@/routes/k3/pengusahaan/apar-apab';
 import type { IdName } from '@/types';
 
@@ -652,8 +654,6 @@ export default function PengusahaanAparApabPage({
             <K3Sheet
                 page="apar-apab"
                 title="Kondisi APAR dan APAB"
-                formCode="SMT-FM-AK3-12.03"
-                description="Pemeriksaan fisik, tekanan, pin segel, dan masa kadaluarsa APAR & APAB"
                 docTitle="KONDISI ALAT PEMADAM API RINGAN DAN BESAR (APAR-APAB)"
                 unit={unit}
                 filters={filters}
@@ -711,3 +711,11 @@ export default function PengusahaanAparApabPage({
         </>
     );
 }
+
+PengusahaanAparApabPage.layout = {
+    breadcrumbs: [
+        { title: 'Dashboard', href: dashboard() },
+        { title: 'Input K3 & Keamanan', href: k3Pengusahaan.index('input') },
+        { title: 'Kondisi APAR dan APAB', href: k3PengusahaanAparApab.index() },
+    ],
+};

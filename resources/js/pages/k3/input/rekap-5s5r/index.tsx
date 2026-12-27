@@ -7,6 +7,7 @@ import {
     Sparkles,
 } from 'lucide-react';
 import { useMemo } from 'react';
+import { InputPageHeader } from '@/components/input-page-header';
 import {
     K3MobileFilterCard,
     K3MobileHeader,
@@ -15,7 +16,6 @@ import {
     OPERASI_MONTHS,
     OperasiSelect,
 } from '@/components/operasi/filter-select';
-import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -257,9 +257,13 @@ export default function K3Rekap5s5rPage({
         <>
             <Head title={`Rekap 5S5R Seluruh Divisi - ${unit.name}`} />
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
-                <PageHeader
+                <InputPageHeader
+                    back={k3Input.index()}
+                    backLabel="Kembali ke Input K3"
                     title="Rekap 5S5R Seluruh Divisi"
-                    description="Pelaksanaan 5S5R (Ringkas, Rapi, Resik, Rawat, Rajin) yang diinput Operasi, Pemeliharaan, K3 & Keamanan, PdM, dan Logistik & Gudang — terisi otomatis dan ikut tercetak di Laporan K3."
+                    unit={unit.name}
+                    period={`${monthName} ${filters.year}`}
+                    hint="Terisi otomatis dari input 5S5R Operasi, Pemeliharaan, K3 & Keamanan, PdM, serta Logistik & Gudang, dan ikut tercetak di Laporan K3."
                     actions={
                         canWriteK3 ? (
                             <Button

@@ -1,6 +1,5 @@
 import { Head, router } from '@inertiajs/react';
 import {
-    ArrowLeft,
     CheckCircle2,
     ClipboardCheck,
     Plus,
@@ -13,6 +12,7 @@ import {
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { ExportActions } from '@/components/export-actions';
+import { InputPageHeader } from '@/components/input-page-header';
 import {
     K3MobileFilterCard,
     K3MobileHeader,
@@ -26,7 +26,6 @@ import {
 } from '@/components/operasi/filter-select';
 import { ProjectPullButton } from '@/components/pengusahaan/project-pull-button';
 import type { ProjectPull } from '@/components/pengusahaan/project-pull-button';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -481,41 +480,14 @@ export default function PengusahaanMetodePengujianPage(props: Props) {
 
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 {/* Header bar */}
-                <div className="no-print flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex items-center gap-3">
-                        <Button
-                            variant="outline"
-                            size="icon"
-                            onClick={() =>
-                                router.get(k3Pengusahaan.index('formulir').url)
-                            }
-                            title="Kembali ke Formulir K3"
-                        >
-                            <ArrowLeft className="size-4" />
-                        </Button>
-                        <div>
-                            <div className="flex items-center gap-2">
-                                <h1 className="text-xl font-bold text-foreground">
-                                    Formulir Metode Pengujian Peralatan
-                                </h1>
-                                <Badge
-                                    variant="outline"
-                                    className="border-primary/30 bg-primary/10 text-primary"
-                                >
-                                    {unit.name}
-                                </Badge>
-                                <Badge variant="secondary" className="text-xs">
-                                    {monthName} {filters.year}
-                                </Badge>
-                            </div>
-                            <p className="text-xs text-muted-foreground">
-                                Akses 2 — Metode pemeriksaan, pengujian berkala,
-                                dan verifikasi sertifikasi peralatan keselamatan
-                                kerja.
-                            </p>
-                        </div>
-                    </div>
-                </div>
+                <InputPageHeader
+                    back={k3Pengusahaan.index('formulir')}
+                    backLabel="Kembali ke Formulir K3"
+                    title="Formulir Metode Pengujian Peralatan"
+                    unit={unit.name}
+                    period={`${monthName} ${filters.year}`}
+                    dirty={dirty}
+                />
 
                 {/* Filters */}
                 <div className="no-print flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3 shadow-xs">
@@ -552,12 +524,6 @@ export default function PengusahaanMetodePengujianPage(props: Props) {
                             label: String(y),
                         }))}
                     />
-                    {dirty && (
-                        <div className="flex items-center gap-1.5 pb-1 text-xs font-medium text-amber-600 dark:text-amber-400">
-                            <span className="size-2 animate-pulse rounded-full bg-amber-500" />
-                            Ada perubahan belum disimpan
-                        </div>
-                    )}
                     <ExportActions
                         pdfUrl={
                             k3PengusahaanPdf('metode-pengujian', {

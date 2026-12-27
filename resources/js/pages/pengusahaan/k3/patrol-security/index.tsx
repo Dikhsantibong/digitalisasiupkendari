@@ -1,7 +1,6 @@
 import { Head, router } from '@inertiajs/react';
 import {
     Activity,
-    ArrowLeft,
     Camera,
     Eye,
     MapPin,
@@ -14,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { ExportActions } from '@/components/export-actions';
+import { InputPageHeader } from '@/components/input-page-header';
 import {
     K3MobileFilterCard,
     K3MobileHeader,
@@ -24,9 +24,9 @@ import {
     OPERASI_MONTHS,
     OperasiSelect,
 } from '@/components/operasi/filter-select';
+import { K3Kop } from '@/components/pengusahaan/k3-kop';
 import { ProjectPullButton } from '@/components/pengusahaan/project-pull-button';
 import type { ProjectPull } from '@/components/pengusahaan/project-pull-button';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { FilePreviewThumb } from '@/components/ui/file-preview-thumb';
@@ -744,54 +744,21 @@ export default function PengusahaanPatrolSecurityPage(props: Props) {
     }
 
     return (
-        <div className="space-y-6 p-6">
+        <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
             <style>{PRINT_CSS}</style>
 
             <Head title={`Patrol Check Security — ${unit.name}`} />
 
             {/* Back Button & Header Bar */}
-            <div className="no-print flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-center gap-3">
-                    <Button
-                        variant="outline"
-                        size="icon"
-                        onClick={() =>
-                            router.get(
-                                k3Pengusahaan.index({ section: 'input' }).url,
-                            )
-                        }
-                        title="Kembali ke Menu Input K3"
-                    >
-                        <ArrowLeft className="size-4" />
-                    </Button>
-                    <div>
-                        <div className="flex items-center gap-2">
-                            <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-                                Patrol Check Security
-                            </h1>
-                            {has_saved ? (
-                                <Badge
-                                    variant="secondary"
-                                    className="border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
-                                >
-                                    Tersimpan
-                                </Badge>
-                            ) : (
-                                <Badge
-                                    variant="outline"
-                                    className="border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300"
-                                >
-                                    Draft
-                                </Badge>
-                            )}
-                        </div>
-                        <p className="text-sm text-muted-foreground">
-                            Rekapitulasi dan pemantauan matriks scan patroli
-                            harian satuan pengamanan per checkpoint.
-                        </p>
-                    </div>
-                </div>
-            </div>
+            <InputPageHeader
+                back={k3Pengusahaan.index('input')}
+                backLabel="Kembali ke Input K3"
+                title="Patrol Check Security"
+                unit={unit.name}
+                period={`${monthName} ${filters.year}`}
+                saved={has_saved}
+                dirty={dirty}
+            />
 
             {/* Filter Card & Summary Stats */}
             <Card className="no-print p-3">
@@ -900,7 +867,7 @@ export default function PengusahaanPatrolSecurityPage(props: Props) {
 
                 {/* Quick actions for Security Commander */}
                 {can_write && (
-                    <div className="mt-4 flex flex-wrap items-center gap-2 border-t pt-3">
+                    <div className="flex flex-wrap items-center gap-2 border-t pt-3">
                         <Button
                             type="button"
                             variant="secondary"
@@ -943,64 +910,12 @@ export default function PengusahaanPatrolSecurityPage(props: Props) {
             {/* Printable Container (A4 Landscape matches original form) */}
             <div className="print-container overflow-hidden rounded-md border border-border bg-card p-3 shadow-xs sm:p-6">
                 {/* Header KOP Dokumen Resmi Kembar Logo PLN & Lambang K3 */}
-                <div className="patrol-header-box relative rounded border-2 border-black p-3.5 dark:border-border">
-                    {/* Logo PLN Kiri */}
-                    <div className="absolute top-3.5 left-3 flex items-center">
-                        <img
-                            src="/logo/sidebar-logo.png"
-                            alt="PLN Nusantara Power"
-                            className="max-h-7 max-w-14 object-contain sm:max-h-11 sm:max-w-none"
-                            onError={(e) => {
-                                (e.target as HTMLElement).style.display =
-                                    'none';
-                            }}
-                        />
-                    </div>
-
-                    {/* Lambang K3 Kanan */}
-                    <div className="absolute top-3.5 right-3 flex items-center">
-                        <img
-                            src="/logo/k3.png"
-                            alt="Logo K3"
-                            className="max-h-7 object-contain sm:max-h-11"
-                            onError={(e) => {
-                                (e.target as HTMLElement).style.display =
-                                    'none';
-                            }}
-                        />
-                    </div>
-
-                    {/* Teks Instansi Tengah */}
-                    <div className="px-16 text-center sm:px-24">
-                        <div className="text-xs font-extrabold tracking-wide text-foreground uppercase sm:text-sm">
-                            PT. PLN NUSANTARA POWER
-                        </div>
-                        <div className="text-[11px] font-bold text-foreground uppercase sm:text-xs">
-                            UNIT PEMBANGKITAN KENDARI
-                        </div>
-                        <div className="text-[11px] font-bold text-foreground uppercase sm:text-xs">
-                            UNIT LAYANAN{' '}
-                            {unit.name.toUpperCase().startsWith('ULPLTD') ||
-                            unit.name.toUpperCase().startsWith('UP')
-                                ? unit.name.toUpperCase()
-                                : `PUSAT LISTRIK TENAGA DIESEL ${unit.name.toUpperCase()}`}
-                        </div>
-                    </div>
-
-                    {/* Garis Pemisah */}
-                    <div className="my-2 border-b-2 border-black dark:border-border" />
-
-                    {/* Judul Dokumen & Info Bulan */}
-                    <div className="flex flex-col items-center justify-between gap-1 px-2 sm:flex-row">
-                        <div className="hidden w-24 sm:block" />
-                        <h2 className="text-center text-sm font-black tracking-wider text-foreground uppercase sm:text-base">
-                            PATROL CHECK SECURITY
-                        </h2>
-                        <div className="text-right text-xs font-bold text-foreground">
-                            Bulan {monthName} {filters.year}
-                        </div>
-                    </div>
-                </div>
+                <K3Kop
+                    className="patrol-header-box"
+                    unitName={unit.name}
+                    title="PATROL CHECK SECURITY"
+                    subtitle={`BULAN ${monthName.toUpperCase()} ${filters.year}`}
+                />
 
                 {/* Patrol Check Matrix Table */}
                 <div className="mt-3 overflow-x-auto">

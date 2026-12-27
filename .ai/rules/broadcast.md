@@ -21,6 +21,13 @@ broadcast_schedules.frequency `per_jam`: due each hour at the MINUTE of send_tim
 DataEngineBlock follows the user's chat format literally (label "kW" even where the master holds MW). Figures only from Logsheet of that hour and Master Mesin; missing = "-". Total uses kW; master values < 50 are read as MW for Cadangan Daya only = DMP of OPS+RSH − beban ("-" if one has no DMP). HOP = OpnameSheet::hariOperasi().
 FonnteGateway::groups() only reads Fonnte's stored list; /fetch-group (ban risk) only when there is no list or `?perbarui=1`, max once per 10 minutes. Never call it on every press.
 
+## Cuaca per unit (user, 2026-12-27)
+`[[blok:cuaca]]` = CuacaBlock + UnitWeather: OpenWeather `/data/2.5/weather` at units.latitude/longitude (Lokasi Absensi), key only in .env (`OPENWEATHER_API_KEY` → wa_broadcast.weather.key; phpunit.xml empties it).
+- Chosen because it answers per coordinate and its free plan may be used by a company. Its licence wants the source named: keep the line "Data cuaca © OpenWeather". Open-Meteo's free API is non-commercial only; BMKG is a forecast per kelurahan.
+- It is the weather while the message is written, with its own hour, whatever the date of the data.
+- No key → the block is empty and the message equals the one without weather. No answer or no coordinates → "- (…)"; never let it stop or delay a message: one cache miss reads all units in one Http::pool (5 s, one retry), kept 10 minutes, a failure 2 minutes.
+- The key is in the address: never log or report() the exception of a weather request, only the status.
+
 ## Sending does not depend on the cron alone (BroadcastRunner)
 User (2026-12-26): in production nothing was ever sent, not even by Kirim sekarang, because everything waited for the server's cron. All sending now starts in `BroadcastRunner` (one run at a time by a cache lock, max 50 s per run):
 - `broadcast:kirim` by the scheduler; each run leaves a heartbeat, and the admin page shows a warning with the cron line when it is older than 5 minutes. `--dari-web` never beats it.

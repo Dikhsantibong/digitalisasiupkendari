@@ -1,7 +1,8 @@
 import { Head, router } from '@inertiajs/react';
-import { ArrowLeft, Plus, RotateCcw, Save, Trash2 } from 'lucide-react';
+import { Plus, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { ExportActions } from '@/components/export-actions';
+import { InputPageHeader } from '@/components/input-page-header';
 import {
     K3MobileFilterCard,
     K3MobileHeader,
@@ -9,7 +10,6 @@ import {
 import { MobileRowEditor } from '@/components/mobile/row-editor';
 import { StickyActionBar } from '@/components/mobile/sticky-action-bar';
 import { OperasiSelect } from '@/components/operasi/filter-select';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
     Select,
@@ -433,39 +433,14 @@ export default function PengusahaanCertificateIndex({
 
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 {/* Header bar */}
-                <div className="no-print flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex items-center gap-3">
-                        <Button
-                            variant="outline"
-                            size="icon"
-                            onClick={() =>
-                                router.get(k3Pengusahaan.index('input').url)
-                            }
-                            title="Kembali ke Input K3"
-                        >
-                            <ArrowLeft className="size-4" />
-                        </Button>
-                        <div>
-                            <div className="flex items-center gap-2">
-                                <h1 className="text-xl font-bold text-foreground">
-                                    Daftar Monitoring Sertifikasi Peralatan
-                                </h1>
-                                <Badge
-                                    variant="outline"
-                                    className="border-primary/30 bg-primary/10 text-primary"
-                                >
-                                    {unit.name}
-                                </Badge>
-                            </div>
-                            <p className="text-xs text-muted-foreground">
-                                Data sertifikat &amp; pengujian alat (crane,
-                                tangki timbun, instalasi penyalur petir, dll.).
-                                Status AKTIF/EXPIRED/BELUM dihitung otomatis
-                                dari tanggal pengujian ulang.
-                            </p>
-                        </div>
-                    </div>
-                </div>
+                <InputPageHeader
+                    back={k3Pengusahaan.index('input')}
+                    backLabel="Kembali ke Input K3"
+                    title="Daftar Monitoring Sertifikasi Peralatan"
+                    unit={unit.name}
+                    dirty={dirty}
+                    hint="Status AKTIF / EXPIRED / BELUM dihitung otomatis dari tanggal pengujian ulang."
+                />
 
                 {/* Filter Unit */}
                 <div className="no-print flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3 shadow-xs">
@@ -484,12 +459,6 @@ export default function PengusahaanCertificateIndex({
                             label: u.name,
                         }))}
                     />
-                    {dirty && (
-                        <div className="flex items-center gap-1.5 pb-1 text-xs font-medium text-amber-600 dark:text-amber-400">
-                            <span className="size-2 animate-pulse rounded-full bg-amber-500" />
-                            Ada perubahan belum disimpan
-                        </div>
-                    )}
                     <ExportActions
                         pdfUrl={
                             k3PengusahaanPdf('certificate', {

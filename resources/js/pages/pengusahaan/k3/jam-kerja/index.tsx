@@ -1,6 +1,5 @@
 import { Head, router } from '@inertiajs/react';
 import {
-    ArrowLeft,
     Building2,
     Calendar,
     Clock,
@@ -10,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { ExportActions } from '@/components/export-actions';
+import { InputPageHeader } from '@/components/input-page-header';
 import {
     K3MobileFilterCard,
     K3MobileHeader,
@@ -20,7 +20,6 @@ import {
     OPERASI_MONTHS,
     OperasiSelect,
 } from '@/components/operasi/filter-select';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -560,41 +559,14 @@ export default function PengusahaanJamKerjaPage(props: Props) {
 
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 {/* Header bar */}
-                <div className="no-print flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex items-center gap-3">
-                        <Button
-                            variant="outline"
-                            size="icon"
-                            onClick={() =>
-                                router.get(k3Pengusahaan.index('input').url)
-                            }
-                            title="Kembali ke Input K3"
-                        >
-                            <ArrowLeft className="size-4" />
-                        </Button>
-                        <div>
-                            <div className="flex items-center gap-2">
-                                <h1 className="text-xl font-bold text-foreground">
-                                    Laporan Hari Kerja dan Jam Kerja Karyawan
-                                </h1>
-                                <Badge
-                                    variant="outline"
-                                    className="border-primary/30 bg-primary/10 text-primary"
-                                >
-                                    {unit.name}
-                                </Badge>
-                                <Badge variant="secondary" className="text-xs">
-                                    {monthName} {filters.year}
-                                </Badge>
-                            </div>
-                            <p className="text-xs text-muted-foreground">
-                                Akses 2 — Perhitungan hari kerja, jam reguler,
-                                lembur, dan absensi seluruh karyawan unit
-                                (Formulir FMZ-08.4.4.10).
-                            </p>
-                        </div>
-                    </div>
-                </div>
+                <InputPageHeader
+                    back={k3Pengusahaan.index('input')}
+                    backLabel="Kembali ke Input K3"
+                    title="Laporan Hari Kerja dan Jam Kerja Karyawan"
+                    unit={unit.name}
+                    period={`${monthName} ${filters.year}`}
+                    dirty={dirty}
+                />
 
                 {/* Filters */}
                 <div className="no-print flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3 shadow-xs">
@@ -631,12 +603,6 @@ export default function PengusahaanJamKerjaPage(props: Props) {
                             label: String(y),
                         }))}
                     />
-                    {dirty && (
-                        <div className="flex items-center gap-1.5 pb-1 text-xs font-medium text-amber-600 dark:text-amber-400">
-                            <span className="size-2 animate-pulse rounded-full bg-amber-500" />
-                            Ada perubahan belum disimpan
-                        </div>
-                    )}
                     <ExportActions
                         pdfUrl={
                             k3PengusahaanPdf('jam-kerja', {
@@ -1479,7 +1445,10 @@ function NumInput({
 PengusahaanJamKerjaPage.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
-        { title: 'Input K3', href: k3Pengusahaan.index('input') },
+        {
+            title: 'Input K3 & Keamanan',
+            href: k3Pengusahaan.index('input'),
+        },
         {
             title: 'Hari & Jam Kerja Karyawan',
             href: k3PengusahaanJamKerja.index(),

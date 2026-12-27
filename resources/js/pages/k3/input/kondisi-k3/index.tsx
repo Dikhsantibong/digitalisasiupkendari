@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { InputPageHeader } from '@/components/input-page-header';
 import { DivisionFindings } from '@/components/k3/division-findings';
 import type {
     DivisionFinding,
@@ -34,7 +35,6 @@ import {
     OPERASI_MONTHS,
     OperasiSelect,
 } from '@/components/operasi/filter-select';
-import { PageHeader } from '@/components/page-header';
 import { AutoWrapCellInput } from '@/components/ui/auto-wrap-input';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -49,6 +49,7 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { SheetKop } from '@/components/up-kendari/sheet-page-header';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { showValidationErrors } from '@/lib/form-errors';
 import { prepareImageFile } from '@/lib/image-upload';
@@ -619,40 +620,48 @@ export default function K3KondisiK3Page({
                 </div>
             ) : (
                 <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
-                    <PageHeader
+                    <InputPageHeader
+                        back={k3Input.index()}
+                        backLabel="Kembali ke Input K3"
                         title="Kondisi K3 (Unsafe Action & Unsafe Condition)"
-                        description="Identifikasi, pelaporan temuan tindakan tidak aman dan kondisi berbahaya, tindak lanjut perbaikan, rekomendasi serta dokumentasi eviden sebelum/sesudah."
+                        unit={unit.name}
+                        period={`${monthName} ${filters.year}`}
+                        saved={has_saved}
+                        dirty={dirty}
                         actions={
-                            <div className="flex flex-wrap items-center gap-2">
+                            <>
                                 <Button
+                                    size="sm"
                                     variant="outline"
                                     onClick={() => window.print()}
-                                    className="no-print h-8 gap-1.5 text-xs"
+                                    className="gap-1.5"
                                 >
-                                    <Printer className="size-3.5" />
+                                    <Printer className="size-4" />
                                     Cetak
                                 </Button>
                                 {dirty && (
                                     <Button
+                                        size="sm"
                                         variant="outline"
                                         onClick={resetChanges}
-                                        className="no-print h-8 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+                                        className="gap-1.5 text-muted-foreground"
                                     >
-                                        <RotateCcw className="size-3.5" />
+                                        <RotateCcw className="size-4" />
                                         Batal
                                     </Button>
                                 )}
                                 {can_write && (
                                     <Button
+                                        size="sm"
                                         onClick={() => save()}
                                         disabled={saving || !dirty}
-                                        className="no-print h-8 gap-1.5 text-xs font-semibold"
+                                        className="gap-1.5"
                                     >
-                                        <Save className="size-3.5" />
+                                        <Save className="size-4" />
                                         {saving ? 'Menyimpan…' : 'Simpan Data'}
                                     </Button>
                                 )}
-                            </div>
+                            </>
                         }
                     />
 
@@ -699,21 +708,6 @@ export default function K3KondisiK3Page({
                                     <Plus className="size-3.5" />
                                     Tambah Temuan
                                 </Button>
-                            )}
-                            {dirty ? (
-                                <span className="flex items-center gap-1.5 text-xs font-medium text-amber-600 dark:text-amber-400">
-                                    <AlertCircle className="size-3.5" />
-                                    Ada perubahan belum disimpan
-                                </span>
-                            ) : has_saved ? (
-                                <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                                    <CheckCircle2 className="size-3.5 text-emerald-600" />
-                                    Data tersimpan di server
-                                </span>
-                            ) : (
-                                <span className="text-xs text-muted-foreground">
-                                    Format formulir baru
-                                </span>
                             )}
                         </div>
                     </Card>
@@ -777,22 +771,14 @@ export default function K3KondisiK3Page({
                     {/* Official Document Sheet */}
                     <Card className="gap-0 overflow-hidden p-0 py-0 shadow-xs">
                         {/* Header Banner matching the official Excel sheet */}
-                        <div className="border-b border-border bg-muted/20 p-4 text-center">
-                            <div className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-                                Jasa Pendukung Teknis 11 & 6 Site - KIT
-                            </div>
-                            <div className="text-sm font-bold text-foreground uppercase">
-                                Sentral PLTD / PLTG / PLTM {unit.name}
-                            </div>
-                            <div className="mt-0.5 text-base font-extrabold tracking-tight text-primary uppercase">
-                                Laporan Unsafe Action dan Unsafe Condition
-                                Periode Bulan {monthName} {filters.year}
-                            </div>
-                            <div className="text-[11px] text-muted-foreground uppercase">
-                                (Identifikasi Bahaya, Tindak Lanjut, Rekomendasi
-                                & Dokumentasi Eviden)
-                            </div>
-                        </div>
+                        <SheetKop
+                            lines={[
+                                'Jasa Pendukung Teknis 11 & 6 Site - KIT',
+                                `Sentral PLTD / PLTG / PLTM ${unit.name}`,
+                                `Laporan Unsafe Action dan Unsafe Condition Periode Bulan ${monthName} ${filters.year}`,
+                                '(Identifikasi Bahaya, Tindak Lanjut, Rekomendasi & Dokumentasi Eviden)',
+                            ]}
+                        />
 
                         {/* Table */}
                         <div className="overflow-x-auto">

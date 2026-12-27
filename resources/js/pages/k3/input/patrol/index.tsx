@@ -2,6 +2,7 @@ import { Head, router } from '@inertiajs/react';
 import { Camera, Eye, Plus, Save, Trash2 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { InputDraftNotice } from '@/components/input-draft-notice';
+import { InputPageHeader } from '@/components/input-page-header';
 import {
     K3InputExportButtons,
     K3MobilePdfButton,
@@ -22,7 +23,6 @@ import {
     OPERASI_MONTHS,
     OperasiSelect,
 } from '@/components/operasi/filter-select';
-import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { FilePreviewThumb } from '@/components/ui/file-preview-thumb';
 import { Input } from '@/components/ui/input';
@@ -601,21 +601,22 @@ export default function PatrolInput({
         <>
             <Head title="Input K3 — Patroli Keamanan" />
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
-                <PageHeader
+                <InputPageHeader
+                    back={k3Input.index()}
+                    backLabel="Kembali ke Input K3"
                     title="Patroli Keamanan"
-                    description="Matriks lokasi patroli (POA…) × tanggal. Isi langsung di tabel seperti Excel (paste dari Excel didukung); total per lokasi dihitung otomatis. Tambah Lokasi menambah titik patroli, ikon hapus mengeluarkannya dari daftar setelah Simpan (riwayat bulan lalu tetap)."
+                    unit={
+                        options.units.find((u) => u.id === filters.unit_id)
+                            ?.name
+                    }
+                    period={`${OPERASI_MONTHS[filters.month - 1]} ${filters.year}`}
+                    dirty={dirty}
+                    hint="Isi langsung di tabel seperti Excel (paste dari Excel didukung). Total per lokasi dihitung otomatis. Tambah Lokasi menambah titik patroli; ikon hapus mengeluarkannya dari daftar setelah Simpan (riwayat bulan lalu tetap)."
                     actions={
-                        <div className="flex flex-wrap gap-2">
-                            <K3InputExportButtons
-                                input="patrols"
-                                query={{
-                                    unit_id: filters.unit_id,
-                                    month: filters.month,
-                                    year: filters.year,
-                                }}
-                            />
+                        <>
                             {can_write && (
                                 <Button
+                                    size="sm"
                                     onClick={() => save()}
                                     disabled={saving || !dirty}
                                 >
@@ -626,7 +627,15 @@ export default function PatrolInput({
                                           : 'Tersimpan'}
                                 </Button>
                             )}
-                        </div>
+                            <K3InputExportButtons
+                                input="patrols"
+                                query={{
+                                    unit_id: filters.unit_id,
+                                    month: filters.month,
+                                    year: filters.year,
+                                }}
+                            />
+                        </>
                     }
                 />
 
@@ -658,11 +667,6 @@ export default function PatrolInput({
                             label: String(y),
                         }))}
                     />
-                    {dirty && !saving && (
-                        <span className="text-[13px] text-amber-600">
-                            Ada perubahan belum disimpan.
-                        </span>
-                    )}
                 </div>
 
                 <InputDraftNotice draft={draft} />
@@ -690,6 +694,7 @@ export default function PatrolInput({
 PatrolInput.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
+        { title: 'Input K3 & Keamanan', href: k3Input.index() },
         { title: 'Patroli Keamanan', href: patrol.index() },
     ],
 };

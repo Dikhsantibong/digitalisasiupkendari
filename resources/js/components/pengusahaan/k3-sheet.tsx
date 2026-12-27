@@ -1,7 +1,8 @@
-import { Head, router } from '@inertiajs/react';
-import { ArrowLeft, Plus, RotateCcw, Save } from 'lucide-react';
+import { Head } from '@inertiajs/react';
+import { Plus, RotateCcw, Save } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { ExportActions } from '@/components/export-actions';
+import { InputPageHeader } from '@/components/input-page-header';
 import {
     K3MobileFilterCard,
     K3MobileHeader,
@@ -13,7 +14,7 @@ import {
     OperasiSelect,
 } from '@/components/operasi/filter-select';
 import { PRINT_FORM_CONTROLS } from '@/components/pengusahaan/k3-cells';
-import { Badge } from '@/components/ui/badge';
+import { K3Kop } from '@/components/pengusahaan/k3-kop';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
@@ -37,13 +38,6 @@ export type SheetStat = {
     tone?: 'primary' | 'good' | 'info' | 'bad';
 };
 
-const STAT_TONE: Record<NonNullable<SheetStat['tone']>, string> = {
-    primary: 'border-primary/25 bg-primary/5 text-primary',
-    good: 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300',
-    info: 'border-sky-300 bg-sky-50 text-sky-800 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-300',
-    bad: 'border-destructive/30 bg-destructive/10 text-destructive',
-};
-
 /**
  * The frame of an Akses 2 — K3 input sheet (APAR/APAB, APAT,
  * Hydrant …): header, unit & period filter with Reset / Simpan /
@@ -54,8 +48,6 @@ const STAT_TONE: Record<NonNullable<SheetStat['tone']>, string> = {
 export function K3Sheet({
     page,
     title,
-    formCode,
-    description,
     docTitle,
     unit,
     filters,
@@ -85,8 +77,6 @@ export function K3Sheet({
     /** The page slug (k3/pengusahaan/{page}), for its PDF & Excel. */
     page: string;
     title: string;
-    formCode: string;
-    description: string;
     /** The sheet title printed in the kop, e.g. "KONDISI ALAT PEMADAM API TRADISIONAL". */
     docTitle: string;
     unit: IdName;
@@ -164,27 +154,14 @@ export function K3Sheet({
                 <span
                     key={stat.label}
                     className={cn(
-                        'rounded-lg border px-2.5 py-1 text-[13px] font-semibold',
-                        STAT_TONE[stat.tone ?? 'primary'],
+                        'rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground',
+                        stat.tone === 'bad' && 'text-red-700 dark:text-red-400',
                     )}
                 >
                     {stat.label}
                 </span>
             ))}
         </div>
-    );
-
-    const statusBadge = hasSaved ? (
-        <Badge
-            variant="secondary"
-            className="bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
-        >
-            Tersimpan
-        </Badge>
-    ) : (
-        <Badge variant="outline" className="border-amber-300 text-amber-600">
-            Draf Baru
-        </Badge>
     );
 
     const metaFields: [keyof SheetMeta, string][] = [
@@ -304,40 +281,15 @@ export function K3Sheet({
             <style>{printCss + PRINT_FORM_CONTROLS}</style>
 
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
-                <div className="no-print flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                    <div className="flex items-center gap-3">
-                        <Button
-                            variant="outline"
-                            size="icon"
-                            onClick={() =>
-                                router.get(k3Pengusahaan.index('input').url)
-                            }
-                            title="Kembali ke Input K3"
-                        >
-                            <ArrowLeft className="size-4" />
-                        </Button>
-                        <div>
-                            <div className="flex flex-wrap items-center gap-2">
-                                <h1 className="text-xl font-bold text-foreground">
-                                    {title}
-                                </h1>
-                                <Badge
-                                    variant="outline"
-                                    className="border-primary/30 bg-primary/10 text-primary"
-                                >
-                                    {unit.name}
-                                </Badge>
-                                <Badge variant="outline">
-                                    {monthName} {filters.year}
-                                </Badge>
-                                {statusBadge}
-                            </div>
-                            <p className="text-sm text-muted-foreground">
-                                {description} ({formCode})
-                            </p>
-                        </div>
-                    </div>
-                </div>
+                <InputPageHeader
+                    back={k3Pengusahaan.index('input')}
+                    backLabel="Kembali ke Input K3"
+                    title={title}
+                    unit={unit.name}
+                    period={`${monthName} ${filters.year}`}
+                    saved={hasSaved}
+                    dirty={dirty}
+                />
 
                 <Card className="no-print gap-0 p-3">
                     <div className="flex flex-wrap items-end gap-4">
@@ -391,85 +343,18 @@ export function K3Sheet({
                 </Card>
 
                 <div className="print-container overflow-hidden rounded-md border border-border bg-card p-6 shadow-xs">
-                    <div className="sheet-header-box relative rounded border-2 border-black p-4 dark:border-border">
-                        <img
-                            src="/logo/sidebar-logo.png"
-                            alt="PLN Nusantara Power"
-                            className="absolute top-4 left-4 max-h-14 object-contain"
-                        />
-                        <img
-                            src="/logo/k3.png"
-                            alt="Logo K3"
-                            className="absolute top-4 right-4 max-h-14 object-contain"
-                        />
-
-                        <div className="px-24 text-center uppercase">
-                            <div className="text-base font-extrabold tracking-wide text-foreground">
-                                PT. PLN NUSANTARA POWER
-                            </div>
-                            <div className="text-sm font-bold text-foreground">
-                                UNIT PEMBANGKITAN KENDARI
-                            </div>
-                            <div className="text-sm font-bold text-foreground">
-                                UNIT LAYANAN{' '}
-                                {unit.name.toUpperCase().startsWith('ULPLTD') ||
-                                unit.name.toUpperCase().startsWith('UP')
-                                    ? unit.name.toUpperCase()
-                                    : `PUSAT LISTRIK TENAGA DIESEL ${unit.name.toUpperCase()}`}
-                            </div>
-                        </div>
-
-                        <div className="my-3 border-b-2 border-black dark:border-border" />
-
-                        <div className="flex items-center justify-between gap-4">
-                            <div className="flex-1 pl-28 text-center uppercase">
-                                <h2 className="text-base font-black tracking-wider text-foreground">
-                                    {docTitle}
-                                </h2>
-                                <div className="text-sm font-bold text-foreground">
-                                    {unit.name.toUpperCase()}
-                                </div>
-                                <div className="text-[13px] font-bold text-muted-foreground">
-                                    PERIODE BULAN {monthName.toUpperCase()}{' '}
-                                    TAHUN {filters.year}
-                                </div>
-                            </div>
-
-                            <div className="w-64 border border-black text-[13px] dark:border-border">
-                                {metaFields.map(([key, label], index) => (
-                                    <div
-                                        key={key}
-                                        className={cn(
-                                            'flex',
-                                            index < metaFields.length - 1 &&
-                                                'border-b border-black dark:border-border',
-                                        )}
-                                    >
-                                        <div className="w-24 border-r border-black bg-muted/30 px-2 py-1 font-semibold dark:border-border">
-                                            {label}
-                                        </div>
-                                        <div className="flex-1 px-2 py-1 font-mono">
-                                            {canWrite ? (
-                                                <input
-                                                    value={meta[key]}
-                                                    onChange={(e) =>
-                                                        onMeta(
-                                                            key,
-                                                            e.target.value,
-                                                        )
-                                                    }
-                                                    aria-label={label}
-                                                    className="w-full bg-transparent focus:outline-none"
-                                                />
-                                            ) : (
-                                                meta[key]
-                                            )}
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-                    </div>
+                    <K3Kop
+                        className="sheet-header-box"
+                        unitName={unit.name}
+                        title={docTitle}
+                        subtitle={`PERIODE BULAN ${monthName.toUpperCase()} TAHUN ${filters.year}`}
+                        canWrite={canWrite}
+                        document={metaFields.map(([key, label]) => [
+                            label,
+                            meta[key],
+                            (value) => onMeta(key, value),
+                        ])}
+                    />
 
                     <div className="mt-4 overflow-x-auto">{table}</div>
 

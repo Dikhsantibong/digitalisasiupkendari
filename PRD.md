@@ -614,7 +614,7 @@ Aturan:
   TL lama untuk PLTD Poasia Containerized tidak dipakai lagi).
   Delegasi dapat memberi role unit-scope penanda tangan di unit itu dan
   mencabutnya kembali saat delegasi dihapus.
-- **Lokasi Absensi** — titik koordinat & radius per unit (`setting.manage`).
+- **Lokasi Absensi** — titik koordinat & radius per unit (`setting.manage`). Titik ini juga dipakai untuk cuaca di Broadcast WhatsApp.
 - **Log Aktivitas** — daftar & ekspor aktivitas (dibatasi scope); mencatat
   `impersonated_by` bila aksi dilakukan saat impersonasi.
 - **Banner Pemberitahuan** (`/admin/banner-pemberitahuan`, khusus **Super Admin**,
@@ -642,6 +642,16 @@ Aturan:
     punya DMN/DMP. Angka master di bawah 50 dibaca sebagai MW, hanya untuk hitungan ini.
   - HOP = stok BBM semua tangki pada Opname BBM terakhir ÷ rata-rata pemakaian flowmeter
     per hari, dari opname 7 hari terakhir.
+  - **Cuaca** (blok `[[blok:cuaca]]`, 2026-12-27) di bawah data mesin: kondisi, suhu dan suhu terasa,
+    kelembapan, angin, dan curah hujan (hanya saat hujan) di **titik koordinat unit** pada menu Lokasi
+    Absensi. Isinya cuaca **saat pesan disusun**, dengan jam datanya sendiri, bukan cuaca pada jam data mesin.
+    - Sumbernya OpenWeather (data diperbarui ± 10 menit; paket gratis boleh dipakai perusahaan asalkan
+      sumbernya disebut, maka baris "Data cuaca © OpenWeather" wajib ada). Kunci hanya di `.env`:
+      `OPENWEATHER_API_KEY`. Selama kosong, blok tidak menulis apa pun dan pesan sama seperti tanpa cuaca.
+    - Hasil disimpan 10 menit per titik. Bila OpenWeather tidak menjawab, tertulis "- (data belum
+      tersedia)" dan pesan tetap terkirim; unit tanpa koordinat tertulis "- (titik koordinat unit belum diatur)".
+    - Halaman Broadcast menampilkan status Data cuaca (belum diatur, aktif, bermasalah beserta sebabnya) dan
+      unit yang belum punya titik koordinat.
 
   Pengiriman (2026-12-26):
   - Pesan terjadwal dikirim oleh cron `schedule:run` setiap menit. Halaman menampilkan kapan
@@ -1784,7 +1794,7 @@ Kepentingan, dst. · Laporan Respon Layanan Publik. Bulan tanpa kejadian terceta
 | Laporan K3 Lingkungan Pembangkit | K3 (Akses 1) | Koordinator/Office K3 | Semua input & formulir (formulir portrait, tabel lain landscape), Dokumen IK, matriks Pembuatan IK tahunan |
 | Laporan Logistik & Gudang | Logistik | Office Logistik | I Sampul · II Lembar Pengesahan · III Daftar Isi · IV Jadwal · V Input |
 | Laporan PdM & Maturity Level | PdM | PIC PdM | I Sampul · II Daftar Isi · III Lembar Pengesahan · IV Jadwal · V Input |
-| Laporan Operasi / Laporan Pemeliharaan / Laporan K3 & KAM (laporan per bidang) | Akses 2 | Staf divisi | Buku menu divisi (Akses 2) sesuai urutan arsip unit — **per UL** sejak 2026-12-04: data seluruh unit aktif UL digabung dalam satu tabel tanpa sekat per unit, atas nama UL (lihat di bawah). **Laporan Operasi sejak 2026-12-22:** Sampul · Daftar Isi (tanpa Lembar Pengesahan) · Executive Summary (2 hal. grafik landscape) · Data Pembangkit Tenaga Listrik · Data Operasi (NERC-GADS) · Heat Rate, Efisiensi Thermal & SFC · Data Pemeliharaan Pembangkit · Data Gangguan Pembangkit · Rekap Penerimaan BBM · Rekap Pemakaian BBM · Rekap Pemakaian Pelumas (bab lain dilepas sementara) |
+| Laporan Operasi / Laporan Pemeliharaan / Laporan K3 & KAM (laporan per bidang) | Akses 2 | Staf divisi | Buku menu divisi (Akses 2) sesuai urutan arsip unit — **per UL** sejak 2026-12-04: data seluruh unit aktif UL digabung dalam satu tabel tanpa sekat per unit, atas nama UL (lihat di bawah). **Laporan Operasi sejak 2026-12-22:** Sampul · Daftar Isi (tanpa Lembar Pengesahan) · Executive Summary (2 hal. grafik landscape) · Data Pembangkit Tenaga Listrik · Data Operasi (NERC-GADS) · Heat Rate, Efisiensi Thermal & SFC · Data Pemeliharaan Pembangkit · Data Gangguan Pembangkit · Rekap Penerimaan BBM · Rekap Pemakaian BBM · Rekap Pemakaian Pelumas (bab lain dilepas sementara). **Laporan K3 & KAM sejak 2026-12-27:** Sampul · Daftar Isi (status Terisi/Belum diisi + halaman) · 22 lembar input & formulir K3 sesuai urutan menu (lihat di bawah) |
 | Laporan CBM, PDM & Maturity Level UPDK Kendari | UP Kendari | Pegawai UP Kendari | Per **semester**, tanpa alur pengesahan: Sampul · Daftar Isi (termasuk lampiran) · Resume Statistik · IK & Sertifikat · CBM & PDM · Lampiran (§8.16) |
 | Laporan Koordinator Project | Project Leader | Project Leader | Sampul · Lembar Pengesahan · Daftar Isi · Data & Formasi Tenaga Kerja · Jadwal Shift · Jadwal Meeting JPT · Jadwal Administrasi Program · Jadwal Penyampaian Laporan · Hak Normatif · BPJS · DPLK · Struktur Organisasi (§8.17) |
 | Laporan Integritas Layanan Publik | Project Leader | Project Leader | Sampul · Lembar Pengesahan · Gratifikasi & Konflik Kepentingan · Respon Layanan Publik; tanpa kejadian = NIHIL (§8.17) |
@@ -1808,6 +1818,15 @@ Laporan Pemeliharaan dan Laporan K3 kini memfilter **Unit Layanan (UL)** + Bulan
 Project** (Akses 1) dan Resume Bulanan tetap per unit — unitnya dipilih di dalam kartu Laporan
 Project ("Unit Pembangkit", tampil bila UL berisi lebih dari satu unit). Halaman input/menu bidang
 tetap per unit seperti semula.
+
+**Isi Laporan K3 & KAM** (permintaan user 2026-12-27): setiap lembar mengikuti halaman input Akses 2-nya —
+judul, urutan kolom, urutan baris, dan kop (logo PLN, baris organisasi, judul + periode, logo K3 di atas kotak
+No. Dokumen/Revisi/Tanggal). Nomor, revisi, tanggal, dan halaman dokumen diambil dari yang disimpan di
+halaman input; halaman yang tidak punya kotak dokumen (Time Frame, Kecelakaan, Patrol, Sertifikasi) tidak
+diberi nomor. **Semua garis tabel hitam**; huruf hitam, kepala tabel abu-abu, tanpa baris belang. Tiap form
+satu lembar, tegak atau mendatar sesuai lebar tabelnya; form yang belum diisi tetap punya lembar dengan
+keterangan "Belum diisi pada periode ini." Data beberapa unit dalam satu UL diberi nomor urut lanjut, hari dan
+jam kerja per orang tidak dijumlahkan, dan lokasi kotak P3K tidak digandakan. PDF per menu memakai lembar yang sama.
 
 Prinsip isi laporan:
 - Setiap tabel laporan = view PDF halaman aslinya, disisipkan dengan CSS
@@ -2130,6 +2149,10 @@ Draft ──Ajukan (Admin UL)──▶ Diajukan ──TL (Pengusahaan: TL Operas
   aplikasi di semua halaman, bukan kotak bawaan browser. Judul menyebut apa yang ditanyakan, tombolnya kata kerja; tindakan
   yang menghilangkan data berwarna merah dengan fokus awal di *Batal*. Esc dan tombol kembali HP = *Batal*. Hanya peringatan
   saat menutup atau memuat ulang tab yang tetap milik browser, karena tidak bisa diganti.
+- **Kepala halaman input & jadwal (2026-12-27)**: di desktop, halaman input dan jadwal K3 sama dengan Operasi: breadcrumb
+  *Dashboard › daftar menu › halaman*, tombol *Kembali ke …*, judul dengan lencana unit, periode, dan status simpan, lalu
+  tombol di kanan. Keterangan hanya ditulis bila menjelaskan cara mengisi, tidak mengulang judul. Kop lembar berupa satu
+  tabel berbingkai tiga kolom: logo PLN, baris judul, logo di kanan (pada Akses 2 K3 di atas kotak nomor dokumen).
 - Mode gelap didukung.
 - Bahasa antarmuka: Indonesia.
 
@@ -2151,6 +2174,8 @@ Draft ──Ajukan (Admin UL)──▶ Diajukan ──TL (Pengusahaan: TL Operas
   halaman Broadcast; bila path PHP-nya keliru, isi `REPORT_PDF_PHP_BINARY` di `.env`.
 - Broadcast tanpa cron: `WA_BROADCAST_WEB_FALLBACK` (aktif kecuali lokal) dan `WA_BROADCAST_DETACHED` (proses
   terpisah; `false` bila server melarangnya) di `.env`, keduanya opsional.
+- Cuaca di Broadcast: `OPENWEATHER_API_KEY` di `.env` (akun gratis openweathermap.org); server harus boleh
+  mengakses `api.openweathermap.org`.
 - Deploy: `php artisan migrate`, `npm run build`, seeder role/permission bila
   katalog berubah (`RolePermissionSeeder`, idempoten).
 
@@ -2614,6 +2639,9 @@ Aturan data:
 | 2026-12-26 | **Broadcast WhatsApp tidak lagi bergantung pada cron saja** (§7.5, §12.5). Di production tidak ada pesan yang terkirim, termasuk lewat Kirim sekarang, padahal nomor Fonnte terhubung: semua pengiriman menunggu cron `schedule:run`, dan jadwalnya belum pernah berjalan. Kini Kirim sekarang dan Kirim ulang langsung mengirim setelah halaman menjawab, dalam proses terpisah (atau di proses web bila server melarang proses terpisah). Bila penjadwal berhenti lebih dari 5 menit, halaman menampilkan peringatan beserta baris cron (dengan path PHP server yang lengkap), dan pesan yang jatuh tempo dikirim saat ada pengguna yang membuka aplikasi. Riwayat memperbarui diri selama ada pesan menunggu. Pesan yang tertahan lebih dari 3 jam menjadi *Perlu dikirim manual*, agar pesan lama tidak membanjiri grup. Satu pengiriman pada satu waktu, jadi tidak ada pesan ganda. `BroadcastRunner`, `DetachedArtisan` (dipakai juga oleh PDF laporan), `config/wa_broadcast.php`; tanpa migrasi. Tes di `BroadcastPengirimanTest`, `ReportPdfSpeedTest`. |
 | 2026-12-26 | **Dialog konfirmasi aplikasi menggantikan kotak bawaan browser** (§12.2). Semua `confirm`, `prompt`, dan `alert` bawaan Chrome (124 tempat di 72 berkas) kini memakai satu komponen: `lib/confirm-dialog.ts` + `components/confirm-dialog.tsx`, dipasang sekali di `app.tsx`. Kapan bertanya dan akibat jawabannya tidak berubah; pesan tanpa pertanyaan menjadi notifikasi. Di HP tombol kembali berarti *Batal* dan isian tidak hilang. Peringatan saat menutup atau memuat ulang tab tetap milik browser. |
 | 2026-12-26 | **Broadcast per unit: semua unit yang ditandai kini terkirim** (§7.5). Jadwal menandai PLTD Langara, Poasia, Poasia Containerized, dan Wua-Wua, tetapi yang terkirim hanya PLTD Poasia, karena *Data unit* pada tujuan (C tech = PLTD Poasia) mengalahkan pilihan unit di jadwal. Kini unit yang ditandai di jadwal yang menentukan, untuk jadwal otomatis maupun Kirim sekarang; *Data unit* tujuan dipakai bila tidak ada unit yang ditandai, jadi satu jadwal untuk banyak grup dengan unit masing-masing tetap seperti sebelumnya. Jumlah pesan di dialog Jadwal dan konfirmasi Kirim sekarang mengikuti aturan yang sama, dan keterangan di samping tujuan menulis *Unit yang ditandai*. Tanpa migrasi. `BroadcastDispatcher::unitsOf`; tes di `BroadcastPerJamTest`. |
+| 2026-12-27 | **Kepala halaman Jadwal dan Input K3 disamakan dengan Operasi** (§8.6, §8.7, §12.2). Tiap halaman K3 punya susunan sendiri: tombol kembali hanya ikon, breadcrumb tidak ada atau terputus, keterangan mengulang judul, dan kop berupa kotak dengan logo lepas. Kini 18 halaman Input, 3 Jadwal, dan 22 halaman Akses 2 memakai susunan Patrol Check Mesin: breadcrumb lengkap, tombol *Kembali ke …*, judul dengan unit, periode, dan status simpan dalam satu baris, lalu tombol di kanan. Kop menjadi satu tabel berbingkai tiga kolom; isi, nomor dokumen, dan cara mengubahnya tetap. Tanda *Ada perubahan belum disimpan* di kartu filter diganti lencana *Belum Disimpan* di samping judul (5S5R tetap menampilkannya bersama jumlah hari terisi, seperti di Operasi). Jadwal Kegiatan Operasi dan Pemeliharaan ikut berubah karena memakai komponen yang sama. PDF, Excel, data, dan isian di HP tidak berubah; di HP hanya label kelompok Super Admin yang menjadi *Input/Formulir K3 & Keamanan (Akses 2)*. `InputPageHeader`, `K3Kop`, `SheetKop`. |
+| 2026-12-27 | **Laporan K3 & KAM ditata ulang, garis tabel hitam, dan datanya persis dari halaman input** (§9.1). Susunan: Sampul · Daftar Isi dengan nomor halaman dan status Terisi/Belum diisi (pengganti Rekapitulasi) · 22 lembar sesuai urutan menu, masing-masing dengan kop halaman inputnya. Garis semua tabel dan kop hitam, huruf lebih besar, lebar kolom diatur, tidak ada judul ganda atau nomor halaman palsu. Data yang diperbaiki: tanggal `05/11/2026` tercetak terbalik menjadi 11 Mei; tanda ✓ tercetak `?`; No. Dokumen/Revisi/Tanggal yang diisi di halaman input diabaikan; hari dan jam kerja per orang dijumlahkan antarunit; kolom lokasi P3K tampil dua kali; hari merah memakai Sabtu, bukan hari libur nasional; status sertifikat (AKTIF/EXPIRED/BELUM), inspektur, dan foto eviden patrol tidak tercetak; total patrol tidak sama dengan jumlah scan. PDF per menu dan Excel ikut berubah. `BODY_VERSION` 4: isi yang pernah disunting lalu disimpan pada versi lama dibangun ulang dari data. Laporan Operasi, Pemeliharaan, dan Laporan Project K3 tidak berubah. `K3PengusahaanReport`, `UlReportScope::NOT_SUMMED`. |
+| 2026-12-27 | **Data cuaca di Broadcast WhatsApp** (§7.5, §12.5). Pesan Laporan Data Engine kini memuat cuaca terkini tiap unit menurut titik koordinat di Lokasi Absensi, lewat blok data baru `[[blok:cuaca]]` (`CuacaBlock`, `UnitWeather`) yang juga dapat dipasang di template lain. Penyedia: OpenWeather, karena berdasarkan koordinat, diperbarui ± 10 menit, dan paket gratisnya boleh untuk perusahaan (Open-Meteo gratis hanya non-komersial; BMKG berupa prakiraan per kelurahan). Migrasi `2026_12_27_100000` menambah blok itu di bawah `[[blok:data_engine]]` pada semua template yang memakainya, tanpa mengubah isi lain. Aktif setelah `OPENWEATHER_API_KEY` diisi; gangguan cuaca tidak pernah menahan pesan. |
 
 ## 17. Standar Teknis
 

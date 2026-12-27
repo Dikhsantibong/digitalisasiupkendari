@@ -1,7 +1,6 @@
 import { Head, router } from '@inertiajs/react';
 import {
     Activity,
-    ArrowLeft,
     CheckCheck,
     Download,
     Info,
@@ -13,6 +12,7 @@ import {
 } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import { toast } from 'sonner';
+import { InputPageHeader } from '@/components/input-page-header';
 import {
     K3MobileFilterCard,
     K3MobileHeader,
@@ -27,7 +27,6 @@ import {
     OperasiSelect,
 } from '@/components/operasi/filter-select';
 import { AutoWrapCellInput } from '@/components/ui/auto-wrap-input';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -581,103 +580,84 @@ export function KegiatanJadwalPage({
             ) : (
                 <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                     {/* Header bar */}
-                    <div className="no-print flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="flex items-center gap-3">
-                            <Button
-                                variant="outline"
-                                size="icon"
-                                onClick={() => router.get(config.routes.back)}
-                                title="Kembali ke Daftar Jadwal"
-                            >
-                                <ArrowLeft className="size-4" />
-                            </Button>
-                            <div>
-                                <div className="flex items-center gap-2">
-                                    <h1 className="text-xl font-bold text-foreground">
-                                        {config.longTitle}
-                                    </h1>
-                                    <Badge
+                    <InputPageHeader
+                        back={config.routes.back}
+                        backLabel="Kembali ke Jadwal"
+                        title={config.longTitle}
+                        unit={unit.name}
+                        period={`${OPERASI_MONTHS[filters.month - 1]} ${filters.year}`}
+                        dirty={dirty}
+                        hint="Klik kotak tanggal untuk menandai pelaksanaan. Kegiatan yang punya input di sistem tercentang otomatis dari realisasinya, dan tetap bisa diubah manual."
+                        actions={
+                            <>
+                                {dirty && (
+                                    <Button
                                         variant="outline"
-                                        className="border-primary/30 bg-primary/10 text-primary"
+                                        size="sm"
+                                        onClick={handleReset}
+                                        disabled={saving}
+                                        className="gap-1.5 text-muted-foreground"
                                     >
-                                        {unit.name}
-                                    </Badge>
-                                </div>
-                                <p className="text-xs text-muted-foreground">
-                                    Klik kotak tanggal untuk menandai
-                                    pelaksanaan. Kegiatan yang punya input di
-                                    sistem tercentang otomatis dari
-                                    realisasinya, dan tetap bisa diubah manual.
-                                </p>
-                            </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2">
-                            {dirty && (
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={handleReset}
-                                    disabled={saving}
-                                    className="gap-1.5 text-xs text-muted-foreground"
-                                >
-                                    <RotateCcw className="size-3.5" />
-                                    Reset
-                                </Button>
-                            )}
-                            {can_write &&
-                                (!compact || mobileEditing || dirty) && (
-                                    <>
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            onClick={handleMarkAllWorkingDays}
-                                            className="gap-1.5 text-xs"
-                                            title="Tandai seluruh hari kerja non-libur"
-                                        >
-                                            <CheckCheck className="size-3.5 text-primary" />
-                                            Tandai Semua Hari Kerja
-                                        </Button>
-                                        <Button
-                                            size="sm"
-                                            onClick={handleSave}
-                                            disabled={saving || !dirty}
-                                            className="gap-1.5 text-xs"
-                                        >
-                                            <Save className="size-3.5" />
-                                            {saving
-                                                ? 'Menyimpan…'
-                                                : 'Simpan Jadwal'}
-                                        </Button>
-                                    </>
+                                        <RotateCcw className="size-4" />
+                                        Reset
+                                    </Button>
                                 )}
-                            <a
-                                href={`${config.routes.pdf}?unit_id=${filters.unit_id}&month=${filters.month}&year=${filters.year}`}
-                                target="_blank"
-                                rel="noreferrer"
-                            >
+                                {can_write &&
+                                    (!compact || mobileEditing || dirty) && (
+                                        <>
+                                            <Button
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={
+                                                    handleMarkAllWorkingDays
+                                                }
+                                                className="gap-1.5"
+                                                title="Tandai seluruh hari kerja non-libur"
+                                            >
+                                                <CheckCheck className="size-4 text-primary" />
+                                                Tandai Semua Hari Kerja
+                                            </Button>
+                                            <Button
+                                                size="sm"
+                                                onClick={handleSave}
+                                                disabled={saving || !dirty}
+                                                className="gap-1.5"
+                                            >
+                                                <Save className="size-4" />
+                                                {saving
+                                                    ? 'Menyimpan…'
+                                                    : 'Simpan Jadwal'}
+                                            </Button>
+                                        </>
+                                    )}
+                                <a
+                                    href={`${config.routes.pdf}?unit_id=${filters.unit_id}&month=${filters.month}&year=${filters.year}`}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                >
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        className="gap-1.5"
+                                        title="Unduh format PDF resmi"
+                                    >
+                                        <Download className="size-4 text-rose-600" />
+                                        PDF
+                                    </Button>
+                                </a>
                                 <Button
                                     variant="outline"
                                     size="sm"
-                                    className="gap-1.5 text-xs"
-                                    title="Unduh format PDF resmi"
+                                    onClick={() => window.print()}
+                                    className="gap-1.5"
+                                    title="Cetak Lanskap"
                                 >
-                                    <Download className="size-3.5 text-rose-600" />
-                                    PDF
+                                    <Printer className="size-4" />
+                                    Cetak
                                 </Button>
-                            </a>
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => window.print()}
-                                className="gap-1.5 text-xs"
-                                title="Cetak Lanskap"
-                            >
-                                <Printer className="size-3.5" />
-                                Cetak
-                            </Button>
-                        </div>
-                    </div>
+                            </>
+                        }
+                    />
 
                     {/* Filters */}
                     <div className="no-print flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3 shadow-xs">
@@ -712,12 +692,6 @@ export function KegiatanJadwalPage({
                                 label: String(y),
                             }))}
                         />
-                        {dirty && (
-                            <div className="flex items-center gap-1.5 pb-1 text-xs font-medium text-amber-600 dark:text-amber-400">
-                                <span className="size-2 animate-pulse rounded-full bg-amber-500" />
-                                Ada perubahan belum disimpan
-                            </div>
-                        )}
                     </div>
 
                     {/* Printable card */}

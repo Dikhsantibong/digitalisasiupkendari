@@ -118,6 +118,7 @@ export function K3InputExportButtons({
         <>
             <Button
                 variant="outline"
+                size="sm"
                 onClick={downloadExcel}
                 disabled={exporting}
                 className="gap-1.5"
@@ -125,7 +126,12 @@ export function K3InputExportButtons({
                 <FileSpreadsheet className="size-4 text-emerald-600" />
                 {exporting ? 'Menyiapkan…' : 'Excel'}
             </Button>
-            <Button variant="outline" onClick={openPdf} className="gap-1.5">
+            <Button
+                variant="outline"
+                size="sm"
+                onClick={openPdf}
+                className="gap-1.5"
+            >
                 <Download className="size-4 text-rose-600" />
                 PDF
             </Button>

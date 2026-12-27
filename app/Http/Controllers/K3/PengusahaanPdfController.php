@@ -41,7 +41,7 @@ class PengusahaanPdfController extends Controller
         $section = UlReportScope::run($induk, fn (): array => $this->report->sheet($page, $induk, $month, $year, $periode));
 
         $sheet = View::make('k3.laporan.partials.pengusahaan-section', [
-            'section' => ['no' => 1, ...$section, 'standalone' => true],
+            'section' => $section,
             'unit' => ['name' => $ulLabel],
             'period' => ['label' => Indonesian::monthName($month).' '.$year],
             'emptyText' => 'Belum diisi pada periode ini.',

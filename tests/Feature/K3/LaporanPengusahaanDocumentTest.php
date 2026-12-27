@@ -85,7 +85,8 @@ class LaporanPengusahaanDocumentTest extends TestCase
 
         $this->assertStringContainsString('pc-cover', (string) $record->content_html);
         $this->assertStringContainsString('background/bg-login.jpeg', (string) $record->content_html);
-        $this->assertStringContainsString('seg-tables-wide', (string) $record->content_html);
+        $this->assertStringContainsString('k3-p-section k3-p-landscape', (string) $record->content_html);
+        $this->assertStringContainsString('DAFTAR ISI', (string) $record->content_html);
         // The Laporan Pengusahaan K3 has no Lembar Pengesahan.
         $this->assertStringNotContainsString('LEMBAR PENGESAHAN', (string) $record->content_html);
     }
@@ -127,8 +128,8 @@ class LaporanPengusahaanDocumentTest extends TestCase
                 $content = (string) $page->toArray()['props']['content'];
                 $gridText = json_encode($page->toArray()['props']['grid']);
 
-                // Every Akses 2 form has its section, starting with the recap.
-                foreach (['Rekapitulasi Pengisian', 'Time Frame Kinerja K3', 'Laporan Mutasi Buku Tamu', 'Inspeksi APAR', 'Pemeriksaan Kotak P3K', 'Daftar Sertifikasi Peralatan', 'Metode Pengujian', 'Evaluasi Hasil Pengujian'] as $title) {
+                // Every Akses 2 form has its section, after the Daftar Isi.
+                foreach (['DAFTAR ISI', 'Time Frame Kinerja K3', 'Laporan Mutasi Buku Tamu', 'Kondisi Alat Pemadam Api Ringan dan Besar', 'Pemeriksaan Peralatan P3K', 'Daftar Monitoring Sertifikasi Peralatan', 'Metode Pengujian', 'Evaluasi Hasil Pengujian'] as $title) {
                     $this->assertStringContainsString($title, $content);
                 }
                 $this->assertStringContainsString('Kunjungan audit SMK3', $content);

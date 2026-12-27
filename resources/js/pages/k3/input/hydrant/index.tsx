@@ -1,6 +1,7 @@
 import { Head, router } from '@inertiajs/react';
 import { Plus, Save, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import { InputPageHeader } from '@/components/input-page-header';
 import {
     K3InputExportButtons,
     K3MobilePdfButton,
@@ -16,7 +17,6 @@ import {
     OPERASI_MONTHS,
     OperasiSelect,
 } from '@/components/operasi/filter-select';
-import { PageHeader } from '@/components/page-header';
 import { AutoWrapCellInput } from '@/components/ui/auto-wrap-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -69,6 +69,7 @@ const toRow = (r: Partial<Row> & { id: number }): Row => ({
 });
 
 export default function HydrantInput({
+    unit,
     filters,
     rows: initial,
     options,
@@ -281,22 +282,19 @@ export default function HydrantInput({
         <>
             <Head title="Inspeksi Hydrant" />
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
-                <PageHeader
+                <InputPageHeader
+                    back={k3Input.index()}
+                    backLabel="Kembali ke Input K3"
                     title="Inspeksi Hydrant"
-                    description="Pencatatan hasil inspeksi hydrant: lokasi, jenis, kondisi hose/nozzle/box, dan tekanan."
+                    unit={unit.name}
+                    period={`${OPERASI_MONTHS[filters.month - 1]} ${filters.year}`}
+                    dirty={dirty}
                     actions={
-                        <div className="flex flex-wrap gap-2">
-                            <K3InputExportButtons
-                                input="hydrant"
-                                query={{
-                                    unit_id: filters.unit_id,
-                                    month: filters.month,
-                                    year: filters.year,
-                                }}
-                            />
+                        <>
                             {can_write && (
                                 <>
                                     <Button
+                                        size="sm"
                                         variant="outline"
                                         onClick={addRow}
                                         className="gap-1.5"
@@ -305,6 +303,7 @@ export default function HydrantInput({
                                         Tambah Baris
                                     </Button>
                                     <Button
+                                        size="sm"
                                         onClick={() => save()}
                                         disabled={saving || !dirty}
                                         className="gap-2"
@@ -314,7 +313,15 @@ export default function HydrantInput({
                                     </Button>
                                 </>
                             )}
-                        </div>
+                            <K3InputExportButtons
+                                input="hydrant"
+                                query={{
+                                    unit_id: filters.unit_id,
+                                    month: filters.month,
+                                    year: filters.year,
+                                }}
+                            />
+                        </>
                     }
                 />
                 <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3">
@@ -345,11 +352,6 @@ export default function HydrantInput({
                             label: String(y),
                         }))}
                     />
-                    {dirty && (
-                        <span className="pb-1 text-[13px] text-amber-600">
-                            Ada perubahan belum disimpan.
-                        </span>
-                    )}
                 </div>
 
                 {compact ? (

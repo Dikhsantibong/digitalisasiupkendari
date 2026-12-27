@@ -1,6 +1,7 @@
 import { Head, router } from '@inertiajs/react';
 import { Plus, Printer, Save, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import { InputPageHeader } from '@/components/input-page-header';
 import {
     K3InputExportButtons,
     K3MobilePdfButton,
@@ -12,7 +13,6 @@ import {
 import { MobileRowEditor } from '@/components/mobile/row-editor';
 import type { RowField } from '@/components/mobile/row-editor';
 import { OperasiSelect } from '@/components/operasi/filter-select';
-import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import {
     Select,
@@ -361,13 +361,21 @@ export default function CertificateInput({
             <Head title="Daftar Monitoring Sertifikasi Peralatan" />
             <style>{PRINT_CSS}</style>
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
-                <PageHeader
+                <InputPageHeader
+                    back={k3Input.index()}
+                    backLabel="Kembali ke Input K3"
                     title="Daftar Monitoring Sertifikasi Peralatan"
-                    description="Data sertifikat & pengujian alat (crane, tangki timbun, instalasi penyalur petir, dll.). Status AKTIF/EXPIRED/BELUM dihitung otomatis dari tanggal pengujian ulang."
+                    unit={
+                        options.units.find((u) => u.id === filters.unit_id)
+                            ?.name
+                    }
+                    dirty={dirty}
+                    hint="Status AKTIF / EXPIRED / BELUM dihitung otomatis dari tanggal pengujian ulang."
                     actions={
-                        <div className="no-print flex flex-wrap gap-2">
+                        <>
                             {can_write && (
                                 <Button
+                                    size="sm"
                                     variant="secondary"
                                     onClick={addRow}
                                     className="gap-1.5"
@@ -378,6 +386,7 @@ export default function CertificateInput({
                             )}
                             {can_write && (
                                 <Button
+                                    size="sm"
                                     onClick={() => save()}
                                     disabled={saving || !dirty}
                                     className="gap-2"
@@ -391,6 +400,7 @@ export default function CertificateInput({
                                 query={{ unit_id: filters.unit_id }}
                             />
                             <Button
+                                size="sm"
                                 variant="outline"
                                 onClick={() => window.print()}
                                 className="gap-1.5"
@@ -398,7 +408,7 @@ export default function CertificateInput({
                                 <Printer className="size-4" />
                                 Cetak
                             </Button>
-                        </div>
+                        </>
                     }
                 />
 
@@ -418,11 +428,6 @@ export default function CertificateInput({
                             label: u.name,
                         }))}
                     />
-                    {dirty && !saving && (
-                        <span className="pb-1 text-[13px] text-amber-600">
-                            Ada perubahan belum disimpan.
-                        </span>
-                    )}
                 </div>
 
                 <div className="print-container rounded-md border border-border bg-card">
@@ -791,6 +796,7 @@ export default function CertificateInput({
 CertificateInput.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
+        { title: 'Input K3 & Keamanan', href: k3Input.index() },
         { title: 'Sertifikasi Peralatan', href: certificate.index() },
     ],
 };

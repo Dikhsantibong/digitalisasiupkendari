@@ -1,15 +1,8 @@
 import { Head, router } from '@inertiajs/react';
-import {
-    ArrowLeft,
-    CheckCheck,
-    Info,
-    Plus,
-    RotateCcw,
-    Save,
-    Trash2,
-} from 'lucide-react';
+import { CheckCheck, Info, Plus, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
 import { ExportActions } from '@/components/export-actions';
+import { InputPageHeader } from '@/components/input-page-header';
 import {
     K3MobileActionRow,
     K3MobileFilterCard,
@@ -21,7 +14,6 @@ import {
     OPERASI_MONTHS,
     OperasiSelect,
 } from '@/components/operasi/filter-select';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
@@ -513,37 +505,14 @@ export default function PengusahaanTimeFrameIndex({
 
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 {/* Header bar */}
-                <div className="no-print flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex items-center gap-3">
-                        <Button
-                            variant="outline"
-                            size="icon"
-                            onClick={() =>
-                                router.get(k3Pengusahaan.index('input').url)
-                            }
-                            title="Kembali ke Input K3"
-                        >
-                            <ArrowLeft className="size-4" />
-                        </Button>
-                        <div>
-                            <div className="flex items-center gap-2">
-                                <h1 className="text-xl font-bold text-foreground">
-                                    Time Frame K3 &amp; Keamanan
-                                </h1>
-                                <Badge
-                                    variant="outline"
-                                    className="border-primary/30 bg-primary/10 text-primary"
-                                >
-                                    {unit.name}
-                                </Badge>
-                            </div>
-                            <p className="text-xs text-muted-foreground">
-                                Matriks rencana (RENC) dan realisasi (REAL) time
-                                frame kinerja K3 dan keamanan bulanan.
-                            </p>
-                        </div>
-                    </div>
-                </div>
+                <InputPageHeader
+                    back={k3Pengusahaan.index('input')}
+                    backLabel="Kembali ke Input K3"
+                    title="Time Frame K3 & Keamanan"
+                    unit={unit.name}
+                    period={`${monthName} ${filters.year}`}
+                    dirty={dirty}
+                />
 
                 {/* Filters */}
                 <div className="no-print flex flex-wrap items-end gap-3 rounded-md border border-border bg-card p-3 shadow-xs">
@@ -574,12 +543,6 @@ export default function PengusahaanTimeFrameIndex({
                             label: String(y),
                         }))}
                     />
-                    {dirty && (
-                        <div className="flex items-center gap-1.5 pb-1 text-xs font-medium text-amber-600 dark:text-amber-400">
-                            <span className="size-2 animate-pulse rounded-full bg-amber-500" />
-                            Ada perubahan belum disimpan
-                        </div>
-                    )}
                     <ExportActions
                         pdfUrl={
                             k3PengusahaanPdf('time-frame', {

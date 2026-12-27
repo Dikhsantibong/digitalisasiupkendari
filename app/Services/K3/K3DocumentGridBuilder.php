@@ -181,8 +181,15 @@ class K3DocumentGridBuilder
         $rows[] = [$this->c('')];
 
         foreach ($sections as $section) {
-            $full($this->c("{$section['no']}. {$section['title']}  ({$section['number']})", true));
-            foreach ($section['meta'] as $label => $value) {
+            $full($this->c("{$section['no']}. {$section['title']}".($section['number'] !== '' ? "  ({$section['number']})" : ''), true));
+            if (! $section['filled']) {
+                $full($this->c('Belum diisi pada periode ini.'));
+                $rows[] = [$this->c('')];
+
+                continue;
+            }
+            // Revisi, Tanggal … of the kop (the number stands in the title), then the header of the form.
+            foreach ([...array_slice($section['document'], 1), ...$section['meta']] as $label => $value) {
                 $full($this->c("{$label}: {$value}"));
             }
 
@@ -223,7 +230,7 @@ class K3DocumentGridBuilder
             }
 
             if ($section['rows'] === []) {
-                $full($this->c('Belum diisi pada periode ini.'));
+                $full($this->c('Tidak ada data pada periode ini.'));
             }
             if ($section['note'] !== null) {
                 $full($this->c('Catatan: '.$section['note']));

@@ -1,6 +1,7 @@
 import { Head, router } from '@inertiajs/react';
 import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
+import { InputPageHeader } from '@/components/input-page-header';
 import {
     K3InputExportButtons,
     K3MobilePdfButton,
@@ -17,7 +18,6 @@ import {
     OPERASI_MONTHS,
     OperasiSelect,
 } from '@/components/operasi/filter-select';
-import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
@@ -406,22 +406,22 @@ export default function InspectionInput({
         <>
             <Head title="Input K3 — Inspeksi" />
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
-                <PageHeader
+                <InputPageHeader
+                    back={k3Input.index()}
+                    backLabel="Kembali ke Input K3"
                     title="Inspeksi Checklist"
-                    description="Checklist inspeksi per form (tempat kerja, isi kotak P3K, dll.). Isi langsung di tabel seperti Excel; Tambah Item menambah item pemeriksaan, ikon hapus mengeluarkannya dari daftar setelah Simpan (riwayat bulan lalu tetap)."
+                    unit={
+                        options.units.find((u) => u.id === filters.unit_id)
+                            ?.name
+                    }
+                    period={`${OPERASI_MONTHS[filters.month - 1]} ${filters.year}`}
+                    dirty={dirty}
+                    hint="Isi langsung di tabel seperti Excel. Tambah Item menambah baris; ikon hapus mengeluarkannya dari daftar setelah Simpan (riwayat bulan lalu tetap)."
                     actions={
-                        <div className="flex flex-wrap gap-2">
-                            <K3InputExportButtons
-                                input="inspections"
-                                query={{
-                                    unit_id: filters.unit_id,
-                                    month: filters.month,
-                                    year: filters.year,
-                                    form_code: filters.form_code,
-                                }}
-                            />
+                        <>
                             {can_write && (
                                 <Button
+                                    size="sm"
                                     onClick={() => save()}
                                     disabled={
                                         saving ||
@@ -436,7 +436,16 @@ export default function InspectionInput({
                                           : 'Tersimpan'}
                                 </Button>
                             )}
-                        </div>
+                            <K3InputExportButtons
+                                input="inspections"
+                                query={{
+                                    unit_id: filters.unit_id,
+                                    month: filters.month,
+                                    year: filters.year,
+                                    form_code: filters.form_code,
+                                }}
+                            />
+                        </>
                     }
                 />
 
@@ -478,11 +487,6 @@ export default function InspectionInput({
                                 label: formCodeLabel(code),
                             }))}
                         />
-                    )}
-                    {dirty && !saving && (
-                        <span className="text-[13px] text-amber-600">
-                            Ada perubahan belum disimpan.
-                        </span>
                     )}
                 </div>
 
@@ -558,6 +562,7 @@ export default function InspectionInput({
 InspectionInput.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
+        { title: 'Input K3 & Keamanan', href: k3Input.index() },
         { title: 'Inspeksi K3', href: inspection.index() },
     ],
 };

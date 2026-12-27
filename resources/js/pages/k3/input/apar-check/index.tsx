@@ -1,5 +1,6 @@
 import { Head, router } from '@inertiajs/react';
 import { useState } from 'react';
+import { InputPageHeader } from '@/components/input-page-header';
 import {
     K3InputExportButtons,
     K3MobilePdfButton,
@@ -16,7 +17,6 @@ import {
     OPERASI_MONTHS,
     OperasiSelect,
 } from '@/components/operasi/filter-select';
-import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { showValidationErrors } from '@/lib/form-errors';
@@ -389,21 +389,22 @@ export default function AparCheckInput({
                 </div>
             ) : (
                 <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
-                    <PageHeader
+                    <InputPageHeader
+                        back={k3Input.index()}
+                        backLabel="Kembali ke Input K3"
                         title="Inspeksi APAR/APAB"
-                        description="Daftar & kondisi tiap tabung APAR/APAB per periode. Isi langsung di tabel seperti Excel (paste dari Excel didukung); Tambah Baris menambah APAR, ikon hapus mengeluarkannya dari daftar setelah Simpan (riwayat bulan lalu tetap)."
+                        unit={
+                            options.units.find((u) => u.id === filters.unit_id)
+                                ?.name
+                        }
+                        period={`${OPERASI_MONTHS[filters.month - 1]} ${filters.year}`}
+                        dirty={dirty}
+                        hint="Isi langsung di tabel seperti Excel (paste dari Excel didukung). Tambah APAR menambah baris; ikon hapus mengeluarkannya dari daftar setelah Simpan (riwayat bulan lalu tetap)."
                         actions={
-                            <div className="flex flex-wrap gap-2">
-                                <K3InputExportButtons
-                                    input="apar-checks"
-                                    query={{
-                                        unit_id: filters.unit_id,
-                                        month: filters.month,
-                                        year: filters.year,
-                                    }}
-                                />
+                            <>
                                 {can_write && (
                                     <Button
+                                        size="sm"
                                         onClick={() => save()}
                                         disabled={saving || !dirty}
                                     >
@@ -414,7 +415,15 @@ export default function AparCheckInput({
                                               : 'Tersimpan'}
                                     </Button>
                                 )}
-                            </div>
+                                <K3InputExportButtons
+                                    input="apar-checks"
+                                    query={{
+                                        unit_id: filters.unit_id,
+                                        month: filters.month,
+                                        year: filters.year,
+                                    }}
+                                />
+                            </>
                         }
                     />
 
@@ -450,11 +459,6 @@ export default function AparCheckInput({
                                 label: String(y),
                             }))}
                         />
-                        {dirty && !saving && (
-                            <span className="text-[13px] text-amber-600">
-                                Ada perubahan belum disimpan.
-                            </span>
-                        )}
                     </div>
 
                     <K3InputSheet<SheetRow>
@@ -477,6 +481,7 @@ export default function AparCheckInput({
 AparCheckInput.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
+        { title: 'Input K3 & Keamanan', href: k3Input.index() },
         { title: 'Inspeksi APAR/APAB', href: aparCheck.index() },
     ],
 };

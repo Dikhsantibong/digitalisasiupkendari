@@ -1,15 +1,8 @@
 import { Head, router } from '@inertiajs/react';
-import {
-    ArrowLeft,
-    Copy,
-    Plus,
-    RotateCcw,
-    Save,
-    Sparkles,
-    Trash2,
-} from 'lucide-react';
+import { Copy, Plus, RotateCcw, Save, Sparkles, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { ExportActions } from '@/components/export-actions';
+import { InputPageHeader } from '@/components/input-page-header';
 import {
     K3MobileActionRow,
     K3MobileFilterCard,
@@ -24,12 +17,12 @@ import {
 } from '@/components/operasi/filter-select';
 import { ProjectPullButton } from '@/components/pengusahaan/project-pull-button';
 import type { ProjectPull } from '@/components/pengusahaan/project-pull-button';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { confirmAction, confirmDiscard } from '@/lib/confirm-dialog';
+import { dashboard } from '@/routes';
 import k3Pengusahaan from '@/routes/k3/pengusahaan';
 import { pdf as k3PengusahaanPdf } from '@/routes/k3/pengusahaan';
 import k3PengusahaanEmergencyFacility from '@/routes/k3/pengusahaan/emergency-facility';
@@ -637,46 +630,15 @@ export default function PengusahaanEmergencyFacilityPage(props: Props) {
 
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 {/* Header bar */}
-                <div className="no-print flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex items-center gap-3">
-                        <Button
-                            variant="outline"
-                            size="icon"
-                            onClick={() =>
-                                router.get(k3Pengusahaan.index('input').url)
-                            }
-                            title="Kembali ke Input K3"
-                        >
-                            <ArrowLeft className="size-4" />
-                        </Button>
-                        <div>
-                            <div className="flex items-center gap-2">
-                                <h1 className="text-xl font-bold text-foreground">
-                                    Pemeriksaan Emergency Facility
-                                </h1>
-                                <Badge
-                                    variant="outline"
-                                    className="border-primary/30 bg-primary/10 text-primary"
-                                >
-                                    {unit.name}
-                                </Badge>
-                                <Badge
-                                    variant="secondary"
-                                    className="font-bold"
-                                >
-                                    {filters.periode}
-                                </Badge>
-                                <Badge variant="outline" className="text-xs">
-                                    {monthName} {filters.year}
-                                </Badge>
-                            </div>
-                            <p className="text-xs text-muted-foreground">
-                                Akses 2 — Matriks kesiapan fasilitas darurat per
-                                periode mingguan (M1-M4) & Bulanan.
-                            </p>
-                        </div>
-                    </div>
-                </div>
+                <InputPageHeader
+                    back={k3Pengusahaan.index('input')}
+                    backLabel="Kembali ke Input K3"
+                    title="Pemeriksaan Emergency Facility"
+                    unit={unit.name}
+                    period={`${filters.periode} · ${monthName} ${filters.year}`}
+                    saved={has_saved}
+                    dirty={dirty}
+                />
 
                 {/* Filter & Period Tabs */}
                 <Card className="no-print p-3">
@@ -1350,3 +1312,14 @@ function GroupRowsSection({
         </>
     );
 }
+
+PengusahaanEmergencyFacilityPage.layout = {
+    breadcrumbs: [
+        { title: 'Dashboard', href: dashboard() },
+        { title: 'Input K3 & Keamanan', href: k3Pengusahaan.index('input') },
+        {
+            title: 'Pemeriksaan Emergency Facility',
+            href: k3PengusahaanEmergencyFacility.index(),
+        },
+    ],
+};

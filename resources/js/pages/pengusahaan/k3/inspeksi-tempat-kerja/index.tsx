@@ -1,6 +1,5 @@
 import { Head, router } from '@inertiajs/react';
 import {
-    ArrowLeft,
     Building2,
     CheckCircle2,
     RotateCcw,
@@ -12,6 +11,7 @@ import {
 import React, { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { ExportActions } from '@/components/export-actions';
+import { InputPageHeader } from '@/components/input-page-header';
 import {
     K3MobileActionRow,
     K3MobileFilterCard,
@@ -23,9 +23,9 @@ import {
     OPERASI_MONTHS,
     OperasiSelect,
 } from '@/components/operasi/filter-select';
+import { K3Kop } from '@/components/pengusahaan/k3-kop';
 import { ProjectPullButton } from '@/components/pengusahaan/project-pull-button';
 import type { ProjectPull } from '@/components/pengusahaan/project-pull-button';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -39,6 +39,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { confirmAction, confirmDiscard } from '@/lib/confirm-dialog';
+import { dashboard } from '@/routes';
 import k3Pengusahaan from '@/routes/k3/pengusahaan';
 import { pdf as k3PengusahaanPdf } from '@/routes/k3/pengusahaan';
 import k3PengusahaanInspeksiTempatKerja from '@/routes/k3/pengusahaan/inspeksi-tempat-kerja';
@@ -618,51 +619,20 @@ export default function PengusahaanInspeksiTempatKerjaPage(props: Props) {
     }
 
     return (
-        <div className="space-y-6 p-4 sm:p-6 lg:p-8">
+        <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
             <style>{PRINT_CSS}</style>
             <Head title={`Inspeksi Tempat Kerja - ${unit.name}`} />
 
             {/* TOP BAR */}
-            <div className="no-print flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-center gap-3">
-                    <Button
-                        variant="outline"
-                        size="icon"
-                        className="size-9 shrink-0"
-                        onClick={() =>
-                            router.get(k3Pengusahaan.index('input').url)
-                        }
-                    >
-                        <ArrowLeft className="size-4" />
-                    </Button>
-                    <div>
-                        <div className="flex items-center gap-2">
-                            <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-                                Inspeksi Tempat Kerja
-                            </h1>
-                            <Badge
-                                variant={has_saved ? 'default' : 'outline'}
-                                className={
-                                    has_saved
-                                        ? 'bg-emerald-600'
-                                        : 'border-amber-500 text-amber-600'
-                                }
-                            >
-                                {has_saved ? 'Tersimpan' : 'Draft'}
-                            </Badge>
-                            {dirty && (
-                                <Badge variant="secondary">
-                                    Belum Disimpan
-                                </Badge>
-                            )}
-                        </div>
-                        <p className="text-xs text-muted-foreground sm:text-sm">
-                            Formulir Checklist Inspeksi Tempat Kerja dan
-                            Fasilitas (SMT-FM-AK3-12-01).
-                        </p>
-                    </div>
-                </div>
-            </div>
+            <InputPageHeader
+                back={k3Pengusahaan.index('input')}
+                backLabel="Kembali ke Input K3"
+                title="Inspeksi Tempat Kerja"
+                unit={unit.name}
+                period={`${monthName} ${filters.year}`}
+                saved={has_saved}
+                dirty={dirty}
+            />
 
             {/* FILTER BAR */}
             <Card className="no-print border border-border p-3 shadow-xs">
@@ -795,112 +765,18 @@ export default function PengusahaanInspeksiTempatKerjaPage(props: Props) {
 
             {/* PRINT CONTAINER */}
             <div className="print-container rounded-lg border border-border bg-card p-4 text-card-foreground shadow-xs sm:p-6">
-                <div className="relative rounded border-2 border-black p-3 dark:border-border">
-                    <div className="absolute top-3 left-3 flex items-center">
-                        <img
-                            src="/logo/sidebar-logo.png"
-                            alt="PLN"
-                            className="max-h-12 object-contain"
-                            onError={(e) => {
-                                (e.target as HTMLElement).style.display =
-                                    'none';
-                            }}
-                        />
-                    </div>
-                    <div className="absolute top-3 right-3 flex items-center">
-                        <img
-                            src="/logo/k3.png"
-                            alt="K3"
-                            className="max-h-12 object-contain"
-                            onError={(e) => {
-                                (e.target as HTMLElement).style.display =
-                                    'none';
-                            }}
-                        />
-                    </div>
-                    <div className="px-16 text-center">
-                        <div className="text-xs font-black tracking-wide text-foreground sm:text-sm">
-                            PT. PLN NUSANTARA POWER
-                        </div>
-                        <div className="text-[11px] font-bold tracking-wider text-foreground sm:text-xs">
-                            UNIT PEMBANGKITAN KENDARI
-                        </div>
-                        <div className="text-[10px] font-semibold text-foreground uppercase sm:text-[11px]">
-                            UNIT LAYANAN {unit.name}
-                        </div>
-                    </div>
-                </div>
-
-                <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_260px] sm:items-stretch">
-                    <div className="flex items-center justify-center border-2 border-black p-2.5 text-center dark:border-border">
-                        <h2 className="text-xs font-black tracking-wide text-foreground uppercase sm:text-sm">
-                            FORMULIR CHECKLIST INSPEKSI TEMPAT KERJA DAN
-                            FASILITAS
-                        </h2>
-                    </div>
-                    <div className="border-2 border-black text-[10px] sm:text-[11px] dark:border-border">
-                        <div className="grid grid-cols-[85px_1fr] border-b border-black dark:border-border">
-                            <div className="border-r border-black p-1 font-bold dark:border-border">
-                                No. Dokumen
-                            </div>
-                            <div className="p-1 font-semibold">
-                                {can_write ? (
-                                    <input
-                                        type="text"
-                                        value={noDokumen}
-                                        onChange={(e) => {
-                                            setNoDokumen(e.target.value);
-                                            setDirty(true);
-                                        }}
-                                        className="w-full bg-transparent font-semibold focus:outline-none"
-                                    />
-                                ) : (
-                                    noDokumen
-                                )}
-                            </div>
-                        </div>
-                        <div className="grid grid-cols-[85px_1fr] border-b border-black dark:border-border">
-                            <div className="border-r border-black p-1 font-bold dark:border-border">
-                                Revisi
-                            </div>
-                            <div className="p-1 font-semibold">
-                                {can_write ? (
-                                    <input
-                                        type="text"
-                                        value={revisi}
-                                        onChange={(e) => {
-                                            setRevisi(e.target.value);
-                                            setDirty(true);
-                                        }}
-                                        className="w-full bg-transparent font-semibold focus:outline-none"
-                                    />
-                                ) : (
-                                    revisi
-                                )}
-                            </div>
-                        </div>
-                        <div className="grid grid-cols-[85px_1fr]">
-                            <div className="border-r border-black p-1 font-bold dark:border-border">
-                                Tanggal
-                            </div>
-                            <div className="p-1 font-semibold">
-                                {can_write ? (
-                                    <input
-                                        type="text"
-                                        value={tanggalDokumen}
-                                        onChange={(e) => {
-                                            setTanggalDokumen(e.target.value);
-                                            setDirty(true);
-                                        }}
-                                        className="w-full bg-transparent font-semibold focus:outline-none"
-                                    />
-                                ) : (
-                                    tanggalDokumen
-                                )}
-                            </div>
-                        </div>
-                    </div>
-                </div>
+                <K3Kop
+                    unitName={unit.name}
+                    unitLine={`UNIT LAYANAN ${unit.name}`}
+                    title="FORMULIR CHECKLIST INSPEKSI TEMPAT KERJA DAN FASILITAS"
+                    canWrite={can_write}
+                    onEdit={() => setDirty(true)}
+                    document={[
+                        ['No. Dokumen', noDokumen, setNoDokumen],
+                        ['Revisi', revisi, setRevisi],
+                        ['Tanggal', tanggalDokumen, setTanggalDokumen],
+                    ]}
+                />
 
                 {/* Inspection Info section */}
                 <div className="mt-3 mb-3 grid grid-cols-1 gap-4 border border-black p-2 text-[10px] font-semibold sm:grid-cols-2 sm:text-[11px] dark:border-border">
@@ -1203,3 +1079,14 @@ export default function PengusahaanInspeksiTempatKerjaPage(props: Props) {
         </div>
     );
 }
+
+PengusahaanInspeksiTempatKerjaPage.layout = {
+    breadcrumbs: [
+        { title: 'Dashboard', href: dashboard() },
+        { title: 'Input K3 & Keamanan', href: k3Pengusahaan.index('input') },
+        {
+            title: 'Inspeksi Tempat Kerja',
+            href: k3PengusahaanInspeksiTempatKerja.index(),
+        },
+    ],
+};

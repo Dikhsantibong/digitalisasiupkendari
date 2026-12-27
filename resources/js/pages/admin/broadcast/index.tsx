@@ -134,10 +134,21 @@ type Scheduler = {
     cron: string;
 };
 
+/** The weather of the block [[blok:cuaca]], read at the coordinates of Lokasi Absensi. */
+type Weather = {
+    configured: boolean;
+    /** null = not asked yet. */
+    working: boolean | null;
+    checked_at: string | null;
+    error: string | null;
+    units_without_location: string[];
+};
+
 type Props = {
     tab: TabKey;
     gateway: Gateway;
     scheduler: Scheduler;
+    weather: Weather;
     templates: Template[];
     targets: Target[];
     schedules: Schedule[];
@@ -259,6 +270,7 @@ export default function BroadcastPage(props: Props) {
                 <GatewayCard
                     gateway={props.gateway}
                     scheduler={props.scheduler}
+                    weather={props.weather}
                 />
                 {!props.scheduler.running && (
                     <SchedulerWarning scheduler={props.scheduler} />
@@ -347,9 +359,11 @@ function SchedulerWarning({ scheduler }: { scheduler: Scheduler }) {
 function GatewayCard({
     gateway: initial,
     scheduler,
+    weather,
 }: {
     gateway: Gateway;
     scheduler: Scheduler;
+    weather: Weather;
 }) {
     const [gateway, setGateway] = useState(initial);
     const [checking, setChecking] = useState(false);
@@ -435,6 +449,7 @@ function GatewayCard({
                     )}
                 </div>
             ))}
+            <WeatherBox weather={weather} />
             {gateway.driver === 'fonnte' && (
                 <Button
                     type="button"
@@ -450,6 +465,54 @@ function GatewayCard({
                     )}
                     Cek koneksi
                 </Button>
+            )}
+        </div>
+    );
+}
+
+function WeatherBox({ weather }: { weather: Weather }) {
+    const missing = weather.units_without_location;
+
+    return (
+        <div className="min-w-48 rounded-md border border-border px-3 py-2">
+            <div className="text-xs font-medium text-muted-foreground">
+                Data cuaca
+            </div>
+            <div className="mt-1 flex items-center gap-2 text-sm">
+                {!weather.configured ? (
+                    <StatusBadge tone="neutral">Belum diatur</StatusBadge>
+                ) : weather.working === null ? (
+                    <StatusBadge tone="info">Diatur</StatusBadge>
+                ) : weather.working ? (
+                    <StatusBadge tone="success">Aktif</StatusBadge>
+                ) : (
+                    <StatusBadge tone="danger">Bermasalah</StatusBadge>
+                )}
+                {weather.configured && (
+                    <span className="text-muted-foreground">OpenWeather</span>
+                )}
+            </div>
+            {weather.checked_at && (
+                <div className="mt-1 text-xs text-muted-foreground">
+                    Terakhir diambil {weather.checked_at}
+                </div>
+            )}
+            {!weather.configured && (
+                <div className="mt-1 max-w-64 text-xs text-muted-foreground">
+                    Isi OPENWEATHER_API_KEY di .env server. Sebelum itu pesan
+                    terkirim tanpa cuaca.
+                </div>
+            )}
+            {weather.error && (
+                <div className="mt-1 max-w-64 text-xs text-destructive">
+                    {weather.error}
+                </div>
+            )}
+            {weather.configured && missing.length > 0 && (
+                <div className="mt-1 max-w-64 text-xs text-muted-foreground">
+                    Titik koordinat belum diatur di Lokasi Absensi:{' '}
+                    {missing.join(', ')}
+                </div>
             )}
         </div>
     );

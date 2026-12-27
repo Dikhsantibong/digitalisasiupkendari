@@ -1,15 +1,8 @@
 import { Head, router } from '@inertiajs/react';
-import {
-    ArrowLeft,
-    HardHat,
-    Plus,
-    RotateCcw,
-    Save,
-    Shield,
-    Trash2,
-} from 'lucide-react';
+import { HardHat, Plus, RotateCcw, Save, Shield, Trash2 } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
 import { ExportActions } from '@/components/export-actions';
+import { InputPageHeader } from '@/components/input-page-header';
 import {
     K3MobileFilterCard,
     K3MobileHeader,
@@ -21,11 +14,12 @@ import {
     OPERASI_MONTHS,
     OperasiSelect,
 } from '@/components/operasi/filter-select';
-import { Badge } from '@/components/ui/badge';
+import { K3Kop } from '@/components/pengusahaan/k3-kop';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { dashboard } from '@/routes';
 import k3Pengusahaan from '@/routes/k3/pengusahaan';
 import { pdf as k3PengusahaanPdf } from '@/routes/k3/pengusahaan';
 import k3PengusahaanInventarisApd from '@/routes/k3/pengusahaan/inventaris-apd';
@@ -441,55 +435,21 @@ export default function PengusahaanInventarisApdPage(props: Props) {
     }
 
     return (
-        <div className="space-y-6 p-6">
+        <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
             <style>{PRINT_CSS}</style>
 
             <Head title={`Inventaris APD — ${unit.name}`} />
 
             {/* Back Button & Header Bar */}
-            <div className="no-print flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-center gap-3">
-                    <Button
-                        variant="outline"
-                        size="icon"
-                        onClick={() =>
-                            router.get(
-                                k3Pengusahaan.index({ section: 'input' }).url,
-                            )
-                        }
-                        title="Kembali ke Menu Input K3"
-                    >
-                        <ArrowLeft className="size-4" />
-                    </Button>
-                    <div>
-                        <div className="flex items-center gap-2">
-                            <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-                                Inventaris Alat Pelindung Diri
-                            </h1>
-                            {has_saved ? (
-                                <Badge
-                                    variant="secondary"
-                                    className="border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
-                                >
-                                    Tersimpan
-                                </Badge>
-                            ) : (
-                                <Badge
-                                    variant="outline"
-                                    className="border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300"
-                                >
-                                    Draft
-                                </Badge>
-                            )}
-                        </div>
-                        <p className="text-sm text-muted-foreground">
-                            Inventaris dan pemantauan kondisi kesiapan alat
-                            pelindung diri utama dan pelengkap
-                            (SMT-FM-AK3-01.01).
-                        </p>
-                    </div>
-                </div>
-            </div>
+            <InputPageHeader
+                back={k3Pengusahaan.index('input')}
+                backLabel="Kembali ke Input K3"
+                title="Inventaris Alat Pelindung Diri"
+                unit={unit.name}
+                period={`${monthName} ${filters.year}`}
+                saved={has_saved}
+                dirty={dirty}
+            />
 
             {/* Filter Card & Badges */}
             <Card className="no-print p-3">
@@ -591,132 +551,19 @@ export default function PengusahaanInventarisApdPage(props: Props) {
             {/* Printable container (A4 Portrait) */}
             <div className="print-container overflow-hidden rounded-md border border-border bg-card p-6 shadow-xs">
                 {/* KOP Dokumen Resmi Kembar Logo PLN & Lambang K3 */}
-                <div className="apd-header-box relative rounded border-2 border-black p-4 dark:border-border">
-                    {/* Logo PLN Kiri */}
-                    <div className="absolute top-4 left-4 flex items-center">
-                        <img
-                            src="/logo/sidebar-logo.png"
-                            alt="PLN Nusantara Power"
-                            className="max-h-12 object-contain"
-                            onError={(e) => {
-                                (e.target as HTMLElement).style.display =
-                                    'none';
-                            }}
-                        />
-                    </div>
-
-                    {/* Lambang K3 Kanan */}
-                    <div className="absolute top-4 right-4 flex items-center">
-                        <img
-                            src="/logo/k3.png"
-                            alt="Logo K3"
-                            className="max-h-12 object-contain"
-                            onError={(e) => {
-                                (e.target as HTMLElement).style.display =
-                                    'none';
-                            }}
-                        />
-                    </div>
-
-                    {/* Teks Instansi Tengah */}
-                    <div className="px-20 text-center">
-                        <div className="text-xs font-extrabold tracking-wide text-foreground uppercase sm:text-sm">
-                            PT. PLN NUSANTARA POWER
-                        </div>
-                        <div className="text-[11px] font-bold text-foreground uppercase sm:text-xs">
-                            UNIT PEMBANGKITAN KENDARI
-                        </div>
-                        <div className="text-[11px] font-bold text-foreground uppercase sm:text-xs">
-                            UNIT LAYANAN{' '}
-                            {unit.name.toUpperCase().startsWith('ULPLTD') ||
-                            unit.name.toUpperCase().startsWith('UP')
-                                ? unit.name.toUpperCase()
-                                : `PUSAT LISTRIK TENAGA DIESEL ${unit.name.toUpperCase()}`}
-                        </div>
-                    </div>
-
-                    {/* Garis Pemisah */}
-                    <div className="my-2.5 border-b-2 border-black dark:border-border" />
-
-                    {/* Judul Dokumen & Kotak Metadata Formulir */}
-                    <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
-                        <div className="flex-1 text-center sm:pl-24">
-                            <h2 className="text-sm font-black tracking-wider text-foreground uppercase sm:text-base">
-                                INVENTARIS ALAT PELINDUNG DIRI
-                            </h2>
-                            <div className="text-[10px] font-bold text-muted-foreground uppercase sm:text-[11px]">
-                                PERIODE: BULAN {monthName.toUpperCase()}{' '}
-                                {filters.year}
-                            </div>
-                        </div>
-
-                        {/* Kotak Metadata SMT-FM-AK3-01.01 */}
-                        <div className="w-52 border border-black text-[9px] sm:w-56 sm:text-[10px] dark:border-border">
-                            <div className="flex border-b border-black dark:border-border">
-                                <div className="w-24 border-r border-black bg-muted/30 px-2 py-0.5 font-semibold dark:border-border">
-                                    No. Dokumen
-                                </div>
-                                <div className="flex-1 px-2 py-0.5 font-mono">
-                                    {can_write ? (
-                                        <input
-                                            type="text"
-                                            value={noDokumen}
-                                            onChange={(e) => {
-                                                setNoDokumen(e.target.value);
-                                                setDirty(true);
-                                            }}
-                                            className="w-full bg-transparent focus:outline-none"
-                                        />
-                                    ) : (
-                                        noDokumen
-                                    )}
-                                </div>
-                            </div>
-                            <div className="flex border-b border-black dark:border-border">
-                                <div className="w-24 border-r border-black bg-muted/30 px-2 py-0.5 font-semibold dark:border-border">
-                                    Revisi
-                                </div>
-                                <div className="flex-1 px-2 py-0.5 font-mono">
-                                    {can_write ? (
-                                        <input
-                                            type="text"
-                                            value={revisi}
-                                            onChange={(e) => {
-                                                setRevisi(e.target.value);
-                                                setDirty(true);
-                                            }}
-                                            className="w-full bg-transparent focus:outline-none"
-                                        />
-                                    ) : (
-                                        revisi
-                                    )}
-                                </div>
-                            </div>
-                            <div className="flex">
-                                <div className="w-24 border-r border-black bg-muted/30 px-2 py-0.5 font-semibold dark:border-border">
-                                    Tanggal
-                                </div>
-                                <div className="flex-1 px-2 py-0.5 font-mono">
-                                    {can_write ? (
-                                        <input
-                                            type="text"
-                                            value={tanggalDokumen}
-                                            onChange={(e) => {
-                                                setTanggalDokumen(
-                                                    e.target.value,
-                                                );
-                                                setDirty(true);
-                                            }}
-                                            className="w-full bg-transparent focus:outline-none"
-                                        />
-                                    ) : (
-                                        tanggalDokumen
-                                    )}
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+                <K3Kop
+                    className="apd-header-box"
+                    unitName={unit.name}
+                    title="INVENTARIS ALAT PELINDUNG DIRI"
+                    subtitle={`PERIODE: BULAN ${monthName.toUpperCase()} ${filters.year}`}
+                    canWrite={can_write}
+                    onEdit={() => setDirty(true)}
+                    document={[
+                        ['No. Dokumen', noDokumen, setNoDokumen],
+                        ['Revisi', revisi, setRevisi],
+                        ['Tanggal', tanggalDokumen, setTanggalDokumen],
+                    ]}
+                />
 
                 {/* Table Content */}
                 <div className="mt-4 overflow-x-auto">
@@ -1016,3 +863,14 @@ export default function PengusahaanInventarisApdPage(props: Props) {
         </div>
     );
 }
+
+PengusahaanInventarisApdPage.layout = {
+    breadcrumbs: [
+        { title: 'Dashboard', href: dashboard() },
+        { title: 'Input K3 & Keamanan', href: k3Pengusahaan.index('input') },
+        {
+            title: 'Inventaris Alat Pelindung Diri',
+            href: k3PengusahaanInventarisApd.index(),
+        },
+    ],
+};

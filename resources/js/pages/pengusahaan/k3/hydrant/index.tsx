@@ -19,6 +19,8 @@ import { ProjectPullButton } from '@/components/pengusahaan/project-pull-button'
 import type { ProjectPull } from '@/components/pengusahaan/project-pull-button';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { dashboard } from '@/routes';
+import k3Pengusahaan from '@/routes/k3/pengusahaan';
 import k3PengusahaanHydrant from '@/routes/k3/pengusahaan/hydrant';
 import type { IdName } from '@/types';
 
@@ -505,8 +507,6 @@ export default function PengusahaanHydrantPage({
         <K3Sheet
             page="hydrant"
             title="Pemeriksaan Hydrant"
-            formCode="SMT-FM-AK3-12.06"
-            description="Pemeriksaan berkala kondisi hose, nozzle, box hydrant, dan tekanan air"
             docTitle="PEMERIKSAAN HYDRANT"
             unit={unit}
             filters={filters}
@@ -559,3 +559,11 @@ export default function PengusahaanHydrantPage({
         />
     );
 }
+
+PengusahaanHydrantPage.layout = {
+    breadcrumbs: [
+        { title: 'Dashboard', href: dashboard() },
+        { title: 'Input K3 & Keamanan', href: k3Pengusahaan.index('input') },
+        { title: 'Pemeriksaan Hydrant', href: k3PengusahaanHydrant.index() },
+    ],
+};

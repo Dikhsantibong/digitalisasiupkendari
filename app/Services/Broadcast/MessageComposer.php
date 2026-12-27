@@ -4,6 +4,7 @@ namespace App\Services\Broadcast;
 
 use App\Models\BroadcastTemplate;
 use App\Services\Broadcast\Blocks\BroadcastBlock;
+use App\Services\Broadcast\Blocks\CuacaBlock;
 use App\Services\Broadcast\Blocks\DataEngineBlock;
 use App\Services\Broadcast\Blocks\StatusMesinBlock;
 use App\Support\Indonesian;
@@ -24,6 +25,7 @@ class MessageComposer
     public const BLOCKS = [
         StatusMesinBlock::class,
         DataEngineBlock::class,
+        CuacaBlock::class,
     ];
 
     /**

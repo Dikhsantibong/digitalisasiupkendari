@@ -2,6 +2,7 @@ import { Head, router, useForm } from '@inertiajs/react';
 import { FileText, Plus, Save, Trash2, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { ConfirmDeleteDialog } from '@/components/confirm-delete-dialog';
+import { InputPageHeader } from '@/components/input-page-header';
 import {
     K3InputExportButtons,
     K3MobilePdfButton,
@@ -16,7 +17,6 @@ import {
     OPERASI_MONTHS,
     OperasiSelect,
 } from '@/components/operasi/filter-select';
-import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
@@ -369,20 +369,25 @@ export default function K3Attachments({
         <>
             <Head title="Input K3 — Lampiran" />
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
-                <PageHeader
+                <InputPageHeader
+                    back={k3Input.index()}
+                    backLabel="Kembali ke Input K3"
                     title="Lampiran K3"
-                    description="Unggah dokumen/foto pendukung per periode (JPG/PNG/PDF, maks 10MB). Tersimpan di storage, bukan blob."
+                    unit={
+                        options.units.find((u) => u.id === filters.unit_id)
+                            ?.name
+                    }
+                    period={`${OPERASI_MONTHS[filters.month - 1]} ${filters.year}`}
+                    hint="Unggah berkas JPG, PNG, atau PDF, maksimal 10 MB."
                     actions={
-                        <div className="flex flex-wrap gap-2">
-                            <K3InputExportButtons
-                                input="attachments"
-                                query={{
-                                    unit_id: filters.unit_id,
-                                    month: filters.month,
-                                    year: filters.year,
-                                }}
-                            />
-                        </div>
+                        <K3InputExportButtons
+                            input="attachments"
+                            query={{
+                                unit_id: filters.unit_id,
+                                month: filters.month,
+                                year: filters.year,
+                            }}
+                        />
                     }
                 />
 
@@ -549,6 +554,7 @@ export default function K3Attachments({
 K3Attachments.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard() },
+        { title: 'Input K3 & Keamanan', href: k3Input.index() },
         { title: 'Lampiran K3', href: attachment.index() },
     ],
 };

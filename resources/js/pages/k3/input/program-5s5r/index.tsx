@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { InputDraftNotice } from '@/components/input-draft-notice';
+import { InputPageHeader } from '@/components/input-page-header';
 import { ChoiceChips } from '@/components/mobile/choice-chips';
 import {
     EntryBadge,
@@ -28,7 +29,6 @@ import {
     OPERASI_MONTHS,
     OperasiSelect,
 } from '@/components/operasi/filter-select';
-import { PageHeader } from '@/components/page-header';
 import { PdmCellSelect } from '@/components/pdm/cell-select';
 import { StatusBadge } from '@/components/status-badge';
 import { Badge } from '@/components/ui/badge';
@@ -36,6 +36,7 @@ import { Button } from '@/components/ui/button';
 import { FilePreviewThumb } from '@/components/ui/file-preview-thumb';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { SheetKop } from '@/components/up-kendari/sheet-page-header';
 import { useInputDraft } from '@/hooks/use-input-draft';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import { usePermissions } from '@/hooks/use-permissions';
@@ -1004,23 +1005,18 @@ export default function K3Program5s5rInput({
         <>
             <Head title={`Program 5S 5R K3 & Keamanan - ${unit.name}`} />
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
-                <PageHeader
+                <InputPageHeader
+                    back={can('k3.input.view') ? k3Input.index() : undefined}
+                    backLabel="Kembali ke Input K3"
                     title="Program 5S 5R K3 & Keamanan"
-                    description={`Pelaksanaan Ringkas, Rapi, Resik, Rawat, Rajin 1 kali sehari — ${unit.name} · ${periodLabel} (otomatis masuk ke Rekap 5S5R & Laporan K3).`}
+                    unit={unit.name}
+                    period={periodLabel}
+                    hint="Diisi 1 kali sehari; otomatis masuk ke Rekap 5S5R & Laporan K3."
                     actions={
-                        <div className="flex flex-wrap gap-2">
-                            {can('k3.input.view') && (
-                                <Button
-                                    variant="outline"
-                                    onClick={() =>
-                                        router.get(k3Input.index().url)
-                                    }
-                                >
-                                    Kembali
-                                </Button>
-                            )}
+                        <>
                             {can(['k3.input.view', 'k3.laporan.view']) && (
                                 <Button
+                                    size="sm"
                                     variant="outline"
                                     onClick={() =>
                                         router.get(
@@ -1041,6 +1037,7 @@ export default function K3Program5s5rInput({
                                 </Button>
                             )}
                             <Button
+                                size="sm"
                                 variant="outline"
                                 onClick={handleExportExcel}
                                 disabled={exportingExcel}
@@ -1050,6 +1047,7 @@ export default function K3Program5s5rInput({
                                 {exportingExcel ? 'Mengunduh…' : 'Excel'}
                             </Button>
                             <Button
+                                size="sm"
                                 variant="outline"
                                 onClick={() =>
                                     window.open(pdfUrl(false), '_blank')
@@ -1061,6 +1059,7 @@ export default function K3Program5s5rInput({
                             </Button>
                             {can_write && (
                                 <Button
+                                    size="sm"
                                     onClick={() => save()}
                                     disabled={saving || !dirty}
                                     className="gap-1.5"
@@ -1069,7 +1068,7 @@ export default function K3Program5s5rInput({
                                     {saving ? 'Menyimpan…' : 'Simpan'}
                                 </Button>
                             )}
-                        </div>
+                        </>
                     }
                 />
                 <InputDraftNotice draft={draft} />
@@ -1244,27 +1243,26 @@ export default function K3Program5s5rInput({
                 </div>
 
                 {/* Kop Surat */}
-                <div className="rounded-md border border-border bg-muted/10 p-4 text-center">
-                    <div className="text-xs font-bold tracking-wider text-muted-foreground uppercase">
-                        Jasa Pendukung Teknik 6 Site UP Kendari
-                    </div>
-                    <div className="text-sm font-semibold text-foreground uppercase">
-                        {unit.name}
-                    </div>
-                    <div className="text-xs text-muted-foreground uppercase">
-                        Laporan Project
-                    </div>
-                    <div className="mt-0.5 text-base font-bold tracking-tight text-foreground uppercase">
-                        Jadwal Program 5S 5R K3 &amp; Keamanan
-                    </div>
-                    <div className="mt-1 flex flex-wrap items-center justify-center gap-2 text-xs text-muted-foreground">
-                        <span>Periode {periodLabel}</span>
-                        {activeSlot && (
-                            <Badge variant="default" className="text-xs">
-                                {activeSlot.weekday}, {activeSlot.date_label} —
-                                Minggu ke-{activeSlot.minggu}
-                            </Badge>
-                        )}
+                <div className="overflow-hidden rounded-md border border-border bg-card">
+                    <SheetKop
+                        lines={[
+                            'Jasa Pendukung Teknik 6 Site UP Kendari',
+                            unit.name,
+                            'Laporan Project',
+                            'Jadwal Program 5S 5R K3 & Keamanan',
+                        ]}
+                    />
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs font-semibold text-foreground">
+                        <div className="flex flex-wrap items-center gap-3">
+                            <span>Periode {periodLabel}</span>
+                            {activeSlot && (
+                                <Badge variant="default" className="text-xs">
+                                    {activeSlot.weekday},{' '}
+                                    {activeSlot.date_label} — Minggu ke-
+                                    {activeSlot.minggu}
+                                </Badge>
+                            )}
+                        </div>
                         {can_write && activeSlot && (
                             <Button
                                 type="button"

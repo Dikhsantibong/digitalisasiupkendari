@@ -1,6 +1,5 @@
 import { Head, router } from '@inertiajs/react';
 import {
-    ArrowLeft,
     Cctv,
     CheckCircle2,
     Eye,
@@ -12,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { ExportActions } from '@/components/export-actions';
+import { InputPageHeader } from '@/components/input-page-header';
 import {
     K3MobileActionRow,
     K3MobileFilterCard,
@@ -25,13 +25,14 @@ import {
     OperasiSelect,
 } from '@/components/operasi/filter-select';
 import { dmyToIso, isoToDmy } from '@/components/pengusahaan/k3-cells';
+import { K3Kop } from '@/components/pengusahaan/k3-kop';
 import { ProjectPullButton } from '@/components/pengusahaan/project-pull-button';
 import type { ProjectPull } from '@/components/pengusahaan/project-pull-button';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { dashboard } from '@/routes';
 import k3Pengusahaan from '@/routes/k3/pengusahaan';
 import { pdf as k3PengusahaanPdf } from '@/routes/k3/pengusahaan';
 import k3PengusahaanLaporanCctv from '@/routes/k3/pengusahaan/laporan-cctv';
@@ -489,55 +490,21 @@ export default function PengusahaanLaporanCctvPage(props: Props) {
     }
 
     return (
-        <div className="space-y-6 p-6">
+        <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
             <style>{PRINT_CSS}</style>
 
             <Head title={`Laporan Kondisi CCTV — ${unit.name}`} />
 
             {/* Back Button & Header Bar */}
-            <div className="no-print flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-center gap-3">
-                    <Button
-                        variant="outline"
-                        size="icon"
-                        onClick={() =>
-                            router.get(
-                                k3Pengusahaan.index({ section: 'input' }).url,
-                            )
-                        }
-                        title="Kembali ke Menu Input K3"
-                    >
-                        <ArrowLeft className="size-4" />
-                    </Button>
-                    <div>
-                        <div className="flex items-center gap-2">
-                            <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-                                Laporan Kondisi CCTV
-                            </h1>
-                            {has_saved ? (
-                                <Badge
-                                    variant="secondary"
-                                    className="border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
-                                >
-                                    Tersimpan
-                                </Badge>
-                            ) : (
-                                <Badge
-                                    variant="outline"
-                                    className="border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300"
-                                >
-                                    Draft
-                                </Badge>
-                            )}
-                        </div>
-                        <p className="text-sm text-muted-foreground">
-                            Laporan kondisi fisik, visual, dan pemantauan kamera
-                            pengawas CCTV di area unit pembangkit
-                            (SMT-FM-AK3-14.01).
-                        </p>
-                    </div>
-                </div>
-            </div>
+            <InputPageHeader
+                back={k3Pengusahaan.index('input')}
+                backLabel="Kembali ke Input K3"
+                title="Laporan Kondisi CCTV"
+                unit={unit.name}
+                period={`${monthName} ${filters.year}`}
+                saved={has_saved}
+                dirty={dirty}
+            />
 
             {/* Filter Card & Summary Stats */}
             <Card className="no-print p-3">
@@ -641,7 +608,7 @@ export default function PengusahaanLaporanCctvPage(props: Props) {
 
                 {/* Quick actions for Security Commander */}
                 {can_write && (
-                    <div className="mt-4 flex flex-wrap items-center gap-2 border-t pt-3">
+                    <div className="flex flex-wrap items-center gap-2 border-t pt-3">
                         <Button
                             type="button"
                             variant="secondary"
@@ -671,129 +638,19 @@ export default function PengusahaanLaporanCctvPage(props: Props) {
             {/* Printable Container (A4 Portrait matches original scan) */}
             <div className="print-container overflow-hidden rounded-md border border-border bg-card p-6 shadow-xs">
                 {/* Header KOP Dokumen Resmi Kembar Logo PLN & Lambang K3 */}
-                <div className="cctv-header-box relative rounded border-2 border-black p-4 dark:border-border">
-                    {/* Logo PLN Kiri */}
-                    <div className="absolute top-4 left-4 flex items-center">
-                        <img
-                            src="/logo/sidebar-logo.png"
-                            alt="PLN Nusantara Power"
-                            className="max-h-12 object-contain"
-                            onError={(e) => {
-                                (e.target as HTMLElement).style.display =
-                                    'none';
-                            }}
-                        />
-                    </div>
-
-                    {/* Lambang K3 Kanan */}
-                    <div className="absolute top-4 right-4 flex items-center">
-                        <img
-                            src="/logo/k3.png"
-                            alt="Logo K3"
-                            className="max-h-12 object-contain"
-                            onError={(e) => {
-                                (e.target as HTMLElement).style.display =
-                                    'none';
-                            }}
-                        />
-                    </div>
-
-                    {/* Teks Instansi Tengah */}
-                    <div className="px-24 text-center">
-                        <div className="text-xs font-extrabold tracking-wide text-foreground uppercase sm:text-sm">
-                            PT. PLN NUSANTARA POWER
-                        </div>
-                        <div className="text-[11px] font-bold text-foreground uppercase sm:text-xs">
-                            UNIT PEMBANGKITAN KENDARI
-                        </div>
-                        <div className="text-[11px] font-bold text-foreground uppercase sm:text-xs">
-                            UNIT LAYANAN{' '}
-                            {unit.name.toUpperCase().startsWith('ULPLTD') ||
-                            unit.name.toUpperCase().startsWith('UP')
-                                ? unit.name.toUpperCase()
-                                : `PUSAT LISTRIK TENAGA DIESEL ${unit.name.toUpperCase()}`}
-                        </div>
-                    </div>
-
-                    {/* Garis Pemisah */}
-                    <div className="my-2.5 border-b-2 border-black dark:border-border" />
-
-                    {/* Judul Dokumen & Kotak Metadata SMT-FM-AK3-14.01 */}
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="flex-1 text-left sm:pr-4">
-                            <h2 className="text-xs font-black tracking-wider text-foreground uppercase sm:text-sm">
-                                LAPORAN KONDISI CCTV PERIODE BULAN{' '}
-                                {monthName.toUpperCase()} TAHUN {filters.year}
-                            </h2>
-                        </div>
-
-                        {/* Kotak Metadata Dokumen */}
-                        <div className="w-full border border-black text-[9px] sm:w-64 sm:text-[10px] dark:border-border">
-                            <div className="flex border-b border-black dark:border-border">
-                                <div className="w-24 border-r border-black bg-muted/30 px-2 py-0.5 font-semibold dark:border-border">
-                                    No. dokumen
-                                </div>
-                                <div className="flex-1 px-2 py-0.5 font-mono">
-                                    {can_write ? (
-                                        <input
-                                            type="text"
-                                            value={noDokumen}
-                                            onChange={(e) => {
-                                                setNoDokumen(e.target.value);
-                                                setDirty(true);
-                                            }}
-                                            className="w-full bg-transparent focus:outline-none"
-                                        />
-                                    ) : (
-                                        noDokumen
-                                    )}
-                                </div>
-                            </div>
-                            <div className="flex border-b border-black dark:border-border">
-                                <div className="w-24 border-r border-black bg-muted/30 px-2 py-0.5 font-semibold dark:border-border">
-                                    No. revisi
-                                </div>
-                                <div className="flex-1 px-2 py-0.5 font-mono">
-                                    {can_write ? (
-                                        <input
-                                            type="text"
-                                            value={revisi}
-                                            onChange={(e) => {
-                                                setRevisi(e.target.value);
-                                                setDirty(true);
-                                            }}
-                                            className="w-full bg-transparent focus:outline-none"
-                                        />
-                                    ) : (
-                                        revisi
-                                    )}
-                                </div>
-                            </div>
-                            <div className="flex">
-                                <div className="w-24 border-r border-black bg-muted/30 px-2 py-0.5 font-semibold dark:border-border">
-                                    Tanggal
-                                </div>
-                                <div className="flex-1 px-2 py-0.5 font-mono">
-                                    {can_write ? (
-                                        <input
-                                            type="text"
-                                            value={tanggalDokumen}
-                                            onChange={(e) => {
-                                                setTanggalDokumen(
-                                                    e.target.value,
-                                                );
-                                                setDirty(true);
-                                            }}
-                                            className="w-full bg-transparent focus:outline-none"
-                                        />
-                                    ) : (
-                                        tanggalDokumen
-                                    )}
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+                <K3Kop
+                    className="cctv-header-box"
+                    unitName={unit.name}
+                    title="LAPORAN KONDISI CCTV"
+                    subtitle={`PERIODE BULAN ${monthName.toUpperCase()} TAHUN ${filters.year}`}
+                    canWrite={can_write}
+                    onEdit={() => setDirty(true)}
+                    document={[
+                        ['No. dokumen', noDokumen, setNoDokumen],
+                        ['No. revisi', revisi, setRevisi],
+                        ['Tanggal', tanggalDokumen, setTanggalDokumen],
+                    ]}
+                />
 
                 {/* Table Content */}
                 <div className="mt-4 overflow-x-auto">
@@ -1028,3 +885,14 @@ export default function PengusahaanLaporanCctvPage(props: Props) {
         </div>
     );
 }
+
+PengusahaanLaporanCctvPage.layout = {
+    breadcrumbs: [
+        { title: 'Dashboard', href: dashboard() },
+        { title: 'Input K3 & Keamanan', href: k3Pengusahaan.index('input') },
+        {
+            title: 'Laporan Kondisi CCTV',
+            href: k3PengusahaanLaporanCctv.index(),
+        },
+    ],
+};

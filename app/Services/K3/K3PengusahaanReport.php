@@ -2,6 +2,8 @@
 
 namespace App\Services\K3;
 
+use App\Http\Controllers\PublicMediaController;
+use App\Models\Holiday;
 use App\Models\K3PengusahaanAlatTanggapDarurat;
 use App\Models\K3PengusahaanAparApab;
 use App\Models\K3PengusahaanApat;
@@ -10,6 +12,7 @@ use App\Models\K3PengusahaanBukuTamu;
 use App\Models\K3PengusahaanCertificate;
 use App\Models\K3PengusahaanEmergencyFacility;
 use App\Models\K3PengusahaanEvaluasiPengujian;
+use App\Models\K3PengusahaanEvaluasiPengujianMeta;
 use App\Models\K3PengusahaanFireAlarm;
 use App\Models\K3PengusahaanHydrant;
 use App\Models\K3PengusahaanInspeksiRambu;
@@ -27,19 +30,26 @@ use App\Models\K3PengusahaanPemeriksaanP3k;
 use App\Models\K3PengusahaanTimeFrame;
 use App\Models\Unit;
 use App\Services\Reports\UlReportScope;
+use App\Support\Indonesian;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 /**
- * The content of the Laporan K3 & KAM: every Akses 2 —
- * Pengusahaan K3 input and formulir of a unit and month (pages/pengusahaan/k3),
- * each as a generic table section the report body (Blade) and its spreadsheet
- * grid both render. A section is portrait when narrow, landscape when wide.
+ * The content of the Laporan K3 & KAM: every Akses 2 — K3 input and formulir of
+ * a unit and month (pages/pengusahaan/k3), in the order of the menu, each as a
+ * generic table section that the report body (Blade), the PDF of its own menu
+ * and the spreadsheet grid render. Titles, columns, row order and the document
+ * box follow the input page; nothing is printed that the page does not store.
  *
- * Section shape: key, title, number (document no.), orientation, meta
- * (label => value lines above the table), head & rows (rows of cells
- * {t: text, c: colspan, r: rowspan, a: l|c|r, b: bold, s: section row, red: day
- * off, fill: marked cell}), filled (whether the form was filled) and note.
+ * Section shape: key, no, title, number (document no.), orientation, period
+ * (line under the title, null = the month), document (label => value lines of
+ * the kop: No. Dokumen, Revisi, Tanggal …), aside (lines of a kop without
+ * document box), meta (label => value lines above the table), head & rows (rows
+ * of cells {t: text, c: colspan, r: rowspan, a: l|c|r, b: bold, s: section row,
+ * i: italic, red: day off, fill: rencana|realisasi|progres mark, bad: warning
+ * text}), filled (whether the form was filled), note (Catatan) and photos (URLs).
  */
 class K3PengusahaanReport
 {
@@ -72,26 +82,19 @@ class K3PengusahaanReport
     private int $days = 31;
 
     /** @var list<int> */
-    private array $redDays = [];
+    private array $sundays = [];
 
     /**
      * @return list<array<string, mixed>>
      */
     public function sections(Unit $unit, int $month, int $year): array
     {
-        $sections = array_map(fn (string $key): array => $this->sheet($key, $unit, $month, $year), self::SHEETS);
-
-        // Numbered in reading order: the PDF prints the portrait pages before the landscape ones.
-        $sections = [
-            ...array_filter($sections, fn (array $s): bool => $s['orientation'] === 'portrait'),
-            ...array_filter($sections, fn (array $s): bool => $s['orientation'] === 'landscape'),
-        ];
-        foreach ($sections as $index => &$section) {
-            $section['no'] = $index + 2;
+        $sections = [];
+        foreach (self::SHEETS as $index => $key) {
+            $sections[] = ['no' => $index + 1] + $this->sheet($key, $unit, $month, $year);
         }
-        unset($section);
 
-        return [$this->recap($sections), ...$sections];
+        return $sections;
     }
 
     /**
@@ -102,10 +105,7 @@ class K3PengusahaanReport
     public function sheet(string $key, Unit $unit, int $month, int $year, ?string $periode = null): array
     {
         $this->days = (int) Carbon::create($year, $month, 1)->daysInMonth;
-        $this->redDays = collect(range(1, $this->days))
-            ->filter(fn (int $d): bool => Carbon::create($year, $month, $d)->isWeekend())
-            ->values()
-            ->all();
+        $this->sundays = array_values(array_filter(range(1, $this->days), fn (int $d): bool => Carbon::create($year, $month, $d)->isSunday()));
 
         return match ($key) {
             'time-frame' => $this->timeFrame($unit, $month, $year),
@@ -127,58 +127,32 @@ class K3PengusahaanReport
             'apel-keamanan' => $this->apelKeamanan($unit, $month, $year),
             'laporan-cctv' => $this->laporanCctv($unit, $month, $year),
             'buku-tamu' => $this->bukuTamu($unit, $month, $year),
-            'certificate' => $this->certificates($unit),
+            'certificate' => $this->certificates($unit, $month, $year),
             'metode-pengujian' => $this->metodePengujian($unit, $month, $year),
             'evaluasi-pengujian' => $this->evaluasiPengujian($unit, $year),
         };
-    }
-
-    /**
-     * Section 1: which pengusahaan forms were filled this month.
-     *
-     * @param  list<array<string, mixed>>  $sections
-     * @return array<string, mixed>
-     */
-    private function recap(array $sections): array
-    {
-        $rows = array_map(fn (array $s): array => [
-            $this->cell((string) $s['no'], 'c'),
-            $this->cell($s['title']),
-            $this->cell($s['number'], 'c'),
-            $this->cell($s['filled'] ? 'Terisi' : 'Belum diisi', 'c', true),
-            $this->cell($s['filled'] ? (string) count(array_filter($s['rows'], fn (array $r): bool => ! ($r[0]['s'] ?? false))).' baris' : '-', 'c'),
-        ], $sections);
-
-        return [
-            'key' => 'rekap',
-            'no' => 1,
-            'title' => 'Rekapitulasi Pengisian Input & Formulir K3 & KAM',
-            'number' => 'FMKD-314-10.3.3',
-            'orientation' => 'portrait',
-            'meta' => [],
-            'head' => [[$this->h('No', w: '6%'), $this->h('Input / Formulir K3'), $this->h('No. Dokumen', w: '20%'), $this->h('Status', w: '14%'), $this->h('Isi', w: '12%')]],
-            'rows' => $rows,
-            'filled' => true,
-            'note' => null,
-        ];
     }
 
     /** @return array<string, mixed> */
     private function timeFrame(Unit $unit, int $month, int $year): array
     {
         $items = K3PengusahaanTimeFrame::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)
-            ->orderBy('sort_order')->orderBy('no_urut')->get();
+            ->orderBy('unit_id')->orderBy('sort_order')->orderBy('id')->get();
+        $numbers = $this->numbers($items);
+        // Red days as on the page: Sundays and the national holidays.
+        $red = [...$this->sundays, ...Holiday::query()->whereYear('date', $year)->whereMonth('date', $month)->pluck('date')
+            ->map(fn (mixed $date): int => Carbon::parse($date)->day)->all()];
 
         $rows = [];
         foreach ($items as $i => $item) {
             foreach (['rencana' => 'RENC', 'realisasi' => 'REAL'] as $field => $label) {
                 $marked = array_map('intval', (array) ($item->{$field} ?? []));
                 $row = $field === 'rencana'
-                    ? [$this->cell((string) ($i + 1), 'c', r: 2), $this->cell((string) $item->uraian_pelaporan, r: 2), $this->cell((string) $item->pic, 'c', r: 2)]
+                    ? [$this->cell((string) $numbers[$i], 'c', r: 2), $this->cell((string) $item->uraian_pelaporan, r: 2), $this->cell((string) $item->pic, 'c', r: 2)]
                     : [];
                 $row[] = $this->cell($label, 'c', true);
                 foreach (range(1, $this->days) as $d) {
-                    $row[] = ['t' => in_array($d, $marked, true) ? '✓' : '', 'a' => 'c', 'fill' => in_array($d, $marked, true) ? $field : null, 'red' => in_array($d, $this->redDays, true)];
+                    $row[] = ['t' => in_array($d, $marked, true) ? '✓' : '', 'a' => 'c', 'fill' => in_array($d, $marked, true) ? $field : null, 'red' => in_array($d, $red, true)];
                 }
                 if ($field === 'rencana') {
                     $row[] = $this->cell((string) ($item->keterangan ?? ''), r: 2);
@@ -187,9 +161,9 @@ class K3PengusahaanReport
             }
         }
 
-        return $this->section('time-frame', 'Time Frame Kinerja K3 dan Keamanan', 'FMZ-08.2.3.29', 'landscape', [
-            [$this->h('No', r: 2, w: '3%'), $this->h('Uraian Pelaporan', r: 2, w: '18%'), $this->h('PIC', r: 2, w: '7%'), $this->h('Status', r: 2, w: '4%'), $this->h('Tanggal', c: $this->days), $this->h('Keterangan', r: 2, w: '10%')],
-            $this->dayHeader(),
+        return $this->section('time-frame', 'Time Frame Kinerja K3 dan Keamanan', 'landscape', [
+            [$this->h('No', r: 2, w: '3%'), $this->h('Uraian Pelaporan', r: 2, w: '17%'), $this->h('PIC', r: 2, w: '8%'), $this->h('Status', r: 2, w: '4%'), $this->h('Tanggal', c: $this->days), $this->h('Keterangan', r: 2, w: '9%')],
+            $this->dayHeader($red, 59),
         ], $rows, $items->isNotEmpty());
     }
 
@@ -200,119 +174,148 @@ class K3PengusahaanReport
     private function kecelakaan(string $key, string $title, string $model, Unit $unit, int $month, int $year): array
     {
         $record = $this->record($model, $unit, $month, $year);
-        $rows = [];
+        $items = collect($record?->getAttribute('items') ?? []);
+        $numbers = $this->numbers($items);
 
-        if ($record?->getAttribute('is_nihil')) {
-            $rows[] = [['t' => 'NIHIL — tidak ada kejadian kecelakaan pada bulan ini.', 'c' => 9, 'a' => 'c', 'b' => true]];
-        } else {
-            foreach ($record?->items ?? [] as $i => $item) {
-                $rows[] = [
-                    $this->cell((string) ($i + 1), 'c'),
-                    $this->cell($this->date($item->tanggal_kejadian), 'c'),
-                    $this->cell((string) $item->fungsi),
-                    $this->cell((string) $item->lokasi_kejadian),
-                    $this->cell((string) $item->luka_ringan, 'c'),
-                    $this->cell((string) $item->luka_berat, 'c'),
-                    $this->cell((string) $item->meninggal, 'c'),
-                    $this->cell($item->kerugian_material ? 'Rp '.number_format((float) $item->kerugian_material, 0, ',', '.') : '-', 'r'),
-                    $this->cell((string) $item->keterangan),
-                ];
-            }
-        }
+        // Merged units: NIHIL only when no unit of the UL recorded an accident.
+        $rows = $items->isEmpty() && $record?->getAttribute('is_nihil')
+            ? [[...array_fill(0, 4, $this->cell('-', 'c')), ...array_fill(0, 4, $this->cell('NIHIL', 'c', true)), $this->cell('')]]
+            : $items->values()->map(fn ($item, int $i): array => [
+                $this->cell((string) $numbers[$i], 'c'),
+                $this->cell($this->date($item->tanggal_kejadian), 'c'),
+                $this->cell((string) $item->fungsi),
+                $this->cell((string) $item->lokasi_kejadian),
+                $this->cell((string) $item->luka_ringan, 'c'),
+                $this->cell((string) $item->luka_berat, 'c'),
+                $this->cell((string) $item->meninggal, 'c'),
+                $this->cell($item->kerugian_material ? 'Rp '.number_format((float) $item->kerugian_material, 0, ',', '.') : '-', 'r'),
+                $this->cell((string) $item->keterangan),
+            ])->all();
 
-        return $this->section($key, $title, (string) ($record?->getAttribute('nomor_keputusan') ?: 'Kepdir PLN'), 'landscape', [
-            [$this->h('No', r: 2, w: '4%'), $this->h('Tanggal Kejadian', r: 2, w: '10%'), $this->h('Fungsi', r: 2), $this->h('Lokasi Kejadian', r: 2), $this->h('Korban', c: 3), $this->h('Kerugian Material', r: 2, w: '12%'), $this->h('Keterangan', r: 2)],
-            [$this->h('Luka Ringan', w: '7%'), $this->h('Luka Berat', w: '7%'), $this->h('Meninggal', w: '7%')],
-        ], $rows, $record !== null, $record?->getAttribute('catatan'));
+        return $this->section($key, $title, 'landscape', [
+            [$this->h('No', r: 2, w: '4%'), $this->h('Tanggal Kejadian', r: 2, w: '11%'), $this->h('Fungsi', r: 2, w: '15%'), $this->h('Lokasi Kejadian', r: 2, w: '18%'), $this->h('Akibat yang Ditimbulkan', c: 4), $this->h('Keterangan', r: 2, w: '16%')],
+            [$this->h('Luka Ringan', w: '8%'), $this->h('Luka Berat', w: '8%'), $this->h('Meninggal', w: '8%'), $this->h('Kerugian Material', w: '12%')],
+        ], $rows, $record !== null, note: $record?->getAttribute('catatan'), aside: [
+            (string) $record?->getAttribute('lampiran_teks'),
+            (string) $record?->getAttribute('nomor_keputusan'),
+        ]);
     }
 
     /** @return array<string, mixed> */
     private function jamKerja(Unit $unit, int $month, int $year): array
     {
-        $r = UlReportScope::first(K3PengusahaanJamKerja::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month));
-        $v = fn (string $f): string => $r ? $this->num($r->getAttribute($f)) : '-';
+        $query = K3PengusahaanJamKerja::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month);
+        $record = UlReportScope::first(clone $query);
+        /** @var Collection<int, K3PengusahaanJamKerja> $records  one per unit of the UL until the page is saved again */
+        $records = $record === null ? collect() : $query->get();
+        $groups = ['tetap' => 'Tetap', 'tetap_shift' => 'Tetap (Shift)', 'tidak_tetap' => 'Tidak Tetap', 'tidak_tetap_shift' => 'Tidak Tetap (Shift)'];
 
-        $rows = [
-            $this->sectionRow('A. Jumlah Karyawan', 5),
-            $this->line('Karyawan Tetap', $v('karyawan_tetap').' orang'),
-            $this->line('Karyawan Tetap (Shift)', $v('karyawan_tetap_shift').' orang'),
-            $this->line('Karyawan Tidak Tetap', $v('karyawan_tidak_tetap').' orang'),
-            $this->line('Karyawan Tidak Tetap (Shift)', $v('karyawan_tidak_tetap_shift').' orang'),
-            $this->sectionRow('B. Hari Kerja, Jam Kerja & Lembur per Orang per Bulan', 5),
+        $value = fn (string $field): string => $this->num($record?->getAttribute($field));
+        $total = fn (string $field): float => (float) $records->sum($field);
+        $sum = fn (string $prefix): float => array_sum(array_map(fn (string $group): float => $total("{$prefix}_{$group}"), array_keys($groups)));
+        $hours = array_map(fn (string $group): float => (float) $records->sum(
+            fn (K3PengusahaanJamKerja $row): float => (float) $row->getAttribute("karyawan_{$group}") * (float) $row->getAttribute("hari_{$group}") * (float) $row->getAttribute("jam_{$group}")
+        ), array_keys($groups));
+        $absence = $total('cuti_jam') + $total('ijin_jam') + $total('sakit_jam');
+
+        /** One line per kelompok karyawan: its label, four values, the sum and the unit. */
+        $line = fn (string $label, array $values, string $sum, string $unitText, bool $bold = false): array => [
+            $this->cell($label, bold: $bold),
+            ...array_map(fn (string $text): array => $this->cell($text, 'c', $bold), array_values($values)),
+            $this->cell($sum, 'c', true),
+            $this->cell($unitText, 'c'),
         ];
-        foreach (['tetap' => 'Tetap', 'tetap_shift' => 'Tetap (Shift)', 'tidak_tetap' => 'Tidak Tetap', 'tidak_tetap_shift' => 'Tidak Tetap (Shift)'] as $suffix => $label) {
-            $rows[] = [$this->cell($label), $this->cell($v("hari_{$suffix}").' hari', 'c'), $this->cell($v("jam_{$suffix}").' jam', 'c'), $this->cell($v("lembur_{$suffix}").' jam', 'c'), $this->cell('')];
-        }
-        $rows[] = $this->sectionRow('C. Absensi', 5);
-        foreach (['cuti' => 'Cuti', 'ijin' => 'Ijin', 'sakit' => 'Sakit'] as $prefix => $label) {
-            $rows[] = [$this->cell($label), $this->cell($v("{$prefix}_orang").' orang', 'c'), $this->cell($v("{$prefix}_hari").' hari', 'c'), $this->cell($v("{$prefix}_jam").' jam', 'c'), $this->cell('')];
-        }
-        $rows[] = $this->sectionRow('D. Jumlah', 5);
-        $rows[] = $this->line('Total jam kerja per orang', $v('total_jam_kerja_orang').' jam');
-        $rows[] = $this->line('Total lembur', $v('total_lembur').' jam');
-        $rows[] = $this->line('Total absensi', $v('total_absensi_jam').' jam');
-        $rows[] = $this->line('Total jam kerja seluruh karyawan', $v('total_jam_kerja_seluruh').' jam', true);
+        $values = fn (string $prefix): array => array_map(fn (string $group): string => $value("{$prefix}_{$group}"), array_keys($groups));
 
-        return $this->section('jam-kerja', 'Laporan Hari & Jam Kerja Karyawan', 'SMT-FM-AK3-02.02', 'portrait', [
-            [$this->h('Uraian', w: '40%'), $this->h('Hari / Orang'), $this->h('Jam Kerja'), $this->h('Lembur / Jam'), $this->h('Ket.', w: '10%')],
-        ], $rows, $r !== null);
+        $rows = $record === null ? [] : [
+            $this->sectionRow('A. Karyawan', 7),
+            $line('Jumlah karyawan', $values('karyawan'), $this->num($sum('karyawan')), 'Orang'),
+            $this->sectionRow('B. Hari Kerja dan Jam Kerja / Orang / Bulan', 7),
+            $line('Hari kerja', $values('hari'), '', 'Hari'),
+            $line('Jam kerja', $values('jam'), '', 'Jam'),
+            $this->sectionRow('C. Jumlah Jam Kerja Orang', 7),
+            $line('Karyawan × hari kerja × jam kerja', array_map($this->num(...), $hours), $this->num(array_sum($hours)), 'Jam'),
+            $this->sectionRow('D. Lembur', 7),
+            $line('Jumlah lembur', $values('lembur'), $this->num($sum('lembur')), 'Jam'),
+            $this->sectionRow('E. Jumlah Absensi Karyawan', 7),
+            ...array_map(fn (string $prefix, string $label): array => [
+                $this->cell($label),
+                ['t' => $value("{$prefix}_orang").' orang', 'c' => 2, 'a' => 'c'],
+                ['t' => $value("{$prefix}_hari").' hari', 'c' => 2, 'a' => 'c'],
+                $this->cell($value("{$prefix}_jam"), 'c', true),
+                $this->cell('Jam', 'c'),
+            ], ['cuti', 'ijin', 'sakit'], ['Cuti', 'Ijin', 'Sakit']),
+            [['t' => 'Jumlah absensi', 'c' => 5, 'b' => true], $this->cell($this->num($absence), 'c', true), $this->cell('Jam', 'c')],
+            $this->sectionRow('F. Jumlah Jam Kerja Seluruh Karyawan', 7),
+            [['t' => 'Jumlah jam kerja orang + lembur – absensi (C + D – E)', 'c' => 5, 'b' => true], $this->cell($this->num(array_sum($hours) + $sum('lembur') - $absence), 'c', true), $this->cell('Jam', 'c', true)],
+        ];
+
+        return $this->section('jam-kerja', 'Laporan Hari Kerja dan Jam Kerja Karyawan', 'portrait', [
+            [$this->h('Uraian', r: 2, w: '30%'), $this->h('Karyawan', c: 4), $this->h('Jumlah', r: 2, w: '12%'), $this->h('Satuan', r: 2, w: '10%')],
+            array_map(fn (string $label): array => $this->h($label, w: '12%'), array_values($groups)),
+        ], $rows, $record !== null, $this->documentBox($record, 'FMZ-08.4.4.10', date: 'tgl_berlaku', dateLabel: 'Tgl. Berlaku', pages: true), $record?->getAttribute('catatan'));
     }
 
     /** @return array<string, mixed> */
     private function jamKerjaBulanan(Unit $unit, int $month, int $year): array
     {
-        $r = UlReportScope::first(K3PengusahaanJamKerjaBulanan::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month));
-        $v = fn (string $f): string => $r ? $this->num($r->getAttribute($f)) : '-';
+        $record = UlReportScope::first(K3PengusahaanJamKerjaBulanan::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month));
         $lines = [
-            'Jam kerja kumulatif s/d bulan lalu' => 'jam_kerja_komulatif_bulan_lalu',
-            'Karyawan tetap' => 'karyawan_tetap',
-            'Karyawan tetap (shift)' => 'karyawan_tetap_shift',
-            'Karyawan tidak tetap' => 'karyawan_tidak_tetap',
-            'Karyawan tidak tetap (shift)' => 'karyawan_tidak_tetap_shift',
-            'Jumlah karyawan' => 'jumlah_karyawan',
-            'Hari kerja' => 'hari_kerja',
-            'Jam kerja standar' => 'jam_kerja_standart',
-            'Jam kerja standar karyawan' => 'jam_kerja_standart_karyawan',
-            'Jam kerja lembur karyawan' => 'jam_kerja_lembur_karyawan',
-            'Jam kerja seluruh karyawan' => 'jam_kerja_seluruh_karyawan',
-            'Jam absensi karyawan' => 'jam_absensi_karyawan',
-            'Jam kerja realisasi karyawan' => 'jam_kerja_realisasi_karyawan',
-            'Jam kerja kumulatif s/d bulan ini' => 'jam_kerja_komulatif_bulan_ini',
+            ['Jam Kerja Komulatif Bulan Lalu', 'jam_kerja_komulatif_bulan_lalu', 'Jam Kerja Karyawan'],
+            ['Karyawan Tetap', 'karyawan_tetap', 'Karyawan'],
+            ['Karyawan Tetap (Shift)', 'karyawan_tetap_shift', 'Karyawan'],
+            ['Karyawan Tidak Tetap', 'karyawan_tidak_tetap', 'Karyawan'],
+            ['Karyawan Tidak Tetap (Shift)', 'karyawan_tidak_tetap_shift', 'Karyawan'],
+            ['Jumlah Karyawan', 'jumlah_karyawan', 'Karyawan'],
+            ['Hari Kerja', 'hari_kerja', 'Hari'],
+            ['Jam Kerja Standart', 'jam_kerja_standart', 'Jam Kerja'],
+            ['Jam Kerja Standart Karyawan', 'jam_kerja_standart_karyawan', 'Jam Kerja Karyawan'],
+            ['Jam Kerja Lembur Karyawan', 'jam_kerja_lembur_karyawan', 'Jam Kerja Karyawan'],
+            ['Jam Kerja Seluruh Karyawan', 'jam_kerja_seluruh_karyawan', 'Jam Kerja Karyawan'],
+            ['Jam Absensi Karyawan', 'jam_absensi_karyawan', 'Jam Kerja Karyawan'],
+            ['Jam Kerja Realisasi Karyawan', 'jam_kerja_realisasi_karyawan', 'Jam Kerja Karyawan'],
+            ['Jam Kerja Komulatif s/d Bulan ini', 'jam_kerja_komulatif_bulan_ini', 'Jam Kerja Karyawan'],
         ];
-        $rows = [];
-        $no = 1;
-        foreach ($lines as $label => $field) {
-            $rows[] = [$this->cell((string) $no++, 'c'), $this->cell($label), $this->cell($v($field), 'r', $field === 'jam_kerja_komulatif_bulan_ini')];
-        }
+        // The computed lines the form prints bold.
+        $bold = ['jumlah_karyawan', 'jam_kerja_standart', 'jam_kerja_seluruh_karyawan', 'jam_absensi_karyawan', 'jam_kerja_realisasi_karyawan', 'jam_kerja_komulatif_bulan_ini'];
 
-        return $this->section('jam-kerja-bulanan', 'Laporan Bulanan Jam Kerja Karyawan', (string) ($r?->no_dokumen ?: 'FMZ-08.4.4.11'), 'portrait', [
-            [$this->h('No', w: '8%'), $this->h('Uraian'), $this->h('Jumlah', w: '25%')],
-        ], $rows, $r !== null, $r?->catatan);
+        $rows = $record === null ? [] : array_map(fn (array $line, int $i): array => [
+            $this->cell((string) ($i + 1), 'c'),
+            $this->cell($line[0], bold: in_array($line[1], $bold, true)),
+            $this->cell($this->num($record->getAttribute($line[1])), 'r', in_array($line[1], $bold, true)),
+            $this->cell($line[2], 'c'),
+        ], $lines, array_keys($lines));
+
+        return $this->section('jam-kerja-bulanan', 'Laporan Bulanan Jumlah Jam Kerja Karyawan', 'portrait', [
+            [$this->h('No', w: '7%'), $this->h('Uraian', w: '45%'), $this->h('Jumlah', w: '20%'), $this->h('Satuan', w: '28%')],
+        ], $rows, $record !== null, $this->documentBox($record, 'FMZ-08.4.4.11', date: 'tgl_berlaku', dateLabel: 'Tgl. Berlaku', pages: true), $record?->getAttribute('catatan'));
     }
 
     /** @return array<string, mixed> */
     private function aparApab(Unit $unit, int $month, int $year): array
     {
         $record = $this->record(K3PengusahaanAparApab::class, $unit, $month, $year);
-        $rows = collect($record?->items ?? [])->values()->map(fn ($it, int $i): array => [
-            $this->cell((string) ($it->no_urut ?: $i + 1), 'c'),
+        $items = collect($record?->getAttribute('items') ?? []);
+        $numbers = $this->numbers($items);
+        $rows = $items->values()->map(fn ($it, int $i): array => [
+            $this->cell((string) $numbers[$i], 'c'),
             $this->cell((string) $it->no_rfid, 'c'),
             $this->cell((string) $it->lokasi),
             $this->cell($this->date($it->tgl_periksa), 'c'),
             $this->cell((string) $it->merk_apar, 'c'),
             $this->cell((string) $it->jenis_apar, 'c'),
             $this->cell($this->num($it->berat_kg), 'c'),
-            $this->cell((string) $it->kondisi_tabung, 'c'),
-            $this->cell((string) $it->kondisi_nozzle_selang, 'c'),
-            $this->cell((string) $it->indikator_tekanan, 'c'),
-            $this->cell((string) $it->kondisi_pin_segel, 'c'),
+            $this->cell($this->condition($it->kondisi_tabung), 'c'),
+            $this->cell($this->condition($it->kondisi_nozzle_selang), 'c'),
+            $this->cell($this->condition($it->indikator_tekanan), 'c'),
+            $this->cell($this->condition($it->kondisi_pin_segel), 'c'),
             $this->cell((string) $it->keterangan),
         ])->all();
 
-        return $this->section('apar-apab', 'Inspeksi APAR / APAB', (string) ($record?->getAttribute('no_dokumen') ?: 'SMT-FM-AK3-12.03'), 'landscape', [
-            [$this->h('No', r: 2, w: '4%'), $this->h('No. RFID', r: 2), $this->h('Lokasi', r: 2, w: '14%'), $this->h('Tgl Periksa', r: 2), $this->h('Merk', r: 2), $this->h('Jenis', r: 2), $this->h('Berat (kg)', r: 2), $this->h('Kondisi', c: 4), $this->h('Keterangan', r: 2, w: '12%')],
-            [$this->h('Tabung'), $this->h('Nozzle / Selang'), $this->h('Indikator Tekanan'), $this->h('Pin / Segel')],
-        ], $rows, $record !== null, $record?->getAttribute('catatan'));
+        return $this->section('apar-apab', 'Kondisi Alat Pemadam Api Ringan dan Besar (APAR-APAB)', 'landscape', [
+            [$this->h('No', r: 2, w: '4%'), $this->h('No. RFID', r: 2, w: '9%'), $this->h('Lokasi', r: 2, w: '16%'), $this->h('Tgl Periksa', r: 2, w: '8%'), $this->h('Merek APAR', r: 2, w: '9%'), $this->h('Jenis APAR', r: 2, w: '9%'), $this->h('Berat (kg)', r: 2, w: '5%'), $this->h('Kondisi', c: 4), $this->h('Keterangan', r: 2, w: '12%')],
+            [$this->h('Tabung', w: '7%'), $this->h('Nozzle / Selang', w: '7%'), $this->h('Indikator Tekanan', w: '7%'), $this->h('Pin / Segel', w: '7%')],
+        ], $rows, $record !== null, $this->documentBox($record, 'SMT-FM-AK3-12.03'), $record?->getAttribute('catatan'));
     }
 
     /** @return array<string, mixed> */
@@ -320,8 +323,8 @@ class K3PengusahaanReport
     {
         $record = $this->record(K3PengusahaanApat::class, $unit, $month, $year);
 
-        return $this->simple('apat', 'Inspeksi Alat Pemadam Api Tradisional (APAT)', $record, 'SMT-FM-AK3-12.04', 'portrait',
-            ['Nama Alat' => null, 'Tgl Inspeksi' => '14%', 'Kondisi' => '14%', 'Jumlah' => '10%', 'Keterangan' => null],
+        return $this->simple('apat', 'Kondisi Alat Pemadam Api Tradisional (APAT)', $record, 'SMT-FM-AK3-12.04', 'portrait',
+            ['Nama Alat' => '34%', 'Tanggal Inspeksi' => '15%', 'Kondisi' => '13%', 'Jumlah' => '9%', 'Keterangan' => '24%'],
             fn ($it): array => [(string) $it->nama_alat, $this->date($it->tanggal_inspeksi), (string) $it->kondisi, (string) $it->jumlah, (string) $it->keterangan],
             ['c' => [1, 2, 3]],
         );
@@ -332,8 +335,8 @@ class K3PengusahaanReport
     {
         $record = $this->record(K3PengusahaanHydrant::class, $unit, $month, $year);
 
-        return $this->simple('hydrant', 'Inspeksi Hydrant', $record, 'SMT-FM-AK3-12.05', 'portrait',
-            ['Lokasi' => null, 'Tgl Periksa' => '12%', 'Hose' => '10%', 'Nozzle' => '10%', 'Box Hydrant' => '10%', 'Tekanan Air' => '11%', 'Keterangan' => null],
+        return $this->simple('hydrant', 'Pemeriksaan Hydrant', $record, 'SMT-FM-AK3-12.06', 'portrait',
+            ['Lokasi' => '25%', 'Tanggal Periksa' => '12%', 'Hose' => '9%', 'Nozzle' => '9%', 'Box Hydrant' => '9%', 'Kondisi Tekanan Air' => '12%', 'Keterangan' => '19%'],
             fn ($it): array => [(string) $it->lokasi, $this->date($it->tanggal_periksa), (string) $it->hose, (string) $it->nozzle, (string) $it->box_hydrant, (string) $it->kondisi_tekanan_air, (string) $it->keterangan],
             ['c' => [1, 2, 3, 4, 5]],
         );
@@ -344,8 +347,8 @@ class K3PengusahaanReport
     {
         $record = $this->record(K3PengusahaanFireAlarm::class, $unit, $month, $year);
 
-        return $this->simple('fire-alarm', 'Inspeksi Fire Alarm', $record, 'SMT-FM-AK3-12.06', 'portrait',
-            ['Lokasi' => null, 'Tgl Periksa' => '14%', 'Kondisi' => '14%', 'Panel Indikator' => '16%', 'Keterangan' => null],
+        return $this->simple('fire-alarm', 'Pemeriksaan Fire Alarm', $record, 'SMT-FM-AK3-12.06', 'portrait',
+            ['Lokasi' => '28%', 'Tanggal Periksa' => '14%', 'Kondisi' => '13%', 'Panel Indikator' => '15%', 'Keterangan' => '25%'],
             fn ($it): array => [(string) $it->lokasi, $this->date($it->tanggal_periksa), (string) $it->kondisi, (string) $it->panel_indikator, (string) $it->keterangan],
             ['c' => [1, 2, 3]],
         );
@@ -355,12 +358,22 @@ class K3PengusahaanReport
     private function alatTanggapDarurat(Unit $unit, int $month, int $year): array
     {
         $record = $this->record(K3PengusahaanAlatTanggapDarurat::class, $unit, $month, $year);
+        $items = collect($record?->getAttribute('items') ?? []);
+        $numbers = $this->numbers($items);
+        $rows = $items->values()->map(fn ($it, int $i): array => [
+            $this->cell((string) $numbers[$i], 'c'),
+            $this->cell((string) $it->jenis),
+            $this->cell((string) $it->siap_pakai, 'c'),
+            $this->cell((string) $it->kadaluarsa, 'c'),
+            $this->cell((string) $it->kosong, 'c'),
+            $this->cell($this->date($it->tgl_diisi_kembali), 'c'),
+            $this->cell((string) $it->keterangan),
+        ])->all();
 
-        return $this->simple('alat-tanggap-darurat', 'Daftar Alat Tanggap Darurat', $record, 'SMT-FM-AK3-03.03', 'portrait',
-            ['Jenis Alat' => null, 'Siap Pakai' => '10%', 'Kadaluarsa' => '10%', 'Kosong' => '10%', 'Tgl Diisi Kembali' => '14%', 'Keterangan' => null],
-            fn ($it): array => [(string) $it->jenis, (string) $it->siap_pakai, (string) $it->kadaluarsa, (string) $it->kosong, $this->date($it->tgl_diisi_kembali), (string) $it->keterangan],
-            ['c' => [1, 2, 3, 4]],
-        );
+        return $this->section('alat-tanggap-darurat', 'Daftar Alat Tanggap Darurat', 'portrait', [
+            [$this->h('No', r: 2, w: '5%'), $this->h('Jenis', r: 2, w: '32%'), $this->h('Kondisi (Jumlah)', c: 3), $this->h('Diisi Kembali Tgl', r: 2, w: '13%'), $this->h('Keterangan', r: 2, w: '20%')],
+            [$this->h('Siap Pakai', w: '10%'), $this->h('Kadaluarsa', w: '10%'), $this->h('Kosong', w: '10%')],
+        ], $rows, $record !== null, $this->documentBox($record, 'SMT-FM-AK3-03.03'), $record?->getAttribute('catatan'));
     }
 
     /** @return array<string, mixed> */
@@ -369,16 +382,19 @@ class K3PengusahaanReport
         $items = K3PengusahaanEmergencyFacility::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)
             ->when($periode !== null, fn ($query) => $query->where('periode', $periode))
             ->orderByRaw("CASE periode WHEN 'M1' THEN 1 WHEN 'M2' THEN 2 WHEN 'M3' THEN 3 WHEN 'M4' THEN 4 ELSE 5 END")
-            ->orderBy('sort_order')->orderBy('no_urut')->get();
+            ->orderBy('unit_id')->orderBy('sort_order')->orderBy('no_urut')->get();
 
         $rows = [];
-        foreach ($items->groupBy('periode') as $periode => $group) {
-            $rows[] = $this->sectionRow('Periode '.($periode === 'BULANAN' ? 'Bulanan' : $periode), 10);
+        foreach ($items->groupBy('periode') as $label => $group) {
+            if ($periode === null) {
+                $rows[] = $this->sectionRow('Periode '.($label === 'BULANAN' ? 'Bulanan' : $label), 9);
+            }
             foreach ($group->groupBy('grup') as $grup => $list) {
-                $rows[] = $this->sectionRow((string) $grup, 10, italic: true);
+                $rows[] = $this->sectionRow((string) $grup, 9, italic: true);
+                $numbers = $this->numbers($list);
                 foreach ($list->values() as $i => $it) {
                     $rows[] = [
-                        $this->cell((string) ($it->no_urut ?: $i + 1), 'c'),
+                        $this->cell((string) $numbers[$i], 'c'),
                         $this->cell((string) $it->nama_peralatan),
                         $this->cell((string) $it->jml_total, 'c'),
                         $this->cell((string) $it->jml_ready, 'c'),
@@ -387,27 +403,29 @@ class K3PengusahaanReport
                         $this->cell((string) $it->lokasi),
                         $this->cell((string) $it->kendala),
                         $this->cell((string) $it->tindak_lanjut),
-                        $this->cell(''),
                     ];
                 }
             }
         }
 
-        return $this->section('emergency-facility', 'Pemeriksaan Emergency Facility', (string) ($items->first()?->no_dokumen ?: 'SMT-FM-AK3-03.04'), 'landscape', [
-            [$this->h('No', w: '4%'), $this->h('Nama Peralatan', w: '18%'), $this->h('Jml Total'), $this->h('Ready'), $this->h('Not Ready'), $this->h('% Kesiapan'), $this->h('Lokasi'), $this->h('Kendala'), $this->h('Tindak Lanjut'), $this->h('Ket.', w: '5%')],
-        ], $rows, $items->isNotEmpty());
+        return $this->section('emergency-facility', 'Pemeriksaan Emergency Facility', 'landscape', [
+            [$this->h('No', w: '4%'), $this->h('Nama Peralatan', w: '22%'), $this->h('Jml Total', w: '7%'), $this->h('Jml Ready', w: '7%'), $this->h('Jml Not Ready', w: '7%'), $this->h('% Kesiapan', w: '8%'), $this->h('Lokasi Penempatan', w: '16%'), $this->h('Kendala', w: '14%'), $this->h('Tindak Lanjut', w: '15%')],
+        ], $rows, $items->isNotEmpty(), $this->documentBox($items->first(), 'SMT-FM-AK3-12.01', pages: true),
+            period: $periode === null ? null : 'PERIODE '.($periode === 'BULANAN' ? 'BULANAN' : $periode).' — '.$this->monthLabel($month, $year));
     }
 
     /** @return array<string, mixed> */
     private function pemeriksaanP3k(Unit $unit, int $month, int $year): array
     {
         $record = $this->record(K3PengusahaanPemeriksaanP3k::class, $unit, $month, $year);
-        $locations = array_values((array) ($record?->getAttribute('locations') ?: K3PengusahaanPemeriksaanP3k::DEFAULT_LOCATIONS));
+        // Every kotak once: merged units mostly name the same places.
+        $locations = array_values(array_unique(array_map(strval(...), (array) ($record?->getAttribute('locations') ?: K3PengusahaanPemeriksaanP3k::DEFAULT_LOCATIONS))));
+        $numbers = $this->numbers($record?->getAttribute('items') ?? []);
         $rows = [];
         foreach ($record?->items ?? [] as $i => $it) {
             $kondisi = is_array($it->kondisi_lokasi) ? $it->kondisi_lokasi : (array) json_decode((string) $it->kondisi_lokasi, true);
             $rows[] = [
-                $this->cell((string) ($it->no_urut ?: $i + 1), 'c'),
+                $this->cell((string) $numbers[$i], 'c'),
                 $this->cell((string) $it->nama_isi),
                 $this->cell((string) $it->standar_jumlah, 'c'),
                 $this->cell((string) $it->satuan, 'c'),
@@ -416,10 +434,10 @@ class K3PengusahaanReport
             ];
         }
 
-        return $this->section('pemeriksaan-p3k', 'Pemeriksaan Kotak P3K', (string) ($record?->getAttribute('no_dokumen') ?: 'SMT-FM-AK3-10.01'), 'landscape', [
-            [$this->h('No', r: 2, w: '4%'), $this->h('Nama Isi Kotak P3K', r: 2, w: '20%'), $this->h('Standar', r: 2), $this->h('Satuan', r: 2), $this->h('Jumlah per Lokasi', c: count($locations)), $this->h('Keterangan', r: 2)],
+        return $this->section('pemeriksaan-p3k', 'Pemeriksaan Peralatan P3K', 'landscape', [
+            [$this->h('No', r: 2, w: '4%'), $this->h('Isi Kotak P3K', r: 2, w: '22%'), $this->h('Standar Jumlah', r: 2, w: '7%'), $this->h('Satuan', r: 2, w: '7%'), $this->h('Jumlah per Lokasi', c: count($locations)), $this->h('Keterangan', r: 2, w: '13%')],
             array_map(fn (string $loc): array => $this->h($loc), $locations),
-        ], $rows, $record !== null, $record?->getAttribute('catatan'));
+        ], $rows, $record !== null, $this->documentBox($record, 'SMT-FM-AK3-10.01'), $record?->getAttribute('catatan'));
     }
 
     /** @return array<string, mixed> */
@@ -427,18 +445,32 @@ class K3PengusahaanReport
     {
         $record = $this->record(K3PengusahaanInventarisApd::class, $unit, $month, $year);
         $rows = [];
-        foreach (collect($record?->items ?? [])->sortBy('sort_order')->groupBy(fn ($it): string => trim(($it->kategori ? $it->kategori.'. ' : '').($it->nama_grup ?? ''))) as $group => $list) {
-            if ($group !== '') {
-                $rows[] = $this->sectionRow($group, 5);
-            }
-            foreach ($list->values() as $i => $it) {
-                $rows[] = [$this->cell((string) ($i + 1), 'c'), $this->cell((string) $it->nama_alat), $this->cell((string) $it->jumlah, 'c'), $this->cell((string) $it->lokasi), $this->cell((string) $it->keterangan)];
+        foreach (collect($record?->getAttribute('items') ?? [])->groupBy(fn ($it): string => $it->kategori === 'I' ? 'I' : 'II')->sortKeys() as $kategori => $items) {
+            $rows[] = $this->sectionRow($kategori === 'I' ? 'Peralatan Keselamatan Kerja Utama' : 'Peralatan Keselamatan Kerja Pelengkap', 4, no: (string) $kategori);
+
+            // A numbered line is one alat, or a group ("Sarung Tangan") with its alat below it.
+            $blocks = $items->groupBy(fn ($it): string => filled($it->nama_grup) ? 'grup|'.$it->nama_grup : "alat|{$it->no_grup}|{$it->nama_alat}")->values();
+            $numbers = $this->numbers($blocks->map(fn (Collection $block) => $block->first()), 'no_grup');
+            foreach ($blocks as $b => $block) {
+                $group = (string) $block->first()->nama_grup;
+                if (filled($group)) {
+                    $rows[] = $this->sectionRow($group, 4, italic: true, no: (string) $numbers[$b]);
+                }
+                foreach ($block->values() as $i => $it) {
+                    $rows[] = [
+                        $this->cell(blank($group) && $i === 0 ? (string) $numbers[$b] : '', 'c'),
+                        $this->cell((string) $it->nama_alat),
+                        $this->cell((string) $it->jumlah, 'c'),
+                        $this->cell((string) $it->lokasi),
+                        $this->cell((string) $it->keterangan),
+                    ];
+                }
             }
         }
 
-        return $this->section('inventaris-apd', 'Daftar Inventaris Alat Pelindung Diri (APD)', (string) ($record?->getAttribute('no_dokumen') ?: 'SMT-FM-AK3-01.01'), 'portrait', [
-            [$this->h('No', w: '6%'), $this->h('Nama Alat'), $this->h('Jumlah', w: '10%'), $this->h('Lokasi', w: '22%'), $this->h('Keterangan', w: '22%')],
-        ], $rows, $record !== null, $record?->getAttribute('catatan'));
+        return $this->section('inventaris-apd', 'Inventaris Alat Pelindung Diri', 'portrait', [
+            [$this->h('No', w: '6%'), $this->h('Alat Pelindung Diri', w: '38%'), $this->h('Jumlah', w: '9%'), $this->h('Lokasi', w: '25%'), $this->h('Keterangan', w: '22%')],
+        ], $rows, $record !== null, $this->documentBox($record, 'SMT-FM-AK3-01.01'), $record?->getAttribute('catatan'));
     }
 
     /** @return array<string, mixed> */
@@ -446,10 +478,10 @@ class K3PengusahaanReport
     {
         $record = $this->record(K3PengusahaanInspeksiRambu::class, $unit, $month, $year);
 
-        return $this->simple('inspeksi-rambu', 'Inspeksi Rambu-Rambu K3', $record, 'SMT-FM-AK3-12.07', 'portrait',
-            ['Rambu K3' => null, 'Lokasi' => '24%', 'Tingkat Pelanggaran' => '16%', 'Keterangan' => '16%'],
+        return $this->simple('inspeksi-rambu', 'Inspeksi Rambu-Rambu K3', $record, 'SMT-FM-AK3-07.01', 'portrait',
+            ['Rambu-Rambu K3' => '33%', 'Lokasi' => '24%', 'Tingkat Pelanggaran' => '14%', 'Keterangan' => '24%'],
             fn ($it): array => [(string) $it->rambu_k3, (string) $it->lokasi, (string) $it->tingkat_pelanggaran, (string) $it->keterangan],
-            ['c' => [2, 3]],
+            ['c' => [2]],
             meta: $record ? ['Tanggal Inspeksi' => $this->date($record->getAttribute('tanggal_inspeksi'))] : [],
         );
     }
@@ -459,55 +491,67 @@ class K3PengusahaanReport
     {
         $record = $this->record(K3PengusahaanInspeksiTempatKerja::class, $unit, $month, $year);
         $rows = [];
-        foreach (collect($record?->items ?? [])->groupBy('category') as $category => $list) {
-            $rows[] = $this->sectionRow((string) $category, 4);
+        foreach (collect($record?->getAttribute('items') ?? [])->groupBy('category') as $category => $list) {
+            $rows[] = $this->sectionRow((string) $category, 6);
+            $numbers = $this->numbers($list);
             foreach ($list->values() as $i => $it) {
-                $rows[] = [$this->cell((string) ($it->no_urut ?: $i + 1), 'c'), $this->cell((string) $it->item), $this->cell((string) ($it->status ?? '-'), 'c'), $this->cell((string) $it->comment)];
+                $rows[] = [
+                    $this->cell((string) $numbers[$i], 'c'),
+                    $this->cell((string) $it->item),
+                    ...array_map(fn (string $status): array => $this->cell($it->status === $status ? '✓' : '', 'c', true), ['Y', 'N', 'NA']),
+                    $this->cell((string) $it->comment),
+                ];
             }
         }
-        $meta = $record ? array_filter([
-            'Tanggal' => $this->date($record->getAttribute('tanggal_inspeksi')),
-            'Departemen' => (string) $record->getAttribute('departemen'),
-            'Lokasi' => (string) $record->getAttribute('lokasi'),
-            'Tim Inspektur' => (string) $record->getAttribute('tim_inspektur'),
-            'Ketua Tim' => (string) $record->getAttribute('ketua_tim'),
-        ], fn (string $v): bool => $v !== '' && $v !== '-') : [];
 
-        return $this->section('inspeksi-tempat-kerja', 'Inspeksi Tempat Kerja dan Fasilitas', (string) ($record?->getAttribute('no_dokumen') ?: 'SMT-FM-AK3-12-01'), 'portrait', [
-            [$this->h('No', w: '6%'), $this->h('Item Pemeriksaan'), $this->h('Status', w: '12%'), $this->h('Komentar', w: '30%')],
-        ], $rows, $record !== null, $record?->getAttribute('catatan'), $meta);
+        return $this->section('inspeksi-tempat-kerja', 'Checklist Inspeksi Tempat Kerja dan Fasilitas', 'portrait', [
+            [$this->h('No', w: '6%'), $this->h('Item', w: '51%'), $this->h('Y', w: '6%'), $this->h('N', w: '6%'), $this->h('NA', w: '6%'), $this->h('Comment', w: '25%')],
+        ], $rows, $record !== null, $this->documentBox($record, 'SMT-FM-AK3-12-01'), $record?->getAttribute('catatan'), $record === null ? [] : [
+            'Tanggal Inspeksi' => $this->date($record->getAttribute('tanggal_inspeksi')),
+            'Tim Inspektur' => $this->text($record->getAttribute('tim_inspektur')),
+            'Departemen' => $this->text($record->getAttribute('departemen')),
+            'Ketua Tim' => $this->text($record->getAttribute('ketua_tim')),
+            'Lokasi' => $this->text($record->getAttribute('lokasi')),
+            'Inspektur' => $this->text($record->getAttribute('inspektur')),
+        ]);
     }
 
     /** @return array<string, mixed> */
     private function patrolSecurity(Unit $unit, int $month, int $year): array
     {
         $record = $this->record(K3PengusahaanPatrolSecurity::class, $unit, $month, $year);
-        $items = collect($record?->items ?? []);
-        $grand = max(1, (int) $items->sum('total'));
-        $rows = [];
-        foreach ($items as $it) {
-            $scans = (array) $it->scans;
-            $total = (int) ($it->total ?: array_sum(array_map('intval', $scans)));
-            $rows[] = [
-                $this->cell((string) ($it->lokasi_kode ?: $it->lokasi_nama), 'c', true),
-                ...array_map(fn (int $d): array => ['t' => (string) ((int) ($scans[(string) $d] ?? 0) ?: ''), 'a' => 'c', 'red' => in_array($d, $this->redDays, true)], range(1, $this->days)),
-                $this->cell((string) $total, 'c', true),
-                $this->cell(number_format($total / $grand * 100, 1, ',', '.').'%', 'c'),
-            ];
-        }
-        if ($items->isNotEmpty()) {
+        $days = range(1, $this->days);
+        $points = collect($record?->getAttribute('items') ?? [])->map(fn ($it): array => [
+            'name' => (string) ($it->lokasi_kode ?: $it->lokasi_nama),
+            'scans' => $scans = array_map(fn (int $d): int => (int) (((array) $it->scans)[(string) $d] ?? 0), $days),
+            'total' => array_sum($scans),
+        ]);
+        $grand = (int) $points->sum('total');
+        // Counted from the scans, so rows, TOTAL and percentages always agree.
+        $percent = fn (int $total): string => number_format($grand > 0 ? $total / $grand * 100 : 0, 2, ',', '.').'%';
+        $day = fn (int $count, int $index, bool $bold = false): array => ['t' => (string) ($count ?: ''), 'a' => 'c', 'b' => $bold, 'red' => in_array($index + 1, $this->sundays, true)];
+
+        $rows = $points->map(fn (array $point): array => [
+            $this->cell($point['name'], 'c', true),
+            ...array_map($day, $point['scans'], array_keys($point['scans'])),
+            $this->cell((string) $point['total'], 'c', true),
+            $this->cell($percent($point['total']), 'c'),
+        ])->values()->all();
+        if ($rows !== []) {
             $rows[] = [
                 $this->cell('TOTAL', 'c', true),
-                ...array_map(fn (int $d): array => $this->cell((string) ($items->sum(fn ($it): int => (int) (((array) $it->scans)[(string) $d] ?? 0)) ?: ''), 'c', true), range(1, $this->days)),
-                $this->cell((string) $items->sum('total'), 'c', true),
-                $this->cell('100%', 'c', true),
+                ...array_map(fn (int $d): array => $day((int) $points->sum(fn (array $point): int => $point['scans'][$d - 1]), $d - 1, true), $days),
+                $this->cell((string) $grand, 'c', true),
+                $this->cell($percent($grand), 'c', true),
             ];
         }
 
-        return $this->section('patrol-security', (string) ($record?->getAttribute('judul') ?: 'Patrol Check Security'), 'SMT-FM-KAM-01', 'landscape', [
-            [$this->h('Lokasi', r: 2, w: '6%'), $this->h('Tanggal (jumlah scan)', c: $this->days), $this->h('Total', r: 2, w: '5%'), $this->h('%', r: 2, w: '5%')],
-            $this->dayHeader(),
-        ], $rows, $record !== null, $record?->getAttribute('catatan'));
+        return $this->section('patrol-security', 'Patrol Check Security', 'landscape', [
+            [$this->h('Lokasi', r: 2, w: '7%'), $this->h('Tanggal (Jumlah Scan)', c: $this->days), $this->h('Total', r: 2, w: '5%'), $this->h('Persentase', r: 2, w: '7%')],
+            $this->dayHeader($this->sundays, 81),
+        ], $rows, $record !== null, note: $record?->getAttribute('catatan'), photos: collect((array) $record?->getAttribute('evidence'))
+            ->map(fn (mixed $path): ?string => is_string($path) ? K3EvidencePhotos::diskPath($path) : null)
+            ->filter()->map(fn (string $path): string => PublicMediaController::url($path))->values()->all());
     }
 
     /** @return array<string, mixed> */
@@ -525,9 +569,9 @@ class K3PengusahaanReport
             $this->cell((string) $it->keterangan),
         ])->all();
 
-        return $this->section('apel-keamanan', 'Laporan Apel Keamanan', (string) ($record?->getAttribute('no_dokumen') ?: 'SMT-FM-KAM-02'), 'portrait', [
-            [$this->h('No', w: '5%'), $this->h('Tanggal', w: '12%'), $this->h('Tim / Regu'), $this->h('Shift'), $this->h('Waktu Apel'), $this->h('Jml Personil'), $this->h('Kelengkapan Atribut'), $this->h('Keterangan', w: '20%')],
-        ], $rows, $record !== null, $record?->getAttribute('catatan'));
+        return $this->section('apel-keamanan', 'Laporan Apel Satuan Keamanan', 'portrait', [
+            [$this->h('No', w: '6%'), $this->h('Tanggal', w: '13%'), $this->h('Tim Regu', w: '10%'), $this->h('Shift', w: '10%'), $this->h('Waktu Apel', w: '11%'), $this->h('Jumlah Personil', w: '11%'), $this->h('Kelengkapan Atribut', w: '15%'), $this->h('Keterangan', w: '24%')],
+        ], $rows, $record !== null, $this->documentBox($record, 'SMT-FM-AK3-13.13'), $record?->getAttribute('catatan'));
     }
 
     /** @return array<string, mixed> */
@@ -535,8 +579,8 @@ class K3PengusahaanReport
     {
         $record = $this->record(K3PengusahaanLaporanCctv::class, $unit, $month, $year);
 
-        return $this->simple('laporan-cctv', 'Laporan Pemantauan CCTV', $record, 'SMT-FM-KAM-03', 'portrait',
-            ['Tanggal' => '12%', 'Lokasi CCTV' => null, 'Waktu Pantau' => '14%', 'Kondisi Pantau' => '16%', 'Keterangan' => null],
+        return $this->simple('laporan-cctv', 'Laporan Kondisi CCTV', $record, 'SMT-FM-AK3-14.01', 'portrait',
+            ['Tanggal' => '12%', 'Lokasi CCTV' => '32%', 'Waktu Pantau' => '13%', 'Kondisi Pantau' => '13%', 'Keterangan' => '25%'],
             fn ($it): array => [$this->date($it->tanggal), (string) $it->lokasi_cctv, (string) $it->waktu_pantau, (string) $it->kondisi_pantau, (string) $it->keterangan],
             ['c' => [0, 2, 3]],
         );
@@ -547,8 +591,9 @@ class K3PengusahaanReport
     {
         $record = $this->record(K3PengusahaanBukuTamu::class, $unit, $month, $year);
         $items = collect($record?->items ?? []);
+        $numbers = $this->numbers($items);
         $rows = $items->values()->map(fn ($it, int $i): array => [
-            $this->cell((string) ($it->no_urut ?: $i + 1), 'c'),
+            $this->cell((string) $numbers[$i], 'c'),
             $this->cell($this->date($it->tanggal), 'c'),
             $this->cell((string) $it->jumlah_kehadiran_tamu, 'c'),
             $this->cell((string) $it->tamu_pln, 'c'),
@@ -565,87 +610,101 @@ class K3PengusahaanReport
             ];
         }
 
-        return $this->section('buku-tamu', 'Laporan Mutasi Buku Tamu', (string) ($record?->getAttribute('no_dokumen') ?: 'SMT-FM-AK3-06.04'), 'portrait', [
-            [$this->h('No', r: 2, w: '5%'), $this->h('Tanggal', r: 2, w: '12%'), $this->h('Jumlah Kehadiran', r: 2), $this->h('Jenis Tamu', c: 4), $this->h('Keterangan', r: 2, w: '20%')],
-            [$this->h('PLN'), $this->h('Instansi'), $this->h('Kontraktor'), $this->h('Lainnya')],
-        ], $rows, $record !== null, $record?->getAttribute('catatan'));
+        return $this->section('buku-tamu', 'Laporan Mutasi Buku Tamu', 'portrait', [
+            [$this->h('No', r: 2, w: '5%'), $this->h('Tanggal', r: 2, w: '13%'), $this->h('Jumlah Kehadiran Tamu', r: 2, w: '14%'), $this->h('Jenis Tamu', c: 4), $this->h('Keterangan', r: 2, w: '28%')],
+            [$this->h('Tamu PLN', w: '10%'), $this->h('Instansi', w: '10%'), $this->h('Kontraktor', w: '10%'), $this->h('Lainnya', w: '10%')],
+        ], $rows, $record !== null, $this->documentBox($record, 'SMT-FM-AK3-06.04'), $record?->getAttribute('catatan'));
     }
 
     /** @return array<string, mixed> */
-    private function certificates(Unit $unit): array
+    private function certificates(Unit $unit, int $month, int $year): array
     {
-        $items = K3PengusahaanCertificate::query()->with('category')->where('unit_id', $unit->id)->orderBy('id')->get();
-        $rows = $items->values()->map(fn ($it, int $i): array => [
-            $this->cell((string) ($i + 1), 'c'),
-            $this->cell((string) ($it->category?->name ?? '-')),
-            $this->cell((string) $it->jenis),
-            $this->cell((string) $it->kapasitas, 'c'),
-            $this->cell((string) $it->lokasi),
-            $this->cell((string) $it->merk_manufacture),
-            $this->cell((string) $it->no_seri, 'c'),
-            $this->cell((string) $it->regulasi),
-            $this->cell((string) $it->ijin_awal_nomor),
-            $this->cell($this->date($it->ijin_awal_tanggal), 'c'),
-            $this->cell((string) $it->uji_terakhir_nomor),
-            $this->cell($this->date($it->uji_terakhir_tanggal), 'c'),
-            $this->cell($this->date($it->uji_ulang_tanggal), 'c'),
-            $this->cell((string) $it->batasan_uji, 'c'),
-            $this->cell((string) $it->keterangan),
-        ])->all();
+        $items = K3PengusahaanCertificate::query()->with('category')->where('unit_id', $unit->id)->orderBy('jenis')->orderBy('id')->get();
+        // The list is not kept per month: the status is the one at the end of the report month (today at the latest).
+        $statusDate = Carbon::create($year, $month, 1)->endOfMonth()->startOfDay()->min(Carbon::today());
+        $rows = $items->values()->map(function (K3PengusahaanCertificate $it, int $i) use ($statusDate): array {
+            $status = match (true) {
+                $it->ijin_awal_tanggal === null && $it->uji_terakhir_tanggal === null && $it->uji_ulang_tanggal === null => 'BELUM',
+                $it->uji_ulang_tanggal !== null && Carbon::parse($it->uji_ulang_tanggal)->lt($statusDate) => 'EXPIRED',
+                default => 'AKTIF',
+            };
 
-        return $this->section('certificate', 'Daftar Sertifikasi Peralatan', 'SMT-FM-AK3-05.01', 'landscape', [
-            [$this->h('No', r: 2, w: '3%'), $this->h('Kategori Alat', r: 2), $this->h('Jenis', r: 2), $this->h('Kapasitas', r: 2), $this->h('Lokasi', r: 2), $this->h('Merk', r: 2), $this->h('No. Seri', r: 2), $this->h('Regulasi', r: 2), $this->h('Ijin Pemakaian Awal', c: 2), $this->h('Uji Terakhir', c: 2), $this->h('Uji Ulang', r: 2), $this->h('Batasan Uji', r: 2), $this->h('Keterangan', r: 2)],
-            [$this->h('Nomor'), $this->h('Tanggal'), $this->h('Nomor'), $this->h('Tanggal')],
-        ], $rows, $items->isNotEmpty());
+            return [
+                $this->cell((string) ($i + 1), 'c'),
+                $this->cell((string) ($it->category?->name ?? '-')),
+                $this->cell((string) $it->jenis),
+                $this->cell((string) $it->kapasitas, 'c'),
+                $this->cell((string) $it->lokasi),
+                $this->cell((string) $it->merk_manufacture),
+                $this->cell((string) $it->no_seri, 'c'),
+                $this->cell((string) $it->regulasi),
+                $this->cell((string) $it->ijin_awal_nomor),
+                $this->cell($this->date($it->ijin_awal_tanggal), 'c'),
+                $this->cell((string) $it->uji_terakhir_nomor),
+                $this->cell($this->date($it->uji_terakhir_tanggal), 'c'),
+                $this->cell($this->date($it->uji_ulang_tanggal), 'c'),
+                ['bad' => $status !== 'AKTIF'] + $this->cell($status, 'c', true),
+                $this->cell((string) $it->batasan_uji, 'c'),
+                $this->cell((string) $it->keterangan),
+            ];
+        })->all();
+
+        return $this->section('certificate', 'Daftar Monitoring Sertifikasi Peralatan', 'landscape', [
+            [$this->h('No', r: 2, w: '3%'), $this->h('Nama Kategori Alat', r: 2, w: '6.5%'), $this->h('Jenis', r: 2, w: '7.5%'), $this->h('Kapasitas', r: 2, w: '5%'), $this->h('Lokasi', r: 2, w: '6.5%'), $this->h('Merk Manufacture', r: 2, w: '6.5%'), $this->h('No. Seri Alat', r: 2, w: '5.5%'), $this->h('Regulasi Peraturan', r: 2, w: '6.5%'), $this->h('Ijin Pemakaian Awal', c: 2), $this->h('Pemeriksaan Pengujian Terakhir', c: 2), $this->h('Pengujian Ulang', r: 2, w: '5.5%'), $this->h('Status', r: 2, w: '4.7%'), $this->h('Batasan Uji', r: 2, w: '4.7%'), $this->h('Keterangan', r: 2, w: '8.5%')],
+            [$this->h('Nomor', w: '9.3%'), $this->h('Tanggal', w: '5.5%'), $this->h('Nomor', w: '9.3%'), $this->h('Tanggal', w: '5.5%')],
+        ], $rows, $items->isNotEmpty(), period: 'S/D '.$this->monthLabel($month, $year));
     }
 
     /** @return array<string, mixed> */
     private function metodePengujian(Unit $unit, int $month, int $year): array
     {
         $items = K3PengusahaanMetodePengujian::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)
-            ->orderBy('sort_order')->get();
+            ->orderBy('sort_order')->orderBy('id')->get();
         $meta = UlReportScope::first(K3PengusahaanMetodePengujianMeta::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month));
-        $tests = ['uji_visual', 'uji_fungsi', 'uji_beban', 'uji_hydro', 'ndt', 'uji_ultrasonic_thickness', 'uji_ketahanan'];
+        $tests = ['uji_visual' => 'Uji Visual', 'uji_fungsi' => 'Uji Fungsi', 'uji_beban' => 'Uji Beban', 'uji_hydro' => 'Uji Hydro', 'ndt' => 'NDT', 'uji_ultrasonic_thickness' => 'Uji Ultrasonic Thickness', 'uji_ketahanan' => 'Uji Ketahanan'];
+        $numbers = $this->numbers($items);
         $rows = $items->values()->map(fn ($it, int $i): array => [
-            $this->cell((string) ($it->no_urut ?: $i + 1), 'c'),
+            $this->cell((string) $numbers[$i], 'c'),
             $this->cell((string) $it->nama_peralatan),
             $this->cell((string) $it->no_pengesahan),
             $this->cell((string) $it->nama_kategori_alat),
-            ...array_map(fn (string $t): array => $this->cell((string) ($it->{$t} ?? '-'), 'c'), $tests),
-            $this->cell((string) $it->sertifikasi_terakhir, 'c'),
-            $this->cell((string) $it->sertifikasi_ulang, 'c'),
+            ...array_map(fn (string $test): array => $this->cell($this->text($it->{$test}), 'c'), array_keys($tests)),
+            $this->cell($this->date($it->sertifikasi_terakhir), 'c'),
+            $this->cell($this->date($it->sertifikasi_ulang), 'c'),
             $this->cell((string) $it->keterangan),
         ])->all();
 
-        return $this->section('metode-pengujian', 'Formulir Metode Pengujian Peralatan', (string) ($meta?->nomor_dokumen ?: 'SMT-FM-AK3-05.02'), 'landscape', [
-            [$this->h('No', r: 2, w: '3%'), $this->h('Nama Peralatan', r: 2), $this->h('No. Pengesahan', r: 2), $this->h('Kategori Alat', r: 2), $this->h('Metode Pemeriksaan', c: 7), $this->h('Sertifikasi', c: 2), $this->h('Keterangan', r: 2)],
-            [$this->h('Visual'), $this->h('Fungsi'), $this->h('Beban'), $this->h('Hydro'), $this->h('NDT'), $this->h('Ultrasonic'), $this->h('Ketahanan'), $this->h('Terakhir'), $this->h('Ulang')],
-        ], $rows, $items->isNotEmpty(), $meta?->catatan);
+        return $this->section('metode-pengujian', 'Formulir Metode Pengujian Peralatan', 'landscape', [
+            [$this->h('No', r: 2, w: '3%'), $this->h('Nama Peralatan', r: 2, w: '9%'), $this->h('No. Pengesahan', r: 2, w: '12%'), $this->h('Nama Kategori Alat', r: 2, w: '13%'), $this->h('Metode Pemeriksaan', c: 7), $this->h('Sertifikasi', c: 2), $this->h('Keterangan', r: 2, w: '9%')],
+            [...array_map(fn (string $label): array => $this->h($label, w: '6%'), array_values($tests)), $this->h('Terakhir', w: '6%'), $this->h('Ulang', w: '6%')],
+        ], $rows, $items->isNotEmpty(), $this->documentBox($meta, '-', 'nomor_dokumen', 'tanggal_terbit', 'Tanggal Terbit', pages: true), $meta?->getAttribute('catatan'));
     }
 
     /** @return array<string, mixed> */
     private function evaluasiPengujian(Unit $unit, int $year): array
     {
-        $items = K3PengusahaanEvaluasiPengujian::query()->where('unit_id', $unit->id)->where('year', $year)->orderBy('sort_order')->get();
-        $rows = $items->values()->map(function ($it, int $i): array {
+        $items = K3PengusahaanEvaluasiPengujian::query()->where('unit_id', $unit->id)->where('year', $year)->orderBy('sort_order')->orderBy('id')->get();
+        $meta = UlReportScope::first(K3PengusahaanEvaluasiPengujianMeta::query()->where('unit_id', $unit->id)->where('year', $year));
+        $numbers = $this->numbers($items);
+        $rows = $items->values()->map(function ($it, int $i) use ($numbers): array {
             $done = array_map('intval', (array) ($it->progres_bulan ?? []));
 
             return [
-                $this->cell((string) ($it->no_urut ?: $i + 1), 'c'),
+                $this->cell((string) $numbers[$i], 'c'),
                 $this->cell((string) $it->nama_kategori_alat),
                 $this->cell((string) $it->jenis),
                 $this->cell((string) $it->kapasitas, 'c'),
                 $this->cell((string) $it->temuan_sertifikat),
-                ...array_map(fn (int $m): array => ['t' => in_array($m, $done, true) ? '✓' : '', 'a' => 'c', 'fill' => in_array($m, $done, true) ? 'realisasi' : null], range(1, 12)),
+                ...array_map(fn (int $m): array => ['t' => in_array($m, $done, true) ? '✓' : '', 'a' => 'c', 'fill' => in_array($m, $done, true) ? 'progres' : null], range(1, 12)),
                 $this->cell((string) $it->keterangan),
             ];
         })->all();
         $months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
-        return $this->section('evaluasi-pengujian', "Evaluasi Hasil Pengujian Peralatan Tahun {$year}", 'SMT-FM-AK3-05.03', 'landscape', [
-            [$this->h('No', r: 2, w: '3%'), $this->h('Kategori Alat', r: 2), $this->h('Jenis', r: 2), $this->h('Kapasitas', r: 2), $this->h('Temuan dalam Sertifikat', r: 2, w: '22%'), $this->h('Progres Tindak Lanjut', c: 12), $this->h('Keterangan', r: 2)],
+        return $this->section('evaluasi-pengujian', 'Formulir Evaluasi Hasil Pengujian Peralatan', 'landscape', [
+            [$this->h('No', r: 2, w: '3%'), $this->h('Nama Kategori Alat', r: 2, w: '10%'), $this->h('Jenis', r: 2, w: '13%'), $this->h('Kapasitas', r: 2, w: '8%'), $this->h('Temuan yang Ada di Dalam Sertifikat', r: 2, w: '20%'), $this->h("Progres Tindak Lanjut {$year}", c: 12), $this->h('Keterangan', r: 2, w: '13%')],
             array_map(fn (string $m): array => $this->h($m), $months),
-        ], $rows, $items->isNotEmpty());
+        ], $rows, $items->isNotEmpty(), $this->documentBox($meta, 'FMG-08-2.3.60', 'nomor_dokumen', 'tanggal_terbit', 'Tanggal Terbit', pages: true), $meta?->getAttribute('catatan'), period: "TAHUN {$year}");
     }
 
     /**
@@ -660,40 +719,84 @@ class K3PengusahaanReport
     private function simple(string $key, string $title, ?Model $record, string $defaultNumber, string $orientation, array $columns, callable $map, array $align = [], array $meta = []): array
     {
         $centred = $align['c'] ?? [];
-        $rows = collect($record?->items ?? [])->values()->map(function ($it, int $i) use ($map, $centred): array {
+        $items = collect($record?->getAttribute('items') ?? [])->values();
+        $numbers = $this->numbers($items, $items->first()?->getAttribute('no_id') !== null ? 'no_id' : 'no_urut');
+        $rows = $items->map(function ($it, int $i) use ($map, $centred, $numbers): array {
             $values = $map($it);
 
             return [
-                $this->cell((string) ((int) ($it->no_urut ?? $it->no_id ?? 0) ?: $i + 1), 'c'),
+                $this->cell((string) $numbers[$i], 'c'),
                 ...array_map(fn (string $v, int $index): array => $this->cell($v, in_array($index, $centred, true) ? 'c' : 'l'), $values, array_keys($values)),
             ];
         })->all();
 
         $head = [[$this->h('No', w: '5%'), ...array_map(fn (string $label, ?string $w): array => $this->h($label, w: $w), array_keys($columns), $columns)]];
 
-        return $this->section($key, $title, (string) ($record?->getAttribute('no_dokumen') ?: $defaultNumber), $orientation, $head, $rows, $record !== null, $record?->getAttribute('catatan'), $meta);
+        return $this->section($key, $title, $orientation, $head, $rows, $record !== null, $this->documentBox($record, $defaultNumber), $record?->getAttribute('catatan'), $meta);
     }
 
     /**
      * @param  list<list<array<string, mixed>>>  $head
      * @param  list<list<array<string, mixed>>>  $rows
+     * @param  array<string, string>  $document  lines of the kop's document box
      * @param  array<string, string>  $meta
+     * @param  list<string>  $aside  lines of the kop of a form without document box
+     * @param  list<string>  $photos
      * @return array<string, mixed>
      */
-    private function section(string $key, string $title, string $number, string $orientation, array $head, array $rows, bool $filled, ?string $note = null, array $meta = []): array
+    private function section(string $key, string $title, string $orientation, array $head, array $rows, bool $filled, array $document = [], ?string $note = null, array $meta = [], array $aside = [], array $photos = [], ?string $period = null): array
     {
+        $aside = array_values(array_filter(array_map(trim(...), $aside), fn (string $line): bool => $line !== '' && $line !== '-'));
+
         return [
             'key' => $key,
-            'no' => 0,
             'title' => $title,
-            'number' => $number,
+            'number' => $document['No. Dokumen'] ?? implode(' — ', $aside),
             'orientation' => $orientation,
+            'period' => $period,
+            'document' => $document,
+            'aside' => $aside,
             'meta' => $meta,
             'head' => $head,
             'rows' => $rows,
             'filled' => $filled,
             'note' => $note !== null && trim($note) !== '' ? trim($note) : null,
+            'photos' => $photos,
         ];
+    }
+
+    /**
+     * The document box of the kop as saved on the input page. The default number
+     * is the one the page opens with; revision and date are never made up.
+     *
+     * @return array<string, string>
+     */
+    private function documentBox(?Model $record, string $defaultNumber, string $number = 'no_dokumen', string $date = 'tanggal_dokumen', string $dateLabel = 'Tanggal', bool $pages = false): array
+    {
+        $issued = $this->parseDate($record?->getAttribute($date));
+
+        return [
+            'No. Dokumen' => $this->text($record?->getAttribute($number), $defaultNumber),
+            'Revisi' => $this->text($record?->getAttribute('revisi')),
+            $dateLabel => $issued !== null ? Indonesian::longDate($issued) : $this->text($record?->getAttribute($date)),
+            ...($pages ? ['Halaman' => $this->text($record?->getAttribute('halaman'))] : []),
+        ];
+    }
+
+    /**
+     * The number of each row: as saved when every row has its own, else 1, 2, 3 …
+     * (the rows of several units of the UL put together repeat their numbers).
+     *
+     * @param  iterable<int, Model>  $items
+     * @return list<int>
+     */
+    private function numbers(iterable $items, string $field = 'no_urut'): array
+    {
+        $saved = collect($items)->values()->map(fn (Model $item): int => (int) $item->getAttribute($field));
+
+        return $saved->every(fn (int $number): bool => $number > 0) && $saved->unique()->count() === $saved->count()
+            ? $saved->all()
+            : $saved->keys()->map(fn (int $index): int => $index + 1)->all();
     }
 
     /**
@@ -704,10 +807,15 @@ class K3PengusahaanReport
         return UlReportScope::first($model::query()->with('items')->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->latest('id'));
     }
 
-    /** @return list<array<string, mixed>> */
-    private function dayHeader(): array
+    /**
+     * One column per day of the month, together `$width` percent of the paper.
+     *
+     * @param  list<int>  $redDays
+     * @return list<array<string, mixed>>
+     */
+    private function dayHeader(array $redDays, int $width): array
     {
-        return array_map(fn (int $d): array => [...$this->h((string) $d), 'red' => in_array($d, $this->redDays, true)], range(1, $this->days));
+        return array_map(fn (int $d): array => [...$this->h((string) $d, w: round($width / $this->days, 2).'%'), 'red' => in_array($d, $redDays, true)], range(1, $this->days));
     }
 
     /** @return array<string, mixed> */
@@ -722,29 +830,64 @@ class K3PengusahaanReport
         return ['t' => $text, 'a' => $align, 'b' => $bold, 'r' => $r];
     }
 
-    /** @return list<array<string, mixed>> */
-    private function sectionRow(string $text, int $span, bool $italic = false): array
+    /**
+     * A full-width heading row; with `$no` the number stands in its own column.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function sectionRow(string $text, int $span, bool $italic = false, ?string $no = null): array
     {
-        return [['t' => $text, 'c' => $span, 'b' => true, 's' => true, 'i' => $italic]];
+        $style = ['b' => true, 's' => true, 'i' => $italic];
+
+        return [
+            ...($no !== null ? [['t' => $no, 'a' => 'c'] + $style] : []),
+            ['t' => $text, 'c' => $span] + $style,
+        ];
     }
 
-    /** @return list<array<string, mixed>> */
-    private function line(string $label, string $value, bool $bold = false): array
+    private function monthLabel(int $month, int $year): string
     {
-        return [$this->cell($label, 'l', $bold), ['t' => $value, 'c' => 3, 'a' => 'c', 'b' => $bold], $this->cell('')];
+        return 'BULAN '.mb_strtoupper(Indonesian::monthName($month)).' '.$year;
+    }
+
+    private function text(mixed $value, string $empty = '-'): string
+    {
+        $text = trim((string) $value);
+
+        return $text !== '' ? $text : $empty;
+    }
+
+    /** "baik" => "Baik", "ok" => "OK": the kondisi of an APAR is stored in lower case. */
+    private function condition(mixed $value): string
+    {
+        $text = $this->text($value);
+
+        return $text === 'ok' ? 'OK' : Str::ucfirst($text);
     }
 
     private function date(mixed $value): string
     {
-        if ($value === null || $value === '') {
-            return '-';
+        return $this->parseDate($value)?->format('d/m/Y') ?? $this->text($value);
+    }
+
+    /**
+     * A date as the pages store it: a date column, "2026-11-05" or "05/11/2026".
+     * The day comes first in the last form: Carbon::parse would read it as 11 May.
+     */
+    private function parseDate(mixed $value): ?Carbon
+    {
+        if ($value instanceof \DateTimeInterface) {
+            return Carbon::instance($value);
         }
 
-        try {
-            return Carbon::parse($value)->format('d/m/Y');
-        } catch (\Throwable) {
-            return (string) $value;
-        }
+        $text = trim((string) $value);
+        [$year, $month, $day] = match (true) {
+            preg_match('/^(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)/', $text, $m) === 1 => [(int) $m[1], (int) $m[2], (int) $m[3]],
+            preg_match('#^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$#', $text, $m) === 1 => [(int) $m[3], (int) $m[2], (int) $m[1]],
+            default => [0, 0, 0],
+        };
+
+        return checkdate($month, $day, $year) ? Carbon::create($year, $month, $day) : null;
     }
 
     private function num(mixed $value): string
