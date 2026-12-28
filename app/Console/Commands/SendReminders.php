@@ -7,6 +7,7 @@ use App\Services\Notifications\CoordinatorScheduleReminders;
 use App\Services\Notifications\FlmReminders;
 use App\Services\Notifications\LogsheetReminders;
 use App\Services\Notifications\MutasiHandoverReminders;
+use App\Services\Notifications\ReportSubmissionReminders;
 use App\Services\Notifications\ScheduleReminders;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -27,6 +28,7 @@ class SendReminders extends Command
         LogsheetReminders $logsheet,
         MutasiHandoverReminders $mutasi,
         CoordinatorScheduleReminders $coordinatorSchedules,
+        ReportSubmissionReminders $reports,
     ): int {
         $now = Carbon::now();
         $absen = $attendance->run($now);
@@ -39,8 +41,10 @@ class SendReminders extends Command
         $mutasiDue = $mutasi->run($now);
         // Koordinator: remind when monthly schedules are still uncreated.
         $koordinatorJadwal = $coordinatorSchedules->run($now);
+        // Last date of the month: the reports not diajukan yet, to the Koordinator and Staf (user, 2026-12-29).
+        $laporan = $reports->run($now);
 
-        $this->info("Pengingat terkirim — absen: {$absen}, jadwal: {$jadwal}, FLM open: {$flmOpen}, logsheet: {$logsheetDue}, mutasi: {$mutasiDue}, koordinator jadwal: {$koordinatorJadwal}.");
+        $this->info("Pengingat terkirim — absen: {$absen}, jadwal: {$jadwal}, FLM open: {$flmOpen}, logsheet: {$logsheetDue}, mutasi: {$mutasiDue}, koordinator jadwal: {$koordinatorJadwal}, laporan belum diajukan: {$laporan}.");
 
         return self::SUCCESS;
     }

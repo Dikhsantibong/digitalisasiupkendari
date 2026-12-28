@@ -8,6 +8,7 @@ import { MaintenanceBanner } from '@/components/maintenance-banner';
 import { MobileTableCards } from '@/components/mobile/table-cards';
 import { CoordinatorScheduleBanner } from '@/components/notifications/coordinator-schedule-banner';
 import { ProfileCompletionBanner } from '@/components/notifications/profile-completion-banner';
+import { ReportSubmissionBanner } from '@/components/notifications/report-submission-banner';
 import { ScheduleTaskBanner } from '@/components/notifications/schedule-tasks';
 import { AttendanceAlertBanner } from '@/components/operator/attendance-alert-banner';
 import { LogsheetAlertBanner } from '@/components/operator/logsheet-alert-banner';
@@ -78,6 +79,8 @@ function AppLayoutContent({
             <MutasiAlertBanner />
             {/* The own data of Master Pegawai still to fill in (everyone but the TL and Manager UL). */}
             <ProfileCompletionBanner />
+            {/* Koordinator & Staf: the reports to submit, from the last date of the month. */}
+            <ReportSubmissionBanner />
             {/* Koordinator reminder when monthly schedules in their division are still empty. */}
             <CoordinatorScheduleBanner />
             {/* Today's scheduled input duties still waiting for the user / their regu. */}

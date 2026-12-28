@@ -16,6 +16,7 @@ use App\Services\Notifications\CoordinatorScheduleReminders;
 use App\Services\Notifications\LogsheetReminders;
 use App\Services\Notifications\MutasiHandoverReminders;
 use App\Services\Notifications\ProfileReminders;
+use App\Services\Notifications\ReportSubmissionReminders;
 use App\Services\Notifications\ScheduleTaskTracker;
 use App\Services\Reports\ApprovalInbox;
 use App\Services\Reports\SuperAdminApprovals;
@@ -91,6 +92,8 @@ class HandleInertiaRequests extends Middleware
             'mutasiAlert' => fn (): ?array => $user === null ? null : app(MutasiHandoverReminders::class)->pendingFor($user, now()),
             // The data of the own Master Pegawai still to fill in, until complete (not the TL and Manager UL) — user, 2026-12-28.
             'profileAlert' => fn (): ?array => $user === null ? null : app(ProfileReminders::class)->pendingFor($user),
+            // Koordinator & Staf: the reports to submit, from the last date of the month (null when none) — user, 2026-12-29.
+            'reportSubmissionAlert' => fn (): ?array => $user === null ? null : app(ReportSubmissionReminders::class)->pendingFor($user, now()),
             // Today's personal / regu schedule duties for the logged-in user (real-time, independent of cron).
             'scheduleTasks' => fn (): array => $user === null ? [] : app(ScheduleTaskTracker::class)->forUser($user, now()),
             // Koordinator: reminder banner whenever their monthly schedules still have empty sheets.

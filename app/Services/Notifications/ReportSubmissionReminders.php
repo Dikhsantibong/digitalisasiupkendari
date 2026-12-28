@@ -1,0 +1,199 @@
+<?php
+
+namespace App\Services\Notifications;
+
+use App\Enums\NotificationCategory;
+use App\Enums\ReportModule;
+use App\Enums\ReportStatus;
+use App\Enums\RoleName;
+use App\Enums\UnitType;
+use App\Models\ReportWorkflow;
+use App\Models\Unit;
+use App\Models\User;
+use App\Notifications\ReminderNotification;
+use App\Services\Operator\PresenceRecorder;
+use App\Services\Reports\ReportWorkflowService;
+use App\Services\Reports\UlReportScope;
+use App\Support\Indonesian;
+use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+
+/**
+ * Peringatan akhir bulan untuk mengajukan laporan (user, 2026-12-29): on the
+ * last date of the month whoever submits a report is told which ones are not
+ * diajukan yet — the Koordinator the Laporan Project of the bidang, the Staf
+ * the non project report — and until GRACE_DAYS of the next month as long as
+ * it is still not done.
+ * - panel on every page through {@see self::pendingFor()}
+ * - lonceng & push once a day through {@see self::run()}
+ */
+class ReportSubmissionReminders
+{
+    /** The last date of the month, then this many days of the next month. */
+    public const GRACE_DAYS = 5;
+
+    /**
+     * Who is asked for which report. Who may submit it is decided by
+     * {@see ReportWorkflowService::canSubmit()}; other holders of that
+     * permission (Project Leader, Team Leader) approve the report instead.
+     *
+     * @var array<string, ReportModule>
+     */
+    private const SUBMITTERS = [
+        RoleName::KoordinatorOperasi->value => ReportModule::Operasi,
+        RoleName::KoordinatorPemeliharaan->value => ReportModule::Har,
+        RoleName::KoordinatorK3->value => ReportModule::K3,
+        RoleName::KoordinatorLogistik->value => ReportModule::Logistik,
+        RoleName::KoordinatorPdm->value => ReportModule::Pdm,
+        RoleName::StafOperasi->value => ReportModule::OperasiPengusahaan,
+        RoleName::StafPemeliharaan->value => ReportModule::HarPengusahaan,
+        RoleName::StafK3->value => ReportModule::K3Pengusahaan,
+    ];
+
+    public function __construct(
+        private readonly ReportWorkflowService $workflows,
+        private readonly ReminderSender $sender,
+    ) {}
+
+    /**
+     * The month whose reports are due now (null outside the days of the warning).
+     */
+    public static function periodDue(CarbonInterface $now): ?Carbon
+    {
+        $local = Carbon::instance($now)->timezone(PresenceRecorder::TIMEZONE);
+
+        return match (true) {
+            $local->isLastOfMonth() => $local->copy()->startOfMonth(),
+            $local->day <= self::GRACE_DAYS => $local->copy()->subMonthNoOverflow()->startOfMonth(),
+            default => null,
+        };
+    }
+
+    /**
+     * The reports the account still has to submit (null = none, or not the time yet).
+     *
+     * @return array{
+     *     key: string,
+     *     period_label: string,
+     *     last_day: bool,
+     *     reports: list<array{module: string, base: string, label: string, unit_id: int, unit_name: string, status: string, status_label: string, url: string}>,
+     * }|null
+     */
+    public function pendingFor(User $user, CarbonInterface $now): ?array
+    {
+        $period = self::periodDue($now);
+        $modules = $period === null ? [] : self::modulesFor($user);
+        if ($modules === []) {
+            return null;
+        }
+
+        $units = Unit::query()->visibleTo($user)->where('is_active', true)->where('type', '!=', UnitType::Up->value)->orderBy('name')->get();
+        $workflows = ReportWorkflow::query()
+            ->whereIn('module', array_map(fn (ReportModule $module): string => $module->value, $modules))
+            ->where('month', $period->month)->where('year', $period->year)
+            ->get()->keyBy(fn (ReportWorkflow $workflow): string => $workflow->module->value.'|'.$workflow->unit_id);
+
+        $reports = [];
+        foreach ($modules as $module) {
+            foreach ($this->reportUnits($module, $units) as $unit) {
+                $workflow = $workflows->get($module->value.'|'.$unit->id);
+                if (! $this->workflows->canSubmit($user, $module, $unit, $workflow)) {
+                    continue;
+                }
+
+                [$status, $label] = match (true) {
+                    $workflow?->status === ReportStatus::Ditolak => ['ditolak', 'ditolak, perlu diajukan kembali'],
+                    $module->hasSavedDocument($unit->id, $period->month, $period->year) => ['draft', 'sudah disimpan, belum diajukan'],
+                    default => ['belum', 'belum dibuat'],
+                };
+                $reports[] = [
+                    'module' => $module->value,
+                    'base' => $module->base()->value,
+                    'label' => $module->label(),
+                    'unit_id' => $unit->id,
+                    'unit_name' => $unit->name,
+                    'status' => $status,
+                    'status_label' => $label,
+                    'url' => $module->documentUrl($unit->id, $period->month, $period->year),
+                ];
+            }
+        }
+
+        $today = Carbon::instance($now)->timezone(PresenceRecorder::TIMEZONE);
+
+        return $reports === [] ? null : [
+            // One day: a panel closed today is back tomorrow.
+            'key' => $today->toDateString(),
+            'period_label' => Indonesian::monthName($period->month).' '.$period->year,
+            'last_day' => $today->isLastOfMonth(),
+            'reports' => $reports,
+        ];
+    }
+
+    /**
+     * One lonceng & push per report a day, from the user's digest time.
+     */
+    public function run(Carbon $now): int
+    {
+        $local = $now->copy()->timezone(PresenceRecorder::TIMEZONE);
+        if (self::periodDue($now) === null || $local->hour >= ScheduleReminders::DIGEST_UNTIL_HOUR) {
+            return 0;
+        }
+
+        $users = User::query()->withOpenAccess()->where('is_active', true)
+            ->whereHas('roles', fn (Builder $roles) => $roles->whereIn('roles.name', array_keys(self::SUBMITTERS)))
+            ->get()
+            ->filter(fn (User $user): bool => $local->format('H:i') >= $user->digestTime()
+                && $user->wantsNotification(NotificationCategory::Laporan));
+
+        $sent = 0;
+        foreach ($users as $user) {
+            $pending = $this->pendingFor($user, $now);
+
+            foreach ($pending['reports'] ?? [] as $report) {
+                $sent += $this->sender->send($user, new ReminderNotification(
+                    NotificationCategory::Laporan,
+                    $report['base'],
+                    "{$report['label']} belum diajukan · {$report['unit_name']}",
+                    "Laporan {$pending['period_label']} {$report['status_label']}. Buka laporan, simpan dokumennya, lalu tekan Ajukan.",
+                    $report['url'],
+                    "laporan-ajukan:{$report['module']}:{$report['unit_id']}:{$pending['key']}",
+                )) ? 1 : 0;
+            }
+        }
+
+        return $sent;
+    }
+
+    /**
+     * @return list<ReportModule>
+     */
+    private static function modulesFor(User $user): array
+    {
+        if (! $user->is_active || $user->isSuperAdmin() || $user->usesPortal() || $user->isReadOnly()) {
+            return [];
+        }
+
+        return array_values(array_filter(
+            self::SUBMITTERS,
+            fn (string $role): bool => $user->hasRole($role),
+            ARRAY_FILTER_USE_KEY,
+        ));
+    }
+
+    /**
+     * The units the report is filed on: a Laporan Project per unit, a non
+     * project report once per UL, on its induk unit.
+     *
+     * @param  Collection<int, Unit>  $units
+     * @return Collection<int, Unit>
+     */
+    private function reportUnits(ReportModule $module, Collection $units): Collection
+    {
+        return $module->isPengusahaan()
+            ? $units->map(fn (Unit $unit): Unit => UlReportScope::induk($unit))->unique('id')->values()
+            : $units;
+    }
+}

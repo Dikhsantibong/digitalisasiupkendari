@@ -34,7 +34,7 @@ enum NotificationCategory: string
             self::Absensi => 'Sebelum shift mulai, saat belum absen masuk, saat lupa absen pulang, dan shift Anda besok.',
             self::Kejadian => 'Kondisi abnormal & gangguan mesin, temuan unsafe action/condition, dan kecelakaan kerja yang baru dicatat.',
             self::Pekerjaan => 'Work Order & Service Request pemeliharaan yang baru masuk atau berubah status.',
-            self::Laporan => 'Laporan Pembangkit yang menunggu verifikasi / persetujuan / pengesahan Anda, dan hasilnya untuk laporan yang Anda ajukan.',
+            self::Laporan => 'Laporan Pembangkit yang menunggu verifikasi / persetujuan / pengesahan Anda, hasilnya untuk laporan yang Anda ajukan, dan pengingat akhir bulan untuk mengajukan laporan.',
         };
     }
 

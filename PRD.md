@@ -552,6 +552,15 @@ Aturan tambahan:
       penginputan/realisasi hari itu belum diisi, serta berhenti otomatis begitu penginputan selesai;
       tugas siaga (*On Call / Piket On Call / Shift Logistik*) mengingatkan 1x per hari (`requires_input => false`).
   - Jadwal UP Kendari (modul `up_kendari`): ringkasan jadwal minggu berjalan ke Tim CBM PDM UP Kendari (§8.16).
+  - **Peringatan akhir bulan: ajukan laporan** (2026-12-29, `ReportSubmissionReminders`, prop `reportSubmissionAlert`):
+    pada **tanggal terakhir setiap bulan** (WITA) panel di atas setiap halaman (desktop & HP) menyebut laporan bulan itu yang
+    belum diajukan, dengan tautan ke dokumennya; ditambah satu notifikasi per laporan per hari mulai `digest_time` s/d 18:00
+    (kategori Laporan). **Koordinator** bidang diingatkan untuk Laporan Project-nya (Operasi, Pemeliharaan, K3, Logistik,
+    PdM), **Staf** untuk Laporan Operasi / Pemeliharaan / K3 & Keamanan (sekali per UL, pada unit induknya). Bila belum juga
+    diajukan, peringatan berlanjut sampai **tanggal 5** bulan berikutnya untuk bulan yang baru lewat (`GRACE_DAYS`). Statusnya
+    *belum dibuat*, *sudah disimpan, belum diajukan*, atau *ditolak, perlu diajukan kembali*. Laporan hilang dari panel begitu
+    diajukan; panel yang ditutup muncul lagi keesokan harinya. Project Leader, Team Leader, dan Manager UL tidak ikut karena
+    menyetujui laporan. Laporan milik Project Leader dan Laporan UL belum termasuk.
   - Dedup per user lewat `reminder_logs`.
 - **Notifikasi kejadian** setelah simpan: Kondisi Abnormal baru/berubah, Unsafe
   Action & Condition (temuan baru di **Kondisi K3** → tim K3; ditutup → pelapor awal), WO/SR baru atau
@@ -2171,6 +2180,7 @@ Draft ──Ajukan (Admin UL)──▶ Diajukan ──TL (Pengusahaan: TL Operas
 - **Gambar tanda tangan hanya tercetak saat status Final.**
 - Setiap langkah tercatat (`report_workflow_logs`) dan menotifikasi penanda
   tangan berikutnya serta pengaju.
+- Pada tanggal terakhir bulan, pengaju diperingatkan untuk laporan yang belum diajukan (§7.3, 2026-12-29).
 
 ---
 
@@ -2902,6 +2912,7 @@ Aturan data:
 | 2026-12-29 | **Menu Koordinator Project UP Kendari** (§8.16, §8.12). Isinya Absensi Tenaga Kerja, Rincian Tenaga Kerja dari Master Pegawai, SLA (hanya baca), dan Laporan Koordinator Project yang baru berisi sampul. Izin baru `up_kendari.koordinator.view` untuk Project Koordinator (migrasi `2026_12_29_090000_…`) |
 | 2026-12-29 | **Menu Tim CBM PDM dan akses per tim di UP Kendari** (§4, §5, §6). Jadwal, Input Project, Formulir, dan Laporan yang sudah ada dikumpulkan dalam menu Tim CBM PDM. Menu itu hanya untuk Koordinator dan Officer Tim CBM PDM; Project Koordinator hanya membuka menu Koordinator Project; Admin Project dan Pegawai UP Kendari hanya absen sendiri. Migrasi `2026_12_29_100000_limit_up_kendari_menus_to_their_own_team` menyesuaikan role yang sudah ada; akun dan data tidak berubah |
 | 2026-12-29 | **Dashboard membaca data yang sama dengan laporan** (§7.2, §8.10). Pemakaian dan Persediaan BBM, Pelumas, Tara Kalor, dan BA tampil 0% serta grafiknya kosong walau laporannya terisi, karena dashboard hanya membaca lembar yang diketik manual. Kini Opname Operator, Stand Flow Meter, dan Fuel Facility ikut dibaca, juga di Kelengkapan Input, Portal, dan SLA. Ikut dibetulkan: Kurva S dan kepatuhan K3 (membaca halaman yang sudah dihapus), sertifikat K3 & Keamanan, penerimaan BBM/pelumas, level tangki, unit UP Kendari yang menahan persentase di 80%, stand flow meter salah ketik (tidak dihitung dan disebutkan), dan CF ribuan persen akibat daya mesin tertulis MW. Tara kalor Laporan UL ikut otomatis. Biaya Pemeliharaan belum punya halaman isian. Tanpa migrasi; perlu `npm run build`. Tes `Dashboard\DashboardSourcesTest` |
+| 2026-12-29 | **Peringatan akhir bulan untuk mengajukan laporan** (§7.3, §9.3). Pada tanggal terakhir bulan, Koordinator (Laporan Project) dan Staf (laporan non project) melihat panel berisi laporan yang belum diajukan beserta tautannya, di desktop dan HP, ditambah notifikasi sekali sehari. Berlanjut sampai tanggal 5 bulan berikutnya bila belum diajukan, dan hilang begitu diajukan. Tanpa migrasi. |
 
 ## 17. Standar Teknis
 
