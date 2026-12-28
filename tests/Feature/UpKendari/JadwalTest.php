@@ -60,7 +60,7 @@ class JadwalTest extends TestCase
             $this->sites[$code] = Unit::factory()->forServiceUnit($serviceUnit)->create(['code' => $code, 'name' => $name, 'type' => UnitType::Pltd, 'is_active' => true]);
         }
         $this->up = Unit::factory()->create(['code' => 'UP-KENDARI', 'name' => 'UP Kendari', 'type' => UnitType::Up, 'service_unit_id' => null, 'is_active' => true]);
-        $this->user = $this->userWithRole(RoleName::PegawaiUp, $this->up);
+        $this->user = $this->userWithRole(RoleName::OfficerCbmPdmUp, $this->up);
     }
 
     protected function tearDown(): void
@@ -214,7 +214,7 @@ class JadwalTest extends TestCase
         $this->save('cbm-quarterly', 2026, [], user: $koordinator)->assertForbidden();
 
         // View without write (set in Role & Akses).
-        $role = Role::query()->where('name', RoleName::PegawaiUp->value)->sole();
+        $role = Role::query()->where('name', RoleName::OfficerCbmPdmUp->value)->sole();
         $role->permissions()->detach(Permission::query()->where('name', PermissionName::UpKendariJadwalWrite->value)->value('id'));
         $reader = User::query()->findOrFail($this->user->id);
         $this->actingAs($reader)->get(route('up-kendari.jadwal.sheet.index', 'cbm-quarterly'))->assertOk()->assertInertia(fn ($page) => $page->where('can_write', false));

@@ -48,7 +48,7 @@ class ProjectTest extends TestCase
         ServiceUnit::factory()->create(['name' => 'UL PLTD Wua Wua', 'is_active' => true]);
         Unit::factory()->create(['code' => 'PLTD-WUAWUA', 'name' => 'PLTD Wua-Wua', 'type' => UnitType::Pltd, 'is_active' => true]);
         $this->up = Unit::factory()->create(['code' => 'UP-KENDARI', 'name' => 'UP Kendari', 'type' => UnitType::Up, 'service_unit_id' => null, 'is_active' => true]);
-        $this->user = $this->userWithRole(RoleName::PegawaiUp, $this->up);
+        $this->user = $this->userWithRole(RoleName::OfficerCbmPdmUp, $this->up);
     }
 
     protected function tearDown(): void
@@ -140,7 +140,7 @@ class ProjectTest extends TestCase
                 return $page->where('record.files.0.pdf', false)->where('record.files.1.pdf', true);
             });
         $this->actingAs($this->user)->get($url)->assertOk();
-        $this->actingAs($this->userWithRole(RoleName::PegawaiUp, $this->up))->get('/up-kendari/berkas/daftar-ik/..%2F..%2F.env')->assertNotFound();
+        $this->actingAs($this->userWithRole(RoleName::OfficerCbmPdmUp, $this->up))->get('/up-kendari/berkas/daftar-ik/..%2F..%2F.env')->assertNotFound();
         $this->actingAs($this->userWithRole(RoleName::KoordinatorPdm, Unit::query()->where('code', 'PLTD-WUAWUA')->first()))->get($url)->assertForbidden();
 
         // Dropping the photo deletes its file; a path of another record is never adopted.

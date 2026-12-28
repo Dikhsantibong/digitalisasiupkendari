@@ -11,6 +11,12 @@ paths:
 
 # UP Kendari (Project & Tim CBM PDM)
 
+## Three menus, one per team
+User (2026-12-29): the menu UP Kendari holds Koordinator Project, Administrasi (not built yet: wait for the user) and Tim CBM PDM (the existing Jadwal, Input Project, Formulir, Laporan). They come from `upKendariMenus` in app-sidebar.tsx: sub-menus of "UP Kendari" for the Super Admin, groups of their own for the accounts of the unit; on the phone `upk-koordinator` and the groups "Tim CBM PDM · …". Who opens which: enums.md, "Structure of UP Kendari".
+
+## Koordinator Project reads, it never changes
+`KoordinatorController` / `KoordinatorWorkforce`: UP Kendari itself plus every open pembangkit (its account belongs to UP-KENDARI, so `visibleTo()` would show nothing: use `KoordinatorWorkforce::units()` or `Unit::openPembangkit()`, never widen the role's scope). Absensi comes from `OperationalMonitoring::attendance()`, the tenaga kerja from `WorkforceRoster` limited to the unit's own rows (else the Tim CBM PDM is counted twice), SLA is the page `sla.combined` read-only (`SlaReport::readsCombined()`). The Laporan is only its Sampul until the user names its data: add it as further `.pdm-section` blocks in `up-kendari/koordinator/laporan-body.blade.php`.
+
 ## Sheets, forms and inputs are catalogs, not pages
 User (2026-12-24). Three catalogs in `app/Support` drive everything: `UpKendariJadwal::SHEETS` (yearly unit × week sheets), `UpKendariFormulir::FORMS` (measurements) and `UpKendariProject::INPUTS` (what the report prints besides those). Add a sheet, form or input there plus a thin page under `resources/js/pages/up-kendari/**`; do not write a new controller or table. Jadwal rows are always the open power units of Master Unit per UL, never a typed list; the plan of a closed unit stays in the table and is back when the unit is opened (formulir records: `UpKendariFormulirRecord::ofOpenSites()`).
 

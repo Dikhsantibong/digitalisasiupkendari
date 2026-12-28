@@ -184,6 +184,9 @@ enum PermissionName: string
     case UpKendariLaporanView = 'up_kendari.laporan.view';
     case UpKendariLaporanWrite = 'up_kendari.laporan.write';
 
+    /** Menu Koordinator Project of UP Kendari (user, 2026-12-29): absensi, rincian tenaga kerja, SLA and laporan over every open pembangkit. Shows personal data (KTP, NPWP). */
+    case UpKendariKoordinatorView = 'up_kendari.koordinator.view';
+
     /** The Project Leader's own input & laporan (user, 2026-12-24): Koordinator Project and Integritas Layanan Publik. Prints personal data (KTP, NPWP, BPJS, DPLK). */
     case ProjectLeaderView = 'project_leader.view';
     case ProjectLeaderWrite = 'project_leader.write';
@@ -389,7 +392,8 @@ enum PermissionName: string
             self::UpKendariProjectView,
             self::UpKendariProjectWrite,
             self::UpKendariLaporanView,
-            self::UpKendariLaporanWrite => PermissionGroup::UpKendari,
+            self::UpKendariLaporanWrite,
+            self::UpKendariKoordinatorView => PermissionGroup::UpKendari,
 
             self::ProjectLeaderView,
             self::ProjectLeaderWrite => PermissionGroup::ProjectLeader,
@@ -586,6 +590,7 @@ enum PermissionName: string
             self::UpKendariProjectWrite => 'Mengisi input project UP Kendari',
             self::UpKendariLaporanView => 'Melihat & mencetak Laporan CBM, PDM & Maturity Level UP Kendari',
             self::UpKendariLaporanWrite => 'Mengedit Laporan CBM, PDM & Maturity Level UP Kendari',
+            self::UpKendariKoordinatorView => 'Membuka menu Koordinator Project UP Kendari (absensi, rincian tenaga kerja, SLA & laporan)',
 
             self::ProjectLeaderView => 'Melihat & mencetak input dan laporan Project Leader (memuat data pribadi pegawai)',
             self::ProjectLeaderWrite => 'Mengisi input Project Leader (termasuk data tenaga kerja) dan mengajukan laporannya',

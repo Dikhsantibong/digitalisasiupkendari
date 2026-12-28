@@ -34,7 +34,8 @@ use Symfony\Component\HttpFoundation\Response;
  * Open to whoever may view the divisi's laporan, for the units they can access.
  * The Laporan SLA gabungan (cover + every divisi + rekapitulasi, one file —
  * one unit or every accessible unit) is for the Super Admin and the holders
- * of sla.gabungan (Project Leader).
+ * of sla.gabungan (Project Leader); the Project Koordinator of UP Kendari only
+ * reads it, for every open pembangkit ({@see SlaReport::readsCombined()}).
  *
  * Both open as an editable document (user, 2026-11-19 — {@see SlaDocumentBuilder}):
  * Teks / Excel / Pratinjau PDF, Simpan & Muat Ulang dari Data; a saved document
@@ -291,6 +292,7 @@ class SlaController extends Controller
         ])['scope'];
 
         if ($scope === 'gabungan') {
+            abort_unless(SlaReport::allowsCombined($request->user()), 403);
             [, $selected, $month, $year, $tagihan, $all] = $this->combinedTarget($request);
 
             return [$scope, $all ? null : $selected->first()->id, $month, $year, $all ? 'Semua Unit' : $selected->first()->name, $selected, $tagihan];
@@ -379,7 +381,7 @@ class SlaController extends Controller
     private function combinedTarget(Request $request): array
     {
         $user = $request->user();
-        abort_unless(SlaReport::allowsCombined($user), 403);
+        abort_unless(SlaReport::readsCombined($user), 403);
 
         $validated = $request->validate([
             'unit_id' => ['nullable', 'regex:/^(all|\d+)$/'],
@@ -388,7 +390,7 @@ class SlaController extends Controller
             'tagihan' => ['nullable', 'numeric', 'min:0', 'max:1000000000000'],
         ]);
 
-        $units = Unit::query()->visibleTo($user)->where('is_active', true)->orderBy('name')->get(['id', 'name', 'service_unit_id', 'status']);
+        $units = SlaReport::combinedUnits($user)->orderBy('name')->get(['id', 'name', 'service_unit_id', 'status']);
         abort_if($units->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
 
         $unitId = $validated['unit_id'] ?? null;

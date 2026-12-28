@@ -1,10 +1,12 @@
 import { Link, usePage } from '@inertiajs/react';
 import {
+    Activity,
     AlertTriangle,
     BadgeCheck,
     Target,
     BarChart3,
     Building2,
+    CalendarCheck,
     CalendarRange,
     ClipboardCheck,
     ClipboardList,
@@ -143,6 +145,9 @@ import projectLeaderLaporan from '@/routes/project-leader/laporan';
 import sla from '@/routes/sla';
 import upKendariFormulir from '@/routes/up-kendari/formulir';
 import upKendariJadwal from '@/routes/up-kendari/jadwal';
+import upKendariAbsensi from '@/routes/up-kendari/koordinator/absensi';
+import upKendariKoordinatorLaporan from '@/routes/up-kendari/koordinator/laporan';
+import upKendariTenagaKerja from '@/routes/up-kendari/koordinator/tenaga-kerja';
 import upKendariLaporan from '@/routes/up-kendari/laporan';
 import upKendariProject from '@/routes/up-kendari/project';
 import type { Auth, NavGroup } from '@/types';
@@ -200,6 +205,66 @@ export function AppSidebar() {
         !isSuperAdmin &&
         userRoles.some((role) => FEEDBACK_SUBMITTER_ROLES.includes(role.name));
     const attendancePending = useAttendancePending();
+
+    // Menus of the unit UP Kendari (user, 2026-12-29: Koordinator Project and Tim CBM PDM; Administrasi is still to come).
+    const upKendariMenus = [
+        {
+            // The tenaga kerja, SLA & laporan over every pembangkit. Nested under UP Kendari the full titles do not fit.
+            label: 'Koordinator Project',
+            icon: Users,
+            items: [
+                can('up_kendari.koordinator.view') && {
+                    title: isSuperAdmin ? 'Absensi' : 'Absensi Tenaga Kerja',
+                    href: upKendariAbsensi.index(),
+                    icon: CalendarCheck,
+                },
+                can('up_kendari.koordinator.view') && {
+                    title: 'Rincian Tenaga Kerja',
+                    href: upKendariTenagaKerja.index(),
+                    icon: Users,
+                },
+                can('up_kendari.koordinator.view') && {
+                    title: 'SLA',
+                    href: sla.combined.index(),
+                    icon: Target,
+                },
+                can('up_kendari.koordinator.view') && {
+                    title: isSuperAdmin
+                        ? 'Laporan'
+                        : 'Laporan Koordinator Project',
+                    href: upKendariKoordinatorLaporan.index(),
+                    icon: FileBarChart,
+                },
+            ].filter(Boolean) as NavGroup['items'],
+        },
+        {
+            // Jadwal, Input Project, Formulir & Laporan of the team over every pembangkit (2026-12-24).
+            label: 'Tim CBM PDM',
+            icon: Activity,
+            items: [
+                can('up_kendari.jadwal.view') && {
+                    title: 'Jadwal',
+                    href: upKendariJadwal.index(),
+                    icon: CalendarRange,
+                },
+                can('up_kendari.project.view') && {
+                    title: 'Input Project',
+                    href: upKendariProject.index(),
+                    icon: SquarePen,
+                },
+                can('up_kendari.formulir.view') && {
+                    title: 'Formulir',
+                    href: upKendariFormulir.index(),
+                    icon: ClipboardList,
+                },
+                can('up_kendari.laporan.view') && {
+                    title: 'Laporan',
+                    href: upKendariLaporan.index(),
+                    icon: FileBarChart,
+                },
+            ].filter(Boolean) as NavGroup['items'],
+        },
+    ].filter((menu) => menu.items.length > 0);
 
     // Akses 2 (TL & Staf) menus of a module, listed inside the module's own
     // group before its Laporan (registry: lib/pengusahaan-menus.ts, shown to
@@ -737,32 +802,19 @@ export function AppSidebar() {
                 },
             ].filter(Boolean) as NavGroup['items'],
         },
-        {
-            // Unit UP Kendari (user, 2026-12-24): Jadwal, Input Project, Formulir & Laporan over every pembangkit.
-            label: 'UP Kendari',
-            items: [
-                can('up_kendari.jadwal.view') && {
-                    title: 'Jadwal',
-                    href: upKendariJadwal.index(),
-                    icon: CalendarRange,
-                },
-                can('up_kendari.project.view') && {
-                    title: 'Input Project',
-                    href: upKendariProject.index(),
-                    icon: SquarePen,
-                },
-                can('up_kendari.formulir.view') && {
-                    title: 'Formulir',
-                    href: upKendariFormulir.index(),
-                    icon: ClipboardList,
-                },
-                can('up_kendari.laporan.view') && {
-                    title: 'Laporan',
-                    href: upKendariLaporan.index(),
-                    icon: FileBarChart,
-                },
-            ].filter(Boolean) as NavGroup['items'],
-        },
+        // Unit UP Kendari (user, 2026-12-29): the Super Admin finds its menus under one heading, its own accounts see them directly.
+        ...(isSuperAdmin
+            ? [
+                  {
+                      label: 'UP Kendari',
+                      items: upKendariMenus.map((menu) => ({
+                          title: menu.label,
+                          icon: menu.icon,
+                          items: menu.items,
+                      })) as NavGroup['items'],
+                  },
+              ]
+            : upKendariMenus),
         // Input Project Leader (user, 2026-12-24): what the Laporan Koordinator Project & Integritas need besides Master Pegawai.
         {
             label: 'Project Leader',

@@ -43,7 +43,7 @@ class LaporanTest extends TestCase
 
         $this->site = Unit::factory()->create(['code' => 'PLTD-WUAWUA', 'name' => 'PLTD Wua-Wua', 'type' => UnitType::Pltd, 'is_active' => true]);
         $this->up = Unit::factory()->create(['code' => 'UP-KENDARI', 'name' => 'UP Kendari', 'type' => UnitType::Up, 'service_unit_id' => null, 'is_active' => true]);
-        $this->user = $this->userWithRole(RoleName::PegawaiUp, $this->up);
+        $this->user = $this->userWithRole(RoleName::OfficerCbmPdmUp, $this->up);
     }
 
     protected function tearDown(): void

@@ -53,7 +53,7 @@ class FormulirTest extends TestCase
 
         $this->site = Unit::factory()->create(['code' => 'PLTD-WUAWUA', 'name' => 'PLTD Wua-Wua', 'type' => UnitType::Pltd, 'is_active' => true]);
         $this->up = Unit::factory()->create(['code' => 'UP-KENDARI', 'name' => 'UP Kendari', 'type' => UnitType::Up, 'service_unit_id' => null, 'is_active' => true]);
-        $this->user = $this->userWithRole(RoleName::PegawaiUp, $this->up);
+        $this->user = $this->userWithRole(RoleName::OfficerCbmPdmUp, $this->up);
     }
 
     protected function tearDown(): void
@@ -177,7 +177,7 @@ class FormulirTest extends TestCase
         $this->actingAs($koordinator)->get(route('up-kendari.dashboard'))->assertForbidden();
         $this->save('kebisingan', [], null, $koordinator)->assertForbidden();
 
-        Role::query()->where('name', RoleName::PegawaiUp->value)->sole()->permissions()
+        Role::query()->where('name', RoleName::OfficerCbmPdmUp->value)->sole()->permissions()
             ->detach(Permission::query()->where('name', PermissionName::UpKendariFormulirWrite->value)->value('id'));
         $reader = User::query()->findOrFail($this->user->id);
         $this->actingAs($reader)->get(route('up-kendari.formulir.sheet.edit', ['kebisingan', $record->id]))->assertOk()->assertInertia(fn ($page) => $page->where('can_write', false));

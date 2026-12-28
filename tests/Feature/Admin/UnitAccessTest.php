@@ -95,6 +95,7 @@ class UnitAccessTest extends TestCase
             'admin.users.create', 'admin.employees.create', 'admin.machines.create', 'admin.broadcast.index', 'monitoring.index',
             'monitoring.input', 'monitoring.laporan', 'monitoring.kehadiran', 'laporan-ul.index', 'approvals.index', 'operator.logsheet.index',
             'operasi.input.index', 'har.input.index', 'k3.input.index', 'logistik.input.index', 'pdm.input.index', 'keuangan.cash-card.index',
+            'up-kendari.koordinator.absensi.index', 'up-kendari.koordinator.tenaga-kerja.index', 'sla.combined.index',
         ] as $route) {
             $content = (string) $this->get(route($route))->assertOk()->getContent();
 

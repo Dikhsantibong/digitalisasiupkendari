@@ -27,7 +27,7 @@ User (2026-12-24): "buatkan secara efisien untuk inputannya, untuk bagian yang p
 
 ## Signed by the Project Leader, then the Manager UL
 `ReportModule::isProjectLeader()`: sequence 0 Project Leader "Dibuat Oleh" (signed when diajukan), 3 Manager UL "Mengetahui" → FINAL. No verify or approve step. The Manager UL has no `project_leader.*` permission and reads the report read-only through `employee.update` (who already sees this personal data in Master Pegawai).
-The reports print KTP, BPJS and account numbers, so `ModuleAccess::reportModules()` lists them only for `project_leader.view` or `employee.update`: never for the kantor induk, a TL or a Koordinator. The unit UP Kendari is never a choice here.
+The reports print KTP, BPJS and account numbers, so `ModuleAccess::reportModules()` lists them only for `project_leader.view` or `employee.update`: never for the kantor induk, a TL or a Koordinator. One exception by the user (2026-12-29): the Project Koordinator of UP Kendari reads the same data in the menu Koordinator Project (`up_kendari.koordinator.view`, see up-kendari.md). The unit UP Kendari is never a choice here.
 
 ## Formats the user has not given
 Jadwal Meeting JPT, Pemenuhan Hak Normatif and Struktur Organisasi are our own proposal, and bagian I-III of Jadwal Administrasi were cut off in the picture (default rows derived from the SLA criteria). Follow the user's format as soon as it comes; raise `DocumentController::BODY_VERSION` after changing the body.

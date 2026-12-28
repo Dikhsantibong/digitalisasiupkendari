@@ -181,6 +181,17 @@ class Unit extends Model
     }
 
     /**
+     * Every pembangkit whose access is open, never the kantor induk UP Kendari:
+     * for the menus of UP Kendari, whose accounts belong to that unit.
+     *
+     * @param  Builder<$this>  $query
+     */
+    public function scopeOpenPembangkit(Builder $query): void
+    {
+        $query->where('is_active', true)->where('type', '!=', UnitType::Up->value);
+    }
+
+    /**
      * The menu Unit Pembangkit: the Super Admin also finds the closed units
      * there, to open them. Every other list uses {@see scopeVisibleTo()}.
      *

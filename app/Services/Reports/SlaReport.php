@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\Monitoring\InputCatalog;
 use App\Services\Monitoring\InputCompleteness;
 use App\Support\Indonesian;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
@@ -46,6 +47,29 @@ class SlaReport
         // Every divisi (Super Admin), or the Laporan SLA gabungan alone (Project Leader, user 2026-11-18).
         return $user->hasPermissionTo(PermissionName::SlaGabungan)
             || collect(array_keys(SlaCatalog::DIVISI))->every(fn (string $divisi): bool => self::allows($user, $divisi));
+    }
+
+    /**
+     * Whether the user may open and download the Laporan SLA gabungan without
+     * changing it: also the Project Koordinator of UP Kendari (user, 2026-12-29).
+     */
+    public static function readsCombined(User $user): bool
+    {
+        return self::allowsCombined($user) || $user->hasPermissionTo(PermissionName::UpKendariKoordinatorView);
+    }
+
+    /**
+     * The units whose Laporan SLA gabungan the user may open: their own, or
+     * every open pembangkit for the Project Koordinator, whose account belongs
+     * to the unit UP Kendari.
+     *
+     * @return Builder<Unit>
+     */
+    public static function combinedUnits(User $user): Builder
+    {
+        return self::allowsCombined($user)
+            ? Unit::query()->visibleTo($user)->where('is_active', true)
+            : Unit::query()->openPembangkit();
     }
 
     /**

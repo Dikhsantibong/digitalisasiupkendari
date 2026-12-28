@@ -62,7 +62,7 @@ class PegawaiUpKendariTest extends TestCase
         $this->assertSame(0, $unit->machines()->count());
     }
 
-    public function test_the_pegawai_up_role_is_a_unit_scoped_non_shift_role_with_attendance_and_its_own_jadwal(): void
+    public function test_the_pegawai_up_role_is_a_unit_scoped_non_shift_role_with_attendance_only(): void
     {
         $role = Role::query()->where('name', RoleName::PegawaiUp->value)->sole();
 
@@ -70,7 +70,7 @@ class PegawaiUpKendariTest extends TestCase
         $this->assertSame('Pegawai UP Kendari', $role->display_name);
         $this->assertContains(RoleName::PegawaiUp, RoleName::nonShiftPresensiRoles());
         $this->assertSame(
-            [PermissionName::OperatorPresensi->value, PermissionName::UpKendariJadwalView->value, PermissionName::UpKendariJadwalWrite->value, PermissionName::UpKendariFormulirView->value, PermissionName::UpKendariFormulirWrite->value, PermissionName::UpKendariProjectView->value, PermissionName::UpKendariProjectWrite->value, PermissionName::UpKendariLaporanView->value, PermissionName::UpKendariLaporanWrite->value, ...array_map(fn (PermissionName $p): string => $p->value, PermissionName::notifications())],
+            [PermissionName::OperatorPresensi->value, ...array_map(fn (PermissionName $p): string => $p->value, PermissionName::notifications())],
             array_map(fn (PermissionName $p): string => $p->value, RoleName::PegawaiUp->defaultPermissions()),
         );
     }

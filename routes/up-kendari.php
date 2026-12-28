@@ -3,6 +3,8 @@
 use App\Http\Controllers\UpKendari\DashboardController;
 use App\Http\Controllers\UpKendari\FormulirController;
 use App\Http\Controllers\UpKendari\JadwalController;
+use App\Http\Controllers\UpKendari\KoordinatorController;
+use App\Http\Controllers\UpKendari\KoordinatorLaporanController;
 use App\Http\Controllers\UpKendari\LaporanController;
 use App\Http\Controllers\UpKendari\ProjectController;
 use App\Support\UpKendariFormulir;
@@ -12,8 +14,8 @@ use Illuminate\Support\Facades\Route;
 
 /**
  * Menus of the unit UP Kendari (user, 2026-12-24): dashboard, Jadwal, Input
- * Project, Formulir and Laporan. Every route is guarded in its controller by
- * the up_kendari.* permissions.
+ * Project, Formulir and Laporan, and the menu Koordinator Project (2026-12-29).
+ * Every route is guarded in its controller by the up_kendari.* permissions.
  */
 Route::middleware(['auth', 'verified'])
     ->prefix('up-kendari')
@@ -71,5 +73,16 @@ Route::middleware(['auth', 'verified'])
             Route::get('dokumen/pdf', [LaporanController::class, 'pdf'])->name('document.pdf');
             Route::post('dokumen', [LaporanController::class, 'store'])->name('document.store');
             Route::post('dokumen/muat-ulang', [LaporanController::class, 'regenerate'])->name('document.regenerate');
+        });
+
+        // Koordinator Project (user, 2026-12-29); its SLA is the page sla.combined.
+        Route::prefix('koordinator')->name('koordinator.')->group(function (): void {
+            Route::get('absensi', [KoordinatorController::class, 'absensi'])->name('absensi.index');
+            Route::get('absensi/pdf', [KoordinatorController::class, 'absensiPdf'])->name('absensi.pdf');
+            Route::get('absensi/harian', [KoordinatorController::class, 'absensiHarian'])->name('absensi.harian');
+            Route::get('tenaga-kerja', [KoordinatorController::class, 'tenagaKerja'])->name('tenaga-kerja.index');
+            Route::get('tenaga-kerja/pdf', [KoordinatorController::class, 'tenagaKerjaPdf'])->name('tenaga-kerja.pdf');
+            Route::get('laporan', [KoordinatorLaporanController::class, 'index'])->name('laporan.index');
+            Route::get('laporan/pdf', [KoordinatorLaporanController::class, 'pdf'])->name('laporan.pdf');
         });
     });

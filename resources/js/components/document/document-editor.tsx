@@ -550,7 +550,9 @@ export function DocumentEditor({
                             : ''}
                         {reviewOnly
                             ? '. Tinjau dokumen, lalu gunakan tombol persetujuan di panel Jenjang Approval.'
-                            : '; simpan dulu agar perubahan ikut tampil.'}
+                            : canEditProp
+                              ? '; simpan dulu agar perubahan ikut tampil.'
+                              : '.'}
                     </span>
                 )}
             </div>

@@ -77,14 +77,16 @@ export const MOBILE_MENU_GROUPS = [
         home: 'Input Project',
     },
     { key: 'upk-dashboard', label: 'Dashboard UP Kendari', home: 'Dashboard' },
-    { key: 'upk-jadwal', label: 'Jadwal UP Kendari', home: 'Jadwal' },
     {
-        key: 'upk-project',
-        label: 'Input Project UP Kendari',
-        home: 'Input Project',
+        key: 'upk-koordinator',
+        label: 'Koordinator Project UP Kendari',
+        home: 'Koordinator Project',
     },
-    { key: 'upk-formulir', label: 'Formulir UP Kendari', home: 'Formulir' },
-    { key: 'upk-laporan', label: 'Laporan UP Kendari', home: 'Laporan' },
+    // Tim CBM PDM (user, 2026-12-29): the jadwal, input, formulir & laporan of UP Kendari.
+    { key: 'upk-jadwal', label: 'Tim CBM PDM · Jadwal' },
+    { key: 'upk-project', label: 'Tim CBM PDM · Input Project' },
+    { key: 'upk-formulir', label: 'Tim CBM PDM · Formulir' },
+    { key: 'upk-laporan', label: 'Tim CBM PDM · Laporan' },
 ] as const;
 
 export type MobileMenuGroup = (typeof MOBILE_MENU_GROUPS)[number]['key'];

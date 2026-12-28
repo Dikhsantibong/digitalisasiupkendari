@@ -44,7 +44,11 @@ export function SlaDocument({
     return (
         <DocumentEditor
             title={`${document.title} — ${document.unit_label}`}
-            description={`Periode ${period}. Nilai SLA terisi otomatis dari inputan aplikasi dan dapat diedit langsung (Teks seperti Word, atau Excel); simpan agar PDF ikut memakai nilai yang diedit. "Muat Ulang dari Data" mengembalikan ke hasil hitung otomatis.`}
+            description={
+                document.can_write
+                    ? `Periode ${period}. Nilai SLA terisi otomatis dari inputan aplikasi dan dapat diedit langsung (Teks seperti Word, atau Excel); simpan agar PDF ikut memakai nilai yang diedit. "Muat Ulang dari Data" mengembalikan ke hasil hitung otomatis.`
+                    : `Periode ${period}. Nilai SLA terisi otomatis dari inputan aplikasi.`
+            }
             backUrl={backUrl}
             backLabel="Kembali"
             numberLabel="No. Dokumen"

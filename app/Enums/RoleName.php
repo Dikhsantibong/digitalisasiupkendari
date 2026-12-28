@@ -63,7 +63,7 @@ enum RoleName: string
     // Pegawai non-shift unit UP Kendari (user, 2026-12-21): sementara hanya Absensi, Pengajuan Absensi & Resume Saya.
     case PegawaiUp = 'pegawai_up';
 
-    // Struktur UP Kendari, Project & Tim CBM PDM (user, 2026-12-28): one role per jabatan (UpKendariPosition), access as PegawaiUp.
+    // Struktur UP Kendari, Project & Tim CBM PDM (user, 2026-12-28): one role per jabatan (UpKendariPosition); each team opens only its own menu (2026-12-29).
     case ProjectKoordinatorUp = 'project_koordinator_up';
     case AdminProjectUp = 'admin_project_up';
     case KoordinatorCbmPdmUp = 'koordinator_cbm_pdm_up';
@@ -159,9 +159,9 @@ enum RoleName: string
             self::AsmanOperasi => 'Asisten Manager Operasi UP Kendari: memantau input, monitoring & laporan final bidang Operasi di semua unit. Hanya melihat.',
             self::AsmanPemeliharaan => 'Asisten Manager Pemeliharaan UP Kendari: memantau input, monitoring & laporan final bidang Pemeliharaan (termasuk Logistik & PdM) di semua unit. Hanya melihat.',
             self::AsmanK3 => 'Asisten Manager K3 & Lingkungan UP Kendari: memantau input, monitoring & laporan final bidang K3 & Lingkungan di semua unit. Hanya melihat.',
-            self::PegawaiUp => 'Pegawai non-shift unit UP Kendari: absen masuk/pulang, pengajuan absensi (cuti, sakit, izin, dll.) dan Resume Saya, serta Jadwal, Formulir CBM/PDM dan dashboard UP Kendari.',
-            self::ProjectKoordinatorUp => 'Project UP Kendari: memimpin project CBM, PDM & Maturity Level — Jadwal, Input Project, Formulir, Laporan dan dashboard UP Kendari, serta absensi non-shift.',
-            self::AdminProjectUp => 'Project UP Kendari: administrasi project CBM, PDM & Maturity Level — Jadwal, Input Project, Formulir, Laporan dan dashboard UP Kendari, serta absensi non-shift.',
+            self::PegawaiUp => 'Pegawai non-shift unit UP Kendari: absen masuk/pulang, pengajuan absensi (cuti, sakit, izin, dll.) dan Resume Saya.',
+            self::ProjectKoordinatorUp => 'Project UP Kendari: menu Koordinator Project — absensi & rincian tenaga kerja, SLA dan Laporan Koordinator Project seluruh pembangkit, serta absensi non-shift.',
+            self::AdminProjectUp => 'Project UP Kendari: administrasi project — absensi non-shift (menu Administrasi menyusul).',
             self::KoordinatorCbmPdmUp => 'Tim CBM PDM UP Kendari: mengoordinasi tim — Jadwal, Input Project, Formulir, Laporan dan dashboard UP Kendari, serta absensi non-shift.',
             self::OfficerCbmPdmUp => 'Tim CBM PDM UP Kendari: petugas pengukuran CBM/PDM — Jadwal, Input Project, Formulir, Laporan dan dashboard UP Kendari, serta absensi non-shift.',
         };
@@ -585,10 +585,11 @@ enum RoleName: string
                 )),
             ],
 
-            // Pegawai UP Kendari (non-shift): Absensi, Pengajuan Absensi & Resume Saya (user, 2026-12-21) and their own Jadwal, Formulir & dashboard (2026-12-24).
+            // Unit UP Kendari (non-shift): everyone their own Absensi, Pengajuan Absensi & Resume Saya (user, 2026-12-21),
+            // besides that only the menu of their own team (user, 2026-12-29). Administrasi has no menu yet.
             self::PegawaiUp,
-            self::ProjectKoordinatorUp,
-            self::AdminProjectUp,
+            self::AdminProjectUp => [PermissionName::OperatorPresensi],
+            self::ProjectKoordinatorUp => [PermissionName::OperatorPresensi, PermissionName::UpKendariKoordinatorView],
             self::KoordinatorCbmPdmUp,
             self::OfficerCbmPdmUp => [
                 PermissionName::OperatorPresensi,

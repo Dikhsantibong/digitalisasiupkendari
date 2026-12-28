@@ -1,20 +1,27 @@
 import {
     BarChart3,
+    CalendarCheck,
     CalendarRange,
     ClipboardList,
     Droplets,
     FileBarChart,
+    Target,
+    Users,
 } from 'lucide-react';
 import type { MobileMenu } from '@/layouts/mobile/types';
 import { UP_KENDARI_FORMULIR } from '@/lib/up-kendari-formulir-menus';
 import { UP_KENDARI_PROJECT } from '@/lib/up-kendari-project-menus';
+import sla from '@/routes/sla';
 import upKendari from '@/routes/up-kendari';
 import formulirSheet from '@/routes/up-kendari/formulir/sheet';
 import jadwalSheet from '@/routes/up-kendari/jadwal/sheet';
+import koordinatorAbsensi from '@/routes/up-kendari/koordinator/absensi';
+import koordinatorLaporan from '@/routes/up-kendari/koordinator/laporan';
+import koordinatorTenagaKerja from '@/routes/up-kendari/koordinator/tenaga-kerja';
 import laporan from '@/routes/up-kendari/laporan';
 import projectInput from '@/routes/up-kendari/project/input';
 
-/** Phone menus of the unit UP Kendari (user, 2026-12-24): its dashboard, jadwal, input project, formulir and laporan. */
+/** Phone menus of the unit UP Kendari (user, 2026-12-24): its dashboard, menu Koordinator Project, jadwal, input project, formulir and laporan. */
 export const UP_KENDARI_MENUS: MobileMenu[] = [
     {
         key: 'upk-dashboard',
@@ -27,6 +34,54 @@ export const UP_KENDARI_MENUS: MobileMenu[] = [
         href: upKendari.dashboard().url,
         component: 'up-kendari/dashboard/index',
         permission: ['up_kendari.jadwal.view', 'up_kendari.formulir.view'],
+    },
+    // Koordinator Project (user, 2026-12-29).
+    {
+        key: 'upk-koordinator-absensi',
+        group: 'upk-koordinator',
+        title: 'Absensi Tenaga Kerja',
+        short: 'Absensi',
+        description: 'Rekap kehadiran bulanan tiap unit',
+        icon: CalendarCheck,
+        tone: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
+        href: koordinatorAbsensi.index().url,
+        component: 'up-kendari/koordinator/absensi/index',
+        permission: 'up_kendari.koordinator.view',
+    },
+    {
+        key: 'upk-koordinator-tenaga-kerja',
+        group: 'upk-koordinator',
+        title: 'Rincian Tenaga Kerja',
+        short: 'Tenaga Kerja',
+        description: 'Data pegawai dari Master Pegawai',
+        icon: Users,
+        tone: 'bg-sky-500/10 text-sky-600 dark:text-sky-400',
+        href: koordinatorTenagaKerja.index().url,
+        component: 'up-kendari/koordinator/tenaga-kerja/index',
+        permission: 'up_kendari.koordinator.view',
+    },
+    {
+        key: 'upk-koordinator-sla',
+        group: 'upk-koordinator',
+        title: 'SLA',
+        description: 'SLA gabungan seluruh divisi tiap pembangkit',
+        icon: Target,
+        tone: 'bg-amber-500/10 text-amber-600 dark:text-amber-400',
+        href: sla.combined.index().url,
+        component: 'laporan/sla-gabungan',
+        permission: 'up_kendari.koordinator.view',
+    },
+    {
+        key: 'upk-koordinator-laporan',
+        group: 'upk-koordinator',
+        title: 'Laporan Koordinator Project',
+        short: 'Laporan',
+        description: 'Laporan bulanan Koordinator Project UP Kendari',
+        icon: FileBarChart,
+        tone: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400',
+        href: koordinatorLaporan.index().url,
+        component: 'up-kendari/koordinator/laporan/index',
+        permission: 'up_kendari.koordinator.view',
     },
     {
         key: 'upk-cbm-quarterly',
