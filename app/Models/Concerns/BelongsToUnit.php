@@ -4,6 +4,7 @@ namespace App\Models\Concerns;
 
 use App\Models\Unit;
 use App\Models\User;
+use App\Services\AccessControl;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -34,6 +35,8 @@ trait BelongsToUnit
     public function scopeVisibleTo(Builder $query, User $user): void
     {
         if ($user->hasGlobalAccess()) {
+            app(AccessControl::class)->withoutClosedUnits($query, $this->qualifyColumn('unit_id'));
+
             return;
         }
 

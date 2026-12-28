@@ -6,6 +6,7 @@ use App\Enums\UnitContract;
 use App\Enums\UnitStatus;
 use App\Enums\UnitTlStructure;
 use App\Enums\UnitType;
+use App\Services\AccessControl;
 use Database\Factories\UnitFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -33,7 +34,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $longitude
  * @property int $attendance_radius_m
  * @property UnitStatus $status
- * @property bool $is_active
+ * @property bool $is_active akses unit dibuka: a closed unit, its data and its accounts are hidden everywhere
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read ServiceUnit|null $serviceUnit
@@ -59,6 +60,13 @@ class Unit extends Model
 {
     /** @use HasFactory<UnitFactory> */
     use HasFactory;
+
+    /** Which units are open is remembered per request ({@see AccessControl::closedUnitIds()}). */
+    protected static function booted(): void
+    {
+        static::saved(fn () => app(AccessControl::class)->flush());
+        static::deleted(fn () => app(AccessControl::class)->flush());
+    }
 
     /**
      * @return array<string, string>
@@ -164,9 +172,24 @@ class Unit extends Model
     public function scopeVisibleTo(Builder $query, User $user): void
     {
         if ($user->hasGlobalAccess()) {
+            app(AccessControl::class)->withoutClosedUnits($query, 'id');
+
             return;
         }
 
         $query->whereIn('id', $user->accessibleUnitIds());
+    }
+
+    /**
+     * The menu Unit Pembangkit: the Super Admin also finds the closed units
+     * there, to open them. Every other list uses {@see scopeVisibleTo()}.
+     *
+     * @param  Builder<$this>  $query
+     */
+    public function scopeManageableBy(Builder $query, User $user): void
+    {
+        if (! $user->isSuperAdmin()) {
+            $this->scopeVisibleTo($query, $user);
+        }
     }
 }

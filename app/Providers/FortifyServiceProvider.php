@@ -7,6 +7,7 @@ use App\Actions\Fortify\ResetUserPassword;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Models\ServiceUnit;
 use App\Models\User;
+use App\Services\AccessControl;
 use App\Support\AccountEmail;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -71,6 +72,7 @@ class FortifyServiceProvider extends ServiceProvider
             'sessionExpired' => $request->session()->get('session_expired'),
             'serviceUnits' => ServiceUnit::query()
                 ->where('is_active', true)
+                ->whereNotIn('id', app(AccessControl::class)->closedServiceUnitIds())
                 ->orderBy('name')
                 ->pluck('name')
                 ->values()

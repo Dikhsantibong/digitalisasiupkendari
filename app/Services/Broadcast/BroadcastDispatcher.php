@@ -142,7 +142,8 @@ class BroadcastDispatcher
         $chosen = $schedule->unit_ids ?? [];
 
         if (! $schedule->per_unit || ($chosen === [] && $target->unit_id !== null)) {
-            return [$target->unit];
+            // A group of a unit whose access is closed gets nothing.
+            return $target->unit === null || $target->unit->is_active ? [$target->unit] : [];
         }
 
         return BroadcastContext::unitsWithData()

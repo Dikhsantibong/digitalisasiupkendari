@@ -138,7 +138,7 @@ class UpKendariDashboard
         $start = $today->copy()->startOfMonth()->subMonths(self::TREND_MONTHS - 1)->toDateString();
 
         /** @var Collection<int, UpKendariFormulirRecord> $records */
-        $records = UpKendariFormulirRecord::query()->with('site:id,name')->orderBy('measured_at')->orderBy('id')
+        $records = UpKendariFormulirRecord::query()->ofOpenSites()->with('site:id,name')->orderBy('measured_at')->orderBy('id')
             ->get(['id', 'formulir', 'site_unit_id', 'measured_at', 'engine', 'titik_ambil_data', 'values', 'keterangan']);
         $latest = $records->groupBy('site_unit_id')->map(fn (Collection $perSite): Collection => $perSite->keyBy('formulir'));
 

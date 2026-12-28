@@ -138,7 +138,7 @@ class BotRunner
         try {
             $user = $message->user;
 
-            if ($user === null || ! $user->is_active) {
+            if ($user === null || ! $user->is_active || $user->isLockedOut()) {
                 $this->refuse($message);
 
                 return;
@@ -217,6 +217,15 @@ class BotRunner
     /** A number of no account, or of several: told once a day, never given data. */
     private function refuse(BotMessage $message): void
     {
+        if ($message->user?->isLockedOut() === true) {
+            if (Cache::add("bot:ditolak:{$message->sender}", true, now()->addDay())) {
+                $this->say($message, "*Akses unit Anda belum dibuka*\nHubungi admin KIT-SIPP.");
+            }
+            $this->close($message, BotMessageStatus::Refused, 'Akses unit akun ini belum dibuka.');
+
+            return;
+        }
+
         $several = $this->numbers->accounts($message->sender)->count() > 1;
 
         if (Cache::add("bot:ditolak:{$message->sender}", true, now()->addDay())) {

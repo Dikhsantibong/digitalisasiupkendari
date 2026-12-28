@@ -12,7 +12,7 @@ paths:
 # UP Kendari (Project & Tim CBM PDM)
 
 ## Sheets, forms and inputs are catalogs, not pages
-User (2026-12-24). Three catalogs in `app/Support` drive everything: `UpKendariJadwal::SHEETS` (yearly unit × week sheets), `UpKendariFormulir::FORMS` (measurements) and `UpKendariProject::INPUTS` (what the report prints besides those). Add a sheet, form or input there plus a thin page under `resources/js/pages/up-kendari/**`; do not write a new controller or table. Jadwal rows are always the active power units of Master Unit per UL, never a typed list.
+User (2026-12-24). Three catalogs in `app/Support` drive everything: `UpKendariJadwal::SHEETS` (yearly unit × week sheets), `UpKendariFormulir::FORMS` (measurements) and `UpKendariProject::INPUTS` (what the report prints besides those). Add a sheet, form or input there plus a thin page under `resources/js/pages/up-kendari/**`; do not write a new controller or table. Jadwal rows are always the open power units of Master Unit per UL, never a typed list; the plan of a closed unit stays in the table and is back when the unit is opened (formulir records: `UpKendariFormulirRecord::ofOpenSites()`).
 
 ## No signatures, no approval
 Jadwal, formulir and the semester report carry no TTD and no workflow (the user gave none), so there is no DRAFT watermark and these pages are not in `InputCatalog`. GAP and STATUS of a formulir are typed: the user gave no formula. Ask before adding any of these.

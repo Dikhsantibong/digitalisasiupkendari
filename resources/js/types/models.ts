@@ -35,6 +35,8 @@ export type ServiceUnitRow = {
     description: string | null;
     is_active: boolean;
     units_count: number;
+    /** Units whose access is open; shown to the Super Admin when some are closed. */
+    open_units_count?: number;
     manager?: string | null;
 };
 
@@ -52,6 +54,7 @@ export type UnitRow = {
     status_tone: Tone;
     installed_capacity_mw: string | null;
     location: string | null;
+    /** Akses unit dibuka: a closed unit is hidden everywhere but in this menu. */
     is_active: boolean;
     /** Operators of the unit fill the Operasi inputs (off for containerized units). */
     operator_pengusahaan?: boolean;

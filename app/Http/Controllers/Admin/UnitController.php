@@ -31,7 +31,7 @@ class UnitController extends Controller
         $this->authorize('viewAny', Unit::class);
 
         $units = Unit::query()
-            ->visibleTo($request->user())
+            ->manageableBy($request->user())
             ->with('serviceUnit:id,name')
             ->withCount('machines')
             ->withSum('machines', 'capacity_kw')
@@ -46,13 +46,14 @@ class UnitController extends Controller
             ->when($request->input('contract'), fn ($query, $contract) => $query->where('contract', $contract))
             ->when($request->input('status'), fn ($query, $status) => $query->where('status', $status))
             ->when($request->input('service_unit_id'), fn ($query, $id) => $query->where('service_unit_id', $id))
+            ->when(in_array($request->input('access'), ['open', 'closed'], true), fn ($query) => $query->where('is_active', $request->input('access') === 'open'))
             ->orderBy('name')
             ->paginate(15)
             ->withQueryString();
 
         return Inertia::render('admin/units/index', [
             'units' => $units->through(fn (Unit $unit): array => $this->presentUnit($unit)),
-            'filters' => $request->only(['search', 'type', 'contract', 'status', 'service_unit_id']),
+            'filters' => $request->only(['search', 'type', 'contract', 'status', 'service_unit_id', 'access']),
             'options' => $this->options($request),
         ]);
     }
@@ -177,6 +178,35 @@ class UnitController extends Controller
         return to_route('admin.units.index');
     }
 
+    /**
+     * Buka / Tutup Akses (user, 2026-12-28): a closed unit, its data and its
+     * accounts are hidden everywhere until the Super Admin opens it. Nothing is
+     * deleted, so everything is back when it is opened again.
+     */
+    public function access(Request $request, Unit $unit): RedirectResponse
+    {
+        abort_unless($request->user()->isSuperAdmin(), 403);
+
+        $open = $request->validate(['is_active' => ['required', 'boolean']])['is_active'];
+        $unit->update(['is_active' => $open]);
+
+        if ($unit->wasChanged('is_active')) {
+            // Without the unit, so the log of a closed unit stays in the Log Aktivitas.
+            $this->activityLogger->log(
+                ActivityEvent::Updated,
+                ($unit->is_active ? 'Membuka' : 'Menutup')." akses unit {$unit->name}",
+                $unit,
+                properties: ['is_active' => $unit->is_active],
+            );
+        }
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => $unit->is_active
+            ? "Akses {$unit->name} dibuka. Akun dan datanya sudah tampil."
+            : "Akses {$unit->name} ditutup. Akunnya tidak dapat masuk sampai dibuka kembali."]);
+
+        return back(fallback: route('admin.units.index'));
+    }
+
     public function destroy(Unit $unit): RedirectResponse
     {
         $this->authorize('delete', $unit);
@@ -232,7 +262,7 @@ class UnitController extends Controller
     {
         return [
             'serviceUnits' => ServiceUnit::query()
-                ->visibleTo($request->user())
+                ->manageableBy($request->user())
                 ->orderBy('name')
                 ->get(['id', 'name'])
                 ->all(),

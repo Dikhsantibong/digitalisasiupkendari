@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\FuelType;
+use App\Services\AccessControl;
 use Database\Factories\MachineFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -191,6 +192,8 @@ class Machine extends Model
     public function scopeVisibleTo(Builder $query, User $user): void
     {
         if ($user->hasGlobalAccess()) {
+            app(AccessControl::class)->withoutClosedUnits($query);
+
             return;
         }
 

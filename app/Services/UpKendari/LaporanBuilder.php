@@ -222,7 +222,7 @@ class LaporanBuilder
             // A certificate is judged on the last day of the semester, or today while it runs.
             'valid_on' => $today->toDateString() < $to->toDateString() ? $today : $to,
             'visits' => $this->statistics->visits($year, $months),
-            'formulir' => UpKendariFormulirRecord::query()->with('site:id,name')
+            'formulir' => UpKendariFormulirRecord::query()->ofOpenSites()->with('site:id,name')
                 ->whereDate('measured_at', '>=', $from)->whereDate('measured_at', '<=', $to)
                 ->orderBy('measured_at')->orderBy('id')->get(),
             'project' => collect(UpKendariProject::keys())

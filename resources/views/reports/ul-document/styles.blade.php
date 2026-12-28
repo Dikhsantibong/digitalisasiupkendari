@@ -1,6 +1,7 @@
 {{-- Laporan UL styles: the shared K3/PdM report look (cover, kop, daftar isi,
      pengesahan) plus the Laporan UL tables, charts and signature block. --}}
 @include('k3.laporan.styles')
+@include('reports.partials.pengusahaan-cover-styles', ['bleed' => '-16mm -12mm -22mm -12mm'])
 .pdm-kop-logo-right img { max-height: 42px; max-width: 120px; }
 .ul-h { font-size: 10pt; font-weight: bold; color: #0b2545; margin: 10px 0 4px; }
 .ul-table { width: 100%; border-collapse: collapse; margin-bottom: 6px; }

@@ -16,6 +16,7 @@ import {
     TableHeader,
     TableRow,
 } from '@/components/ui/table';
+import { UnitAccessButton } from '@/components/unit-access-button';
 import { useIndexFilters } from '@/hooks/use-index-filters';
 import { usePermissions } from '@/hooks/use-permissions';
 import { formatNumber } from '@/lib/format';
@@ -32,6 +33,7 @@ type Props = {
         contract?: string;
         status?: string;
         service_unit_id?: string;
+        access?: string;
     };
     options: {
         serviceUnits: IdName[];
@@ -41,8 +43,13 @@ type Props = {
     };
 };
 
+const ACCESS_OPTIONS: Option[] = [
+    { value: 'open', label: 'Akses terbuka' },
+    { value: 'closed', label: 'Akses tertutup' },
+];
+
 export default function UnitsIndex({ units: page, filters, options }: Props) {
-    const { can } = usePermissions();
+    const { can, isSuperAdmin } = usePermissions();
     const { values, setFilter, setSearch, reset, isFiltered } = useIndexFilters(
         units.index().url,
         {
@@ -51,6 +58,7 @@ export default function UnitsIndex({ units: page, filters, options }: Props) {
             contract: filters.contract,
             status: filters.status,
             service_unit_id: filters.service_unit_id,
+            access: filters.access,
         },
     );
 
@@ -116,6 +124,15 @@ export default function UnitsIndex({ units: page, filters, options }: Props) {
                             allLabel="Semua Status"
                             options={options.statuses}
                         />
+                        {isSuperAdmin && (
+                            <FilterSelect
+                                value={values.access}
+                                onChange={(value) => setFilter('access', value)}
+                                placeholder="Akses"
+                                allLabel="Semua Akses"
+                                options={ACCESS_OPTIONS}
+                            />
+                        )}
                     </FilterBar>
 
                     {page.data.length === 0 ? (
@@ -154,6 +171,9 @@ export default function UnitsIndex({ units: page, filters, options }: Props) {
                                         Daya Terpasang (kW)
                                     </TableHead>
                                     <TableHead>Status</TableHead>
+                                    {isSuperAdmin && (
+                                        <TableHead>Akses</TableHead>
+                                    )}
                                     <TableHead className="w-24 text-right">
                                         Aksi
                                     </TableHead>
@@ -184,7 +204,8 @@ export default function UnitsIndex({ units: page, filters, options }: Props) {
                                             {unit.location ?? '—'}
                                         </TableCell>
                                         <TableCell className="text-right tabular-nums">
-                                            {unit.machines_count ? (
+                                            {unit.machines_count &&
+                                            unit.is_active ? (
                                                 <Link
                                                     href={machines.index({
                                                         query: {
@@ -199,7 +220,7 @@ export default function UnitsIndex({ units: page, filters, options }: Props) {
                                                 </Link>
                                             ) : (
                                                 <span className="text-muted-foreground">
-                                                    0
+                                                    {unit.machines_count ?? 0}
                                                 </span>
                                             )}
                                         </TableCell>
@@ -215,6 +236,27 @@ export default function UnitsIndex({ units: page, filters, options }: Props) {
                                                 {unit.status_label}
                                             </StatusBadge>
                                         </TableCell>
+                                        {isSuperAdmin && (
+                                            <TableCell>
+                                                <StatusBadge
+                                                    tone={
+                                                        unit.is_active
+                                                            ? 'success'
+                                                            : 'neutral'
+                                                    }
+                                                >
+                                                    {unit.is_active
+                                                        ? 'Terbuka'
+                                                        : 'Tertutup'}
+                                                </StatusBadge>
+                                                <div className="mt-1">
+                                                    <UnitAccessButton
+                                                        unit={unit}
+                                                        inline
+                                                    />
+                                                </div>
+                                            </TableCell>
+                                        )}
                                         <TableCell>
                                             <div className="flex items-center justify-end gap-1">
                                                 {can('unit.update') && (

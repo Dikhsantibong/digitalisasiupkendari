@@ -443,7 +443,8 @@ Aturan tambahan:
   `shorten_account_emails` (kata sandi tidak berubah); **e-mail lama tetap bisa dipakai login**
   dan diarahkan ke akun yang sama. Akun kantor induk (`manager-up@…` dst.) & e-mail pribadi
   tidak berubah.
-- Akun nonaktif ditolak; login terakhir (waktu & IP) dicatat.
+- Akun nonaktif ditolak; login terakhir (waktu & IP) dicatat. Akun yang seluruh unitnya masih
+  **tertutup** juga ditolak: "Akses unit Anda belum dibuka. Hubungi Super Admin." (§7.7).
 - **Pemberitahuan sesi berakhir & pengalihan ke login (desktop & HP)** (keputusan user 2026-11-27):
   saat sesi login pengguna berakhir (mis. melewati batas waktu sesi, keluar di tab/perangkat lain,
   atau token halaman 419 kedaluwarsa), aplikasi (`SessionMonitor` di `app.tsx` + endpoint
@@ -554,7 +555,7 @@ Aturan tambahan:
 | Menu | Isi | Akses default |
 |---|---|---|
 | Unit Layanan | Kode, nama, deskripsi, aktif | Super Admin (Manager UL lihat) |
-| Unit Pembangkit | Kode, nama, tipe, UL, kapasitas, lokasi, status, kontrak (11/6 KIT), **Struktur Team Leader** (Terpisah / TL Ophar / Containerized), titik absensi, **Hak Akses Unit** | Super Admin; Manager UL ubah |
+| Unit Pembangkit | Kode, nama, tipe, UL, kapasitas, lokasi, status, kontrak (11/6 KIT), **Struktur Team Leader** (Terpisah / TL Ophar / Containerized), titik absensi, **Hak Akses Unit**, **Buka/Tutup Akses** (§7.7) | Super Admin; Manager UL ubah (kecuali buka/tutup akses) |
 | Master Mesin | Mesin per unit, jenis BBM (`fuel_type`), jenis pelumas (pivot), data penggerak & generator, daya dalam **kW** (terpasang, gross, DMN, DMN/SLO, DMP) | Super Admin, Manager UL |
 | Master Pegawai | NIP, nama, jabatan (`EmployeePosition`), unit, akun user, **regu A–D**, Leader Shift, tanda tangan, **status kontrak**, data pribadi (alamat, No. KTP, No. NPWP, email pribadi, No. HP, keterangan), **BPJS** (KPJ, Kode TK, Kesehatan), **rekening DPLK**, **ijazah** (jenjang SMA–S3 + berkas) & **sertifikat** (nama, berlaku sampai, berkas) | Super Admin, Manager UL |
 | Master Operasi | Feeder, Pasokan Cadangan, Tangki BBM (+ **Jenis Tangki**: Storage / Setlink / Transfer / Service), Jenis Pelumas, **kWh Meter** (kategori kWh Produksi / kWh PS / Susut Trafo, opsional mesin), Faktor Kalibrasi, Jenis BBM, Kode Status (global), Kode Absensi/Shift (global), Pola Shift per Regu | `operasi.master.*` |
@@ -718,6 +719,27 @@ Aturan:
 - Selama impersonasi diblokir: ubah/hapus profil, kata sandi, 2FA, passkey,
   push device, dan switcher.
 - UI: banner impersonasi + Account Switcher (Ctrl+Shift+K).
+
+### 7.7 Akses unit (buka / tutup)
+
+Keputusan user 2026-12-28: aplikasi baru disosialisasikan ke **PLTD Poasia, PLTD Poasia Containerized,
+PLTD Wua-Wua, dan PLTD Langara**; hanya unit itu yang terbuka. Unit lain dibuka satu per satu oleh Super Admin.
+
+- Tombol **Buka Akses / Tutup Akses** ada di menu **Unit Pembangkit** (daftar & detail; kolom dan filter
+  *Akses*), **khusus Super Admin** dan tercatat di Log Aktivitas. Nilainya `units.is_active`. Manager UL
+  yang mengubah data unit tidak mengubah aksesnya.
+- Unit tertutup **tidak tampil di mana pun, juga bagi Super Admin dan UP Kendari**: dashboard, pilihan
+  filter/dropdown, daftar (mesin, pegawai, pengguna, log, feedback, lokasi absensi, import), monitoring,
+  persetujuan, laporan (termasuk gabungan UL dan UP Kendari), broadcast & bot WhatsApp, serta pengingat.
+  Pengecualian: menu Unit Pembangkit dan Unit Layanan milik Super Admin, tempat membukanya.
+- **Unit Layanan** yang semua unitnya tertutup ikut tersembunyi; UL tanpa unit tetap tampil.
+- **Akun** yang hanya bertugas di unit/UL tertutup tidak bisa masuk (sesi yang masih terbuka ikut
+  berakhir), tidak ada di Pindah Akun, tidak menerima notifikasi, dan ditolak bot dengan alasannya. Akun
+  yang juga bertugas di unit terbuka tetap bekerja di unit itu saja.
+- **Tidak ada data yang dihapus atau diubah**: begitu dibuka, akun dan seluruh datanya kembali seperti semula.
+- **UP Kendari** (kantor induk) tetap terbuka.
+- Satu pintu: `AccessControl::closedUnitIds()` (dipakai `visibleTo()`, `canAccessUnit()`, dst.). Keadaan awal
+  diisi migrasi `2026_12_28_230000_open_only_the_socialized_units`.
 
 ---
 
@@ -1658,6 +1680,15 @@ PdM (segera hadir)*.
   - tabel **perbandingan per unit** + baris TOTAL;
   - grafik 3D perbandingan antar unit + grafik modul (`ModuleResume::aggregate`, data input
     Laporan Project & input divisi TL);
+  - **data Operasi sama dengan Laporan Operasi non project** (keputusan user 2026-12-28): BBM,
+    pelumas, dan kWh yang tidak diketik diambil dari **Opname Operator** (isian yang diketik tetap
+    didahulukan; pelumas opname masuk kolom Tambah). Sheet Akses Operasi yang disimpan sekali untuk
+    satu UL di unit induk ikut terbaca untuk mesin seluruh unit; Persediaan BBM yang disimpan satu
+    untuk beberapa unit dihitung bersama. Tabel **Rincian Kinerja & Jam Operasi per Mesin** memuat
+    mesin seluruh unit. Dashboard dan Resume Bulanan tidak berubah. Dokumen yang sudah disimpan
+    memakai angka baru setelah *Muat Ulang dari Data*;
+  - **sampul sama dengan laporan non project** (2026-12-28, §9.1): judul, unit di bawah UL,
+    periode, dan nama UL; dokumen lama ikut memakainya tanpa ditulis ulang;
   - **tanpa logo MKP** (keputusan user 2026-11-18): sampul, kop halaman, kop Excel dan PPT
     hanya memakai logo PLN Nusantara Power;
   - lampiran tabel rincian;
@@ -1786,7 +1817,8 @@ Excel/PDF, kop; HP: daftar kartu → halaman isi → simpan kembali ke daftar).
 
 - **Jadwal** (`UpKendariJadwal::SHEETS`, satu mesin untuk semua lembar tahunan unit × minggu, Rencana
   & Realisasi per minggu): **CBM Quarterly**, **Tim CBM PDM & Matlev**, **CBM Pengujian Kualitas Air
-  Pendingin Engine**. Barisnya selalu seluruh unit pembangkit aktif **Master Unit per UL**. Data awal
+  Pendingin Engine**. Barisnya selalu unit pembangkit yang **aksesnya terbuka** (§7.7) dari Master Unit
+  per UL; rencana unit yang tertutup tetap tersimpan dan tampil lagi saat dibuka. Data awal
   2026/2027 dari Excel user diisi oleh migrasi.
 - **Formulir** (`UpKendariFormulir::FORMS`): **Kualitas Oli, Kualitas Air, Tekanan Pembakaran, Vibrasi
   Rotation, Kebisingan** — per unit, engine, dan tanggal, dengan foto. GAP dan STATUS **diketik**
@@ -2801,6 +2833,8 @@ Aturan data:
 | 2026-12-28 | **Warna rencana Time Frame K3 & KAM menjadi biru muda** (§8.7) di halaman, PDF, dan laporan, menggantikan sel hitam |
 | 2026-12-28 | **Jadwal FLM: Waktu tentatif tersimpan** (§8.2). Isian menit, huruf shift, dan tanda yang diketik di halaman hanya masuk ke data tampilan, tidak ke data yang disimpan; kini keduanya terisi, dan kolom menit dilebarkan. Penyebab yang sama diperbaiki pada pilihan level Maturity Level Logistik. Isian yang hilang sebelum perbaikan perlu diketik ulang |
 | 2026-12-28 | **Panel Isi Laporan PdM dan kartu Penentuan Kualitas Air (Fuel Facility) dihapus** (§8.9, §8.15) |
+| 2026-12-28 | **Laporan UL: data Operasi dari opname dan sampul baru** (§8.13). SFC, Pemakaian BBM 6 bulan, dan Pemakaian Pelumas sebelumnya hanya membaca isian yang diketik, dan sheet yang disimpan di unit induk tidak terbaca untuk unit lain; kini angkanya sama dengan Laporan Operasi non project (`OperasiDashboard::build(withOpname)`, `UlReportScope::withUlSheets`). Tabel per mesin terisi. Sampul ketiga Laporan UL memakai sampul laporan non project |
+| 2026-12-28 | **Hanya unit yang sudah disosialisasikan yang aktif** (§7.7): PLTD Poasia, PLTD Poasia Containerized, PLTD Wua-Wua, PLTD Langara. Unit lain ditutup: akunnya tidak bisa masuk dan datanya tidak tampil di mana pun sampai Super Admin menekan **Buka Akses** di Unit Pembangkit; tidak ada data yang dihapus. Jadwal, Formulir, dashboard, dan Laporan UP Kendari juga hanya memuat unit terbuka (sebelumnya unit nonaktif yang punya rencana tetap tampil) |
 
 ## 17. Standar Teknis
 

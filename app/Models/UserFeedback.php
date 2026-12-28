@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\RoleName;
+use App\Models\Concerns\BelongsToUnit;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -46,6 +47,8 @@ use Illuminate\Support\Carbon;
 ])]
 class UserFeedback extends Model
 {
+    use BelongsToUnit;
+
     protected $table = 'user_feedbacks';
 
     public const STATUS_OPEN = 'open';
@@ -143,14 +146,6 @@ class UserFeedback extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
-    }
-
-    /**
-     * @return BelongsTo<Unit, $this>
-     */
-    public function unit(): BelongsTo
-    {
-        return $this->belongsTo(Unit::class, 'unit_id');
     }
 
     /**

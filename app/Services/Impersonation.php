@@ -66,6 +66,7 @@ class Impersonation
             $this->isActive($request) => 'Kembali ke akun Super Admin terlebih dahulu.',
             $admin->is($target) => 'Anda sudah masuk dengan akun ini.',
             ! $target->is_active => 'Akun ini nonaktif.',
+            $target->isLockedOut() => 'Akses unit akun ini belum dibuka.',
             $target->isSuperAdmin() => 'Tidak dapat masuk sebagai Super Admin lain.',
             default => null,
         };

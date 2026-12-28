@@ -9,6 +9,7 @@ use App\Models\OperatorMutasi;
 use App\Models\User;
 use App\Models\WorkScheduleEntry;
 use App\Notifications\ReminderNotification;
+use App\Services\AccessControl;
 use App\Services\Operator\MutasiShiftWindow;
 use App\Services\Operator\PresenceRecorder;
 use Carbon\CarbonInterface;
@@ -42,7 +43,7 @@ class MutasiHandoverReminders
             ->whereDate('work_date', '>=', $local->copy()->startOfDay()->subDay()->toDateString())
             ->whereDate('work_date', '<=', $local->toDateString())
             ->whereHas('attendanceCode', fn ($q) => $q->where('hitung_hadir', true)->whereNotNull('jam_mulai'))
-            ->whereHas('employee', fn ($q) => $q->where('is_active', true)->whereNotNull('user_id'))
+            ->whereHas('employee', fn ($q) => $q->where('is_active', true)->whereNotNull('user_id')->tap(fn ($q) => app(AccessControl::class)->withoutClosedUnits($q)))
             ->with('employee:id,user_id')
             ->get()
             ->map(fn (WorkScheduleEntry $entry): int => (int) $entry->employee->user_id)

@@ -111,21 +111,81 @@ class UlReportDocumentBuilder
     }
 
     /**
-     * A saved document as shown and printed: the Laporan Pengusahaan
-     * Pembangkit has no Lembar Pengesahan (user, 2026-12-22), so a document
-     * saved earlier is shown without that page and its Daftar Isi row (the
-     * saved HTML is not rewritten); the other kinds get their signature block
-     * brought up to date.
+     * The texts of the Sampul: judul, UL, its unit pembangkit and the periode.
+     *
+     * @param  array<string, mixed>  $report  {@see UlReport::build()}
+     * @return array{title: string, ul: string, units: string, period: string}
      */
-    public function savedBody(string $kind, string $html, string $signatures): string
+    public static function cover(array $report): array
     {
+        return [
+            'title' => mb_strtoupper((string) $report['title']),
+            'ul' => (string) preg_replace('/^UL\s+/i', '', (string) $report['ul']['name']),
+            'units' => collect($report['units'])->pluck('name')->join(', '),
+            'period' => (string) $report['period']['label'],
+        ];
+    }
+
+    /**
+     * A saved document as shown and printed (the saved HTML is not rewritten):
+     * one saved with the former Sampul gets the current one, and the Laporan
+     * Pengusahaan Pembangkit has no Lembar Pengesahan (user, 2026-12-22), so
+     * that page and its Daftar Isi row are left out; the other kinds get their
+     * signature block brought up to date.
+     *
+     * @param  array<string, mixed>  $data  {@see self::build()}
+     */
+    public function savedBody(string $kind, string $html, array $data): string
+    {
+        $html = $this->withCurrentCover($html, self::cover($data['report']));
+
         if ($kind === 'pengusahaan') {
             $html = preg_replace('/<div\b[^>]*\bid="sec-3"[^>]*>.*?(?=<div\b[^>]*\bclass="ul-section\b)/s', '', $html, 1) ?? $html;
 
             return preg_replace('/<tr>\s*<td class="n">[IVX]+\.<\/td>\s*<td[^>]*>\s*LEMBAR PENGESAHAN\s*<\/td>.*?<\/tr>\s*/s', '', $html, 1) ?? $html;
         }
 
-        return $this->withCurrentSignatures($html, $signatures);
+        return $this->withCurrentSignatures($html, $data['signatures']);
+    }
+
+    /**
+     * The former Sampul (`k3-cover`) of a saved document replaced by the
+     * current one (user, 2026-12-28), with the texts as they were saved.
+     *
+     * @param  array{title: string, ul: string, units: string, period: string}  $cover
+     */
+    private function withCurrentCover(string $html, array $cover): string
+    {
+        $old = strpos($html, 'class="k3-cover"');
+        $from = $old === false ? false : strrpos(substr($html, 0, $old), '<div');
+        $next = $old === false ? false : strpos($html, 'class="ul-section', $old);
+        $to = $next === false ? false : strrpos(substr($html, 0, $next), '<div');
+        if ($from === false || $to === false) {
+            return $html;
+        }
+
+        // The section around the cover, when the editor kept it.
+        $section = strrpos(substr($html, 0, $from), '<div');
+        if ($section !== false && str_contains(substr($html, $section, $from - $section), 'ul-section')) {
+            $from = $section;
+        }
+
+        $former = substr($html, $from, $to - $from);
+        $text = fn (string $value): string => trim((string) preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($value), ENT_QUOTES | ENT_HTML5)));
+        if (preg_match('/<h1\b[^>]*k3-cover-main-title[^>]*>(.*?)<\/h1>/s', $former, $title) === 1 && $text($title[1]) !== '') {
+            $cover['title'] = $text($title[1]);
+        }
+        preg_match_all('/<td\b[^>]*k3-spec-val[^>]*>(.*?)<\/td>/s', $former, $values);
+        $savedValues = $values[1] ?? [];
+        foreach (['ul' => '/^UL\s+/i', 'units' => '/^-$/', 'period' => '/^BULAN\s+/i'] as $key => $prefix) {
+            $saved = (string) preg_replace($prefix, '', $text(array_shift($savedValues) ?? ''));
+            // Printed in capitals before: only a text that was changed by hand differs from the current one.
+            if ($saved !== '' && mb_strtoupper($cover[$key]) !== mb_strtoupper($saved)) {
+                $cover[$key] = $saved;
+            }
+        }
+
+        return substr($html, 0, $from).View::make('reports.ul-document.cover', ['cover' => $cover])->render().substr($html, $to);
     }
 
     /**

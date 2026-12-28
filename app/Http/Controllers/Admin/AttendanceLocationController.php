@@ -25,7 +25,7 @@ class AttendanceLocationController extends Controller
     {
         abort_unless($request->user()->hasPermissionTo(PermissionName::SettingManage), 403);
 
-        $units = Unit::query()->with('serviceUnit:id,name')->orderBy('name')
+        $units = Unit::query()->visibleTo($request->user())->with('serviceUnit:id,name')->orderBy('name')
             ->get(['id', 'service_unit_id', 'code', 'name', 'location', 'latitude', 'longitude', 'attendance_radius_m', 'is_active']);
 
         return Inertia::render('admin/attendance-locations/index', [

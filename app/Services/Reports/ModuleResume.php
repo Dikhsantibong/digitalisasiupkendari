@@ -153,7 +153,9 @@ class ModuleResume
      * The module's figures for several units at once (Laporan UL): the
      * dashboard data of every unit accumulated — formatted KPIs with their
      * direction, the raw KPIs, insights, the tables and (optionally) the 3D
-     * charts, the same as a unit's resume.
+     * charts, the same as a unit's resume. The Operasi figures read the sheets
+     * and the Opname Operator as the Laporan Operasi of the UL does (user,
+     * 2026-12-28).
      *
      * @param  Collection<int, Unit>  $units
      * @return array{kpis: list<array<string, mixed>>, raw_kpis: list<array<string, mixed>>, insights: list<array<string, mixed>>, charts: list<array<string, mixed>>, sections: list<array<string, mixed>>}
@@ -164,12 +166,7 @@ class ModuleResume
         $now = $start->isSameMonth(Carbon::now()) ? Carbon::now() : $start->copy()->endOfMonth();
 
         $data = match ($module) {
-            'operasi' => $this->operasi->build(
-                $units,
-                $now,
-                collect($units)->flatMap(fn (Unit $unit): array => $this->fuels($unit))->unique('code')->values()->all(),
-                collect($units)->flatMap(fn (Unit $unit): array => $this->lubricants($unit))->unique()->values()->all(),
-            ),
+            'operasi' => UlReportScope::withUlSheets($units->first(), fn (): array => $this->operasiOfUl($units, $now, withMachines: $withCharts)),
             'pemeliharaan' => $this->har->build($units, $now),
             'k3' => $this->k3->build($units, $now),
             'logistik' => $this->logistik->build($units, $now),
@@ -192,6 +189,27 @@ class ModuleResume
                 'pdm' => $this->pdmSections($data),
             },
         ];
+    }
+
+    /**
+     * @param  Collection<int, Unit>  $units
+     * @return array<string, mixed> see {@see OperasiDashboard::build()}, with the mesin of every unit
+     */
+    private function operasiOfUl(Collection $units, Carbon $now, bool $withMachines): array
+    {
+        $data = $this->operasi->build(
+            $units,
+            $now,
+            collect($units)->flatMap(fn (Unit $unit): array => $this->fuels($unit))->unique('code')->values()->all(),
+            collect($units)->flatMap(fn (Unit $unit): array => $this->lubricants($unit))->unique()->values()->all(),
+            withOpname: true,
+        );
+        $data['machines'] = $withMachines ? collect($units)->flatMap(fn (Unit $unit): array => array_map(
+            fn (array $machine): array => [...$machine, 'name' => $units->count() > 1 ? "{$machine['name']} ({$unit->name})" : $machine['name']],
+            $this->operasiMachines($unit, $now->month, $now->year),
+        ))->values()->all() : [];
+
+        return $data;
     }
 
     /**

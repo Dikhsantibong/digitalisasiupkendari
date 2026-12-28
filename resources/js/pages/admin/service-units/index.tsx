@@ -145,6 +145,17 @@ export default function ServiceUnitsIndex({
                                         </TableCell>
                                         <TableCell className="text-right tabular-nums">
                                             {serviceUnit.units_count}
+                                            {serviceUnit.open_units_count !==
+                                                undefined &&
+                                                serviceUnit.open_units_count <
+                                                    serviceUnit.units_count && (
+                                                    <span className="block text-xs text-muted-foreground">
+                                                        {
+                                                            serviceUnit.open_units_count
+                                                        }{' '}
+                                                        akses terbuka
+                                                    </span>
+                                                )}
                                         </TableCell>
                                         <TableCell>
                                             <StatusBadge

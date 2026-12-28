@@ -329,6 +329,7 @@ class UserController extends Controller
         $viewer = $request->user();
 
         return User::query()
+            ->withOpenAccess()
             ->with([
                 'employee:id,user_id,unit_id,nip,regu,is_shift_leader',
                 'roleAssignments.role:id,display_name',

@@ -10,6 +10,7 @@ use App\Models\EmployeePresence;
 use App\Models\User;
 use App\Models\WorkScheduleEntry;
 use App\Notifications\ReminderNotification;
+use App\Services\AccessControl;
 use App\Services\Operator\PresenceRecorder;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
@@ -55,7 +56,7 @@ class AttendanceReminders
             ->whereDate('work_date', '<=', $today->copy()->addDay()->toDateString())
             ->whereNotNull('attendance_code_id')
             ->whereHas('attendanceCode', fn ($q) => $q->where('hitung_hadir', true)->whereNotNull('jam_mulai'))
-            ->whereHas('employee', fn ($q) => $q->where('is_active', true)->whereNotNull('user_id'))
+            ->whereHas('employee', fn ($q) => $q->where('is_active', true)->whereNotNull('user_id')->tap(fn ($q) => app(AccessControl::class)->withoutClosedUnits($q)))
             ->with(['attendanceCode', 'employee.user'])
             ->get();
 

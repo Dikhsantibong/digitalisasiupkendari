@@ -10,7 +10,9 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Logs out accounts that have been deactivated from access management, so a
- * revoked user cannot keep working from an existing session.
+ * revoked user cannot keep working from an existing session. The same goes for
+ * an account whose units are all still closed (user, 2026-12-28): the Super
+ * Admin opens a unit in the menu Unit Pembangkit.
  */
 class EnsureUserIsActive
 {
@@ -21,22 +23,27 @@ class EnsureUserIsActive
     {
         $user = $request->user();
 
-        if ($user !== null && ! $user->is_active) {
+        $refusal = match (true) {
+            $user === null => null,
+            ! $user->is_active => 'Akun Anda dinonaktifkan. Hubungi Super Admin untuk mengaktifkan kembali.',
+            $user->isLockedOut() => 'Akses unit Anda belum dibuka. Hubungi Super Admin.',
+            default => null,
+        };
+
+        if ($refusal !== null) {
             Auth::guard('web')->logout();
 
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
-            return $this->deactivatedResponse($request);
+            return $this->refusedResponse($request, $refusal);
         }
 
         return $next($request);
     }
 
-    private function deactivatedResponse(Request $request): Response|RedirectResponse
+    private function refusedResponse(Request $request, string $message): Response|RedirectResponse
     {
-        $message = 'Akun Anda dinonaktifkan. Hubungi Super Admin untuk mengaktifkan kembali.';
-
         if ($request->expectsJson()) {
             return response()->json(['message' => $message], 403);
         }

@@ -71,7 +71,7 @@ class HandleInertiaRequests extends Middleware
                 // Super Admin: everything waiting in its units (read-only monitor, user 2026-12-11).
                 'approvals' => fn (): ?int => $user === null ? null : ($user->isSuperAdmin() ? app(SuperAdminApprovals::class)->pendingCount($user) : ApprovalInbox::pendingCount($user)),
                 // Open user feedbacks count for Super Admin badge.
-                'openFeedbacks' => fn (): ?int => $user?->isSuperAdmin() ? UserFeedback::query()->where('status', UserFeedback::STATUS_OPEN)->count() : null,
+                'openFeedbacks' => fn (): ?int => $user?->isSuperAdmin() ? UserFeedback::query()->visibleTo($user)->where('status', UserFeedback::STATUS_OPEN)->count() : null,
                 // Pindah Akun: the Super Admin behind a "masuk sebagai" session, and whether one may start.
                 'impersonator' => $this->impersonator($request),
                 'canImpersonate' => ($user?->isSuperAdmin() ?? false) && ! app(Impersonation::class)->isActive($request),

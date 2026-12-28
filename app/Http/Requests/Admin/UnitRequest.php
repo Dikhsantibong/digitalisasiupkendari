@@ -24,6 +24,19 @@ class UnitRequest extends FormRequest
     }
 
     /**
+     * Only the Super Admin opens or closes a unit's access: what a Manager UL
+     * saves keeps it as it is.
+     */
+    protected function prepareForValidation(): void
+    {
+        $unit = $this->route('unit');
+
+        if (! $this->user()->isSuperAdmin()) {
+            $this->merge(['is_active' => $unit instanceof Unit ? $unit->is_active : true]);
+        }
+    }
+
+    /**
      * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array

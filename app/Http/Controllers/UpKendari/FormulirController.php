@@ -62,6 +62,7 @@ class FormulirController extends Controller
             ->merge([$currentYear, $year])->unique()->sortDesc()->values()->all();
 
         $records = UpKendariFormulirRecord::query()
+            ->ofOpenSites()
             ->where('formulir', $formulir)
             ->whereYear('measured_at', $year)
             ->when($siteId, fn ($query) => $query->where('site_unit_id', $siteId))

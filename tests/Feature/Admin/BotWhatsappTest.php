@@ -151,6 +151,21 @@ class BotWhatsappTest extends TestCase
         $this->assertStringContainsString('Minggu, 27 Desember 2026, pukul 24.00 Wita', $this->answers()[2]);
     }
 
+    public function test_an_account_of_a_closed_unit_is_told_that_its_access_is_not_open(): void
+    {
+        $this->poasia->update(['is_active' => false]);
+
+        $this->chat('data poasia');
+        app(BotRunner::class)->run();
+        // Told once a day, not for every message.
+        $this->chat('data poasia lagi');
+        app(BotRunner::class)->run();
+
+        $this->assertCount(1, $this->answers());
+        $this->assertStringContainsString('*Akses unit Anda belum dibuka*', $this->answers()[0]);
+        $this->assertSame(['Akses unit akun ini belum dibuka.'], BotMessage::query()->pluck('error')->unique()->values()->all());
+    }
+
     public function test_another_unit_is_refused_and_a_shared_name_is_asked_back(): void
     {
         $this->chat('data pltd kolaka');

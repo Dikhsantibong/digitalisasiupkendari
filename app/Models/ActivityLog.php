@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\ActivityEvent;
+use App\Services\AccessControl;
 use Database\Factories\ActivityLogFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -103,6 +104,10 @@ class ActivityLog extends Model
      */
     public function scopeVisibleTo(Builder $query, User $user): void
     {
+        // Also for a UL's own account: the UL may have units that are still closed.
+        app(AccessControl::class)->withoutClosedUnits($query);
+        app(AccessControl::class)->withoutClosedServiceUnits($query);
+
         if ($user->hasGlobalAccess()) {
             return;
         }

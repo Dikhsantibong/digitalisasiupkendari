@@ -9,6 +9,7 @@ use App\Http\Requests\UpKendari\ProjectRequest;
 use App\Models\ServiceUnit;
 use App\Models\Unit;
 use App\Models\UpKendariProjectRecord;
+use App\Services\AccessControl;
 use App\Services\ActivityLogger;
 use App\Services\Operator\PresenceRecorder;
 use App\Services\UpKendari\JadwalSheet;
@@ -300,7 +301,7 @@ class ProjectController extends Controller
         }
 
         return Unit::query()->where('code', 'UP-KENDARI')->pluck('name')
-            ->merge(ServiceUnit::query()->where('is_active', true)->orderBy('name')->pluck('name'))
+            ->merge(ServiceUnit::query()->where('is_active', true)->whereNotIn('id', app(AccessControl::class)->closedServiceUnitIds())->orderBy('name')->pluck('name'))
             ->merge(app(JadwalSheet::class)->sites()->pluck('name'))
             ->unique()->values()->all();
     }

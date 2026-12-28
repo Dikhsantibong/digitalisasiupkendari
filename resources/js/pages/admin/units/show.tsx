@@ -12,6 +12,7 @@ import {
     TableHeader,
     TableRow,
 } from '@/components/ui/table';
+import { UnitAccessButton } from '@/components/unit-access-button';
 import { usePermissions } from '@/hooks/use-permissions';
 import { formatDateTime, formatNumber } from '@/lib/format';
 import { dashboard } from '@/routes';
@@ -47,7 +48,7 @@ type ProvisionedAccounts = {
 };
 
 export default function UnitShow({ unit, assignments, activity }: Props) {
-    const { can } = usePermissions();
+    const { can, isSuperAdmin } = usePermissions();
     // Shown once, right after the unit was added with its accounts.
     const provisioned = (usePage().flash as Record<string, unknown>)
         ?.provisioned_accounts as ProvisionedAccounts | undefined;
@@ -60,14 +61,17 @@ export default function UnitShow({ unit, assignments, activity }: Props) {
                     title={unit.name}
                     description={`${unit.code} · ${unit.type_label}`}
                     actions={
-                        can('unit.update') && (
-                            <Button asChild>
-                                <Link href={units.edit(unit.id)}>
-                                    <Pencil className="size-4" />
-                                    Ubah Unit
-                                </Link>
-                            </Button>
-                        )
+                        <>
+                            {isSuperAdmin && <UnitAccessButton unit={unit} />}
+                            {can('unit.update') && (
+                                <Button asChild>
+                                    <Link href={units.edit(unit.id)}>
+                                        <Pencil className="size-4" />
+                                        Ubah Unit
+                                    </Link>
+                                </Button>
+                            )}
+                        </>
                     }
                 />
 
@@ -85,8 +89,7 @@ export default function UnitShow({ unit, assignments, activity }: Props) {
                                     <code className="rounded bg-card px-1.5 py-0.5 font-mono text-[13px] font-semibold text-foreground">
                                         {provisioned.password}
                                     </code>{' '}
-                                    — minta pengguna menggantinya setelah
-                                    masuk.
+                                    — minta pengguna menggantinya setelah masuk.
                                 </p>
                             </div>
                         </div>
@@ -132,6 +135,15 @@ export default function UnitShow({ unit, assignments, activity }: Props) {
                             {unit.status_label}
                         </StatusBadge>
                     </Detail>
+                    {isSuperAdmin && (
+                        <Detail label="Akses Unit">
+                            <StatusBadge
+                                tone={unit.is_active ? 'success' : 'neutral'}
+                            >
+                                {unit.is_active ? 'Terbuka' : 'Tertutup'}
+                            </StatusBadge>
+                        </Detail>
+                    )}
                     <Detail label="Struktur Team Leader">
                         {unit.tl_structure_label ?? '—'}
                     </Detail>

@@ -282,13 +282,14 @@ class DocumentAuditCollector
         if ($unit === null && $serviceUnit !== null) {
             $unit = Unit::query()
                 ->where('service_unit_id', $serviceUnit->id)
+                ->orderByDesc('is_active')
                 ->orderBy('id')
                 ->first();
         }
 
         $isUlWide = $serviceUnit !== null && ($request->routeIs('laporan-ul.pdf') || ($reportModule?->isPengusahaan() ?? false));
         $unitIds = $isUlWide
-            ? Unit::query()->where('service_unit_id', $serviceUnit->id)->pluck('id')->map(fn ($id): int => (int) $id)->all()
+            ? Unit::query()->where('service_unit_id', $serviceUnit->id)->where('is_active', true)->pluck('id')->map(fn ($id): int => (int) $id)->all()
             : ($unit !== null ? [$unit->id] : []);
 
         return [$unit, $serviceUnit, $unitIds];

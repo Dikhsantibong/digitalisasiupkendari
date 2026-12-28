@@ -10,3 +10,13 @@ Keputusan user (2026-11-18): each Laporan UL opens as a DocumentEditor document 
 
 ## Laporan UL Pengusahaan has no Lembar Pengesahan
 User (2026-12-22): kind `pengusahaan` of the Laporan UL skips section III (Lembar Pengesahan): `body.blade.php` sets `$withPengesahan = kind !== 'pengusahaan'`, numbering continues from III. A document saved before is shown through `UlReportDocumentBuilder::savedBody()`, which strips `#sec-3` + its Daftar Isi row at display/PDF time only (stored HTML untouched; "Muat Ulang dari Data" renumbers cleanly). Logistik and K3L keep the page and `withCurrentSignatures()`. Use `savedBody()`, never `withCurrentSignatures()` directly, in LaporanUlController.
+
+## Laporan UL: Operasi figures equal the Laporan Operasi non project
+User (2026-12-28): the UL's BBM, pelumas and kWh must follow the opname like the Laporan Operasi. `ModuleResume::aggregate('operasi')` (its only caller is `UlReport`) reads the units inside `UlReportScope::withUlSheets()` and calls `OperasiDashboard::build(withOpname: true)`.
+- `withUlSheets`: a TL files one sheet per UL on the induk unit, so `first()` of a unit also reads the induk's and its TL's sheet. Only for sheets keyed by mesin (`MACHINE_SHEETS`); never add Persediaan (keyed by jenis BBM, it would count twice).
+- Persediaan BBM filed once for several units is read together (`filedTogether` + `runForTeamLeader`), else the opening stock misses the BBM of the other units.
+- `withOpname` stays false for the Dashboard and the Resume Bulanan: they show what was typed. Do not switch it on there without the user asking.
+- New figures reach a saved document only through "Muat Ulang dari Data"; do not raise BODY_VERSION for it.
+
+## Sampul Laporan UL
+User (2026-12-28): the three Laporan UL use the shared `reports/partials/pengusahaan-cover` through `reports/ul-document/cover.blade.php`, with `rightLogo => false` (PLN Nusantara Power only). `savedBody()` swaps the former `k3-cover` for it at display/PDF time and keeps the title, UL, units and periode as saved. The `k3-cover` styles stay: the Laporan Project still uses them.

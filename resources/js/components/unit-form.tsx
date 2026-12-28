@@ -11,6 +11,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { usePermissions } from '@/hooks/use-permissions';
 import units from '@/routes/admin/units';
 import type { FormAction, IdName, Option, UnitRow } from '@/types';
 
@@ -36,6 +37,7 @@ const suggestedStructure = (name: string): string =>
     name.toLowerCase().includes('containerized') ? 'containerized' : 'ophar';
 
 export function UnitForm({ action, unit, options, submitLabel }: Props) {
+    const { isSuperAdmin } = usePermissions();
     const isNew = unit === undefined;
     const [structure, setStructure] = useState(
         unit?.tl_structure ?? suggestedStructure(''),
@@ -269,26 +271,31 @@ export function UnitForm({ action, unit, options, submitLabel }: Props) {
                                 />
                             </FormField>
 
-                            <FormField
-                                label="Status Data"
-                                error={errors.is_active}
-                            >
-                                <label className="flex h-9 items-center gap-2 rounded-md border border-border bg-secondary px-3">
-                                    <input
-                                        type="hidden"
-                                        name="is_active"
-                                        value="0"
-                                    />
-                                    <Checkbox
-                                        name="is_active"
-                                        value="1"
-                                        defaultChecked={unit?.is_active ?? true}
-                                    />
-                                    <span className="text-[13px]">
-                                        Unit aktif digunakan
-                                    </span>
-                                </label>
-                            </FormField>
+                            {isSuperAdmin && (
+                                <FormField
+                                    label="Akses Unit"
+                                    hint="Jika ditutup, unit, data, dan akunnya tidak tampil di aplikasi dan akunnya tidak dapat masuk. Data tidak dihapus."
+                                    error={errors.is_active}
+                                >
+                                    <label className="flex h-9 items-center gap-2 rounded-md border border-border bg-secondary px-3">
+                                        <input
+                                            type="hidden"
+                                            name="is_active"
+                                            value="0"
+                                        />
+                                        <Checkbox
+                                            name="is_active"
+                                            value="1"
+                                            defaultChecked={
+                                                unit?.is_active ?? true
+                                            }
+                                        />
+                                        <span className="text-[13px]">
+                                            Akses unit dibuka
+                                        </span>
+                                    </label>
+                                </FormField>
+                            )}
                         </div>
                     </section>
 

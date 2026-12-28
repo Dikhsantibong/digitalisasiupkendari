@@ -29,6 +29,7 @@ Route::middleware(['auth', 'verified'])
         Route::resource('service-units', ServiceUnitController::class)
             ->parameters(['service-units' => 'service_unit']);
 
+        Route::patch('units/{unit}/akses', [UnitController::class, 'access'])->name('units.access');
         Route::resource('units', UnitController::class);
 
         Route::resource('machines', MachineController::class)->except(['show']);

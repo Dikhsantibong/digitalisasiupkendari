@@ -43,6 +43,7 @@ class FeedbackController extends Controller
         $search = trim((string) $request->string('search', ''));
 
         $query = UserFeedback::query()
+            ->visibleTo($request->user())
             ->with(['user:id,name,email', 'unit:id,name', 'replier:id,name', 'closer:id,name'])
             ->when($status !== 'all', fn ($q) => $q->where('status', $status))
             ->when($category !== '', fn ($q) => $q->where('category', $category))
@@ -88,12 +89,13 @@ class FeedbackController extends Controller
             ]);
 
         $counts = [
-            'all' => UserFeedback::query()->count(),
-            'open' => UserFeedback::query()->where('status', UserFeedback::STATUS_OPEN)->count(),
-            'closed' => UserFeedback::query()->where('status', UserFeedback::STATUS_CLOSED)->count(),
+            'all' => UserFeedback::query()->visibleTo($request->user())->count(),
+            'open' => UserFeedback::query()->visibleTo($request->user())->where('status', UserFeedback::STATUS_OPEN)->count(),
+            'closed' => UserFeedback::query()->visibleTo($request->user())->where('status', UserFeedback::STATUS_CLOSED)->count(),
         ];
 
         $units = Unit::query()
+            ->visibleTo($request->user())
             ->orderBy('name')
             ->get(['id', 'name'])
             ->map(fn (Unit $unit): array => [

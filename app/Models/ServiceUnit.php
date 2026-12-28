@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\AccessControl;
 use Database\Factories\ServiceUnitFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -87,9 +88,24 @@ class ServiceUnit extends Model
     public function scopeVisibleTo(Builder $query, User $user): void
     {
         if ($user->hasGlobalAccess()) {
+            app(AccessControl::class)->withoutClosedServiceUnits($query, 'id');
+
             return;
         }
 
         $query->whereIn('id', $user->accessibleServiceUnitIds());
+    }
+
+    /**
+     * The menus Unit Layanan and Unit Pembangkit: the Super Admin also finds
+     * the ULs whose units are all closed there.
+     *
+     * @param  Builder<$this>  $query
+     */
+    public function scopeManageableBy(Builder $query, User $user): void
+    {
+        if (! $user->isSuperAdmin()) {
+            $this->scopeVisibleTo($query, $user);
+        }
     }
 }

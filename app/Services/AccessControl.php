@@ -10,6 +10,7 @@ use App\Models\Permission;
 use App\Models\ServiceUnit;
 use App\Models\Unit;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
@@ -18,6 +19,10 @@ use Illuminate\Support\Collection;
  * Every module asks this service rather than re-deriving scope rules, so adding
  * a module never means re-implementing access logic. Results are memoised for
  * the lifetime of the request.
+ *
+ * A closed unit (units.is_active = false, user 2026-12-28: "hanya unit aktif
+ * saja yang tampil") is left out here for everyone, global accounts included.
+ * The Super Admin opens it in the menu Unit Pembangkit ({@see Unit::scopeManageableBy()}).
  */
 class AccessControl
 {
@@ -48,6 +53,70 @@ class AccessControl
 
     /** @var array<int, bool> */
     private array $globalAccess = [];
+
+    /** @var list<int>|null */
+    private ?array $closedUnitIds = null;
+
+    /** @var list<int>|null */
+    private ?array $closedServiceUnitIds = null;
+
+    /**
+     * The units whose access the Super Admin has not opened.
+     *
+     * @return list<int>
+     */
+    public function closedUnitIds(): array
+    {
+        return $this->closedUnitIds ??= $this->ids(Unit::query()->where('is_active', false)->pluck('id'));
+    }
+
+    /**
+     * The ULs without a single open unit (a UL that has no units yet stays open).
+     *
+     * @return list<int>
+     */
+    public function closedServiceUnitIds(): array
+    {
+        return $this->closedServiceUnitIds ??= $this->closedUnitIds() === [] ? [] : $this->ids(ServiceUnit::query()
+            ->whereHas('units')
+            ->whereDoesntHave('units', fn (Builder $units) => $units->where('is_active', true))
+            ->pluck('id'));
+    }
+
+    /**
+     * Leave the rows of closed units (or closed ULs) out of a query; rows
+     * without a unit (UL) stay.
+     *
+     * @param  Builder<*>  $query
+     */
+    public function withoutClosedUnits(Builder $query, string $column = 'unit_id'): void
+    {
+        $this->exclude($query, $column, $this->closedUnitIds());
+    }
+
+    /**
+     * @param  Builder<*>  $query
+     */
+    public function withoutClosedServiceUnits(Builder $query, string $column = 'service_unit_id'): void
+    {
+        $this->exclude($query, $column, $this->closedServiceUnitIds());
+    }
+
+    /**
+     * An account that works only in closed units: it may not sign in until one
+     * of them is opened. Accounts of UP Kendari's management (global) and
+     * accounts without an assignment are never locked out by this.
+     */
+    public function isLockedOut(User $user): bool
+    {
+        if ($this->closedUnitIds() === [] || $this->hasGlobalAccess($user)) {
+            return false;
+        }
+
+        return $this->accessibleUnitIds($user) === []
+            && $this->accessibleServiceUnitIds($user) === []
+            && $user->roleAssignments()->where(fn (Builder $query) => $query->whereNotNull('unit_id')->orWhereNotNull('service_unit_id'))->exists();
+    }
 
     /**
      * The distinct role names held by the user across all assignments.
@@ -131,13 +200,13 @@ class AccessControl
             return $this->hasGlobalAccess($user);
         }
 
+        $unitId = (int) ($unit instanceof Unit ? $unit->getKey() : $unit);
+
         if ($this->hasGlobalAccess($user)) {
-            return true;
+            return ! in_array($unitId, $this->closedUnitIds(), strict: true);
         }
 
-        $unitId = $unit instanceof Unit ? $unit->getKey() : $unit;
-
-        return in_array((int) $unitId, $this->assignedUnitIds($user), strict: true);
+        return in_array($unitId, $this->assignedUnitIds($user), strict: true);
     }
 
     public function canAccessUnit(User $user, Unit|int|null $unit): bool
@@ -146,11 +215,11 @@ class AccessControl
             return $this->hasGlobalAccess($user);
         }
 
-        if ($this->hasGlobalAccess($user)) {
-            return true;
-        }
-
         $unitId = $unit instanceof Unit ? $unit->getKey() : $unit;
+
+        if ($this->hasGlobalAccess($user)) {
+            return ! in_array($unitId, $this->closedUnitIds(), strict: true);
+        }
 
         return in_array($unitId, $this->accessibleUnitIds($user), strict: true);
     }
@@ -161,11 +230,11 @@ class AccessControl
             return $this->hasGlobalAccess($user);
         }
 
-        if ($this->hasGlobalAccess($user)) {
-            return true;
-        }
-
         $serviceUnitId = $serviceUnit instanceof ServiceUnit ? $serviceUnit->getKey() : $serviceUnit;
+
+        if ($this->hasGlobalAccess($user)) {
+            return ! in_array($serviceUnitId, $this->closedServiceUnitIds(), strict: true);
+        }
 
         return in_array($serviceUnitId, $this->accessibleServiceUnitIds($user), strict: true);
     }
@@ -195,6 +264,29 @@ class AccessControl
         $this->assignedUnitIds = [];
         $this->serviceUnitIds = [];
         $this->globalAccess = [];
+        $this->closedUnitIds = null;
+        $this->closedServiceUnitIds = null;
+    }
+
+    /**
+     * @param  Builder<*>  $query
+     * @param  list<int>  $ids
+     */
+    private function exclude(Builder $query, string $column, array $ids): void
+    {
+        if ($ids !== []) {
+            $column = $query->qualifyColumn($column);
+            $query->where(fn (Builder $query) => $query->whereNull($column)->orWhereNotIn($column, $ids));
+        }
+    }
+
+    /**
+     * @param  Collection<int, mixed>  $ids
+     * @return list<int>
+     */
+    private function ids(Collection $ids): array
+    {
+        return $ids->unique()->values()->map(fn (int|string $id): int => (int) $id)->all();
     }
 
     /**
@@ -238,7 +330,7 @@ class AccessControl
     private function resolveUnitIds(User $user): array
     {
         if ($this->hasGlobalAccess($user)) {
-            return Unit::query()->pluck('id')->all();
+            return Unit::query()->whereNotIn('id', $this->closedUnitIds())->pluck('id')->all();
         }
 
         return $this->assignedUnitIds[$user->getKey()] ??= $this->resolveAssignedUnitIds($user);
@@ -288,11 +380,7 @@ class AccessControl
             ? collect()
             : Unit::query()->whereIn('service_unit_id', $serviceUnitIds)->pluck('id');
 
-        return $directUnitIds->merge($inheritedUnitIds)->merge($this->containerizedUnitIds($user))
-            ->unique()
-            ->values()
-            ->map(fn (int|string $id): int => (int) $id)
-            ->all();
+        return $this->ids($directUnitIds->merge($inheritedUnitIds)->merge($this->containerizedUnitIds($user))->diff($this->closedUnitIds()));
     }
 
     /**
@@ -301,23 +389,19 @@ class AccessControl
     private function resolveServiceUnitIds(User $user): array
     {
         if ($this->hasGlobalAccess($user)) {
-            return ServiceUnit::query()->pluck('id')->all();
+            return ServiceUnit::query()->whereNotIn('id', $this->closedServiceUnitIds())->pluck('id')->all();
         }
 
         $assignments = $user->roleAssignments()->get(['unit_id', 'service_unit_id']);
 
         $directIds = $assignments->pluck('service_unit_id')->filter()->unique();
 
-        $unitIds = $assignments->pluck('unit_id')->filter()->unique();
+        $unitIds = $assignments->pluck('unit_id')->filter()->unique()->diff($this->closedUnitIds());
 
         $parentIds = $unitIds->isEmpty()
             ? collect()
             : Unit::query()->whereIn('id', $unitIds)->pluck('service_unit_id')->filter();
 
-        return $directIds->merge($parentIds)
-            ->unique()
-            ->values()
-            ->map(fn (int|string $id): int => (int) $id)
-            ->all();
+        return $this->ids($directIds->merge($parentIds)->diff($this->closedServiceUnitIds()));
     }
 }

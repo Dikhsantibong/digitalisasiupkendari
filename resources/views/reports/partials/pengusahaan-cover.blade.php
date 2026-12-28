@@ -1,8 +1,8 @@
 {{--
-    Sampul laporan divisi (Operasi, Pemeliharaan, K3) — shared by HAR, K3 & Operasi.
+    Sampul laporan divisi (Operasi, Pemeliharaan, K3) — shared by HAR, K3, Operasi & Laporan UL.
     Params: $title (e.g. "LAPORAN KINERJA K3 & KAM"), $unitName, $monthName, $year,
     optional $id (anchor of the cover), $subtitle (line under the title) and
-    $rightLogo / $rightLogoAlt (default the K3 logo).
+    $rightLogo / $rightLogoAlt (default the K3 logo; false = no second logo).
     User (2026-12-28): a corporate cover in the PLN colours, no photo. The artwork is
     public/images/laporan/sampul.svg (inlined for dompdf by EmbedsReportLogo). A document saved
     with the former cover gets this one from EmbedsReportLogo::withCurrentCover(): change both together.
@@ -15,7 +15,9 @@
     <table class="pc-header">
         <tr>
             <td class="pc-logo-left"><img src="/logo/sidebar-logo.png" alt="Logo PLN"></td>
-            <td class="pc-logo-right"><img src="{{ $rightLogo ?? '/logo/k3.png' }}" alt="{{ $rightLogoAlt ?? 'Logo K3' }}"></td>
+            @if (($rightLogo ?? null) !== false)
+                <td class="pc-logo-right"><img src="{{ $rightLogo ?? '/logo/k3.png' }}" alt="{{ $rightLogoAlt ?? 'Logo K3' }}"></td>
+            @endif
         </tr>
     </table>
 

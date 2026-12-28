@@ -3,9 +3,11 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToUnit;
+use App\Services\AccessControl;
 use App\Support\UpKendariFormulir;
 use Database\Factories\UpKendariFormulirRecordFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -55,6 +57,16 @@ class UpKendariFormulirRecord extends Model
             'values' => 'array',
             'photos' => 'array',
         ];
+    }
+
+    /**
+     * Only the measurements of pembangkit whose access is open.
+     *
+     * @param  Builder<$this>  $query
+     */
+    public function scopeOfOpenSites(Builder $query): void
+    {
+        app(AccessControl::class)->withoutClosedUnits($query, 'site_unit_id');
     }
 
     /**

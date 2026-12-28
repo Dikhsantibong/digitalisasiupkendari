@@ -19,7 +19,8 @@ class UnitFactory extends Factory
      */
     public function definition(): array
     {
-        $type = fake()->randomElement(UnitType::cases());
+        // A pembangkit; UP Kendari itself (many lists leave it out) only on purpose, with ofType().
+        $type = fake()->randomElement(array_filter(UnitType::cases(), fn (UnitType $type): bool => $type !== UnitType::Up));
         $name = $type->label().' '.fake()->unique()->city();
 
         return [

@@ -106,8 +106,13 @@ class LaporanUlTest extends TestCase
                             && ($kind === 'pengusahaan'
                                 ? ! str_contains($html, 'LEMBAR PENGESAHAN') && ! str_contains($html, 'id="ul-ttd"') && ! str_contains($html, 'id="sec-3"')
                                 : str_contains($html, 'LEMBAR PENGESAHAN') && str_contains($html, 'id="ul-ttd"'))
-                            // No MKP logo in the Laporan UL (user, 2026-11-18).
-                            && ! str_contains($html, 'mkp.jpg'))
+                            // The Sampul of the Laporan Operasi, Pemeliharaan & K3 (user, 2026-12-28), with the UL and its units.
+                            && str_contains($html, 'images/laporan/sampul.svg') && ! str_contains($html, 'k3-cover')
+                            && str_contains($html, 'UNIT LAYANAN PUSAT LISTRIK TENAGA DIESEL POASIA')
+                            && str_contains($html, '<div class="pc-subtitle">PLTD Poasia 11 KIT, PLTD Poasia Containerized 6 KIT</div>')
+                            && str_contains($html, 'PERIODE OKTOBER 2026')
+                            // No MKP logo in the Laporan UL (user, 2026-11-18), nor another second logo.
+                            && ! str_contains($html, 'mkp.jpg') && ! str_contains($html, 'pc-logo-right'))
                         ->where('letterhead', fn (string $html): bool => ! str_contains($html, 'mkp.jpg'))
                         ->where('document_number', fn (string $number): bool => str_starts_with($number, 'LAP-UL-'))
                         ->has('grid.rows')));
@@ -169,6 +174,31 @@ class LaporanUlTest extends TestCase
             ->get(route('laporan-ul.show', ['kind' => 'logistik', ...$period]))
             ->assertInertia(fn ($page) => $page->loadDeferredProps('document', fn ($page) => $page
                 ->where('content', fn (string $html): bool => str_contains($html, 'LEMBAR PENGESAHAN') && str_contains($html, 'Lembar lama'))));
+    }
+
+    public function test_a_document_saved_with_the_former_cover_is_shown_with_the_current_one(): void
+    {
+        $admin = $this->userWithRole(RoleName::AdminUl, $this->poasia);
+        $period = ['kind' => 'logistik', 'month' => 10, 'year' => 2026];
+        // As the editor saved it; the title and the units were changed by hand.
+        $saved = '<div id="sec-1" class="ul-section"><div class="k3-cover"><svg class="k3-cover-bg"><path d="M 0 0" /></svg><div class="k3-cover-content">'
+            .'<div class="k3-cover-title-wrap"><h1 class="k3-cover-main-title">LAPORAN LOGISTIK &amp; GUDANG</h1></div>'
+            .'<table class="k3-spec-table"><tbody><tr><td class="k3-spec-label">UNIT LAYANAN</td><td class="k3-spec-val">UL PLTD POASIA</td></tr>'
+            .'<tr><td class="k3-spec-label">UNIT PEMBANGKIT</td><td class="k3-spec-val">PLTD POASIA</td></tr>'
+            .'<tr><td class="k3-spec-label">PERIODE PELAPORAN</td><td class="k3-spec-val">BULAN OKTOBER 2026</td></tr></tbody></table></div></div></div>'
+            .'<div id="sec-2" class="ul-section"><p>Daftar isi yang diubah</p></div>';
+        $this->actingAs($admin)->post(route('laporan-ul.store', $period), ['format' => 'html', 'content_html' => $saved])->assertRedirect();
+
+        $this->actingAs($admin)->get(route('laporan-ul.show', $period))
+            ->assertInertia(fn ($page) => $page->where('has_saved', true)->loadDeferredProps('document', fn ($page) => $page
+                ->where('content', fn (string $html): bool => ! str_contains($html, 'k3-cover') && substr_count($html, 'id="sec-1"') === 1
+                    && str_contains($html, '<h1 class="pc-title">LAPORAN LOGISTIK &amp; GUDANG</h1>')
+                    && str_contains($html, '<div class="pc-subtitle">PLTD POASIA</div>')
+                    && str_contains($html, 'TENAGA DIESEL POASIA</div>') && str_contains($html, 'PERIODE OKTOBER 2026')
+                    && str_ends_with(trim($html), '<div id="sec-2" class="ul-section"><p>Daftar isi yang diubah</p></div>'))));
+
+        // Shown only: the saved document is not rewritten.
+        $this->assertSame($saved, UlReportDocument::query()->sole()->content_html);
     }
 
     public function test_the_pengusahaan_pdf_goes_from_the_daftar_isi_straight_to_the_landscape_parts(): void

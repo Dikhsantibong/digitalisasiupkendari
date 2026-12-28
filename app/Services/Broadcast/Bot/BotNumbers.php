@@ -32,19 +32,23 @@ class BotNumbers
 
     /**
      * The active accounts with this number. More than one = nobody can tell who
-     * is writing, so none of them may be answered.
+     * is writing, so none of them may be answered. An account whose units are all
+     * closed only counts when it is the only one, so that it is told why.
      *
      * @return Collection<int, User>
      */
     public function accounts(string $number): Collection
     {
-        return $this->withPhone()->filter(fn (User $user): bool => self::normalize($user->phone) === $number)->values();
+        $accounts = $this->withPhone()->filter(fn (User $user): bool => self::normalize($user->phone) === $number)->values();
+        $open = $accounts->reject(fn (User $user): bool => $user->isLockedOut())->values();
+
+        return $open->isEmpty() ? $accounts : $open;
     }
 
     /** How many active accounts can use the bot. */
     public function registered(): int
     {
-        return $this->withPhone()->filter(fn (User $user): bool => self::normalize($user->phone) !== null)->count();
+        return $this->withPhone()->filter(fn (User $user): bool => self::normalize($user->phone) !== null && ! $user->isLockedOut())->count();
     }
 
     /**

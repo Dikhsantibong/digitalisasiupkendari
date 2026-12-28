@@ -36,6 +36,7 @@ class ImpersonationController extends Controller
 
         $users = User::query()
             ->where('is_active', true)
+            ->withOpenAccess()
             ->whereKeyNot($admin->id)
             ->whereDoesntHave('roles', fn (Builder $query) => $query->where('roles.name', RoleName::SuperAdmin->value))
             ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $q) => $q

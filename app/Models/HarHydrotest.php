@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\AccessControl;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -128,11 +129,13 @@ class HarHydrotest extends Model
     /**
      * Limit query to units visible to user.
      *
-     * @param Builder<$this> $query
+     * @param  Builder<$this>  $query
      */
     public function scopeVisibleTo(Builder $query, User $user): void
     {
         if ($user->hasGlobalAccess()) {
+            app(AccessControl::class)->withoutClosedUnits($query);
+
             return;
         }
 

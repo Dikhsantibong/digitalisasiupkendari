@@ -132,7 +132,7 @@ User (2026-12-25): Laporan Project K3 and Laporan Pengusahaan K3 are signed by t
 - The TL K3's unit access is NOT widened (user, 2026-12-20). A signer may only READ the report of the unit and month they must sign, and its attachments: `InteractsWithReportWorkflow::signsRequestedReport()`. Store, regenerate and attachment changes still need unit access.
 - Migration 2026_12_24_162510 moved only unsigned K3 TL steps of containerized units; signed steps stay as they were.
 
-## Sampul Laporan Operasi, Pemeliharaan & K3: one corporate cover, no photo (user, 2026-12-28)
+## Sampul Laporan Operasi, Pemeliharaan, K3 & Laporan UL: one corporate cover, no photo (user, 2026-12-28)
 `reports/partials/pengusahaan-cover` + `-cover-styles` (needs `$bleed` = minus the report's @page margins) with the artwork `public/images/laporan/sampul.svg`, inlined by `EmbedsReportLogo`. Only its look was asked to change: keep every text and logo.
 - dompdf: absolute boxes in mm, no gradient, flex or opacity. TinyMCE's default CSS pads table cells: keep the `.pc-cover .pc-header td` weight.
 - No @page bleed on screen: `.mce-content-body .pc-cover` (partial), `buildReadViewCss` (document-sections.ts) and `pageStyles` (report-layout-workbook.ts) reset it. Change them together.

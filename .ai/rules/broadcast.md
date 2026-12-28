@@ -64,3 +64,6 @@ User (2026-12-26): in production nothing was ever sent, not even by Kirim sekara
 - No heartbeat: `coverForScheduler()` from the bell feed runs what is due (config wa_broadcast.web_fallback, off in local/testing). Keep it in `rescue()`: the bell must never fail because of it.
 - Messages waiting longer than STALE_HOURS (3) become "Perlu dikirim manual"; never blast an old backlog into the groups.
 A test server that shares the project folder starts its process with the project's .env unless the variables are exported: check driver and database first.
+
+## Closed units (2026-12-28)
+A target of a closed unit gets nothing and no message or bot answer holds a closed unit (`BroadcastContext::unitsWithData()`). The number of an account whose units are all closed is known but refused with "Akses unit Anda belum dibuka", not "Nomor belum terdaftar". See "Closed units" in app.md.

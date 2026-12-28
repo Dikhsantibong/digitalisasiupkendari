@@ -144,6 +144,11 @@ export default function ServiceUnitShow({
                                                 >
                                                     {unit.status_label}
                                                 </StatusBadge>
+                                                {!unit.is_active && (
+                                                    <span className="block text-xs text-muted-foreground">
+                                                        Akses tertutup
+                                                    </span>
+                                                )}
                                             </TableCell>
                                         </TableRow>
                                     ))}

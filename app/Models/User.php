@@ -145,6 +145,37 @@ class User extends Authenticatable implements PasskeyUser
     }
 
     /**
+     * Without the accounts that work only in closed units: they cannot sign in,
+     * are not listed and get no message. The same rule as {@see isLockedOut()}.
+     *
+     * @param  Builder<User>  $query
+     */
+    public function scopeWithOpenAccess(Builder $query): void
+    {
+        $closedUnits = $this->accessControl()->closedUnitIds();
+        $closedServiceUnits = $this->accessControl()->closedServiceUnitIds();
+
+        if ($closedUnits === []) {
+            return;
+        }
+
+        $query->where(fn (Builder $query) => $query
+            ->whereDoesntHave('roleAssignments', fn (Builder $assignments) => $assignments
+                ->where(fn (Builder $placed) => $placed->whereNotNull('unit_id')->orWhereNotNull('service_unit_id')))
+            ->orWhereHas('roles', fn (Builder $roles) => $roles->where('roles.scope', RoleScope::Global->value))
+            ->orWhereHas('roleAssignments', fn (Builder $assignments) => $assignments
+                ->where(fn (Builder $open) => $open
+                    ->where(fn (Builder $unit) => $unit->whereNotNull('unit_id')->whereNotIn('unit_id', $closedUnits))
+                    ->orWhere(fn (Builder $ul) => $ul->whereNotNull('service_unit_id')->whereNotIn('service_unit_id', $closedServiceUnits)))));
+    }
+
+    /** Whether the account works only in units whose access is closed ({@see AccessControl::isLockedOut()}). */
+    public function isLockedOut(): bool
+    {
+        return $this->accessControl()->isLockedOut($this);
+    }
+
+    /**
      * The accounts `$editor` may link to a pegawai: those of the own units / UL,
      * as in the list of Pengguna, and none that sees the whole organisation. The
      * link decides who signs the reports of a jabatan.
@@ -154,6 +185,8 @@ class User extends Authenticatable implements PasskeyUser
     public function scopeLinkableBy(Builder $query, User $editor): void
     {
         if ($editor->hasGlobalAccess()) {
+            $this->scopeWithOpenAccess($query);
+
             return;
         }
 

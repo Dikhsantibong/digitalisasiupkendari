@@ -22,8 +22,11 @@ class ServiceUnitController extends Controller
         $this->authorize('viewAny', ServiceUnit::class);
 
         $serviceUnits = ServiceUnit::query()
-            ->visibleTo($request->user())
-            ->withCount('units')
+            ->manageableBy($request->user())
+            ->withCount([
+                'units' => fn ($units) => $units->manageableBy($request->user()),
+                'units as open_units_count' => fn ($units) => $units->where('is_active', true),
+            ])
             ->when($request->string('search')->trim()->value(), function ($query, string $search): void {
                 $query->where(function ($query) use ($search): void {
                     $query->where('name', 'like', "%{$search}%")
@@ -42,11 +45,12 @@ class ServiceUnitController extends Controller
                 'description' => $serviceUnit->description,
                 'is_active' => $serviceUnit->is_active,
                 'units_count' => $serviceUnit->units_count,
+                'open_units_count' => $serviceUnit->open_units_count,
                 'manager' => $serviceUnit->manager()?->name,
             ]),
             'filters' => $request->only(['search']),
             'unassignedUnits' => Unit::query()
-                ->visibleTo($request->user())
+                ->manageableBy($request->user())
                 ->whereNull('service_unit_id')
                 ->count(),
         ]);
@@ -77,7 +81,7 @@ class ServiceUnitController extends Controller
         return to_route('admin.service-units.index');
     }
 
-    public function show(ServiceUnit $serviceUnit): Response
+    public function show(Request $request, ServiceUnit $serviceUnit): Response
     {
         $this->authorize('view', $serviceUnit);
 
@@ -90,6 +94,7 @@ class ServiceUnitController extends Controller
                 'is_active' => $serviceUnit->is_active,
             ],
             'units' => $serviceUnit->units()
+                ->manageableBy($request->user())
                 ->orderBy('name')
                 ->get()
                 ->map(fn (Unit $unit): array => [

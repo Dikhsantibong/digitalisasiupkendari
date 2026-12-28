@@ -49,7 +49,7 @@ class SuperAdminApprovals
         $unitIds = $this->unitIds($user);
 
         return ReportWorkflow::query()->whereIn('unit_id', $unitIds)->whereIn('status', $this->awaitingReport())->count()
-            + UlReportDocument::query()->whereIn('status', [ReportStatus::Diajukan->value, ReportStatus::Disetujui->value])->count()
+            + UlReportDocument::query()->whereIn('service_unit_id', $user->accessibleServiceUnitIds())->whereIn('status', [ReportStatus::Diajukan->value, ReportStatus::Disetujui->value])->count()
             + AttendanceRequest::query()->whereIn('unit_id', $unitIds)->where('status', AttendanceRequestStatus::MenungguPersetujuan)->count()
             + OperatorMutasi::query()->whereIn('unit_id', $unitIds)->whereNotNull('diserahkan_at')->whereNull('diterima_at')->count()
             + count($this->logsheets($user));
@@ -63,7 +63,7 @@ class SuperAdminApprovals
     public function pending(User $user): array
     {
         return [
-            'laporan' => [...$this->reports($user), ...$this->ulReports()],
+            'laporan' => [...$this->reports($user), ...$this->ulReports($user)],
             'absensi' => $this->requests($user),
             'logsheet' => $this->logsheets($user),
             'mutasi' => $this->mutasi($user),
@@ -87,7 +87,7 @@ class SuperAdminApprovals
         if ($wants('laporan')) {
             $items = $items->concat($this->reportHistory($unitIds, $from, $to));
             if ($unitId === null) {
-                $items = $items->concat($this->ulHistory($from, $to));
+                $items = $items->concat($this->ulHistory($user, $from, $to));
             }
         }
         if ($wants('absensi')) {
@@ -171,9 +171,10 @@ class SuperAdminApprovals
     /**
      * @return list<array<string, mixed>>
      */
-    private function ulReports(): array
+    private function ulReports(User $user): array
     {
         return UlReportDocument::query()
+            ->whereIn('service_unit_id', $user->accessibleServiceUnitIds())
             ->whereIn('status', [ReportStatus::Diajukan->value, ReportStatus::Disetujui->value])
             ->with(['steps.employee:id,name', 'submitter:id,name', 'serviceUnit:id,name'])
             ->orderBy('submitted_at')
@@ -338,11 +339,12 @@ class SuperAdminApprovals
     /**
      * @return Collection<int, array<string, mixed>>
      */
-    private function ulHistory(Carbon $from, Carbon $to): Collection
+    private function ulHistory(User $user, Carbon $from, Carbon $to): Collection
     {
         $between = fn ($q) => $q->whereBetween('created_at', [$from, $to]);
 
         return UlReportDocument::query()
+            ->whereIn('service_unit_id', $user->accessibleServiceUnitIds())
             ->whereHas('logs', $between)
             ->with(['logs' => $between, 'serviceUnit:id,name'])
             ->get()

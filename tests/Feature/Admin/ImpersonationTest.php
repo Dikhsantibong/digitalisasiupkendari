@@ -8,7 +8,9 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Services\Impersonation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
@@ -142,11 +144,12 @@ class ImpersonationTest extends TestCase
 
     public function test_saves_made_meanwhile_are_logged_with_the_super_admin(): void
     {
+        Storage::fake('public');
         $this->startAsOperator();
 
         $this->post(route('operasi.input.flm-monitoring.store'), [
             'unit_id' => $this->unit->id, 'month' => 8, 'year' => 2026,
-            'rows' => [['mesin' => 'Pompa', 'tanggal' => '2026-08-02', 'masalah' => 'Bocor', 'status' => 'open']],
+            'rows' => [['mesin' => 'Pompa', 'tanggal' => '2026-08-02', 'masalah' => 'Bocor', 'status' => 'open', 'foto_awal_file' => UploadedFile::fake()->image('awal.jpg')]],
         ])->assertRedirect()->assertSessionHasNoErrors();
 
         $log = ActivityLog::query()->where('description', 'like', 'Menyimpan Monitoring FLM%')->sole();

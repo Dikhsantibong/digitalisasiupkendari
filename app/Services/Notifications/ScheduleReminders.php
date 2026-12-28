@@ -56,6 +56,7 @@ class ScheduleReminders
 
         $eligibleUsers = User::query()
             ->where('is_active', true)
+            ->withOpenAccess()
             ->get()
             ->filter(fn (User $user): bool => ! $user->isSuperAdmin() && $user->wantsNotification(NotificationCategory::Jadwal))
             ->values();

@@ -112,7 +112,7 @@ class JadwalTest extends TestCase
             '4. PLTD Wua-Wua (UL PLTD Wua Wua)',
         ], $names(), 'UP Kendari itself is not a pembangkit');
 
-        // A new unit appears by itself; one switched off disappears unless it still holds a plan.
+        // A new unit appears by itself; a closed one disappears, with or without a plan (user, 2026-12-28).
         Unit::factory()->forServiceUnit($this->sites['PLTD-KOLAKA']->serviceUnit)->create(['name' => 'PLTG Kolaka', 'is_active' => true]);
         $this->sites['PLTM-MIKUASI']->update(['is_active' => false]);
         $this->sites['PLTD-LANGARA']->update(['is_active' => false]);
@@ -121,9 +121,13 @@ class JadwalTest extends TestCase
         $this->assertSame([
             '1. PLTD Kolaka (UL PLTD Kolaka)',
             '2. PLTG Kolaka (UL PLTD Kolaka)',
-            '3. PLTD Langara (UL PLTD Wua Wua)',
-            '4. PLTD Wua-Wua (UL PLTD Wua Wua)',
+            '3. PLTD Wua-Wua (UL PLTD Wua Wua)',
         ], $names());
+
+        // Its plan is kept and is back when the unit is opened.
+        $this->sites['PLTD-LANGARA']->update(['is_active' => true]);
+        $langara = collect($this->sheet('cbm-quarterly', 2026)['rows'])->firstWhere('name', 'PLTD Langara');
+        $this->assertNotSame([], $langara['rencana']);
     }
 
     public function test_saving_keeps_rencana_and_realisasi_per_unit_and_year_and_is_logged(): void

@@ -30,6 +30,7 @@ class MasterImportController extends Controller
         abort_unless($request->user()?->isSuperAdmin() ?? false, 403);
 
         $units = Unit::query()
+            ->visibleTo($request->user())
             ->with('serviceUnit:id,name')
             ->orderBy('name')
             ->get(['id', 'service_unit_id', 'code', 'name', 'is_active'])

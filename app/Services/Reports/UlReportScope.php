@@ -54,6 +54,12 @@ class UlReportScope
 
     private static ?string $label = null;
 
+    /** Sheets keyed by mesin, so another unit's cells in them can be told apart. Persediaan is per jenis BBM: never here. */
+    private const MACHINE_SHEETS = ['OperasiJamMesin', 'OperasiMesinHarian', 'OperasiPemakaianBbm', 'OperasiPemakaianPelumas', 'OperasiRekap'];
+
+    /** @var array<int, list<int>> unit id => the units whose sheets may hold its mesin, inside {@see self::withUlSheets()} */
+    private static array $sheetUnitIds = [];
+
     /** Dispatcher the Unit rename listener was added to (a new app gets a new one). */
     private static ?int $listenerDispatcher = null;
 
@@ -258,6 +264,84 @@ class UlReportScope
         }
     }
 
+    /**
+     * {@see self::run()} for the units led together with the unit only (its lingkup TL).
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $build
+     * @return T
+     */
+    public static function runForTeamLeader(Unit $head, Closure $build): mixed
+    {
+        $separate = request()->attributes->get(self::PER_TL) === true;
+        self::separateTeamLeaders(true);
+
+        try {
+            return self::run($head, $build);
+        } finally {
+            self::separateTeamLeaders($separate);
+        }
+    }
+
+    /**
+     * Run $build reading the units of the UL one by one (Laporan UL). The TL
+     * fills an Operasi sheet once for all mesin of the UL, on the induk unit,
+     * so inside $build {@see self::first()} finds a unit's mesin in the
+     * induk's sheet too ({@see self::MACHINE_SHEETS}).
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $build
+     * @return T
+     */
+    public static function withUlSheets(Unit $unit, Closure $build): mixed
+    {
+        $ul = $unit->serviceUnit()->first();
+        $groups = $ul === null ? collect() : self::teamLeaderGroups($ul);
+        $induk = $groups->first()?->first();
+        $before = self::$sheetUnitIds;
+        self::$sheetUnitIds = $groups
+            ->flatMap(fn (Collection $units): Collection => $units->map(fn (Unit $member): array => [$units->first()->id, $induk->id, $member->id]))
+            ->mapWithKeys(fn (array $ids): array => [$ids[2] => array_values(array_unique($ids))])
+            ->all();
+
+        try {
+            return $build();
+        } finally {
+            self::$sheetUnitIds = $before;
+        }
+    }
+
+    /**
+     * The units whose sheets hold the unit the query asks for, which it then
+     * reads together; none outside {@see self::withUlSheets()}.
+     *
+     * @param  Builder<Model>  $query
+     * @return list<int>
+     */
+    private static function sheetUnits(Builder $query): array
+    {
+        if (self::$sheetUnitIds === [] || ! in_array(class_basename($query->getModel()), self::MACHINE_SHEETS, true)) {
+            return [];
+        }
+
+        foreach ($query->getQuery()->wheres as $index => $where) {
+            if (($where['type'] ?? null) !== 'Basic' || ($where['operator'] ?? null) !== '=' || ($where['column'] ?? null) !== 'unit_id') {
+                continue;
+            }
+
+            $unitIds = self::$sheetUnitIds[(int) $where['value']] ?? [];
+            if (count($unitIds) > 1) {
+                $query->getQuery()->wheres[$index] = self::whereUnitIn($where, array_values(array_diff($unitIds, [(int) $where['value']])));
+            }
+
+            return $unitIds;
+        }
+
+        return [];
+    }
+
     /** Numbers never added up across units (keys, periods, days, rates per unit). */
     private const NOT_SUMMED = [
         'id', 'unit_id', 'month', 'year', 'tanggal', 'input_by', 'created_by', 'approved_by', 'report_period_id',
@@ -273,7 +357,8 @@ class UlReportScope
      * unit of the UL are combined into one, induk first: loaded relations
      * (items, rows) are joined, keyed arrays (readings per machine / jenis)
      * merged, lists appended, amounts added and texts kept from the first
-     * unit that has them. Outside run() this is exactly `first()`.
+     * unit that has them. Outside run() this is exactly `first()`, but for
+     * {@see self::withUlSheets()}.
      *
      * @template TModel of Model
      *
@@ -282,11 +367,12 @@ class UlReportScope
      */
     public static function first(Builder $query): ?Model
     {
-        if (! self::active() || self::$otherIds === []) {
+        $unitIds = self::active() ? [self::$indukId, ...self::$otherIds] : self::sheetUnits($query);
+        if (count($unitIds) < 2) {
             return $query->first();
         }
 
-        $order = array_flip([self::$indukId, ...self::$otherIds]);
+        $order = array_flip($unitIds);
         $records = $query->get()->sortBy(fn (Model $record): int => $order[(int) $record->getAttribute('unit_id')] ?? 999)->values();
 
         if ($records->count() <= 1) {
@@ -374,12 +460,7 @@ class UlReportScope
                 continue;
             }
 
-            $query->wheres[$index] = [
-                'type' => 'In',
-                'column' => $where['column'],
-                'values' => [$where['value'], ...array_map(fn (int $id): Expression => new Expression($id), self::$otherIds)],
-                'boolean' => $where['boolean'],
-            ];
+            $query->wheres[$index] = self::whereUnitIn($where, self::$otherIds);
 
             if (in_array(class_basename($builder->getModel()), self::UNIT_ORDERED, true) && $query->aggregate === null) {
                 $cases = collect([self::$indukId, ...self::$otherIds])
@@ -389,6 +470,23 @@ class UlReportScope
                 array_unshift($query->orders, ['type' => 'Raw', 'sql' => "CASE {$column} {$cases} ELSE 999 END"]);
             }
         }
+    }
+
+    /**
+     * `unit_id = X` as `unit_id in (X, …)`: X keeps its binding, the other ids are inlined.
+     *
+     * @param  array<string, mixed>  $where
+     * @param  list<int>  $otherIds
+     * @return array<string, mixed>
+     */
+    private static function whereUnitIn(array $where, array $otherIds): array
+    {
+        return [
+            'type' => 'In',
+            'column' => $where['column'],
+            'values' => [$where['value'], ...array_map(fn (int $id): Expression => new Expression($id), $otherIds)],
+            'boolean' => $where['boolean'],
+        ];
     }
 
     private static function register(): void

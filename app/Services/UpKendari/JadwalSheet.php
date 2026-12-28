@@ -26,12 +26,11 @@ class JadwalSheet
     public function build(string $jadwal, int $year): array
     {
         $saved = UpKendariJadwalRow::query()->where('jadwal', $jadwal)->where('year', $year)->get()->keyBy('site_unit_id');
-        $filled = $saved->filter(fn (UpKendariJadwalRow $row): bool => ($row->rencana ?? []) !== [] || ($row->realisasi ?? []) !== []);
 
         return [
             'year' => $year,
             'settings' => $this->settings($jadwal, $year),
-            'rows' => $this->sites($filled->keys()->all())
+            'rows' => $this->sites()
                 ->map(fn (Unit $unit, int $index): array => [
                     'unit_id' => $unit->id,
                     'no' => $index + 1,
@@ -68,16 +67,17 @@ class JadwalSheet
     }
 
     /**
-     * Active pembangkit, plus those switched off since that still hold a plan.
+     * The pembangkit whose access is open (user, 2026-12-28). The plan of a
+     * closed one is kept and shows again when it is opened.
      *
-     * @param  list<int>  $filledIds
+     * @param  list<int>  $savedIds  a closed pembangkit a saved record belongs to
      * @return Collection<int, Unit>
      */
-    public function sites(array $filledIds = []): Collection
+    public function sites(array $savedIds = []): Collection
     {
         return Unit::query()
             ->where('type', '!=', UnitType::Up->value)
-            ->where(fn ($query) => $query->where('is_active', true)->orWhereIn('id', $filledIds))
+            ->where(fn ($query) => $query->where('is_active', true)->orWhereIn('id', $savedIds))
             ->with('serviceUnit:id,name')
             ->get(['id', 'name', 'service_unit_id'])
             ->sortBy([

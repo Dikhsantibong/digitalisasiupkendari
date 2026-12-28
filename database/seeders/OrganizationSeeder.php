@@ -101,7 +101,8 @@ class OrganizationSeeder extends Seeder
                     'name' => $unit['name'],
                     'slug' => Str::slug($unit['name']),
                     'type' => $unit['type'],
-                    'is_active' => true,
+                    // The access the Super Admin opened or closed is kept on re-runs.
+                    'is_active' => Unit::query()->where('code', $unit['code'])->value('is_active') ?? true,
                 ],
             );
 
