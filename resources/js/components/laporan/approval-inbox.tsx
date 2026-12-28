@@ -145,7 +145,7 @@ const actionText = (item: QueueItem) =>
           }
         : ACTION_TEXT[item.action];
 
-const dateLabel = (iso: string) =>
+export const dateLabel = (iso: string) =>
     new Date(`${iso}T00:00:00`).toLocaleDateString('id-ID', {
         day: 'numeric',
         month: 'short',
@@ -153,7 +153,7 @@ const dateLabel = (iso: string) =>
     });
 
 /** One decision dialog: a note (optional) to approve, a reason (required) to reject. */
-function DecisionDialog({
+export function DecisionDialog({
     open,
     title,
     description,
@@ -239,7 +239,7 @@ function DecisionDialog({
     );
 }
 
-const firstError = (errors: Record<string, string>) =>
+export const firstError = (errors: Record<string, string>) =>
     Object.values(errors)[0] ?? 'Gagal menyimpan.';
 
 /** The signers so far: ✓ signed, ● your turn, ○ still to come. */

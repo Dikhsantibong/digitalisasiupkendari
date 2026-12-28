@@ -19,7 +19,7 @@ use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
 /**
- * Master Pegawai: kontrak, data pribadi, ijazah & sertifikat (user, 2026-12-23).
+ * Master Pegawai: kontrak, data pribadi, jenjang pendidikan & sertifikat (user, 2026-12-23).
  */
 class EmployeePersonalDataTest extends TestCase
 {
@@ -67,7 +67,6 @@ class EmployeePersonalDataTest extends TestCase
     {
         $this->actingAs($this->admin)->post(route('admin.employees.store'), [
             'name' => 'Budi', 'nip' => '77', 'is_active' => '1', ...self::PERSONAL,
-            'diploma' => UploadedFile::fake()->create('ijazah.pdf', 300, 'application/pdf'),
             'sync_certificates' => '1',
             'certificates' => [
                 ['id' => '', 'name' => 'Ahli K3 Umum', 'file' => UploadedFile::fake()->image('k3.jpg'), 'valid_until' => '2028-01-31'],
@@ -83,7 +82,6 @@ class EmployeePersonalDataTest extends TestCase
             $this->assertSame(self::PERSONAL[$field], $employee->{$field}, $field);
         }
 
-        Storage::disk('local')->assertExists($employee->diploma_path);
         [$k3, $welder] = $employee->certificates->all();
         $this->assertSame(['Ahli K3 Umum', 'Welder 3G'], [$k3->name, $welder->name]);
         Storage::disk('local')->assertExists($k3->file_path);
@@ -136,17 +134,23 @@ class EmployeePersonalDataTest extends TestCase
         $this->assertSame([], Storage::disk('local')->allFiles());
     }
 
-    public function test_the_ijazah_is_replaced_and_removed(): void
+    public function test_the_form_takes_no_ijazah_file_and_leaves_one_uploaded_before(): void
     {
-        $employee = Employee::factory()->create(['diploma_path' => 'pegawai/1/lama.pdf']);
-        Storage::disk('local')->put('pegawai/1/lama.pdf', 'lama');
+        $employee = Employee::factory()->create();
+        $path = "pegawai/{$employee->id}/lama.pdf";
+        $employee->update(['diploma_path' => $path]);
+        Storage::disk('local')->put($path, 'lama');
 
-        $this->save($employee, ['diploma' => UploadedFile::fake()->create('baru.pdf', 10, 'application/pdf')]);
-        Storage::disk('local')->assertMissing('pegawai/1/lama.pdf');
-        Storage::disk('local')->assertExists($employee->refresh()->diploma_path);
+        $this->save($employee, ['diploma' => UploadedFile::fake()->create('baru.pdf', 10, 'application/pdf'), 'remove_diploma' => '1']);
+        $this->assertSame($path, $employee->refresh()->diploma_path);
+        $this->assertSame([$path], Storage::disk('local')->allFiles());
 
-        $this->save($employee, ['remove_diploma' => '1']);
-        $this->assertNull($employee->refresh()->diploma_path);
+        $this->actingAs($this->admin)->get(route('admin.employees.edit', $employee))
+            ->assertInertia(fn ($page) => $page->missing('employee.diploma_url')->missing('employee.diploma_path')->has('options.education_levels', 8));
+        $this->assertNotContains('Ijazah', array_column($this->actingAs($this->admin)->get(route('admin.employees.export-data'))->json('tables.0.columns'), 'label'));
+
+        // It goes with the employee.
+        $this->actingAs($this->admin)->delete(route('admin.employees.destroy', $employee));
         $this->assertSame([], Storage::disk('local')->allFiles());
     }
 
@@ -188,10 +192,9 @@ class EmployeePersonalDataTest extends TestCase
 
         $this->actingAs($this->admin)->put(route('admin.employees.update', Employee::factory()->create()), [
             'name' => 'Budi', 'is_active' => '1',
-            'diploma' => UploadedFile::fake()->create('ijazah.html', 1, 'text/html'),
             'sync_certificates' => '1',
-            'certificates' => [['id' => $other->id, 'name' => 'Diambil']],
-        ])->assertSessionHasErrors(['diploma', 'certificates.0.id']);
+            'certificates' => [['id' => $other->id, 'name' => 'Diambil', 'file' => UploadedFile::fake()->create('k3.html', 1, 'text/html')]],
+        ])->assertSessionHasErrors(['certificates.0.file', 'certificates.0.id']);
 
         $this->assertSame('Milik orang lain', $other->refresh()->name);
     }
@@ -200,15 +203,13 @@ class EmployeePersonalDataTest extends TestCase
     {
         $serviceUnit = ServiceUnit::factory()->create();
         $unit = Unit::factory()->forServiceUnit($serviceUnit)->create();
-        $employee = Employee::factory()->forUnit($unit)->create([...self::PERSONAL, 'id_card_number' => '7471010101900001', 'diploma_path' => 'pegawai/9/i.pdf']);
+        $employee = Employee::factory()->forUnit($unit)->create([...self::PERSONAL, 'id_card_number' => '7471010101900001']);
         $certificate = EmployeeCertificate::factory()->for($employee)->create(['name' => 'Welder', 'file_path' => 'pegawai/9/s.pdf']);
-        Storage::disk('local')->put('pegawai/9/i.pdf', 'ijazah');
         Storage::disk('local')->put('pegawai/9/s.pdf', 'sertifikat');
-        $diploma = route('admin.employees.diploma', $employee);
         $scan = route('admin.employees.certificate', [$employee, $certificate]);
         $export = route('admin.employees.export-data', ['unit_id' => $unit->id]);
 
-        $this->get($diploma)->assertRedirect(route('login'));
+        $this->get($scan)->assertRedirect(route('login'));
 
         // Reads the list, may not change it: no personal data anywhere.
         $reader = $this->userWithRole(RoleName::AkunUnit, $unit);
@@ -216,7 +217,6 @@ class EmployeePersonalDataTest extends TestCase
             ->assertInertia(fn ($page) => $page->where('employees.data.0.contract_status_label', 'PKWT (Kontrak)')->missing('employees.data.0.id_card_number'));
         $this->assertStringNotContainsString('7471010101900001', $list->getContent());
         $this->assertStringNotContainsString('7471010101900001', $this->actingAs($reader)->get($export)->assertOk()->getContent());
-        $this->actingAs($reader)->get($diploma)->assertForbidden();
         $this->actingAs($reader)->get($scan)->assertForbidden();
         $this->assertArrayNotHasKey('id_card_number', $employee->fresh()->toArray());
 
@@ -224,12 +224,11 @@ class EmployeePersonalDataTest extends TestCase
         $manager = $this->userWithRole(RoleName::ManagerUl, $serviceUnit);
         $this->actingAs($manager)->get(route('admin.employees.edit', $employee))->assertOk()
             ->assertInertia(fn ($page) => $page->where('employee.id_card_number', '7471010101900001')->where('employee.certificates.0.name', 'Welder')->has('options.education_levels', 8));
-        $this->assertSame('ijazah', $this->actingAs($manager)->get($diploma)->assertOk()->streamedContent());
         $this->assertSame('sertifikat', $this->actingAs($manager)->get($scan)->assertOk()->streamedContent());
         $cells = $this->actingAs($manager)->get($export)->assertOk()->json('tables.0');
         $this->assertCount(count($cells['columns']), $cells['rows'][0]['cells']);
         $this->assertContains('7471010101900001', $cells['rows'][0]['cells']);
-        $this->actingAs($this->userWithRole(RoleName::ManagerUl, ServiceUnit::factory()->create()))->get($diploma)->assertForbidden();
+        $this->actingAs($this->userWithRole(RoleName::ManagerUl, ServiceUnit::factory()->create()))->get($scan)->assertForbidden();
 
         // A certificate is only reachable through its own employee.
         $this->actingAs($this->admin)->get(route('admin.employees.certificate', [Employee::factory()->create(), $certificate]))->assertNotFound();
@@ -238,7 +237,7 @@ class EmployeePersonalDataTest extends TestCase
     public function test_deleting_the_employee_removes_the_scans_and_the_log_holds_no_values(): void
     {
         $employee = Employee::factory()->create();
-        $this->save($employee, [...self::PERSONAL, 'diploma' => UploadedFile::fake()->create('i.pdf', 10, 'application/pdf')]);
+        $this->save($employee, [...self::PERSONAL, 'sync_certificates' => '1', 'certificates' => [['name' => 'K3', 'file' => UploadedFile::fake()->create('i.pdf', 10, 'application/pdf')]]]);
 
         $log = ActivityLog::query()->latest('id')->firstOrFail();
         $this->assertContains('id_card_number', $log->properties['changed']);

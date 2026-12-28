@@ -120,6 +120,13 @@ class JadwalSignaturesTest extends TestCase
         ]);
         $this->assertSame('Herwin Project Leader', $signers->apply($saved, $this->unit, 'harian')->disetujui_nama);
 
+        // A unit whose PdM has only an Office: their name, still signed as the Koordinator (printed "Officer PDM").
+        Employee::query()->where('unit_id', $this->unit->id)->where('position', 'Koordinator PDM')->update(['is_active' => false, 'singleton_key' => null]);
+        Employee::factory()->create(['unit_id' => $this->unit->id, 'position' => 'Office PDM', 'name' => 'Ofi Office PDM', 'is_active' => true]);
+        $harian = app(PdmJadwalSigners::class)->apply(null, $this->unit, 'harian');
+        $this->assertSame('Ofi Office PDM', $harian->dibuat_nama);
+        $this->assertSame('Koordinator PDM', $harian->dibuat_jabatan);
+
         // The patrol check & 5S5R PDF print no "Mengetahui" (TL) column any more.
         foreach (['patrol-check', 'program-5s-5r'] as $sheet) {
             $blade = File::get(resource_path("views/pdm/jadwal/{$sheet}-pdf.blade.php"));

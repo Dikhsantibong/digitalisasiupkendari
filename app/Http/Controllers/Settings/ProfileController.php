@@ -2,15 +2,22 @@
 
 namespace App\Http\Controllers\Settings;
 
+use App\Enums\ActivityEvent;
+use App\Http\Controllers\Concerns\HandlesEmployeeDocuments;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\ProfileDeleteRequest;
+use App\Http\Requests\Settings\ProfileEmployeeRequest;
 use App\Http\Requests\Settings\ProfileUpdateRequest;
 use App\Models\Employee;
+use App\Models\EmployeeCertificate;
 use App\Models\Unit;
 use App\Models\User;
+use App\Services\ActivityLogger;
+use App\Services\Notifications\ProfileReminders;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -18,9 +25,14 @@ use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ProfileController extends Controller
 {
+    use HandlesEmployeeDocuments;
+
+    public function __construct(private readonly ActivityLogger $activityLogger) {}
+
     /**
      * Show the user's profile settings page.
      */
@@ -93,7 +105,59 @@ class ProfileController extends Controller
                 'signature_url' => $employee?->signatureUrl(),
                 'has_signature' => ! empty($employee?->signature_path),
             ],
+            // Data Pegawai the user fills in themself; null = the account has no pegawai.
+            'employeeData' => $employee === null ? null : [
+                'contract_status' => $employee->contract_status?->value,
+                'education_level' => $employee->education_level?->value,
+                'not_owned_data' => $employee->not_owned_data ?? [],
+                // Keterangan is a note of who manages Master Pegawai.
+                ...Arr::except($this->presentPersonalData(
+                    $employee,
+                    fn (EmployeeCertificate $certificate): string => route('profile.certificate', $certificate, absolute: false),
+                ), 'notes'),
+            ],
+            'employeeOptions' => $this->personalDataOptions(),
+            'employeeStatus' => $employee === null ? null : ProfileReminders::status($employee),
         ]);
+    }
+
+    /**
+     * Save the user's own data of Master Pegawai (user, 2026-12-28).
+     */
+    public function updateEmployee(ProfileEmployeeRequest $request): RedirectResponse
+    {
+        $employee = $this->resolveEmployee($request->user());
+        abort_if($employee === null, 403, 'Akun ini belum terhubung dengan Data Pegawai.');
+
+        $employee->update($request->employeeAttributes());
+        $changed = array_keys($employee->getChanges());
+        $this->saveDocuments($request, $employee);
+
+        $this->activityLogger->log(
+            ActivityEvent::Updated,
+            "Melengkapi data pegawai sendiri: {$employee->name}",
+            $employee,
+            properties: ['changed' => $changed],
+            unit: $employee->unit_id,
+        );
+
+        $left = count(ProfileReminders::status($employee)['missing']);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => $left === 0
+            ? 'Data pegawai tersimpan. Profil Anda sudah lengkap.'
+            : "Data pegawai tersimpan. Masih ada {$left} data yang belum diisi."]);
+
+        return to_route('profile.edit');
+    }
+
+    /**
+     * A sertifikat of the user's own.
+     */
+    public function certificate(Request $request, EmployeeCertificate $certificate): StreamedResponse
+    {
+        abort_unless($certificate->employee_id === $this->resolveEmployee($request->user())?->id, 404);
+
+        return $this->documentResponse($certificate->file_path);
     }
 
     /**

@@ -21,6 +21,15 @@ import {
     OPERASI_MONTHS,
     OperasiSelect,
 } from '@/components/operasi/filter-select';
+import {
+    LemburCard,
+    LemburForm,
+    useLemburForm,
+} from '@/components/operator/lembur-spkl';
+import type {
+    LemburRow,
+    LemburSigners,
+} from '@/components/operator/lembur-spkl';
 import { PageHeader } from '@/components/page-header';
 import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
@@ -118,6 +127,9 @@ type Props = {
     sees_all: boolean;
     izin_used_months?: string[];
     today: string;
+    /** Form lembur (SPKL) of the month, plus those still running. */
+    lembur?: LemburRow[];
+    lembur_signers?: LemburSigners | null;
 };
 
 /** "12 Agu 2026". */
@@ -183,6 +195,9 @@ type Decision = {
  * are approved by TL Operasi / Project Leader / Koordinator Operasi and HAR
  * requests (Harmes / Harlist / ASME) by TL Pemeliharaan, which updates the
  * Jadwal Shift. Card layout, the same on the phone and the desktop.
+ *
+ * The chip "Lembur (SPKL)" swaps the form for the form lembur, which has its
+ * own signers (components/operator/lembur-spkl.tsx).
  */
 export default function OperatorPengajuan({
     unit,
@@ -196,6 +211,8 @@ export default function OperatorPengajuan({
     sees_all,
     izin_used_months = [],
     today,
+    lembur = [],
+    lembur_signers = null,
 }: Props) {
     const form = useForm<{
         type: RequestType;
@@ -220,6 +237,8 @@ export default function OperatorPengajuan({
     const compact = useCompactLayout();
     // Phone: the new-request form on its own screen.
     const [formOpen, setFormOpen] = useState(false);
+    const [isLembur, setIsLembur] = useState(false);
+    const lemburForm = useLemburForm(me, today, () => setFormOpen(false));
 
     const tukar = form.data.type === 'tukar_shift';
     const izinQuotaUsed =
@@ -298,31 +317,76 @@ export default function OperatorPengajuan({
 
     const actionable = requests.filter((r) => r.can.respond || r.can.approve);
     const others = requests.filter((r) => !(r.can.respond || r.can.approve));
+    const waitsForMe = (r: LemburRow) =>
+        r.can.sign || (r.can.fill_result && r.status === 'menunggu_hasil');
+    const lemburActionable = lembur.filter(waitsForMe);
+    const lemburOthers = lembur.filter((r) => !waitsForMe(r));
+    const actionCount = actionable.length + lemburActionable.length;
 
-    const requestForm = (
+    const resubmitLembur = (row: LemburRow) => {
+        setIsLembur(true);
+        lemburForm.fillFrom(row);
+
+        if (compact) {
+            setFormOpen(true);
+        } else {
+            document
+                .getElementById('form-pengajuan')
+                ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+    };
+
+    const lemburCards = (list: LemburRow[]) =>
+        list.map((row) => (
+            <LemburCard
+                key={`lembur-${row.id}`}
+                row={row}
+                onResubmit={resubmitLembur}
+            />
+        ));
+
+    const typeChips = (
+        <>
+            <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                <Send className="size-4 text-primary" />
+                Buat Pengajuan
+            </div>
+            <ChoiceChips
+                options={[...options.types.map((t) => t.value), 'lembur']}
+                labels={{
+                    ...Object.fromEntries(
+                        options.types.map((t) => [t.value, t.label]),
+                    ),
+                    lembur: 'Lembur (SPKL)',
+                }}
+                value={isLembur ? 'lembur' : form.data.type}
+                onChange={(value) => {
+                    setIsLembur(value === 'lembur');
+
+                    if (value && value !== 'lembur') {
+                        form.setData('type', value as RequestType);
+                    }
+                }}
+            />
+        </>
+    );
+
+    const requestForm = isLembur && me ? (
+        <LemburForm
+            state={lemburForm}
+            me={me}
+            colleagues={colleagues}
+            signers={lembur_signers}
+            chips={typeChips}
+            compact={compact}
+        />
+    ) : (
                         <form
                             id="pengajuan-form"
                             onSubmit={submit}
                             className="flex flex-col gap-3 p-4"
                         >
-                            <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                                <Send className="size-4 text-primary" />
-                                Buat Pengajuan
-                            </div>
-                            <ChoiceChips
-                                options={options.types.map((t) => t.value)}
-                                labels={Object.fromEntries(
-                                    options.types.map((t) => [
-                                        t.value,
-                                        t.label,
-                                    ]),
-                                )}
-                                value={form.data.type}
-                                onChange={(value) =>
-                                    value &&
-                                    form.setData('type', value as RequestType)
-                                }
-                            />
+                            {typeChips}
                             <InputError message={form.errors.type} />
                             {izinQuotaUsed && (
                                 <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-700 dark:text-amber-300">
@@ -653,43 +717,61 @@ export default function OperatorPengajuan({
             <>
                 <Head title="Pengajuan Absensi" />
                 <MobileEntryList
-                    count={requests.length}
+                    count={requests.length + lembur.length}
                     empty={
                         can_submit
-                            ? `Belum ada pengajuan ${OPERASI_MONTHS[filters.month - 1]} ${filters.year}. Tekan Tambah untuk mengajukan izin, sakit, cuti, atau tukar shift.`
+                            ? `Belum ada pengajuan ${OPERASI_MONTHS[filters.month - 1]} ${filters.year}. Tekan Tambah untuk mengajukan izin, sakit, cuti, tukar shift, atau lembur.`
                             : 'Akun Anda belum terdaftar di Jadwal Shift unit ini, jadi belum dapat membuat pengajuan.'
                     }
                     canWrite={can_submit && me !== null}
                     onAdd={() => setFormOpen(true)}
                     onSave={() => undefined}
                 >
-                    {actionable.length > 0 && (
+                    {actionCount > 0 && (
                         <p className="px-0.5 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">
-                            Perlu tindakan Anda · {actionable.length}
+                            Perlu tindakan Anda · {actionCount}
                         </p>
                     )}
                     {cards(actionable)}
+                    {lemburCards(lemburActionable)}
                     {others.length > 0 && (
                         <p className="mt-1 px-0.5 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">
                             {sees_all ? 'Pengajuan unit' : 'Pengajuan saya'} · {OPERASI_MONTHS[filters.month - 1]} {filters.year} · {others.length}
                         </p>
                     )}
                     {cards(others)}
+                    {lemburOthers.length > 0 && (
+                        <p className="mt-1 px-0.5 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">
+                            Form lembur · {OPERASI_MONTHS[filters.month - 1]} {filters.year} · {lemburOthers.length}
+                        </p>
+                    )}
+                    {lemburCards(lemburOthers)}
                 </MobileEntryList>
 
                 {formOpen && can_submit && me && (
                     <MobileFormScreen
                         title="Pengajuan baru"
-                        subtitle="Izin, sakit, cuti, atau tukar shift"
+                        subtitle={
+                            isLembur
+                                ? 'Surat Perintah Kerja Lembur (SPKL)'
+                                : 'Izin, sakit, cuti, tukar shift, atau lembur'
+                        }
                         onBack={() => setFormOpen(false)}
-                        formId="pengajuan-form"
-                        saving={form.processing}
+                        formId={isLembur ? 'lembur-form' : 'pengajuan-form'}
+                        saving={
+                            isLembur
+                                ? lemburForm.form.processing
+                                : form.processing
+                        }
                         saveDisabled={
-                    form.processing ||
-                    izinQuotaUsed ||
-                    (tukar
-                    ? !form.data.substitute_employee_id
-                    : form.data.reason.trim().length < 3)
+                            isLembur
+                                ? lemburForm.form.processing ||
+                                  !lemburForm.ready
+                                : form.processing ||
+                                  izinQuotaUsed ||
+                                  (tukar
+                                      ? !form.data.substitute_employee_id
+                                      : form.data.reason.trim().length < 3)
                         }
                         saveLabel="Kirim"
                     >
@@ -708,7 +790,7 @@ export default function OperatorPengajuan({
             <div className="flex flex-1 flex-col gap-4 p-4 md:p-6">
                 <PageHeader
                     title="Pengajuan Absensi"
-                    description="Ajukan izin, sakit, cuti, atau tukar shift. Tukar shift dikonfirmasi rekan pengganti, lalu pengajuan operator disetujui TL Operasi (atau Project Leader / Koordinator Operasi) dan pengajuan HAR disetujui TL Pemeliharaan — setelah disetujui, Jadwal Shift ikut berubah otomatis."
+                    description="Ajukan izin, sakit, cuti, tukar shift, atau form lembur (SPKL). Tukar shift dikonfirmasi rekan pengganti, lalu pengajuan operator disetujui TL Operasi (atau Project Leader / Koordinator Operasi) dan pengajuan HAR disetujui TL Pemeliharaan — setelah disetujui, Jadwal Shift ikut berubah otomatis. Form lembur ditandatangani Koordinator, Team Leader, lalu Manager UL."
                 />
 
                 <Card className="grid grid-cols-2 gap-3 p-3 py-3 sm:flex sm:flex-row sm:flex-wrap sm:items-end">
@@ -751,7 +833,7 @@ export default function OperatorPengajuan({
                 </Card>
 
                 {can_submit && me && (
-                    <Card className="gap-0 p-0 py-0">
+                    <Card id="form-pengajuan" className="gap-0 p-0 py-0">
                         {requestForm}
                     </Card>
                 )}
@@ -763,10 +845,10 @@ export default function OperatorPengajuan({
                     </p>
                 )}
 
-                {actionable.length > 0 && (
+                {actionCount > 0 && (
                     <section className="flex flex-col gap-2">
                         <h2 className="text-sm font-semibold text-foreground">
-                            Perlu tindakan Anda ({actionable.length})
+                            Perlu tindakan Anda ({actionCount})
                         </h2>
                         {actionable.map((r) => (
                             <RequestCard
@@ -778,6 +860,7 @@ export default function OperatorPengajuan({
                                 }
                             />
                         ))}
+                        {lemburCards(lemburActionable)}
                     </section>
                 )}
 
@@ -803,6 +886,16 @@ export default function OperatorPengajuan({
                         ))
                     )}
                 </section>
+
+                {lemburOthers.length > 0 && (
+                    <section className="flex flex-col gap-2">
+                        <h2 className="text-sm font-semibold text-foreground">
+                            Form lembur (SPKL) —{' '}
+                            {OPERASI_MONTHS[filters.month - 1]} {filters.year}
+                        </h2>
+                        {lemburCards(lemburOthers)}
+                    </section>
+                )}
 
                 {can_approve && (
                     <p className="text-[12px] text-muted-foreground">

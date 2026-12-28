@@ -11,6 +11,8 @@ Route::middleware(['auth'])->group(function () {
     Route::get('settings/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('settings/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::post('settings/profile/signature', [ProfileController::class, 'updateSignature'])->name('profile.update.signature');
+    Route::post('settings/profile/employee', [ProfileController::class, 'updateEmployee'])->name('profile.update.employee');
+    Route::get('settings/profile/certificates/{certificate}', [ProfileController::class, 'certificate'])->name('profile.certificate');
 });
 
 Route::middleware(['auth', 'verified'])->group(function () {

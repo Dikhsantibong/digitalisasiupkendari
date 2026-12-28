@@ -44,6 +44,8 @@ import type {
     RequestItem,
 } from '@/components/laporan/approval-inbox';
 import { TodayScheduleCard } from '@/components/notifications/schedule-tasks';
+import { OvertimeQueue } from '@/components/operator/lembur-spkl';
+import type { LemburRow } from '@/components/operator/lembur-spkl';
 import { PageHeader } from '@/components/page-header';
 import { StatusBadge } from '@/components/status-badge';
 import {
@@ -214,6 +216,8 @@ type Props = {
     approvals: {
         queue: QueueItem[];
         requests: RequestItem[];
+        /** Form lembur (SPKL) at the user's signature. */
+        overtimes?: LemburRow[];
         mutasi_handovers?: MutasiHandoverItem[];
         acknowledgements: HistoryItem[];
     } | null;
@@ -909,6 +913,17 @@ export default function Dashboard(props: Props) {
                                         />
                                     </div>
                                 )}
+                                {approvals.overtimes &&
+                                    approvals.overtimes.length > 0 && (
+                                        <div className="border-t border-border">
+                                            <p className="px-4 pt-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                                                Form lembur (SPKL)
+                                            </p>
+                                            <OvertimeQueue
+                                                items={approvals.overtimes}
+                                            />
+                                        </div>
+                                    )}
                                 {approvals.acknowledgements.length > 0 && (
                                     <div className="border-t border-border">
                                         <p className="px-4 pt-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase">

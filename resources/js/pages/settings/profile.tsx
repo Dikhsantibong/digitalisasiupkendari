@@ -15,8 +15,14 @@ import { useRef, useState } from 'react';
 import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileController';
 import SecurityController from '@/actions/App/Http/Controllers/Settings/SecurityController';
 import DeleteUser from '@/components/delete-user';
+import type {
+    EmployeePersonalData,
+    EmployeePersonalOptions,
+} from '@/components/employee-personal-data';
 import InputError from '@/components/input-error';
 import PasswordInput from '@/components/password-input';
+import { ProfileEmployeeCard } from '@/components/profile-employee-card';
+import type { ProfileStatus } from '@/components/profile-employee-card';
 import { SignaturePad } from '@/components/signature-pad';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -78,11 +84,18 @@ export default function Profile({
     status,
     passwordRules,
     accountInfo,
+    employeeData,
+    employeeOptions,
+    employeeStatus,
 }: {
     mustVerifyEmail: boolean;
     status?: string;
     passwordRules?: string;
     accountInfo?: AccountInfo;
+    /** Null = the account has no pegawai in Master Pegawai. */
+    employeeData: (EmployeePersonalData & { not_owned_data: string[] }) | null;
+    employeeOptions: EmployeePersonalOptions;
+    employeeStatus: ProfileStatus | null;
 }) {
     const { auth } = usePage<PageProps>().props;
     const inMobileShell = useInMobileShell();
@@ -224,6 +237,15 @@ export default function Profile({
                     </span>
                 </div>
             </div>
+
+            {/* The own data of Master Pegawai (user, 2026-12-28). */}
+            {employeeData && employeeStatus && (
+                <ProfileEmployeeCard
+                    employee={employeeData}
+                    options={employeeOptions}
+                    status={employeeStatus}
+                />
+            )}
 
             {/* 2. Edit Email Section */}
             <div className="rounded-2xl border border-border bg-card p-4 shadow-xs sm:p-5">

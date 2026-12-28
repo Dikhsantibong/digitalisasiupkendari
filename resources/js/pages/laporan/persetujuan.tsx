@@ -1,5 +1,6 @@
 import { Head } from '@inertiajs/react';
 import {
+    AlarmClock,
     BookOpenCheck,
     CheckCircle2,
     ClipboardCheck,
@@ -22,6 +23,8 @@ import type {
     QueueItem,
     RequestItem,
 } from '@/components/laporan/approval-inbox';
+import { OvertimeQueue } from '@/components/operator/lembur-spkl';
+import type { LemburRow } from '@/components/operator/lembur-spkl';
 import { PageHeader } from '@/components/page-header';
 import { dashboard } from '@/routes';
 import approvals from '@/routes/approvals';
@@ -30,6 +33,8 @@ type Props = {
     employee: { name: string; position: string } | null;
     queue: QueueItem[];
     requests: RequestItem[];
+    /** Form lembur (SPKL) at the user's signature. */
+    overtimes?: LemburRow[];
     mutasi_handovers?: MutasiHandoverItem[];
     history: HistoryItem[];
     acknowledgements: HistoryItem[];
@@ -80,6 +85,7 @@ export default function Persetujuan({
     employee,
     queue,
     requests,
+    overtimes = [],
     mutasi_handovers = [],
     history,
     acknowledgements,
@@ -92,6 +98,7 @@ export default function Persetujuan({
     const waiting =
         queue.length +
         requests.length +
+        overtimes.length +
         mutasi_handovers.length +
         logsheet_reviews.length;
 
@@ -144,6 +151,16 @@ export default function Persetujuan({
                         count={requests.length}
                     >
                         <RequestQueue items={requests} />
+                    </Section>
+                )}
+
+                {overtimes.length > 0 && (
+                    <Section
+                        title="Form Lembur (SPKL)"
+                        icon={<AlarmClock className="size-5" />}
+                        count={overtimes.length}
+                    >
+                        <OvertimeQueue items={overtimes} />
                     </Section>
                 )}
 

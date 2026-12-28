@@ -3,16 +3,19 @@
 namespace App\Services\Reports;
 
 use App\Enums\EmployeePosition;
+use App\Enums\RoleName;
 use App\Enums\UnitTlStructure;
 use App\Models\Employee;
 use App\Models\ReportSignerDelegation;
 use App\Models\Unit;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Storage;
 
 /**
  * Resolves who signs a Laporan Pembangkit: the one active employee holding a
  * jabatan in the report's unit (the Manager UL in the unit's service unit),
  * looked up by its exact one-per-unit key — never by name or fuzzy match.
+ * A divisi without a Koordinator is signed for by its Office ({@see standIn()}).
  *
  * Penanda tangan lintas unit: when the Super Admin delegated a jabatan of a
  * unit to another unit ({@see ReportSignerDelegation}, e.g. PLTD Poasia
@@ -128,19 +131,60 @@ class ReportSignatories
     }
 
     /**
-     * The jabatan's holder registered in the unit itself (no delegation).
+     * The jabatan's holder registered in the unit itself (no delegation); for
+     * the Koordinator of a divisi nobody holds, who stands in for them.
      */
     public function ownHolder(Unit $unit, EmployeePosition $position): ?Employee
     {
-        $key = $this->effectivePosition($unit, $position)->singletonKey($unit->id, $unit->service_unit_id);
+        $position = $this->effectivePosition($unit, $position);
+        $key = $position->singletonKey($unit->id, $unit->service_unit_id);
         if ($key === null) {
             return null;
         }
 
-        return $this->holders[$key] ??= Employee::query()
+        return $this->holders[$key] ??= $this->keyHolder($key) ?? $this->standIn($unit, $position);
+    }
+
+    private function keyHolder(string $key): ?Employee
+    {
+        return Employee::query()
             ->where('singleton_key', $key)
             ->where('is_active', true)
             ->first();
+    }
+
+    /**
+     * Who signs as the Koordinator of a divisi in a unit where nobody holds
+     * that jabatan: its Office ({@see EmployeePosition::standIns()}), else the
+     * one employee with a free-text jabatan whose account has the divisi's
+     * Koordinator role in the unit. Several of them = nobody, never a guess.
+     */
+    private function standIn(Unit $unit, EmployeePosition $position): ?Employee
+    {
+        $standIns = $position->standIns();
+        if ($standIns === []) {
+            return null;
+        }
+
+        foreach ($standIns as $standIn) {
+            $holder = $this->keyHolder((string) $standIn->singletonKey($unit->id, $unit->service_unit_id));
+            if ($holder !== null) {
+                return $holder;
+            }
+        }
+
+        $role = RoleName::from("koordinator_{$position->division()}");
+        $employees = Employee::query()
+            ->where('unit_id', $unit->id)
+            ->where('is_active', true)
+            ->whereNull('singleton_key')
+            ->whereHas('user.roleAssignments', fn (Builder $assignment) => $assignment
+                ->where('unit_id', $unit->id)
+                ->whereHas('role', fn (Builder $query) => $query->where('name', $role->value)))
+            ->limit(2)
+            ->get();
+
+        return $employees->count() === 1 ? $employees->first() : null;
     }
 
     /**

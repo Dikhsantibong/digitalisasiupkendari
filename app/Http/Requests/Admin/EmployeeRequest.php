@@ -16,7 +16,7 @@ use Illuminate\Validation\Validator;
 
 class EmployeeRequest extends FormRequest
 {
-    /** Largest scan of an ijazah or sertifikat, in KB. */
+    /** Largest scan of a sertifikat, in KB. */
     private const MAX_DOCUMENT_KB = 5120;
 
     /** A BPJS or DPLK number: its form differs per institution. */
@@ -25,7 +25,7 @@ class EmployeeRequest extends FormRequest
     /** Fields the controller handles itself: files and the certificate list. */
     private const NOT_COLUMNS = [
         'signature', 'signature_base64', 'remove_signature',
-        'diploma', 'remove_diploma', 'sync_certificates', 'certificates',
+        'sync_certificates', 'certificates',
     ];
 
     /**
@@ -85,6 +85,24 @@ class EmployeeRequest extends FormRequest
     }
 
     /**
+     * The sertifikat of an employee (null = one that is still to be saved).
+     *
+     * @return array<string, ValidationRule|array<mixed>|string>
+     */
+    public static function certificateRules(?int $employeeId): array
+    {
+        return [
+            // Sent by the form: the list below is complete, what is not in it was taken off.
+            'sync_certificates' => ['nullable', 'boolean'],
+            'certificates' => ['nullable', 'array', 'max:20'],
+            'certificates.*.id' => ['nullable', 'integer', Rule::exists('employee_certificates', 'id')->where('employee_id', $employeeId)],
+            'certificates.*.name' => ['required', 'string', 'max:160'],
+            'certificates.*.file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:'.self::maxDocumentKb()],
+            'certificates.*.valid_until' => ['nullable', 'date_format:Y-m-d'],
+        ];
+    }
+
+    /**
      * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
@@ -106,15 +124,7 @@ class EmployeeRequest extends FormRequest
             'signature_base64' => ['nullable', 'string'],
             'remove_signature' => ['nullable', 'boolean'],
             ...self::personalRules(),
-            'diploma' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:'.self::maxDocumentKb()],
-            'remove_diploma' => ['nullable', 'boolean'],
-            // Sent by the form: the list below is complete, what is not in it was taken off.
-            'sync_certificates' => ['nullable', 'boolean'],
-            'certificates' => ['nullable', 'array', 'max:20'],
-            'certificates.*.id' => ['nullable', 'integer', Rule::exists('employee_certificates', 'id')->where('employee_id', $id)],
-            'certificates.*.name' => ['required', 'string', 'max:160'],
-            'certificates.*.file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:'.self::maxDocumentKb()],
-            'certificates.*.valid_until' => ['nullable', 'date_format:Y-m-d'],
+            ...self::certificateRules($id),
         ];
     }
 
@@ -271,7 +281,16 @@ class EmployeeRequest extends FormRequest
             'is_shift_leader' => 'leader shift',
             'signature' => 'tanda tangan',
             ...self::personalAttributes(),
-            'diploma' => 'berkas ijazah',
+            ...self::certificateAttributes(),
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function certificateAttributes(): array
+    {
+        return [
             'certificates' => 'sertifikat',
             'certificates.*.name' => 'nama sertifikat',
             'certificates.*.file' => 'berkas sertifikat',
@@ -300,11 +319,15 @@ class EmployeeRequest extends FormRequest
      */
     public function messages(): array
     {
+        return [...self::personalMessages(), ...self::certificateMessages()];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function certificateMessages(): array
+    {
         return [
-            ...self::personalMessages(),
-            'diploma.mimes' => 'Berkas ijazah harus PDF atau gambar (JPG, PNG, WebP).',
-            'diploma.max' => 'Berkas ijazah terlalu besar.',
-            'diploma.uploaded' => 'Berkas ijazah gagal diunggah. Gunakan berkas yang lebih kecil.',
             'certificates.*.name.required' => 'Nama sertifikat wajib diisi.',
             'certificates.*.file.mimes' => 'Berkas sertifikat harus PDF atau gambar (JPG, PNG, WebP).',
             'certificates.*.file.max' => 'Berkas sertifikat terlalu besar.',

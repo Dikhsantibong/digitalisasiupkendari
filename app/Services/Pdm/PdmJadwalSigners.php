@@ -79,7 +79,7 @@ class PdmJadwalSigners
                 $savedJabatan = '';
             }
             $meta->{"{$role}_jabatan"} = match (true) {
-                $holder !== null && ($savedJabatan === '' || $savedJabatan === $jabatan || in_array($savedJabatan, self::OLD_JABATAN, true)) => EmployeePosition::reportText($holder->position),
+                $holder !== null && ($savedJabatan === '' || $savedJabatan === $jabatan || in_array($savedJabatan, self::OLD_JABATAN, true)) => $this->signatories->positionLabel($unit, $position),
                 $savedJabatan === '' || in_array($savedJabatan, self::OLD_JABATAN, true) => $jabatan,
                 default => EmployeePosition::reportText($savedJabatan),
             };

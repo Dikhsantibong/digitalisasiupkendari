@@ -83,7 +83,7 @@ const KINDS: { key: Kind; title: string; short: string; icon: ReactNode }[] = [
     },
     {
         key: 'absensi',
-        title: 'Pengajuan Absensi (Izin / Cuti / Tukar Shift)',
+        title: 'Pengajuan Absensi (Izin / Cuti / Tukar Shift / Lembur)',
         short: 'Absensi',
         icon: <UserCheck className="size-5" />,
     },

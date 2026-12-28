@@ -1,8 +1,10 @@
 import { ExternalLink, FileText, Plus, Trash2, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
+import type { ComponentProps } from 'react';
 import { toast } from 'sonner';
 import { FormField } from '@/components/form-field';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import {
     Select,
@@ -13,6 +15,7 @@ import {
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { prepareImageFile } from '@/lib/image-upload';
+import { cn } from '@/lib/utils';
 import type { EmployeeDetail, EmployeeFormOptions } from '@/types';
 
 const NO_SELECTION = 'none';
@@ -30,22 +33,49 @@ type CertificateDraft = {
     file: File | null;
 };
 
+/** What the sections need of the employee; the own profile page sends no more than this. */
+export type EmployeePersonalData = Pick<
+    EmployeeDetail,
+    | 'contract_status'
+    | 'education_level'
+    | 'address'
+    | 'id_card_number'
+    | 'npwp'
+    | 'personal_email'
+    | 'phone'
+    | 'bpjs_kpj'
+    | 'bpjs_member_code'
+    | 'bpjs_health_number'
+    | 'dplk_account_number'
+    | 'certificates'
+> & { notes?: string | null };
+
+export type EmployeePersonalOptions = Pick<
+    EmployeeFormOptions,
+    | 'contract_statuses'
+    | 'education_levels'
+    | 'max_document_kb'
+    | 'max_request_kb'
+>;
+
 type SectionProps = {
-    employee?: EmployeeDetail;
-    options: EmployeeFormOptions;
+    employee?: EmployeePersonalData;
+    options: EmployeePersonalOptions;
     errors: Record<string, string>;
+    className?: string;
 };
+
+const SECTION =
+    'flex flex-col gap-4 rounded-md border border-border bg-card p-4';
 
 const megabytes = (kb: number) =>
     `${(kb / 1024).toLocaleString('id-ID', { maximumFractionDigits: 1 })} MB`;
 
-/** The ijazah file and the list of certificates, which the form sends next to its own fields. */
+/** The list of certificates, which the form sends next to its own fields. */
 export function useEmployeeDocuments(
-    employee: EmployeeDetail | undefined,
-    options: EmployeeFormOptions,
+    employee: EmployeePersonalData | undefined,
+    options: EmployeePersonalOptions,
 ) {
-    const [diploma, setDiploma] = useState<File | null>(null);
-    const [diplomaRemoved, setDiplomaRemoved] = useState(false);
     const [certificates, setCertificates] = useState<CertificateDraft[]>(() =>
         (employee?.certificates ?? []).map((certificate) => ({
             key: `saved-${certificate.id}`,
@@ -82,7 +112,8 @@ export function useEmployeeDocuments(
             return null;
         }
 
-        const chosen = [diploma, ...certificates.map((row) => row.file)]
+        const chosen = certificates
+            .map((row) => row.file)
             .filter((other) => other !== null && other !== replaced)
             .reduce((sum, other) => sum + (other?.size ?? 0), ready.size);
 
@@ -99,21 +130,7 @@ export function useEmployeeDocuments(
     };
 
     return {
-        diploma,
-        diplomaRemoved,
         certificates,
-        chooseDiploma: async (file: File) => {
-            const ready = await accept(file, diploma);
-
-            if (ready) {
-                setDiploma(ready);
-                setDiplomaRemoved(false);
-            }
-        },
-        removeDiploma: () => {
-            setDiploma(null);
-            setDiplomaRemoved(true);
-        },
         addCertificate: () => {
             nextKey.current += 1;
             const key = `new-${nextKey.current}`;
@@ -142,8 +159,6 @@ export function useEmployeeDocuments(
         removeCertificate: (key: string) =>
             setCertificates((rows) => rows.filter((row) => row.key !== key)),
         payload: () => ({
-            ...(diploma ? { diploma } : {}),
-            remove_diploma: diplomaRemoved ? '1' : '0',
             sync_certificates: '1',
             certificates: certificates.map((row) => ({
                 id: row.id ?? '',
@@ -159,9 +174,14 @@ export function EmployeePersonalSection({
     employee,
     options,
     errors,
-}: SectionProps) {
+    className,
+    notOwned,
+}: SectionProps & {
+    /** Own profile page: the numbers the pegawai said they do not have; adds "Tidak punya" and drops Keterangan. */
+    notOwned?: string[];
+}) {
     return (
-        <section className="flex flex-col gap-4 rounded-md border border-border bg-card p-4">
+        <section className={cn(SECTION, className)}>
             <h2 className="text-base font-semibold text-foreground">
                 Kontrak &amp; Data Pribadi
             </h2>
@@ -209,12 +229,11 @@ export function EmployeePersonalSection({
                     hint="15 atau 16 angka"
                     error={errors.npwp}
                 >
-                    <Input
-                        id="npwp"
+                    <NumberInput
                         name="npwp"
                         inputMode="numeric"
                         defaultValue={employee?.npwp ?? ''}
-                        autoComplete="off"
+                        notOwned={notOwned}
                     />
                 </FormField>
 
@@ -252,12 +271,11 @@ export function EmployeePersonalSection({
                     htmlFor="bpjs_kpj"
                     error={errors.bpjs_kpj}
                 >
-                    <Input
-                        id="bpjs_kpj"
+                    <NumberInput
                         name="bpjs_kpj"
                         defaultValue={employee?.bpjs_kpj ?? ''}
                         maxLength={32}
-                        autoComplete="off"
+                        notOwned={notOwned}
                     />
                 </FormField>
 
@@ -266,12 +284,11 @@ export function EmployeePersonalSection({
                     htmlFor="bpjs_member_code"
                     error={errors.bpjs_member_code}
                 >
-                    <Input
-                        id="bpjs_member_code"
+                    <NumberInput
                         name="bpjs_member_code"
                         defaultValue={employee?.bpjs_member_code ?? ''}
                         maxLength={32}
-                        autoComplete="off"
+                        notOwned={notOwned}
                     />
                 </FormField>
 
@@ -280,12 +297,11 @@ export function EmployeePersonalSection({
                     htmlFor="bpjs_health_number"
                     error={errors.bpjs_health_number}
                 >
-                    <Input
-                        id="bpjs_health_number"
+                    <NumberInput
                         name="bpjs_health_number"
                         defaultValue={employee?.bpjs_health_number ?? ''}
                         maxLength={32}
-                        autoComplete="off"
+                        notOwned={notOwned}
                     />
                 </FormField>
 
@@ -295,30 +311,31 @@ export function EmployeePersonalSection({
                     hint="BNI Simponi"
                     error={errors.dplk_account_number}
                 >
-                    <Input
-                        id="dplk_account_number"
+                    <NumberInput
                         name="dplk_account_number"
                         defaultValue={employee?.dplk_account_number ?? ''}
                         maxLength={32}
-                        autoComplete="off"
+                        notOwned={notOwned}
                     />
                 </FormField>
 
-                <div className="sm:col-span-2">
-                    <FormField
-                        label="Keterangan"
-                        htmlFor="notes"
-                        error={errors.notes}
-                    >
-                        <Textarea
-                            id="notes"
-                            name="notes"
-                            rows={2}
-                            maxLength={2000}
-                            defaultValue={employee?.notes ?? ''}
-                        />
-                    </FormField>
-                </div>
+                {!notOwned && (
+                    <div className="sm:col-span-2">
+                        <FormField
+                            label="Keterangan"
+                            htmlFor="notes"
+                            error={errors.notes}
+                        >
+                            <Textarea
+                                id="notes"
+                                name="notes"
+                                rows={2}
+                                maxLength={2000}
+                                defaultValue={employee?.notes ?? ''}
+                            />
+                        </FormField>
+                    </div>
+                )}
             </div>
         </section>
     );
@@ -329,15 +346,16 @@ export function EmployeeDocumentsSection({
     options,
     errors,
     documents,
+    className,
 }: SectionProps & { documents: ReturnType<typeof useEmployeeDocuments> }) {
     return (
-        <section className="flex flex-col gap-4 rounded-md border border-border bg-card p-4">
+        <section className={cn(SECTION, className)}>
             <div className="flex flex-col gap-1">
                 <h2 className="text-base font-semibold text-foreground">
-                    Ijazah &amp; Sertifikat
+                    Pendidikan &amp; Sertifikat
                 </h2>
                 <p className="text-xs text-muted-foreground">
-                    Berkas PDF atau foto (JPG, PNG, WebP), maksimal{' '}
+                    Berkas sertifikat PDF atau foto (JPG, PNG, WebP), maksimal{' '}
                     {megabytes(options.max_document_kb)} per berkas. Hanya
                     terlihat oleh yang berhak mengubah data pegawai.
                 </p>
@@ -352,20 +370,6 @@ export function EmployeeDocumentsSection({
                         name="education_level"
                         value={employee?.education_level}
                         options={options.education_levels}
-                    />
-                </FormField>
-
-                <FormField label="Berkas Ijazah" error={errors.diploma}>
-                    <DocumentPicker
-                        label="ijazah"
-                        file={documents.diploma}
-                        url={
-                            documents.diplomaRemoved
-                                ? null
-                                : (employee?.diploma_url ?? null)
-                        }
-                        onChoose={documents.chooseDiploma}
-                        onRemove={documents.removeDiploma}
                     />
                 </FormField>
             </div>
@@ -472,6 +476,44 @@ export function EmployeeDocumentsSection({
     );
 }
 
+/** A number not every pegawai has. With `notOwned` it can be marked "Tidak punya". */
+function NumberInput({
+    name,
+    notOwned,
+    ...props
+}: Omit<ComponentProps<typeof Input>, 'id' | 'name'> & {
+    name: string;
+    notOwned?: string[];
+}) {
+    const [absent, setAbsent] = useState(notOwned?.includes(name) ?? false);
+
+    return (
+        <>
+            <Input
+                {...props}
+                id={name}
+                name={name}
+                autoComplete="off"
+                disabled={absent}
+            />
+            {notOwned && (
+                <label className="flex min-h-8 w-fit cursor-pointer items-center gap-2 text-[13px] text-muted-foreground">
+                    <Checkbox
+                        checked={absent}
+                        onCheckedChange={(checked) =>
+                            setAbsent(checked === true)
+                        }
+                    />
+                    Tidak punya
+                </label>
+            )}
+            {absent && (
+                <input type="hidden" name="not_owned_data[]" value={name} />
+            )}
+        </>
+    );
+}
+
 function OptionSelect({
     name,
     value,
@@ -503,13 +545,11 @@ function DocumentPicker({
     file,
     url,
     onChoose,
-    onRemove,
 }: {
     label: string;
     file: File | null;
     url: string | null;
     onChoose: (file: File) => void;
-    onRemove?: () => void;
 }) {
     const input = useRef<HTMLInputElement>(null);
     const filled = file !== null || url !== null;
@@ -560,18 +600,6 @@ function DocumentPicker({
                 <span className="text-[13px] text-muted-foreground">
                     Belum ada berkas
                 </span>
-            )}
-            {filled && onRemove && (
-                <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="h-9 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                    onClick={onRemove}
-                    aria-label={`Hapus berkas ${label}`}
-                >
-                    <Trash2 className="size-4" />
-                </Button>
             )}
         </div>
     );

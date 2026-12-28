@@ -156,4 +156,23 @@ enum EmployeePosition: string
             'logistik' => self::OfficeLogistik,
         };
     }
+
+    /**
+     * Who takes the place of the Koordinator of a divisi in a unit without one
+     * (user, 2026-12-28; e.g. the "Office Logistik" of PLTD Langara), first
+     * match first. Empty for every other jabatan.
+     *
+     * @return list<self>
+     */
+    public function standIns(): array
+    {
+        return match ($this) {
+            self::KoordinatorPemeliharaan => [self::OfficePemeliharaan],
+            self::KoordinatorOperasi => [self::OfficeOperasi],
+            self::KoordinatorK3 => [self::OfficeK3],
+            self::KoordinatorPdm => [self::OfficePdm, self::PicPdm],
+            self::KoordinatorLogistik => [self::OfficeLogistik],
+            default => [],
+        };
+    }
 }

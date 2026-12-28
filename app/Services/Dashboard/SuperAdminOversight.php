@@ -1270,14 +1270,18 @@ class SuperAdminOversight
      */
     private function loadUnitCoordinators(array $unitIds): array
     {
-        $positions = [
-            EmployeePosition::KoordinatorOperasi->value,
-            EmployeePosition::KoordinatorPemeliharaan->value,
-            EmployeePosition::KoordinatorK3->value,
-            EmployeePosition::KoordinatorLogistik->value,
-            EmployeePosition::KoordinatorPdm->value,
-            EmployeePosition::ProjectLeader->value,
+        $koordinators = [
+            EmployeePosition::KoordinatorOperasi,
+            EmployeePosition::KoordinatorPemeliharaan,
+            EmployeePosition::KoordinatorK3,
+            EmployeePosition::KoordinatorLogistik,
+            EmployeePosition::KoordinatorPdm,
         ];
+        $positions = collect($koordinators)
+            ->flatMap(fn (EmployeePosition $koordinator): array => [$koordinator, ...$koordinator->standIns()])
+            ->push(EmployeePosition::ProjectLeader)
+            ->map(fn (EmployeePosition $position): string => $position->value)
+            ->all();
 
         $employees = Employee::query()
             ->whereIn('unit_id', $unitIds)
@@ -1291,6 +1295,17 @@ class SuperAdminOversight
                 continue;
             }
             $map[(int) $employee->unit_id][$employee->position] = $employee->name;
+        }
+
+        // A divisi without a Koordinator is led by its Office, as on the reports.
+        foreach ($map as $unitId => $names) {
+            foreach ($koordinators as $koordinator) {
+                foreach ($koordinator->standIns() as $standIn) {
+                    if (isset($names[$standIn->value])) {
+                        $map[$unitId][$koordinator->value] ??= $names[$standIn->value];
+                    }
+                }
+            }
         }
 
         return $map;

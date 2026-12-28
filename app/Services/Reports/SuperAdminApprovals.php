@@ -3,11 +3,14 @@
 namespace App\Services\Reports;
 
 use App\Enums\AttendanceRequestStatus;
+use App\Enums\OvertimeOrderStatus;
 use App\Enums\ReportStatus;
 use App\Models\AttendanceRequest;
 use App\Models\OperatorLogsheet;
 use App\Models\OperatorLogsheetReview;
 use App\Models\OperatorMutasi;
+use App\Models\OvertimeOrder;
+use App\Models\OvertimeOrderStep;
 use App\Models\ReportWorkflow;
 use App\Models\ReportWorkflowLog;
 use App\Models\ReportWorkflowStep;
@@ -25,7 +28,7 @@ use Illuminate\Support\Collection;
 /**
  * Persetujuan for the Super Admin (user, 2026-12-11): a read-only monitor of
  * every approval of the units they see — what waits and for whom (laporan
- * workflow incl. Laporan UL, pengajuan absensi, daily logsheet review, Lembar
+ * workflow incl. Laporan UL, pengajuan absensi & form lembur, daily logsheet review, Lembar
  * Mutasi handover) and the history of decisions. The Super Admin has no signer
  * employee, so they never act here: the approve / reject buttons stay with the
  * signers ({@see ApprovalInbox}); every row links to the page where it is decided.
@@ -51,6 +54,7 @@ class SuperAdminApprovals
         return ReportWorkflow::query()->whereIn('unit_id', $unitIds)->whereIn('status', $this->awaitingReport())->count()
             + UlReportDocument::query()->whereIn('service_unit_id', $user->accessibleServiceUnitIds())->whereIn('status', [ReportStatus::Diajukan->value, ReportStatus::Disetujui->value])->count()
             + AttendanceRequest::query()->whereIn('unit_id', $unitIds)->where('status', AttendanceRequestStatus::MenungguPersetujuan)->count()
+            + OvertimeOrder::query()->whereIn('unit_id', $unitIds)->whereIn('status', OvertimeOrderStatus::awaitingSigner())->count()
             + OperatorMutasi::query()->whereIn('unit_id', $unitIds)->whereNotNull('diserahkan_at')->whereNull('diterima_at')->count()
             + count($this->logsheets($user));
     }
@@ -64,7 +68,7 @@ class SuperAdminApprovals
     {
         return [
             'laporan' => [...$this->reports($user), ...$this->ulReports($user)],
-            'absensi' => $this->requests($user),
+            'absensi' => [...$this->requests($user), ...$this->overtimes($user)],
             'logsheet' => $this->logsheets($user),
             'mutasi' => $this->mutasi($user),
         ];
@@ -91,7 +95,7 @@ class SuperAdminApprovals
             }
         }
         if ($wants('absensi')) {
-            $items = $items->concat($this->requestHistory($unitIds, $from, $to));
+            $items = $items->concat($this->requestHistory($unitIds, $from, $to))->concat($this->overtimeHistory($unitIds, $from, $to));
         }
         if ($wants('logsheet')) {
             $items = $items->concat($this->logsheetHistory($unitIds, $from, $to));
@@ -230,6 +234,37 @@ class SuperAdminApprovals
                 'waiting_days' => $this->waitingDays($r->created_at),
                 'url' => route('operator.pengajuan.index', ['unit_id' => $r->unit_id], false),
             ])->values()->all();
+    }
+
+    /**
+     * Form lembur (SPKL) waiting for one of its signers.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function overtimes(User $user): array
+    {
+        return OvertimeOrder::query()
+            ->whereIn('unit_id', $this->unitIds($user))
+            ->whereIn('status', OvertimeOrderStatus::awaitingSigner())
+            ->with(['employees', 'steps'])
+            ->orderBy('created_at')
+            ->get()
+            ->map(function (OvertimeOrder $o): array {
+                $step = $o->currentStep();
+
+                return [
+                    'key' => 'sp-'.$o->id,
+                    'unit' => $this->unitNames()[$o->unit_id] ?? '-',
+                    'title' => 'Form Lembur · '.$o->employees->pluck('name')->implode(', '),
+                    'detail' => trim("SPKL {$o->number} · Menunggu ".($step?->name ?? '-').($step ? " ({$step->position})" : '')),
+                    'period' => $this->dateRange($o->starts_at, $o->ends_at),
+                    'reason' => $o->reason,
+                    'status' => $o->statusLabel(),
+                    'submitted_at' => $o->created_at?->toIso8601String(),
+                    'waiting_days' => $this->waitingDays($o->steps->whereNotNull('signed_at')->last()?->signed_at ?? $o->created_at),
+                    'url' => route('operator.pengajuan.index', ['unit_id' => $o->unit_id], false),
+                ];
+            })->values()->all();
     }
 
     /**
@@ -390,6 +425,37 @@ class SuperAdminApprovals
                 'note' => $r->decision_note,
                 'url' => route('operator.pengajuan.index', ['unit_id' => $r->unit_id], false),
             ]);
+    }
+
+    /**
+     * @param  list<int>  $unitIds
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function overtimeHistory(array $unitIds, Carbon $from, Carbon $to): Collection
+    {
+        return OvertimeOrder::query()
+            ->whereIn('unit_id', $unitIds)
+            ->where(fn ($q) => $q->whereBetween('rejected_at', [$from, $to])->orWhereHas('steps', fn ($steps) => $steps->whereBetween('signed_at', [$from, $to])))
+            ->with(['employees', 'steps', 'rejecter:id,name'])
+            ->get()
+            ->flatMap(function (OvertimeOrder $o) use ($from, $to): array {
+                $base = [
+                    'type' => 'absensi',
+                    'unit' => $this->unitNames()[$o->unit_id] ?? '-',
+                    'title' => "Form Lembur {$o->number} · ".$o->employees->pluck('name')->implode(', '),
+                    'url' => route('operator.pengajuan.index', ['unit_id' => $o->unit_id, 'month' => $o->month, 'year' => $o->year], false),
+                ];
+                $rows = $o->steps
+                    ->filter(fn (OvertimeOrderStep $s): bool => $s->signed_at?->between($from, $to) === true)
+                    ->map(fn (OvertimeOrderStep $s): array => [
+                        ...$base, 'key' => 'sph-'.$s->id, 'at' => $s->signed_at->toIso8601String(), 'action' => 'Ditandatangani', 'tone' => 'success', 'by' => "{$s->name} · {$s->position}", 'note' => $s->note,
+                    ])->values()->all();
+                if ($o->rejected_at?->between($from, $to)) {
+                    $rows[] = [...$base, 'key' => 'spr-'.$o->id, 'at' => $o->rejected_at->toIso8601String(), 'action' => 'Ditolak', 'tone' => 'danger', 'by' => $o->rejecter?->name ?? '-', 'note' => $o->rejection_reason];
+                }
+
+                return $rows;
+            });
     }
 
     /**

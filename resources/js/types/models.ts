@@ -147,7 +147,6 @@ export type EmployeeDetail = EmployeeRow & {
     bpjs_member_code: string | null;
     bpjs_health_number: string | null;
     dplk_account_number: string | null;
-    diploma_url: string | null;
     certificates: {
         id: number;
         name: string;

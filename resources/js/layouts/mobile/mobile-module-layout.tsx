@@ -14,6 +14,7 @@ import { HeroMascot, STILL_SRC } from '@/components/mobile/hero-mascot';
 import { ReviewPeriodBar } from '@/components/mobile/review-period-bar';
 import { CoordinatorScheduleBanner } from '@/components/notifications/coordinator-schedule-banner';
 import { NotificationBell } from '@/components/notifications/notification-bell';
+import { ProfileCompletionBanner } from '@/components/notifications/profile-completion-banner';
 import { TodayScheduleCard } from '@/components/notifications/schedule-tasks';
 import { AttendanceAlertBanner } from '@/components/operator/attendance-alert-banner';
 import {
@@ -400,7 +401,7 @@ function useViewEntrance(): string {
     return entrance;
 }
 
-/** What needs the user now: absen, logsheet, mutasi, the coordinator's schedules. */
+/** What needs the user now: absen, logsheet, mutasi, the own profile, the coordinator's schedules. */
 function HomeAlerts() {
     return (
         <>
@@ -412,6 +413,12 @@ function HomeAlerts() {
 
             {/* Operator on shift (all operators since 2026-12-21): hand over the Lembar Mutasi, from 1 hour before the shift ends. */}
             <MutasiAlertBanner className="mx-0 mt-0 rounded-2xl p-3.5 shadow-sm" />
+
+            {/* The own data of Master Pegawai still to fill in (user, 2026-12-28). */}
+            <ProfileCompletionBanner
+                full
+                className="mx-0 mt-0 rounded-2xl p-3.5 shadow-sm"
+            />
 
             {/* Koordinator: alert when monthly schedules in their division are still uncreated. */}
             <CoordinatorScheduleBanner

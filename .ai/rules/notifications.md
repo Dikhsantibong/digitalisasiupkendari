@@ -14,6 +14,9 @@ Controllers call App\Services\Notifications\EventNotifier after saving: KondisiA
 ## Absen banner + red dot (no cron needed)
 User (2026-11-26): AttendanceReminders::pendingFor(user, now) gives the absen still owed by the Jadwal Shift (segera / terlambat until shift end / pulang 4 h), shared lazily as Inertia prop `attendanceAlert` (HandleInertiaRequests; null without operator.presensi or a linked active employee). components/operator/attendance-alert-banner.tsx shows it in AppLayout (hidden on operator/presensi/index, session-dismissable, reloads only that prop every 5 min); attendance-pending.tsx gives the Absensi menu icon a red dot (sidebar + phone tile key `presensi`). Keep pendingFor and run() windows in sync.
 
+## Panel "Lengkapi profil" (user, 2026-12-28)
+`ProfileReminders::pendingFor()` → Inertia prop `profileAlert` → components/notifications/profile-completion-banner.tsx in AppLayout and MobileModuleLayout. For every account with a pegawai, except Team Leader and Manager UL (user's decision). It has no close button and goes away only when the 12 FIELDS are filled; a field a pegawai may not have is settled with "Tidak punya" (`MAY_BE_ABSENT`). A new personal field of Master Pegawai that everybody must fill goes into FIELDS and the profile form together.
+
 ## P0 - P5 task carries its Formulir Pemeliharaan (user, 2026-12-11)
 For `har:p0-p5`, buildTaskPayload adds `forms` from `App\Services\Har\P0P5Formulir::forTask(code, unit, machine, date, user)` (code = first cell detail, e.g. P2; RULES: P1/P2 → prelube, hydrotest, timing, axial, motor-current, battery; P3–P5 → prelube, hydrotest, timing, axial, clearance, injector, crankshaft, counter-weight; P0 none). A form is done when its Har* model has a row for unit+machine+test_date; the task is `completed` only when the inspeksi AND every form are saved. TodayScheduleCard renders the chips (`task.forms`, optional for other keys). Keep RULES in sync with the user's rule if it changes.
 

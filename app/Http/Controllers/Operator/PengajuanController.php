@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\Notifications\EventNotifier;
 use App\Services\Operator\AttendanceRequestService;
+use App\Services\Operator\OvertimeOrderService;
 use App\Services\Operator\PresenceRecorder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -35,7 +36,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * Leader in a containerized unit) — see {@see AttendanceRequestService}. Once
  * approved, the Jadwal Shift is updated; the employee may cancel while it is
  * pending and the approver may cancel an approval, which puts the previous
- * codes back.
+ * codes back. The form lembur (SPKL) on the same page has its own signers and
+ * routes: {@see LemburController}.
  *
  * Who submits: operator.presensi (the field roles) with an employee record on
  * the unit's roster. Who sees the whole unit: Operasi supervisors/approvers
@@ -53,6 +55,7 @@ class PengajuanController extends Controller
         private readonly AttendanceRequestService $requests,
         private readonly PresenceRecorder $presence,
         private readonly ActivityLogger $activityLogger,
+        private readonly OvertimeOrderService $overtime,
     ) {}
 
     public function index(Request $request): Response
@@ -141,6 +144,10 @@ class PengajuanController extends Controller
             'sees_all' => $seesAll,
             'izin_used_months' => $canSubmit && $mine !== null ? $this->requests->izinUsedMonths($mine) : [],
             'today' => $now->toDateString(),
+            // Form lembur (SPKL): its own list and signers ({@see LemburController}).
+            'lembur' => $this->overtime->forPage($user, $unit, $from, $to),
+            // The full unit of the employee: the list above loads only id & name.
+            'lembur_signers' => $canSubmit ? $this->overtime->chainPreview($mine->unit, $mine) : null,
         ]);
     }
 

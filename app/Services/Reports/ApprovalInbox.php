@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Services\Operator\AttendanceRequestService;
 use App\Services\Operator\AttendanceRoster;
 use App\Services\Operator\LogsheetDailyReview;
+use App\Services\Operator\OvertimeOrderService;
 use App\Support\Indonesian;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -29,6 +30,8 @@ use Illuminate\Support\Collection;
  *   decision: operator requests to TL Operasi / TL Ophar / Project Leader /
  *   Koordinator Operasi, HAR requests to TL Pemeliharaan / TL Ophar (or Project
  *   Leader in a containerized unit) — actions post to operator.pengajuan.approve / reject;
+ * - the form lembur (SPKL) at the user's signature: Koordinator, Team Leader,
+ *   Manager UL — actions post to operator.lembur.approve / reject;
  * - the Laporan Project the Project Leader / Office signs "Mengetahui" in
  *   (no action: the signature prints once the report is FINAL).
  * Shown on the Manager UL home, the dashboard of Team Leader / Koordinator /
@@ -75,7 +78,7 @@ class ApprovalInbox
     /** Whether the account has an approval inbox at all. */
     public static function applies(User $user): bool
     {
-        return ! $user->isSuperAdmin() && (self::isSigner($user) || self::decidesRequests($user) || self::receivesMutasi($user) || self::reviewsLogsheet($user));
+        return ! $user->isSuperAdmin() && (self::isSigner($user) || self::decidesRequests($user) || self::receivesMutasi($user) || self::reviewsLogsheet($user) || OvertimeOrderService::signs($user));
     }
 
     /** How many things wait for the user's decision (null when the account has no inbox). */
@@ -87,7 +90,17 @@ class ApprovalInbox
 
         $inbox = app(self::class);
 
-        return count($inbox->queue($user)) + count($inbox->requests($user)) + count($inbox->mutasiHandovers($user)) + count($inbox->logsheetReviews($user));
+        return count($inbox->queue($user)) + count($inbox->requests($user)) + count($inbox->mutasiHandovers($user)) + count($inbox->logsheetReviews($user)) + count($inbox->overtimes($user));
+    }
+
+    /**
+     * Form lembur (SPKL) waiting for the user's signature.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function overtimes(User $user): array
+    {
+        return app(OvertimeOrderService::class)->queue($user);
     }
 
     /**

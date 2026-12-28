@@ -181,6 +181,7 @@ class PortalController extends Controller
         $laporan = $this->reports->build($units, $period['month'], $period['year'], modules: $modules);
         $queue = $this->inbox->queue($user, $units);
         $history = $this->inbox->history($user, $units);
+        $overtimes = $this->inbox->overtimes($user);
         $startOfMonth = Carbon::create($period['year'], $period['month'], 1)->startOfMonth();
 
         return Inertia::render('portal/manager', [
@@ -189,7 +190,7 @@ class PortalController extends Controller
             'unit_count' => $units->count(),
             'employee' => $user->employee?->only(['name', 'position']),
             'counts' => [
-                'waiting' => count($queue),
+                'waiting' => count($queue) + count($overtimes),
                 // Counted in the database (the history list shows only the latest ones).
                 'signed_this_month' => $user->employee === null ? 0 : ReportWorkflowStep::query()
                     ->where('employee_id', $user->employee->id)
@@ -201,6 +202,7 @@ class PortalController extends Controller
                 'stuck' => count($laporan['stuck']),
             ],
             'queue' => $queue,
+            'overtimes' => $overtimes,
             'history' => $history,
             'status' => ['modules' => $laporan['modules'], 'matrix' => $laporan['matrix']],
             'resume_modules' => collect(ModuleResume::MODULES)

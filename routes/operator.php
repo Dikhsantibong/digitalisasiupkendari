@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Operator\AbsensiController;
+use App\Http\Controllers\Operator\LemburController;
 use App\Http\Controllers\Operator\LogsheetController;
 use App\Http\Controllers\Operator\LogsheetCorrectionController;
 use App\Http\Controllers\Operator\LogsheetReviewController;
@@ -83,6 +84,14 @@ Route::middleware(['auth', 'verified'])
         Route::post('pengajuan/{attendanceRequest}/tolak', [PengajuanController::class, 'reject'])->name('pengajuan.reject');
         Route::post('pengajuan/{attendanceRequest}/batal', [PengajuanController::class, 'cancel'])->name('pengajuan.cancel');
         Route::get('pengajuan/{attendanceRequest}/lampiran', [PengajuanController::class, 'attachment'])->name('pengajuan.attachment');
+
+        // Form lembur (SPKL) on the same page: Koordinator → hasil pekerjaan → Team Leader → Manager UL.
+        Route::post('pengajuan/lembur', [LemburController::class, 'store'])->name('lembur.store');
+        Route::post('pengajuan/lembur/{overtimeOrder}/hasil', [LemburController::class, 'result'])->name('lembur.result');
+        Route::post('pengajuan/lembur/{overtimeOrder}/setujui', [LemburController::class, 'approve'])->name('lembur.approve');
+        Route::post('pengajuan/lembur/{overtimeOrder}/tolak', [LemburController::class, 'reject'])->name('lembur.reject');
+        Route::post('pengajuan/lembur/{overtimeOrder}/batal', [LemburController::class, 'cancel'])->name('lembur.cancel');
+        Route::get('pengajuan/lembur/{overtimeOrder}/pdf', [LemburController::class, 'pdf'])->name('lembur.pdf');
 
         // Resume Statistik: realisasi shift harian & pekerjaan per operator.
         Route::get('resume', [ResumeController::class, 'index'])->name('resume.index');

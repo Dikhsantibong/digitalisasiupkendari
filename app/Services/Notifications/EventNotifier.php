@@ -4,6 +4,7 @@ namespace App\Services\Notifications;
 
 use App\Enums\AttendanceRequestStatus;
 use App\Enums\NotificationCategory;
+use App\Enums\OvertimeOrderStatus;
 use App\Enums\PermissionName;
 use App\Enums\ReportModule;
 use App\Models\AccidentReport;
@@ -11,6 +12,9 @@ use App\Models\AttendanceRequest;
 use App\Models\K3KondisiK3;
 use App\Models\KondisiAbnormal;
 use App\Models\OperatorMutasi;
+use App\Models\OvertimeOrder;
+use App\Models\OvertimeOrderEmployee;
+use App\Models\OvertimeOrderStep;
 use App\Models\ReportWorkflow;
 use App\Models\ReportWorkflowStep;
 use App\Models\Unit;
@@ -32,7 +36,8 @@ use function Illuminate\Support\defer;
  * - kejadian: kondisi abnormal / gangguan, unsafe action & condition, kecelakaan;
  * - pekerjaan: Work Order & Service Request baru or with a new status;
  * - laporan: each step of the Laporan Pembangkit workflow;
- * - absensi: each step of a Pengajuan Absensi (izin / sakit / cuti / tukar shift).
+ * - absensi: each step of a Pengajuan Absensi (izin / sakit / cuti / tukar shift)
+ *   and of a form lembur (SPKL).
  *
  * Recipients are resolved from permissions and unit scope (never role names),
  * the person who did it is never notified, and each link is only given to a
@@ -244,6 +249,59 @@ class EventNotifier
         $this->later([$requester], fn (User $user): ReminderNotification => new ReminderNotification(
             NotificationCategory::Absensi, 'operator', $title, Str::limit($body, 220),
             route('operator.pengajuan.index', [], false), $key,
+        ));
+    }
+
+    /**
+     * A form lembur (SPKL) moved on: tells whoever has to act now. That is the
+     * next signer, or the maker and the assigned employees when the hasil
+     * pekerjaan is due, the form is finished or it was rejected.
+     */
+    public function overtimeOrder(OvertimeOrder $order, User $actor): void
+    {
+        $order->loadMissing(['steps.employee.user', 'employees.employee.user', 'employee.user', 'unit']);
+        $names = $order->employees->pluck('name')->implode(', ');
+        $summary = "SPKL {$order->number} · {$names} · ".$order->starts_at->locale('id')->isoFormat('D MMM YYYY HH.mm').'–'.$order->ends_at->format('H.i');
+        $page = route('operator.pengajuan.index', ['unit_id' => $order->unit_id], false);
+
+        if ($order->status->awaitsSigner()) {
+            $step = $order->currentStep();
+            $signer = $step?->employee?->user;
+            if ($signer === null || $signer->is($actor)) {
+                return;
+            }
+            $title = match ($step->stage) {
+                OvertimeOrderStep::MENUGASKAN => 'Form lembur menunggu persetujuan Anda',
+                OvertimeOrderStep::MEMERIKSA => 'Hasil lembur menunggu pemeriksaan Anda',
+                default => 'Form lembur menunggu Anda ketahui',
+            };
+            $this->later([$signer], fn (User $user): ReminderNotification => new ReminderNotification(
+                NotificationCategory::Absensi, 'operator', $title, Str::limit($summary, 220),
+                route('approvals.index', [], false), "absensi:lembur:{$order->id}:{$step->stage}",
+            ));
+
+            return;
+        }
+
+        $title = match ($order->status) {
+            OvertimeOrderStatus::MenungguHasil => 'Isi hasil pekerjaan lembur',
+            OvertimeOrderStatus::Selesai => 'Form lembur selesai ditandatangani',
+            OvertimeOrderStatus::Ditolak => 'Form lembur ditolak',
+            default => null,
+        };
+        if ($title === null) {
+            return;
+        }
+
+        $people = collect([$order->employee?->user])
+            ->concat($order->employees->map(fn (OvertimeOrderEmployee $e): ?User => $e->employee?->user))
+            ->filter(fn (?User $user): bool => $user !== null && ! $user->is($actor))
+            ->unique('id')
+            ->values();
+        $body = Str::limit($summary.($order->status === OvertimeOrderStatus::Ditolak ? " — {$order->rejection_reason}" : ''), 220);
+
+        $this->later($people, fn (User $user): ReminderNotification => new ReminderNotification(
+            NotificationCategory::Absensi, 'operator', $title, $body, $page, "absensi:lembur:{$order->id}:{$order->status->value}",
         ));
     }
 

@@ -1,5 +1,6 @@
 import { Head, Link, router } from '@inertiajs/react';
 import {
+    AlarmClock,
     ChartNoAxesCombined,
     CheckCircle2,
     FileCheck2,
@@ -16,6 +17,8 @@ import {
     OPERASI_MONTHS,
     OperasiSelect,
 } from '@/components/operasi/filter-select';
+import { OvertimeQueue } from '@/components/operator/lembur-spkl';
+import type { LemburRow } from '@/components/operator/lembur-spkl';
 import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -48,6 +51,8 @@ type Props = {
         stuck: number;
     };
     queue: QueueItem[];
+    /** Form lembur (SPKL) to sign as "Mengetahui". */
+    overtimes?: LemburRow[];
     history: HistoryItem[];
     status: {
         modules: { key: string; label: string }[];
@@ -162,6 +167,7 @@ export default function PortalManager({
     employee,
     counts,
     queue,
+    overtimes = [],
     history,
     status,
     resume_modules,
@@ -252,7 +258,10 @@ export default function PortalManager({
                     <div className="sticky top-0 z-10 -mx-4 grid grid-cols-4 gap-1 border-b border-border bg-background/95 px-4 py-2 backdrop-blur">
                         {(
                             [
-                                ['queue', `Sahkan (${queue.length})`],
+                                [
+                                    'queue',
+                                    `Sahkan (${queue.length + overtimes.length})`,
+                                ],
                                 ['status', 'Status'],
                                 ['history', 'Riwayat'],
                                 ['resume', 'Resume'],
@@ -285,6 +294,16 @@ export default function PortalManager({
                             items={queue}
                             emptyHint="Laporan akan muncul di sini (dan lewat notifikasi) setelah disetujui Team Leader."
                         />
+                    </Section>
+                )}
+
+                {shows('queue') && overtimes.length > 0 && (
+                    <Section
+                        title="Form Lembur (SPKL)"
+                        icon={<AlarmClock className="size-5" />}
+                        count={overtimes.length}
+                    >
+                        <OvertimeQueue items={overtimes} />
                     </Section>
                 )}
 

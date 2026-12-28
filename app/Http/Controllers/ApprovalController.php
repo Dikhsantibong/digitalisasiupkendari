@@ -37,6 +37,7 @@ class ApprovalController extends Controller
             'employee' => $user->employee?->only(['name', 'position']),
             'queue' => $this->inbox->queue($user),
             'requests' => $this->inbox->requests($user),
+            'overtimes' => $this->inbox->overtimes($user),
             'mutasi_handovers' => $this->inbox->mutasiHandovers($user),
             // Daily Logsheet Operator review (user, 2026-12-11).
             'logsheet_reviews' => $this->inbox->logsheetReviews($user),

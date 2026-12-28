@@ -16,6 +16,7 @@ use App\Models\ReportWorkflow;
 use App\Models\ServiceUnit;
 use App\Models\Unit;
 use App\Models\User;
+use App\Services\Reports\ReportSignatories;
 use App\Services\Reports\ReportWorkflowService;
 use Database\Seeders\EmployeeSeeder;
 use Illuminate\Database\QueryException;
@@ -181,11 +182,93 @@ class ReportWorkflowTest extends TestCase
 
     public function test_submission_is_refused_while_a_chain_jabatan_has_no_active_employee(): void
     {
-        Employee::query()->where('position', EmployeePosition::KoordinatorPemeliharaan->value)->update(['is_active' => false, 'singleton_key' => null]);
+        // Neither a Koordinator nor the Office that would stand in for them.
+        $this->deactivate(EmployeePosition::KoordinatorPemeliharaan, EmployeePosition::OfficePemeliharaan);
         $this->saveDocument(ReportModule::Har);
 
         $this->actingAs($this->makers['har'])->post(route('report-workflow.submit', 'har'), $this->target())
             ->assertSessionHasErrors(['workflow' => 'Pegawai aktif dengan jabatan Koordinator Pemeliharaan di PLTD Poasia belum terdaftar di Master Pegawai.']);
+    }
+
+    // Unit tanpa Koordinator bidang (PLTD Langara: hanya "Office Logistik", user 2026-12-28)
+
+    public function test_the_office_composes_the_report_of_a_division_without_a_koordinator(): void
+    {
+        $this->deactivate(EmployeePosition::KoordinatorLogistik);
+        $office = $this->signers[EmployeePosition::OfficeLogistik->value];
+        $this->saveDocument(ReportModule::Logistik);
+
+        $this->actingAs($office)->get(route('logistik.laporan.document.edit', $this->target()))
+            ->assertInertia(fn ($page) => $page
+                ->where('workflow.can.submit', true)
+                ->where('workflow.steps.0.position', 'Koordinator Logistik')
+                ->where('workflow.steps.0.name', 'Ola Office Logistik'));
+
+        $this->actingAs($office)->post(route('report-workflow.submit', 'logistik'), $this->target())->assertSessionHasNoErrors();
+
+        $composed = $this->workflow('logistik')->steps->firstWhere('sequence', 0);
+        $this->assertSame('Koordinator Logistik', $composed->position);
+        $this->assertSame($office->employee->id, $composed->employee_id);
+        $this->assertSame($office->id, $composed->signed_by);
+        $this->assertMatchesRegularExpression(
+            '/Disusun Oleh.*Officer Logistik.*OLA OFFICE LOGISTIK/is',
+            app(ReportWorkflowService::class)->signatureBlocks(ReportModule::Logistik, $this->unit, self::PERIOD['month'], self::PERIOD['year'])['pengesahan'],
+        );
+    }
+
+    public function test_every_division_has_a_stand_in_and_a_koordinator_always_comes_first(): void
+    {
+        $name = fn (EmployeePosition $position): ?string => app(ReportSignatories::class)->holder($this->unit, $position)?->name;
+        $standIns = [
+            [EmployeePosition::KoordinatorPemeliharaan, 'Amir Koordinator Har', 'Olla Office Har'],
+            [EmployeePosition::KoordinatorOperasi, 'Ahmad Koordinator Operasi', 'Oki Office Operasi'],
+            [EmployeePosition::KoordinatorK3, 'Kiki Koordinator K3', 'Opi Office K3'],
+            [EmployeePosition::KoordinatorLogistik, 'Lina Koordinator Logistik', 'Ola Office Logistik'],
+            // No Office PDM in this unit: the PIC PDM.
+            [EmployeePosition::KoordinatorPdm, 'Dian Koordinator PDM', 'Pia PIC PDM'],
+        ];
+
+        foreach ($standIns as [$position, $koordinator, $standIn]) {
+            $this->assertSame($koordinator, $name($position));
+            $this->deactivate($position);
+            $this->assertSame($standIn, $name($position));
+        }
+
+        Employee::factory()->create(['unit_id' => $this->unit->id, 'position' => 'Office PDM', 'name' => 'Ofi Office PDM', 'is_active' => true]);
+        $this->assertSame('Ofi Office PDM', $name(EmployeePosition::KoordinatorPdm));
+
+        // Every other jabatan still needs its own holder.
+        $this->deactivate(EmployeePosition::ProjectLeader, EmployeePosition::TeamLeaderK3, EmployeePosition::OfficeK3);
+        foreach ([EmployeePosition::ProjectLeader, EmployeePosition::TeamLeaderK3, EmployeePosition::OfficeK3, EmployeePosition::KoordinatorK3] as $position) {
+            $this->assertNull($name($position), $position->value);
+        }
+    }
+
+    public function test_the_only_free_text_jabatan_with_the_koordinator_role_of_the_unit_stands_in(): void
+    {
+        $holder = fn (): ?Employee => app(ReportSignatories::class)->holder($this->unit, EmployeePosition::KoordinatorLogistik);
+        $employee = fn (string $name, Unit $roleUnit, array $attributes = []): Employee => Employee::factory()->create([
+            'unit_id' => $this->unit->id,
+            'position' => 'Koordinator Logistik & Gudang',
+            'name' => $name,
+            'user_id' => $this->userWithRole(RoleName::KoordinatorLogistik, $roleUnit)->id,
+            'is_active' => true,
+            ...$attributes,
+        ]);
+        $this->deactivate(EmployeePosition::KoordinatorLogistik, EmployeePosition::OfficeLogistik);
+
+        // The role of another unit, an inactive employee, or another jabatan of the chain does not count.
+        $employee('Nina Unit Lain', Unit::factory()->create());
+        $employee('Nana Nonaktif', $this->unit, ['is_active' => false]);
+        $this->signers[EmployeePosition::KoordinatorOperasi->value]->assignRole(RoleName::KoordinatorLogistik, $this->unit);
+        $this->assertNull($holder());
+
+        $only = $employee('Nadia Logistik', $this->unit);
+        $this->assertSame($only->id, $holder()?->id);
+
+        // Two of them: nobody, never a guess.
+        $employee('Nurul Logistik', $this->unit);
+        $this->assertNull($holder());
     }
 
     // Test 1 — Koordinator menyusun laporan divisinya, Project Leader menyetujui
@@ -577,8 +660,8 @@ class ReportWorkflowTest extends TestCase
         foreach ([ReportModule::Operasi, ReportModule::Har, ReportModule::K3, ReportModule::Logistik, ReportModule::Pdm] as $module) {
             $html = app(ReportWorkflowService::class)->signatureBlocks($module, $this->unit, self::PERIOD['month'], self::PERIOD['year'])['laporan'];
 
-            $this->assertMatchesRegularExpression('/Disetujui Oleh.*Project Leader.*HERWIN PROJECT LEADER.*Disusun Oleh.*'.preg_quote(e(EmployeePosition::koordinatorFor($module->division())->value), '/').'/is', $html, $module->value);
-            $this->assertStringNotContainsString('Office', $html, $module->value);
+            $this->assertMatchesRegularExpression('/Disetujui Oleh.*Project Leader.*HERWIN PROJECT LEADER.*Disusun Oleh.*'.preg_quote(e(EmployeePosition::signerText(EmployeePosition::koordinatorFor($module->division())->value)), '/').'/is', $html, $module->value);
+            $this->assertStringNotContainsStringIgnoringCase('Office ', $html, $module->value);
             $this->assertStringNotContainsString('PIC PDM', $html, $module->value);
         }
     }
@@ -746,6 +829,13 @@ class ReportWorkflowTest extends TestCase
         }
         $this->assertSame(1, Employee::query()->where('unit_id', $this->unit->id)->where('position', 'Koordinator Operasi')->count());
         $this->assertSame(Employee::query()->count(), Employee::query()->distinct()->count('nip'));
+    }
+
+    private function deactivate(EmployeePosition ...$positions): void
+    {
+        Employee::query()->where('unit_id', $this->unit->id)
+            ->whereIn('position', array_column($positions, 'value'))
+            ->update(['is_active' => false, 'singleton_key' => null]);
     }
 
     private function assertRejectedAndResubmittable(string $module, string $jabatan, string $rejectedFrom): void

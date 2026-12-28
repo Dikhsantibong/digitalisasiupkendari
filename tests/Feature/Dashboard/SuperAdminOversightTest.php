@@ -383,6 +383,15 @@ class SuperAdminOversightTest extends TestCase
                     && ! collect($k3Row['missing_schedules'])->contains('key', 'k3:patrol-check');
             }));
 
+        // Unit tanpa Koordinator K3: Office K3 yang tercantum, bukan "belum diisi".
+        $coordK3->update(['position' => EmployeePosition::OfficeK3->value]);
+        $this->assertOversight($this->userWithRole(RoleName::SuperAdmin), fn (AssertableJson $reload) => $reload
+            ->where('superAdminOversight.unscheduled_coordinators.items', function ($items): bool {
+                $k3Row = collect($items)->firstWhere('module', 'k3');
+
+                return $k3Row['coordinator_name'] === 'Rahmat K3' && $k3Row['coordinator_role'] === EmployeePosition::KoordinatorK3->value;
+            }));
+
         // TL K3 hanya melihat temuan divisi k3 (tidak melihat temuan operasi).
         $this->assertOversight($this->userWithRole(RoleName::TeamLeaderK3, $unit), fn (AssertableJson $reload) => $reload
             ->where('superAdminOversight.missed_schedules.summary.total', 1)

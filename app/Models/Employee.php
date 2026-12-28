@@ -41,12 +41,13 @@ use Illuminate\Support\Facades\Storage;
  * @property string|null $personal_email contact address; the login e-mail is the user's
  * @property string|null $phone
  * @property EducationLevel|null $education_level jenjang of the ijazah
- * @property string|null $diploma_path local-disk (private) path of the ijazah
+ * @property string|null $diploma_path local-disk (private) path of an ijazah uploaded before 2026-12-28; the form no longer has it
  * @property string|null $notes
  * @property string|null $bpjs_kpj no. KPJ of BPJS Ketenagakerjaan
  * @property string|null $bpjs_member_code KODE_TK of BPJS Ketenagakerjaan
  * @property string|null $bpjs_health_number BPJS Kesehatan
  * @property string|null $dplk_account_number DPLK account (BNI Simponi)
+ * @property list<string>|null $not_owned_data columns the pegawai said they have no number for (profile page)
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Unit|null $unit
@@ -79,11 +80,12 @@ use Illuminate\Support\Facades\Storage;
     'bpjs_member_code',
     'bpjs_health_number',
     'dplk_account_number',
+    'not_owned_data',
 ])]
 // Personal data: pages that serialise an employee never carry it by accident.
 #[Hidden([
     'address', 'id_card_number', 'npwp', 'personal_email', 'phone', 'diploma_path', 'notes',
-    'bpjs_kpj', 'bpjs_member_code', 'bpjs_health_number', 'dplk_account_number',
+    'bpjs_kpj', 'bpjs_member_code', 'bpjs_health_number', 'dplk_account_number', 'not_owned_data',
 ])]
 class Employee extends Model
 {
@@ -214,6 +216,7 @@ class Employee extends Model
             'is_shift_leader' => 'boolean',
             'contract_status' => ContractStatus::class,
             'education_level' => EducationLevel::class,
+            'not_owned_data' => 'array',
         ];
     }
 
