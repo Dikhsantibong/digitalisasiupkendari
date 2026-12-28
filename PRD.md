@@ -200,16 +200,18 @@ PLN UP Kendari (kantor induk)
   **tanpa mesin**, tanpa UL. Nantinya mengelola data & laporan dari berbagai
   unit, punya jadwal & inputan sendiri untuk dijadikan satu laporan dengan
   format tersendiri (**berjalan sejak 2026-12-24**, §8.16). Pegawainya **non-shift** (dipindahkan oleh
-  admin dari unit lain) dengan role **Pegawai UP Kendari**: Absensi, Pengajuan Absensi (cuti,
+  admin dari unit lain) dengan role **Pegawai UP Kendari** atau role sesuai jabatannya (tabel di bawah): Absensi, Pengajuan Absensi (cuti,
   sakit, izin, dll.), Resume Saya, serta menu UP Kendari (Jadwal, Input Project, Formulir, Laporan).
 - **Struktur unit UP Kendari** (2026-12-23; enum `UpKendariPosition`, disimpan di
-  jabatan Master Pegawai). Input & laporannya di §8.16.
-  | Tim | Jabatan | Pemegang |
-  |---|---|---|
-  | Project | Project Koordinator | Drajat Fadillah |
-  | Project | Admin Project | Annisa Putri Amalia (Nisa) |
-  | Tim CBM PDM | Koordinator Tim CBM PDM | Ikbal Patappoi |
-  | Tim CBM PDM | Officer CBM PDM | Triono, Rahma Yulia Umar, Lathifah Zahrani Madjid |
+  jabatan Master Pegawai). Sejak 2026-12-28 tiap jabatan punya role sendiri dengan izin yang sama seperti
+  Pegawai UP Kendari (`UpKendariPosition::role()`), sehingga filter Role di menu Pengguna dan filter Jabatan di
+  Data Pegawai memisahkannya. Input & laporannya di §8.16.
+  | Tim | Jabatan = nama role | Role | Pemegang |
+  |---|---|---|---|
+  | Project | Project Koordinator | `project_koordinator_up` | Drajat Fadillah |
+  | Project | Admin Project | `admin_project_up` | Annisa Putri Amalia (Nisa) |
+  | Tim CBM PDM | Koordinator Tim CBM PDM | `koordinator_cbm_pdm_up` | Ikbal Patappoi |
+  | Tim CBM PDM | Officer CBM PDM | `officer_cbm_pdm_up` | Triono, Rahma Yulia Umar, Agung Saputra, Lathifah Zahrani Madjid |
 - **Kontrak unit:** 11 KIT atau 6 KIT (diatur di Master Unit).
 - **Hak Akses Unit** (Master Unit): saklar per unit, mis. apakah operator/Project
   Leader unit itu mengisi input Pengusahaan Operasi (default aktif; unit
@@ -271,6 +273,7 @@ satu pintu: menu **Laporan** modul.
 | Harmes / Harlist (`harmes`, `harlist`) | Unit | Absen + Pengajuan Absensi (disetujui TL Pemeliharaan) + halaman Input/Formulir Pemeliharaan lapangan (per halaman) |
 | Site Leader (`site_leader`) | Unit | Role warisan Fase 1 (laporan unit/project generik) |
 | **Pegawai UP Kendari** (`pegawai_up`, 2026-12-21) | Unit (UP Kendari) | Pegawai **non-shift** unit UP Kendari: `operator.presensi` (+ notifikasi) → menu **Absensi**, **Pengajuan Absensi** (cuti, sakit, izin, dll.) dan **Resume Saya**; absen mengikuti **Jadwal Non-Shift** unit UP Kendari dan titik absensi unitnya. Sejak 2026-12-24 juga memegang `up_kendari.{jadwal,formulir,project,laporan}.view|write` (§8.16) dan memakai dashboard UP Kendari sendiri. Di sidebar desktop grupnya berlabel "Absensi"; di HP shell `up-kendari` |
+| **Project Koordinator**, **Admin Project**, **Koordinator Tim CBM PDM**, **Officer CBM PDM** (`project_koordinator_up`, `admin_project_up`, `koordinator_cbm_pdm_up`, `officer_cbm_pdm_up`, 2026-12-28) | Unit (UP Kendari) | Tim Project & CBM PDM UP Kendari (§4): izin, dashboard, menu, dan shell HP sama dengan Pegawai UP Kendari; dibedakan agar mudah disaring dan diatur per role |
 | Manager UP (`manager_up`) | Global | Portal; lihat & unduh seluruh input dan laporan semua modul di semua unit — **hanya melihat** |
 | TL Operasi / Pemeliharaan / K3 UP (`tl_*_up`) | Global | Portal; lihat input, monitoring & laporan final bidangnya — hanya melihat |
 | Asman Operasi / Pemeliharaan / K3 (`asman_*`) | Global | Sama dengan TL UP bidangnya — hanya melihat |
@@ -388,7 +391,7 @@ Aturan tambahan:
   **Absensi, Pengajuan Absensi, Resume Saya**), serta ophar-pengusahaan (TL Ophar: menu Operasi
   **dan** Pemeliharaan dalam satu beranda), operasi-pengusahaan, har-pengusahaan, dan
   k3-pengusahaan (seluruh shell TL **tanpa** fitur absen). Shell **up-kendari** (Pegawai UP
-  Kendari) memuat Absensi dan grup Jadwal, Input Project, Formulir, Laporan; filter tahun/unitnya
+  Kendari dan 4 role tim Project & CBM PDM) memuat Absensi dan grup Jadwal, Input Project, Formulir, Laporan; filter tahun/unitnya
   **tetap tampil** di HP karena data satu tahun/semua unit diisi oleh satu tim.
 - **Manager UL** memakai Portal Pemantauan (bar atas + tab bawah). Beranda HP-nya (2026-11-19)
   ringkas: 6 angka dalam grid 3 kolom, lalu tab **Sahkan / Status / Riwayat / Resume** (satu
@@ -494,7 +497,7 @@ Aturan tambahan:
   - **PdM** — Realisasi Prediktif (hari rencana vs realisasi), uji Vibrasi (nilai
     tertinggi V/H max; ≤ 4,5 Normal, ≤ 7,1 Waspada, > 7,1 Alarm) dan Kualitas Pelumas
     (status uji terakhir).
-- **Dashboard UP Kendari** (2026-12-24, `UpKendariDashboard`): akun `pegawai_up` mendapat dashboard
+- **Dashboard UP Kendari** (2026-12-24, `UpKendariDashboard`): akun `pegawai_up` dan tim Project & CBM PDM mendapat dashboard
   tersendiri berdasarkan inputannya — capaian jadwal (rencana vs realisasi) dan hasil formulir
   pengukuran (kualitas oli, kualitas air, tekanan pembakaran, vibrasi, kebisingan) per tahun & unit (§8.16).
 
@@ -552,7 +555,7 @@ Aturan tambahan:
 |---|---|---|
 | Unit Layanan | Kode, nama, deskripsi, aktif | Super Admin (Manager UL lihat) |
 | Unit Pembangkit | Kode, nama, tipe, UL, kapasitas, lokasi, status, kontrak (11/6 KIT), **Struktur Team Leader** (Terpisah / TL Ophar / Containerized), titik absensi, **Hak Akses Unit** | Super Admin; Manager UL ubah |
-| Master Mesin | Mesin per unit, jenis BBM (`fuel_type`), jenis pelumas (pivot), data penggerak & generator, daya (terpasang, gross, DMN, DMP) | Super Admin, Manager UL |
+| Master Mesin | Mesin per unit, jenis BBM (`fuel_type`), jenis pelumas (pivot), data penggerak & generator, daya dalam **kW** (terpasang, gross, DMN, DMN/SLO, DMP) | Super Admin, Manager UL |
 | Master Pegawai | NIP, nama, jabatan (`EmployeePosition`), unit, akun user, **regu A–D**, Leader Shift, tanda tangan, **status kontrak**, data pribadi (alamat, No. KTP, No. NPWP, email pribadi, No. HP, keterangan), **BPJS** (KPJ, Kode TK, Kesehatan), **rekening DPLK**, **ijazah** (jenjang SMA–S3 + berkas) & **sertifikat** (nama, berlaku sampai, berkas) | Super Admin, Manager UL |
 | Master Operasi | Feeder, Pasokan Cadangan, Tangki BBM (+ **Jenis Tangki**: Storage / Setlink / Transfer / Service), Jenis Pelumas, **kWh Meter** (kategori kWh Produksi / kWh PS / Susut Trafo, opsional mesin), Faktor Kalibrasi, Jenis BBM, Kode Status (global), Kode Absensi/Shift (global), Pola Shift per Regu | `operasi.master.*` |
 | Master Pemeliharaan | Jenis Pemeliharaan, Siklus, Status WO, Work Group, Kategori SR (global) | `har.master.*` |
@@ -638,11 +641,11 @@ Aturan:
   **ditandai di jadwal** selalu dikirim semuanya, apa pun *Data unit* tujuannya; *Data unit*
   tujuan hanya dipakai bila jadwal tidak menandai unit.
   Template bawaan **Laporan Data Engine per Jam**:
-  - Daya Terpasang, DMN, DMP dari Master Mesin (DMP kosong = DMN); beban, kVAR, cos φ,
+  - Daya Terpasang, DMN, DMN/SLO, DMP dari Master Mesin (DMP kosong = DMN); beban, kVAR, cos φ,
     status, keterangan dari Logsheet pada jam itu; yang tidak ada ditulis "-".
   - Total Beban = jumlah beban mesin (kW).
   - Cadangan Daya = DMP mesin OPS dan RSH − Total Beban; "-" bila salah satunya belum
-    punya DMN/DMP. Angka master di bawah 50 dibaca sebagai MW, hanya untuk hitungan ini.
+    punya DMN/DMP. Master Mesin berisi kW dan ditulis kW; angka di bawah 50 dibaca dan ditulis sebagai MW.
   - HOP = stok BBM semua tangki pada Opname BBM terakhir ÷ rata-rata pemakaian flowmeter
     per hari, dari opname 7 hari terakhir.
   - **Cuaca** (blok `[[blok:cuaca]]`, 2026-12-27) di bawah data mesin: kondisi, suhu dan suhu terasa,
@@ -657,7 +660,7 @@ Aturan:
       unit yang belum punya titik koordinat.
   - **Infografis** (2026-12-28): pada jam data **06, 11, 14, 18, dan 19** (dapat diubah di jadwal), pesan teks
     diikuti satu gambar per unit: total beban, cadangan daya, HOP, jumlah mesin operasi, beban tiap mesin
-    terhadap DMP beserta status, kVAR, cos φ, keterangan, dan cuaca. Teks tetap dikirim setiap jam.
+    terhadap DMP beserta status, daya terpasang/DMN/DMN-SLO/DMP, kVAR, cos φ, keterangan, dan cuaca. Teks tetap dikirim setiap jam.
     - Hanya untuk jadwal per jam, satu pesan per unit, dengan template berisi `[[blok:data_engine]]`.
       **Kirim sekarang** selalu menyertakan gambar bila jadwalnya memakai gambar, pada jam berapa pun.
     - Gambar **digambar sendiri oleh server** (PHP GD), bukan oleh AI, dari data yang sama dengan teks; yang tidak
@@ -861,10 +864,11 @@ Detail Opname (BBM, Pelumas, kWh):
   mesin selama unit belum mengisi master kWh Meter; Susut Trafo wajib dari master).
 - Stand awal otomatis = stand akhir baris yang sama pada opname sebelumnya;
   sub total = stand akhir − stand awal (dihitung, tidak disimpan).
-- **Opname Pelumas mengisi Rekap Pemakaian Pelumas** di Laporan Operasi (2026-12-28). Stand dibaca sebagai stok: turun =
+- **Opname Pelumas mengisi bab pelumas** (Ikhtisar Sentral, BA Fisik, Rekap Pelumas, Pelumas, Rincian Pelumas) di Laporan Operasi (2026-12-28). Stand dibaca sebagai stok: turun =
   pemakaian, naik = penerimaan (tidak dihitung). Stand yang hanya pernah naik dibaca sebagai counter: naik = pemakaian.
-  Opname dicatat per jenis, bukan per mesin, sehingga angkanya masuk kolom JUMLAH jenis itu, atau ke mesinnya bila
-  jenis itu hanya dipakai satu mesin. Jenis + tanggal yang sudah diisi di Pemakaian Pelumas (Input Operasi) tetap
+  Opname dicatat per jenis, bukan per mesin, sehingga angkanya masuk kolom **Semua mesin**, atau ke mesinnya bila
+  jenis itu hanya dipakai satu mesin. Saldo awal dan penerimaan memakai opname hanya bila Persediaan Pelumas kosong.
+  Ini hanya di dalam laporan; halaman input dan PDF menunya, serta TUG 9 Pelumas, tetap membaca Pemakaian Pelumas. Jenis + tanggal yang sudah diisi di Pemakaian Pelumas (Input Operasi) tetap
   memakai isian itu.
 - Satu lembar per unit + tanggal + jenis (`operator_opnames.data` JSON); lembar
   dikosongkan seluruhnya = dihapus.
@@ -1032,10 +1036,14 @@ administrasi A−B−C, fisik per tangki, selisih E−D), catatan selisih manual
 penanda tangan Manajer & TL Operasi dari master pegawai. Diedit dalam editor dua
 mode lalu diunduh PDF/Excel.
 
+**Kepala Berita Acara & TUG 9** (2026-12-28, gambar dari user): pita biru-kuning dari tepi kiri kertas
+(`public/images/laporan/pita-kop.png`), logo PLN Nusantara Power dengan tulisan UPDK KENDARI dan UL{nama UL} di kanan.
+Dipakai BA kWh Feeder, BBM, Pelumas, Transaksi Energi, Pemeriksaan Fisik Pelumas, TUG 9 BBM, dan TUG 9 Pelumas, di
+PDF menu maupun di dalam Laporan Operasi. Baris organisasi dan kotak No. Dokumen/Revisi tetap ada di bawahnya.
+
 **Laporan Pengusahaan Operasi** — buku bab-bab sesuai urutan arsip unit (Ikhtisar
 Sentral … TUG 9); tiap bab = PDF menu terkait, portrait & landscape digabung,
-Daftar Isi bernomor halaman. Bab tanpa menu (Beban Harian Tertinggi, Indikator,
-FJK Mesin, Gangguan Feeder) mencetak halaman placeholder.
+Daftar Isi bernomor halaman. Susunan 29 bab dan sumber bab tanpa menu: §9.1.
 
 ### 8.4 Pemeliharaan (HAR) — Akses 1
 
@@ -1338,6 +1346,8 @@ Detail penting:
 - **Formulir (3):** Metode Pengujian Peralatan · Evaluasi Hasil Pengujian
   Peralatan · Inspeksi Tempat Kerja dan Fasilitas.
 - Hari & Jam Kerja Karyawan mengikuti form resmi FMZ-08.4.4.10.
+- Isian yang tampil otomatis di halaman input (mis. "Baik", "Normal") baru menjadi hasil pemeriksaan setelah
+  **Simpan** ditekan. Sebelum itu laporan mencetak sumber lain menurut urutan di §9.1.
 
 ### 8.8 Logistik & Gudang
 
@@ -1843,7 +1853,7 @@ Kepentingan, dst. · Laporan Respon Layanan Publik. Bulan tanpa kejadian terceta
 | Laporan K3 Lingkungan Pembangkit | K3 (Akses 1) | Koordinator/Office K3 | Semua input & formulir (formulir portrait, tabel lain landscape), Dokumen IK, matriks Pembuatan IK tahunan |
 | Laporan Logistik & Gudang | Logistik | Office Logistik | I Sampul · II Lembar Pengesahan · III Daftar Isi · IV Jadwal · V Input |
 | Laporan PdM & Maturity Level | PdM | PIC PdM | I Sampul · II Daftar Isi · III Lembar Pengesahan · IV Jadwal · V Input |
-| Laporan Operasi / Laporan Pemeliharaan / Laporan K3 & KAM (laporan per bidang) | Akses 2 | Staf divisi | Buku menu divisi (Akses 2) sesuai urutan arsip unit — **per UL** sejak 2026-12-04: data seluruh unit aktif UL digabung dalam satu tabel tanpa sekat per unit, atas nama UL (lihat di bawah). **Laporan Operasi sejak 2026-12-22:** Sampul · Daftar Isi (tanpa Lembar Pengesahan) · Executive Summary (2 hal. grafik landscape) · Data Pembangkit Tenaga Listrik · Data Operasi (NERC-GADS) · Heat Rate, Efisiensi Thermal & SFC · Data Pemeliharaan Pembangkit · Data Gangguan Pembangkit · Rekap Penerimaan BBM · Rekap Pemakaian BBM · Rekap Pemakaian Pelumas (bab lain dilepas sementara). **Laporan K3 & KAM sejak 2026-12-27:** Sampul · Daftar Isi (status Terisi/Belum diisi + halaman) · 22 lembar input & formulir K3 sesuai urutan menu (lihat di bawah) |
+| Laporan Operasi / Laporan Pemeliharaan / Laporan K3 & KAM (laporan per bidang) | Akses 2 | Staf divisi | Buku menu divisi (Akses 2) sesuai urutan arsip unit — **per UL** sejak 2026-12-04: data seluruh unit aktif UL digabung dalam satu tabel tanpa sekat per unit, atas nama UL (lihat di bawah). **Laporan Operasi sejak 2026-12-28:** Sampul · Daftar Isi (tanpa Lembar Pengesahan) · 29 bab sesuai Daftar Isi arsip UL (lihat di bawah). **Laporan K3 & KAM sejak 2026-12-27:** Sampul · Daftar Isi (status Terisi/Belum diisi + halaman) · 22 lembar input & formulir K3 sesuai urutan menu (lihat di bawah) |
 | Laporan CBM, PDM & Maturity Level UPDK Kendari | UP Kendari | Pegawai UP Kendari | Per **semester**, tanpa alur pengesahan: Sampul · Daftar Isi (termasuk lampiran) · Resume Statistik · IK & Sertifikat · CBM & PDM · Lampiran (§8.16) |
 | Laporan Koordinator Project | Project Leader | Project Leader | Sampul · Lembar Pengesahan · Daftar Isi · Data & Formasi Tenaga Kerja · Jadwal Shift · Jadwal Meeting JPT · Jadwal Administrasi Program · Jadwal Penyampaian Laporan · Hak Normatif · BPJS · DPLK · Struktur Organisasi (§8.17) |
 | Laporan Integritas Layanan Publik | Project Leader | Project Leader | Sampul · Lembar Pengesahan · Gratifikasi & Konflik Kepentingan · Respon Layanan Publik; tanpa kejadian = NIHIL (§8.17) |
@@ -1868,6 +1878,22 @@ Project** (Akses 1) dan Resume Bulanan tetap per unit — unitnya dipilih di dal
 Project ("Unit Pembangkit", tampil bila UL berisi lebih dari satu unit). Halaman input/menu bidang
 tetap per unit seperti semula.
 
+**Isi Laporan Operasi** (Daftar Isi dari user, 2026-12-28), nomor halaman 1 = Ikhtisar Sentral: Ikhtisar Sentral ·
+Berita Acara kWh Feeder · Berita Acara Pemeriksaan Fisik BBM dan Pelumas · Rekap BBM dari Januari sampai Sekarang ·
+Rekap Pelumas · Pelumas · Rincian BBM per jenis · Rincian Pelumas · Neraca Daya & Inventarisasi · Beban Tinggi · Beban
+Harian Tertinggi · Indikator · Data Kinerja · Jam Operasi · Jam HAR (PO dan MO) · Jam Gangguan · Kali Gangguan · FJK
+Mesin · kWh KIT · kWh PS · Stand kWh Meter · BBM per jenis · Rekap BBM · Tara Kalor · SFC · Gangguan Feeder · TUG 9 BBM &
+Pelumas.
+- Jenis BBM mengikuti Master Jenis BBM dan tangki unit (HSD, MFO, dst.). Tiap bab = PDF menunya di Input Operasi atau Berita Acara.
+- Bab tanpa menu: **Neraca Daya** = Master Mesin dan beban puncak Logsheet (cadangan daya = jumlah DMP − beban puncak
+  bersama; mesin yang dayanya belum diisi disebut namanya dan tidak masuk jumlah); **Beban Harian Tertinggi** = jumlah
+  beban semua mesin pada jam yang sama di Logsheet Operator; **Indikator** = lembar NERC-GADS; **Gangguan Feeder** = kejadian
+  di Lembar Mutasi Operator yang menyebut feeder/penyulang, atau nama feeder beserta kata gangguan.
+- Laporan memuat seluruh unit UL siapa pun pembukanya (termasuk TL Ophar). Jenis pelumas bernama dan bersatuan sama dari
+  beberapa unit menjadi satu kolom. Tabel dengan banyak mesin (lebih dari 10–15 kolom) dilanjutkan pada tabel berikutnya ("No. Unit 1 s.d. …").
+- Executive Summary dan lembar susunan 2026-12-22 (Data Pembangkit, Heat Rate, Data Pemeliharaan, Data Gangguan, Rekap
+  Pemakaian harian) tidak dicetak lagi; lembarnya masih ada di kode. Dokumen tersimpan berubah setelah **Muat Ulang dari Data**.
+
 **Isi Laporan K3 & KAM** (permintaan user 2026-12-27): setiap lembar mengikuti halaman input Akses 2-nya —
 judul, urutan kolom, urutan baris, dan kop (logo PLN, baris organisasi, judul + periode, logo K3 di atas kotak
 No. Dokumen/Revisi/Tanggal). Nomor, revisi, tanggal, dan halaman dokumen diambil dari yang disimpan di
@@ -1876,6 +1902,20 @@ diberi nomor. **Semua garis tabel hitam**; huruf hitam, kepala tabel abu-abu, ta
 satu lembar, tegak atau mendatar sesuai lebar tabelnya; form yang belum diisi tetap punya lembar dengan
 keterangan "Belum diisi pada periode ini." Data beberapa unit dalam satu UL diberi nomor urut lanjut, hari dan
 jam kerja per orang tidak dijumlahkan, dan lokasi kotak P3K tidak digandakan. PDF per menu memakai lembar yang sama.
+
+**Lembar yang belum disimpan pada bulan laporan** (permintaan user 2026-12-28) diisi menurut urutan ini. Laporan
+hanya membaca; tidak ada yang ditulis ke data input.
+1. **Data bulan yang sama dari menu lain:** Input K3 (12 lembar yang punya tombol "Tarik dari Input K3"), Time Frame
+   Input K3, dan Sertifikat Peralatan. **Hari & Jam Kerja** dihitung dari Master Pegawai, Jadwal Shift, dan absensi;
+   **Laporan Bulanan Jam Kerja** dari lembar Hari & Jam Kerja ditambah kumulatif bulan sebelumnya. Lembur tidak
+   tercatat di aplikasi, jadi kolomnya "-" dan jumlahnya 0.
+2. **Bulan terakhir yang tersimpan**, dengan periode aslinya di kop, keterangan di atas tabel, dan status "Data
+   {bulan}" di Daftar Isi. Tidak berlaku untuk dua lembar kecelakaan.
+3. **Daftarnya saja** (data master, atau daftar bawaan halaman) dengan kolom hasil kosong, status "Belum diperiksa".
+   APAR, APD, dan alat tanggap darurat hanya dari data master unit itu.
+4. Tidak ada sumber sama sekali: "Belum diisi pada periode ini."
+
+Lembar yang sudah disimpan selalu dicetak apa adanya, termasuk bila barisnya kosong.
 
 Prinsip isi laporan:
 - Setiap tabel laporan = view PDF halaman aslinya, disisipkan dengan CSS
@@ -2240,6 +2280,8 @@ Draft ──Ajukan (Admin UL)──▶ Diajukan ──TL (Pengusahaan: TL Operas
   `WA_BOT_AI_TIMEOUT` (20 detik). Server harus boleh mengakses `api.anthropic.com`. Kunci hanya di `.env`.
 - Deploy: `composer install` (bila `composer.lock` berubah), `php artisan migrate`, `npm run build`, seeder role/permission bila
   katalog berubah (`RolePermissionSeeder`, idempoten).
+  Di server production setiap perintah PHP diawali `/opt/alt/php84/usr/bin/php`, termasuk Composer:
+  `/opt/alt/php84/usr/bin/php $(command -v composer2 || command -v composer) install --no-dev`. Di lokal tidak perlu.
 
 ---
 
@@ -2332,12 +2374,10 @@ Aturan data:
 10. ~~**Test Jadwal Commissioning di Pemeliharaan**~~ — selesai 2026-12-22:
     8 test lama Har dihapus (disetujui user); cakupan pindah ke
     `tests/Feature/Operasi/JadwalCommissioningTest{,Peralatan}Test.php`.
-11. **Bab Laporan Pengusahaan Operasi tanpa menu** — Beban Harian Tertinggi,
-    Indikator, FJK Mesin, Gangguan Feeder masih placeholder.
-12. **Satuan kapasitas mesin** — Master Mesin mencatat kapasitas 1,7 / 1 (tampaknya
-    MW) sedangkan rumus CF membacanya sebagai kW, sehingga CF tampil ribuan persen
-    (Resume Bulanan, Laporan UL). Perbaiki data master atau ubah rumus — menunggu
-    keputusan.
+11. ~~**Bab Laporan Pengusahaan Operasi tanpa menu**~~ — selesai 2026-12-28 (§9.1).
+12. **Daya mesin** — satuan selesai 2026-12-28: Master Mesin diisi dalam kW dari berkas Data Master Mesin user.
+    Masih perlu diisi/diperiksa user: Mikuasi (daya terpasang; DMN/SLO tertulis 441), PLTU Baruta (daya terpasang),
+    PLTM Langara (tidak ada di berkas), dan DMP yang lebih besar dari DMN pada beberapa mesin.
 13. **SLA** — kriteria tanpa data aplikasi ("Belum terukur"), total bobot hasil
     hitung (Operasi 29, Pemeliharaan 18) berbeda dari lembar contoh (28, 17), dan
     teks kriteria yang disesuaikan; menunggu revisi user.
@@ -2711,6 +2751,11 @@ Aturan data:
 | 2026-12-28 | **Rekap Pemakaian Pelumas di Laporan Operasi menarik Opname Pelumas Operator** (§8.1). Sebelumnya hanya membaca Pemakaian Pelumas (Input Operasi), sehingga tercetak "-" bila lembar itu kosong walau Operator sudah mengisi opname. Kini hari dan jenis yang kosong diisi dari opname seluruh unit UL (`OpnameSheet::pelumasUsage`); isian Operasi tetap didahulukan dan tidak ada data yang ditulis. Halaman input, Persediaan, Perincian, TUG, dan dashboard tidak berubah |
 | 2026-12-28 | **Sampul laporan non project bergaya korporat** (§9.1). Foto pada sampul Laporan Operasi, Pemeliharaan, dan K3 & KAM diganti desain berwarna PLN (`public/images/laporan/sampul.svg`, `reports/partials/pengusahaan-cover*`). Teks dan data sampul tidak berubah; dokumen tersimpan ikut memakainya tanpa ditulis ulang (`EmbedsReportLogo::withCurrentCover`) |
 | 2026-12-28 | **Gambar broadcast bergaya korporat dengan logo PLN Nusantara Power** (§7.5). `EngineCardImage` digambar ulang: kop berlogo, pita biru tua, dan tabel bergaris tipis, sewarna dengan sampul laporan. Data dan keterangannya sama |
+| 2026-12-28 | **Laporan Operasi mengikuti Daftar Isi arsip UL (29 bab)** (§9.1). `OperasiPengusahaanBook` mencetak lagi PDF menu Input Operasi dan Berita Acara sesuai urutan dari user; Neraca Daya, Beban Harian Tertinggi, Indikator, dan Gangguan Feeder dibuat dari Master Mesin, Logsheet, dan Lembar Mutasi (`LaporanPembangkitPages`). Di dalam laporan: pelumas kosong diisi dari Opname Operator (`PelumasOpname`), pelumas bernama sama digabung (`PelumasPerJenis`), tabel lebar dilanjutkan (`PrintColumns`), dan isinya selalu seluruh UL. PDF menu masing-masing tidak berubah |
+| 2026-12-28 | **Daya mesin (terpasang, DMN, DMN/SLO, DMP) dari berkas Data Master Mesin** (§7.4). Kolom baru `machines.daya_mampu_slo_kw`; migrasi mengisi 93 mesin dari berkas user (MW → kW; angka yang kosong di berkas tidak menimpa master). Dipakai di form dan tabel Master Mesin, broadcast WhatsApp (teks, gambar, bot), Neraca Daya, Beban Tinggi, Kinerja, Inventaris Mesin, Laporan Gangguan HAR, dan formulir PdM (DMN menggantikan perkiraan 90% daya terpasang) |
+| 2026-12-28 | **Role tim Project & CBM PDM UP Kendari** (§4, §5). Empat role baru sesuai jabatan. Migrasi memindahkan 7 orang dari PLTD Wua-Wua (termasuk Agung Saputra), mencabut penugasan lamanya, dan membuat akun bagi yang belum punya; e-mail login dan kata sandi tidak berubah. PIC PDM PLTD Wua-Wua tetap di unitnya |
+| 2026-12-28 | **Kepala Berita Acara & TUG 9 berhias pita** (§8.3). Partial baru `operasi/partials/kop-pita` memakai gambar dari user; berlaku di PDF menu, Laporan Operasi, dan Excel laporan. Lebar tabel BA kWh Feeder dirapikan agar tidak melewati margin kanan |
+| 2026-12-28 | **Laporan K3 & KAM mengisi lembar yang belum disimpan** (§9.1, §8.7). `K3PengusahaanSheetSource` mengambil data bulan yang sama dari Input K3, Time Frame, dan sertifikat, lalu bulan terakhir yang tersimpan, lalu daftarnya tanpa hasil; asal datanya tertulis di lembar, Daftar Isi, dan Excel. `JamKerjaKaryawan` menghitung hari dan jam kerja dari Master Pegawai, Jadwal Shift, dan absensi. Halaman input dan datanya tidak berubah |
 
 ## 17. Standar Teknis
 

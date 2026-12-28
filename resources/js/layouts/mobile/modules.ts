@@ -42,6 +42,15 @@ import { dashboard } from '@/routes';
 
 export type { MobileMenu, MobileModule } from '@/layouts/mobile/types';
 
+/** The non-shift staff of UP Kendari: Pegawai, and one role per jabatan of its Project & Tim CBM PDM. */
+export const UP_KENDARI_ROLES = [
+    'pegawai_up',
+    'project_koordinator_up',
+    'admin_project_up',
+    'koordinator_cbm_pdm_up',
+    'officer_cbm_pdm_up',
+];
+
 /**
  * Registry of modules that get the phone-only shell (no sidebar, no header,
  * a card menu as home). On tablet/desktop these pages render the normal app
@@ -353,7 +362,7 @@ export const MOBILE_MODULES: MobileModule[] = [
         enabled: true,
         title: 'UP Kendari',
         subtitle: 'Absensi, jadwal & formulir UP Kendari',
-        roles: ['pegawai_up'],
+        roles: UP_KENDARI_ROLES,
         homeComponents: ['dashboard'],
         homeHref: dashboard().url,
         menus: [...NON_SHIFT_ATTENDANCE_MENUS, ...UP_KENDARI_MENUS],

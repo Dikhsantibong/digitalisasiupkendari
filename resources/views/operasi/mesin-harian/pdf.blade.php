@@ -27,14 +27,21 @@
         $isBeban = $jenis === \App\Enums\MesinHarianJenis::BebanTinggi;
         $decimals = $jenis === \App\Enums\MesinHarianJenis::KaliGangguan ? 2 : 0;
         $fmt = fn (float $value): string => $value == 0.0 ? '' : number_format($value, 0, ',', '.');
-        $groups = collect($machines)->groupBy(fn (array $m): string => strtoupper(trim((string) $m['merk'])) ?: 'M A K');
+        $merkOf = fn (array $m): string => strtoupper(trim((string) $m['merk'])) ?: 'M A K';
         // Machines in merk order, so each MERK header spans its own columns.
-        $machines = $groups->flatten(1)->values()->all();
+        $machines = collect($machines)->groupBy($merkOf)->flatten(1)->values()->all();
+        // More mesin than fit on the page go on in a next table; the TOTAL is in the last one.
+        $parts = \App\Support\PrintColumns::split($machines, 12);
         $mampuTotal = array_sum(array_map('floatval', $daya_mampu));
     @endphp
 
-    <div class="title">{{ $jenis->title() }}<br>BULAN {{ strtoupper($period_label) }}</div>
-    <div class="unit">{{ strtoupper($unit->name) }}</div>
+    @foreach ($parts as $machines)
+    @php
+        $isLast = $loop->last;
+        $groups = collect($machines)->groupBy($merkOf);
+    @endphp
+    <div class="title"@if (! $loop->first) style="page-break-before: always;"@endif>{{ $jenis->title() }}<br>BULAN {{ strtoupper($period_label) }}</div>
+    <div class="unit">{{ strtoupper($unit->name) }}@include('operasi.partials.lanjutan-mesin', ['parts' => $parts, 'part' => $machines])</div>
 
     <table class="sheet">
         <thead>
@@ -43,7 +50,9 @@
                 @foreach ($groups as $merk => $group)
                     <th colspan="{{ count($group) }}">{{ $merk }}</th>
                 @endforeach
-                <th rowspan="5" style="width: 13%;">{{ $isBeban ? 'JUM. '.strtoupper($unit->name) : 'TOTAL' }}</th>
+                @if ($isLast)
+                    <th rowspan="5" style="width: 13%;">{{ $isBeban ? 'JUM. '.strtoupper($unit->name) : 'TOTAL' }}</th>
+                @endif
             </tr>
             <tr>
                 <th class="k">TYPE</th>
@@ -75,7 +84,9 @@
                     @foreach ($machines as $machine)
                         <th class="mampu">{{ number_format((float) ($daya_mampu[$machine['id']] ?? 0), 0, ',', '.') }}</th>
                     @endforeach
-                    <th class="mampu">{{ number_format($mampuTotal, 0, ',', '.') }}</th>
+                    @if ($isLast)
+                        <th class="mampu">{{ number_format($mampuTotal, 0, ',', '.') }}</th>
+                    @endif
                 </tr>
             @endif
         </thead>
@@ -86,7 +97,9 @@
                     @foreach ($machines as $machine)
                         <td>{{ $fmt((float) ($readings[$machine['id']][$day] ?? 0)) }}</td>
                     @endforeach
-                    <td class="sum">{{ number_format($summary['by_day'][$day] ?? 0, $decimals, ',', '.') }}</td>
+                    @if ($isLast)
+                        <td class="sum">{{ number_format($summary['by_day'][$day] ?? 0, $decimals, ',', '.') }}</td>
+                    @endif
                 </tr>
             @endfor
             <tr class="jmh">
@@ -94,10 +107,13 @@
                 @foreach ($machines as $machine)
                     <td>{{ number_format($summary['by_machine'][$machine['id']] ?? 0, $decimals, ',', '.') }}</td>
                 @endforeach
-                <td>{{ number_format($summary['total'], $decimals, ',', '.') }}</td>
+                @if ($isLast)
+                    <td>{{ number_format($summary['total'], $decimals, ',', '.') }}</td>
+                @endif
             </tr>
         </tbody>
     </table>
+    @endforeach
 
     @if (filled($catatan))
         <div class="notes"><strong>Keterangan:</strong><br>{!! nl2br(e($catatan)) !!}</div>

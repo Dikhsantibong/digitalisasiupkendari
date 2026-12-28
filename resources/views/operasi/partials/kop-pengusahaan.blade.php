@@ -2,11 +2,12 @@
     Letterhead of every Operasi PDF: the PLN Nusantara Power logo
     (public/logo/sidebar-logo.png, inlined because dompdf cannot fetch URLs)
     and the three-line unit name, as on the field Excel sheets.
-    Params: $unit (App\Models\Unit).
+    Params: $unit (App\Models\Unit), $kopLogo (optional): the src of the logo
+    where the page itself embeds it (a report body keeps "/logo/…").
 --}}
 @php
     $kopLogoPath = public_path('logo/sidebar-logo.png');
-    $kopLogo = is_file($kopLogoPath) ? 'data:image/png;base64,'.base64_encode((string) file_get_contents($kopLogoPath)) : null;
+    $kopLogo ??= is_file($kopLogoPath) ? 'data:image/png;base64,'.base64_encode((string) file_get_contents($kopLogoPath)) : null;
 @endphp
 <table style="width: 100%; border-collapse: collapse; margin-bottom: 6px;">
     <tr>

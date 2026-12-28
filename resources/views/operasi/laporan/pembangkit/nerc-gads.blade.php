@@ -1,6 +1,7 @@
 {{--
     DATA - DATA OPERASI (NERC - GADS) (LaporanPembangkitPages::nercGads) and
-    the Keterangan of its terms. Params: $unit, $period_label, $rows, $totals.
+    the Keterangan of its terms. Params: $unit, $period_label, $rows, $totals,
+    $title (optional).
 --}}
 @php
     $n = fn (float $v, int $d = 2): string => $v == 0 ? '-' : number_format($v, $d, ',', '.');
@@ -31,10 +32,10 @@
 @endphp
 <!DOCTYPE html>
 <html lang="id">
-<head>@include('operasi.laporan.pembangkit.head', ['title' => 'NERC-GADS - '.$unit->name, 'fontSize' => 5.6])</head>
+<head>@include('operasi.laporan.pembangkit.head', ['title' => 'NERC-GADS - '.$unit->name, 'fontSize' => 5.4])<style>table.grid th, table.grid td { padding: 2px 1.4px; }</style></head>
 <body>
     @include('operasi.partials.kop-pengusahaan', ['unit' => $unit])
-    <div class="title">DATA - DATA OPERASI (NERC - GADS)</div>
+    <div class="title">{{ $title ?? 'DATA - DATA OPERASI (NERC - GADS)' }}</div>
     <div class="period">{{ strtoupper($unit->name) }} &bull; BULAN : {{ $period_label }}</div>
     <table class="grid">
         <thead>
@@ -89,7 +90,7 @@
             </tr>
         </tbody>
     </table>
-    <table style="width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 6.4px;">
+    <table style="width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 6.4px; page-break-inside: avoid;">
         <tr><td colspan="4" style="font-weight: bold; padding-bottom: 2px;">KETERANGAN :</td></tr>
         @foreach (array_chunk($legend, 2, true) as $pair)
             <tr>

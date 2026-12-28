@@ -158,7 +158,9 @@ abstract class TugController extends Controller
         );
 
         $pdfUnit = $this->displayUnitForPdf($induk, $ulLabel);
-        if (! $request->attributes->getBoolean('embedded_in_report')) {
+        if ($request->attributes->getBoolean('embedded_in_report')) {
+            $documents = $machines->values()->map(fn (Machine $machine, int $index): array => $this->document()->forReport($documents[$index], $machine))->all();
+        } else {
             $qr = app(SignatureQrService::class);
             $docKey = $this->document()->jenis() === TugJenis::Bbm ? 'tugbbm' : 'tugpelumas';
             $documents = array_map(function (array $doc) use ($qr, $docKey, $induk, $pdfUnit, $year, $month): array {
@@ -179,7 +181,6 @@ abstract class TugController extends Controller
             'unit' => $pdfUnit,
             'jenis' => $this->document()->jenis(),
             'documents' => $documents,
-            'logo' => $this->logo(),
         ])->setPaper('a4', 'portrait');
 
         $name = $request->boolean('all') ? 'Semua_Mesin' : str_replace(['#', ' '], ['', '_'], $machines->first()->name);
@@ -219,12 +220,5 @@ abstract class TugController extends Controller
             max(1, min(12, (int) ($request->integer('month') ?: $now->month))),
             max(2020, min(2100, (int) ($request->integer('year') ?: $now->year))),
         ];
-    }
-
-    private function logo(): ?string
-    {
-        $path = public_path('logo/sidebar-logo.png');
-
-        return is_file($path) ? 'data:image/png;base64,'.base64_encode((string) file_get_contents($path)) : null;
     }
 }

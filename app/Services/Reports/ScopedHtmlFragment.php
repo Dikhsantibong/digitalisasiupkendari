@@ -16,8 +16,8 @@ use App\Http\Controllers\Concerns\EmbedsReportLogo;
  */
 class ScopedHtmlFragment
 {
-    /** Logos the report PDF re-embeds from their `/logo/...` path. */
-    private const LOGOS = ['sidebar-logo.png', 'logo.png', 'mkp.jpg', 'k3.png'];
+    /** Letterhead pictures the report PDF re-embeds from their public path. */
+    private const LOGOS = ['logo/sidebar-logo.png', 'logo/logo.png', 'logo/mkp.jpg', 'logo/k3.png', 'images/laporan/pita-kop.png'];
 
     /** @var array<string, string>|null md5(base64 payload) => public path */
     private ?array $logoPaths = null;
@@ -74,8 +74,8 @@ class ScopedHtmlFragment
     private function unInlineLogos(string $html): string
     {
         $this->logoPaths ??= collect(self::LOGOS)
-            ->filter(fn (string $file): bool => is_file(public_path("logo/{$file}")))
-            ->mapWithKeys(fn (string $file): array => [md5(base64_encode((string) file_get_contents(public_path("logo/{$file}")))) => "/logo/{$file}"])
+            ->filter(fn (string $file): bool => is_file(public_path($file)))
+            ->mapWithKeys(fn (string $file): array => [md5(base64_encode((string) file_get_contents(public_path($file)))) => "/{$file}"])
             ->all();
 
         return (string) preg_replace_callback(

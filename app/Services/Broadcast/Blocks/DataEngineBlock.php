@@ -29,7 +29,7 @@ class DataEngineBlock implements BroadcastBlock
 
     public function description(): string
     {
-        return 'HOP, daya terpasang, DMN, DMP, beban, kVAR, cos φ, status tiap mesin pada jam data, total beban dan cadangan daya.';
+        return 'HOP, daya terpasang, DMN, DMN/SLO, DMP, beban, kVAR, cos φ, status tiap mesin pada jam data, total beban dan cadangan daya.';
     }
 
     public function render(BroadcastContext $context): string
@@ -50,9 +50,10 @@ class DataEngineBlock implements BroadcastBlock
 
         $texts = array_map(fn (array $machine): string => implode("\n", [
             "- {$machine['name']}:",
-            '  Daya Terpasang: '.$this->power($machine['capacity'], 2).' kW',
-            '  DMN: '.$this->power($machine['dmn'], 3),
-            '  DMP: '.$this->power($machine['dmp'], 3),
+            '  Daya Terpasang: '.$this->power($machine['capacity']),
+            '  DMN: '.$this->power($machine['dmn']),
+            '  DMN/SLO: '.$this->power($machine['dmn_slo']),
+            '  DMP: '.$this->power($machine['dmp']),
             '  Beban: '.$this->plain($machine['load']).' kW',
             '  kVAR: '.$this->plain($machine['kvar']),
             '  Cos φ: '.$this->plain($machine['cos_phi']),
@@ -69,14 +70,14 @@ class DataEngineBlock implements BroadcastBlock
         ]);
     }
 
-    /** A master figure as it stands there: 0.52 / 0.400 (MW), 1000 (kW). */
-    private function power(?float $value, int $decimals): string
+    /** A figure of Master Mesin with its unit: 1700 kW, or 0.400 MW for one that still holds MW. */
+    private function power(?float $value): string
     {
         if ($value === null) {
             return '-';
         }
 
-        return $value < EngineReport::MW_BELOW ? number_format($value, $decimals, '.', '') : $this->plain($value);
+        return $value > 0 && $value < EngineReport::MW_BELOW ? number_format($value, 3, '.', '').' MW' : $this->plain($value).' kW';
     }
 
     /** A reading as it was typed, without trailing zeros: 1300, 141.44, 0.95. */

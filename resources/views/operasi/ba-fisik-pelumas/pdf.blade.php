@@ -22,7 +22,7 @@
     </style>
 </head>
 <body>
-    @include('operasi.partials.kop-pengusahaan', ['unit' => $unit])
+    @include('operasi.partials.kop-pita', ['unitName' => $unit->name, 'kiri' => 14])
 
     @php
         $fmt = fn (?float $value): string => $value === null ? '' : rtrim(rtrim(number_format($value, 2, ',', '.'), '0'), ',');

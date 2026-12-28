@@ -101,6 +101,17 @@ abstract class TugDocument
     }
 
     /**
+     * The document as printed in the Laporan Operasi of the UL.
+     *
+     * @param  array<string, mixed>  $document  a {@see self::build()} document
+     * @return array<string, mixed>
+     */
+    public function forReport(array $document, Machine $machine): array
+    {
+        return $document;
+    }
+
+    /**
      * The saved header of the TUG, or one carried over from the machine's
      * previous TUG of the same jenis (pekerjaan, cost center, kode perkiraan)
      * dated the first day of the following month.

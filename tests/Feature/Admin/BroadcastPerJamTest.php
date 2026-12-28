@@ -118,6 +118,7 @@ class BroadcastPerJamTest extends TestCase
         $this->reading($this->first, '2026-12-25', '14:00', ['LOAD' => 300, 'KVAR' => 120.5, 'COS_PHI' => 0.95]);
         $this->reading($this->first, '2026-12-25', '13:00', ['LOAD' => 999]);
         $this->mark($this->second, '2026-12-24', MachineStatus::Rsh, ['01:00' => 'RSH'], 'Cadangan panas');
+        $this->second->update(['daya_mampu_slo_kw' => 900]);
 
         $this->assertSame(<<<'TEXT'
             Assalamu Alaikum Wr.Wb
@@ -129,9 +130,10 @@ class BroadcastPerJamTest extends TestCase
             PLTD Kolaka
             HOP: - hari
             - DAIHATSU #2:
-              Daya Terpasang: 0.52 kW
-              DMN: 0.400
-              DMP: 0.350
+              Daya Terpasang: 0.520 MW
+              DMN: 0.400 MW
+              DMN/SLO: -
+              DMP: 0.350 MW
               Beban: 300 kW
               kVAR: 120.5
               Cos φ: 0.95
@@ -140,8 +142,9 @@ class BroadcastPerJamTest extends TestCase
 
             - DAIHATSU #10:
               Daya Terpasang: 1000 kW
-              DMN: 850
-              DMP: 850
+              DMN: 850 kW
+              DMN/SLO: 900 kW
+              DMP: 850 kW
               Beban: - kW
               kVAR: -
               Cos φ: -
@@ -184,7 +187,7 @@ class BroadcastPerJamTest extends TestCase
         $text = $this->compose($this->kolaka, '2026-12-25', '14:00');
         $this->assertStringContainsString('Keterangan: Logsheet pukul 14.00 belum diisi', $text);
         $this->assertStringNotContainsString('kVAR: 5', $text);
-        $this->assertStringContainsString("DMN: -\n  DMP: -", $text);
+        $this->assertStringContainsString("DMN: -\n  DMN/SLO: -\n  DMP: -", $text);
         $this->assertStringContainsString("Total Beban: 0,00 kW\nCadangan Daya: - kW", $text);
     }
 

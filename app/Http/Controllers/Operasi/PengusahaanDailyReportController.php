@@ -20,6 +20,8 @@ use App\Models\Unit;
 use App\Services\ActivityLogger;
 use App\Services\Operasi\IkhtisarSentralSheet;
 use App\Services\Operasi\OperasiCalculator;
+use App\Services\Operasi\PelumasOpname;
+use App\Services\Operasi\PelumasPerJenis;
 use App\Services\Reports\UlReportScope;
 use App\Support\Indonesian;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -270,10 +272,19 @@ class PengusahaanDailyReportController extends Controller
 
         ['machines' => $machines, 'lubricants' => $lubricants, 'ikhtisar' => $merged, 'fuels' => $fuels] = UlReportScope::run(
             $induk,
-            function () use ($induk, $month, $year): array {
+            function () use ($request, $induk, $month, $year): array {
                 $machines = Machine::query()->where('unit_id', $induk->id)->where('is_active', true)->orderBy('name')->get(['id', 'name', 'fuel_type', 'capacity_kw']);
                 $lubricants = LubricantType::query()->where('unit_id', $induk->id)->where('is_active', true)->orderBy('sort_order')->orderBy('name')->get(['id', 'name', 'code', 'unit_of_measure']);
-                [$merged] = $this->figures($induk, $month, $year, $machines, $lubricants);
+                [$merged, , , $overrides] = $this->figures($induk, $month, $year, $machines, $lubricants);
+
+                // The Laporan Operasi also takes the operators' Opname Pelumas (PelumasOpname).
+                if ($request->attributes->getBoolean('embedded_in_report')) {
+                    $merged = $this->ikhtisarSheet->withOpname($merged, $overrides, $induk, $month, $year);
+                    if (isset($merged['mesins'][PelumasOpname::ALL_MACHINES])) {
+                        $machines->push((new Machine)->forceFill(['id' => PelumasOpname::ALL_MACHINES, 'name' => 'SEMUA MESIN (OPNAME)']));
+                    }
+                    [$merged, $lubricants] = app(PelumasPerJenis::class)->ikhtisar($merged, $lubricants);
+                }
 
                 return [
                     'machines' => $machines,

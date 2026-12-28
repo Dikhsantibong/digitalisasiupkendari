@@ -37,6 +37,12 @@
 @if (! $section['filled'])
     @include('k3.laporan.partials.no-data', ['message' => $emptyText ?? 'Belum diisi pada periode ini.'])
 @else
+    @if ($section['source'] !== null)
+        <table class="k3p-table k3p-source">
+            <tr><td>{!! $text($section['source']) !!}</td></tr>
+        </table>
+    @endif
+
     @if ($section['meta'] !== [])
         <table class="k3p-table k3p-meta">
             @foreach (array_chunk($section['meta'], 2, true) as $pair)

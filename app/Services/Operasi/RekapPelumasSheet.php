@@ -41,17 +41,19 @@ class RekapPelumasSheet
     public function __construct(private readonly PerincianPelumasSheet $perincian) {}
 
     /**
+     * @param  bool  $withOpname  see {@see PerincianPelumasSheet::build()}
      * @return array{
      *     lubricants: list<array{key: string, name: string, code: string|null, unit_label: string, unit_of_measure: string}>,
      *     machines: list<array{id: int, name: string, merk: string|null, type: string|null, serial_number: string|null}>,
      *     auto: array<string, mixed>,
      *     manual: array{alat_bantu: array<string, array<string, float>>, fisik: array<string, float>},
-     *     record: OperasiRekap|null
+     *     record: OperasiRekap|null,
+     *     from_opname: bool
      * }
      */
-    public function build(Unit $unit, int $month, int $year): array
+    public function build(Unit $unit, int $month, int $year, bool $withOpname = false): array
     {
-        $data = $this->perincian->build($unit, $month, $year, self::JENIS);
+        $data = $this->perincian->build($unit, $month, $year, self::JENIS, $withOpname);
         $data['manual'] = $this->sanitize($data['record']?->overrides ?? [], array_column($data['lubricants'], 'key'));
 
         return $data;

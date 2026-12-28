@@ -17,15 +17,16 @@ use Illuminate\Support\Carbon;
  * The figures of the Laporan Data Engine of a unit at an hour, once for both
  * forms it is sent in: the chat ({@see Blocks\DataEngineBlock}) and the picture
  * ({@see EngineCard}). HOP, then each active machine with its daya terpasang,
- * DMN and DMP (Master Mesin) and its beban, kVAR, cos φ, status and keterangan
+ * DMN, DMN/SLO and DMP (Master Mesin) and its beban, kVAR, cos φ, status and keterangan
  * at that hour (Logsheet), Total Beban and Cadangan Daya.
  *
  * Nothing is guessed: a value that is not in the Logsheet of that hour or not in
  * the master is null.
  *
  * @phpstan-type Reading array{beban?: float, kvar?: float, cos_phi?: float}
- * @phpstan-type EngineRow array{name: string, capacity: float|null, dmn: float|null, dmp: float|null, dmp_kw: float|null, load: float|null, kvar: float|null, cos_phi: float|null, status: string|null, note: string|null}
- * @phpstan-type Report array{hop: float|null, machines: list<EngineRow>, total_load: float, reserve: float|null}
+ * @phpstan-type EngineRow array{name: string, capacity: float|null, dmn: float|null, dmn_slo: float|null, dmp: float|null, dmp_kw: float|null, load: float|null, kvar: float|null, cos_phi: float|null, status: string|null, note: string|null}
+ * @phpstan-type Power array{installed: float|null, dmn: float|null, dmn_slo: float|null, dmp: float|null}
+ * @phpstan-type Report array{hop: float|null, machines: list<EngineRow>, total_load: float, reserve: float|null, power: Power}
  */
 class EngineReport
 {
@@ -37,7 +38,7 @@ class EngineReport
      */
     private const LOAD_CODES = ['LOAD', 'L01_BEBAN', 'BEBAN', 'CCR1_POWER_MW', 'MAK_BEBAN_L3'];
 
-    /** Master Mesin holds MW on many machines (1,70); below this a figure is MW. */
+    /** Master Mesin held MW on many machines (1,70) before 2026-12-28; below this a figure is MW. */
     public const MW_BELOW = 50;
 
     public function __construct(
@@ -74,6 +75,7 @@ class EngineReport
                 'name' => $machine->name,
                 'capacity' => self::figure($machine->capacity_kw),
                 'dmn' => self::figure($machine->daya_mampu_netto_kw),
+                'dmn_slo' => self::figure($machine->daya_mampu_slo_kw),
                 'dmp' => $supply,
                 'dmp_kw' => $supply === null ? null : $this->kilowatt($supply),
                 'load' => $load,
@@ -89,7 +91,25 @@ class EngineReport
             'machines' => $rows,
             'total_load' => $totalLoad,
             'reserve' => $ready === null ? null : max(0.0, $ready - $totalLoad),
+            'power' => [
+                'installed' => $this->total($rows, 'capacity'),
+                'dmn' => $this->total($rows, 'dmn'),
+                'dmn_slo' => $this->total($rows, 'dmn_slo'),
+                'dmp' => $this->total($rows, 'dmp'),
+            ],
         ];
+    }
+
+    /**
+     * A master figure of all machines together (kW); null as long as one of them has none.
+     *
+     * @param  list<EngineRow>  $rows
+     */
+    private function total(array $rows, string $field): ?float
+    {
+        $figures = array_column($rows, $field);
+
+        return $figures === [] || in_array(null, $figures, true) ? null : array_sum(array_map($this->kilowatt(...), $figures));
     }
 
     /**

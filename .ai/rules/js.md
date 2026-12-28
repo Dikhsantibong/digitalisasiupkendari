@@ -49,3 +49,6 @@ User (2026-12-26): the browser's own "site says:" box is not wanted anywhere. `l
 - `opensTab: true` when the yes opens a new tab (window.open), else the browser blocks it.
 - On the phone Back = Batal through `lib/screen-history.ts`.
 - Only `beforeunload` (closing or reloading the tab) stays the browser's own box; no page can replace it.
+
+## Shared code never imports a page (else that page is a 500 on refresh)
+`app.blade.php` preloads `resources/js/pages/{component}.tsx` with @vite, so every page needs its own entry in `public/build/manifest.json`. A page imported by a file outside `resources/js/pages` (components, layouts, lib) is merged into a shared chunk by the production build and loses that entry: clicking to it works, but opening or refreshing it gives a 500 "Unable to locate file in Vite manifest". `npm run dev` hides it. Put the shared part in `resources/js/components/**` and keep the page a thin wrapper with its `layout` (Rencana & Realisasi: `components/har/rencana-realisasi-page.tsx`, 2026-12-28). Guarded by tests/Feature/PageImportTest.php.

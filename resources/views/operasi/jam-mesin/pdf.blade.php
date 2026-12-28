@@ -24,19 +24,28 @@
     @include('operasi.partials.kop-pengusahaan', ['unit' => $unit])
 
     @php
-        $count = max(1, count($machines));
+        $allMachines = $machines;
+        // More mesin than fit on the page go on in a next table; the TOTAL is in the last one.
+        $parts = \App\Support\PrintColumns::split($machines, 12);
         $fmt = fn (float $value, bool $blank): string => $blank && $value == 0.0 ? '' : number_format($value, 2, ',', '.');
     @endphp
 
-    <div class="title">{{ $title }}<br>BULAN {{ strtoupper($period_label) }}</div>
-    <div class="unit">{{ strtoupper($unit->name) }}</div>
+    @foreach ($parts as $machines)
+    @php
+        $isLast = $loop->last;
+        $count = max(1, count($machines));
+    @endphp
+    <div class="title"@if (! $loop->first) style="page-break-before: always;"@endif>{{ $title }}<br>BULAN {{ strtoupper($period_label) }}</div>
+    <div class="unit">{{ strtoupper($unit->name) }}@include('operasi.partials.lanjutan-mesin', ['parts' => $parts, 'part' => $machines])</div>
 
     <table class="sheet">
         <thead>
             <tr>
                 <th class="k">MESIN</th>
                 <th colspan="{{ $count }}">M A K</th>
-                <th rowspan="5" class="sum" style="width: 13%;">TOTAL</th>
+                @if ($isLast)
+                    <th rowspan="5" class="sum" style="width: 13%;">TOTAL</th>
+                @endif
             </tr>
             <tr>
                 <th class="k">TYPE</th>
@@ -64,22 +73,21 @@
             </tr>
             <tr>
                 <th class="k">TGL.</th>
-                <th colspan="{{ $count + 1 }}"></th>
+                <th colspan="{{ $count + ($isLast ? 1 : 0) }}"></th>
             </tr>
         </thead>
         <tbody>
             @for ($day = 1; $day <= $days_in_month; $day++)
-                @php $dayTotal = 0; @endphp
+                @php $dayTotal = array_sum(array_map(fn (array $machine): float => (float) ($readings[$machine['id']][$day] ?? 0), $allMachines)); @endphp
                 <tr>
                     <td class="d">{{ $day }}</td>
                     @foreach ($machines as $machine)
-                        @php
-                            $value = (float) ($readings[$machine['id']][$day] ?? 0);
-                            $dayTotal += $value;
-                        @endphp
+                        @php $value = (float) ($readings[$machine['id']][$day] ?? 0); @endphp
                         <td class="{{ $value < 0 ? 'neg' : '' }}">{{ $fmt($value, $blank_zero) }}</td>
                     @endforeach
-                    <td class="sum {{ $dayTotal < 0 ? 'neg' : '' }}">{{ number_format($dayTotal, 2, ',', '.') }}</td>
+                    @if ($isLast)
+                        <td class="sum {{ $dayTotal < 0 ? 'neg' : '' }}">{{ number_format($dayTotal, 2, ',', '.') }}</td>
+                    @endif
                 </tr>
             @endfor
             <tr class="jmh">
@@ -87,10 +95,13 @@
                 @foreach ($machines as $machine)
                     <td>{{ number_format($totals_by_machine[$machine['id']] ?? 0, 2, ',', '.') }}</td>
                 @endforeach
-                <td>{{ number_format($grand_total, 2, ',', '.') }}</td>
+                @if ($isLast)
+                    <td>{{ number_format($grand_total, 2, ',', '.') }}</td>
+                @endif
             </tr>
         </tbody>
     </table>
+    @endforeach
 
     @if (filled($catatan ?? null))
         <div class="notes"><strong>Catatan:</strong><br>{!! nl2br(e($catatan)) !!}</div>

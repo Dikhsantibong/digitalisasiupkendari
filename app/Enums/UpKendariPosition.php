@@ -24,6 +24,19 @@ enum UpKendariPosition: string
     }
 
     /**
+     * The role of who holds the jabatan (user, 2026-12-28).
+     */
+    public function role(): RoleName
+    {
+        return match ($this) {
+            self::ProjectKoordinator => RoleName::ProjectKoordinatorUp,
+            self::AdminProject => RoleName::AdminProjectUp,
+            self::KoordinatorCbmPdm => RoleName::KoordinatorCbmPdmUp,
+            self::OfficerCbmPdm => RoleName::OfficerCbmPdmUp,
+        };
+    }
+
+    /**
      * The divisi (work_modules.code) of the jabatan; the Project team has none.
      */
     public function division(): ?string

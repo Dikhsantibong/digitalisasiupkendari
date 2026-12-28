@@ -3,6 +3,7 @@
 namespace App\Services\Operasi;
 
 use App\Enums\TugJenis;
+use App\Models\LubricantType;
 use App\Models\Machine;
 use App\Models\OperasiPemakaianPelumas;
 use App\Models\Unit;
@@ -34,6 +35,22 @@ class TugPelumasDocument extends TugDocument
             ])
             ->values()
             ->all();
+    }
+
+    /**
+     * In a UL report a jenis pelumas without mesin in the master belongs to the
+     * mesin of every unit: keep those of the mesin's own unit, and any other
+     * that has pemakaian on this mesin.
+     */
+    public function forReport(array $document, Machine $machine): array
+    {
+        $own = LubricantType::query()->whereIn('unit_id', [$machine->unit_id])->pluck('id')->all();
+        $document['columns'] = array_values(array_filter(
+            $document['columns'],
+            fn (array $column): bool => in_array((int) $column['key'], $own, true) || $document['totals'][$column['key']] > 0,
+        ));
+
+        return $document;
     }
 
     protected function source(Unit $unit, Machine $machine, int $month, int $year): array

@@ -29,54 +29,68 @@
     </table>
     @php
         $fmt = fn (float $value): string => $value == 0.0 ? '-' : ($value < 0 ? '('.number_format(abs($value), 0, ',', '.').')' : number_format($value, 0, ',', '.'));
-        $roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
+        $roman = fn (int $number): string => str_repeat('X', intdiv($number, 10)).['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'][$number % 10];
+        // The columns in print order: the mesin of a merk, then its JUMLAH.
+        $columns = [];
+        $no = 0;
+        foreach ($groups as $index => $group) {
+            foreach ($group['machines'] as $machine) {
+                $columns[] = ['group' => $index, 'machine' => $machine, 'no' => ++$no];
+            }
+            $columns[] = ['group' => $index, 'machine' => null, 'no' => $roman($index + 1)];
+        }
+        // More columns than fit on the page go on in a next table; the TOTAL KWH is in the last one.
+        $parts = \App\Support\PrintColumns::split($columns, 15);
     @endphp
 
-    <div class="title">{{ $heading }}<br>BULAN {{ strtoupper($period_label) }}</div>
-    <div class="unit">{{ strtoupper($unit->name) }}</div>
+    @foreach ($parts as $part)
+    @php
+        $isLast = $loop->last;
+        $machines = array_values(array_filter(array_column($part, 'machine')));
+        $numbers = array_filter(array_column($part, 'no'), 'is_int');
+    @endphp
+    <div class="title"@if (! $loop->first) style="page-break-before: always;"@endif>{{ $heading }}<br>BULAN {{ strtoupper($period_label) }}</div>
+    <div class="unit">{{ strtoupper($unit->name) }}@if (count($parts) > 1 && $numbers !== []) &mdash; NO. UNIT {{ min($numbers) }} S.D. {{ max($numbers) }} DARI {{ $no }}@endif</div>
 
     <table class="sheet">
         <thead>
             <tr>
                 <th class="k">MERK</th>
-                @foreach ($groups as $group)
-                    <th colspan="{{ count($group['machines']) }}">{{ implode(' ', str_split($group['merk'])) }}</th>
-                    <th rowspan="4" class="sum">JUMLAH<br>{{ $group['merk'] }}</th>
+                @foreach (collect($part)->groupBy('group') as $index => $ofGroup)
+                    @php $span = $ofGroup->whereNotNull('machine')->count(); @endphp
+                    @if ($span > 0)
+                        <th colspan="{{ $span }}">{{ implode(' ', str_split($groups[$index]['merk'])) }}</th>
+                    @endif
+                    @if ($span < $ofGroup->count())
+                        <th rowspan="4" class="sum">JUMLAH<br>{{ $groups[$index]['merk'] }}</th>
+                    @endif
                 @endforeach
-                <th rowspan="5" class="sum" style="width: 10%;">TOTAL KWH<br>{{ strtoupper($unit->name) }}</th>
+                @if ($isLast)
+                    <th rowspan="5" class="sum" style="width: 10%;">TOTAL KWH<br>{{ strtoupper($unit->name) }}</th>
+                @endif
             </tr>
             <tr>
                 <th class="k">TYPE</th>
-                @foreach ($groups as $group)
-                    @foreach ($group['machines'] as $machine)
-                        <th>{{ $machine['type'] ?: '-' }}</th>
-                    @endforeach
+                @foreach ($machines as $machine)
+                    <th>{{ $machine['type'] ?: '-' }}</th>
                 @endforeach
             </tr>
             <tr>
                 <th class="k">NO. SERI</th>
-                @foreach ($groups as $group)
-                    @foreach ($group['machines'] as $machine)
-                        <th>{{ $machine['serial_number'] ?: '-' }}</th>
-                    @endforeach
+                @foreach ($machines as $machine)
+                    <th>{{ $machine['serial_number'] ?: '-' }}</th>
                 @endforeach
             </tr>
             <tr>
                 <th class="k">UNIT</th>
-                @foreach ($groups as $group)
-                    @foreach ($group['machines'] as $machine)
-                        <th>{{ $machine['name'] }}</th>
-                    @endforeach
+                @foreach ($machines as $machine)
+                    <th>{{ $machine['name'] }}</th>
                 @endforeach
             </tr>
             <tr>
                 <th class="k">NO. UNIT</th>
-                @php $no = 0; @endphp
-                @foreach ($groups as $index => $group)
-                    @foreach ($group['machines'] as $machine)
-                        <th>{{ ++$no }}</th>
-                    @endforeach
-                    <th class="sum">{{ $roman[$index] ?? $index + 1 }}</th>
+                @foreach ($part as $column)
+                    <th class="{{ $column['machine'] === null ? 'sum' : '' }}">{{ $column['no'] }}</th>
                 @endforeach
             </tr>
         </thead>
@@ -84,27 +98,30 @@
             @for ($day = 1; $day <= $days_in_month; $day++)
                 <tr>
                     <td class="d">{{ $day }}</td>
-                    @foreach ($groups as $group)
-                        @foreach ($group['machines'] as $machine)
-                            @php $value = (float) ($values[$machine['id']][$day] ?? 0); @endphp
+                    @foreach ($part as $column)
+                        @if ($column['machine'] === null)
+                            <td class="sum">{{ $fmt($groups[$column['group']]['totals_by_day'][$day]) }}</td>
+                        @else
+                            @php $value = (float) ($values[$column['machine']['id']][$day] ?? 0); @endphp
                             <td class="{{ $value < 0 ? 'neg' : '' }}">{{ $fmt($value) }}</td>
-                        @endforeach
-                        <td class="sum">{{ $fmt($group['totals_by_day'][$day]) }}</td>
+                        @endif
                     @endforeach
-                    <td class="sum">{{ number_format($totals_by_day[$day], 1, ',', '.') }}</td>
+                    @if ($isLast)
+                        <td class="sum">{{ number_format($totals_by_day[$day], 1, ',', '.') }}</td>
+                    @endif
                 </tr>
             @endfor
             <tr class="jmh">
                 <td class="d">JMH</td>
-                @foreach ($groups as $group)
-                    @foreach ($group['machines'] as $machine)
-                        <td>{{ $fmt($totals_by_machine[$machine['id']] ?? 0) }}</td>
-                    @endforeach
-                    <td>{{ $fmt($group['total']) }}</td>
+                @foreach ($part as $column)
+                    <td>{{ $fmt($column['machine'] === null ? $groups[$column['group']]['total'] : ($totals_by_machine[$column['machine']['id']] ?? 0)) }}</td>
                 @endforeach
-                <td>{{ number_format($grand_total, 1, ',', '.') }}</td>
+                @if ($isLast)
+                    <td>{{ number_format($grand_total, 1, ',', '.') }}</td>
+                @endif
             </tr>
         </tbody>
     </table>
+    @endforeach
 </body>
 </html>

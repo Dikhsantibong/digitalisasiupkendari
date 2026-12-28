@@ -32,7 +32,11 @@ class InventarisMesinSheet
     public function build(Unit $unit, int $month, int $year): array
     {
         $machines = Machine::query()->where('unit_id', $unit->id)->where('is_active', true)->orderBy('name')->get();
-        $refs = array_map(fn (Machine $m): array => ['id' => $m->id, 'capacity_kw' => $m->capacity_kw === null ? null : (float) $m->capacity_kw], $machines->all());
+        $refs = array_map(fn (Machine $m): array => [
+            'id' => $m->id,
+            'capacity_kw' => $m->capacity_kw === null ? null : (float) $m->capacity_kw,
+            'daya_mampu' => $m->daya_mampu_netto_kw === null ? null : (float) $m->daya_mampu_netto_kw,
+        ], $machines->all());
         $mampu = $this->mesin->dayaMampu($unit, $month, $year, $refs);
         $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
         $beban = $this->mesin->summarize(MesinHarianJenis::BebanTinggi, $this->mesin->bebanTertinggi($unit, $month, $year, $refs), $refs, $daysInMonth)['by_machine'];

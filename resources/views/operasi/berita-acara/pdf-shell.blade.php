@@ -7,6 +7,7 @@
 @page {
     margin: {{ $margin_top ?? 15 }}mm {{ $margin_right ?? 15 }}mm {{ $margin_bottom ?? 15 }}mm {{ $margin_left ?? 15 }}mm;
 }
+.kop-pita-gambar { margin-left: -{{ $margin_left ?? 15 }}mm !important; }
 body {
     line-height: {{ $line_spacing ?? '1.15' }};
 }

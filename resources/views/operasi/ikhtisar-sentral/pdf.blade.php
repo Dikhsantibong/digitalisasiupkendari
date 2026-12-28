@@ -100,6 +100,7 @@
         </tbody>
     </table>
 
+    <div style="page-break-inside: avoid;">
     <div class="sub">Persediaan bahan bakar &amp; pelumas</div>
     <table class="sheet">
         <thead>
@@ -127,5 +128,6 @@
             @endforeach
         </tbody>
     </table>
+    </div>
 </body>
 </html>

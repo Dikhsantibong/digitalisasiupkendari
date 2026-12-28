@@ -32,7 +32,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $generator_volt
  * @property string|null $generator_kva
  * @property string|null $generator_cos_phi
- * @property string|null $capacity_kw
+ * @property string|null $capacity_kw Daya terpasang (kW)
  * @property int|null $tahun_operasi Tahun awal operasi (Data Pembangkit)
  * @property string|null $trafo_merk Trafo step up
  * @property string|null $trafo_tegangan Trafo step up HV/LV (kV), e.g. "20/6,3"
@@ -41,6 +41,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $tegangan_jaringan TM / TR / TT
  * @property string|null $daya_mampu_gross_kw
  * @property string|null $daya_mampu_netto_kw Daya mampu netto (DMN)
+ * @property string|null $daya_mampu_slo_kw Daya mampu netto in the Sertifikat Laik Operasi (DMN/SLO)
  * @property string|null $daya_mampu_pasok_kw Daya mampu pasok (DMP); null = same as DMN
  * @property string|null $status_pembangkit e.g. NO, MOH, PO, MB
  * @property Carbon|null $slo_expired_at
@@ -85,6 +86,7 @@ use Illuminate\Support\Carbon;
     'capacity_kw',
     'daya_mampu_gross_kw',
     'daya_mampu_netto_kw',
+    'daya_mampu_slo_kw',
     'daya_mampu_pasok_kw',
     'status_pembangkit',
     'slo_expired_at',
@@ -112,6 +114,7 @@ class Machine extends Model
             'trafo_kapasitas_kva' => 'decimal:2',
             'daya_mampu_gross_kw' => 'decimal:2',
             'daya_mampu_netto_kw' => 'decimal:2',
+            'daya_mampu_slo_kw' => 'decimal:3',
             'daya_mampu_pasok_kw' => 'decimal:3',
             'slo_expired_at' => 'date',
             'generator_volt' => 'integer',

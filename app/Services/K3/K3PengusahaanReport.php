@@ -3,6 +3,7 @@
 namespace App\Services\K3;
 
 use App\Http\Controllers\PublicMediaController;
+use App\Models\EquipmentCertificate;
 use App\Models\Holiday;
 use App\Models\K3PengusahaanAlatTanggapDarurat;
 use App\Models\K3PengusahaanAparApab;
@@ -41,7 +42,8 @@ use Illuminate\Support\Str;
  * a unit and month (pages/pengusahaan/k3), in the order of the menu, each as a
  * generic table section that the report body (Blade), the PDF of its own menu
  * and the spreadsheet grid render. Titles, columns, row order and the document
- * box follow the input page; nothing is printed that the page does not store.
+ * box follow the input page. A month the page has not saved prints what the
+ * page draws on instead ({@see K3PengusahaanSheetSource}) and says so.
  *
  * Section shape: key, no, title, number (document no.), orientation, period
  * (line under the title, null = the month), document (label => value lines of
@@ -49,7 +51,9 @@ use Illuminate\Support\Str;
  * document box), meta (label => value lines above the table), head & rows (rows
  * of cells {t: text, c: colspan, r: rowspan, a: l|c|r, b: bold, s: section row,
  * i: italic, red: day off, fill: rencana|realisasi|progres mark, bad: warning
- * text}), filled (whether the form was filled), note (Catatan) and photos (URLs).
+ * text}), filled (whether the sheet has something to print), status (its line in
+ * the Daftar Isi), source (where rows come from that the page has not saved,
+ * null = the page itself), note (Catatan) and photos (URLs).
  */
 class K3PengusahaanReport
 {
@@ -85,6 +89,16 @@ class K3PengusahaanReport
     private array $sundays = [];
 
     /**
+     * The sheet being built when it was not saved on its page: the header with
+     * its items, or the rows themselves.
+     *
+     * @var Model|Collection<int, Model>|null
+     */
+    private Model|Collection|null $draft = null;
+
+    public function __construct(private readonly K3PengusahaanSheetSource $source) {}
+
+    /**
      * @return list<array<string, mixed>>
      */
     public function sections(Unit $unit, int $month, int $year): array
@@ -104,6 +118,41 @@ class K3PengusahaanReport
      */
     public function sheet(string $key, Unit $unit, int $month, int $year, ?string $periode = null): array
     {
+        $sheet = $this->build($key, $unit, $month, $year, $periode);
+        if ($sheet['filled']) {
+            return $sheet;
+        }
+
+        $draft = $this->source->sameMonth($key, $unit, $month, $year, $periode);
+        if ($draft !== null) {
+            return [...$this->build($key, $unit, $month, $year, $periode, $draft), 'source' => $this->source->sameMonthNote($key, $unit, $month, $year)];
+        }
+
+        $unsaved = 'Lembar '.($key === 'evaluasi-pengujian' ? "tahun {$year}" : $this->monthName($month, $year)).' belum disimpan di menu input.';
+        $last = $this->source->lastSaved($key, $unit, $month, $year, $periode);
+        if ($last !== null) {
+            $sheet = $this->build($key, $unit, $last[0], $last[1], $periode);
+            $label = $this->monthName($last[0], $last[1]);
+
+            return [...$sheet, 'period' => $sheet['period'] ?? $this->monthLabel($last[0], $last[1]), 'status' => "Data {$label}", 'source' => "{$unsaved} Yang tercetak adalah data terakhir, {$label}."];
+        }
+
+        $list = $this->source->list($key, $unit, $month, $year);
+
+        return $list === null
+            ? $sheet
+            : [...$this->build($key, $unit, $month, $year, $periode, $list), 'status' => 'Belum diperiksa', 'source' => "{$unsaved} Yang tercetak baru daftarnya, hasilnya masih kosong."];
+    }
+
+    /**
+     * The sheet of exactly this month: as saved on its page, or from `$draft`.
+     *
+     * @param  Model|Collection<int, Model>|null  $draft
+     * @return array<string, mixed>
+     */
+    private function build(string $key, Unit $unit, int $month, int $year, ?string $periode, Model|Collection|null $draft = null): array
+    {
+        $this->draft = $draft;
         $this->days = (int) Carbon::create($year, $month, 1)->daysInMonth;
         $this->sundays = array_values(array_filter(range(1, $this->days), fn (int $d): bool => Carbon::create($year, $month, $d)->isSunday()));
 
@@ -136,7 +185,7 @@ class K3PengusahaanReport
     /** @return array<string, mixed> */
     private function timeFrame(Unit $unit, int $month, int $year): array
     {
-        $items = K3PengusahaanTimeFrame::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)
+        $items = $this->draftRows() ?? K3PengusahaanTimeFrame::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)
             ->orderBy('unit_id')->orderBy('sort_order')->orderBy('id')->get();
         $numbers = $this->numbers($items);
         // Red days as on the page: Sundays and the national holidays.
@@ -205,9 +254,13 @@ class K3PengusahaanReport
     private function jamKerja(Unit $unit, int $month, int $year): array
     {
         $query = K3PengusahaanJamKerja::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month);
-        $record = UlReportScope::first(clone $query);
+        $record = $this->draftRecord() ?? UlReportScope::first(clone $query);
         /** @var Collection<int, K3PengusahaanJamKerja> $records  one per unit of the UL until the page is saved again */
-        $records = $record === null ? collect() : $query->get();
+        $records = match (true) {
+            $record === null => collect(),
+            $this->draft !== null => collect([$record]),
+            default => $query->get(),
+        };
         $groups = ['tetap' => 'Tetap', 'tetap_shift' => 'Tetap (Shift)', 'tidak_tetap' => 'Tidak Tetap', 'tidak_tetap_shift' => 'Tidak Tetap (Shift)'];
 
         $value = fn (string $field): string => $this->num($record?->getAttribute($field));
@@ -259,7 +312,7 @@ class K3PengusahaanReport
     /** @return array<string, mixed> */
     private function jamKerjaBulanan(Unit $unit, int $month, int $year): array
     {
-        $record = UlReportScope::first(K3PengusahaanJamKerjaBulanan::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month));
+        $record = $this->draftRecord() ?? UlReportScope::first(K3PengusahaanJamKerjaBulanan::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month));
         $lines = [
             ['Jam Kerja Komulatif Bulan Lalu', 'jam_kerja_komulatif_bulan_lalu', 'Jam Kerja Karyawan'],
             ['Karyawan Tetap', 'karyawan_tetap', 'Karyawan'],
@@ -379,7 +432,7 @@ class K3PengusahaanReport
     /** @return array<string, mixed> */
     private function emergencyFacility(Unit $unit, int $month, int $year, ?string $periode = null): array
     {
-        $items = K3PengusahaanEmergencyFacility::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)
+        $items = $this->draftRows() ?? K3PengusahaanEmergencyFacility::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)
             ->when($periode !== null, fn ($query) => $query->where('periode', $periode))
             ->orderByRaw("CASE periode WHEN 'M1' THEN 1 WHEN 'M2' THEN 2 WHEN 'M3' THEN 3 WHEN 'M4' THEN 4 ELSE 5 END")
             ->orderBy('unit_id')->orderBy('sort_order')->orderBy('no_urut')->get();
@@ -619,10 +672,10 @@ class K3PengusahaanReport
     /** @return array<string, mixed> */
     private function certificates(Unit $unit, int $month, int $year): array
     {
-        $items = K3PengusahaanCertificate::query()->with('category')->where('unit_id', $unit->id)->orderBy('jenis')->orderBy('id')->get();
+        $items = $this->draftRows() ?? K3PengusahaanCertificate::query()->with('category')->where('unit_id', $unit->id)->orderBy('jenis')->orderBy('id')->get();
         // The list is not kept per month: the status is the one at the end of the report month (today at the latest).
         $statusDate = Carbon::create($year, $month, 1)->endOfMonth()->startOfDay()->min(Carbon::today());
-        $rows = $items->values()->map(function (K3PengusahaanCertificate $it, int $i) use ($statusDate): array {
+        $rows = $items->values()->map(function (K3PengusahaanCertificate|EquipmentCertificate $it, int $i) use ($statusDate): array {
             $status = match (true) {
                 $it->ijin_awal_tanggal === null && $it->uji_terakhir_tanggal === null && $it->uji_ulang_tanggal === null => 'BELUM',
                 $it->uji_ulang_tanggal !== null && Carbon::parse($it->uji_ulang_tanggal)->lt($statusDate) => 'EXPIRED',
@@ -658,7 +711,7 @@ class K3PengusahaanReport
     /** @return array<string, mixed> */
     private function metodePengujian(Unit $unit, int $month, int $year): array
     {
-        $items = K3PengusahaanMetodePengujian::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)
+        $items = $this->draftRows() ?? K3PengusahaanMetodePengujian::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)
             ->orderBy('sort_order')->orderBy('id')->get();
         $meta = UlReportScope::first(K3PengusahaanMetodePengujianMeta::query()->where('unit_id', $unit->id)->where('year', $year)->where('month', $month));
         $tests = ['uji_visual' => 'Uji Visual', 'uji_fungsi' => 'Uji Fungsi', 'uji_beban' => 'Uji Beban', 'uji_hydro' => 'Uji Hydro', 'ndt' => 'NDT', 'uji_ultrasonic_thickness' => 'Uji Ultrasonic Thickness', 'uji_ketahanan' => 'Uji Ketahanan'];
@@ -683,7 +736,7 @@ class K3PengusahaanReport
     /** @return array<string, mixed> */
     private function evaluasiPengujian(Unit $unit, int $year): array
     {
-        $items = K3PengusahaanEvaluasiPengujian::query()->where('unit_id', $unit->id)->where('year', $year)->orderBy('sort_order')->orderBy('id')->get();
+        $items = $this->draftRows() ?? K3PengusahaanEvaluasiPengujian::query()->where('unit_id', $unit->id)->where('year', $year)->orderBy('sort_order')->orderBy('id')->get();
         $meta = UlReportScope::first(K3PengusahaanEvaluasiPengujianMeta::query()->where('unit_id', $unit->id)->where('year', $year));
         $numbers = $this->numbers($items);
         $rows = $items->values()->map(function ($it, int $i) use ($numbers): array {
@@ -760,6 +813,8 @@ class K3PengusahaanReport
             'head' => $head,
             'rows' => $rows,
             'filled' => $filled,
+            'status' => $filled ? 'Terisi' : 'Belum diisi',
+            'source' => null,
             'note' => $note !== null && trim($note) !== '' ? trim($note) : null,
             'photos' => $photos,
         ];
@@ -804,7 +859,18 @@ class K3PengusahaanReport
      */
     private function record(string $model, Unit $unit, int $month, int $year): ?Model
     {
-        return UlReportScope::first($model::query()->with('items')->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->latest('id'));
+        return $this->draftRecord() ?? UlReportScope::first($model::query()->with('items')->where('unit_id', $unit->id)->where('year', $year)->where('month', $month)->latest('id'));
+    }
+
+    private function draftRecord(): ?Model
+    {
+        return $this->draft instanceof Model ? $this->draft : null;
+    }
+
+    /** @return Collection<int, Model>|null */
+    private function draftRows(): ?Collection
+    {
+        return $this->draft instanceof Collection ? $this->draft : null;
     }
 
     /**
@@ -847,7 +913,12 @@ class K3PengusahaanReport
 
     private function monthLabel(int $month, int $year): string
     {
-        return 'BULAN '.mb_strtoupper(Indonesian::monthName($month)).' '.$year;
+        return 'BULAN '.mb_strtoupper($this->monthName($month, $year));
+    }
+
+    private function monthName(int $month, int $year): string
+    {
+        return Indonesian::monthName($month).' '.$year;
     }
 
     private function text(mixed $value, string $empty = '-'): string

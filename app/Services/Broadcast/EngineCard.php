@@ -15,9 +15,10 @@ use Illuminate\Support\Carbon;
  * picture sent again later still shows the same figures.
  *
  * @phpstan-import-type EngineRow from EngineReport
+ * @phpstan-import-type Power from EngineReport
  * @phpstan-import-type Weather from UnitWeather
  *
- * @phpstan-type Card array{unit: string, date: string, slot: string, hop: float|int|null, machines: list<EngineRow>, total_load: float|int, reserve: float|int|null, weather: Weather|null}
+ * @phpstan-type Card array{unit: string, date: string, slot: string, hop: float|int|null, machines: list<EngineRow>, total_load: float|int, reserve: float|int|null, power?: Power, weather: Weather|null}
  */
 class EngineCard
 {

@@ -22,6 +22,7 @@
         .sheet tr.period td { background: #f4f8fb; text-align: left; font-weight: bold; font-style: italic; }
         .sheet tr.jml td { background: #e6eef5; font-weight: bold; }
         .sheet tr.ttl td { background: #cfe1ee; font-weight: bold; }
+        .sheet.dense th, .sheet.dense td { font-size: 6px; padding: 1.5px 1px; }
         .recap { width: 50%; margin-top: 6px; }
         .recap th, .recap td { border: 0.6px solid #555; padding: 2px 4px; font-size: 8px; }
         .recap th { background: #e6eef5; text-align: left; }
@@ -48,7 +49,7 @@
     <div class="sub">{{ $unit->name }} — {{ $period_label }}</div>
 
     @forelse ($chunks as $chunk)
-        <table class="sheet">
+        <table class="sheet{{ collect($chunk)->sum(fn ($l) => count($l['machines']) + 1) > 24 ? ' dense' : '' }}">
             <thead>
                 <tr>
                     <th rowspan="2" style="width: 22px;">TGL</th>
@@ -136,6 +137,14 @@
                 </tr>
             </tbody>
         </table>
+    @endif
+
+    @if ($used_only ?? false)
+        <div class="notes">Hanya mesin dengan pemakaian pada bulan ini yang dicetak.</div>
+    @endif
+
+    @if ($from_opname ?? false)
+        <div class="notes">{{ \App\Services\Operasi\PelumasOpname::NOTE }}</div>
     @endif
 
     @if (filled($catatan))

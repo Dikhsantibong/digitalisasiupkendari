@@ -1,8 +1,9 @@
 @php
     /**
      * Laporan Operasi: sampul, daftar isi (no Lembar Pengesahan — user
-     * 2026-12-22; the approvals stay in the report workflow), then every chapter of OperasiPengusahaanBook in the unit's
-     * filing order. Each part is one `.op-p-section` block (with
+     * 2026-12-22; the approvals stay in the report workflow), then every chapter of OperasiPengusahaanBook in the
+     * order of the unit's Daftar Isi (user 2026-12-28: kop, "HAL." on the right, SAMPUL I and DAFTAR ISI II, page 1 =
+     * the first chapter). Each part is one `.op-p-section` block (with
      * `.op-p-landscape` when it prints landscape); the PDF export renders them
      * in order and merges the portrait and landscape pages
      * (OrientationPdfMerger::renderSections), filling the Daftar Isi page numbers.
@@ -31,12 +32,14 @@
 <div class="page-break"></div>
 
 <div class="op-p-section" id="bab-daftar-isi">
-    <div class="op-p-toc-title">DAFTAR ISI<br><span>{{ strtoupper($unit['name'] ?? '') }} &bull; {{ strtoupper($period['label'] ?? '') }}</span></div>
+    @include('operasi.partials.kop-pengusahaan', ['unit' => (object) ['name' => $unit['name'] ?? ''], 'kopLogo' => '/logo/sidebar-logo.png'])
+    <div class="op-p-toc-title">DAFTAR ISI</div>
     <table class="op-p-toc">
-        <tr class="head"><td class="n">No.</td><td>Uraian</td><td class="pg">Halaman</td></tr>
+        <tr class="head"><td></td><td class="pg">HAL.</td></tr>
+        <tr><td>SAMPUL</td><td class="pg">I</td></tr>
+        <tr><td>DAFTAR ISI</td><td class="pg">II</td></tr>
         @foreach ($chapters as $chapter)
             <tr>
-                <td class="n">{{ $chapter['no'] }}</td>
                 <td>{{ $chapter['title'] }}</td>
                 <td class="pg"><a href="#{{ $chapter['parts'][0]['id'] }}">…</a></td>
             </tr>

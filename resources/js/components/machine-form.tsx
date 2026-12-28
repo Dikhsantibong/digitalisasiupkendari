@@ -136,7 +136,8 @@ export function MachineForm({ action, machine, options, submitLabel }: Props) {
                             </FormField>
 
                             <FormField
-                                label="Kapasitas (kW)"
+                                label="Daya Terpasang (kW)"
+                                hint="Isi dalam kW: 2,544 MW ditulis 2544"
                                 htmlFor="capacity_kw"
                                 error={errors.capacity_kw}
                             >
@@ -492,6 +493,24 @@ export function MachineForm({ action, machine, options, submitLabel }: Props) {
                                     min="0"
                                     defaultValue={
                                         machine?.daya_mampu_netto_kw ?? ''
+                                    }
+                                    autoComplete="off"
+                                />
+                            </FormField>
+                            <FormField
+                                label="DMN / SLO (kW)"
+                                htmlFor="daya_mampu_slo_kw"
+                                hint="Daya mampu netto pada Sertifikat Laik Operasi"
+                                error={errors.daya_mampu_slo_kw}
+                            >
+                                <Input
+                                    id="daya_mampu_slo_kw"
+                                    name="daya_mampu_slo_kw"
+                                    type="number"
+                                    step="any"
+                                    min="0"
+                                    defaultValue={
+                                        machine?.daya_mampu_slo_kw ?? ''
                                     }
                                     autoComplete="off"
                                 />

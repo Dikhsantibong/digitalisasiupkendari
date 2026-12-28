@@ -80,6 +80,16 @@ trait EmbedsReportLogo
             );
         }
 
+        // The ribbon of the Berita Acara & TUG 9 letterhead (operasi.partials.kop-pita).
+        $ribbonPath = public_path('images/laporan/pita-kop.png');
+        if (is_file($ribbonPath)) {
+            $html = SafeRegex::replace(
+                '#src=(["\'])(?!data:)[^"\']*images/laporan/pita-kop\.png\1#i',
+                'src="data:image/png;base64,'.base64_encode((string) file_get_contents($ribbonPath)).'"',
+                $html,
+            );
+        }
+
         // The cover artwork of the Laporan Operasi, Pemeliharaan & K3.
         $html = self::withCurrentCover($html);
         $coverPath = public_path(self::COVER_ARTWORK);

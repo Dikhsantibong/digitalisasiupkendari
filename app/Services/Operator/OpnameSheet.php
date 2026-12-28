@@ -304,6 +304,47 @@ class OpnameSheet
      */
     public function pelumasUsage(Unit $unit, int $month, int $year): array
     {
+        $usage = [];
+        foreach ($this->pelumasStands($unit, $month, $year) as $id => $stand) {
+            foreach ($stand['days'] as $day => $subtotal) {
+                $amount = $stand['is_stock'] ? -$subtotal : $subtotal;
+                if ($amount > 0) {
+                    $usage[$id][$day] = $amount;
+                }
+            }
+        }
+
+        return $usage;
+    }
+
+    /**
+     * The saldo awal (stand awal of the month's first opname) and penerimaan
+     * (the rises) of each jenis pelumas whose stand is the stock — a counter
+     * says nothing about the stock and is left out.
+     *
+     * @return array<int, array{awal: float, penerimaan: array<int, float>}> by lubricant id, in the satuan of the jenis pelumas
+     */
+    public function pelumasStock(Unit $unit, int $month, int $year): array
+    {
+        $stock = [];
+        foreach ($this->pelumasStands($unit, $month, $year) as $id => $stand) {
+            if ($stand['is_stock'] && $stand['awal'] !== null) {
+                $stock[$id] = ['awal' => $stand['awal'], 'penerimaan' => array_filter($stand['days'], fn (float $subtotal): bool => $subtotal > 0)];
+            }
+        }
+
+        return $stock;
+    }
+
+    /**
+     * Per jenis pelumas the sub total of each opname day of the month, the
+     * month's first stand awal and whether the stand is the stock (it went down
+     * at least once in this or the two months before).
+     *
+     * @return array<int, array{is_stock: bool, awal: float|null, days: array<int, float>}> by lubricant id
+     */
+    private function pelumasStands(Unit $unit, int $month, int $year): array
+    {
         $sections = $this->sections($unit, OpnameJenis::Pelumas);
         $start = Carbon::create($year, $month, 1);
         $bulan = $start->format('Y-m');
@@ -314,30 +355,35 @@ class OpnameSheet
             ->orderBy('tanggal')->get();
 
         $subtotals = [];
+        $awal = [];
         // In a report per UL the units each have their own opname; a stand is only carried within its unit.
         foreach ($records->groupBy('unit_id') as $sheets) {
             $previous = [];
             foreach ($sheets as $sheet) {
+                $tanggal = $sheet->tanggal->toDateString();
                 $values = $this->carry($sections, $sheet->data ?? [], $previous);
                 foreach ($this->listFigures($sections, OpnameJenis::Pelumas, $values, null) as $key => $subtotal) {
-                    $subtotals[$key][$sheet->tanggal->toDateString()] = round((float) $subtotal, 2);
+                    $subtotals[$key][$tanggal] = round((float) $subtotal, 2);
+                    if (str_starts_with($tanggal, $bulan)) {
+                        $awal[$key] ??= round((float) $values['pelumas'][$key]['awal'], 2);
+                    }
                 }
                 $previous = $sheet->data ?? [];
             }
         }
 
-        $usage = [];
+        $stands = [];
         foreach ($subtotals as $key => $days) {
-            $isStock = min($days) < 0;
+            $inMonth = [];
             foreach ($days as $tanggal => $subtotal) {
-                $amount = $isStock ? -$subtotal : $subtotal;
-                if ($amount > 0 && str_starts_with($tanggal, $bulan)) {
-                    $usage[(int) substr($key, 1)][(int) substr($tanggal, 8)] = $amount;
+                if (str_starts_with($tanggal, $bulan)) {
+                    $inMonth[(int) substr($tanggal, 8)] = $subtotal;
                 }
             }
+            $stands[(int) substr($key, 1)] = ['is_stock' => min($days) < 0, 'awal' => $awal[$key] ?? null, 'days' => $inMonth];
         }
 
-        return $usage;
+        return $stands;
     }
 
     /**

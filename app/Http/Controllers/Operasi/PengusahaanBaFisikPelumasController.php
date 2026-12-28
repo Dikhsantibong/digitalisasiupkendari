@@ -11,6 +11,7 @@ use App\Models\OperasiRekap;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\Operasi\BaFisikPelumasSheet;
+use App\Services\Operasi\PelumasPerJenis;
 use App\Services\Reports\SignatureQrService;
 use App\Services\Reports\UlReportScope;
 use App\Support\Indonesian;
@@ -141,8 +142,11 @@ class PengusahaanBaFisikPelumasController extends Controller
 
         ['data' => $data, 'opening' => $opening] = UlReportScope::run(
             $induk,
-            function () use ($induk, $month, $year): array {
-                $data = $this->sheet->build($induk, $month, $year);
+            function () use ($induk, $month, $year, $request): array {
+                // The Laporan Operasi also takes the operators' Opname Pelumas (PelumasOpname), one row per jenis.
+                $data = $request->attributes->getBoolean('embedded_in_report')
+                    ? app(PelumasPerJenis::class)->beritaAcara($this->sheet->build($induk, $month, $year, withOpname: true))
+                    : $this->sheet->build($induk, $month, $year);
 
                 return [
                     'data' => $data,

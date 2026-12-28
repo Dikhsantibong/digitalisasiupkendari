@@ -16,6 +16,7 @@ use App\Models\K3PengusahaanPatrolSecurity;
 use App\Models\K3PengusahaanPemeriksaanP3k;
 use App\Models\Unit;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -90,6 +91,44 @@ class PengusahaanProjectSync
             isset(self::SHEETS[$page]) => $this->syncSheet($page, $unit, $year, $month),
             default => 0,
         };
+    }
+
+    /**
+     * The sheet {@see self::sync()} would write, not saved: what the Laporan K3 &
+     * KAM prints for a month the sheet itself has not been saved.
+     *
+     * @return Model|Collection<int, Model>|null The sheet with its `items` (Emergency Facility & Metode Pengujian: the rows); null = the project has no data.
+     */
+    public function draft(string $page, Unit $unit, int $year, int $month, ?string $periode = null): Model|Collection|null
+    {
+        if ($page === 'emergency-facility') {
+            $document = $this->defaultsFor(K3PengusahaanEmergencyFacility::class, $unit, $year, $month, [
+                'no_dokumen' => 'SMT-FM-AK3-12.01', 'revisi' => '00', 'tanggal_dokumen' => '23 September 2019', 'halaman' => '1 dari 1',
+            ]);
+            $rows = collect($periode === null ? self::EMERGENCY_PERIODS : [$periode])->flatMap(fn (string $label): array => array_map(
+                fn (array $item): Model => new K3PengusahaanEmergencyFacility([...$document, ...array_diff_key($item, ['id' => true]), 'unit_id' => $unit->id, 'year' => $year, 'month' => $month, 'periode' => $label]),
+                $this->pull->for($page, $unit, $year, $month, $label)['items'] ?? [],
+            ));
+
+            return $rows->isEmpty() ? null : $rows->values();
+        }
+
+        $pulled = $this->pull->for($page, $unit, $year, $month);
+        if ($pulled === null || $pulled['count'] === 0) {
+            return null;
+        }
+
+        if ($page === 'metode-pengujian') {
+            return collect($pulled['items'])->map(fn (array $item): Model => new K3PengusahaanMetodePengujian([...array_diff_key($item, ['id' => true]), 'unit_id' => $unit->id, 'year' => $year, 'month' => $month]));
+        }
+
+        [$modelClass, $defaults, $headerKeys] = self::SHEETS[$page];
+        $header = array_intersect_key($pulled['header'], array_flip(array_map(fn (string $key): string => ltrim($key, '?'), $headerKeys)));
+        $sheet = new $modelClass([...$this->defaultsFor($modelClass, $unit, $year, $month, $defaults), ...$header, 'unit_id' => $unit->id, 'year' => $year, 'month' => $month]);
+
+        return $sheet->setRelation('items', $sheet->items()->getRelated()->newCollection(
+            array_map(fn (array $item): Model => $sheet->items()->getRelated()->newInstance(array_diff_key($item, ['id' => true])), $pulled['items']),
+        ));
     }
 
     private function syncSheet(string $page, Unit $unit, int $year, int $month): int

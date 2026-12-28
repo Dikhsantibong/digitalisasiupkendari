@@ -29,20 +29,26 @@
     </table>
     @php
         $fmt = fn (float $value): string => $value == 0.0 ? '-' : number_format($value, $decimals, ',', '.');
-        $machines = collect($groups)->flatMap(fn (array $group): array => $group['machines'])->values()->all();
+        $machines = collect($groups)->flatMap(fn (array $group): array => array_map(fn (array $machine): array => [...$machine, 'merk' => $group['merk']], $group['machines']))->values()->all();
+        // More mesin than fit on the page go on in a next table; the TOTAL is in the last one.
+        $parts = \App\Support\PrintColumns::split($machines, 12);
     @endphp
 
-    <div class="title">{{ $heading }}<br>BULAN {{ strtoupper($period_label) }}</div>
-    <div class="unit">{{ strtoupper($unit->name) }}</div>
+    @foreach ($parts as $machines)
+    @php $isLast = $loop->last; @endphp
+    <div class="title"@if (! $loop->first) style="page-break-before: always;"@endif>{{ $heading }}<br>BULAN {{ strtoupper($period_label) }}</div>
+    <div class="unit">{{ strtoupper($unit->name) }}@include('operasi.partials.lanjutan-mesin', ['parts' => $parts, 'part' => $machines])</div>
 
     <table class="sheet">
         <thead>
             <tr>
                 <th class="k">MERK</th>
-                @foreach ($groups as $group)
-                    <th colspan="{{ count($group['machines']) }}">{{ implode(' ', str_split($group['merk'])) }}</th>
+                @foreach (collect($machines)->groupBy('merk') as $merk => $group)
+                    <th colspan="{{ count($group) }}">{{ implode(' ', str_split($merk)) }}</th>
                 @endforeach
-                <th rowspan="5" class="sum" style="width: 10%;">TOTAL</th>
+                @if ($isLast)
+                    <th rowspan="5" class="sum" style="width: 10%;">TOTAL</th>
+                @endif
             </tr>
             <tr>
                 <th class="k">TYPE</th>
@@ -76,7 +82,9 @@
                     @foreach ($machines as $machine)
                         <td>{{ $fmt((float) ($values[$machine['id']][$day] ?? 0)) }}</td>
                     @endforeach
-                    <td class="sum">{{ $fmt((float) ($totals_by_day[$day] ?? 0)) }}</td>
+                    @if ($isLast)
+                        <td class="sum">{{ $fmt((float) ($totals_by_day[$day] ?? 0)) }}</td>
+                    @endif
                 </tr>
             @endfor
             <tr class="jmh">
@@ -84,10 +92,13 @@
                 @foreach ($machines as $machine)
                     <td>{{ $fmt((float) ($totals_by_machine[$machine['id']] ?? 0)) }}</td>
                 @endforeach
-                <td>{{ $fmt((float) $grand_total) }}</td>
+                @if ($isLast)
+                    <td>{{ $fmt((float) $grand_total) }}</td>
+                @endif
             </tr>
         </tbody>
     </table>
+    @endforeach
 
     <div class="notes">SFC = pemakaian BBM ({{ collect($fuels)->pluck('code')->implode(' + ') ?: '-' }}) ÷ {{ $basis_label }}; 0 bila {{ $basis_label }} tidak positif.</div>
 </body>

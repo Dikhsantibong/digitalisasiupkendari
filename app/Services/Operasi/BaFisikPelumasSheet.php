@@ -45,6 +45,7 @@ class BaFisikPelumasSheet
     }
 
     /**
+     * @param  bool  $withOpname  see {@see PerincianPelumasSheet::build()}
      * @return array{
      *     lubricants: list<array{key: string, name: string, code: string|null, unit_label: string, unit_of_measure: string}>,
      *     rows: array<string, array{awal: float, penerimaan: float, stock: float, pemakaian: float, pengiriman: float, administrasi: float}>,
@@ -53,9 +54,9 @@ class BaFisikPelumasSheet
      *     record: OperasiRekap|null
      * }
      */
-    public function build(Unit $unit, int $month, int $year): array
+    public function build(Unit $unit, int $month, int $year, bool $withOpname = false): array
     {
-        $data = $this->perincian->build($unit, $month, $year);
+        $data = $this->perincian->build($unit, $month, $year, withOpname: $withOpname);
         $totals = $this->perincian->totals($data);
         $keys = array_column($data['lubricants'], 'key');
         $record = $this->record($unit, $month, $year);

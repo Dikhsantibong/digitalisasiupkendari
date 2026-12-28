@@ -11,6 +11,8 @@ use App\Models\OperasiPemakaianPelumas;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Services\Operasi\PelumasOpname;
+use App\Services\Operasi\PelumasPerJenis;
 use App\Services\Operasi\PemakaianPelumasSheet;
 use App\Services\Reports\UlReportScope;
 use App\Support\Indonesian;
@@ -166,18 +168,32 @@ class PengusahaanPemakaianPelumasController extends Controller
         [$month, $year] = $this->period($request);
         $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
 
-        ['columns' => $columns, 'record' => $record, 'readings' => $readings, 'summary' => $summary] = UlReportScope::run(
+        ['columns' => $columns, 'record' => $record, 'readings' => $readings, 'summary' => $summary, 'from_opname' => $fromOpname, 'used_only' => $usedOnly] = UlReportScope::run(
             $induk,
-            function () use ($induk, $month, $year, $daysInMonth): array {
+            function () use ($request, $induk, $month, $year, $daysInMonth): array {
                 $columns = $this->sheet->columns($induk);
                 $record = $this->record($induk, $month, $year);
                 $readings = $this->sheet->sanitize($record?->raw_readings ?? [], $columns, $daysInMonth);
+                $fromOpname = false;
+                $usedOnly = false;
+
+                // The Laporan Operasi also takes the operators' Opname Pelumas (PelumasOpname), one block per jenis.
+                if ($request->attributes->getBoolean('embedded_in_report')) {
+                    ['columns' => $columns, 'readings' => $readings, 'used' => $fromOpname] = app(PelumasOpname::class)->fillSheet($induk, $month, $year, $readings, $columns);
+                    $perJenis = app(PelumasPerJenis::class);
+                    [$columns, $readings] = $perJenis->pemakaian($columns, $readings);
+                    if ($usedOnly = count($this->sheet->chunkForPrint($columns)) > 1) {
+                        $columns = $perJenis->usedMachines($columns, $readings);
+                    }
+                }
 
                 return [
                     'columns' => $columns,
                     'record' => $record,
                     'readings' => $readings,
                     'summary' => $this->sheet->summarize($readings, $columns, $daysInMonth),
+                    'from_opname' => $fromOpname,
+                    'used_only' => $usedOnly,
                 ];
             },
         );
@@ -192,6 +208,8 @@ class PengusahaanPemakaianPelumasController extends Controller
             'readings' => $readings,
             'summary' => $summary,
             'catatan' => $record?->catatan ?? '',
+            'from_opname' => $fromOpname,
+            'used_only' => $usedOnly,
             'keyOf' => fn (int $lubricantId, int $machineId): string => $this->sheet->key($lubricantId, $machineId),
         ])->setPaper('a4', 'landscape');
 

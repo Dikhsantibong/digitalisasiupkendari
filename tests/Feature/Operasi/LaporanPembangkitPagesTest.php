@@ -4,9 +4,9 @@ namespace Tests\Feature\Operasi;
 
 use App\Enums\JamMesinJenis;
 use App\Enums\OpnameJenis;
-use App\Enums\RoleName;
 use App\Enums\TankFuelType;
 use App\Models\BbmType;
+use App\Models\Feeder;
 use App\Models\FuelFacilityBbmReceipt;
 use App\Models\FuelTank;
 use App\Models\KondisiAbnormal;
@@ -16,16 +16,17 @@ use App\Models\OperasiJamMesin;
 use App\Models\OperasiPemakaianBbm;
 use App\Models\OperasiPemakaianPelumas;
 use App\Models\OperasiRekap;
+use App\Models\OperatorMutasi;
 use App\Models\OperatorOpname;
 use App\Models\OperatorStartStop;
 use App\Models\ServiceUnit;
 use App\Models\Unit;
 use App\Services\Operasi\LaporanPembangkitPages;
-use App\Services\Operasi\OperasiPengusahaanBook;
 use App\Services\Operasi\RekapPenerimaanBbmSheet;
 use App\Services\Reports\UlReportScope;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\InteractsWithAccessControl;
+use Tests\Concerns\RecordsLogsheetLoad;
 use Tests\TestCase;
 
 /**
@@ -34,7 +35,7 @@ use Tests\TestCase;
  */
 class LaporanPembangkitPagesTest extends TestCase
 {
-    use InteractsWithAccessControl, RefreshDatabase;
+    use InteractsWithAccessControl, RecordsLogsheetLoad, RefreshDatabase;
 
     private Unit $unit;
 
@@ -198,13 +199,75 @@ class LaporanPembangkitPagesTest extends TestCase
         $this->assertSame(45.0, $pelumas['days'][11]['total']);
         $this->assertSame(45.0, $pelumas['totals']['total']);
 
-        // The pages print in the report.
-        $chapters = UlReportScope::run($this->unit, fn (): array => app(OperasiPengusahaanBook::class)->chapters($this->unit, 8, 2026, $this->userWithRole(RoleName::TeamLeaderOperasi, $this->unit)));
-        $byKey = collect($chapters)->keyBy('key');
-        $this->assertStringContainsString('MEDITRAN SX (LITER)', $byKey['pemakaian-pelumas']['parts'][0]['body']);
-        $this->assertStringContainsString('1.000,00', $byKey['pemakaian-bbm']['parts'][0]['body']);
-        $this->assertStringContainsString('MIRRLEES #4', $byKey['nerc-gads']['parts'][0]['body']);
-        $this->assertStringContainsString('Ns. 83912', $byKey['data-pembangkit']['parts'][0]['body']);
+        // The pages still print, also those the report does not hold now.
+        $params = ['unit' => $this->unit, 'period_label' => 'AGUSTUS 2026'];
+        $harian = 'operasi.laporan.pembangkit.pemakaian-harian';
+        $this->assertStringContainsString('MEDITRAN SX (LITER)', view($harian, [...$pelumas, ...$params, 'title' => 'REKAP PEMAKAIAN PELUMAS', 'source' => ''])->render());
+        $this->assertStringContainsString('1.000,00', view($harian, [...$bbm, ...$params, 'title' => 'REKAP PEMAKAIAN BAHAN BAKAR MINYAK', 'source' => ''])->render());
+        $this->assertStringContainsString('MIRRLEES #4', view('operasi.laporan.pembangkit.nerc-gads', [...$this->build('nercGads'), ...$params])->render());
+        $this->assertStringContainsString('Ns. 83912', view('operasi.laporan.pembangkit.data-pembangkit', [...$this->build('dataPembangkit'), ...$params])->render());
+    }
+
+    public function test_neraca_daya_sets_the_dmp_of_the_master_against_the_highest_load(): void
+    {
+        $this->mesin->update(['daya_mampu_slo_kw' => 1260, 'daya_mampu_pasok_kw' => 1200]);
+        $kedua = Machine::factory()->forUnit($this->unit)->create(['name' => 'MIRRLEES #5', 'is_active' => true, 'capacity_kw' => 2000, 'daya_mampu_netto_kw' => 1100, 'daya_mampu_slo_kw' => null, 'daya_mampu_pasok_kw' => null]);
+        $this->logsheetLoad($this->mesin, '2026-08-03', [700, 900]);
+        $this->logsheetLoad($kedua, '2026-08-03', [800, 500]);
+
+        $page = $this->build('neracaDaya');
+
+        $this->assertSame([
+            ['name' => 'MIRRLEES #4', 'terpasang' => 2000.0, 'dmn' => 1250.0, 'dmn_slo' => 1260.0, 'dmp' => 1200.0, 'beban' => 900.0],
+            // No DMP in the master: the same as the DMN.
+            ['name' => 'MIRRLEES #5', 'terpasang' => 2000.0, 'dmn' => 1100.0, 'dmn_slo' => null, 'dmp' => 1100.0, 'beban' => 800.0],
+        ], $page['groups'][0]['rows']);
+        $this->assertSame(['terpasang' => 4000.0, 'dmn' => 2350.0, 'dmn_slo' => 1260.0, 'dmp' => 2300.0], $page['totals']);
+        $this->assertSame(['DMN/SLO' => ['MIRRLEES #5']], $page['missing']);
+        // Both mesin in the same hour: 700 + 800, not 900 + 800.
+        $this->assertSame(['day' => 3, 'kw' => 1500.0, 'jam' => '01:00'], $page['peak']);
+        $this->assertSame(800.0, $page['reserve']);
+
+        // One DMP unknown: the others are still added up, but there is no cadangan daya.
+        $kedua->update(['daya_mampu_netto_kw' => null]);
+        $page = $this->build('neracaDaya');
+        $this->assertSame([1200.0, null], [$page['totals']['dmp'], $page['reserve']]);
+        $body = view('operasi.laporan.pembangkit.neraca-daya', [...$page, 'unit' => $this->unit, 'period_label' => 'AGUSTUS 2026'])->render();
+        $this->assertStringContainsString('DMP belum diisi di Master Mesin, tidak masuk jumlah: MIRRLEES #5.', $body);
+    }
+
+    public function test_beban_harian_is_the_load_of_all_mesin_in_the_same_hour(): void
+    {
+        $kedua = Machine::factory()->forUnit($this->unit)->create(['name' => 'MIRRLEES #5', 'is_active' => true]);
+        $this->logsheetLoad($this->mesin, '2026-08-01', array_fill(0, 24, 100));
+        $this->logsheetLoad($kedua, '2026-08-01', [...array_fill(0, 18, 50), 300]);
+        $this->logsheetLoad($this->mesin, '2026-08-02', [250]);
+
+        $page = $this->build('bebanHarian');
+
+        $this->assertSame(['day' => 1, 'kw' => 400.0, 'jam' => '19:00'], $page['peak']);
+        // (400 + 250) / 2 days with a logsheet.
+        $this->assertSame(325.0, $page['average']);
+        $body = view('operasi.laporan.pembangkit.beban-harian', [...$page, 'unit' => $this->unit, 'period_label' => 'AGUSTUS 2026'])->render();
+        $this->assertStringContainsString('BEBAN HARIAN TERTINGGI', $body);
+    }
+
+    public function test_gangguan_feeder_takes_the_kejadian_of_the_lembar_mutasi_about_a_feeder(): void
+    {
+        Feeder::factory()->create(['unit_id' => $this->unit->id, 'name' => 'Teluk']);
+        OperatorMutasi::factory()->create(['unit_id' => $this->unit->id, 'tanggal' => '2026-08-07', 'shift' => 'malam', 'kejadian' => [
+            ['jam' => '23:10', 'uraian' => 'Teluk trip OCR'],
+            ['jam' => '22:00', 'uraian' => 'Pindah kapal ke teluk'],
+            ['jam' => '21:30', 'uraian' => 'Penyulang Lepo-Lepo lepas'],
+        ]]);
+        OperatorMutasi::factory()->create(['unit_id' => $this->unit->id, 'tanggal' => '2026-07-31', 'shift' => 'pagi', 'kejadian' => [['jam' => '08:00', 'uraian' => 'Feeder Teluk trip']]]);
+
+        $rows = $this->build('gangguanFeeder')['rows'];
+
+        $this->assertSame([['21:30', null, 'Penyulang Lepo-Lepo lepas'], ['23:10', 'Teluk', 'Teluk trip OCR']], array_map(fn (array $row): array => [$row['jam'], $row['feeder'], $row['uraian']], $rows));
+        $body = fn (array $rows): string => view('operasi.laporan.pembangkit.gangguan-feeder', ['rows' => $rows, 'unit' => $this->unit, 'period_label' => 'AGUSTUS 2026'])->render();
+        $this->assertStringContainsString('Teluk trip OCR', $body($rows));
+        $this->assertStringContainsString('Tidak ada gangguan feeder', $body([]));
     }
 
     /**

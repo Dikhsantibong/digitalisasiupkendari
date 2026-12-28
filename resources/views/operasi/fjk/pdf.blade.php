@@ -39,7 +39,10 @@
 <body>
     @include('operasi.partials.kop-pengusahaan', ['unit' => $unit])
 
-    <div class="title">REALISASI JAM KERJA BULANAN MESIN PEMBANGKIT<br>{{ strtoupper($unit->name) }}<br>BULAN {{ $monthName }} {{ $year }}</div>
+    {{-- More mesin than fit on the page go on in a next table. --}}
+    @php $parts = \App\Support\PrintColumns::split($columns, 12); @endphp
+    @foreach ($parts as $columns)
+    <div class="title"@if (! $loop->first) style="page-break-before: always;"@endif>REALISASI JAM KERJA BULANAN MESIN PEMBANGKIT<br>{{ strtoupper($unit->name) }}@include('operasi.partials.lanjutan-mesin', ['parts' => $parts, 'part' => $columns])<br>BULAN {{ $monthName }} {{ $year }}</div>
 
     @if ($columns === [])
         <p>Belum ada mesin aktif di Data Master unit ini.</p>
@@ -132,7 +135,10 @@
                 @endforeach
             </tbody>
         </table>
+    @endif
+    @endforeach
 
+    @if ($columns !== [])
         <table style="margin-top: 6px;">
             <tr>
                 <td style="width: 70%; vertical-align: top; border: 0;">

@@ -68,7 +68,7 @@ import {
 import { usePermissions } from '@/hooks/use-permissions';
 import { useResumeTitle } from '@/hooks/use-resume-title';
 import { FEEDBACK_SUBMITTER_ROLES } from '@/layouts/mobile/menus/umum';
-import { FIELD_MENUS } from '@/layouts/mobile/modules';
+import { FIELD_MENUS, UP_KENDARI_ROLES } from '@/layouts/mobile/modules';
 import { MOBILE_MENU_GROUPS } from '@/layouts/mobile/types';
 import {
     PENGUSAHAAN_MENUS,
@@ -447,7 +447,9 @@ export function AppSidebar() {
         },
         {
             // Pegawai non-shift UP Kendari see only their absen menus here (user, 2026-12-21).
-            label: userRoles.some((role) => role.name === 'pegawai_up')
+            label: userRoles.some((role) =>
+                UP_KENDARI_ROLES.includes(role.name),
+            )
                 ? 'Absensi'
                 : 'Operator',
             items: [

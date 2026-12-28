@@ -26,11 +26,10 @@
         'position' => $tlPos,
     ];
 @endphp
+@include('operasi.partials.kop-pita', ['unitName' => $data['unit']['name'] ?? '', 'kiri' => 15, 'embed' => false])
 <table style="width:100%; border-collapse:collapse;">
     <tr>
-        <td style="width:70px; vertical-align:middle;">
-            <img src="/logo/sidebar-logo.png" alt="Logo" style="height:52px;">
-        </td>
+        <td style="width:70px;"></td>
         <td style="vertical-align:middle;">
             <div class="ba-org">
                 PT PLN NUSANTARA POWER<br>

@@ -44,7 +44,7 @@
                 <tr>
                     <td class="k3p-c">{{ $section['no'] }}</td>
                     <td>{{ $section['title'] }}</td>
-                    <td class="k3p-c{{ $section['filled'] ? '' : ' k3p-bad' }}">{{ $section['filled'] ? 'Terisi' : 'Belum diisi' }}</td>
+                    <td class="k3p-c{{ $section['status'] === 'Terisi' ? '' : ' k3p-bad' }}">{{ $section['status'] }}</td>
                     <td class="k3p-c"><a href="#bab-{{ $section['key'] }}">…</a></td>
                 </tr>
             @endforeach

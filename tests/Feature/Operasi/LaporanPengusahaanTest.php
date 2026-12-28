@@ -93,7 +93,7 @@ class LaporanPengusahaanTest extends TestCase
                 ->missing('grid')
                 ->loadDeferredProps('document', fn ($page) => $page
                     ->where('document_number', OperasiPengusahaanReport::documentNumber($this->unit, 8, 2026))
-                    ->where('content', fn (string $html): bool => str_contains($html, 'DAFTAR ISI') && str_contains($html, 'DATA - DATA PEMBANGKIT TENAGA LISTRIK') && str_contains($html, 'LAPORAN OPERASI'))
+                    ->where('content', fn (string $html): bool => str_contains($html, 'DAFTAR ISI') && str_contains($html, 'IKHTISAR SENTRAL') && str_contains($html, 'LAPORAN OPERASI'))
                     ->has('grid.rows')
                 ));
 
@@ -109,7 +109,7 @@ class LaporanPengusahaanTest extends TestCase
         $this->actingAs($this->tl)
             ->post(route('operasi.laporan.pengusahaan.regenerate'), ['unit_id' => $this->unit->id, 'month' => 8, 'year' => 2026])
             ->assertSessionHasNoErrors();
-        $this->assertStringContainsString('REKAP PEMAKAIAN PELUMAS', OperasiReportDocument::query()->where('report_code', 'pengusahaan')->value('content_html'));
+        $this->assertStringContainsString('TUG 9 BBM &amp; PELUMAS', OperasiReportDocument::query()->where('report_code', 'pengusahaan')->value('content_html'));
     }
 
     public function test_the_report_has_no_lembar_pengesahan(): void
@@ -136,8 +136,9 @@ class LaporanPengusahaanTest extends TestCase
         $this->assertSame($saved, OperasiReportDocument::query()->where('report_code', 'pengusahaan')->value('content_html'));
     }
 
-    public function test_the_report_holds_only_the_executive_summary_and_the_unit_data_sheets(): void
+    public function test_the_chapters_follow_the_daftar_isi_of_the_unit(): void
     {
+        $this->unit->update(['name' => 'PLTD Wua-Wua']);
         $hsd = BbmType::factory()->forUnit($this->unit)->create(['code' => 'HSD', 'name' => 'Bio Solar', 'sort_order' => 0]);
         $mfo = BbmType::factory()->forUnit($this->unit)->create(['code' => 'MFO', 'name' => 'MFO', 'sort_order' => 1]);
         FuelTank::factory()->create(['unit_id' => $this->unit->id, 'bbm_type_id' => $hsd->id, 'fuel_type' => TankFuelType::Hsd, 'is_active' => true]);
@@ -146,40 +147,56 @@ class LaporanPengusahaanTest extends TestCase
 
         $chapters = app(OperasiPengusahaanBook::class)->chapters($this->unit, 9, 2026, $this->tl);
 
-        // User 2026-12-22: only these sheets, in this order; the other chapters are left out for now.
+        // User 2026-12-28: the Daftar Isi the unit files, in this order.
         $this->assertSame([
-            'EXECUTIVE SUMMARY',
-            'DATA - DATA PEMBANGKIT TENAGA LISTRIK',
-            'DATA - DATA OPERASI (NERC - GADS)',
-            'HEAT RATE, EFISIENSI THERMAL DAN SFC',
-            'DATA PEMELIHARAAN PEMBANGKIT',
-            'DATA GANGGUAN PEMBANGKIT',
-            'REKAP PENERIMAAN BAHAN BAKAR MINYAK',
-            'REKAP PEMAKAIAN BAHAN BAKAR MINYAK',
-            'REKAP PEMAKAIAN PELUMAS',
+            'IKHTISAR SENTRAL',
+            'BERITA ACARA KWH FEEDER',
+            'BERITA ACARA PEMERIKSAAN FISIK BBM DAN PELUMAS',
+            'REKAP BBM DARI JANUARI SAMPAI SEKARANG',
+            'REKAP PELUMAS',
+            'PELUMAS',
+            'RINCIAN BBM HSD WUA-WUA',
+            'RINCIAN BBM MFO WUA-WUA',
+            'RINCIAN PELUMAS',
+            'NERACA DAYA & INVENTARISASI',
+            'BEBAN TINGGI',
+            'BEBAN HARIAN TERTINGGI',
+            'INDIKATOR',
+            'DATA KINERJA',
+            'JAM OPERASI',
+            'JAM HAR',
+            'JAM GANGGUAN',
+            'KALI GANGGUAN',
+            'FJK MESIN',
+            'KWH KIT',
+            'KWH PS',
+            'STAND KWH METER',
+            'BBM (HSD)',
+            'BBM (MFO)',
+            'REKAP BBM WUA-WUA',
+            'TARA KALOR',
+            'SFC',
+            'GANGGUAN FEEDER',
+            'TUG 9 BBM & PELUMAS',
         ], array_column($chapters, 'title'));
 
         $byKey = collect($chapters)->keyBy('key');
-        $summary = $byKey['executive-summary']['parts'];
-        $this->assertSame(['landscape', 'landscape'], array_column($summary, 'orientation'));
-        foreach (['EXECUTIVE SUMMARY LAPORAN OPERASI', 'Produksi kWh Netto', 'Bulan lalu', 'Grafik Produksi Energi Harian', 'Grafik Komposisi Jam Mesin'] as $text) {
-            $this->assertStringContainsString($text, $summary[0]['body']);
+        // Each chapter is the menu's own page, in its own orientation.
+        $this->assertSame('landscape', $byKey['ikhtisar']['parts'][0]['orientation']);
+        $this->assertStringContainsString('IKHTISAR SENTRAL', $byKey['ikhtisar']['parts'][0]['body']);
+        $this->assertStringContainsString('(MFO)', $byKey['rincian-bbm-mfo']['parts'][0]['body']);
+        $this->assertStringContainsString('REKAP BEBAN HARIAN TERTINGGI', $byKey['beban-tinggi']['parts'][0]['body']);
+        // Neraca Daya, Kinerja & Inventaris; PO & MO; BBM & pelumas.
+        $this->assertSame([3, 2, 2], [count($byKey['neraca-daya']['parts']), count($byKey['jam-har']['parts']), count($byKey['tug-9']['parts'])]);
+        // Chapters without a menu are built from the inputs: no placeholder is left.
+        foreach (['neraca-daya' => 'NERACA DAYA', 'beban-harian' => 'BEBAN HARIAN TERTINGGI', 'indikator' => 'INDIKATOR KINERJA PEMBANGKIT', 'gangguan-feeder' => 'GANGGUAN FEEDER'] as $key => $title) {
+            $this->assertStringContainsString($title, $byKey[$key]['parts'][0]['body']);
         }
-        foreach (['Grafik Produksi kWh per Mesin', 'Grafik Komposisi Energi Dibangkitkan', 'Grafik Neraca BBM per Jenis (kL)', 'Ringkasan Arah Data'] as $text) {
-            $this->assertStringContainsString($text, $summary[1]['body']);
-        }
-        $this->assertSame(5, substr_count($summary[0]['body'].$summary[1]['body'], 'data:image/png;base64'));
-
-        // Every data sheet is one landscape page with its own title; the Heat Rate has a column pair per jenis BBM.
         foreach ($chapters as $chapter) {
-            $this->assertCount($chapter['key'] === 'executive-summary' ? 2 : 1, $chapter['parts']);
-            $this->assertSame('landscape', $chapter['parts'][0]['orientation']);
+            foreach ($chapter['parts'] as $part) {
+                $this->assertStringNotContainsStringIgnoringCase('pengusahaan', strip_tags($part['body']), $chapter['title']);
+            }
         }
-        $this->assertStringContainsString('MAK #1', $byKey['data-pembangkit']['parts'][0]['body']);
-        $this->assertStringContainsString('KETERANGAN', $byKey['nerc-gads']['parts'][0]['body']);
-        $this->assertStringContainsString('PEMAKAIAN HSD (LITER)', $byKey['heat-rate']['parts'][0]['body']);
-        $this->assertStringContainsString('PEMAKAIAN MFO (LITER)', $byKey['heat-rate']['parts'][0]['body']);
-        $this->assertStringContainsString('30-09-2026', $byKey['penerimaan-bbm']['parts'][0]['body']);
     }
 
     public function test_the_pdf_is_rendered(): void

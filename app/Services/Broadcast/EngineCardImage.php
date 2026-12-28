@@ -35,6 +35,9 @@ class EngineCardImage
     /** Where the navy band under the letterhead starts and ends. */
     private const BAND = [148, 420];
 
+    /** The second row of the band: daya terpasang, DMN, DMN/SLO and DMP of the unit. */
+    private const POWER_ROW = 104;
+
     /** The title of the machine table, above its first row. */
     private const TABLE_HEAD = 88;
 
@@ -51,6 +54,8 @@ class EngineCardImage
 
     private GdImage $image;
 
+    private int $bandBottom;
+
     /** @var array<string, int> */
     private array $colors = [];
 
@@ -66,10 +71,14 @@ class EngineCardImage
         $this->regular = resource_path('fonts/InstrumentSans-Regular.ttf');
         $this->bold = resource_path('fonts/InstrumentSans-SemiBold.ttf');
 
+        // A picture kept before 2026-12-28 has no such figures; a unit may have none in the master.
+        $power = array_filter($card['power'] ?? [], fn (float|int|null $figure): bool => $figure !== null) !== [];
+        $this->bandBottom = self::BAND[1] + ($power ? self::POWER_ROW : 0);
+
         $heights = array_map(fn (array $machine): int => $this->rowHeight($machine, count($card['machines'])), $card['machines']);
         $table = self::TABLE_HEAD + max(array_sum($heights), 80) + 28;
         $weather = $card['weather'] === null ? 0 : 200;
-        $height = self::BAND[1] + $table + $weather + 68;
+        $height = $this->bandBottom + $table + $weather + 68;
 
         $image = imagecreatetruecolor(self::WIDTH * self::SCALE, $height * self::SCALE);
         if ($image === false) {
@@ -81,9 +90,12 @@ class EngineCardImage
         $this->box(0, 0, self::WIDTH, $height, 'page', 0);
         $this->header($card);
         $this->figures($card);
-        $this->machines($card, self::BAND[1], $heights);
+        if ($power) {
+            $this->power($card);
+        }
+        $this->machines($card, $this->bandBottom, $heights);
         if ($card['weather'] !== null) {
-            $this->weather($card['weather'], self::BAND[1] + $table);
+            $this->weather($card['weather'], $this->bandBottom + $table);
         }
         $this->box(0, $height - 68, self::WIDTH, 1, 'line', 0);
         $this->text('KIT-SIPP, PLN Nusantara Power UP Kendari', self::MARGIN, $height - 26, 24, 'muted');
@@ -103,7 +115,7 @@ class EngineCardImage
     {
         $right = self::WIDTH - self::MARGIN;
         $hour = EngineCard::hour($card).' Wita';
-        [$top, $bottom] = self::BAND;
+        [$top, $bottom] = [self::BAND[0], $this->bandBottom];
 
         $this->box(0, $top, self::WIDTH, $bottom - $top, 'navy', 0);
         $bolt = [[716, 148], [890, 148], [686, 621], [1080, 467], [1080, 700], [312, 700]];
@@ -163,6 +175,30 @@ class EngineCardImage
             $this->text($value, $x, $top + 114, $size, 'page', bold: true);
             if ($value !== '-') {
                 $this->text($unit, $x + 10 + $this->width($value, $size, true), $top + 114, 25, 'sky');
+            }
+        }
+    }
+
+    /**
+     * What the unit can deliver, from Master Mesin, in the columns of the main figures.
+     *
+     * @param  Card  $card
+     */
+    private function power(array $card): void
+    {
+        $top = self::BAND[1];
+        $width = (self::WIDTH - 2 * self::MARGIN) / 4;
+        $this->box(self::MARGIN, $top, self::WIDTH - 2 * self::MARGIN, 1, 'navy_line', 0);
+
+        foreach (['installed' => 'Daya terpasang', 'dmn' => 'DMN', 'dmn_slo' => 'DMN/SLO', 'dmp' => 'DMP'] as $key => $label) {
+            $column = array_search($key, ['installed', 'dmn', 'dmn_slo', 'dmp'], true);
+            $x = self::MARGIN + $column * $width + ($column === 0 ? 0 : 24);
+            $value = EngineCard::number($card['power'][$key] ?? null, 0);
+            $this->text($label, $x, $top + 38, 23, 'sky');
+            $size = $this->fit($value, 33, $width - 44 - $this->width('kW', 23), 22);
+            $this->text($value, $x, $top + 78, $size, 'page', bold: true);
+            if ($value !== '-') {
+                $this->text('kW', $x + 8 + $this->width($value, $size, true), $top + 78, 23, 'sky');
             }
         }
     }
@@ -228,7 +264,7 @@ class EngineCardImage
         $this->text('kVAR '.EngineCard::number($machine['kvar']), $right - max(150, $this->width($factor, 25)) - 20, $line, 25, 'muted', align: 'right');
 
         if (! $machine['dmp_kw']) {
-            $this->text('DMP belum ada di Master Mesin', $left, $line, 25, 'muted');
+            $this->text($machine['dmp_kw'] === null ? 'DMP belum ada di Master Mesin' : 'DMP 0 kW di Master Mesin', $left, $line, 25, 'muted');
 
             return;
         }

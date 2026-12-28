@@ -7,6 +7,7 @@ use App\Enums\ContractStatus;
 use App\Enums\EducationLevel;
 use App\Enums\EmployeePosition;
 use App\Enums\PermissionName;
+use App\Enums\UpKendariPosition;
 use App\Http\Controllers\Concerns\EmbedsReportLogo;
 use App\Http\Controllers\Concerns\RendersReportPdf;
 use App\Http\Controllers\Controller;
@@ -377,6 +378,7 @@ class EmployeeController extends Controller
                 ->distinct()
                 ->pluck('position')
                 ->merge(array_column(EmployeePosition::cases(), 'value'))
+                ->merge(array_column(UpKendariPosition::cases(), 'value'))
                 ->unique()
                 ->sort()
                 ->values()

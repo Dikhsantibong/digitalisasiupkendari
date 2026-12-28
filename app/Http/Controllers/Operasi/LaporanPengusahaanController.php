@@ -123,7 +123,8 @@ class LaporanPengusahaanController extends Controller
             static fn (): string => UlReportScope::run($unit, static fn (): string => app(ReportAttachmentMerger::class)->append(
                 $isGrid
                     ? $merger->render($styles, $body, [['show' => '', 'orientation' => 'landscape']], [], self::FOOTER)
-                    : $merger->renderSections($styles, $body, 'op-p-section', 'op-p-landscape', self::FOOTER, unnumberedPages: 1),
+                    // Sampul (I) and Daftar Isi (II) are not counted: halaman 1 is the first chapter.
+                    : $merger->renderSections($styles, $body, 'op-p-section', 'op-p-landscape', self::FOOTER, unnumberedPages: str_contains($body, 'id="bab-daftar-isi"') ? 2 : 1),
                 ReportModule::OperasiPengusahaan, $unit->id, $month, $year,
             )),
             'Laporan-Pengusahaan-Operasi-'.$unit->id.'-'.$month.'-'.$year.'.pdf',

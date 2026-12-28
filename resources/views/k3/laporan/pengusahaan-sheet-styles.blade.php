@@ -25,7 +25,8 @@
     .k3p-wide th, .k3p-wide td { padding: 3px 4px; font-size: 9px; }
     .k3p-days th, .k3p-days td { font-size: 8px; }
     .k3p-days th, .k3p-days td.k3p-c { padding: 3px 1px; }
-    .k3p-meta { margin-bottom: 8px; }
+    .k3p-meta, .k3p-source { margin-bottom: 8px; }
+    .k3p-source td { color: #b91c1c; font-size: 9px; font-style: italic; }
     .k3p-meta td { width: 34%; }
     .k3p-meta td.k3p-label { width: 16%; }
     .k3p-note, .k3p-photos { margin-top: 8px; }

@@ -188,6 +188,9 @@ class K3DocumentGridBuilder
 
                 continue;
             }
+            if ($section['source'] !== null) {
+                $full($this->c($section['source']));
+            }
             // Revisi, Tanggal … of the kop (the number stands in the title), then the header of the form.
             foreach ([...array_slice($section['document'], 1), ...$section['meta']] as $label => $value) {
                 $full($this->c("{$label}: {$value}"));

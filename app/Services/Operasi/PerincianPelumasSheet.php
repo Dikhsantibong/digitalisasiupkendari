@@ -35,11 +35,16 @@ class PerincianPelumasSheet
     /** @var array<string, string> pengiriman line => label */
     public const PENGIRIMAN = ['pltd' => 'PLTD', 'area' => 'Area', 'lisdes' => 'Lisdes'];
 
-    public function __construct(private readonly PersediaanSheet $persediaan) {}
+    public function __construct(
+        private readonly PersediaanSheet $persediaan,
+        private readonly PelumasOpname $opname,
+    ) {}
 
     /**
      * @param  string  $rekapJenis  the OperasiRekap holding the typed-in part: this sheet, or Rekap Pelumas (whose
      *                              typed-in part {@see RekapPelumasSheet} reads itself; `manual` is then empty)
+     * @param  bool  $withOpname  the Laporan Operasi only: fill what the sheets do not hold from the operators' Opname
+     *                            Pelumas ({@see PelumasOpname}), as the machine row "Semua mesin" when it has no mesin
      * @return array{
      *     lubricants: list<array{key: string, name: string, code: string|null, unit_label: string, unit_of_measure: string}>,
      *     machines: list<array{id: int, name: string, merk: string|null, type: string|null, serial_number: string|null}>,
@@ -57,24 +62,40 @@ class PerincianPelumasSheet
      *         pengiriman: array<string, array{tanggal: string|null, amounts: array<string, float>}>,
      *         fisik: array<string, float>
      *     },
-     *     record: OperasiRekap|null
+     *     record: OperasiRekap|null,
+     *     from_opname: bool
      * }
      */
-    public function build(Unit $unit, int $month, int $year, string $rekapJenis = self::JENIS): array
+    public function build(Unit $unit, int $month, int $year, string $rekapJenis = self::JENIS, bool $withOpname = false): array
     {
         $jenis = PersediaanJenis::Pelumas;
         $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
         $lubricants = $this->persediaan->items($unit, $jenis);
         $keys = array_column($lubricants, 'key');
         $persediaanRecord = $this->persediaan->record($unit, $jenis, $month, $year);
-        $opening = $this->persediaan->openingOf($persediaanRecord, $this->persediaan->carriedOpening($unit, $jenis, $month, $year, $lubricants), $lubricants);
+        $carried = $this->persediaan->carriedOpening($unit, $jenis, $month, $year, $lubricants);
+        $opening = $this->persediaan->openingOf($persediaanRecord, $carried, $lubricants);
         $sheet = $this->persediaan->compute($jenis, $lubricants, $opening, $persediaanRecord?->entries ?? [], $this->persediaan->pemakaian($unit, $jenis, $month, $year, $lubricants), $daysInMonth);
+
+        $stock = $withOpname ? $this->opname->stock($unit, $month, $year) : [];
+        $fromOpname = false;
+        foreach ($keys as $key) {
+            if (isset($stock[$key]) && ($persediaanRecord?->opening[$key] ?? $carried[$key] ?? null) === null) {
+                $opening[$key] = $stock[$key]['awal'];
+                $fromOpname = true;
+            }
+        }
 
         $penerimaan = [];
         for ($day = 1; $day <= $daysInMonth; $day++) {
             $amounts = [];
             foreach ($keys as $key) {
                 $amounts[$key] = (float) $sheet[$key]['rows'][$day]['penerimaan'];
+                // The opname only for a jenis without a penerimaan in Persediaan Pelumas: never both.
+                if (isset($stock[$key]) && (float) $sheet[$key]['total']['penerimaan'] === 0.0) {
+                    $amounts[$key] = $stock[$key]['penerimaan'][$day] ?? 0.0;
+                    $fromOpname = $fromOpname || $amounts[$key] > 0;
+                }
             }
             if (array_sum($amounts) > 0) {
                 $penerimaan[] = ['day' => $day, 'amounts' => $amounts];
@@ -91,10 +112,20 @@ class PerincianPelumasSheet
 
         $machines = Machine::query()->where('unit_id', $unit->id)->where('is_active', true)->orderBy('name')->get(['id', 'name', 'merk', 'type', 'serial_number']);
         $readings = UlReportScope::first(OperasiPemakaianPelumas::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year))?->raw_readings ?? [];
+        $filled = $withOpname ? $this->opname->fill($unit, $month, $year, $readings) : ['readings' => $readings, 'shared' => [], 'used' => false];
+        $readings = $filled['readings'];
         $pemakaian = [];
         foreach ($machines as $machine) {
             foreach ($keys as $key) {
                 $pemakaian[$machine->id][$key] = round(array_sum(array_map('floatval', $readings["{$key}_{$machine->id}"] ?? [])), 2);
+            }
+        }
+
+        $machineRows = $machines->map(fn (Machine $machine): array => ['id' => $machine->id, 'name' => $machine->name, 'merk' => $machine->merk, 'type' => $machine->type, 'serial_number' => $machine->serial_number])->all();
+        if ($filled['shared'] !== []) {
+            $machineRows[] = ['id' => PelumasOpname::ALL_MACHINES, 'name' => 'Semua mesin', 'merk' => null, 'type' => 'Opname operator', 'serial_number' => null];
+            foreach ($keys as $key) {
+                $pemakaian[PelumasOpname::ALL_MACHINES][$key] = round(array_sum($filled['shared'][$key] ?? []), 2);
             }
         }
 
@@ -111,7 +142,7 @@ class PerincianPelumasSheet
 
         return [
             'lubricants' => $lubricants,
-            'machines' => $machines->map(fn (Machine $machine): array => ['id' => $machine->id, 'name' => $machine->name, 'merk' => $machine->merk, 'type' => $machine->type, 'serial_number' => $machine->serial_number])->all(),
+            'machines' => $machineRows,
             'auto' => [
                 'awal' => $opening,
                 'penerimaan' => $penerimaan,
@@ -121,6 +152,7 @@ class PerincianPelumasSheet
             ],
             'manual' => $rekapJenis === self::JENIS ? $this->sanitize($record?->overrides ?? [], $keys, $daysInMonth) : [],
             'record' => $record,
+            'from_opname' => $fromOpname || $filled['used'],
         ];
     }
 

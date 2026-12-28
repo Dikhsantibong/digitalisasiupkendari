@@ -1,28 +1,6 @@
 @php($fmt = fn ($v) => ((float) $v) == 0.0 ? '-' : number_format((float) $v, 2, ',', '.'))
 @php($fmtNum = fn ($v) => number_format((float) $v, 2, ',', '.'))
-<table style="width:100%; border-collapse:collapse;">
-    <tr>
-        <td style="width:70px; vertical-align:top;">
-            <img src="/logo/sidebar-logo.png" alt="Logo" style="height:52px;">
-        </td>
-        <td style="vertical-align:top;">
-            <div class="ba-org">
-                UNIT INDUK PEMBANGKITAN DAN PENYALURAN SULAWESI<br>
-                UNIT PELAKSANA PENGENDALIAN PEMBANGKITAN KENDARI<br>
-                <small>SISTEM MANAJEMEN TERINTEGRASI (9001-14001-45001-SMK3-SMP)</small>
-            </div>
-        </td>
-        <td style="width:38%; vertical-align:top;">
-            <table class="ba-meta">
-                <tr><td>No. Dokumen</td><td>SMT-FM-EPI-01.04</td></tr>
-                <tr><td>Revisi</td><td>{{ $data['document']['revision'] }}</td></tr>
-                <tr><td>Tanggal</td><td>{{ $data['document']['revision_date'] ?? '' }}</td></tr>
-                <tr><td>Halaman</td><td>1 dari {{ !empty($data['attachments']) && count($data['attachments']) > 0 ? '2' : '1' }}</td></tr>
-            </table>
-        </td>
-    </tr>
-</table>
-<hr class="ba-hr">
+@include('operasi.berita-acara.partials.kop', ['document' => $data['document'], 'unitName' => $data['unit']['name'] ?? '', 'halaman' => empty($data['attachments']) ? '1 dari 1' : '1 dari 2'])
 <p class="ba-title">{{ $data['document']['title'] }}</p>
 <p style="margin:2px 0;"><strong>NO : {{ $data['document']['number'] }}</strong></p>
 
@@ -40,9 +18,9 @@
     <thead>
         <tr>
             <th rowspan="2" style="width:28px;">NO</th>
-            <th rowspan="2" style="text-align:left; min-width:110px;">KWH FEEDER</th>
+            <th rowspan="2" style="text-align:left; min-width:100px;">KWH FEEDER</th>
             <th colspan="5">TERSALUR KWH</th>
-            <th rowspan="2" style="text-align:left; min-width:130px;">KETERANGAN</th>
+            <th rowspan="2" style="text-align:left; min-width:80px;">KETERANGAN</th>
         </tr>
         <tr>
             <th style="width:48px;">&nbsp;</th>
@@ -107,29 +85,7 @@
 
 @if (!empty($data['attachments']) && count($data['attachments']) > 0)
     <div style="page-break-before: always; margin-top: 20px;">
-        <table style="width:100%; border-collapse:collapse;">
-            <tr>
-                <td style="width:70px; vertical-align:top;">
-                    <img src="/logo/sidebar-logo.png" alt="Logo" style="height:52px;">
-                </td>
-                <td style="vertical-align:top;">
-                    <div class="ba-org">
-                        UNIT INDUK PEMBANGKITAN DAN PENYALURAN SULAWESI<br>
-                        UNIT PELAKSANA PENGENDALIAN PEMBANGKITAN KENDARI<br>
-                        <small>SISTEM MANAJEMEN TERINTEGRASI (9001-14001-45001-SMK3-SMP)</small>
-                    </div>
-                </td>
-                <td style="width:38%; vertical-align:top;">
-                    <table class="ba-meta">
-                        <tr><td>No. Dokumen</td><td>SMT-FM-EPI-01.04</td></tr>
-                        <tr><td>Revisi</td><td>{{ $data['document']['revision'] }}</td></tr>
-                        <tr><td>Tanggal</td><td>{{ $data['document']['revision_date'] ?? '' }}</td></tr>
-                        <tr><td>Halaman</td><td>2 dari 2</td></tr>
-                    </table>
-                </td>
-            </tr>
-        </table>
-        <hr class="ba-hr">
+        @include('operasi.berita-acara.partials.kop', ['document' => $data['document'], 'unitName' => $data['unit']['name'] ?? '', 'halaman' => '2 dari 2'])
         <p class="ba-title" style="margin-top: 10px; margin-bottom: 15px;">LAMPIRAN DOKUMENTASI PEMERIKSAAN KWH METER FEEDER</p>
 
         <table style="width:100%; border-collapse:collapse;">

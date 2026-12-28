@@ -122,7 +122,16 @@ export default function MachinesIndex({
                                     <TableHead>Bahan Bakar</TableHead>
                                     <TableHead>Serial Number</TableHead>
                                     <TableHead className="text-right">
-                                        Kapasitas (kW)
+                                        Daya Terpasang (kW)
+                                    </TableHead>
+                                    <TableHead className="text-right">
+                                        DMN (kW)
+                                    </TableHead>
+                                    <TableHead className="text-right">
+                                        DMN/SLO (kW)
+                                    </TableHead>
+                                    <TableHead className="text-right">
+                                        DMP (kW)
                                     </TableHead>
                                     <TableHead>Status</TableHead>
                                     <TableHead className="w-24 text-right">
@@ -171,6 +180,21 @@ export default function MachinesIndex({
                                         </TableCell>
                                         <TableCell className="text-right tabular-nums">
                                             {formatNumber(machine.capacity_kw)}
+                                        </TableCell>
+                                        <TableCell className="text-right tabular-nums">
+                                            {formatNumber(
+                                                machine.daya_mampu_netto_kw,
+                                            )}
+                                        </TableCell>
+                                        <TableCell className="text-right tabular-nums">
+                                            {formatNumber(
+                                                machine.daya_mampu_slo_kw,
+                                            )}
+                                        </TableCell>
+                                        <TableCell className="text-right tabular-nums">
+                                            {formatNumber(
+                                                machine.daya_mampu_pasok_kw,
+                                            )}
                                         </TableCell>
                                         <TableCell>
                                             <StatusBadge

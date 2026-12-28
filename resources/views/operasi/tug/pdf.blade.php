@@ -9,7 +9,6 @@
         table { border-collapse: collapse; width: 100%; }
         .doc { page-break-after: always; }
         .doc:last-child { page-break-after: auto; }
-        .top td { vertical-align: top; }
         .title { text-align: center; font-family: 'Times New Roman', serif; font-weight: bold; line-height: 1.35; }
         .title .t1 { font-size: 12px; }
         .title .t2 { font-size: 11px; font-weight: normal; }
@@ -42,17 +41,7 @@
         $units = collect($columns)->pluck('unit_label')->unique()->implode(' / ') ?: 'Liter';
     @endphp
     <div class="doc">
-        <table class="top">
-            <tr>
-                <td style="width: 70%;"></td>
-                <td style="width: 30%; text-align: right;">
-                    @if ($logo)
-                        <img src="{{ $logo }}" alt="PLN Nusantara Power" style="height: 30px;">
-                    @endif
-                    <div style="font-size: 7px; font-weight: bold;">UPDK KENDARI</div>
-                </td>
-            </tr>
-        </table>
+        @include('operasi.partials.kop-pita', ['unitName' => $unit->name, 'kiri' => 12])
 
         <div class="title">
             <div class="t1">REKAP BON PEMAKAIAN (TUG. 9)</div>

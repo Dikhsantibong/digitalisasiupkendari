@@ -11,6 +11,7 @@ use App\Models\OperasiRekap;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Services\Operasi\PelumasPerJenis;
 use App\Services\Operasi\PerincianPelumasSheet;
 use App\Services\Operasi\RekapPelumasSheet;
 use App\Services\Reports\UlReportScope;
@@ -163,7 +164,12 @@ class PengusahaanRincianPelumasController extends Controller
 
         [$induk, , $ulLabel] = $this->resolveOperasiUl($request, $user, requireParam: true);
         [$month, $year] = $this->period($request);
-        $data = UlReportScope::run($induk, fn (): array => $this->data($jenis, $induk, $month, $year));
+        // The Laporan Operasi also takes the operators' Opname Pelumas (PelumasOpname).
+        $withOpname = $request->attributes->getBoolean('embedded_in_report');
+        $data = UlReportScope::run($induk, fn (): array => $this->data($jenis, $induk, $month, $year, $withOpname));
+        if ($withOpname) {
+            $data = app(PelumasPerJenis::class)->sheet($data, $this->totals($jenis, $data));
+        }
         $pdfUnit = $this->displayUnitForPdf($induk, $ulLabel);
 
         $pdf = Pdf::loadView("operasi.rincian-pelumas.{$jenis}-pdf", [
@@ -186,11 +192,11 @@ class PengusahaanRincianPelumasController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function data(string $jenis, Unit $unit, int $month, int $year): array
+    private function data(string $jenis, Unit $unit, int $month, int $year, bool $withOpname = false): array
     {
         return $jenis === PerincianPelumasSheet::JENIS
-            ? $this->perincian->build($unit, $month, $year)
-            : $this->rekap->build($unit, $month, $year);
+            ? $this->perincian->build($unit, $month, $year, withOpname: $withOpname)
+            : $this->rekap->build($unit, $month, $year, $withOpname);
     }
 
     /**

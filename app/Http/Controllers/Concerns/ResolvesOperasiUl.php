@@ -17,7 +17,8 @@ use Illuminate\Support\Collection;
  * A UL with units led by their own TL Ophar is split per lingkup TL (user,
  * 2026-12-20): UL Wua-Wua gives "PLTD Wua-Wua" and "PLTD Langara", each with
  * its own data, except for accounts that only read the whole UL (Manager UL).
- * The K3 pages (TL K3) keep the whole UL.
+ * The K3 pages (TL K3) keep the whole UL, and so does a page printed as a
+ * chapter of the Laporan Operasi ({@see self::embeddedUl()}).
  */
 trait ResolvesOperasiUl
 {
@@ -122,6 +123,10 @@ trait ResolvesOperasiUl
      */
     protected function resolveOperasiUl(Request $request, User $user, bool $requireParam = false, bool $forbidForeign = false): array
     {
+        if ($request->attributes->getBoolean('embedded_in_report') && UlReportScope::active()) {
+            return $this->embeddedUl($request);
+        }
+
         $options = $this->operasiUlOptions($user);
         abort_if($options->isEmpty(), 403, 'Anda belum ditugaskan pada unit manapun.');
 
@@ -164,6 +169,27 @@ trait ResolvesOperasiUl
         $ulUnitIds = UlReportScope::unitIdsFor($induk->id);
 
         return [$induk, $options, $ulLabel, $ulUnitIds];
+    }
+
+    /**
+     * The UL of the Laporan Operasi a page is printed in. The report is one per
+     * UL and has checked who may open it, so its chapters hold the whole UL
+     * whoever opens it — also a TL Ophar who fills only his own unit's sheets.
+     * The attribute is set by the report itself, never by the browser.
+     *
+     * @return array{0: Unit, 1: Collection<int, array{id: int, name: string, service_unit_id: int|null}>, 2: string, 3: list<int>}
+     */
+    private function embeddedUl(Request $request): array
+    {
+        UlReportScope::separateTeamLeaders(false);
+        $induk = Unit::query()->with('serviceUnit:id,name')->findOrFail($request->integer('unit_id'));
+
+        return [
+            $induk,
+            collect([['id' => $induk->id, 'name' => $induk->name, 'service_unit_id' => $induk->service_unit_id]]),
+            $induk->name,
+            UlReportScope::unitIdsFor($induk->id),
+        ];
     }
 
     /**

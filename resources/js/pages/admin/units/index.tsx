@@ -151,7 +151,7 @@ export default function UnitsIndex({ units: page, filters, options }: Props) {
                                         Jumlah Mesin
                                     </TableHead>
                                     <TableHead className="text-right">
-                                        Kapasitas (MW)
+                                        Daya Terpasang (kW)
                                     </TableHead>
                                     <TableHead>Status</TableHead>
                                     <TableHead className="w-24 text-right">

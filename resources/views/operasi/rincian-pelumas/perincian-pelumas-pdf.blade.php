@@ -92,6 +92,10 @@
         </tbody>
     </table>
 
+    @if ($from_opname ?? false)
+        <div class="notes">{{ \App\Services\Operasi\PelumasOpname::NOTE }}</div>
+    @endif
+
     @if ($catatan)
         <div class="notes"><b>Catatan:</b> {{ $catatan }}</div>
     @endif

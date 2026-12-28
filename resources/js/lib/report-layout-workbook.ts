@@ -176,6 +176,9 @@ function pageStyles(contentStyles: string): string {
         body { font-family: 'DejaVu Sans', Arial, sans-serif; font-size: 12px; color: #000; margin: 0; background: #fff; }
         table { border-collapse: collapse; }
         ${contentStyles.replace(/<\/?style[^>]*>/gi, '')}
+        /* On a sheet the ribbon of the kop starts in the first column, not left of it. */
+        .kop-pita { margin-top: 0 !important; }
+        .kop-pita-gambar { margin-left: 0 !important; }
         .op-cover, .har-cover, .k3-cover, .pc-cover { margin: 0; width: 210mm; height: 297mm; }`;
 }
 

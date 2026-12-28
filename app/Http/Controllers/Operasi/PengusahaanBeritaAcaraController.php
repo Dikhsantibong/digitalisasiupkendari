@@ -150,6 +150,7 @@ class PengusahaanBeritaAcaraController extends Controller
             'content_styles' => view('operasi.berita-acara.partials.ba-styles')->render(),
             'letterhead' => view('operasi.berita-acara.partials.letterhead', [
                 'document' => $mergedData['document'],
+                'unitName' => $mergedData['unit']['name'] ?? '',
             ])->render(),
             'grid' => EmployeePosition::reportTexts($record?->content_grid) ?? $this->gridBuilder->forBeritaAcara($beritaAcaraType, $mergedData),
             'format' => $record?->format ?? 'form',
@@ -241,6 +242,7 @@ class PengusahaanBeritaAcaraController extends Controller
                 $data = $record->snapshot ?? $this->builder->build($induk, $beritaAcaraType, $month, $year);
                 $letterhead = view('operasi.berita-acara.partials.letterhead', [
                     'document' => $data['document'],
+                    'unitName' => $data['unit']['name'] ?? '',
                 ])->render();
 
                 return $letterhead.$this->gridBuilder->gridToHtml($record->content_grid);

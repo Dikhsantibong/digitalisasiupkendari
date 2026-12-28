@@ -291,11 +291,13 @@ abstract class PdmFormulirController extends Controller
         $installed = $machine?->capacity_kw !== null && (float) $machine->capacity_kw > 0
             ? number_format((float) $machine->capacity_kw, 2, '.', '')
             : ($fallback['installed_power'] ?? '');
-        $capable = ($fallback['capable_power'] ?? '') !== ''
-            ? $fallback['capable_power']
-            : ($machine?->capacity_kw !== null && (float) $machine->capacity_kw > 0
-                ? number_format(round((float) $machine->capacity_kw * 0.9, 2), 2, '.', '')
-                : '');
+        // The DMN of Master Mesin; without one the former estimate of 90% of the daya terpasang.
+        $capable = match (true) {
+            $machine?->daya_mampu_netto_kw !== null => number_format((float) $machine->daya_mampu_netto_kw, 2, '.', ''),
+            ($fallback['capable_power'] ?? '') !== '' => $fallback['capable_power'],
+            (float) $machine?->capacity_kw > 0 => number_format(round((float) $machine->capacity_kw * 0.9, 2), 2, '.', ''),
+            default => '',
+        };
 
         return [
             'brand' => $machine ? ($machine->merk ?: $machine->name) : ($fallback['brand'] ?? 'MAK'),

@@ -63,6 +63,12 @@ enum RoleName: string
     // Pegawai non-shift unit UP Kendari (user, 2026-12-21): sementara hanya Absensi, Pengajuan Absensi & Resume Saya.
     case PegawaiUp = 'pegawai_up';
 
+    // Struktur UP Kendari, Project & Tim CBM PDM (user, 2026-12-28): one role per jabatan (UpKendariPosition), access as PegawaiUp.
+    case ProjectKoordinatorUp = 'project_koordinator_up';
+    case AdminProjectUp = 'admin_project_up';
+    case KoordinatorCbmPdmUp = 'koordinator_cbm_pdm_up';
+    case OfficerCbmPdmUp = 'officer_cbm_pdm_up';
+
     /**
      * Pemeliharaan inputs Harmes & Harlist do not fill, so their menus stay
      * hidden for them (user, 2026-12-11 & 2026-12-15): Log Kegiatan, Lampiran
@@ -113,6 +119,10 @@ enum RoleName: string
             self::AsmanPemeliharaan => 'Asman Pemeliharaan',
             self::AsmanK3 => 'Asman K3 & Lingkungan',
             self::PegawaiUp => 'Pegawai UP Kendari',
+            self::ProjectKoordinatorUp => 'Project Koordinator',
+            self::AdminProjectUp => 'Admin Project',
+            self::KoordinatorCbmPdmUp => 'Koordinator Tim CBM PDM',
+            self::OfficerCbmPdmUp => 'Officer CBM PDM',
         };
     }
 
@@ -150,6 +160,10 @@ enum RoleName: string
             self::AsmanPemeliharaan => 'Asisten Manager Pemeliharaan UP Kendari: memantau input, monitoring & laporan final bidang Pemeliharaan (termasuk Logistik & PdM) di semua unit. Hanya melihat.',
             self::AsmanK3 => 'Asisten Manager K3 & Lingkungan UP Kendari: memantau input, monitoring & laporan final bidang K3 & Lingkungan di semua unit. Hanya melihat.',
             self::PegawaiUp => 'Pegawai non-shift unit UP Kendari: absen masuk/pulang, pengajuan absensi (cuti, sakit, izin, dll.) dan Resume Saya, serta Jadwal, Formulir CBM/PDM dan dashboard UP Kendari.',
+            self::ProjectKoordinatorUp => 'Project UP Kendari: memimpin project CBM, PDM & Maturity Level — Jadwal, Input Project, Formulir, Laporan dan dashboard UP Kendari, serta absensi non-shift.',
+            self::AdminProjectUp => 'Project UP Kendari: administrasi project CBM, PDM & Maturity Level — Jadwal, Input Project, Formulir, Laporan dan dashboard UP Kendari, serta absensi non-shift.',
+            self::KoordinatorCbmPdmUp => 'Tim CBM PDM UP Kendari: mengoordinasi tim — Jadwal, Input Project, Formulir, Laporan dan dashboard UP Kendari, serta absensi non-shift.',
+            self::OfficerCbmPdmUp => 'Tim CBM PDM UP Kendari: petugas pengukuran CBM/PDM — Jadwal, Input Project, Formulir, Laporan dan dashboard UP Kendari, serta absensi non-shift.',
         };
     }
 
@@ -186,6 +200,10 @@ enum RoleName: string
             self::Harmes,
             self::Harlist,
             self::PegawaiUp,
+            self::ProjectKoordinatorUp,
+            self::AdminProjectUp,
+            self::KoordinatorCbmPdmUp,
+            self::OfficerCbmPdmUp,
             self::AkunUnit => RoleScope::Unit,
         };
     }
@@ -230,6 +248,10 @@ enum RoleName: string
             self::Harmes,
             self::Harlist,
             self::PegawaiUp,
+            self::ProjectKoordinatorUp,
+            self::AdminProjectUp,
+            self::KoordinatorCbmPdmUp,
+            self::OfficerCbmPdmUp,
         ];
     }
 
@@ -564,7 +586,11 @@ enum RoleName: string
             ],
 
             // Pegawai UP Kendari (non-shift): Absensi, Pengajuan Absensi & Resume Saya (user, 2026-12-21) and their own Jadwal, Formulir & dashboard (2026-12-24).
-            self::PegawaiUp => [
+            self::PegawaiUp,
+            self::ProjectKoordinatorUp,
+            self::AdminProjectUp,
+            self::KoordinatorCbmPdmUp,
+            self::OfficerCbmPdmUp => [
                 PermissionName::OperatorPresensi,
                 PermissionName::UpKendariJadwalView,
                 PermissionName::UpKendariJadwalWrite,

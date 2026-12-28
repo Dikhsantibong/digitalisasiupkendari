@@ -30,8 +30,11 @@
     <div class="title">PEMAKAIAN BAHAN BAKAR (LTR)<br>BULAN {{ strtoupper($period_label) }}</div>
 
     @forelse ($fuels as $fuel)
-        @php $machines = $fuel['machines']; $count = max(1, count($machines)); @endphp
-        <div class="unit">{{ strtoupper($unit->name) }} — {{ strtoupper($fuel['name']) }} ({{ $fuel['code'] }})</div>
+        {{-- More mesin than fit on the page go on in a next table; the JUMLAH is in the last one. --}}
+        @php $parts = \App\Support\PrintColumns::split($fuel['machines'], 10); @endphp
+        @foreach ($parts as $machines)
+        @php $isLast = $loop->last; $count = max(1, count($machines)); @endphp
+        <div class="unit"@if (! $loop->first) style="page-break-before: always;"@endif>{{ strtoupper($unit->name) }} — {{ strtoupper($fuel['name']) }} ({{ $fuel['code'] }})@include('operasi.partials.lanjutan-mesin', ['parts' => $parts, 'part' => $machines])</div>
         <table class="sheet">
             <thead>
                 <tr>
@@ -39,7 +42,9 @@
                     @foreach ($machines as $machine)
                         <th>{{ $machine['name'] }}</th>
                     @endforeach
-                    <th rowspan="4" class="sum" style="width: 16%;">JUMLAH PEMAKAIAN<br>{{ $fuel['code'] }}</th>
+                    @if ($isLast)
+                        <th rowspan="4" class="sum" style="width: 16%;">JUMLAH PEMAKAIAN<br>{{ $fuel['code'] }}</th>
+                    @endif
                 </tr>
                 <tr>
                     <th class="k">TYPE</th>
@@ -61,22 +66,20 @@
                 </tr>
                 <tr>
                     <th class="k">TGL.</th>
-                    <th colspan="{{ $count + 1 }}"></th>
+                    <th colspan="{{ $count + ($isLast ? 1 : 0) }}"></th>
                 </tr>
             </thead>
             <tbody>
                 @for ($day = 1; $day <= $days_in_month; $day++)
-                    @php $dayTotal = 0; @endphp
+                    @php $dayTotal = array_sum(array_map(fn (array $machine): float => (float) ($readings[$keyOf($fuel['code'], $machine['id'])][$day] ?? 0), $fuel['machines'])); @endphp
                     <tr>
                         <td class="d">{{ $day }}</td>
                         @foreach ($machines as $machine)
-                            @php
-                                $value = (float) ($readings[$keyOf($fuel['code'], $machine['id'])][$day] ?? 0);
-                                $dayTotal += $value;
-                            @endphp
-                            <td>{{ $fmt($value) }}</td>
+                            <td>{{ $fmt((float) ($readings[$keyOf($fuel['code'], $machine['id'])][$day] ?? 0)) }}</td>
                         @endforeach
-                        <td class="sum">{{ $fmt($dayTotal) }}</td>
+                        @if ($isLast)
+                            <td class="sum">{{ $fmt($dayTotal) }}</td>
+                        @endif
                     </tr>
                 @endfor
                 <tr class="jmh">
@@ -84,10 +87,13 @@
                     @foreach ($machines as $machine)
                         <td>{{ number_format($summary['totals_by_machine'][$keyOf($fuel['code'], $machine['id'])] ?? 0, 2, ',', '.') }}</td>
                     @endforeach
-                    <td>{{ number_format($summary['totals_by_fuel'][$fuel['code']] ?? 0, 2, ',', '.') }}</td>
+                    @if ($isLast)
+                        <td>{{ number_format($summary['totals_by_fuel'][$fuel['code']] ?? 0, 2, ',', '.') }}</td>
+                    @endif
                 </tr>
             </tbody>
         </table>
+        @endforeach
     @empty
         <p style="text-align: center; padding: 20px;">Unit ini belum punya jenis BBM di Data Master (Tangki BBM / BBM mesin).</p>
     @endforelse

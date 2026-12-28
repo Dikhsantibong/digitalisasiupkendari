@@ -40,6 +40,7 @@ class IkhtisarSentralSheet
         private readonly JamMesinSheet $jam,
         private readonly MesinHarianSheet $mesin,
         private readonly UnitFuelTypes $fuels,
+        private readonly PelumasOpname $opname,
     ) {}
 
     /**
@@ -109,6 +110,51 @@ class IkhtisarSentralSheet
         }
 
         return $auto;
+    }
+
+    /**
+     * The figures for the Laporan Operasi: pelumas that Pemakaian Pelumas (or,
+     * for the persediaan, last month / Penerimaan Pelumas) does not hold is
+     * taken from the operators' Opname Pelumas ({@see PelumasOpname}). A jenis
+     * the user corrected here keeps the correction; what has no mesin goes to
+     * the row {@see PelumasOpname::ALL_MACHINES}.
+     *
+     * @param  array{summary: array<string, float>, mesins: array<int, array<string, mixed>>, inventory: array<string, array{bbm: array<string, float>, lubricants: array<int|string, float>}>}  $figures
+     * @param  array<string, float>  $overrides
+     * @return array{summary: array<string, float>, mesins: array<int, array<string, mixed>>, inventory: array<string, array{bbm: array<string, float>, lubricants: array<int|string, float>}>}
+     */
+    public function withOpname(array $figures, array $overrides, Unit $unit, int $month, int $year): array
+    {
+        $record = UlReportScope::first(OperasiPemakaianPelumas::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year));
+        $filled = $this->opname->fill($unit, $month, $year, $record?->raw_readings ?? []);
+        $shared = [];
+
+        foreach ($filled['readings'] as $key => $days) {
+            [$lubricantId, $machineId] = explode('_', $key, 2);
+            if (isset($figures['mesins'][$machineId]) && ! isset($overrides["mesins.{$machineId}.pemakaian_pelumas.{$lubricantId}"])) {
+                $figures['mesins'][$machineId]['pemakaian_pelumas'][$lubricantId] = round(array_sum($days), 2);
+            }
+        }
+
+        foreach ($filled['shared'] as $lubricantId => $days) {
+            $corrected = array_filter(array_keys($figures['mesins']), fn (int $machineId): bool => isset($overrides["mesins.{$machineId}.pemakaian_pelumas.{$lubricantId}"]));
+            if ($corrected === []) {
+                $shared[$lubricantId] = round(array_sum($days), 2);
+            }
+        }
+        if ($shared !== []) {
+            $figures['mesins'][PelumasOpname::ALL_MACHINES] = ['pemakaian_pelumas' => $shared];
+        }
+
+        foreach ($this->opname->stock($unit, $month, $year) as $lubricantId => $stock) {
+            foreach (['persediaan_awal' => $stock['awal'], 'penerimaan' => array_sum($stock['penerimaan'])] as $row => $amount) {
+                if ((float) ($figures['inventory'][$row]['lubricants'][$lubricantId] ?? 0) === 0.0 && ! isset($overrides["inventory.{$row}.lubricants.{$lubricantId}"])) {
+                    $figures['inventory'][$row]['lubricants'][$lubricantId] = round($amount, 2);
+                }
+            }
+        }
+
+        return $figures;
     }
 
     /**

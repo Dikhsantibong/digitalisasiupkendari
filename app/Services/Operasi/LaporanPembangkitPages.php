@@ -4,12 +4,13 @@ namespace App\Services\Operasi;
 
 use App\Enums\JamMesinJenis;
 use App\Enums\MesinHarianJenis;
+use App\Models\Feeder;
 use App\Models\KondisiAbnormal;
 use App\Models\Machine;
 use App\Models\OperasiPemakaianBbm;
 use App\Models\OperasiPemakaianPelumas;
+use App\Models\OperatorMutasi;
 use App\Models\Unit;
-use App\Services\Operator\OpnameSheet;
 use App\Services\Operator\StartStopSheet;
 use App\Services\Reports\UlReportScope;
 use Carbon\CarbonInterface;
@@ -30,7 +31,9 @@ use Illuminate\Support\Collection;
  *   Bakar per jenis and the nilai kalor of Rekap Penerimaan BBM;
  * - Data Pemeliharaan: the days with jam pemeliharaan (PO) / MO;
  * - Data Gangguan: the gangguan of Kondisi Abnormal;
- * - Rekap Penerimaan / Pemakaian BBM and Pemakaian Pelumas: per day.
+ * - Rekap Penerimaan / Pemakaian BBM and Pemakaian Pelumas: per day;
+ * - Beban Harian Tertinggi: the Logsheet Operator, Gangguan Feeder: the
+ *   Lembar Mutasi (both of the operator's menus).
  *
  * Every method runs inside {@see UlReportScope::run()} (the report does), so
  * the induk unit stands for the whole UL.
@@ -48,10 +51,66 @@ class LaporanPembangkitPages
         private readonly MesinHarianSheet $mesin,
         private readonly PemakaianBbmSheet $bbm,
         private readonly PemakaianPelumasSheet $pelumas,
-        private readonly OpnameSheet $opname,
+        private readonly PelumasOpname $opname,
         private readonly RekapPenerimaanBbmSheet $penerimaan,
         private readonly StartStopSheet $startStop,
     ) {}
+
+    /**
+     * NERACA DAYA: daya terpasang, DMN, DMN/SLO and DMP of Master Mesin per
+     * mesin (user, 2026-12-28) with its highest load of the month, and what is
+     * left of the DMP at the highest load of all mesin together. A figure the
+     * master does not have is null and not in the total; `missing` names its
+     * mesin, and without every DMP there is no reserve.
+     *
+     * @return array{groups: list<array{unit: string, rows: list<array<string, mixed>>}>, totals: array<string, float|null>, missing: array<string, list<string>>, peak: array{day: int, kw: float, jam: string}|null, reserve: float|null}
+     */
+    public function neracaDaya(Unit $unit, int $month, int $year): array
+    {
+        $machines = $this->machines($unit)->loadMissing('unit:id,name');
+        $refs = $machines->map(fn (Machine $machine): array => ['id' => $machine->id])->all();
+        $loads = $this->mesin->summarize(
+            MesinHarianJenis::BebanTinggi,
+            $this->mesin->bebanTertinggi($unit, $month, $year, $refs),
+            $refs,
+            Carbon::create($year, $month, 1)->daysInMonth,
+        )['by_machine'];
+        $figure = fn (?string $value): ?float => $value === null ? null : (float) $value;
+
+        $groups = $machines->groupBy('unit_id')->map(fn (Collection $own): array => [
+            'unit' => (string) $own->first()->unit?->name,
+            'rows' => $own->sortBy('name', SORT_NATURAL)->map(fn (Machine $machine): array => [
+                'name' => $machine->name,
+                'terpasang' => $figure($machine->capacity_kw),
+                'dmn' => $figure($machine->daya_mampu_netto_kw),
+                'dmn_slo' => $figure($machine->daya_mampu_slo_kw),
+                'dmp' => $figure($machine->daya_mampu_pasok_kw ?? $machine->daya_mampu_netto_kw),
+                'beban' => (float) ($loads[$machine->id] ?? 0),
+            ])->values()->all(),
+        ])->sortBy('unit', SORT_NATURAL)->values()->all();
+
+        $rows = array_merge(...array_column($groups, 'rows'));
+        $totals = [];
+        $missing = [];
+        foreach (['terpasang' => 'Daya Terpasang', 'dmn' => 'DMN', 'dmn_slo' => 'DMN/SLO', 'dmp' => 'DMP'] as $field => $label) {
+            $known = array_filter(array_column($rows, $field), fn (?float $value): bool => $value !== null);
+            $totals[$field] = $known === [] ? null : round(array_sum($known), 2);
+            foreach ($rows as $row) {
+                if ($row[$field] === null) {
+                    $missing[$label][] = $row['name'];
+                }
+            }
+        }
+        $peak = $this->bebanHarian($unit, $month, $year)['peak'];
+
+        return [
+            'groups' => $groups,
+            'totals' => $totals,
+            'missing' => $missing,
+            'peak' => $peak,
+            'reserve' => $peak === null || $totals['dmp'] === null || isset($missing['DMP']) ? null : round($totals['dmp'] - $peak['kw'], 2),
+        ];
+    }
 
     /**
      * DATA - DATA PEMBANGKIT TENAGA LISTRIK: one row per mesin.
@@ -473,30 +532,90 @@ class LaporanPembangkitPages
         $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
         $lubricants = $this->pelumas->columns($unit);
         $record = UlReportScope::first(OperasiPemakaianPelumas::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year));
-        $readings = $this->pelumas->sanitize($record?->raw_readings ?? [], $lubricants, $daysInMonth);
+        $filled = $this->opname->fill($unit, $month, $year, $record?->raw_readings ?? [], $lubricants);
 
-        $opname = $this->opname->pelumasUsage($unit, $month, $year);
-        $perBlock = [];
-        $fromOpname = false;
-        foreach ($lubricants as $lubricant) {
-            $keys = array_map(fn (array $machine): string => $this->pelumas->key($lubricant['id'], $machine['id']), $lubricant['machines']);
-            foreach ($opname[$lubricant['id']] ?? [] as $day => $amount) {
-                if (array_filter($keys, fn (string $key): bool => isset($readings[$key][$day])) !== []) {
-                    continue;
-                }
-                $fromOpname = true;
-                if (count($keys) === 1) {
-                    $readings[$keys[0]][$day] = $amount;
-                } else {
-                    $perBlock[(string) $lubricant['id']][$day] = $amount;
-                }
+        return [
+            ...$this->daily($lubricants, fn (int $id, int $machineId): string => $this->pelumas->key($id, $machineId), 'id', $filled['readings'], $month, $year, $daysInMonth, $filled['shared']),
+            'from_opname' => $filled['used'],
+        ];
+    }
+
+    /**
+     * BEBAN HARIAN TERTINGGI: per day the highest load the mesin carried
+     * together, from the kW readings of the Logsheet Operator (the same
+     * readings as Beban Tertinggi, which is the highest per mesin): per hour
+     * the loads of all mesin added up, then the highest hour of the day, of
+     * 00:00–17:00 (pagi) and of 18:00–24:00 (malam). A day without readings is null.
+     *
+     * @return array{days: array<int, array{tertinggi: array{kw: float, jam: string, mesin: int}, pagi: array{kw: float, jam: string, mesin: int}|null, malam: array{kw: float, jam: string, mesin: int}|null}|null>, peak: array{day: int, kw: float, jam: string}|null, average: float}
+     */
+    public function bebanHarian(Unit $unit, int $month, int $year): array
+    {
+        $hours = $this->mesin->bebanPerJam($unit, $month, $year);
+        $days = [];
+        $peak = null;
+
+        for ($day = 1; $day <= Carbon::create($year, $month, 1)->daysInMonth; $day++) {
+            $slots = collect($hours[$day] ?? [])->map(fn (array $loads, string $jam): array => [
+                'kw' => round(array_sum($loads), 2),
+                'jam' => $jam,
+                'mesin' => count(array_filter($loads, fn (float $kw): bool => $kw > 0)),
+            ])->filter(fn (array $slot): bool => $slot['kw'] > 0)->sortKeys();
+            $highest = fn (Collection $of): ?array => $of->sortByDesc('kw')->first();
+
+            $days[$day] = $slots->isEmpty() ? null : [
+                'tertinggi' => $highest($slots),
+                'pagi' => $highest($slots->filter(fn (array $slot): bool => $slot['jam'] < '18:00')),
+                'malam' => $highest($slots->filter(fn (array $slot): bool => $slot['jam'] >= '18:00')),
+            ];
+
+            if ($days[$day] !== null && $days[$day]['tertinggi']['kw'] > ($peak['kw'] ?? 0)) {
+                $peak = ['day' => $day, 'kw' => $days[$day]['tertinggi']['kw'], 'jam' => $days[$day]['tertinggi']['jam']];
             }
         }
 
+        $filled = array_filter($days);
+
         return [
-            ...$this->daily($lubricants, fn (int $id, int $machineId): string => $this->pelumas->key($id, $machineId), 'id', $readings, $month, $year, $daysInMonth, $perBlock),
-            'from_opname' => $fromOpname,
+            'days' => $days,
+            'peak' => $peak,
+            'average' => $filled === [] ? 0.0 : round(array_sum(array_map(fn (array $day): float => $day['tertinggi']['kw'], $filled)) / count($filled), 2),
         ];
+    }
+
+    /**
+     * GANGGUAN FEEDER: the kejadian of the operators' Lembar Mutasi ("Gangguan
+     * Feeder / Start-Stop Mesin") about a feeder — the text says feeder or
+     * penyulang, or names a feeder of the master together with a gangguan word
+     * (feeder names can be common words, e.g. "Teluk"). No other menu records
+     * the feeder disturbances.
+     *
+     * @return array{rows: list<array{tanggal: CarbonInterface, shift: string, jam: string|null, feeder: string|null, uraian: string}>}
+     */
+    public function gangguanFeeder(Unit $unit, int $month, int $year): array
+    {
+        $feeders = Feeder::query()->where('unit_id', $unit->id)->pluck('name')
+            ->filter(fn (?string $name): bool => filled($name))->unique()
+            // The longest name first: "Express 5" before "Express".
+            ->sortByDesc(fn (string $name): int => mb_strlen($name))->values();
+        $named = fn (string $text): ?string => $feeders->first(fn (string $name): bool => preg_match('/(?<![\pL\pN])'.preg_quote($name, '/').'(?![\pL\pN])/iu', $text) === 1);
+
+        $rows = OperatorMutasi::query()
+            ->where('unit_id', $unit->id)->whereYear('tanggal', $year)->whereMonth('tanggal', $month)
+            ->get(['id', 'tanggal', 'shift', 'kejadian'])
+            ->flatMap(fn (OperatorMutasi $mutasi): array => array_map(fn (array $kejadian): array => [
+                'tanggal' => $mutasi->tanggal,
+                'shift' => ucfirst($mutasi->shift),
+                'jam' => filled($kejadian['jam'] ?? null) ? substr((string) $kejadian['jam'], 0, 5) : null,
+                'feeder' => $named((string) ($kejadian['uraian'] ?? '')),
+                'uraian' => trim((string) ($kejadian['uraian'] ?? '')),
+            ], array_filter((array) $mutasi->kejadian, is_array(...))))
+            ->filter(fn (array $row): bool => preg_match('/\b(feeder|penyulang)\b/i', $row['uraian']) === 1
+                || ($row['feeder'] !== null && preg_match('/\b(gangguan|trip|padam|lepas|black\s?out|ocr|gfr|ufr|recloser?)\b/i', $row['uraian']) === 1))
+            ->sortBy(fn (array $row): string => $row['tanggal']->toDateString().' '.($row['jam'] ?? '99:99'))
+            ->values()->all();
+
+        return ['rows' => $rows];
     }
 
     /**

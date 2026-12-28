@@ -11,15 +11,17 @@ use App\Models\OperasiMesinHarian;
 use App\Models\OperatorLogsheetReading;
 use App\Models\OperatorStartStop;
 use App\Models\Unit;
+use App\Services\Broadcast\EngineReport;
 use App\Services\Reports\UlReportScope;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 
 /**
  * Beban Tertinggi (the highest load of the day, kW, taken from the operators'
  * logsheet LOAD) and Jumlah Kali Gangguan
  * (the number of disturbances of the day) per mesin. Beban Tertinggi keeps a
- * daya mampu per machine (carried from the previous month, else the machine's
- * capacity) and takes the maximum; Jumlah Kali Gangguan sums and can be taken
+ * daya mampu per machine (the DMN of Master Mesin until it is changed here, see
+ * dayaMampu()) and takes the maximum; Jumlah Kali Gangguan sums and can be taken
  * from the Star-Stop gangguan entries, whose times and notes are listed.
  * Tara Kalor (kCal/kWh) is typed in and averaged.
  */
@@ -28,7 +30,7 @@ class MesinHarianSheet
     public function __construct(private readonly LogsheetMachineHours $logsheetHours) {}
 
     /**
-     * @return list<array{id: int, name: string, merk: string|null, type: string|null, serial_number: string|null, capacity_kw: float|null}>
+     * @return list<array{id: int, name: string, merk: string|null, type: string|null, serial_number: string|null, capacity_kw: float|null, daya_mampu: float|null}>
      */
     public function machines(Unit $unit): array
     {
@@ -44,6 +46,7 @@ class MesinHarianSheet
                 'type' => $machine->type,
                 'serial_number' => $machine->serial_number,
                 'capacity_kw' => $machine->capacity_kw === null ? null : (float) $machine->capacity_kw,
+                'daya_mampu' => $machine->daya_mampu_netto_kw === null ? null : (float) $machine->daya_mampu_netto_kw,
             ])
             ->all();
     }
@@ -167,25 +170,8 @@ class MesinHarianSheet
      */
     public function bebanFromLogsheet(Unit $unit, int $month, int $year, array $machines): array
     {
-        // Every logsheet template (jenis mesin) has its own LOAD parameter; PLTD Poasia
-        // also reads Beban on Logsheet Lokal 01 (L01_BEBAN).
-        $loadIds = LogsheetParameter::query()->whereIn('code', ['LOAD', 'L01_BEBAN'])->pluck('id')->all();
-        if ($loadIds === [] || $machines === []) {
-            return [];
-        }
-
-        $rows = OperatorLogsheetReading::query()
-            ->join('operator_logsheets', 'operator_logsheets.id', '=', 'operator_logsheet_readings.logsheet_id')
-            ->whereIn('operator_logsheets.unit_id', UlReportScope::unitIdsFor($unit->id))
-            ->whereIn('operator_logsheets.engine_id', array_column($machines, 'id'))
-            ->whereYear('operator_logsheets.log_date', $year)
-            ->whereMonth('operator_logsheets.log_date', $month)
-            ->whereIn('operator_logsheet_readings.parameter_id', $loadIds)
-            ->whereNotNull('operator_logsheet_readings.value')
-            ->get(['operator_logsheets.engine_id', 'operator_logsheets.log_date', 'operator_logsheet_readings.value']);
-
         $max = [];
-        foreach ($rows as $row) {
+        foreach ($this->loadReadings($unit, $month, $year, array_column($machines, 'id')) as $row) {
             $day = (int) Carbon::parse($row->log_date)->day;
             $value = (float) $row->value;
             if ($value > ($max[$row->engine_id][$day] ?? 0)) {
@@ -194,6 +180,53 @@ class MesinHarianSheet
         }
 
         return $this->sanitize(MesinHarianJenis::BebanTinggi, $max, $machines, Carbon::create($year, $month, 1)->daysInMonth);
+    }
+
+    /**
+     * The LOAD (kW) of each active mesin per day and logsheet hour ("HH:MM").
+     * A mesin read twice in an hour (LOAD and Logsheet Lokal) counts once.
+     *
+     * @return array<int, array<string, array<int, float>>> day → jam → mesin id → kW
+     */
+    public function bebanPerJam(Unit $unit, int $month, int $year): array
+    {
+        $machineIds = Machine::query()->where('unit_id', $unit->id)->where('is_active', true)->pluck('id')->all();
+
+        $loads = [];
+        foreach ($this->loadReadings($unit, $month, $year, $machineIds) as $row) {
+            $day = (int) Carbon::parse($row->log_date)->day;
+            $jam = substr((string) $row->time_slot, 0, 5);
+            $loads[$day][$jam][$row->engine_id] = max((float) $row->value, $loads[$day][$jam][$row->engine_id] ?? 0.0);
+        }
+
+        return $loads;
+    }
+
+    /**
+     * The LOAD (kW) readings of these mesin in the month's logsheets.
+     *
+     * @param  list<int>  $machineIds
+     * @return Collection<int, OperatorLogsheetReading>
+     */
+    private function loadReadings(Unit $unit, int $month, int $year, array $machineIds): Collection
+    {
+        // Every logsheet template (jenis mesin) has its own LOAD parameter; PLTD Poasia
+        // also reads Beban on Logsheet Lokal 01 (L01_BEBAN).
+        $loadIds = LogsheetParameter::query()->whereIn('code', ['LOAD', 'L01_BEBAN'])->pluck('id')->all();
+        if ($loadIds === [] || $machineIds === []) {
+            return new Collection;
+        }
+
+        return OperatorLogsheetReading::query()
+            ->join('operator_logsheets', 'operator_logsheets.id', '=', 'operator_logsheet_readings.logsheet_id')
+            ->whereIn('operator_logsheets.unit_id', UlReportScope::unitIdsFor($unit->id))
+            ->whereIn('operator_logsheets.engine_id', $machineIds)
+            ->whereYear('operator_logsheets.log_date', $year)
+            ->whereMonth('operator_logsheets.log_date', $month)
+            ->whereIn('operator_logsheet_readings.parameter_id', $loadIds)
+            ->whereNotNull('operator_logsheet_readings.value')
+            ->get(['operator_logsheets.engine_id', 'operator_logsheets.log_date', 'operator_logsheet_readings.time_slot', 'operator_logsheet_readings.value'])
+            ->toBase();
     }
 
     /**
@@ -391,10 +424,12 @@ class MesinHarianSheet
     }
 
     /**
-     * Daya mampu per machine: this month's, else the latest earlier month's,
-     * else the machine's capacity.
+     * Daya mampu per machine: this month's, else the DMN of Master Mesin (user,
+     * 2026-12-28), else the latest earlier month's, else the daya terpasang. A
+     * saved figure below {@see EngineReport::MW_BELOW} is the MW that Master
+     * Mesin used to hold under a kW label: the DMN replaces it.
      *
-     * @param  list<array{id: int, capacity_kw: float|null}>  $machines
+     * @param  list<array{id: int, capacity_kw: float|null, daya_mampu?: float|null}>  $machines
      * @return array<int, float|null>
      */
     public function dayaMampu(Unit $unit, int $month, int $year, array $machines): array
@@ -410,7 +445,12 @@ class MesinHarianSheet
 
         $result = [];
         foreach ($machines as $machine) {
-            $value = $saved[$machine['id']] ?? $saved[(string) $machine['id']] ?? $previous[$machine['id']] ?? $previous[(string) $machine['id']] ?? $machine['capacity_kw'];
+            $master = $machine['daya_mampu'] ?? null;
+            $own = $saved[$machine['id']] ?? $saved[(string) $machine['id']] ?? null;
+            if ($master !== null && (float) $own > 0 && (float) $own < EngineReport::MW_BELOW) {
+                $own = null;
+            }
+            $value = $own ?? $master ?? $previous[$machine['id']] ?? $previous[(string) $machine['id']] ?? $machine['capacity_kw'];
             $result[$machine['id']] = $value === null ? null : (float) $value;
         }
 

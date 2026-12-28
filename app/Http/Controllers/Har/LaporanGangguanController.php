@@ -49,13 +49,9 @@ class LaporanGangguanController extends Controller
         $machines = Machine::query()
             ->where('unit_id', $unit->id)
             ->orderBy('name')
-            ->get(['id', 'name', 'merk', 'type', 'serial_number', 'capacity_kw']);
+            ->get(['id', 'name', 'merk', 'type', 'serial_number', 'capacity_kw', 'daya_mampu_netto_kw']);
 
         $machineOptions = $machines->map(function (Machine $m) use ($unit): array {
-            $capNum = $m->capacity_kw !== null && (float) $m->capacity_kw > 0 ? (float) $m->capacity_kw : null;
-            $cap = $capNum !== null ? number_format($capNum, 2, '.', '') : '';
-            $mampu = $capNum !== null ? number_format(round($capNum * 0.9, 2), 2, '.', '') : '';
-
             return [
                 'id' => $m->id,
                 'name' => $m->name,
@@ -63,8 +59,8 @@ class LaporanGangguanController extends Controller
                 'type' => (string) ($m->type ?? ''),
                 'no_seri' => (string) ($m->serial_number ?? ''),
                 'fungsi_pembangkit' => $unit->name,
-                'daya_terpasang' => $cap,
-                'daya_mampu' => $mampu,
+                'daya_terpasang' => $this->dayaTerpasang($m) ?? '',
+                'daya_mampu' => $this->dayaMampu($m) ?? '',
             ];
         })->keyBy('id');
 
@@ -155,11 +151,8 @@ class LaporanGangguanController extends Controller
             ? Machine::query()->where('unit_id', $unit->id)->find((int) $validated['machine_id'])
             : null;
 
-        $capNum = $machine?->capacity_kw !== null && (float) $machine->capacity_kw > 0
-            ? (float) $machine->capacity_kw
-            : null;
-        $cap = $capNum !== null ? number_format($capNum, 2, '.', '') : null;
-        $mampu = $capNum !== null ? number_format(round($capNum * 0.9, 2), 2, '.', '') : null;
+        $cap = $machine === null ? null : $this->dayaTerpasang($machine);
+        $mampu = $machine === null ? null : $this->dayaMampu($machine);
 
         $data = [
             'nomor' => $validated['nomor'] ?? null,
@@ -285,6 +278,7 @@ class LaporanGangguanController extends Controller
                 $laporanGangguan->daya_terpasang = ($machine->capacity_kw !== null && (float) $machine->capacity_kw > 0)
                     ? (string) $machine->capacity_kw
                     : $laporanGangguan->daya_terpasang;
+                $laporanGangguan->daya_mampu = $this->dayaMampu($machine) ?? $laporanGangguan->daya_mampu;
             }
         }
 
@@ -307,5 +301,21 @@ class LaporanGangguanController extends Controller
     {
         return HarLaporanGangguan::query()->with('machine')->where('unit_id', $unit->id)->where('year', $year)
             ->whereMonth('tanggal_laporan', $month)->orderBy('tanggal_laporan')->orderBy('id')->get();
+    }
+
+    /** Daya terpasang of Master Mesin (kW) as the form writes it; null when it is not filled in. */
+    private function dayaTerpasang(Machine $machine): ?string
+    {
+        return (float) $machine->capacity_kw > 0 ? number_format((float) $machine->capacity_kw, 2, '.', '') : null;
+    }
+
+    /** The DMN of Master Mesin; a mesin without one keeps the former estimate of 90% of its daya terpasang. */
+    private function dayaMampu(Machine $machine): ?string
+    {
+        if ($machine->daya_mampu_netto_kw !== null) {
+            return number_format((float) $machine->daya_mampu_netto_kw, 2, '.', '');
+        }
+
+        return (float) $machine->capacity_kw > 0 ? number_format(round((float) $machine->capacity_kw * 0.9, 2), 2, '.', '') : null;
     }
 }
