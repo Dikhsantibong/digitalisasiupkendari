@@ -12,12 +12,14 @@ use App\Models\ServiceUnit;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\Notifications\ProfileReminders;
+use App\Services\Notifications\ReminderSettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\ChangesReminderSettings;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
@@ -26,7 +28,7 @@ use Tests\TestCase;
  */
 class ProfileEmployeeDataTest extends TestCase
 {
-    use InteractsWithAccessControl, RefreshDatabase;
+    use ChangesReminderSettings, InteractsWithAccessControl, RefreshDatabase;
 
     private const DATA = [
         'contract_status' => 'pkwt',
@@ -86,6 +88,15 @@ class ProfileEmployeeDataTest extends TestCase
                 ->where('profileAlert.total', 12)
                 ->where('profileAlert.missing', array_values(ProfileReminders::FIELDS))
                 ->where('profileAlert.url', '/settings/profile#data-pegawai'));
+    }
+
+    public function test_the_panel_can_be_switched_off_in_pengaturan_notifikasi(): void
+    {
+        $user = $this->employeeWithRole(RoleName::Operator)->user;
+        $this->setReminder(ReminderSettings::PROFILE, active: false);
+
+        $this->actingAs($user)->get(route('profile.edit'))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('profileAlert', null)->where('employeeStatus.total', 12));
     }
 
     /**

@@ -96,7 +96,11 @@ export function ScheduleTaskBanner({ className }: { className?: string } = {}) {
         return () => window.clearInterval(timer);
     }, []);
 
-    if (tasks.length === 0 || component === 'dashboard') {
+    if (
+        tasks.length === 0 ||
+        component === 'dashboard' ||
+        props.scheduleTaskReminder === false
+    ) {
         return null;
     }
 

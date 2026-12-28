@@ -19,24 +19,24 @@ use Illuminate\Support\Carbon;
  * Lembar Mutasi handover reminder for every operator on the shift (Leader Shift
  * since 2026-12-11; all operators since 2026-12-21 — a non-leader's text says
  * the handover is recorded as standing in for the Leader Shift):
- * from one hour before their Jadwal Shift ends — until the sheet of that shift
- * is handed over ("Serahkan"), at most HOURS_AFTER_END after the end. Shown
- * as a panel on every page (pendingFor → prop `mutasiAlert`) and pushed once
- * per shift by notifications:send-reminders (run).
+ * from shortly before their Jadwal Shift ends — until the sheet of that shift
+ * is handed over ("Serahkan"), at most a few hours after the end (both from
+ * {@see ReminderSettings}). Shown as a panel on every page (pendingFor → prop
+ * `mutasiAlert`) and pushed once per shift by notifications:send-reminders (run).
  */
 class MutasiHandoverReminders
 {
-    public const BEFORE_END_MINUTES = 60;
-
-    public const HOURS_AFTER_END = 2;
-
-    public function __construct(private ReminderSender $sender) {}
+    public function __construct(private ReminderSender $sender, private ReminderSettings $settings) {}
 
     /**
      * Push the reminder once per shift to every operator on it who still owes it.
      */
     public function run(Carbon $now): int
     {
+        if (! $this->settings->active(ReminderSettings::MUTASI)) {
+            return 0;
+        }
+
         $local = $now->copy()->timezone(PresenceRecorder::TIMEZONE);
 
         $userIds = WorkScheduleEntry::query()
@@ -76,7 +76,8 @@ class MutasiHandoverReminders
      */
     public function pendingFor(User $user, CarbonInterface $now): ?array
     {
-        if (! $user->is_active || $user->isSuperAdmin() || ! $user->hasPermissionTo(PermissionName::OperatorMutasiWrite)) {
+        if (! $this->settings->active(ReminderSettings::MUTASI)
+            || ! $user->is_active || $user->isSuperAdmin() || ! $user->hasPermissionTo(PermissionName::OperatorMutasiWrite)) {
             return null;
         }
 
@@ -89,6 +90,8 @@ class MutasiHandoverReminders
 
         $local = Carbon::instance($now)->timezone(PresenceRecorder::TIMEZONE);
         $attendance = app(AttendanceReminders::class);
+        $beforeEnd = $this->settings->number(ReminderSettings::MUTASI, 'before_end_minutes');
+        $hoursAfterEnd = $this->settings->number(ReminderSettings::MUTASI, 'hours_after_end');
 
         $entries = WorkScheduleEntry::query()
             ->where('employee_id', $employee->id)
@@ -101,7 +104,7 @@ class MutasiHandoverReminders
         foreach ($entries as $entry) {
             [, $end] = $attendance->shiftWindow($entry->work_date->toDateString(), $entry->attendanceCode);
 
-            if ($local->lessThan($end->copy()->subMinutes(self::BEFORE_END_MINUTES)) || $local->greaterThanOrEqualTo($end->copy()->addHours(self::HOURS_AFTER_END))) {
+            if ($local->lessThan($end->copy()->subMinutes($beforeEnd)) || $local->greaterThanOrEqualTo($end->copy()->addHours($hoursAfterEnd))) {
                 continue;
             }
 

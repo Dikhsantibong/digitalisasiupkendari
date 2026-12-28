@@ -16,6 +16,7 @@ use App\Services\Notifications\CoordinatorScheduleReminders;
 use App\Services\Notifications\LogsheetReminders;
 use App\Services\Notifications\MutasiHandoverReminders;
 use App\Services\Notifications\ProfileReminders;
+use App\Services\Notifications\ReminderSettings;
 use App\Services\Notifications\ReportSubmissionReminders;
 use App\Services\Notifications\ScheduleTaskTracker;
 use App\Services\Reports\ApprovalInbox;
@@ -96,6 +97,8 @@ class HandleInertiaRequests extends Middleware
             'reportSubmissionAlert' => fn (): ?array => $user === null ? null : app(ReportSubmissionReminders::class)->pendingFor($user, now()),
             // Today's personal / regu schedule duties for the logged-in user (real-time, independent of cron).
             'scheduleTasks' => fn (): array => $user === null ? [] : app(ScheduleTaskTracker::class)->forUser($user, now()),
+            // Whether those duties are also reminded of on every other page (Pengaturan Notifikasi).
+            'scheduleTaskReminder' => fn (): bool => $user !== null && app(ReminderSettings::class)->active(ReminderSettings::DUTY),
             // Koordinator: reminder banner whenever their monthly schedules still have empty sheets.
             'coordinatorScheduleAlert' => fn (): ?array => $user === null ? null : app(CoordinatorScheduleReminders::class)->pendingFor($user, now()),
             // The bell's first count; it then refreshes itself from notifications.feed.

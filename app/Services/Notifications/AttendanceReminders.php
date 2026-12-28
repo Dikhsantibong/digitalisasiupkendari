@@ -18,10 +18,11 @@ use Illuminate\Support\Carbon;
 /**
  * Absen reminders from Jadwal Shift (the plan) and the presensi, for the
  * account linked to each scheduled employee:
- * - 30 minutes before a working shift starts, when not checked in yet;
- * - from 15 minutes after the start, when still not checked in;
- * - from 15 minutes after the end, when checked in but not checked out;
- * - from 19:00 (WITA), the working shift of tomorrow.
+ * - before a working shift starts, when not checked in yet;
+ * - a while after the start, when still not checked in;
+ * - a while after the end, when checked in but not checked out;
+ * - in the evening, the working shift of tomorrow.
+ * The times and the switches come from {@see ReminderSettings}.
  *
  * Every reminder has a per-shift key, so running this every few minutes sends
  * each one once. Only users who may take the absen (operator.presensi) and who
@@ -29,19 +30,11 @@ use Illuminate\Support\Carbon;
  */
 class AttendanceReminders
 {
-    public const BEFORE_START_MINUTES = 30;
-
-    public const LATE_AFTER_MINUTES = 15;
-
     public const LATE_WINDOW_HOURS = 3;
-
-    public const CHECKOUT_AFTER_MINUTES = 15;
 
     public const CHECKOUT_WINDOW_HOURS = 5;
 
-    public const TOMORROW_FROM_HOUR = 19;
-
-    public function __construct(private ReminderSender $sender) {}
+    public function __construct(private ReminderSender $sender, private ReminderSettings $settings) {}
 
     /**
      * Returns how many reminders were sent.
@@ -50,6 +43,19 @@ class AttendanceReminders
     {
         $local = $now->copy()->timezone(PresenceRecorder::TIMEZONE);
         $today = $local->copy()->startOfDay();
+
+        $checkIn = $this->settings->active(ReminderSettings::CHECK_IN);
+        $checkOut = $this->settings->active(ReminderSettings::CHECK_OUT);
+        $tomorrow = $this->settings->active(ReminderSettings::TOMORROW)
+            && $local->format('H:i') >= $this->settings->time(ReminderSettings::TOMORROW, 'from_time');
+
+        if (! $checkIn && ! $checkOut && ! $tomorrow) {
+            return 0;
+        }
+
+        $beforeStart = $this->settings->number(ReminderSettings::CHECK_IN, 'before_start_minutes');
+        $lateAfter = $this->settings->number(ReminderSettings::CHECK_IN, 'late_after_minutes');
+        $afterEnd = $this->settings->number(ReminderSettings::CHECK_OUT, 'after_end_minutes');
 
         $entries = WorkScheduleEntry::query()
             ->whereDate('work_date', '>=', $today->copy()->subDay()->toDateString())
@@ -85,22 +91,22 @@ class AttendanceReminders
             $shift = "Shift {$code->label} ({$start->format('H:i')}–{$end->format('H:i')})";
 
             $reminder = match (true) {
-                $presence === null && $local->betweenIncluded($start->copy()->subMinutes(self::BEFORE_START_MINUTES), $start->copy()->subSecond()) => $this->reminder(
+                $checkIn && $presence === null && $local->betweenIncluded($start->copy()->subMinutes($beforeStart), $start->copy()->subSecond()) => $this->reminder(
                     "absen-segera:{$date}",
                     "{$shift} segera dimulai",
                     'Jangan lupa absen masuk dari area kantor unit sebelum shift dimulai.',
                 ),
-                $presence === null && $local->betweenIncluded($start->copy()->addMinutes(self::LATE_AFTER_MINUTES), $lateEnd) => $this->reminder(
+                $checkIn && $presence === null && $local->betweenIncluded($start->copy()->addMinutes($lateAfter), $lateEnd) => $this->reminder(
                     "absen-masuk:{$date}",
                     'Anda belum absen masuk',
                     "{$shift} sudah dimulai pukul {$start->format('H:i')}. Segera absen masuk; batas absen masuk pukul {$midpoint->format('H:i')} WITA.",
                 ),
-                $presence !== null && $presence->check_out_at === null && $local->betweenIncluded($end->copy()->addMinutes(self::CHECKOUT_AFTER_MINUTES), $end->copy()->addHours(self::CHECKOUT_WINDOW_HOURS)) => $this->reminder(
+                $checkOut && $presence !== null && $presence->check_out_at === null && $local->betweenIncluded($end->copy()->addMinutes($afterEnd), $end->copy()->addHours(self::CHECKOUT_WINDOW_HOURS)) => $this->reminder(
                     "absen-pulang:{$date}",
                     'Jangan lupa absen pulang',
                     "{$shift} sudah selesai pukul {$end->format('H:i')}, tetapi Anda belum absen pulang.",
                 ),
-                $date === $today->copy()->addDay()->toDateString() && $local->hour >= self::TOMORROW_FROM_HOUR => $this->reminder(
+                $tomorrow && $date === $today->copy()->addDay()->toDateString() => $this->reminder(
                     "shift-besok:{$date}",
                     "Besok Anda {$shift}",
                     $start->locale('id')->isoFormat('dddd, D MMMM YYYY').'. Absen masuk dibuka dari area kantor unit.',
@@ -122,7 +128,7 @@ class AttendanceReminders
      * the notice does not depend on the reminder cron. Null when nothing is
      * due — not scheduled, OFF / cuti, already checked in (and out), or the
      * user may not take the absen (operator.presensi).
-     * - "segera": from 30 minutes before a working shift, not checked in yet;
+     * - "segera": shortly before a working shift, not checked in yet;
      * - "terlambat": the shift has started and there is no absen masuk;
      * - "pulang": checked in, the shift ended and no absen pulang (5 hours).
      *
@@ -130,7 +136,10 @@ class AttendanceReminders
      */
     public function pendingFor(User $user, CarbonInterface $now): ?array
     {
-        if (! $user->hasPermissionTo(PermissionName::OperatorPresensi)) {
+        $checkIn = $this->settings->active(ReminderSettings::CHECK_IN);
+        $checkOut = $this->settings->active(ReminderSettings::CHECK_OUT);
+
+        if ((! $checkIn && ! $checkOut) || ! $user->hasPermissionTo(PermissionName::OperatorPresensi)) {
             return null;
         }
 
@@ -165,6 +174,7 @@ class AttendanceReminders
             ->get()
             ->keyBy(fn (EmployeePresence $p): string => $p->work_date->toDateString());
         $url = route('operator.presensi.index', absolute: false);
+        $beforeStart = $this->settings->number(ReminderSettings::CHECK_IN, 'before_start_minutes');
 
         foreach ($entries as $entry) {
             $code = $entry->attendanceCode;
@@ -175,15 +185,15 @@ class AttendanceReminders
             $shift = "Shift {$code->label} ({$start->format('H:i')}–{$end->format('H:i')})";
             $day = $start->copy()->locale('id')->isoFormat('dddd, D MMMM YYYY');
 
-            if ($presence === null && $local->betweenIncluded($start->copy()->subMinutes(self::BEFORE_START_MINUTES), $start->copy()->subSecond())) {
+            if ($checkIn && $presence === null && $local->betweenIncluded($start->copy()->subMinutes($beforeStart), $start->copy()->subSecond())) {
                 return ['kind' => 'segera', 'work_date' => $date, 'title' => "{$shift} segera dimulai", 'message' => "Jadwal Anda {$day}. Silakan absen masuk dari area kantor unit.", 'url' => $url];
             }
 
-            if ($presence === null && $local->betweenIncluded($start, $midpoint)) {
+            if ($checkIn && $presence === null && $local->betweenIncluded($start, $midpoint)) {
                 return ['kind' => 'terlambat', 'work_date' => $date, 'title' => 'Anda belum absen masuk', 'message' => "{$shift} sudah dimulai pukul {$start->format('H:i')} ({$day}). Segera absen masuk sebelum batas pukul {$midpoint->format('H:i')} WITA.", 'url' => $url];
             }
 
-            if ($presence !== null && $presence->check_out_at === null && $local->betweenIncluded($end, $end->copy()->addHours(self::CHECKOUT_WINDOW_HOURS))) {
+            if ($checkOut && $presence !== null && $presence->check_out_at === null && $local->betweenIncluded($end, $end->copy()->addHours(self::CHECKOUT_WINDOW_HOURS))) {
                 return ['kind' => 'pulang', 'work_date' => $date, 'title' => 'Anda belum absen pulang', 'message' => "{$shift} sudah selesai pukul {$end->format('H:i')}. Jangan lupa absen pulang.", 'url' => $url];
             }
         }

@@ -11,10 +11,12 @@ use App\Models\ReportWorkflow;
 use App\Models\ServiceUnit;
 use App\Models\Unit;
 use App\Models\User;
+use App\Services\Notifications\ReminderSettings;
 use App\Services\Notifications\ReportSubmissionReminders;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\ChangesReminderSettings;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
@@ -23,7 +25,7 @@ use Tests\TestCase;
  */
 class ReportSubmissionRemindersTest extends TestCase
 {
-    use InteractsWithAccessControl, RefreshDatabase;
+    use ChangesReminderSettings, InteractsWithAccessControl, RefreshDatabase;
 
     protected function setUp(): void
     {
@@ -126,6 +128,22 @@ class ReportSubmissionRemindersTest extends TestCase
         // February ends on the 28th, and a day starts by the clock of the unit (WITA).
         $this->assertSame('Februari 2027', $this->pending($user, '2027-02-28 00:30')['period_label']);
         $this->assertNull($this->pending($user, '2027-02-27 23:30'));
+    }
+
+    public function test_the_days_and_the_switch_follow_pengaturan_notifikasi(): void
+    {
+        $user = $this->userWithRole(RoleName::KoordinatorPdm, Unit::factory()->create());
+
+        $this->setReminder(ReminderSettings::REPORT, ['before_end_days' => 3, 'grace_days' => 0]);
+        $this->assertNull($this->pending($user, '2026-12-27 23:59'));
+        $early = $this->pending($user, '2026-12-28 00:00');
+        $this->assertSame(['Desember 2026', false], [$early['period_label'], $early['last_day']]);
+        $this->assertTrue($this->pending($user, '2026-12-31 09:00')['last_day']);
+        $this->assertNull($this->pending($user, '2027-01-01 07:00'));
+
+        $this->setReminder(ReminderSettings::REPORT, active: false);
+        $this->assertNull($this->pending($user, '2026-12-31 09:00'));
+        $this->assertSame(0, app(ReportSubmissionReminders::class)->run($this->at('2026-12-31 09:00')));
     }
 
     public function test_a_non_project_report_is_asked_once_per_ul_from_whoever_reaches_its_induk_unit(): void

@@ -10,6 +10,7 @@ use App\Enums\RoleScope;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Middleware\EnsureReadOnlyAccess;
 use App\Services\AccessControl;
+use App\Services\Notifications\ReminderSettings;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -119,11 +120,13 @@ class User extends Authenticatable implements PasskeyUser
     }
 
     /**
-     * The time (HH:MM, WITA) the user's morning schedule digest is sent.
+     * The time (HH:MM, WITA) the user's daily reminders are sent: their own
+     * choice, otherwise the one of Pengaturan Notifikasi.
      */
     public function digestTime(): string
     {
-        return $this->notification_settings['digest_time'] ?? self::DEFAULT_DIGEST_TIME;
+        return $this->notification_settings['digest_time']
+            ?? app(ReminderSettings::class)->time(ReminderSettings::GENERAL, 'digest_time');
     }
 
     /**

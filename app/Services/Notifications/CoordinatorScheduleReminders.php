@@ -25,6 +25,7 @@ class CoordinatorScheduleReminders
     public function __construct(
         private readonly SuperAdminOversight $oversight,
         private readonly ReminderSender $sender,
+        private readonly ReminderSettings $settings,
     ) {}
 
     /**
@@ -88,7 +89,7 @@ class CoordinatorScheduleReminders
      */
     public function pendingFor(User $user, CarbonInterface $now): ?array
     {
-        $modules = self::modulesFor($user);
+        $modules = $this->settings->active(ReminderSettings::COORDINATOR) ? self::modulesFor($user) : [];
         if ($modules === []) {
             return null;
         }
@@ -152,7 +153,8 @@ class CoordinatorScheduleReminders
     public function run(Carbon $now): int
     {
         $local = $now->copy()->timezone(PresenceRecorder::TIMEZONE);
-        if ($local->hour >= ScheduleReminders::DIGEST_UNTIL_HOUR) {
+        if (! $this->settings->active(ReminderSettings::COORDINATOR)
+            || $local->format('H:i') >= $this->settings->time(ReminderSettings::GENERAL, 'digest_until')) {
             return 0;
         }
 

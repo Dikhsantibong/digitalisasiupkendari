@@ -17,25 +17,16 @@ use Illuminate\Support\Str;
 /**
  * Scheduled reminders for each module's jadwal:
  * - a morning digest per module & unit of today's jadwal, once per day from each
- *   user's digest time (default 06:30 WITA until DIGEST_UNTIL_HOUR), to accounts
+ *   user's digest time until the end of the daily reminders, to accounts
  *   with {module}.input.write at a unit they can access;
  * - personal & regu duty reminders (employee_id, regu A–D cells, or row shift):
  *   standby duties (on call / piket on call) remind once per day, while tasks
  *   requiring field input (5S5R, FLM, Patrol Check, etc.) remind at shift start
- *   (or digest_time) and repeat every {@see self::REPEAT_INTERVAL_MINUTES} minutes
- *   until the input is recorded.
+ *   (or digest_time) and repeat until the input is recorded.
+ * The hours, the repeat and the switches come from {@see ReminderSettings}.
  */
 class ScheduleReminders
 {
-    /** No "today" digest is sent after this hour (WITA), e.g. when the server was down in the morning. */
-    public const DIGEST_UNTIL_HOUR = 18;
-
-    /** Cut-off hour (WITA) for repeating reminders of non-shift personal duties. */
-    public const PERSONAL_UNTIL_HOUR = 22;
-
-    /** Repeat interval (minutes) while an assigned input task has not been submitted yet. */
-    public const REPEAT_INTERVAL_MINUTES = 120;
-
     private const BODY_LIMIT = 240;
 
     public function __construct(
@@ -43,6 +34,7 @@ class ScheduleReminders
         private ReminderSender $sender,
         private ScheduleTaskTracker $tracker,
         private AttendanceReminders $attendance,
+        private ReminderSettings $settings,
     ) {}
 
     /**
@@ -53,6 +45,8 @@ class ScheduleReminders
         $local = $now->copy()->timezone(PresenceRecorder::TIMEZONE);
         $date = $local->copy()->startOfDay();
         $clock = $local->format('H:i');
+        // No daily reminder after this time, e.g. when the server was down in the morning.
+        $digestUntil = $this->settings->time(ReminderSettings::GENERAL, 'digest_until');
 
         $eligibleUsers = User::query()
             ->where('is_active', true)
@@ -67,8 +61,8 @@ class ScheduleReminders
 
         $sent = 0;
 
-        // 1. Morning module digest (until DIGEST_UNTIL_HOUR WITA).
-        if ($local->hour < self::DIGEST_UNTIL_HOUR) {
+        // 1. Morning module digest.
+        if ($this->settings->active(ReminderSettings::DIGEST) && $clock < $digestUntil) {
             $dueDigestUsers = $eligibleUsers
                 ->filter(fn (User $user): bool => $clock >= $user->digestTime())
                 ->values();
@@ -109,7 +103,13 @@ class ScheduleReminders
             }
         }
 
+        if (! $this->settings->active(ReminderSettings::DUTY)) {
+            return $sent;
+        }
+
         // 2. Personal & regu duty reminders (shift-aware + periodic repeat until completed).
+        $repeatMinutes = $this->settings->number(ReminderSettings::DUTY, 'repeat_minutes');
+        $dutyUntil = $this->settings->time(ReminderSettings::DUTY, 'until_time');
         $eligibleById = $eligibleUsers->keyBy('id');
         $shiftWindows = $this->shiftWindowsFor($eligibleUsers, $date);
 
@@ -122,9 +122,9 @@ class ScheduleReminders
                     continue;
                 }
 
-                // Standby duties (Piket On Call, On Call K3L): one reminder per day before DIGEST_UNTIL_HOUR.
+                // Standby duties (Piket On Call, On Call K3L): one daily reminder.
                 if (! $task['requires_input']) {
-                    if ($local->hour >= self::DIGEST_UNTIL_HOUR || $clock < $user->digestTime()) {
+                    if ($clock >= $digestUntil || $clock < $user->digestTime()) {
                         continue;
                     }
 
@@ -147,14 +147,14 @@ class ScheduleReminders
 
                 [$windowStart, $windowEnd] = $shiftWindows[$user->id] ?? [
                     Carbon::parse($date->toDateString().' '.$user->digestTime(), PresenceRecorder::TIMEZONE),
-                    $date->copy()->setTime(self::PERSONAL_UNTIL_HOUR, 0),
+                    Carbon::parse($date->toDateString().' '.$dutyUntil, PresenceRecorder::TIMEZONE),
                 ];
 
                 if (! $local->betweenIncluded($windowStart, $windowEnd)) {
                     continue;
                 }
 
-                $slot = intdiv((int) $windowStart->diffInMinutes($local), self::REPEAT_INTERVAL_MINUTES);
+                $slot = intdiv((int) $windowStart->diffInMinutes($local), $repeatMinutes);
                 $baseKey = 'jadwal-pribadi:'.$task['module'].':'.Str::slug($task['label']).':'.$date->toDateString();
                 $key = $slot === 0 ? $baseKey : "{$baseKey}:r{$slot}";
 
@@ -310,6 +310,7 @@ class ScheduleReminders
             ->with('attendanceCode')
             ->get();
 
+        $beforeShift = $this->settings->number(ReminderSettings::DUTY, 'before_shift_minutes');
         $windows = [];
         foreach ($entries as $entry) {
             $userId = $employeesByUser->get($entry->employee_id);
@@ -319,7 +320,7 @@ class ScheduleReminders
 
             [$shiftStart, $shiftEnd] = $this->attendance->shiftWindow($date->toDateString(), $entry->attendanceCode);
             $windows[(int) $userId] = [
-                $shiftStart->copy()->subMinutes(AttendanceReminders::BEFORE_START_MINUTES),
+                $shiftStart->copy()->subMinutes($beforeShift),
                 $shiftEnd,
             ];
         }

@@ -7,14 +7,16 @@ use App\Models\K3KegiatanRutin;
 use App\Models\K3PatrolCheckJadwal;
 use App\Models\Unit;
 use App\Services\Notifications\CoordinatorScheduleReminders;
+use App\Services\Notifications\ReminderSettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Tests\Concerns\ChangesReminderSettings;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
 class CoordinatorScheduleRemindersTest extends TestCase
 {
-    use InteractsWithAccessControl, RefreshDatabase;
+    use ChangesReminderSettings, InteractsWithAccessControl, RefreshDatabase;
 
     public function test_koordinator_receives_live_alert_for_missing_monthly_schedules_and_clears_when_filled(): void
     {
@@ -64,6 +66,24 @@ class CoordinatorScheduleRemindersTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('coordinatorScheduleAlert', null));
+    }
+
+    public function test_the_hours_and_the_switch_follow_pengaturan_notifikasi(): void
+    {
+        $this->seedAccessControl();
+        $coordK3 = $this->userWithRole(RoleName::KoordinatorK3, Unit::factory()->create());
+        $at = fn (string $time): Carbon => Carbon::parse("2026-12-15 {$time}", 'Asia/Makassar');
+        Carbon::setTestNow($at('19:00'));
+
+        $this->assertSame(0, app(CoordinatorScheduleReminders::class)->run($at('19:00')));
+        $this->setReminder(ReminderSettings::GENERAL, ['digest_time' => '10:00', 'digest_until' => '20:00']);
+        $this->assertSame(0, app(CoordinatorScheduleReminders::class)->run($at('09:30')));
+        $this->assertSame(1, app(CoordinatorScheduleReminders::class)->run($at('19:00')));
+
+        $this->assertNotNull(app(CoordinatorScheduleReminders::class)->pendingFor($coordK3, $at('19:00')));
+        $this->setReminder(ReminderSettings::COORDINATOR, active: false);
+        $this->assertNull(app(CoordinatorScheduleReminders::class)->pendingFor($coordK3, $at('19:00')));
+        $this->assertSame(0, app(CoordinatorScheduleReminders::class)->run($at('11:00')->addDay()));
     }
 
     public function test_non_koordinator_roles_do_not_receive_coordinator_schedule_alert(): void

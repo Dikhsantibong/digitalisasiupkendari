@@ -10,6 +10,7 @@ use App\Http\Controllers\Admin\ImpersonationController;
 use App\Http\Controllers\Admin\MachineController;
 use App\Http\Controllers\Admin\MaintenanceModeController;
 use App\Http\Controllers\Admin\MasterImportController;
+use App\Http\Controllers\Admin\ReminderSettingsController;
 use App\Http\Controllers\Admin\ReportSignerController;
 use App\Http\Controllers\Admin\RoleAssignmentController;
 use App\Http\Controllers\Admin\RoleController;
@@ -66,6 +67,10 @@ Route::middleware(['auth', 'verified'])
 
         Route::get('lokasi-absensi', [AttendanceLocationController::class, 'index'])->name('attendance-locations.index');
         Route::put('lokasi-absensi/{unit}', [AttendanceLocationController::class, 'update'])->name('attendance-locations.update');
+
+        // Saklar & jam setiap pengingat otomatis (panel di aplikasi, lonceng, notifikasi HP).
+        Route::get('pengaturan-notifikasi', [ReminderSettingsController::class, 'index'])->name('reminder-settings.index');
+        Route::put('pengaturan-notifikasi', [ReminderSettingsController::class, 'update'])->name('reminder-settings.update');
 
         Route::get('import-master', [MasterImportController::class, 'index'])->name('master-import.index');
         Route::get('import-master/unit/{unit}', [MasterImportController::class, 'unitData'])->name('master-import.unit-data');

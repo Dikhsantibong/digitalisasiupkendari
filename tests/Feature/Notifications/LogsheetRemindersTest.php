@@ -17,9 +17,11 @@ use App\Models\User;
 use App\Models\WorkSchedule;
 use App\Models\WorkScheduleEntry;
 use App\Services\Notifications\LogsheetReminders;
+use App\Services\Notifications\ReminderSettings;
 use App\Services\Operator\PresenceRecorder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Tests\Concerns\ChangesReminderSettings;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
@@ -29,7 +31,7 @@ use Tests\TestCase;
  */
 class LogsheetRemindersTest extends TestCase
 {
-    use InteractsWithAccessControl, RefreshDatabase;
+    use ChangesReminderSettings, InteractsWithAccessControl, RefreshDatabase;
 
     private Unit $unit;
 
@@ -176,6 +178,22 @@ class LogsheetRemindersTest extends TestCase
         // Once the status mesin is updated (machine not operating) the warning is gone.
         OperatorLogsheet::query()->create(['unit_id' => $this->unit->id, 'engine_id' => $this->engine->id, 'log_date' => '2026-10-05', 'status' => LogsheetStatus::Draft, 'machine_status' => MachineStatus::Fo]);
         $this->assertNull($this->pending('2026-10-05 10:05'));
+    }
+
+    public function test_the_times_and_the_switch_follow_pengaturan_notifikasi(): void
+    {
+        // Built-in: at 10:05 the hour 09:00 (locks 10:30) is late and about to lock.
+        $this->assertSame('09:00', $this->pending('2026-10-05 10:05')['closing']['slot']);
+
+        $this->setReminder(ReminderSettings::LOGSHEET, ['late_after_minutes' => 70, 'closing_within_minutes' => 10]);
+        $this->assertNull($this->pending('2026-10-05 10:05')['closing']);
+        $this->assertFalse($this->pending('2026-10-05 10:05')['late']);
+        $this->assertTrue($this->pending('2026-10-05 10:15')['late']);
+        $this->assertSame('09:00', $this->pending('2026-10-05 10:21')['closing']['slot']);
+
+        $this->setReminder(ReminderSettings::LOGSHEET, active: false);
+        $this->assertNull($this->pending('2026-10-05 10:05'));
+        $this->assertSame(0, app(LogsheetReminders::class)->run($this->at('2026-10-05 10:05')));
     }
 
     /**

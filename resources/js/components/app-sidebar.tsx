@@ -5,6 +5,7 @@ import {
     BadgeCheck,
     Target,
     BarChart3,
+    BellRing,
     Building2,
     CalendarCheck,
     CalendarRange,
@@ -90,6 +91,7 @@ import adminFeedbackRoutes from '@/routes/admin/feedback';
 import machines from '@/routes/admin/machines';
 import maintenance from '@/routes/admin/maintenance';
 import masterImport from '@/routes/admin/master-import';
+import reminderSettings from '@/routes/admin/reminder-settings';
 import reportSigners from '@/routes/admin/report-signers';
 import roles from '@/routes/admin/roles';
 import serviceUnits from '@/routes/admin/service-units';
@@ -906,6 +908,11 @@ export function AppSidebar() {
                     title: 'Lokasi Absensi',
                     href: attendanceLocations.index(),
                     icon: MapPin,
+                },
+                can('setting.manage') && {
+                    title: 'Pengaturan Notifikasi',
+                    href: reminderSettings.index(),
+                    icon: BellRing,
                 },
                 isSuperAdmin && {
                     title: 'Banner Pemberitahuan',

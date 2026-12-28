@@ -11,27 +11,28 @@ use App\Notifications\ReminderNotification;
 use Illuminate\Support\Carbon;
 
 /**
- * Daily reminder of FLM findings still open after
- * {@see FlmOperasiController::REMIND_AFTER_DAYS} days (user, 2026-11-24): one
- * per unit per day to the Pemeliharaan accounts that may close them
- * (har.input.write / har.pengusahaan.write) and can access the unit — from
- * 07:00 WITA, deduplicated by ReminderSender.
+ * Daily reminder of FLM findings still open after a few days (user,
+ * 2026-11-24): one per unit per day to the Pemeliharaan accounts that may
+ * close them (har.input.write / har.pengusahaan.write) and can access the
+ * unit, deduplicated by ReminderSender. The days and the hour come from
+ * {@see ReminderSettings}.
  */
 class FlmReminders
 {
-    private const FROM_HOUR = 7;
-
-    public function __construct(private readonly ReminderSender $sender) {}
+    public function __construct(private readonly ReminderSender $sender, private readonly ReminderSettings $settings) {}
 
     public function run(Carbon $now): int
     {
         $local = $now->copy()->timezone('Asia/Makassar');
-        if ($local->hour < self::FROM_HOUR) {
+        if (! $this->settings->active(ReminderSettings::FLM)
+            || $local->format('H:i') < $this->settings->time(ReminderSettings::FLM, 'from_time')) {
             return 0;
         }
 
+        $afterDays = $this->settings->number(ReminderSettings::FLM, 'after_days');
+
         $overdue = OperasiFlmMonitoring::query()->where('status', 'open')->get()
-            ->filter(fn (OperasiFlmMonitoring $r): bool => ($r->openDays($local) ?? 0) >= FlmOperasiController::REMIND_AFTER_DAYS)
+            ->filter(fn (OperasiFlmMonitoring $r): bool => ($r->openDays($local) ?? 0) >= $afterDays)
             ->groupBy('unit_id');
         if ($overdue->isEmpty()) {
             return 0;

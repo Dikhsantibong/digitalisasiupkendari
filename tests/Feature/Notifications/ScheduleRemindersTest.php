@@ -11,16 +11,18 @@ use App\Models\OperasiBlackstartJadwal;
 use App\Models\ServiceUnit;
 use App\Models\Unit;
 use App\Models\User;
+use App\Services\Notifications\ReminderSettings;
 use App\Services\Notifications\ScheduleReminders;
 use App\Services\Operator\PresenceRecorder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Tests\Concerns\ChangesReminderSettings;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
 class ScheduleRemindersTest extends TestCase
 {
-    use InteractsWithAccessControl, RefreshDatabase;
+    use ChangesReminderSettings, InteractsWithAccessControl, RefreshDatabase;
 
     private Unit $unit;
 
@@ -157,6 +159,26 @@ class ScheduleRemindersTest extends TestCase
         $this->sendAt('2026-10-05 18:30');
 
         $this->assertSame([], $this->keysOf($this->koordinator));
+    }
+
+    public function test_the_daily_hours_and_the_switch_follow_pengaturan_notifikasi(): void
+    {
+        $this->plan5s5r($this->unit, [5, 6, 7], 'Regu A');
+        $ownTime = $this->userWithRole(RoleName::KoordinatorOperasi, $this->unit);
+        $ownTime->forceFill(['notification_settings' => ['disabled' => [], 'digest_time' => '06:00']])->save();
+
+        $this->setReminder(ReminderSettings::GENERAL, ['digest_time' => '09:00', 'digest_until' => '20:00']);
+        $this->sendAt('2026-10-05 08:30');
+        $this->assertSame([], $this->keysOf($this->koordinator));
+        $this->assertCount(1, $this->keysOf($ownTime), 'The time an account chose itself goes first.');
+        $this->sendAt('2026-10-05 19:30');
+        $this->assertCount(1, $this->keysOf($this->koordinator));
+        $this->sendAt('2026-10-06 20:05');
+        $this->assertCount(1, $this->keysOf($this->koordinator));
+
+        $this->setReminder(ReminderSettings::DIGEST, active: false);
+        $this->sendAt('2026-10-07 10:00');
+        $this->assertCount(1, $this->keysOf($this->koordinator));
     }
 
     public function test_cell_values_read_lists_and_maps(): void

@@ -1,5 +1,6 @@
 import {
     BadgeCheck,
+    BellRing,
     Building2,
     ClipboardList,
     History,
@@ -27,6 +28,7 @@ import { UP_KENDARI_MENUS } from '@/layouts/mobile/menus/up-kendari';
 import type { MobileMenu } from '@/layouts/mobile/types';
 import activityLogs from '@/routes/admin/activity-logs';
 import adminFeedback from '@/routes/admin/feedback';
+import reminderSettings from '@/routes/admin/reminder-settings';
 import approvals from '@/routes/approvals';
 import laporanUl from '@/routes/laporan-ul';
 
@@ -114,6 +116,18 @@ const REVIEW_MENUS: MobileMenu[] = [
         component: 'admin/feedback/index',
         permission: [],
         roles: ['super_admin'],
+    },
+    {
+        key: 'sa-pengaturan-notifikasi',
+        group: 'sa-review',
+        title: 'Pengaturan Notifikasi',
+        short: 'Atur Notifikasi',
+        description: 'Nyalakan, matikan & atur waktu pengingat otomatis',
+        icon: BellRing,
+        tone: 'bg-primary/10 text-primary',
+        href: reminderSettings.index().url,
+        component: 'admin/reminder-settings/index',
+        permission: 'setting.manage',
     },
 ];
 

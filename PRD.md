@@ -365,7 +365,7 @@ Aturan tambahan:
 | Laporan | Project Leader (`laporan.hub`): **Laporan** (satu halaman `/laporan` berisi seluruh laporan per modul) dan **SLA** (Laporan SLA Gabungan `/sla/gabungan`); menu Laporan per modul disembunyikan untuk akun ini. Super Admin: **SLA Gabungan** (seluruh modul, satu/semua unit, 1 file PDF/Excel) |
 | Administrasi & Keuangan | Laporan Cash Card, Master Supplier (`keuangan.view`) — sebelum Laporan UL |
 | Laporan UL | Laporan UL (`laporan_ul.view`) — grup sendiri di bawah, tepat sebelum Administrasi |
-| Administrasi | Pengguna, Role & Akses, Penanda Tangan Laporan, Lokasi Absensi, **Banner Pemberitahuan** (Super Admin), **Mode Maintenance** (Super Admin) |
+| Administrasi | Pengguna, Role & Akses, Penanda Tangan Laporan, Lokasi Absensi, **Pengaturan Notifikasi** (`setting.manage`), **Banner Pemberitahuan** (Super Admin), **Mode Maintenance** (Super Admin) |
 
 - Menu **Akses 2** per modul dibangun dari `resources/js/lib/pengusahaan-menus.ts`
   (hub `{m}.pengusahaan.index`); seksinya hanya **Input** dan **Formulir** dan
@@ -523,6 +523,29 @@ Aturan tambahan:
   di HP.
 - Kategori: Jadwal, Absensi, Kejadian, Pekerjaan, Laporan — masing-masing
   permission `notifikasi.*` dan dapat dimatikan per user.
+- **Pengaturan Notifikasi** (2026-12-29, Administrasi → `/admin/pengaturan-notifikasi`, izin `setting.manage`; di HP
+  Super Admin: Semua Menu → *Atur Notifikasi*): saklar dan waktu setiap pengingat otomatis untuk semua akun. Mematikan
+  satu pengingat menghilangkan **panel dan notifikasinya**. Angka waktu di bagian ini adalah **nilai bawaan**.
+
+  | Pengingat | Yang bisa diatur (bawaan) |
+  |---|---|
+  | Pengingat sekali sehari (ringkasan jadwal, jadwal bulanan belum dibuat, pengajuan laporan) | mulai pukul (06:30), tidak dikirim lagi sejak pukul (18:00) |
+  | Absen masuk | mulai sebelum shift (30 menit), notifikasi terlambat setelah shift mulai (15 menit) |
+  | Absen pulang | notifikasi setelah shift selesai (15 menit) |
+  | Shift besok | mulai pukul (19:00) |
+  | Logsheet per jam | ditandai terlambat setelah (30 menit), peringatan sebelum jam terkunci (30 menit) |
+  | Serah terima Lembar Mutasi | mulai sebelum shift selesai (60 menit), berhenti sesudahnya (2 jam) |
+  | Ringkasan jadwal hari ini; Jadwal bulanan belum dibuat; Kelengkapan profil | saklar saja |
+  | Tugas terjadwal pegawai & regu | mulai sebelum shift (30 menit), diulang setiap (120 menit), non-shift sampai pukul (22:00); daftar tugas di Beranda tetap tampil bila dimatikan |
+  | FLM belum ditutup | setelah terbuka (3 hari), mulai pukul (07:00); halaman FLM dari Operator menghitung dengan hari yang sama |
+  | Pengajuan laporan akhir bulan | mulai sebelum tanggal terakhir (0 hari), berlanjut di bulan berikutnya (5 hari) |
+
+  - Aturan kerjanya tidak ikut berubah: jam buka/tutup absen dan penguncian logsheet tetap, dan batas isian menjaga
+    pengingat tetap di dalamnya. Hak menerima tetap di Role & Akses (`notifikasi.*`), dan pilihan tiap akun di halaman
+    Notifikasi (kategori, jam sendiri) tetap berlaku.
+  - Hanya nilai yang berbeda dari bawaan yang disimpan (tabel `reminder_settings`); perubahan langsung berlaku dan tercatat
+    di Log Aktivitas. Halaman memberi tahu bila penjadwal server (cron) tidak berjalan.
+  - Pemberitahuan kejadian (abnormal, WO/SR, kecelakaan, persetujuan) dikirim saat terjadi, jadi tidak ada di halaman ini.
 - **Pengingat terjadwal** (`notifications:send-reminders`, tiap 5 menit, butuh
   cron `schedule:run`):
   - Absensi — dari Jadwal Shift + presensi (zona WITA), hanya akun
@@ -548,7 +571,7 @@ Aturan tambahan:
       `/logistik/input/lembar/inspeksi-5s5r`, `/logistik/input/lembar/patrol-check`), bukan halaman matriks jadwal yang diblokir `*.input.view`.
     - **Pengingat berkala terus-menerus & *shift-aware***: tugas wajib input (`requires_input`)
       mulai mengingatkan **30 menit sebelum shift aktif user** (atau `digest_time` untuk non-shift)
-      dan **mengulang setiap 2 jam (`REPEAT_INTERVAL_MINUTES = 120`) secara berkala** selama
+      dan **mengulang setiap 2 jam secara berkala** (bawaan, lihat Pengaturan Notifikasi) selama
       penginputan/realisasi hari itu belum diisi, serta berhenti otomatis begitu penginputan selesai;
       tugas siaga (*On Call / Piket On Call / Shift Logistik*) mengingatkan 1x per hari (`requires_input => false`).
   - Jadwal UP Kendari (modul `up_kendari`): ringkasan jadwal minggu berjalan ke Tim CBM PDM UP Kendari (§8.16).
@@ -557,7 +580,7 @@ Aturan tambahan:
     belum diajukan, dengan tautan ke dokumennya; ditambah satu notifikasi per laporan per hari mulai `digest_time` s/d 18:00
     (kategori Laporan). **Koordinator** bidang diingatkan untuk Laporan Project-nya (Operasi, Pemeliharaan, K3, Logistik,
     PdM), **Staf** untuk Laporan Operasi / Pemeliharaan / K3 & Keamanan (sekali per UL, pada unit induknya). Bila belum juga
-    diajukan, peringatan berlanjut sampai **tanggal 5** bulan berikutnya untuk bulan yang baru lewat (`GRACE_DAYS`). Statusnya
+    diajukan, peringatan berlanjut sampai **tanggal 5** bulan berikutnya untuk bulan yang baru lewat (bawaan, lihat Pengaturan Notifikasi). Statusnya
     *belum dibuat*, *sudah disimpan, belum diajukan*, atau *ditolak, perlu diajukan kembali*. Laporan hilang dari panel begitu
     diajukan; panel yang ditutup muncul lagi keesokan harinya. Project Leader, Team Leader, dan Manager UL tidak ikut karena
     menyetujui laporan. Laporan milik Project Leader dan Laporan UL belum termasuk.
@@ -648,6 +671,7 @@ Aturan:
   Delegasi dapat memberi role unit-scope penanda tangan di unit itu dan
   mencabutnya kembali saat delegasi dihapus.
 - **Lokasi Absensi** — titik koordinat & radius per unit (`setting.manage`). Titik ini juga dipakai untuk cuaca di Broadcast WhatsApp.
+- **Pengaturan Notifikasi** — saklar & waktu setiap pengingat otomatis (`setting.manage`), lihat §7.3.
 - **Log Aktivitas** — daftar & ekspor aktivitas (dibatasi scope); mencatat
   `impersonated_by` bila aksi dilakukan saat impersonasi.
 - **Banner Pemberitahuan** (`/admin/banner-pemberitahuan`, khusus **Super Admin**,
@@ -2446,6 +2470,7 @@ cash_card_reports (+ cash_card_entries)  Laporan Realisasi Cash Card per UL/bula
 keuangan_documents                       Dokumen Laporan Administrasi Keuangan tersimpan per UL/bulan (html/grid)
 sla_documents                        dokumen SLA yang diedit (per divisi/gabungan, unit, bulan)
 notifications, push_subscriptions, reminder_logs
+reminder_settings                    Pengaturan Notifikasi: saklar & waktu pengingat yang berbeda dari bawaan
 ```
 
 Tabel modul (ringkas, semua ber-`unit_id`):
@@ -2913,6 +2938,7 @@ Aturan data:
 | 2026-12-29 | **Menu Tim CBM PDM dan akses per tim di UP Kendari** (§4, §5, §6). Jadwal, Input Project, Formulir, dan Laporan yang sudah ada dikumpulkan dalam menu Tim CBM PDM. Menu itu hanya untuk Koordinator dan Officer Tim CBM PDM; Project Koordinator hanya membuka menu Koordinator Project; Admin Project dan Pegawai UP Kendari hanya absen sendiri. Migrasi `2026_12_29_100000_limit_up_kendari_menus_to_their_own_team` menyesuaikan role yang sudah ada; akun dan data tidak berubah |
 | 2026-12-29 | **Dashboard membaca data yang sama dengan laporan** (§7.2, §8.10). Pemakaian dan Persediaan BBM, Pelumas, Tara Kalor, dan BA tampil 0% serta grafiknya kosong walau laporannya terisi, karena dashboard hanya membaca lembar yang diketik manual. Kini Opname Operator, Stand Flow Meter, dan Fuel Facility ikut dibaca, juga di Kelengkapan Input, Portal, dan SLA. Ikut dibetulkan: Kurva S dan kepatuhan K3 (membaca halaman yang sudah dihapus), sertifikat K3 & Keamanan, penerimaan BBM/pelumas, level tangki, unit UP Kendari yang menahan persentase di 80%, stand flow meter salah ketik (tidak dihitung dan disebutkan), dan CF ribuan persen akibat daya mesin tertulis MW. Tara kalor Laporan UL ikut otomatis. Biaya Pemeliharaan belum punya halaman isian. Tanpa migrasi; perlu `npm run build`. Tes `Dashboard\DashboardSourcesTest` |
 | 2026-12-29 | **Peringatan akhir bulan untuk mengajukan laporan** (§7.3, §9.3). Pada tanggal terakhir bulan, Koordinator (Laporan Project) dan Staf (laporan non project) melihat panel berisi laporan yang belum diajukan beserta tautannya, di desktop dan HP, ditambah notifikasi sekali sehari. Berlanjut sampai tanggal 5 bulan berikutnya bila belum diajukan, dan hilang begitu diajukan. Tanpa migrasi. |
+| 2026-12-29 | **Pengaturan Notifikasi** (§6, §7.3, §7.5). Halaman baru di Administrasi untuk menyalakan, mematikan, dan mengatur waktu sebelas pengingat otomatis beserta jam pengingat harian, yang sebelumnya tertulis di kode. Panel di aplikasi, lonceng, dan notifikasi HP memakai nilai yang sama. Nilai bawaannya sama dengan perilaku lama, jadi tidak ada yang berubah sebelum diatur. Migrasi `2026_12_29_110000_create_reminder_settings_table`. |
 
 ## 17. Standar Teknis
 

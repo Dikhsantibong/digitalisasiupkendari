@@ -36,7 +36,7 @@ Standby machines (user, 2026-12-11): the logsheet reminder only covers OPS machi
 - Don't change the Jadwal realisasi for this.
 
 ## Logsheet reminder: warning before an hour locks (2026-12-22)
-- `LogsheetReminders::CLOSING_WITHIN_MINUTES` (30) sets `item.closing`, but not for `always_open` sheets.
+- `closing_within_minutes` of Pengaturan Notifikasi (built-in 30) sets `item.closing`, but not for `always_open` sheets.
 - `pendingFor()['closing']` is the earliest hour about to lock: its title, plus a message to fill it or update the status mesin.
 - `run()` sends one extra push with key `logsheet-closing:{due_at}`.
 - `LogsheetAlertBanner` shows the closing title and message in red, and the item reads "terkunci HH:MM".
@@ -50,7 +50,17 @@ UP Kendari (2026-12-24) has reminders without being a module of InputCatalog: Sc
 
 ## Month-end warning to submit the reports (user, 2026-12-29)
 User: at the last date of the month warn to submit the Laporan Project and the non project reports. `ReportSubmissionReminders::pendingFor()` → prop `reportSubmissionAlert` → components/notifications/report-submission-banner.tsx (AppLayout and HomeAlerts); `run()` sends one push per report a day (category Laporan).
-- `periodDue()` (WITA) is the one window of the panel and the push: the last date of the month, then `GRACE_DAYS` (5) of the next month for the month that ended.
+- `periodDue()` (WITA) is the one window of the panel and the push: the last date of the month, then the first days of the next month for the month that ended (`before_end_days` 0 and `grace_days` 5 of Pengaturan Notifikasi).
 - `SUBMITTERS` maps the role that is asked (Koordinator = Laporan Project, Staf = non project) to its report; `ReportWorkflowService::canSubmit()` decides whether it may. Don't widen it to every holder of the write permission: Project Leader and Team Leader hold it too, and whoever submits a report cannot approve it.
 - A non project report is filed once per UL on its induk unit (`UlReportScope::induk`), so only accounts that reach that unit are asked.
 - Not asked: the reports of the Project Leader and the Laporan UL.
+
+## Pengaturan Notifikasi: times and switches are never constants (user, 2026-12-29)
+User: "penjadwalan notifikasi bisa di atur". `ReminderSettings::CATALOG` is the only list of the automatic reminders: the page admin/reminder-settings, its validation, every `pendingFor()` and every `run()` read it.
+- A new automatic reminder gets an entry there (built-in values, limits, `panel` / `push`) and asks `active()` in both `pendingFor()` and `run()`. A time goes in `fields`, read with `number()` or `time()`; don't add a constant for it.
+- The table `reminder_settings` holds only what differs from the built-in value; no row = built-in. Changing a `default` therefore changes every site that never set it.
+- Rules are not settings: when the absen opens or closes, `LogsheetController::LOCK_AFTER_MINUTES`. The min / max of a field keep the reminder inside them.
+- `stored()` swallows a QueryException on purpose: the panels run on every page, also between a deploy and its migration.
+- The daily hour is `User::digestTime()` (own choice, else the setting); its end is `ReminderSettings::GENERAL` `digest_until`.
+- Tests: trait `Tests\Concerns\ChangesReminderSettings::setReminder()`.
+- In-app duty panel (ScheduleTaskBanner) follows the shared prop `scheduleTaskReminder`; the task list on the Beranda stays.

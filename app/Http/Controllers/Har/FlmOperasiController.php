@@ -12,6 +12,7 @@ use App\Models\OperasiFlmMonitoring;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Services\Notifications\ReminderSettings;
 use App\Support\JadwalPdf;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
@@ -27,24 +28,22 @@ use Inertia\Response;
  * FLM dari Operator for Pemeliharaan (user, 2026-11-24): the findings the
  * operators enter in Operasi → Monitoring FLM, with who reported them (name &
  * shift) and how long they stay open; Pemeliharaan closes an open finding
- * (kondisi akhir + catatan). Open findings older than
- * {@see FlmOperasiController::REMIND_AFTER_DAYS} are reminded daily
+ * (kondisi akhir + catatan). Findings open for longer than the days in
+ * Pengaturan Notifikasi are reminded daily
  * (App\Services\Notifications\FlmReminders).
  */
 class FlmOperasiController extends Controller
 {
     use RendersReportPdf;
 
-    /** An open finding is reminded once it has been open this many days. */
-    public const REMIND_AFTER_DAYS = 3;
-
     public function __construct(private readonly ActivityLogger $activityLogger) {}
 
-    public function index(Request $request): Response
+    public function index(Request $request, ReminderSettings $settings): Response
     {
         $user = $request->user();
         [$units, $unit, $status, $rows] = $this->findings($request);
         $now = Carbon::now('Asia/Makassar');
+        $remindAfterDays = $settings->number(ReminderSettings::FLM, 'after_days');
 
         return Inertia::render('har/flm-operasi/index', [
             'filters' => ['unit_id' => $unit->id, 'status' => $status],
@@ -77,9 +76,9 @@ class FlmOperasiController extends Controller
             'counts' => [
                 'open' => OperasiFlmMonitoring::query()->where('unit_id', $unit->id)->where('status', 'open')->count(),
                 'overdue' => OperasiFlmMonitoring::query()->where('unit_id', $unit->id)->where('status', 'open')->get()
-                    ->filter(fn (OperasiFlmMonitoring $r): bool => ($r->openDays($now) ?? 0) >= self::REMIND_AFTER_DAYS)->count(),
+                    ->filter(fn (OperasiFlmMonitoring $r): bool => ($r->openDays($now) ?? 0) >= $remindAfterDays)->count(),
             ],
-            'remind_after_days' => self::REMIND_AFTER_DAYS,
+            'remind_after_days' => $remindAfterDays,
             'can_close' => self::closes($user),
         ]);
     }

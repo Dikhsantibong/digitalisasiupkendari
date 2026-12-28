@@ -7,21 +7,24 @@ use App\Enums\RoleName;
 use App\Models\AttendanceCode;
 use App\Models\Employee;
 use App\Models\EmployeePresence;
+use App\Models\ReminderLog;
 use App\Models\Role;
 use App\Models\Unit;
 use App\Models\User;
 use App\Models\WorkSchedule;
 use App\Models\WorkScheduleEntry;
 use App\Services\Notifications\AttendanceReminders;
+use App\Services\Notifications\ReminderSettings;
 use App\Services\Operator\PresenceRecorder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Tests\Concerns\ChangesReminderSettings;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
 class AttendanceRemindersTest extends TestCase
 {
-    use InteractsWithAccessControl, RefreshDatabase;
+    use ChangesReminderSettings, InteractsWithAccessControl, RefreshDatabase;
 
     private Unit $unit;
 
@@ -213,6 +216,47 @@ class AttendanceRemindersTest extends TestCase
         $koordinator = $this->userWithRole(RoleName::KoordinatorK3, $this->unit);
         $this->actingAs($koordinator)->get(route('dashboard'))
             ->assertInertia(fn ($page) => $page->where('attendanceAlert', null));
+    }
+
+    public function test_the_panel_and_the_push_follow_pengaturan_notifikasi(): void
+    {
+        $this->schedule('2026-10-05', $this->pagi);
+        $this->schedule('2026-10-06', $this->pagi);
+        $kindAt = fn (string $wita): ?string => app(AttendanceReminders::class)
+            ->pendingFor($this->operator, Carbon::parse($wita, PresenceRecorder::TIMEZONE))['kind'] ?? null;
+
+        $this->setReminder(ReminderSettings::CHECK_IN, ['before_start_minutes' => 60, 'late_after_minutes' => 45]);
+        $this->setReminder(ReminderSettings::TOMORROW, ['from_time' => '20:30']);
+
+        $this->assertNull($kindAt('2026-10-05 06:55'));
+        $this->assertSame('segera', $kindAt('2026-10-05 07:05'));
+        $this->sendAt('2026-10-05 07:05');
+        $this->assertSame(['absen-segera:2026-10-05'], $this->keysOf($this->operator));
+        $this->sendAt('2026-10-05 08:40');
+        $this->assertCount(1, $this->keysOf($this->operator), 'Late only 45 minutes after the start.');
+        $this->sendAt('2026-10-05 08:50');
+        $this->assertContains('absen-masuk:2026-10-05', $this->keysOf($this->operator));
+        $this->sendAt('2026-10-05 20:15');
+        $this->assertCount(2, $this->keysOf($this->operator));
+        $this->sendAt('2026-10-05 20:35');
+        $this->assertContains('shift-besok:2026-10-06', $this->keysOf($this->operator));
+
+        // Absen masuk off: neither the panel nor the push, while absen pulang goes on.
+        $this->setReminder(ReminderSettings::CHECK_IN, active: false);
+        $this->operator->notifications()->delete();
+        ReminderLog::query()->delete();
+        $this->assertNull($kindAt('2026-10-06 07:45'));
+        $this->assertNull($kindAt('2026-10-06 09:00'));
+        $this->sendAt('2026-10-06 07:45');
+        $this->sendAt('2026-10-06 08:50');
+        $this->assertSame([], $this->keysOf($this->operator));
+
+        $this->checkIn('2026-10-06');
+        $this->assertSame('pulang', $kindAt('2026-10-06 16:20'));
+        $this->sendAt('2026-10-06 16:20');
+        $this->assertSame(['absen-pulang:2026-10-06'], $this->keysOf($this->operator));
+        $this->setReminder(ReminderSettings::CHECK_OUT, active: false);
+        $this->assertNull($kindAt('2026-10-06 16:20'));
     }
 
     private function schedule(string $date, AttendanceCode $code, ?Employee $employee = null): void

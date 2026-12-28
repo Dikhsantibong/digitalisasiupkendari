@@ -8,11 +8,13 @@ use App\Models\OperasiFlmMonitoring;
 use App\Models\Unit;
 use App\Models\User;
 use App\Services\Notifications\FlmReminders;
+use App\Services\Notifications\ReminderSettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia;
+use Tests\Concerns\ChangesReminderSettings;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
@@ -23,7 +25,7 @@ use Tests\TestCase;
  */
 class FlmOperasiTest extends TestCase
 {
-    use InteractsWithAccessControl, RefreshDatabase;
+    use ChangesReminderSettings, InteractsWithAccessControl, RefreshDatabase;
 
     private Unit $unit;
 
@@ -101,6 +103,27 @@ class FlmOperasiTest extends TestCase
         // The Operasi page saving again keeps the closure.
         $this->saveFlm($andi, $rows->map(fn (OperasiFlmMonitoring $r): array => ['uid' => $r->uid, 'mesin' => $r->mesin, 'tanggal' => $r->tanggal?->format('Y-m-d'), 'masalah' => $r->masalah, 'kondisi_akhir' => $r->is($first) ? 'Sudah dikencangkan' : null, 'status' => $r->is($first) ? 'close' : 'open'])->all());
         $this->assertSame($tl->name, OperasiFlmMonitoring::query()->where('uid', $first->uid)->value('closed_by_name'));
+    }
+
+    public function test_the_days_the_hour_and_the_switch_follow_pengaturan_notifikasi(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-20 10:00', 'Asia/Makassar'));
+        $this->saveFlm($this->reporter('Budi', 'B'), [['mesin' => 'MIRRLEES #1', 'tanggal' => '2026-11-20', 'masalah' => 'Baut longgar', 'status' => 'open']]);
+        $tl = $this->userWithRole(RoleName::TeamLeaderPemeliharaan, $this->unit);
+        $run = fn (string $wita): int => app(FlmReminders::class)->run(Carbon::parse($wita, 'Asia/Makassar'));
+
+        $this->setReminder(ReminderSettings::FLM, ['after_days' => 1, 'from_time' => '09:30']);
+        $this->assertSame(0, $run('2026-11-20 12:00'));
+        $this->assertSame(0, $run('2026-11-21 09:00'));
+        $this->assertGreaterThan(0, $run('2026-11-21 09:30'));
+
+        // The page counts the same findings as the reminder.
+        $this->travelTo(Carbon::parse('2026-11-21 12:00', 'Asia/Makassar'));
+        $this->actingAs($tl)->get(route('har.flm-operasi.index'))->assertOk()
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('remind_after_days', 1)->where('counts.overdue', 1));
+
+        $this->setReminder(ReminderSettings::FLM, active: false);
+        $this->assertSame(0, $run('2026-11-25 10:00'));
     }
 
     public function test_open_findings_are_reminded_after_three_days(): void

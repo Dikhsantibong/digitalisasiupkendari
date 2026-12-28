@@ -14,6 +14,7 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Models\WorkSchedule;
 use App\Models\WorkScheduleEntry;
+use App\Services\Notifications\ReminderSettings;
 use App\Services\Notifications\ScheduleReminders;
 use App\Services\Notifications\ScheduleTaskTracker;
 use App\Services\Operator\PresenceRecorder;
@@ -21,12 +22,13 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Testing\AssertableInertia;
+use Tests\Concerns\ChangesReminderSettings;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
 class ScheduleTaskNotificationsTest extends TestCase
 {
-    use InteractsWithAccessControl, RefreshDatabase;
+    use ChangesReminderSettings, InteractsWithAccessControl, RefreshDatabase;
 
     private Unit $unit;
 
@@ -115,6 +117,35 @@ class ScheduleTaskNotificationsTest extends TestCase
 
         $this->sendAt('2026-10-05 12:35');
         $this->assertCount(3, $this->keysOf($operator));
+    }
+
+    public function test_the_repeat_the_end_and_the_switch_of_a_duty_follow_pengaturan_notifikasi(): void
+    {
+        $operator = $this->userWithRole(RoleName::Operator, $this->unit);
+        $employee = Employee::factory()->create(['unit_id' => $this->unit->id, 'user_id' => $operator->id, 'position' => 'Operator', 'regu' => 'A', 'is_active' => true]);
+        Operasi5s5rJadwal::query()->create([
+            'unit_id' => $this->unit->id, 'year' => 2026, 'month' => 10, 'employee_id' => $employee->id, 'shift' => 'A',
+            'pelaksana' => $employee->name, 'rencana' => [5, 6], 'realisasi' => [], 'target' => 4,
+        ]);
+
+        $this->setReminder(ReminderSettings::DUTY, ['repeat_minutes' => 240, 'until_time' => '14:00']);
+        foreach (['06:35', '08:35', '10:35', '14:35'] as $time) {
+            $this->sendAt("2026-10-05 {$time}");
+        }
+        $this->assertSame([
+            'jadwal-pribadi:operasi:5s-5r:2026-10-05',
+            'jadwal-pribadi:operasi:5s-5r:2026-10-05:r1',
+        ], $this->keysOf($operator));
+
+        $this->actingAs($operator)->get(route('dashboard'))
+            ->assertInertia(fn ($page) => $page->where('scheduleTaskReminder', true)->has('scheduleTasks', 1));
+
+        // Off: no push and no panel on the other pages; the list of the day's tasks stays.
+        $this->setReminder(ReminderSettings::DUTY, active: false);
+        $this->sendAt('2026-10-06 07:00');
+        $this->assertCount(2, $this->keysOf($operator));
+        $this->actingAs($operator)->get(route('dashboard'))
+            ->assertInertia(fn ($page) => $page->where('scheduleTaskReminder', false)->has('scheduleTasks', 1));
     }
 
     public function test_shift_worker_only_receives_periodic_5s5r_reminders_within_their_shift_window(): void

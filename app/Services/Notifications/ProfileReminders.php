@@ -33,14 +33,17 @@ class ProfileReminders
     /** Not every pegawai has these: "Tidak punya" counts as filled in. */
     public const MAY_BE_ABSENT = ['npwp', 'bpjs_kpj', 'bpjs_member_code', 'bpjs_health_number', 'dplk_account_number'];
 
+    public function __construct(private ReminderSettings $settings) {}
+
     /**
-     * What the account still has to fill in (null = complete, or not asked).
+     * What the account still has to fill in (null = complete, not asked, or switched off).
      *
      * @return array{filled: int, total: int, missing: list<string>, url: string}|null
      */
     public function pendingFor(User $user): ?array
     {
-        if (! $user->is_active || $user->hasRole(RoleName::ManagerUl) || $user->isTeamLeaderAccount()) {
+        if (! $this->settings->active(ReminderSettings::PROFILE)
+            || ! $user->is_active || $user->hasRole(RoleName::ManagerUl) || $user->isTeamLeaderAccount()) {
             return null;
         }
 

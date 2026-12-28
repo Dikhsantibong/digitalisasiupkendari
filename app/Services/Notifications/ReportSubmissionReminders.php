@@ -24,16 +24,13 @@ use Illuminate\Support\Collection;
  * Peringatan akhir bulan untuk mengajukan laporan (user, 2026-12-29): on the
  * last date of the month whoever submits a report is told which ones are not
  * diajukan yet — the Koordinator the Laporan Project of the bidang, the Staf
- * the non project report — and until GRACE_DAYS of the next month as long as
- * it is still not done.
+ * the non project report — and in the first days of the next month as long as
+ * it is still not done. The days come from {@see ReminderSettings}.
  * - panel on every page through {@see self::pendingFor()}
  * - lonceng & push once a day through {@see self::run()}
  */
 class ReportSubmissionReminders
 {
-    /** The last date of the month, then this many days of the next month. */
-    public const GRACE_DAYS = 5;
-
     /**
      * Who is asked for which report. Who may submit it is decided by
      * {@see ReportWorkflowService::canSubmit()}; other holders of that
@@ -55,18 +52,23 @@ class ReportSubmissionReminders
     public function __construct(
         private readonly ReportWorkflowService $workflows,
         private readonly ReminderSender $sender,
+        private readonly ReminderSettings $settings,
     ) {}
 
     /**
-     * The month whose reports are due now (null outside the days of the warning).
+     * The month whose reports are due now (null outside the days of the warning, or switched off).
      */
-    public static function periodDue(CarbonInterface $now): ?Carbon
+    public function periodDue(CarbonInterface $now): ?Carbon
     {
+        if (! $this->settings->active(ReminderSettings::REPORT)) {
+            return null;
+        }
+
         $local = Carbon::instance($now)->timezone(PresenceRecorder::TIMEZONE);
 
         return match (true) {
-            $local->isLastOfMonth() => $local->copy()->startOfMonth(),
-            $local->day <= self::GRACE_DAYS => $local->copy()->subMonthNoOverflow()->startOfMonth(),
+            $local->daysInMonth - $local->day <= $this->settings->number(ReminderSettings::REPORT, 'before_end_days') => $local->copy()->startOfMonth(),
+            $local->day <= $this->settings->number(ReminderSettings::REPORT, 'grace_days') => $local->copy()->subMonthNoOverflow()->startOfMonth(),
             default => null,
         };
     }
@@ -83,7 +85,7 @@ class ReportSubmissionReminders
      */
     public function pendingFor(User $user, CarbonInterface $now): ?array
     {
-        $period = self::periodDue($now);
+        $period = $this->periodDue($now);
         $modules = $period === null ? [] : self::modulesFor($user);
         if ($modules === []) {
             return null;
@@ -138,7 +140,8 @@ class ReportSubmissionReminders
     public function run(Carbon $now): int
     {
         $local = $now->copy()->timezone(PresenceRecorder::TIMEZONE);
-        if (self::periodDue($now) === null || $local->hour >= ScheduleReminders::DIGEST_UNTIL_HOUR) {
+        if ($this->periodDue($now) === null
+            || $local->format('H:i') >= $this->settings->time(ReminderSettings::GENERAL, 'digest_until')) {
             return 0;
         }
 

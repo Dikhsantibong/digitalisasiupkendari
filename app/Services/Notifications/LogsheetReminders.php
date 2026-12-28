@@ -30,7 +30,8 @@ use Illuminate\Support\Collection;
  * every page (pendingFor → prop `logsheetAlert`) and pushed once per hour by
  * notifications:send-reminders (run).
  *
- * In the last CLOSING_WITHIN_MINUTES before an hour locks (user, 2026-12-22)
+ * In the last minutes before an hour locks (user, 2026-12-22; how many comes
+ * from {@see ReminderSettings}, like when a reading counts as late)
  * the panel and one more push warn that it is about to lock: fill it, or
  * update the status mesin when the machine is not operating (a non-OPS status
  * ends the reminder). A lembar that never locks (`always_open`) has no such
@@ -38,13 +39,7 @@ use Illuminate\Support\Collection;
  */
 class LogsheetReminders
 {
-    /** After this many minutes the reading counts as late (the panel turns red). */
-    public const LATE_AFTER_MINUTES = 30;
-
-    /** This many minutes before an hour locks, the reminder warns that it is about to lock. */
-    public const CLOSING_WITHIN_MINUTES = 30;
-
-    public function __construct(private ReminderSender $sender) {}
+    public function __construct(private ReminderSender $sender, private ReminderSettings $settings) {}
 
     /**
      * Push one reminder per reading hour to every on-duty operator who still
@@ -52,6 +47,10 @@ class LogsheetReminders
      */
     public function run(Carbon $now): int
     {
+        if (! $this->settings->active(ReminderSettings::LOGSHEET)) {
+            return 0;
+        }
+
         $local = $now->copy()->timezone(PresenceRecorder::TIMEZONE);
 
         $userIds = WorkScheduleEntry::query()
@@ -121,7 +120,8 @@ class LogsheetReminders
      */
     public function pendingFor(User $user, CarbonInterface $now): ?array
     {
-        if (! $user->is_active || $user->isSuperAdmin() || ! $user->hasPermissionTo(PermissionName::OperatorLogsheetWrite)) {
+        if (! $this->settings->active(ReminderSettings::LOGSHEET)
+            || ! $user->is_active || $user->isSuperAdmin() || ! $user->hasPermissionTo(PermissionName::OperatorLogsheetWrite)) {
             return null;
         }
 
@@ -212,6 +212,9 @@ class LogsheetReminders
             }
         }
 
+        $lateAfter = $this->settings->number(ReminderSettings::LOGSHEET, 'late_after_minutes');
+        $closingWithin = $this->settings->number(ReminderSettings::LOGSHEET, 'closing_within_minutes');
+
         $items = collect($due)
             ->reject(fn (array $d): bool => $d['logsheet'] !== null && $this->filled($d['logsheet'], $d['template'], $d['sheet']['key'], $d['slot']))
             ->sortBy([fn (array $a, array $b): int => $b['at'] <=> $a['at'], fn (array $a, array $b): int => strcmp($a['machine']->name, $b['machine']->name), fn (array $a, array $b): int => strcmp($a['sheet']['key'], $b['sheet']['key'])])
@@ -225,9 +228,9 @@ class LogsheetReminders
                 'log_date' => $d['log_date'],
                 'due_at' => $d['at']->format('Y-m-d H:i'),
                 'deadline' => $d['deadline']->format('H:i'),
-                'late' => $local->greaterThanOrEqualTo($d['at']->copy()->addMinutes(self::LATE_AFTER_MINUTES)),
+                'late' => $local->greaterThanOrEqualTo($d['at']->copy()->addMinutes($lateAfter)),
                 'closing' => ! ($d['sheet']['always_open'] ?? false)
-                    && $local->greaterThanOrEqualTo($d['deadline']->copy()->subMinutes(self::CLOSING_WITHIN_MINUTES)),
+                    && $local->greaterThanOrEqualTo($d['deadline']->copy()->subMinutes($closingWithin)),
                 'url' => route('operator.logsheet.index', [
                     'unit_id' => $employee->unit_id,
                     'engine_id' => $d['machine']->id,
@@ -258,8 +261,7 @@ class LogsheetReminders
     }
 
     /**
-     * The warning for the hour that locks first, when it is within
-     * CLOSING_WITHIN_MINUTES of locking.
+     * The warning for the hour that locks first, when it is about to lock.
      *
      * @param  list<array{machine: string, slot: string, due_at: string, deadline: string, closing: bool, url: string}>  $items
      * @return array{title: string, message: string, url: string, slot: string, due_at: string, deadline: string}|null

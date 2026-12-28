@@ -11,9 +11,11 @@ use App\Models\User;
 use App\Models\WorkSchedule;
 use App\Models\WorkScheduleEntry;
 use App\Services\Notifications\MutasiHandoverReminders;
+use App\Services\Notifications\ReminderSettings;
 use App\Services\Operator\PresenceRecorder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Tests\Concerns\ChangesReminderSettings;
 use Tests\Concerns\InteractsWithAccessControl;
 use Tests\TestCase;
 
@@ -23,7 +25,7 @@ use Tests\TestCase;
  */
 class MutasiHandoverRemindersTest extends TestCase
 {
-    use InteractsWithAccessControl, RefreshDatabase;
+    use ChangesReminderSettings, InteractsWithAccessControl, RefreshDatabase;
 
     private Unit $unit;
 
@@ -107,6 +109,21 @@ class MutasiHandoverRemindersTest extends TestCase
         OperatorMutasi::factory()->create(['unit_id' => $this->unit->id, 'tanggal' => '2026-10-05', 'shift' => 'pagi', 'diserahkan_at' => now(), 'diterima_at' => null]);
         $this->assertNull(app(MutasiHandoverReminders::class)->pendingFor($member, $this->at('2026-10-05 15:10')));
         $this->assertNull($this->pending('2026-10-05 15:10'));
+    }
+
+    public function test_the_times_and_the_switch_follow_pengaturan_notifikasi(): void
+    {
+        $this->schedule('2026-10-05', '08:00', '16:00');
+
+        $this->setReminder(ReminderSettings::MUTASI, ['before_end_minutes' => 90, 'hours_after_end' => 4]);
+        $this->assertNull($this->pending('2026-10-05 14:25'));
+        $this->assertNotNull($this->pending('2026-10-05 14:35'));
+        $this->assertNotNull($this->pending('2026-10-05 19:55'));
+        $this->assertNull($this->pending('2026-10-05 20:00'));
+
+        $this->setReminder(ReminderSettings::MUTASI, active: false);
+        $this->assertNull($this->pending('2026-10-05 15:30'));
+        $this->assertSame(0, app(MutasiHandoverReminders::class)->run($this->at('2026-10-05 15:30')));
     }
 
     /**
