@@ -8,6 +8,14 @@ paths:
 ## Dashboard shows only real data, one deferred prop per module
 Keputusan user (2026-11-08): the dashboard never uses dummy/sample figures (DashboardDummyData removed). Each module section is built by App\Services\Dashboard\{Operasi,Har,K3,Logistik,Pdm}Dashboard from the existing input sheets/services (KwhSheet, MesinHarianSheet, PersediaanSheet, KinerjaTermalSheet, WO/SR via report_periods, K3MonitoringService::statusFor, Kondisi Stok form, HarVibration…) — reuse those services, do not re-derive formulas. The payload shape is the contract of resources/js/pages/dashboard.tsx. Controller passes each module as Inertia::defer(…, '<module>') (tests use loadDeferredProps); empty input = 0 / "Belum ada data", KPI without a source = null ("—"), delta null when last month has no figure. Sources listed in PRD.md §7.2.
 
+## Dashboard figures equal the reports: opname, Fuel Facility, shared sheets
+User (2026-12-29): data already in the report showed as 0 on the dashboard.
+- Operasi and Logistik are built `withOpname: true` inside `UlReportScope::withSheetsOf($units, …)`. BBM usage, Persediaan and penerimaan come only from `FuelFigures`; never read `operasi_pemakaian_bbm` / `operasi_persediaan` directly for a new panel, they hold only what was typed.
+- `checked` (dashboard only): a day of one mesin above a month at full load × 0,5 L/kWh is a wrong stand: left out, listed in `left_out`, never corrected in the data. A daya < 50 is MW (`DashboardSupport::kilowatt`). Reports and the Laporan UL keep the raw figures.
+- K3 curve and compliance read `K3PengusahaanTimeFrame` (one sheet per UL, on its induk unit); `K3ActivityPlan` has no page any more and is only the fallback.
+- The UP office (`UnitType::Up`) is no row of the Operasi figures.
+- No page fills `work_orders.service_cost` / `material_cost`: the cost KPI is null and the panel says so.
+
 ## Kepatuhan names people and checks Start Stop before "tidak input"
 Keputusan user (2026-12-21): every kepatuhan finding is attributed by App\Services\Dashboard\ComplianceResponsibility (logsheet/mutasi → regu scheduled in that shift via Jadwal Shift P/S/M, malam before 08:00 = previous date; belum diterima → next shift's regu; tugas → PIC/regu/team; penjadwalan → coordinator). `buildForPeriod(maxItems: null)` (kepatuhan page) adds `violators`; the dashboard (`build()`) leaves it null — keep the heavy roll-up off the dashboard.
 Before a logsheet hour counts as missing, SuperAdminOversight checks operator_start_stops: an hour when the machine's last event ≤ that hour is a stop is excused (`stopped_slots_count`); all missing hours excused → issue_type `stop_tanpa_status`. Hours of a template sheet whose `fill_statuses` contains RSH (CCR 2 Mirrlees Poasia, Langara Beban Mesin) are never excused. Don't hard-code unit names for this exception — use the template's fill_statuses.

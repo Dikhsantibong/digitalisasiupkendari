@@ -26,6 +26,13 @@ use App\Support\PdmForms\PdmForms;
  * - count   — distinct values of `distinct` with year & month ÷ `expected` (e.g. 3 Berita Acara).
  * `unit` names a column holding the pembangkit of a row filed under its UL's head unit (null = unit_id).
  * `where` adds equality filters (e.g. a form key in a shared table).
+ *
+ * `sources` are what the page and the report fill the sheet from on their own
+ * (user, 2026-12-29: data already in the report must not read as 0%). A source
+ * is a table read as above, a `derived` figure of {@see InputCompleteness}, or
+ * `parts`: lists of sources of which each one filled counts for 1 (with
+ * `every`: 1 once all of them are filled). `filled` names columns of which at
+ * least one must hold a value.
  */
 class InputCatalog
 {
@@ -40,6 +47,29 @@ class InputCatalog
         'k3_pengusahaan' => 'K3 & Keamanan',
         'logistik' => 'Logistik & Gudang',
         'pdm' => 'PdM & Maturity Level',
+    ];
+
+    /** Stand flow meter BBM of the operators: Opname BBM, else Ikhtisar Sentral. */
+    private const STAND_BBM = [
+        ['table' => 'operator_opnames', 'kind' => 'date', 'date' => 'tanggal', 'where' => ['jenis' => 'bbm']],
+        ['table' => 'daily_engine_reports', 'kind' => 'date', 'date' => 'report_date', 'filled' => ['flowmeter_hsd_stand_akhir', 'flowmeter_mfo_stand_akhir']],
+    ];
+
+    /** Everything Pemakaian Bahan Bakar can hold or be filled from. */
+    private const PEMAKAIAN_BBM = [
+        ['table' => 'operasi_pemakaian_bbm', 'kind' => 'month'],
+        ['table' => 'operasi_stand_meters', 'kind' => 'month'],
+        ...self::STAND_BBM,
+    ];
+
+    private const OPNAME_PELUMAS = ['table' => 'operator_opnames', 'kind' => 'date', 'date' => 'tanggal', 'where' => ['jenis' => 'pelumas']];
+
+    private const PEMAKAIAN_PELUMAS = [['table' => 'operasi_pemakaian_pelumas', 'kind' => 'month'], self::OPNAME_PELUMAS];
+
+    /** Stand kWh Harian: Ikhtisar Sentral, else Opname kWh. */
+    private const KWH_PRODUKSI = [
+        ['table' => 'operator_opnames', 'kind' => 'date', 'date' => 'tanggal', 'where' => ['jenis' => 'kwh']],
+        ['table' => 'daily_engine_reports', 'kind' => 'date', 'date' => 'report_date', 'filled' => ['kwh_produksi_stand_akhir']],
     ];
 
     /**
@@ -78,23 +108,26 @@ class InputCatalog
                 'sources' => [['derived' => 'ikhtisar_sentral']],
             ]),
             $this->entry('operasi_pengusahaan', 'operasi_stand_meters', 'Stand Flow Meter BBM', 'operasi.pengusahaan.stand-meter.index', 'month', [
-                'sources' => [['table' => 'operator_opnames', 'kind' => 'date', 'date' => 'tanggal', 'where' => ['jenis' => 'bbm']]],
+                'sources' => self::STAND_BBM,
             ]),
-            $this->entry('operasi_pengusahaan', 'operasi_pemakaian_pelumas', 'Pemakaian Pelumas', 'operasi.pengusahaan.pemakaian-pelumas.index', 'month'),
+            $this->entry('operasi_pengusahaan', 'operasi_pemakaian_pelumas', 'Pemakaian Pelumas', 'operasi.pengusahaan.pemakaian-pelumas.index', 'month', [
+                'sources' => [self::OPNAME_PELUMAS],
+            ]),
             $this->entry('operasi_pengusahaan', 'operasi_pemakaian_bbm', 'Pemakaian Bahan Bakar', 'operasi.pengusahaan.pemakaian-bbm.index', 'month', [
-                'sources' => [['table' => 'operasi_stand_meters', 'kind' => 'month']],
+                'sources' => [['table' => 'operasi_stand_meters', 'kind' => 'month'], ...self::STAND_BBM],
             ]),
             $this->entry('operasi_pengusahaan', 'operasi_persediaan', 'Persediaan Bahan Bakar', 'operasi.pengusahaan.persediaan-bbm.index', 'month', [
                 'where' => ['jenis' => 'bbm'],
                 'sources' => [
-                    ['table' => 'operasi_pemakaian_bbm', 'kind' => 'month'],
+                    ...self::PEMAKAIAN_BBM,
                     ['table' => 'fuel_receipts', 'kind' => 'date', 'date' => 'report_date'],
+                    ['table' => 'fuel_facility_bbm_receipts', 'kind' => 'date', 'date' => 'tanggal'],
                 ],
             ]),
             $this->entry('operasi_pengusahaan', 'operasi_persediaan', 'Persediaan Pelumas', 'operasi.pengusahaan.persediaan-pelumas.index', 'month', [
                 'where' => ['jenis' => 'pelumas'],
                 'sources' => [
-                    ['table' => 'operasi_pemakaian_pelumas', 'kind' => 'month'],
+                    ...self::PEMAKAIAN_PELUMAS,
                     ['table' => 'lubricant_receipts', 'kind' => 'date', 'date' => 'report_date'],
                 ],
             ]),
@@ -131,9 +164,26 @@ class InputCatalog
                     ['derived' => 'star_stop_hours', 'category' => 'gangguan'],
                 ],
             ]),
-            $this->entry('operasi_pengusahaan', 'operasi_mesin_harian', 'kWh / kCal (Tara Kalor)', 'operasi.pengusahaan.tara-kalor.index', 'month', ['where' => ['jenis' => 'tara-kalor']]),
-            $this->entry('operasi_pengusahaan', 'operasi_rekaps', 'BA Pemeriksaan Fisik Pelumas', 'operasi.pengusahaan.ba-fisik-pelumas.index', 'month', ['where' => ['jenis' => 'ba-fisik-pelumas']]),
-            $this->entry('operasi_pengusahaan', 'document_records', 'Berita Acara (BBM, Pelumas & Feeder)', 'operasi.pengusahaan.berita-acara.index', 'count', ['distinct' => 'type', 'expected' => 4]),
+            $this->entry('operasi_pengusahaan', 'operasi_mesin_harian', 'kWh / kCal (Tara Kalor)', 'operasi.pengusahaan.tara-kalor.index', 'month', [
+                'where' => ['jenis' => 'tara-kalor'],
+                // Computed: liter BBM × kalor ÷ kWh, so it needs both.
+                'sources' => [['parts' => [self::PEMAKAIAN_BBM, self::KWH_PRODUKSI], 'every' => true]],
+            ]),
+            $this->entry('operasi_pengusahaan', 'operasi_rekaps', 'BA Pemeriksaan Fisik Pelumas', 'operasi.pengusahaan.ba-fisik-pelumas.index', 'month', [
+                'where' => ['jenis' => 'ba-fisik-pelumas'],
+                'sources' => [...self::PEMAKAIAN_PELUMAS, ['table' => 'operasi_persediaan', 'kind' => 'month', 'where' => ['jenis' => 'pelumas']]],
+            ]),
+            // The documents write themselves from the sheets: BBM, pelumas, feeder and transaksi energi.
+            $this->entry('operasi_pengusahaan', 'document_records', 'Berita Acara (BBM, Pelumas & Feeder)', 'operasi.pengusahaan.berita-acara.index', 'count', [
+                'distinct' => 'type',
+                'expected' => 4,
+                'sources' => [['parts' => [
+                    [$this->beritaAcara('hsd'), $this->beritaAcara('mfo'), ...self::PEMAKAIAN_BBM],
+                    [$this->beritaAcara('pelumas'), ...self::PEMAKAIAN_PELUMAS],
+                    [$this->beritaAcara('feeder'), ['table' => 'daily_feeder_readings', 'kind' => 'date', 'date' => 'report_date', 'filled' => ['stand_akhir']]],
+                    [$this->beritaAcara('transaksi-energi'), ...self::KWH_PRODUKSI],
+                ]]],
+            ]),
 
             // Operator.
             $this->entry('operator', 'operator_logsheets', 'Logsheet Operator (per mesin)', 'operator.logsheet.index', 'daily_engine', ['date' => 'log_date']),
@@ -293,6 +343,16 @@ class InputCatalog
         ];
 
         return array_values($entries);
+    }
+
+    /**
+     * A saved Berita Acara of one jenis, as a source.
+     *
+     * @return array<string, mixed>
+     */
+    private function beritaAcara(string $type): array
+    {
+        return ['table' => 'document_records', 'kind' => 'month', 'where' => ['type' => $type]];
     }
 
     /**

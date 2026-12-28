@@ -2,6 +2,7 @@
 
 namespace App\Services\Dashboard;
 
+use App\Services\Broadcast\EngineReport;
 use App\Support\Indonesian;
 use Illuminate\Support\Carbon;
 
@@ -58,6 +59,12 @@ class DashboardSupport
         }
 
         return $months;
+    }
+
+    /** A daya in kW; Data Master held MW on many mesin, see {@see EngineReport::MW_BELOW}. */
+    public static function kilowatt(float $value): float
+    {
+        return $value < EngineReport::MW_BELOW ? $value * 1000 : $value;
     }
 
     /** "{year}-{month}" key of a month, for grouping rows by period. */

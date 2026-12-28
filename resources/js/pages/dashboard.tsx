@@ -62,7 +62,7 @@ import {
 } from '@/components/up-kendari/dashboard-section';
 import type { UpKendariDashboardData } from '@/components/up-kendari/dashboard-section';
 import { usePermissions } from '@/hooks/use-permissions';
-import { formatDateTime } from '@/lib/format';
+import { formatDate, formatDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import activityLogs from '@/routes/admin/activity-logs';
@@ -124,6 +124,13 @@ type Props = {
         }[];
         /** Pemakaian per jenis BBM, last six months (kL). */
         fuel_monthly: MultiSeries;
+        /** Stand flow meter typed wrong, left out of the BBM figures. */
+        left_out: {
+            unit: string;
+            machine: string;
+            date: string;
+            liter: number;
+        }[];
         /** Pemakaian per jenis pelumas of the master, tambah / ganti (liter). */
         pelumas: { label: string; tambah: number; ganti: number }[];
         units: ({
@@ -290,6 +297,34 @@ function NoData({ text = 'Belum ada data.' }: { text?: string }) {
     return (
         <p className="py-6 text-center text-[13px] text-muted-foreground">
             {text}
+        </p>
+    );
+}
+
+/** Names the stands that were not counted, so someone can correct them. */
+function LeftOutStands({
+    rows,
+}: {
+    rows: NonNullable<Props['operasi']>['left_out'];
+}) {
+    if (rows.length === 0) {
+        return null;
+    }
+
+    const shown = rows
+        .slice(0, 3)
+        .map(
+            (row) =>
+                `${row.unit} · ${row.machine}, ${formatDate(row.date)} (${formatValue(row.liter)} liter)`,
+        );
+
+    return (
+        <p className="mt-2 text-xs text-amber-700 dark:text-amber-400">
+            Tidak dihitung karena stand flow meter tidak wajar:{' '}
+            {shown.join('; ')}
+            {rows.length > shown.length &&
+                `; dan ${rows.length - shown.length} hari lain`}
+            . Perbaiki di Opname BBM atau Ikhtisar Sentral.
         </p>
     );
 }
@@ -1130,6 +1165,9 @@ export default function Dashboard(props: Props) {
                                                 </TableRow>
                                             ))}
                                         </CompactTable>
+                                        <LeftOutStands
+                                            rows={operasi.left_out}
+                                        />
                                     </Panel>
                                     <Panel
                                         title="Pemakaian BBM per Jenis"
@@ -1292,15 +1330,21 @@ export default function Dashboard(props: Props) {
                                         subtitle="Jasa vs material, 6 bulan terakhir"
                                         className="lg:col-span-7"
                                     >
-                                        <BarsChart
-                                            data={har.cost}
-                                            mode="stacked"
-                                            format="rupiah"
-                                            colors={[
-                                                'text-chart-5',
-                                                'text-chart-3',
-                                            ]}
-                                        />
+                                        {har.cost.series.every((s) =>
+                                            s.values.every((v) => !v),
+                                        ) ? (
+                                            <NoData text="Belum ada biaya jasa atau material pada Work Order." />
+                                        ) : (
+                                            <BarsChart
+                                                data={har.cost}
+                                                mode="stacked"
+                                                format="rupiah"
+                                                colors={[
+                                                    'text-chart-5',
+                                                    'text-chart-3',
+                                                ]}
+                                            />
+                                        )}
                                     </Panel>
                                     <Panel
                                         title="Komposisi WO — Status"

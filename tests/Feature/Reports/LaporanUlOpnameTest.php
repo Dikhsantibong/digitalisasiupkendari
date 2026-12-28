@@ -166,7 +166,7 @@ class LaporanUlOpnameTest extends TestCase
         $this->assertSame('9.600', $this->figures([$this->induk, $this->lain])['tables']['Persediaan Bahan Bakar (liter)']['footer'][1]);
     }
 
-    public function test_the_dashboard_and_the_resume_keep_what_was_typed(): void
+    public function test_the_resume_keeps_what_was_typed(): void
     {
         $units = new Collection([$this->induk, $this->lain]);
         $data = app(OperasiDashboard::class)->build($units, Carbon::parse('2026-08-31'), [['code' => 'HSD', 'name' => 'HSD']], ['Total Aurelia', 'Meditran SX']);

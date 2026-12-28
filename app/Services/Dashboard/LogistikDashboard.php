@@ -2,12 +2,16 @@
 
 namespace App\Services\Dashboard;
 
+use App\Enums\OpnameJenis;
 use App\Enums\PersediaanJenis;
 use App\Models\FuelTank;
 use App\Models\LogistikFormRow;
 use App\Models\OperasiPemakaianBbm;
 use App\Models\OperasiPersediaan;
+use App\Models\OperatorOpname;
 use App\Models\Unit;
+use App\Services\Operasi\PelumasOpname;
+use App\Services\Reports\UlReportScope;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 
@@ -16,18 +20,33 @@ use Illuminate\Support\Carbon;
  * Laporan Kondisi Stok Tools dan Material (the latest month each unit filled;
  * stok akhir = stok awal + masuk − keluar, ROP = pemakaian rata-rata × ILT +
  * safety stock, kritis = stok akhir ≤ ROP on a row with any movement),
- * Persediaan Bahan Bakar / Pelumas (penerimaan, saldo akhir), Pemakaian Bahan
- * Bakar and the capacity of the active fuel tanks (Data Master).
+ * Persediaan Bahan Bakar / Pelumas (penerimaan with the Fuel Facility receipts,
+ * saldo akhir), Pemakaian Bahan Bakar and the capacity of the active fuel tanks
+ * (Data Master).
+ *
+ * `withOpname` (the dashboard, user 2026-12-29) also reads what nobody typed in
+ * from the operators' Opname: pemakaian BBM ({@see FuelFigures}), penerimaan
+ * pelumas and the liter measured in the tanks. The Resume Bulanan and the
+ * Laporan UL keep what was typed.
  */
 class LogistikDashboard
 {
     private const STOCK_FORM = 'kondisi-stok';
 
+    /** An older Opname BBM no longer tells what is in the tanks. */
+    private const TANK_OPNAME_DAYS = 31;
+
+    public function __construct(
+        private readonly FuelFigures $fuel,
+        private readonly PelumasOpname $pelumasOpname,
+    ) {}
+
     /**
      * @param  Collection<int, Unit>  $units
+     * @param  bool  $withOpname  inside {@see UlReportScope::withSheetsOf()} the units
      * @return array<string, mixed>
      */
-    public function build(Collection $units, Carbon $now): array
+    public function build(Collection $units, Carbon $now, bool $withOpname = false): array
     {
         $unitIds = $units->pluck('id')->all();
         $months = DashboardSupport::months($now);
@@ -35,14 +54,16 @@ class LogistikDashboard
         $first = $months[0];
         $since = fn ($query) => $query->where(fn ($q) => $q->where('year', '>', $first['year'])->orWhere(fn ($q2) => $q2->where('year', $first['year'])->where('month', '>=', $first['month'])));
 
-        $persediaan = $since(OperasiPersediaan::query()->whereIn('unit_id', $unitIds))->get(['unit_id', 'jenis', 'month', 'year', 'entries']);
-        $penerimaan = fn (PersediaanJenis $jenis): array => array_map(fn (array $m): float => round((float) $persediaan
-            ->filter(fn (OperasiPersediaan $r): bool => $r->jenis === $jenis && $r->month === $m['month'] && $r->year === $m['year'])
-            ->sum(fn (OperasiPersediaan $r): float => $this->received($r->entries ?? [])), 2), $months);
-        $bbmIn = array_map(fn (float $liter): float => round($liter / 1000, 2), $penerimaan(PersediaanJenis::Bbm));
-        $pelumasIn = $penerimaan(PersediaanJenis::Pelumas);
-        $usage = $since(OperasiPemakaianBbm::query()->whereIn('unit_id', $unitIds))->get(['month', 'year', 'grand_total_liter']);
-        $bbmOut = array_map(fn (array $m): float => round((float) $usage->where('month', $m['month'])->where('year', $m['year'])->sum('grand_total_liter') / 1000, 2), $months);
+        $bbmIn = array_map(fn (array $m): float => round($this->fuel->received($units, $m['month'], $m['year'], $withOpname) / 1000, 2), $months);
+        $persediaan = $since(OperasiPersediaan::query()->whereIn('unit_id', $unitIds)->where('jenis', PersediaanJenis::Pelumas))->get(['unit_id', 'month', 'year', 'entries']);
+        $opnamePelumas = $withOpname ? $this->pelumasReceived($units, $months, $persediaan) : [];
+        $pelumasIn = array_map(fn (array $m): float => round((float) $persediaan
+            ->where('month', $m['month'])->where('year', $m['year'])
+            ->sum(fn (OperasiPersediaan $r): float => FuelFigures::penerimaan($r->entries ?? [])) + ($opnamePelumas[DashboardSupport::key($m['year'], $m['month'])] ?? 0), 2), $months);
+        $usage = $withOpname ? null : $since(OperasiPemakaianBbm::query()->whereIn('unit_id', $unitIds))->get(['month', 'year', 'grand_total_liter']);
+        $bbmOut = array_map(fn (array $m): float => round(($usage === null
+            ? (float) $units->sum(fn (Unit $unit): float => array_sum($this->fuel->usage($unit, $m['month'], $m['year'], true)['by_fuel']))
+            : (float) $usage->where('month', $m['month'])->where('year', $m['year'])->sum('grand_total_liter')) / 1000, 2), $months);
 
         $stock = $this->stockRows($units, $now);
         $critical = array_values(array_filter($stock, fn (array $row): bool => $row['critical']));
@@ -56,7 +77,7 @@ class LogistikDashboard
                 DashboardSupport::kpi('bbm', 'Penerimaan BBM', $bbmIn[$last], 'kL', 'decimal', 'up', $bbmIn[$last - 1], $bbmIn),
                 DashboardSupport::kpi('pelumas', 'Penerimaan Pelumas', $pelumasIn[$last], 'L', 'number', 'up', $pelumasIn[$last - 1], $pelumasIn),
             ],
-            'tanks' => $this->tanks($units),
+            'tanks' => $this->tanks($units, $withOpname ? $this->measuredTanks($units, $now) : []),
             'fuel_flow' => [
                 'labels' => array_column($months, 'label'),
                 'series' => [
@@ -74,20 +95,72 @@ class LogistikDashboard
     }
 
     /**
-     * Penerimaan of a Persediaan sheet (every item, every day).
+     * Penerimaan pelumas of the Opname Pelumas, for the units and months
+     * without a Persediaan Pelumas (of their own or of their TL).
      *
-     * @param  array<array-key, mixed>  $entries
+     * @param  Collection<int, Unit>  $units
+     * @param  list<array{month: int, year: int, label: string}>  $months
+     * @param  Collection<int, OperasiPersediaan>  $persediaan  the Persediaan Pelumas of these months
+     * @return array<string, float> {@see DashboardSupport::key()} => amount
      */
-    private function received(array $entries): float
+    private function pelumasReceived(Collection $units, array $months, Collection $persediaan): array
     {
-        $total = 0.0;
-        foreach ($entries as $days) {
-            foreach ((array) $days as $fields) {
-                $total += is_array($fields) && is_numeric($fields['penerimaan'] ?? null) ? (float) $fields['penerimaan'] : 0.0;
+        $since = Carbon::create($months[0]['year'], $months[0]['month'], 1);
+        $filled = OperatorOpname::query()->whereIn('unit_id', $units->modelKeys())->where('jenis', OpnameJenis::Pelumas)
+            ->whereDate('tanggal', '>=', $since->toDateString())
+            ->get(['unit_id', 'tanggal'])
+            ->map(fn (OperatorOpname $opname): string => $opname->unit_id.'|'.DashboardSupport::key($opname->tanggal->year, $opname->tanggal->month))
+            ->unique()->flip();
+        $heads = UlReportScope::sheetHeads($units->modelKeys());
+        $received = [];
+
+        foreach ($units as $unit) {
+            foreach ($months as $m) {
+                $key = DashboardSupport::key($m['year'], $m['month']);
+                $typed = $persediaan->whereIn('unit_id', [$unit->id, $heads[$unit->id]['tl'] ?? $unit->id])
+                    ->where('month', $m['month'])->where('year', $m['year'])->isNotEmpty();
+
+                if (! $typed && $filled->has("{$unit->id}|{$key}")) {
+                    foreach ($this->pelumasOpname->stock($unit, $m['month'], $m['year']) as $stock) {
+                        $received[$key] = ($received[$key] ?? 0) + array_sum($stock['penerimaan']);
+                    }
+                }
             }
         }
 
-        return $total;
+        return $received;
+    }
+
+    /**
+     * The liter measured in each tank by the unit's latest Opname BBM.
+     *
+     * @param  Collection<int, Unit>  $units
+     * @return array<int, array<int, float>> unit id => tank id => liter
+     */
+    private function measuredTanks(Collection $units, Carbon $now): array
+    {
+        $measured = [];
+        $opnames = OperatorOpname::query()->whereIn('unit_id', $units->modelKeys())->where('jenis', OpnameJenis::Bbm)
+            ->whereDate('tanggal', '<=', $now->toDateString())
+            ->whereDate('tanggal', '>', $now->copy()->subDays(self::TANK_OPNAME_DAYS)->toDateString())
+            ->orderByDesc('tanggal')
+            ->get(['unit_id', 'tanggal', 'data']);
+
+        foreach ($opnames as $opname) {
+            if (isset($measured[$opname->unit_id])) {
+                continue;
+            }
+
+            foreach ($opname->data ?? [] as $rows) {
+                foreach ((array) $rows as $key => $row) {
+                    if (str_starts_with((string) $key, 't') && is_numeric($row['liter'] ?? null)) {
+                        $measured[$opname->unit_id][(int) substr((string) $key, 1)] = (float) $row['liter'];
+                    }
+                }
+            }
+        }
+
+        return $measured;
     }
 
     /**
@@ -142,27 +215,32 @@ class LogistikDashboard
     }
 
     /**
-     * Fill level of each unit's active fuel tanks: the saldo akhir of its
-     * latest Persediaan Bahan Bakar ÷ the tank capacity (Data Master).
+     * Fill level of each unit's active fuel tanks: the liter of the tanks
+     * measured in its Opname BBM ÷ their capacity (Data Master), else the saldo
+     * akhir of its latest Persediaan Bahan Bakar ÷ the capacity of all tanks.
      *
      * @param  Collection<int, Unit>  $units
+     * @param  array<int, array<int, float>>  $measured  {@see self::measuredTanks()}
      * @return list<array{label: string, value: int, capacity: float}>
      */
-    private function tanks(Collection $units): array
+    private function tanks(Collection $units, array $measured): array
     {
-        $capacity = FuelTank::query()->whereIn('unit_id', $units->pluck('id'))->where('is_active', true)
-            ->groupBy('unit_id')->selectRaw('unit_id, sum(capacity_liter) as liter')->pluck('liter', 'unit_id');
+        $capacity = FuelTank::query()->whereIn('unit_id', $units->pluck('id'))->where('is_active', true)->where('capacity_liter', '>', 0)
+            ->get(['id', 'unit_id', 'capacity_liter'])->toBase()->groupBy('unit_id')
+            ->map(fn ($tanks) => $tanks->mapWithKeys(fn (FuelTank $tank): array => [$tank->id => (float) $tank->capacity_liter]));
         $rows = [];
 
         foreach ($units as $unit) {
-            $liter = (float) ($capacity[$unit->id] ?? 0);
+            $tanks = $capacity[$unit->id] ?? collect();
+            $opname = array_intersect_key($measured[$unit->id] ?? [], $tanks->all());
+            $liter = (float) ($opname === [] ? $tanks : $tanks->only(array_keys($opname)))->sum();
             if ($liter <= 0) {
                 continue;
             }
 
-            $closing = OperasiPersediaan::query()->where('unit_id', $unit->id)->where('jenis', PersediaanJenis::Bbm)
-                ->orderByDesc('year')->orderByDesc('month')->value('closing');
-            $stock = array_sum(array_map('floatval', (array) ($closing ?? [])));
+            $stock = $opname !== [] ? array_sum($opname) : array_sum(array_map('floatval', (array) (OperasiPersediaan::query()
+                ->where('unit_id', $unit->id)->where('jenis', PersediaanJenis::Bbm)
+                ->orderByDesc('year')->orderByDesc('month')->value('closing') ?? [])));
 
             $rows[] = [
                 'label' => $unit->name,

@@ -8,6 +8,7 @@ use App\Models\OperasiPemakaianPelumas;
 use App\Models\OperasiPersediaan;
 use App\Models\Unit;
 use App\Services\Reports\UlReportScope;
+use Closure;
 use Illuminate\Support\Carbon;
 
 /**
@@ -124,6 +125,19 @@ class PersediaanSheet
         $readings = $jenis === PersediaanJenis::Bbm
             ? $this->bbm->effectiveReadings($unit, $month, $year)['readings']
             : (UlReportScope::first(OperasiPemakaianPelumas::query()->where('unit_id', $unit->id)->where('month', $month)->where('year', $year))?->raw_readings ?? []);
+
+        return $this->perItem($readings, $items);
+    }
+
+    /**
+     * The readings of a Pemakaian sheet ("{item}_{mesin}" => day => amount) per item and day.
+     *
+     * @param  array<array-key, mixed>  $readings
+     * @param  list<array{key: string}>  $items
+     * @return array<string, array<int, float>>
+     */
+    public function perItem(array $readings, array $items): array
+    {
         $usage = [];
 
         foreach ($items as $item) {
@@ -302,10 +316,12 @@ class PersediaanSheet
      * akhir (null when that month has no sheet).
      *
      * @param  list<array{key: string}>  $items
+     * @param  (Closure(Unit, PersediaanJenis, int, int, list<array{key: string}>): array<string, array<int, float>>)|null  $pemakaian  other than {@see self::pemakaian()}
      * @return array<string, float|null>
      */
-    public function carriedOpening(Unit $unit, PersediaanJenis $jenis, int $month, int $year, array $items, int $depth = 0): array
+    public function carriedOpening(Unit $unit, PersediaanJenis $jenis, int $month, int $year, array $items, int $depth = 0, ?Closure $pemakaian = null): array
     {
+        $pemakaian ??= $this->pemakaian(...);
         $previous = Carbon::create($year, $month, 1)->subMonth();
         $record = $depth < self::MAX_CARRY_DEPTH ? $this->record($unit, $jenis, $previous->month, $previous->year) : null;
 
@@ -313,8 +329,8 @@ class PersediaanSheet
             return array_fill_keys(array_column($items, 'key'), null);
         }
 
-        $opening = $this->openingOf($record, $this->carriedOpening($unit, $jenis, $previous->month, $previous->year, $items, $depth + 1), $items);
-        $sheet = $this->compute($jenis, $items, $opening, $this->entries($unit, $jenis, $previous->month, $previous->year, $items, $record), $this->pemakaian($unit, $jenis, $previous->month, $previous->year, $items), $previous->daysInMonth);
+        $opening = $this->openingOf($record, $this->carriedOpening($unit, $jenis, $previous->month, $previous->year, $items, $depth + 1, $pemakaian), $items);
+        $sheet = $this->compute($jenis, $items, $opening, $this->entries($unit, $jenis, $previous->month, $previous->year, $items, $record), $pemakaian($unit, $jenis, $previous->month, $previous->year, $items), $previous->daysInMonth);
 
         return array_map(fn (array $block): float => $block['total']['akhir'], $sheet);
     }

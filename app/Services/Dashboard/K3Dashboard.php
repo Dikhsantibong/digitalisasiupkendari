@@ -10,9 +10,12 @@ use App\Models\FireExtinguisherCheck;
 use App\Models\Inspection;
 use App\Models\K3ActivityPlan;
 use App\Models\K3KondisiK3;
+use App\Models\K3PengusahaanCertificate;
+use App\Models\K3PengusahaanTimeFrame;
 use App\Models\SecurityPatrol;
 use App\Models\Unit;
 use App\Services\K3\K3MonitoringService;
+use App\Services\Reports\UlReportScope;
 use App\Support\Indonesian;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
@@ -23,6 +26,10 @@ use Illuminate\Support\Carbon;
  * Condition (temuan belum Closed pada Kondisi K3), sertifikat alat & APAR (status by
  * {@see K3MonitoringService::statusFor()}), Patroli Security and the Time
  * Frame kegiatan K3 (rencana vs realisasi hari).
+ *
+ * The Time Frame is the sheet Time Frame Kinerja of K3 & Keamanan, one per UL
+ * on its induk unit; the older plan per unit (K3ActivityPlan), whose page is
+ * gone since 2026-12-05, only counts for a UL without that sheet.
  */
 class K3Dashboard
 {
@@ -60,13 +67,13 @@ class K3Dashboard
             ->max('incident_date');
         $daysWithoutAccident = $lastAccident === null ? null : (int) Carbon::parse($lastAccident)->startOfDay()->diffInDays($now->copy()->startOfDay());
 
-        $certificates = $this->certificateStatuses($unitIds);
+        $certificates = $this->certificateStatuses($units);
         $extinguishers = $this->extinguisherStatuses($unitIds, $now);
         $aparTotal = array_sum($extinguishers);
         // No APAR checked yet (every tube "Belum") is no data, not 0% ready.
         $aparReady = $aparTotal === 0 || $extinguishers[CertificateStatus::Belum->value] === $aparTotal ? null : round(($extinguishers[CertificateStatus::Aktif->value] + $extinguishers[CertificateStatus::Mendekati->value]) / $aparTotal * 100, 1);
 
-        $plans = K3ActivityPlan::query()->whereIn('unit_id', $unitIds)->where('year', $now->year)->where('month', $now->month)->get(['unit_id', 'plan_days', 'real_days']);
+        $plans = $this->plans($units, $now);
 
         return [
             'kpis' => [
@@ -87,24 +94,81 @@ class K3Dashboard
                 ->groupBy(fn (SecurityPatrol $patrol): string => $patrol->location?->name ?? 'Tanpa lokasi')
                 ->map(fn ($group, string $label): array => ['label' => $label, 'value' => (int) $group->sum('total_scan')])
                 ->sortByDesc('value')->take(6)->values()->all(),
-            'compliance' => $this->compliance($units, $plans, $now),
+            'compliance' => $this->compliance($plans, $now),
         ];
     }
 
     /**
-     * @param  list<int>  $unitIds
+     * The certificates of Input K3, and the Daftar Sertifikasi of K3 &
+     * Keamanan for a UL that has none there.
+     *
+     * @param  Collection<int, Unit>  $units
      * @return array<string, int> status => count
      */
-    private function certificateStatuses(array $unitIds): array
+    private function certificateStatuses(Collection $units): array
     {
         $counts = array_fill_keys(array_map(fn (CertificateStatus $s): string => $s->value, CertificateStatus::cases()), 0);
+        $dates = EquipmentCertificate::query()->whereIn('unit_id', $units->modelKeys())->toBase()->pluck('uji_ulang_tanggal');
 
-        EquipmentCertificate::query()->whereIn('unit_id', $unitIds)->get(['uji_ulang_tanggal'])
-            ->each(function (EquipmentCertificate $cert) use (&$counts): void {
-                $counts[$this->monitoring->statusFor($cert->uji_ulang_tanggal)['status']]++;
-            });
+        foreach (array_unique(array_column(UlReportScope::sheetHeads($units->modelKeys()), 'ul')) as $induk) {
+            if (EquipmentCertificate::query()->whereIn('unit_id', UlReportScope::unitIdsFor($induk))->doesntExist()) {
+                $dates = $dates->concat(K3PengusahaanCertificate::query()->where('unit_id', $induk)->toBase()->pluck('uji_ulang_tanggal'));
+            }
+        }
+
+        foreach ($dates as $date) {
+            $counts[$this->monitoring->statusFor($date === null ? null : Carbon::parse($date))['status']]++;
+        }
 
         return $counts;
+    }
+
+    /**
+     * The Time Frame rows of the month with the days they were planned and done.
+     *
+     * @param  Collection<int, Unit>  $units
+     * @return list<array{label: string, plan: list<int>, real: list<int>}>
+     */
+    private function plans(Collection $units, Carbon $now): array
+    {
+        $heads = array_map(fn (array $head): int => $head['ul'], UlReportScope::sheetHeads($units->modelKeys()));
+        $sheets = K3PengusahaanTimeFrame::query()
+            ->whereIn('unit_id', array_unique([...$units->modelKeys(), ...array_values($heads)]))
+            ->where('year', $now->year)->where('month', $now->month)
+            ->get(['unit_id', 'rencana', 'realisasi'])
+            ->filter(fn (K3PengusahaanTimeFrame $row): bool => ($row->rencana ?? []) !== [] || ($row->realisasi ?? []) !== [])
+            ->groupBy('unit_id');
+        $older = K3ActivityPlan::query()->whereIn('unit_id', $units->modelKeys())->where('year', $now->year)->where('month', $now->month)
+            ->get(['unit_id', 'plan_days', 'real_days'])->groupBy('unit_id');
+        $rows = [];
+        $read = [];
+
+        foreach ($units as $unit) {
+            $sheetId = $sheets->has($heads[$unit->id] ?? 0) ? $heads[$unit->id] : $unit->id;
+
+            if (! $sheets->has($sheetId)) {
+                foreach ($older->get($unit->id) ?? [] as $plan) {
+                    $rows[] = ['label' => $unit->name, 'plan' => $this->days($plan->plan_days), 'real' => $this->days($plan->real_days)];
+                }
+
+                continue;
+            }
+
+            // One sheet for all units of the UL: counted once, under the UL's name.
+            if (! isset($read[$sheetId])) {
+                $read[$sheetId] = true;
+                $ul = $sheetId === $unit->id && $units->where('service_unit_id', $unit->service_unit_id)->count() === 1 ? null : $unit->serviceUnit;
+                foreach ($sheets->get($sheetId) as $row) {
+                    $rows[] = [
+                        'label' => $ul === null ? $unit->name : UlReportScope::label($ul),
+                        'plan' => array_map('intval', $row->rencana ?? []),
+                        'real' => array_map('intval', $row->realisasi ?? []),
+                    ];
+                }
+            }
+        }
+
+        return $rows;
     }
 
     /**
@@ -154,21 +218,13 @@ class K3Dashboard
     /**
      * Cumulative rencana and realisasi days of the Time Frame kegiatan K3.
      *
-     * @param  Collection<int, K3ActivityPlan>  $plans
+     * @param  list<array{label: string, plan: list<int>, real: list<int>}>  $plans
      * @return list<array{day: int, plan: int, real: int|null}>
      */
-    private function sCurve(Collection $plans, Carbon $now): array
+    private function sCurve(array $plans, Carbon $now): array
     {
-        $planPerDay = [];
-        $realPerDay = [];
-        foreach ($plans as $plan) {
-            foreach ($this->days($plan->plan_days) as $day) {
-                $planPerDay[$day] = ($planPerDay[$day] ?? 0) + 1;
-            }
-            foreach ($this->days($plan->real_days) as $day) {
-                $realPerDay[$day] = ($realPerDay[$day] ?? 0) + 1;
-            }
-        }
+        $planPerDay = array_count_values(array_merge(...array_column($plans, 'plan')));
+        $realPerDay = array_count_values(array_merge(...array_column($plans, 'real')));
 
         $points = [];
         $plan = 0;
@@ -183,32 +239,25 @@ class K3Dashboard
     }
 
     /**
-     * Realisasi ÷ rencana days per unit per week (percent); null when the
+     * Realisasi ÷ rencana days per Time Frame per week (percent); null when the
      * week has no rencana. Only units with a Time Frame this month.
      *
-     * @param  Collection<int, Unit>  $units
-     * @param  Collection<int, K3ActivityPlan>  $plans
+     * @param  list<array{label: string, plan: list<int>, real: list<int>}>  $plans
      * @return array{columns: list<string>, rows: list<array{label: string, values: list<int|null>}>}
      */
-    private function compliance(Collection $units, Collection $plans, Carbon $now): array
+    private function compliance(array $plans, Carbon $now): array
     {
         $weeks = array_values(array_filter(self::WEEKS, fn (array $w): bool => $w[0] <= $now->daysInMonth));
         $rows = [];
 
-        foreach ($units as $unit) {
-            $own = $plans->where('unit_id', $unit->id);
-            if ($own->isEmpty()) {
-                continue;
-            }
-
+        foreach (collect($plans)->groupBy('label') as $label => $own) {
             $rows[] = [
-                'label' => $unit->name,
+                'label' => (string) $label,
                 'values' => array_map(function (array $week) use ($own): ?int {
-                    $inWeek = fn (int $day): bool => $day >= $week[0] && $day <= $week[1];
-                    $plan = $own->sum(fn (K3ActivityPlan $p): int => count(array_filter($this->days($p->plan_days), $inWeek)));
-                    $real = $own->sum(fn (K3ActivityPlan $p): int => count(array_filter($this->days($p->real_days), $inWeek)));
+                    $inWeek = fn (string $field): int => $own->sum(fn (array $row): int => count(array_filter($row[$field], fn (int $day): bool => $day >= $week[0] && $day <= $week[1])));
+                    $plan = $inWeek('plan');
 
-                    return $plan === 0 ? null : (int) min(100, round($real / $plan * 100));
+                    return $plan === 0 ? null : (int) min(100, round($inWeek('real') / $plan * 100));
                 }, $weeks),
             ];
         }

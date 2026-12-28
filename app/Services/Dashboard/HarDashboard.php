@@ -14,7 +14,8 @@ use Illuminate\Support\Carbon;
  * The Pemeliharaan section of the dashboard, read from the Work Order and
  * Service Request of the visible units. A WO / SR belongs to the month of its
  * report period; biaya = jasa (service_cost) + material (material_cost) of the
- * WO. Backlog = every WO whose status is not closed, oldest first.
+ * WO, null ("—") while no WO of the six months has one: no page asks for it yet.
+ * Backlog = every WO whose status is not closed, oldest first.
  */
 class HarDashboard
 {
@@ -65,7 +66,7 @@ class HarDashboard
                 DashboardSupport::kpi('wo', 'Work Order', $woCount[$last], null, 'number', 'up', $woCount[$last - 1], $woCount),
                 DashboardSupport::kpi('wo_closed', 'WO Selesai', $closedPercent[$last], '%', 'decimal', 'up', $closedPercent[$last - 1], $closedPercent),
                 DashboardSupport::kpi('sr_open', 'SR Terbuka', $srOpen[$last], null, 'number', 'down', $srOpen[$last - 1], $srOpen),
-                DashboardSupport::kpi('cost', 'Biaya Pemeliharaan', $cost[$last], null, 'rupiah', 'down', $cost[$last - 1], $cost),
+                DashboardSupport::kpi('cost', 'Biaya Pemeliharaan', array_sum($cost) > 0 ? $cost[$last] : null, null, 'rupiah', 'down', $cost[$last - 1], $cost),
                 DashboardSupport::kpi('backlog', 'Backlog WO', $backlog->count(), null, 'number', 'down'),
             ],
             'trend' => [

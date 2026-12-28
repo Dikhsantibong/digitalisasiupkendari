@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\ActivityEvent;
 use App\Enums\PermissionName;
 use App\Enums\UnitStatus;
+use App\Enums\UnitType;
 use App\Models\ActivityLog;
 use App\Models\LubricantType;
 use App\Models\ReportWorkflow;
@@ -20,6 +21,7 @@ use App\Services\Monitoring\InputCatalog;
 use App\Services\Monitoring\InputCompleteness;
 use App\Services\Operasi\UnitFuelTypes;
 use App\Services\Reports\ApprovalInbox;
+use App\Services\Reports\UlReportScope;
 use App\Services\UpKendari\UpKendariDashboard;
 use App\Support\Indonesian;
 use Illuminate\Database\Eloquent\Collection;
@@ -74,6 +76,9 @@ class DashboardController extends Controller
         /** @var Collection<int, Unit> $units */
         $units = Unit::query()->visibleTo($user)->with('serviceUnit:id,name')->orderBy('name')->get();
 
+        // The UP office runs no mesin: it is no row of the plant figures.
+        $plants = $units->reject(fn (Unit $unit): bool => $unit->type === UnitType::Up)->values();
+
         $now = Carbon::now();
 
         $hasAny = fn (PermissionName ...$permissions): bool => collect($permissions)
@@ -108,13 +113,14 @@ class DashboardController extends Controller
             'moduleHealth' => $this->moduleHealth($modules, $completeness),
             'moduleActivity' => $this->groupCompleteness($completeness),
             // Each module reads many sheets of every visible unit: loaded right after the page, one request per module.
+            // Operasi and Logistik read what nobody typed in from the operators' Opname, as the reports do (user, 2026-12-29).
             'operasi' => $scope['operasi'] ? Inertia::defer(fn (): array => [
-                ...$this->operasiDashboard->build($units, $now, $this->unitFuels($units), $this->unitLubricants($units)),
+                ...UlReportScope::withSheetsOf($plants, fn (): array => $this->operasiDashboard->build($plants, $now, $this->unitFuels($plants), $this->unitLubricants($plants), withOpname: true, checked: true)),
                 'completeness' => $this->menuCompleteness($completeness, 'operasi_pengusahaan', $now),
             ], 'operasi') : null,
             'har' => $scope['har'] ? Inertia::defer(fn (): array => $this->harDashboard->build($units, $now), 'har') : null,
             'k3' => $scope['k3'] ? Inertia::defer(fn (): array => $this->k3Dashboard->build($units, $now), 'k3') : null,
-            'logistik' => $scope['logistik'] ? Inertia::defer(fn (): array => $this->logistikDashboard->build($units, $now), 'logistik') : null,
+            'logistik' => $scope['logistik'] ? Inertia::defer(fn (): array => UlReportScope::withSheetsOf($units, fn (): array => $this->logistikDashboard->build($units, $now, withOpname: true)), 'logistik') : null,
             'pdm' => $scope['pdm'] ? Inertia::defer(fn (): array => $this->pdmDashboard->build($units, $now), 'pdm') : null,
             'up_kendari' => $scope['up_kendari'] ? Inertia::defer(fn (): array => app(UpKendariDashboard::class)->build($user, $now), 'up_kendari') : null,
             'statusBreakdown' => $scope['units']
@@ -192,13 +198,6 @@ class DashboardController extends Controller
     }
 
     /**
-     * Completeness of each menu of one group this month (average over the
-     * units), with a link to fill it.
-     *
-     * @param  array<string, mixed>|null  $completeness
-     * @return list<array{label: string, percent: int|null, url: string}>
-     */
-    /**
      * The input menus of the viewer's modules still incomplete this month,
      * least complete first, with a link to fill them (average over the units).
      *
@@ -236,6 +235,13 @@ class DashboardController extends Controller
         return array_slice($rows, 0, 8);
     }
 
+    /**
+     * Completeness of each menu of one group this month (average over the
+     * units), with a link to fill it.
+     *
+     * @param  array<string, mixed>|null  $completeness
+     * @return list<array{label: string, percent: int|null, url: string}>
+     */
     private function menuCompleteness(?array $completeness, string $group, Carbon $now): array
     {
         if ($completeness === null) {

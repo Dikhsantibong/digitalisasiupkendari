@@ -482,21 +482,33 @@ Aturan tambahan:
   sebagai deferred prop (skeleton dulu, satu request per modul). Sheet/input yang
   belum diisi = 0 atau "Belum ada data"; KPI tanpa sumber tampil "—"; persentase
   perubahan dibanding bulan lalu hanya muncul bila bulan lalu ada angkanya.
+- **Sumbernya sama dengan halaman input dan laporan** (2026-12-29): yang belum diketik ditarik dari
+  Opname Operator, Stand Flow Meter, dan Fuel Facility; lembar yang diisi sekali untuk beberapa unit
+  dihitung bagi semua unitnya. Unit kantor (tipe UP) tidak masuk angka pembangkit.
 - Sumber per modul:
   - **Operasi** — Stand kWh Harian (kWh netto, PS), Beban Tertinggi, Tara Kalor,
     Pemakaian Bahan Bakar (SFC netto = liter ÷ kWh netto), Jam Pembangkit
     (Operasi/Standby/PO/MO/Gangguan), Persediaan Bahan Bakar (awal, penerimaan,
     pemakaian, pengiriman, sisa), Pemakaian Pelumas tambah/ganti, Kinerja Unit Mesin
     (daya mampu), Data Kinerja Pembangkit Termal (EAF/EFOR/CF; target gauge EAF ≥ 90,
-    EFOR ≤ 5, CF ≥ 60 — konstanta `OperasiDashboard::TARGETS`).
+    EFOR ≤ 5, CF ≥ 60 — konstanta `OperasiDashboard::TARGETS`). BBM, pelumas, dan tara kalor yang
+    belum diketik dihitung dari opname (`FuelFigures`, `PelumasOpname`). Dua pengaman khusus dashboard:
+    pemakaian satu hari satu mesin yang melebihi kemampuannya sebulan penuh **tidak dihitung dan disebutkan**
+    di bawah Persediaan Bahan Bakar (stand salah ketik; data opname tidak diubah), dan daya mesin di Data
+    Master di bawah 50 dibaca sebagai MW, bukan kW. Laporan tetap memakai angka apa adanya.
   - **Pemeliharaan** — Work Order & Service Request per bulan periode laporan; biaya
-    = jasa + material WO; backlog = WO berstatus belum closed (terlama di atas).
+    = jasa + material WO ("—" selama belum ada WO berbiaya; belum ada halaman yang mengisinya);
+    backlog = WO berstatus belum closed (terlama di atas).
   - **K3** — hari sejak kecelakaan terakhir berkorban (— bila belum pernah),
     Inspeksi, Unsafe berstatus belum Closed (`Open` / `On Progress` di `k3_kondisi_k3s`), status sertifikat & APAR (rumus Monitoring
-    K3), Patroli Security per lokasi, Kurva S & kepatuhan mingguan dari Time Frame K3.
+    K3; UL tanpa sertifikat di Input K3 memakai Daftar Sertifikasi K3 & Keamanan), Patroli Security per
+    lokasi, Kurva S & kepatuhan mingguan dari **Time Frame Kinerja K3 & Keamanan** (satu per UL; rencana
+    lama per unit hanya dipakai bila lembar itu kosong).
   - **Logistik** — Kondisi Stok Tools & Material bulan terakhir tiap unit (stok akhir,
     ROP; kritis = stok akhir ≤ ROP pada baris yang ada pergerakan), penerimaan
-    BBM/pelumas dari Persediaan, level tangki = saldo akhir BBM ÷ kapasitas tangki aktif.
+    BBM/pelumas dari Persediaan **termasuk Fuel Facility dan Opname Pelumas**, pemakaian BBM termasuk
+    opname, level tangki = isi tangki pada Opname BBM terakhir (≤ 31 hari) ÷ kapasitasnya; tanpa opname
+    = saldo akhir Persediaan BBM ÷ kapasitas tangki aktif.
   - **PdM** — Realisasi Prediktif (hari rencana vs realisasi), uji Vibrasi (nilai
     tertinggi V/H max; ≤ 4,5 Normal, ≤ 7,1 Waspada, > 7,1 Alarm) dan Kualitas Pelumas
     (status uji terakhir).
@@ -1553,7 +1565,9 @@ PdM (segera hadir)*.
 - **Kelengkapan Input** — membaca langsung tabel setiap halaman input lewat
   `InputCatalog` (jenis: bulanan, tahunan, tanggal, harian, harian per mesin,
   periode, jumlah) dengan tautan ke halamannya. Halaman input baru **wajib**
-  didaftarkan di katalog.
+  didaftarkan di katalog. Lembar yang terisi otomatis dari Opname Operator, Ikhtisar Sentral, atau
+  Fuel Facility **dihitung terisi** (`sources`), dan lembar yang disimpan sekali per lingkup TL atau per
+  UL dihitung bagi setiap unitnya (2026-12-29). Unit kantor UP tidak punya kewajiban mengisi.
 - **Verifikasi Laporan** — status, umur, dan giliran setiap laporan dari
   `report_workflows`; **macet** = menunggu ≥ 3 hari di satu tahap.
 - **Portal Pemantauan** (`/pantau`) — beranda Manager UP, TL/Asman UP, dan
@@ -2887,6 +2901,7 @@ Aturan data:
 | 2026-12-28 | **Form lembur (SPKL) di Pengajuan Absensi** (§8.1). Pilihan baru *Lembur (SPKL)* di samping izin, sakit, cuti, dan tukar shift, memakai format SPKL milik MKP. Alur tanda tangan mengikuti format: **Koordinator** (menugaskan) → hasil pekerjaan diisi → **Team Leader** (memeriksa hasil) → **Manager UL** (mengetahui), dengan tanda tangan digital dari Data Pegawai. PDF, nomor otomatis, notifikasi tiap langkah, kotak Persetujuan, dashboard, beranda Manager UL, dan pantauan Super Admin ikut memuatnya. Alur izin, sakit, cuti, dan tukar shift tidak berubah. Tabel baru `overtime_orders`, `overtime_order_employees`, `overtime_order_steps`; **wajib `php artisan migrate` sebelum aplikasi dibuka** karena jumlah Persetujuan membacanya. Tes `Operator\FormLemburTest` |
 | 2026-12-29 | **Menu Koordinator Project UP Kendari** (§8.16, §8.12). Isinya Absensi Tenaga Kerja, Rincian Tenaga Kerja dari Master Pegawai, SLA (hanya baca), dan Laporan Koordinator Project yang baru berisi sampul. Izin baru `up_kendari.koordinator.view` untuk Project Koordinator (migrasi `2026_12_29_090000_…`) |
 | 2026-12-29 | **Menu Tim CBM PDM dan akses per tim di UP Kendari** (§4, §5, §6). Jadwal, Input Project, Formulir, dan Laporan yang sudah ada dikumpulkan dalam menu Tim CBM PDM. Menu itu hanya untuk Koordinator dan Officer Tim CBM PDM; Project Koordinator hanya membuka menu Koordinator Project; Admin Project dan Pegawai UP Kendari hanya absen sendiri. Migrasi `2026_12_29_100000_limit_up_kendari_menus_to_their_own_team` menyesuaikan role yang sudah ada; akun dan data tidak berubah |
+| 2026-12-29 | **Dashboard membaca data yang sama dengan laporan** (§7.2, §8.10). Pemakaian dan Persediaan BBM, Pelumas, Tara Kalor, dan BA tampil 0% serta grafiknya kosong walau laporannya terisi, karena dashboard hanya membaca lembar yang diketik manual. Kini Opname Operator, Stand Flow Meter, dan Fuel Facility ikut dibaca, juga di Kelengkapan Input, Portal, dan SLA. Ikut dibetulkan: Kurva S dan kepatuhan K3 (membaca halaman yang sudah dihapus), sertifikat K3 & Keamanan, penerimaan BBM/pelumas, level tangki, unit UP Kendari yang menahan persentase di 80%, stand flow meter salah ketik (tidak dihitung dan disebutkan), dan CF ribuan persen akibat daya mesin tertulis MW. Tara kalor Laporan UL ikut otomatis. Biaya Pemeliharaan belum punya halaman isian. Tanpa migrasi; perlu `npm run build`. Tes `Dashboard\DashboardSourcesTest` |
 
 ## 17. Standar Teknis
 

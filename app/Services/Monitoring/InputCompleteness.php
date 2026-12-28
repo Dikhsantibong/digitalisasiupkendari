@@ -3,10 +3,12 @@
 namespace App\Services\Monitoring;
 
 use App\Enums\MachineStatus;
+use App\Enums\UnitType;
 use App\Models\Unit;
 use App\Services\Logistik\LogistikShiftAttendance;
 use App\Services\Operasi\LogsheetMachineHours;
 use App\Services\Operator\PresenceRecorder;
+use App\Services\Reports\UlReportScope;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -20,15 +22,32 @@ use Illuminate\Support\Facades\Schema;
  * A daily input counts the days filled against the days due (the whole month
  * once it has passed, up to today in the current month); a per-machine input
  * counts machine-days against active machines × days due; any other input is
- * filled (100%) or not (0%). Nothing is due in a future month (null).
+ * filled (100%) or not (0%). Nothing is due in a future month (null), nor from
+ * the UP office, which runs no plant: it only shows what it did fill.
+ *
+ * A sheet the TL fills once for several units is stored on one of them
+ * ({@see UlReportScope::sheetHeads()}) and counts for every unit it covers.
  */
 class InputCompleteness
 {
+    /** Sheets of the Operasi and Pemeliharaan pages kept once per lingkup TL; the `k3_pengusahaan_*` ones are kept once per UL. */
+    private const TEAM_LEADER_SHEETS = [
+        'operasi_ikhtisar_sentrals', 'operasi_stand_meters', 'operasi_pemakaian_bbm', 'operasi_pemakaian_pelumas',
+        'operasi_persediaan', 'operasi_jam_mesin', 'operasi_mesin_harian', 'operasi_rekaps', 'document_records',
+        'maintenance_schedules',
+    ];
+
     /** @var array<string, bool> */
     private array $columns = [];
 
     /** @var array{hours: array<string, array<int, array{filled: int, last: string|null}>>, gangguan: array<int, array{filled: int, last: string|null}>}|null */
     private ?array $logsheetSummary = null;
+
+    /** @var array<int, array{tl: int, ul: int}> unit id => the units its shared sheets are stored on */
+    private array $sheetHeads = [];
+
+    /** @var array<string, array<int, array{filled: int, last: string|null}>> tables already counted in this build: several inputs share a source */
+    private array $measured = [];
 
     public function __construct(
         private readonly InputCatalog $catalog,
@@ -51,6 +70,7 @@ class InputCompleteness
     public function build(Collection $units, int $month, int $year, ?Carbon $today = null, ?array $groups = null): array
     {
         $this->logsheetSummary = null;
+        $this->measured = [];
         $today ??= Carbon::now(PresenceRecorder::TIMEZONE);
         $start = Carbon::create($year, $month, 1)->startOfDay();
         $end = $start->copy()->endOfMonth();
@@ -67,6 +87,8 @@ class InputCompleteness
         };
 
         $unitIds = $units->pluck('id')->all();
+        $this->sheetHeads = UlReportScope::sheetHeads($unitIds);
+        $offices = Unit::query()->whereIn('id', $unitIds)->where('type', UnitType::Up)->pluck('id')->flip();
         $machines = DB::table('machines')->whereIn('unit_id', $unitIds)->where('is_active', true)
             ->selectRaw('unit_id, COUNT(*) as total')->groupBy('unit_id')->pluck('total', 'unit_id');
 
@@ -86,6 +108,9 @@ class InputCompleteness
                     default => $state === 'future' ? 0 : 1,
                 };
                 $filled = (int) $row['filled'];
+                if ($filled === 0 && $offices->has($unit->id)) {
+                    $expected = 0;
+                }
                 if (! empty($row['complete']) && $expected > 0) {
                     $filled = max($filled, $expected);
                 }
@@ -167,25 +192,89 @@ class InputCompleteness
             return $this->measureIkhtisarSentral($unitIds, $month, $year, $start, $end);
         }
 
-        $results = $this->measureTable($entry, $unitIds, $month, $year, $start, $end);
+        return $this->merge(
+            $this->measureTable($entry, $unitIds, $month, $year, $start, $end),
+            $this->measureSources($sources, $unitIds, $month, $year, $start, $end),
+        );
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $sources
+     * @param  list<int>  $unitIds
+     * @return array<int, array{filled: int, last: string|null, complete?: bool}>
+     */
+    private function measureSources(array $sources, array $unitIds, int $month, int $year, Carbon $start, Carbon $end): array
+    {
+        $results = [];
 
         foreach ($sources as $source) {
-            if (isset($source['table'])) {
-                if (! Schema::hasTable($source['table'])) {
-                    continue;
-                }
-
-                $results = $this->merge($results, $this->measureTable($source, $unitIds, $month, $year, $start, $end));
-
-                continue;
-            }
-
-            if (isset($source['derived'])) {
-                $results = $this->merge($results, $this->measureDerived($source, $unitIds, $month, $year, $start, $end));
-            }
+            $results = $this->merge($results, match (true) {
+                isset($source['parts']) => $this->measureParts($source, $unitIds, $month, $year, $start, $end),
+                isset($source['derived']) => $this->measureDerived($source, $unitIds, $month, $year, $start, $end),
+                default => Schema::hasTable($source['table']) ? $this->measureTable($source, $unitIds, $month, $year, $start, $end) : [],
+            });
         }
 
         return $results;
+    }
+
+    /**
+     * How many parts of a sheet have a source, or 1 when `every` part has.
+     *
+     * @param  array{parts: list<list<array<string, mixed>>>, every?: bool}  $source
+     * @param  list<int>  $unitIds
+     * @return array<int, array{filled: int, last: string|null}>
+     */
+    private function measureParts(array $source, array $unitIds, int $month, int $year, Carbon $start, Carbon $end): array
+    {
+        $results = [];
+
+        foreach ($source['parts'] as $sources) {
+            foreach ($this->measureSources($sources, $unitIds, $month, $year, $start, $end) as $unitId => $row) {
+                if ($row['filled'] > 0) {
+                    $results[$unitId] = [
+                        'filled' => ($results[$unitId]['filled'] ?? 0) + 1,
+                        'last' => $this->latestStamp($results[$unitId]['last'] ?? null, $row['last']),
+                    ];
+                }
+            }
+        }
+
+        return empty($source['every'])
+            ? $results
+            : array_filter(array_map(fn (array $row): array => [...$row, 'filled' => intdiv($row['filled'], count($source['parts']))], $results), fn (array $row): bool => $row['filled'] > 0);
+    }
+
+    /**
+     * The rows of a table per unit; a sheet stored once for several units
+     * counts for each of them.
+     *
+     * @param  array<string, mixed>  $spec
+     * @param  list<int>  $unitIds
+     * @return array<int, array{filled: int, last: string|null}>
+     */
+    private function measureTable(array $spec, array $unitIds, int $month, int $year, Carbon $start, Carbon $end): array
+    {
+        $key = serialize(array_intersect_key($spec, array_flip(['table', 'kind', 'date', 'day', 'distinct', 'unit', 'where', 'filled'])));
+        if (isset($this->measured[$key])) {
+            return $this->measured[$key];
+        }
+
+        $level = match (true) {
+            in_array($spec['table'], self::TEAM_LEADER_SHEETS, true) => 'tl',
+            str_starts_with($spec['table'], 'k3_pengusahaan_') => 'ul',
+            default => null,
+        };
+        $heads = $level === null ? [] : array_map(fn (array $head): int => $head[$level], $this->sheetHeads);
+        $rows = $this->countRows($spec, array_values(array_unique([...$unitIds, ...array_values($heads)])), $month, $year, $start, $end);
+
+        foreach ($heads as $unitId => $headId) {
+            if ($headId !== $unitId && isset($rows[$headId])) {
+                $rows = $this->merge($rows, [$unitId => $rows[$headId]]);
+            }
+        }
+
+        return $this->measured[$key] = array_intersect_key($rows, array_flip($unitIds));
     }
 
     /**
@@ -193,7 +282,7 @@ class InputCompleteness
      * @param  list<int>  $unitIds
      * @return array<int, array{filled: int, last: string|null}>
      */
-    private function measureTable(array $spec, array $unitIds, int $month, int $year, Carbon $start, Carbon $end): array
+    private function countRows(array $spec, array $unitIds, int $month, int $year, Carbon $start, Carbon $end): array
     {
         $table = $spec['table'];
         $unit = isset($spec['unit']) ? "COALESCE({$table}.{$spec['unit']}, {$table}.unit_id)" : "{$table}.unit_id";
@@ -201,6 +290,10 @@ class InputCompleteness
 
         foreach ($spec['where'] ?? [] as $column => $value) {
             $query->where("{$table}.{$column}", $value);
+        }
+
+        if (isset($spec['filled'])) {
+            $query->whereAny(array_map(fn (string $column): string => "{$table}.{$column}", $spec['filled']), '>', 0);
         }
 
         $range = fn (Builder $q, string $column) => $q->whereBetween("{$table}.{$column}", [$start->toDateString(), $end->toDateString().' 23:59:59']);
@@ -326,19 +419,10 @@ class InputCompleteness
         }
 
         if (Schema::hasTable('operasi_ikhtisar_sentrals')) {
-            $ikhtisarRows = DB::table('operasi_ikhtisar_sentrals')
-                ->whereIn('unit_id', $unitIds)
-                ->where('year', $year)
-                ->where('month', $month)
-                ->selectRaw('unit_id, MAX(updated_at) as last')
-                ->groupBy('unit_id')
-                ->get();
-
-            foreach ($ikhtisarRows as $row) {
-                $unitId = (int) $row->unit_id;
+            foreach ($this->measureTable(['table' => 'operasi_ikhtisar_sentrals', 'kind' => 'month'], $unitIds, $month, $year, $start, $end) as $unitId => $row) {
                 $results[$unitId] = [
                     'filled' => $results[$unitId]['filled'] ?? 0,
-                    'last' => $this->latestStamp($results[$unitId]['last'] ?? null, $this->stamp($row->last)),
+                    'last' => $this->latestStamp($results[$unitId]['last'] ?? null, $row['last']),
                     'complete' => true,
                 ];
             }

@@ -130,9 +130,42 @@ class UlReportScope
      */
     public static function teamLeaderGroups(ServiceUnit $ul): Collection
     {
-        return self::units($ul)
+        return self::groupByTeamLeader(self::units($ul));
+    }
+
+    /**
+     * @param  Collection<int, Unit>  $units  active units of one UL, induk first
+     * @return Collection<int, Collection<int, Unit>>
+     */
+    private static function groupByTeamLeader(Collection $units): Collection
+    {
+        return $units
             ->groupBy(fn (Unit $unit): string => $unit->getAttribute('tl_structure') === UnitTlStructure::Ophar ? "ophar-{$unit->id}" : 'induk')
             ->values();
+    }
+
+    /**
+     * The unit that holds the sheets kept once for several units: the head of
+     * the lingkup TL (Operasi, Pemeliharaan) and the UL's induk unit (K3). One
+     * query for all units; a unit outside any UL is left out.
+     *
+     * @param  list<int>  $unitIds
+     * @return array<int, array{tl: int, ul: int}>
+     */
+    public static function sheetHeads(array $unitIds): array
+    {
+        return Unit::query()
+            ->whereIn('service_unit_id', Unit::query()->whereIn('id', $unitIds)->whereNotNull('service_unit_id')->select('service_unit_id'))
+            ->where('is_active', true)
+            ->orderBy('id')
+            ->get(['id', 'service_unit_id', 'tl_structure'])
+            ->toBase()
+            ->groupBy('service_unit_id')
+            ->flatMap(fn (Collection $units): Collection => self::groupByTeamLeader($units)
+                ->flatMap(fn (Collection $group): Collection => $group->map(fn (Unit $unit): array => ['id' => $unit->id, 'tl' => $group->first()->id, 'ul' => $units->first()->id])))
+            ->whereIn('id', $unitIds)
+            ->mapWithKeys(fn (array $row): array => [$row['id'] => ['tl' => $row['tl'], 'ul' => $row['ul']]])
+            ->all();
     }
 
     /**
@@ -297,12 +330,30 @@ class UlReportScope
      */
     public static function withUlSheets(Unit $unit, Closure $build): mixed
     {
-        $ul = $unit->serviceUnit()->first();
-        $groups = $ul === null ? collect() : self::teamLeaderGroups($ul);
-        $induk = $groups->first()?->first();
+        return self::withSheetsOf(collect([$unit]), $build);
+    }
+
+    /**
+     * {@see self::withUlSheets()} for the units of several ULs (the dashboard).
+     *
+     * @template T
+     *
+     * @param  Collection<int, Unit>  $units
+     * @param  Closure(): T  $build
+     * @return T
+     */
+    public static function withSheetsOf(Collection $units, Closure $build): mixed
+    {
         $before = self::$sheetUnitIds;
-        self::$sheetUnitIds = $groups
-            ->flatMap(fn (Collection $units): Collection => $units->map(fn (Unit $member): array => [$units->first()->id, $induk->id, $member->id]))
+        self::$sheetUnitIds = ServiceUnit::query()
+            ->whereIn('id', $units->pluck('service_unit_id')->filter()->unique())
+            ->get()
+            ->toBase()
+            ->flatMap(function (ServiceUnit $ul): Collection {
+                $groups = self::teamLeaderGroups($ul);
+
+                return $groups->flatMap(fn (Collection $units): Collection => $units->map(fn (Unit $member): array => [$units->first()->id, $groups->first()->first()->id, $member->id]));
+            })
             ->mapWithKeys(fn (array $ids): array => [$ids[2] => array_values(array_unique($ids))])
             ->all();
 

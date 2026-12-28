@@ -15,7 +15,7 @@ User (2026-12-22): kind `pengusahaan` of the Laporan UL skips section III (Lemba
 User (2026-12-28): the UL's BBM, pelumas and kWh must follow the opname like the Laporan Operasi. `ModuleResume::aggregate('operasi')` (its only caller is `UlReport`) reads the units inside `UlReportScope::withUlSheets()` and calls `OperasiDashboard::build(withOpname: true)`.
 - `withUlSheets`: a TL files one sheet per UL on the induk unit, so `first()` of a unit also reads the induk's and its TL's sheet. Only for sheets keyed by mesin (`MACHINE_SHEETS`); never add Persediaan (keyed by jenis BBM, it would count twice).
 - Persediaan BBM filed once for several units is read together (`filedTogether` + `runForTeamLeader`), else the opening stock misses the BBM of the other units.
-- `withOpname` stays false for the Dashboard and the Resume Bulanan: they show what was typed. Do not switch it on there without the user asking.
+- The Dashboard reads `withOpname` too since 2026-12-29 (user: "pastikan dashboard menarik data yang benar"), inside `withSheetsOf()` (several ULs) and with `checked`; see dashboard.md. The Resume Bulanan still shows what was typed: do not switch it on there without the user asking.
 - New figures reach a saved document only through "Muat Ulang dari Data"; do not raise BODY_VERSION for it.
 
 ## Sampul Laporan UL
