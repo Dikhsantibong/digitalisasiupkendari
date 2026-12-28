@@ -2,7 +2,9 @@
 
 namespace Tests\Feature\K3;
 
+use App\Enums\EmployeePosition;
 use App\Enums\RoleName;
+use App\Models\Employee;
 use App\Models\K3FormulirRecord;
 use App\Models\ServiceUnit;
 use App\Models\Unit;
@@ -141,12 +143,85 @@ class FormulirRecordTest extends TestCase
             ->has('signers', 2)
             ->where('signers.0.key', 'manager_ul')
             ->where('signers.1.key', 'staff_k3')
-            ->where('document.manager_ul_title', 'Koordinator Project')
-            ->where('document.staff_k3_title', 'Officer K3L')
+            ->where('signers.0.title', 'Koordinator Project')
+            ->where('signers.1.title', 'Officer K3L')
             ->where('document.sign_place_date', 'Kendari, 1 September 2026')
             ->where('rendered_html', fn (string $html): bool => str_contains($html, 'FORMULIR PEMELIHARAAN TPS LB3 PERIODE AGUSTUS 2026')
                 && str_contains($html, 'Kendari, 1 September 2026'))
         );
+    }
+
+    public function test_signers_are_the_holders_in_data_pegawai_and_cannot_be_chosen_on_the_form(): void
+    {
+        $unit = Unit::factory()->create();
+        $user = $this->userWithRole(RoleName::KoordinatorK3, $unit);
+        $leader = Employee::factory()->forUnit($unit)->create(['name' => 'Budi TL K3', 'position' => EmployeePosition::TeamLeaderK3->value]);
+        $other = Employee::factory()->forUnit($unit)->create(['name' => 'Orang Lain', 'position' => 'Staf K3']);
+        $params = ['form' => 'sarana-prasarana', 'unit_id' => $unit->id, 'month' => 8, 'year' => 2026];
+
+        // What an earlier version stored, and a page still open from before the change.
+        K3FormulirRecord::factory()->create([
+            'form' => 'sarana-prasarana', 'unit_id' => $unit->id, 'month' => 8, 'year' => 2026, 'week' => 0,
+            'tl_k3_id' => $other->id, 'tl_k3_name' => 'Nama Diketik', 'tl_k3_title' => 'Plh. TL K3',
+        ]);
+        $this->actingAs($user)->post(route('k3.formulir.record.store', ['form' => 'sarana-prasarana']), [
+            'unit_id' => $unit->id, 'month' => 8, 'year' => 2026,
+            'sections' => ['atribut_peralatan' => [['item' => 'Item Uji']]],
+            'format' => 'form',
+            'staff_k3_id' => $other->id, 'staff_k3_name' => 'Nama Diketik',
+        ])->assertSessionHasNoErrors();
+
+        $this->actingAs($user)->get(route('k3.formulir.record.index', $params))->assertInertia(fn ($page) => $page
+            ->has('signers', 3)
+            ->where('signers.1.name', $leader->name)
+            ->where('signers.1.title', 'Team Leader K3 & Keamanan')
+            ->where('signers.1.has_signature', false)
+            ->where('signers.2.name', '')
+            ->missing('signer_options')
+            ->missing('document.tl_k3_name')
+            ->where('rendered_html', fn (string $html): bool => str_contains($html, 'Budi TL K3')
+                && ! str_contains($html, 'Nama Diketik') && ! str_contains($html, 'Orang Lain'))
+        );
+    }
+
+    public function test_previous_period_can_be_copied_without_its_inspection_results(): void
+    {
+        $unit = Unit::factory()->create();
+        $user = $this->userWithRole(RoleName::KoordinatorK3, $unit);
+        $row = [
+            'item' => 'Helm Keselamatan', 'spesifikasi' => 'SNI', 'jumlah_standar' => '10', 'jumlah_aktual' => '9', 'satuan' => 'Unit',
+            'kondisi' => 'Rusak', 'status' => 'Tidak Sesuai', 'lokasi' => 'Gudang', 'pic' => 'Ali', 'keterangan' => 'Retak',
+        ];
+        $emergency = ['item' => 'APAR', 'tanggal_pemeriksaan' => '2026-07-28', 'masa_berlaku' => 'Des 2027', 'tindak_lanjut' => 'Isi ulang'];
+        $save = fn (int $year, int $month, int $week, array $sections, Unit $of) => K3FormulirRecord::factory()->create([
+            'form' => 'kontrol-mingguan', 'unit_id' => $of->id, 'year' => $year, 'month' => $month, 'week' => $week,
+            'data' => ['sections' => $sections, 'header' => ['periode_pemeriksaan' => '22-28 Juli', 'nama_petugas' => 'Ali']],
+        ]);
+        $save(2025, 12, 5, ['kontrol_apd' => [['item' => 'Lama']]], $unit);
+        $save(2026, 7, 4, ['kontrol_apd' => [$row], 'peralatan_emergency' => [$emergency], 'temuan' => [['temuan' => 'Oli tumpah', 'status' => 'Open']]], $unit);
+        $save(2026, 8, 2, ['kontrol_apd' => [['item' => 'Sesudahnya']]], $unit);
+        $save(2026, 7, 5, ['kontrol_apd' => [['item' => 'Unit lain']]], Unit::factory()->create());
+        $copy = fn (int $month, int $year, int $week) => $this->actingAs($user)->get(route('k3.formulir.record.index', [
+            'form' => 'kontrol-mingguan', 'unit_id' => $unit->id, 'month' => $month, 'year' => $year, 'week' => $week,
+        ]));
+
+        $copy(8, 2026, 1)->assertInertia(fn ($page) => $page
+            ->missing('salinan')
+            ->reloadOnly('salinan', fn ($reload) => $reload
+                ->has('salinan.sections.kontrol_apd', 1)
+                ->where('salinan.sections.kontrol_apd.0', [...$row, 'kondisi' => '-', 'status' => '-', 'keterangan' => ''])
+                ->where('salinan.sections.peralatan_emergency.0.masa_berlaku', 'Des 2027')
+                ->where('salinan.sections.peralatan_emergency.0.tanggal_pemeriksaan', '-')
+                ->where('salinan.sections.peralatan_emergency.0.tindak_lanjut', '')
+                ->has('salinan.sections.housekeeping', 8)
+                ->has('salinan.sections.temuan', 8)
+                ->where('salinan.sections.temuan.0.temuan', '')
+                ->where('salinan.header', ['periode_pemeriksaan' => '', 'nama_petugas' => 'Ali'])
+            )
+        );
+        $this->assertDatabaseCount('k3_formulir_records', 4);
+
+        $copy(1, 2025, 1)->assertInertia(fn ($page) => $page->reloadOnly('salinan', fn ($reload) => $reload->where('salinan', null)));
     }
 
     public function test_html_mode_content_is_used_for_pdf_and_editor(): void

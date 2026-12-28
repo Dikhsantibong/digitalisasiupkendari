@@ -5,6 +5,7 @@ namespace Tests\Feature\K3;
 use App\Enums\EmployeePosition;
 use App\Enums\RoleName;
 use App\Models\Employee;
+use App\Models\K3MetodePengujianPeralatan;
 use App\Models\K3MetodePengujianPeralatanMeta;
 use App\Models\Unit;
 use App\Models\User;
@@ -146,7 +147,7 @@ class MetodePengujianPeralatanTest extends TestCase
     {
         $unit = Unit::factory()->create();
         $user = $this->userWithRole(RoleName::KoordinatorK3, $unit);
-        $teamLeader = Employee::factory()->forUnit($unit)->create([
+        Employee::factory()->forUnit($unit)->create([
             'name' => 'Budi TL K3',
             'position' => EmployeePosition::TeamLeaderK3->value,
         ]);
@@ -161,11 +162,10 @@ class MetodePengujianPeralatanTest extends TestCase
         $response->assertInertia(fn ($page) => $page
             ->component('k3/formulir/metode-pengujian/index')
             ->where('document.format', 'form')
-            ->where('document.tl_k3_id', $teamLeader->id)
-            ->where('document.tl_k3_name', 'Budi TL K3')
             ->where('document.page_margin_top', 10)
             ->has('signers', 3)
-            ->has('signer_options.tl_k3')
+            ->where('signers.1.key', 'tl_k3')
+            ->where('signers.1.name', 'Budi TL K3')
             ->has('history', 0)
             ->where('rendered_html', fn (string $html): bool => str_contains($html, 'FORMULIR METODE PENGUJIAN PERALATAN'))
             ->where('pdf_url', fn (string $url): bool => str_contains($url, '/k3/formulir/metode-pengujian/pdf'))
@@ -184,7 +184,6 @@ class MetodePengujianPeralatanTest extends TestCase
             'rows' => [['nama_peralatan' => 'Crane', 'uji_visual' => 'Memenuhi']],
             'document_number' => 'SMT-FM-AK3-99',
             'revision' => '01',
-            'tl_k3_name' => 'Nama TL',
             'page_margin_top' => 15,
             'line_spacing' => '1.5',
             'format' => 'html',
@@ -195,7 +194,6 @@ class MetodePengujianPeralatanTest extends TestCase
             'unit_id' => $unit->id,
             'document_number' => 'SMT-FM-AK3-99',
             'revision' => '01',
-            'tl_k3_name' => 'Nama TL',
             'page_margin_top' => 15,
             'line_spacing' => '1.5',
             'format' => 'html',
@@ -271,5 +269,32 @@ class MetodePengujianPeralatanTest extends TestCase
         $this->actingAs(User::factory()->create())
             ->get(route('k3.formulir.metode-pengujian.pdf', ['unit_id' => $unit->id, 'month' => 9, 'year' => 2026]))
             ->assertForbidden();
+    }
+
+    public function test_the_equipment_of_the_previous_period_can_be_copied(): void
+    {
+        $unit = Unit::factory()->create();
+        $user = $this->userWithRole(RoleName::KoordinatorK3, $unit);
+        $equipment = fn (int $year, int $month, string $name) => K3MetodePengujianPeralatan::query()->create([
+            'unit_id' => $unit->id, 'year' => $year, 'month' => $month, 'no_urut' => '1', 'nama_peralatan' => $name,
+            'no_pengesahan' => '12/PJK3', 'uji_visual' => 'Memenuhi', 'sertifikasi_ulang' => '2027', 'sort_order' => 0,
+        ]);
+        $equipment(2025, 12, 'Crane 5 Ton');
+        $equipment(2025, 11, 'Lebih lama');
+        $equipment(2026, 3, 'Sesudahnya');
+
+        $this->actingAs($user)
+            ->get(route('k3.formulir.metode-pengujian.index', ['unit_id' => $unit->id, 'month' => 2, 'year' => 2026]))
+            ->assertInertia(fn ($page) => $page
+                ->missing('salinan')
+                ->reloadOnly('salinan', fn ($reload) => $reload
+                    ->has('salinan.rows', 1)
+                    ->where('salinan.rows.0.id', null)
+                    ->where('salinan.rows.0.nama_peralatan', 'Crane 5 Ton')
+                    ->where('salinan.rows.0.no_pengesahan', '12/PJK3')
+                    ->where('salinan.rows.0.uji_visual', 'Memenuhi')
+                    ->where('salinan.rows.0.sertifikasi_ulang', '2027')
+                )
+            );
     }
 }

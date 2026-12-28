@@ -12,6 +12,7 @@ use App\Services\ActivityLogger;
 use App\Services\K3\K3FormulirDocumentBuilder;
 use App\Support\K3FormulirRegistry;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
@@ -79,8 +80,10 @@ class FormulirRecordController extends Controller
             'catatan' => $record?->catatan ?? '',
             'has_saved' => $record !== null,
             'history' => $this->history($unit, $form),
+            // Dimuat saat "Salin dari ..." ditekan; belum tersimpan sampai pengguna menekan Simpan.
+            'salinan' => Inertia::optional(fn (): ?array => $this->previousContent($definition, $unit, $form, $month, $year, $week)),
             'can_write' => $user->hasPermissionTo(PermissionName::K3InputWrite),
-            ...$this->documentBuilder->pageProps($unit, $data, $record, $pdfUrl),
+            ...$this->documentBuilder->pageProps($data, $record, $pdfUrl),
         ]);
     }
 
@@ -225,6 +228,38 @@ class FormulirRecordController extends Controller
         }
 
         return ['form' => $definition, 'sections' => $sections, 'header' => $header];
+    }
+
+    /**
+     * Isi periode tersimpan terakhir sebelum periode ini, siap dipakai sebagai awal.
+     *
+     * @param  array<string, mixed>  $definition
+     * @return array{sections: array<string, list<array<string, string>>>, header: array<string, string>}|null
+     */
+    private function previousContent(array $definition, Unit $unit, string $form, int $month, int $year, int $week): ?array
+    {
+        $record = K3FormulirRecord::query()
+            ->where('unit_id', $unit->id)
+            ->where('form', $form)
+            ->where(fn (Builder $query): Builder => $query
+                ->where('year', '<', $year)
+                ->orWhere(fn (Builder $query): Builder => $query->where('year', $year)->where('month', '<', $month))
+                ->orWhere(fn (Builder $query): Builder => $query->where('year', $year)->where('month', $month)->where('week', '<', $week)))
+            ->orderByDesc('year')
+            ->orderByDesc('month')
+            ->orderByDesc('week')
+            ->first();
+
+        if ($record === null) {
+            return null;
+        }
+
+        $header = $this->content($definition, $record)['header'];
+
+        return [
+            'sections' => K3FormulirRegistry::carryOver($definition, $record->data['sections'] ?? []),
+            'header' => [...$header, ...array_intersect_key(['periode_pemeriksaan' => ''], $header)],
+        ];
     }
 
     /**

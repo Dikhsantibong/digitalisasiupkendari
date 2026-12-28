@@ -65,6 +65,15 @@ class OperasiPerformanceTestMesin extends Model
     }
 
     /**
+     * A performance test runs 50%, 75% and 100% one after another, so a month
+     * may hold all three loads (user, 2026-12-28).
+     */
+    protected function oneLoadPerMonth(): bool
+    {
+        return false;
+    }
+
+    /**
      * @return BelongsTo<User, $this>
      */
     public function inputUser(): BelongsTo

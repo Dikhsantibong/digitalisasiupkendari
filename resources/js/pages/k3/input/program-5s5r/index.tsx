@@ -1,10 +1,7 @@
 import { Head, router, usePage } from '@inertiajs/react';
 import {
-    CalendarDays,
     Check,
     ChevronDown,
-    ChevronLeft,
-    ChevronRight,
     Clock,
     Download,
     FileSpreadsheet,
@@ -25,6 +22,7 @@ import {
     MobileEntryList,
     MobileFormScreen,
 } from '@/components/mobile/entry-flow';
+import { DaySelect } from '@/components/operasi/day-select';
 import {
     OPERASI_MONTHS,
     OperasiSelect,
@@ -1109,6 +1107,19 @@ export default function K3Program5s5rInput({
                                 label: String(y),
                             }))}
                         />
+                        <DaySelect
+                            days={days.map((d) => ({
+                                day: d.day,
+                                label: `${d.weekday}, ${d.day}`,
+                                filled: d.shifts.some(
+                                    (s) =>
+                                        s.rows.some((r) => r.saved) ||
+                                        s.evidence.length > 0,
+                                ),
+                            }))}
+                            value={selectedDay}
+                            onChange={setSelectedDay}
+                        />
                     </div>
                     <div className="flex flex-wrap items-center gap-2 text-[13px]">
                         {user_context.operator_name && (
@@ -1148,100 +1159,6 @@ export default function K3Program5s5rInput({
                                 Belum ada data
                             </StatusBadge>
                         )}
-                    </div>
-                </div>
-
-                {/* Navigator Hari (1-31) — K3 & Keamanan non-shift, 1×/hari */}
-                <div className="flex flex-col gap-3 rounded-md border border-border bg-card p-3.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                            <CalendarDays className="size-4 text-primary" />
-                            <span className="text-xs font-semibold tracking-wide text-foreground uppercase">
-                                Pilih Tanggal Pelaksanaan ({periodLabel})
-                            </span>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                className="h-7 px-2 text-xs"
-                                disabled={selectedDay <= 1}
-                                onClick={() =>
-                                    setSelectedDay((d) => Math.max(1, d - 1))
-                                }
-                            >
-                                <ChevronLeft className="size-3.5" />
-                                Sebelumnya
-                            </Button>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                className="h-7 px-2 text-xs"
-                                disabled={selectedDay >= options.days_in_month}
-                                onClick={() =>
-                                    setSelectedDay((d) =>
-                                        Math.min(options.days_in_month, d + 1),
-                                    )
-                                }
-                            >
-                                Berikutnya
-                                <ChevronRight className="size-3.5" />
-                            </Button>
-                        </div>
-                    </div>
-
-                    <div className="flex gap-1.5 overflow-x-auto pb-1">
-                        {days.map((d) => {
-                            const filledShifts = d.shifts.filter(
-                                (s) =>
-                                    s.rows.some((r) => r.saved) ||
-                                    s.evidence.length > 0,
-                            ).length;
-                            const isSelected = d.day === selectedDay;
-
-                            return (
-                                <button
-                                    key={d.day}
-                                    type="button"
-                                    onClick={() => setSelectedDay(d.day)}
-                                    className={`flex min-w-13 shrink-0 flex-col items-center rounded-lg border px-2 py-1.5 text-center transition ${
-                                        isSelected
-                                            ? 'border-primary bg-primary text-primary-foreground shadow-xs'
-                                            : filledShifts > 0
-                                              ? 'border-emerald-500/40 bg-emerald-500/10 text-foreground hover:border-emerald-500'
-                                              : 'border-border bg-background text-foreground hover:border-primary/50'
-                                    }`}
-                                >
-                                    <span
-                                        className={`text-[10px] font-medium ${
-                                            isSelected
-                                                ? 'text-primary-foreground/85'
-                                                : 'text-muted-foreground'
-                                        }`}
-                                    >
-                                        {d.weekday}
-                                    </span>
-                                    <span className="text-sm font-bold tabular-nums">
-                                        {String(d.day).padStart(2, '0')}
-                                    </span>
-                                    <span
-                                        className={`mt-0.5 text-[10px] font-semibold ${
-                                            isSelected
-                                                ? 'text-primary-foreground'
-                                                : filledShifts > 0
-                                                  ? 'text-emerald-600 dark:text-emerald-400'
-                                                  : 'text-muted-foreground/60'
-                                        }`}
-                                    >
-                                        {filledShifts > 0
-                                            ? `${filledShifts}/1`
-                                            : '0/1'}
-                                    </span>
-                                </button>
-                            );
-                        })}
                     </div>
                 </div>
 

@@ -1,21 +1,24 @@
 import { Head, router } from '@inertiajs/react';
-import {
-    AlertTriangle,
-    ChevronDown,
-    ClipboardList,
-    Plus,
-    Trash2,
-} from 'lucide-react';
+import { ChevronDown, Plus, Trash2 } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
     CompactSelect,
     FormulirDocumentLayout,
     MetaField,
+    savedDocumentDraft,
     useFormulirDocument,
 } from '@/components/k3/formulir-document';
 import type { FormulirDocumentProps } from '@/components/k3/formulir-document';
+import {
+    FormulirNotes,
+    FormulirPeriodFilters,
+} from '@/components/k3/formulir-sheet';
+import { choiceTone, FormulirTools } from '@/components/k3/formulir-tools';
+import { ChoiceChips } from '@/components/mobile/choice-chips';
 import { OPERASI_MONTHS } from '@/components/operasi/filter-select';
+import { StatusBadge } from '@/components/status-badge';
+import { AutoWrapCellInput } from '@/components/ui/auto-wrap-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -27,11 +30,12 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { useInputDraft } from '@/hooks/use-input-draft';
 import {
     useCompactLayout,
     useSimplifiedMobileInput,
 } from '@/hooks/use-mobile-module';
-import { confirmDiscard, confirmReset } from '@/lib/confirm-dialog';
+import { confirmLeaveDraft, confirmReset } from '@/lib/confirm-dialog';
 import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import formulir from '@/routes/k3/formulir';
@@ -118,6 +122,28 @@ const toRowState = (
         ]),
     ) as Record<string, Row[]>;
 
+/** The rows as stored, without the keys of the screen. */
+const toStored = (rows: Record<string, Row[]>): Record<string, CellValues[]> =>
+    Object.fromEntries(
+        Object.entries(rows).map(([key, sectionRows]) => [
+            key,
+            sectionRows.map((row) => {
+                const { _key, ...values } = row; // eslint-disable-line @typescript-eslint/no-unused-vars
+
+                return values;
+            }),
+        ]),
+    );
+
+const isBlank = (value: string | undefined) =>
+    ['', '-'].includes((value ?? '').trim());
+
+/** The answer when nothing is wrong, e.g. "Baik" or "Sesuai". */
+const goodAnswer = (column: RecordColumn): string | undefined =>
+    column.type === 'select'
+        ? ['Baik', 'Sesuai'].find((answer) => column.options?.includes(answer))
+        : undefined;
+
 const emptyRow = (section: RecordSection): Row => ({
     ...Object.fromEntries(
         section.columns.map((column) => [
@@ -166,6 +192,37 @@ export function FormulirRecordPage(props: FormulirRecordPageProps) {
     const simplified = useSimplifiedMobileInput();
     const doc = useFormulirDocument(props, () => setDirty(true));
 
+    // Unsaved input stays a draft on this device, like the other input pages.
+    const saved = useMemo(
+        () => ({
+            sections: toStored(toRowState(props.sections, form.sections)),
+            header: initialHeader,
+            catatan: props.catatan,
+            document: savedDocumentDraft(props),
+        }),
+        [props, form.sections, initialHeader],
+    );
+    const draft = useInputDraft({
+        key: `k3-formulir:${form.key}:${filters.unit_id}:${filters.year}-${filters.month}-${filters.week}`,
+        value: {
+            sections: toStored(rows),
+            header,
+            catatan,
+            document: doc.draft,
+        },
+        pristine: saved,
+        onRestore: (value) => {
+            setRows(toRowState(value.sections, form.sections));
+            setOpenRowKey(null);
+            setHeader(value.header);
+            setCatatan(value.catatan);
+            doc.restore(value.document);
+            setDirty(value !== saved);
+        },
+        enabled: can_write,
+        dirty,
+    });
+
     const isWeekly = form.period === 'weekly';
     const monthName =
         OPERASI_MONTHS[filters.month - 1] ?? `Bulan ${filters.month}`;
@@ -174,7 +231,7 @@ export function FormulirRecordPage(props: FormulirRecordPageProps) {
     const visit = async (
         patch: Partial<FormulirRecordPageProps['filters']>,
     ) => {
-        if (dirty && !(await confirmDiscard())) {
+        if (dirty && !(await confirmLeaveDraft())) {
             return;
         }
 
@@ -186,7 +243,7 @@ export function FormulirRecordPage(props: FormulirRecordPageProps) {
     };
 
     const goBack = async () => {
-        if (dirty && !(await confirmDiscard())) {
+        if (dirty && !(await confirmLeaveDraft())) {
             return;
         }
 
@@ -239,11 +296,7 @@ export function FormulirRecordPage(props: FormulirRecordPageProps) {
 
     const resetChanges = async () => {
         if (await confirmReset()) {
-            setRows(toRowState(props.sections, form.sections));
-            setHeader(initialHeader);
-            setCatatan(props.catatan);
-            doc.reset();
-            setDirty(false);
+            draft.discard();
             toast.info('Perubahan dibatalkan.');
         }
     };
@@ -262,16 +315,7 @@ export function FormulirRecordPage(props: FormulirRecordPageProps) {
                 month: filters.month,
                 year: filters.year,
                 week: filters.week,
-                sections: Object.fromEntries(
-                    Object.entries(rows).map(([key, sectionRows]) => [
-                        key,
-                        sectionRows.map((row) => {
-                            const { _key, ...values } = row; // eslint-disable-line @typescript-eslint/no-unused-vars
-
-                            return values;
-                        }),
-                    ]),
-                ),
+                sections: toStored(rows),
                 header,
                 catatan: catatan.trim(),
                 ...doc.payload(),
@@ -281,6 +325,7 @@ export function FormulirRecordPage(props: FormulirRecordPageProps) {
                 preserveState: true,
                 onSuccess: () => {
                     setDirty(false);
+                    draft.clear();
                     doc.refreshPreview();
                     onSuccess?.();
                 },
@@ -289,19 +334,81 @@ export function FormulirRecordPage(props: FormulirRecordPageProps) {
         );
     };
 
-    const stats = useMemo(() => {
-        const all = Object.values(rows).flat();
+    const attention = useMemo(() => {
         const selectKeys = form.sections.flatMap((section) =>
             section.columns
                 .filter((c) => c.type === 'select')
                 .map((c) => c.key),
         );
-        const attention = all.filter((row) =>
-            selectKeys.some((key) => ATTENTION_VALUES.includes(row[key])),
-        ).length;
 
-        return { total: all.length, attention };
+        return Object.values(rows)
+            .flat()
+            .filter((row) =>
+                selectKeys.some((key) => ATTENTION_VALUES.includes(row[key])),
+            ).length;
     }, [rows, form.sections]);
+
+    // Only lists of items are filled in one go; a list of findings is typed per finding.
+    const listSections = form.sections.filter((section) =>
+        section.columns.some((column) => column.item),
+    );
+    const listColumns = listSections.flatMap((section) => section.columns);
+    const goodAnswers = [
+        ...new Set(listColumns.map(goodAnswer).filter((answer) => !!answer)),
+    ] as string[];
+
+    /** Puts a value in the empty cells of the named items; returns how many. */
+    const fillBlank = (
+        valueOf: (column: RecordColumn) => string | undefined,
+    ): number => {
+        let filled = 0;
+        const next = { ...rows };
+
+        listSections.forEach((section) => {
+            next[section.key] = rows[section.key].map((row) => {
+                if (isBlank(row.item)) {
+                    return row;
+                }
+
+                const patch: CellValues = {};
+                section.columns.forEach((column) => {
+                    const value = valueOf(column);
+
+                    if (value !== undefined && isBlank(row[column.key])) {
+                        patch[column.key] = value;
+                        filled++;
+                    }
+                });
+
+                return { ...row, ...patch };
+            });
+        });
+
+        if (filled > 0) {
+            setRows(next);
+            setDirty(true);
+        }
+
+        return filled;
+    };
+
+    const previous = has_saved
+        ? undefined
+        : history.find(
+              (item) =>
+                  item.year * 1000 + item.month * 10 + item.week <
+                  filters.year * 1000 + filters.month * 10 + filters.week,
+          );
+
+    const updateHeader = (key: string, value: string) => {
+        setHeader((prev) => ({ ...prev, [key]: value }));
+        setDirty(true);
+    };
+
+    const updateCatatan = (value: string) => {
+        setCatatan(value);
+        setDirty(true);
+    };
 
     return (
         <>
@@ -309,10 +416,22 @@ export function FormulirRecordPage(props: FormulirRecordPageProps) {
 
             <FormulirDocumentLayout
                 title={form.title}
-                description={`${form.description} Atur penandatangan & layout, lalu cetak PDF resmi.`}
                 unitName={unit.name}
-                serviceUnitName={unit.service_unit_name}
                 periodLabel={periodLabel}
+                backHref={formulir.index({
+                    query: {
+                        unit_id: filters.unit_id,
+                        month: filters.month,
+                        year: filters.year,
+                    },
+                })}
+                badges={
+                    attention > 0 && (
+                        <StatusBadge tone="warning">
+                            {attention} perlu tindak lanjut
+                        </StatusBadge>
+                    )
+                }
                 hasSaved={has_saved}
                 canWrite={can_write}
                 dirty={dirty}
@@ -320,6 +439,35 @@ export function FormulirRecordPage(props: FormulirRecordPageProps) {
                 doc={doc}
                 documentProps={props}
                 showSignPlace={form.sign_place}
+                draft={draft}
+                tools={
+                    <FormulirTools<{
+                        sections: Record<string, CellValues[]>;
+                        header: Record<string, string>;
+                    }>
+                        filters={filters}
+                        copyFrom={previous?.label ?? null}
+                        dirty={dirty}
+                        onCopy={(copy) => {
+                            setRows(toRowState(copy.sections, form.sections));
+                            setOpenRowKey(null);
+                            setHeader(copy.header);
+                            setDirty(true);
+                        }}
+                        onFillDate={
+                            listColumns.some((column) => column.type === 'date')
+                                ? (date) =>
+                                      fillBlank((column) =>
+                                          column.type === 'date'
+                                              ? date
+                                              : undefined,
+                                      )
+                                : undefined
+                        }
+                        goodAnswers={goodAnswers}
+                        onFillGood={() => fillBlank(goodAnswer)}
+                    />
+                }
                 onSave={save}
                 onReset={resetChanges}
                 onBack={goBack}
@@ -335,134 +483,152 @@ export function FormulirRecordPage(props: FormulirRecordPageProps) {
                         }),
                 }))}
                 periodControls={
-                    <>
-                        <MetaField label="Unit Pembangkit">
-                            <CompactSelect
-                                value={String(filters.unit_id)}
-                                onChange={(v) => visit({ unit_id: Number(v) })}
-                                options={options.units.map((u) => ({
-                                    value: String(u.id),
-                                    label: u.name,
-                                }))}
-                                disabled={options.units.length <= 1}
-                            />
-                        </MetaField>
-                        <div
-                            className={`grid gap-2 ${
-                                compact && isWeekly
-                                    ? simplified
+                    !compact ? (
+                        <FormulirPeriodFilters
+                            filters={{
+                                unit_id: filters.unit_id,
+                                month: filters.month,
+                                year: filters.year,
+                                week: isWeekly ? filters.week : undefined,
+                            }}
+                            units={options.units}
+                            years={options.years}
+                            onChange={visit}
+                        />
+                    ) : (
+                        <>
+                            <MetaField label="Unit Pembangkit">
+                                <CompactSelect
+                                    value={String(filters.unit_id)}
+                                    onChange={(v) =>
+                                        visit({ unit_id: Number(v) })
+                                    }
+                                    options={options.units.map((u) => ({
+                                        value: String(u.id),
+                                        label: u.name,
+                                    }))}
+                                    disabled={options.units.length <= 1}
+                                />
+                            </MetaField>
+                            <div
+                                className={`grid gap-2 ${
+                                    isWeekly && simplified
                                         ? 'grid-cols-1'
                                         : 'grid-cols-2'
-                                    : !isWeekly
-                                      ? 'grid-cols-2'
-                                      : 'grid-cols-3'
-                            }`}
-                        >
-                            {isWeekly && (
-                                <MetaField label="Minggu">
+                                }`}
+                            >
+                                {isWeekly && (
+                                    <MetaField label="Minggu">
+                                        <CompactSelect
+                                            value={String(filters.week)}
+                                            onChange={(v) =>
+                                                visit({ week: Number(v) })
+                                            }
+                                            options={[1, 2, 3, 4, 5].map(
+                                                (w) => ({
+                                                    value: String(w),
+                                                    label: `Ke-${w}`,
+                                                }),
+                                            )}
+                                        />
+                                    </MetaField>
+                                )}
+                                <MetaField
+                                    label="Bulan"
+                                    className={isWeekly ? 'col-span-2' : ''}
+                                >
                                     <CompactSelect
-                                        value={String(filters.week)}
+                                        value={String(filters.month)}
                                         onChange={(v) =>
-                                            visit({ week: Number(v) })
+                                            visit({ month: Number(v) })
                                         }
-                                        options={[1, 2, 3, 4, 5].map((w) => ({
-                                            value: String(w),
-                                            label: `Ke-${w}`,
+                                        options={OPERASI_MONTHS.map(
+                                            (label, index) => ({
+                                                value: String(index + 1),
+                                                label,
+                                            }),
+                                        )}
+                                    />
+                                </MetaField>
+                                <MetaField label="Tahun">
+                                    <CompactSelect
+                                        value={String(filters.year)}
+                                        onChange={(v) =>
+                                            visit({ year: Number(v) })
+                                        }
+                                        options={options.years.map((y) => ({
+                                            value: String(y),
+                                            label: String(y),
                                         }))}
                                     />
                                 </MetaField>
-                            )}
-                            <MetaField
-                                label="Bulan"
-                                className={
-                                    compact && isWeekly ? 'col-span-2' : ''
-                                }
-                            >
-                                <CompactSelect
-                                    value={String(filters.month)}
-                                    onChange={(v) =>
-                                        visit({ month: Number(v) })
-                                    }
-                                    options={OPERASI_MONTHS.map(
-                                        (label, index) => ({
-                                            value: String(index + 1),
-                                            label,
-                                        }),
-                                    )}
-                                />
-                            </MetaField>
-                            <MetaField label="Tahun">
-                                <CompactSelect
-                                    value={String(filters.year)}
-                                    onChange={(v) => visit({ year: Number(v) })}
-                                    options={options.years.map((y) => ({
-                                        value: String(y),
-                                        label: String(y),
-                                    }))}
-                                />
-                            </MetaField>
-                        </div>
-                    </>
+                            </div>
+                        </>
+                    )
                 }
             >
-                {!compact && (
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-muted/20 p-2.5 text-xs">
-                        <div className="flex items-center gap-3">
-                            <span className="flex items-center gap-1.5 font-medium text-foreground">
-                                <ClipboardList className="size-4 text-primary" />
-                                {stats.total} baris pemeriksaan
-                            </span>
-                            {stats.attention > 0 && (
-                                <span className="flex items-center gap-1.5 font-medium text-amber-700 dark:text-amber-400">
-                                    <AlertTriangle className="size-3.5" />
-                                    {stats.attention} perlu tindak lanjut
-                                </span>
-                            )}
+                {form.header_fields.length > 0 &&
+                    (compact ? (
+                        <div className="grid grid-cols-2 gap-2.5 rounded-md border border-border p-2.5">
+                            {form.header_fields.map((field) => (
+                                <MetaField key={field.key} label={field.label}>
+                                    <Input
+                                        value={header[field.key] ?? ''}
+                                        onChange={(e) =>
+                                            updateHeader(
+                                                field.key,
+                                                e.target.value,
+                                            )
+                                        }
+                                        disabled={!can_write}
+                                        className="h-9 text-xs"
+                                    />
+                                </MetaField>
+                            ))}
                         </div>
-                        <span className="text-muted-foreground">
-                            Kolom kosong dicetak sesuai lembar resmi.
-                        </span>
-                    </div>
-                )}
-
-                {form.header_fields.length > 0 && (
-                    <div
-                        className={cn(
-                            'grid rounded-md border border-border',
-                            compact
-                                ? 'grid-cols-2 gap-2.5 p-2.5'
-                                : 'gap-3 p-3 md:grid-cols-3',
-                        )}
-                    >
-                        {!compact && (
-                            <MetaField label="Unit / Lokasi">
-                                <Input
-                                    value={unit.name}
-                                    disabled
-                                    className="h-8 bg-muted text-xs"
-                                />
-                            </MetaField>
-                        )}
-                        {form.header_fields.map((field) => (
-                            <MetaField key={field.key} label={field.label}>
-                                <Input
-                                    value={header[field.key] ?? ''}
-                                    onChange={(e) => {
-                                        setHeader((prev) => ({
-                                            ...prev,
-                                            [field.key]: e.target.value,
-                                        }));
-                                        setDirty(true);
-                                    }}
-                                    disabled={!can_write}
-                                    className={
-                                        compact ? 'h-9 text-xs' : 'h-8 text-xs'
-                                    }
-                                />
-                            </MetaField>
-                        ))}
-                    </div>
-                )}
+                    ) : (
+                        <table className="excel-sheet w-full text-xs [&_td]:h-8">
+                            <tbody>
+                                <tr>
+                                    <td className="bg-muted/60 px-2 font-semibold whitespace-nowrap">
+                                        Unit / Lokasi
+                                    </td>
+                                    <td className="px-2">{unit.name}</td>
+                                    {form.header_fields.map((field) => (
+                                        <Fragment key={field.key}>
+                                            <td className="bg-muted/60 px-2 font-semibold whitespace-nowrap">
+                                                {field.label}
+                                            </td>
+                                            <td
+                                                className={
+                                                    can_write ? '' : 'px-2'
+                                                }
+                                            >
+                                                {can_write ? (
+                                                    <input
+                                                        value={
+                                                            header[field.key] ??
+                                                            ''
+                                                        }
+                                                        onChange={(e) =>
+                                                            updateHeader(
+                                                                field.key,
+                                                                e.target.value,
+                                                            )
+                                                        }
+                                                        aria-label={field.label}
+                                                        className="h-8 w-full"
+                                                    />
+                                                ) : (
+                                                    header[field.key] || '-'
+                                                )}
+                                            </td>
+                                        </Fragment>
+                                    ))}
+                                </tr>
+                            </tbody>
+                        </table>
+                    ))}
 
                 {form.single_table ? (
                     <SectionTable
@@ -479,7 +645,7 @@ export function FormulirRecordPage(props: FormulirRecordPageProps) {
                 ) : (
                     form.sections.map((section) => (
                         <div key={section.key} className="space-y-0">
-                            {section.label && (
+                            {compact && section.label && (
                                 <div className="rounded-t-md bg-[#1f4e79] px-3 py-1.5 text-xs font-bold tracking-wide text-white uppercase">
                                     {section.letter
                                         ? `${section.letter}. `
@@ -502,33 +668,58 @@ export function FormulirRecordPage(props: FormulirRecordPageProps) {
                     ))
                 )}
 
-                {form.notes_label && (
-                    <div className="space-y-1.5 text-xs">
-                        <Label htmlFor="catatan" className="font-semibold">
-                            {form.notes_label}:
-                        </Label>
-                        {can_write ? (
-                            <Textarea
-                                id="catatan"
-                                value={catatan}
-                                onChange={(e) => {
-                                    setCatatan(e.target.value);
-                                    setDirty(true);
-                                }}
-                                rows={3}
-                                placeholder="Tulis catatan pemeriksaan di sini..."
-                                className="text-xs"
-                            />
-                        ) : (
-                            <p className="text-muted-foreground italic">
-                                {catatan || 'Tidak ada catatan.'}
-                            </p>
-                        )}
-                    </div>
-                )}
+                {form.notes_label &&
+                    (compact ? (
+                        <div className="space-y-1.5 text-xs">
+                            <Label htmlFor="catatan" className="font-semibold">
+                                {form.notes_label}:
+                            </Label>
+                            {can_write ? (
+                                <Textarea
+                                    id="catatan"
+                                    value={catatan}
+                                    onChange={(e) =>
+                                        updateCatatan(e.target.value)
+                                    }
+                                    rows={3}
+                                    placeholder="Tulis catatan pemeriksaan di sini..."
+                                    className="text-xs"
+                                />
+                            ) : (
+                                <p className="text-muted-foreground italic">
+                                    {catatan || 'Tidak ada catatan.'}
+                                </p>
+                            )}
+                        </div>
+                    ) : (
+                        <FormulirNotes
+                            label={form.notes_label}
+                            value={catatan}
+                            onChange={updateCatatan}
+                            canWrite={can_write}
+                            placeholder="Tulis catatan pemeriksaan di sini..."
+                        />
+                    ))}
             </FormulirDocumentLayout>
         </>
     );
+}
+
+/** Narrowest a column gets, so ten columns still fit a laptop beside the sidebar. */
+function columnMinWidth(column: RecordColumn): number {
+    if (column.item) {
+        return 138;
+    }
+
+    if (column.type === 'date') {
+        return 116;
+    }
+
+    if (column.type === 'select') {
+        return 96;
+    }
+
+    return column.align === 'center' ? 66 : 86;
 }
 
 /**
@@ -541,6 +732,7 @@ function headerCells(columns: RecordColumn[]) {
         rowSpan: number;
         group?: string;
         width?: string;
+        minWidth?: number;
     }[] = [];
     const bottom: RecordColumn[] = [];
 
@@ -551,6 +743,7 @@ function headerCells(columns: RecordColumn[]) {
                 colSpan: 1,
                 rowSpan: 2,
                 width: column.width,
+                minWidth: columnMinWidth(column),
             });
 
             return;
@@ -624,134 +817,161 @@ function SectionTable({
         );
     }
 
-    return (
-        <div
-            className={`overflow-x-auto border border-border ${showSectionRows || !sections[0].label ? 'rounded-md' : 'rounded-b-md'}`}
-        >
-            <table
-                className="excel-sheet w-full border-collapse text-xs"
-                style={{ minWidth: `${Math.max(760, columns.length * 125)}px` }}
+    const withSectionRows = showSectionRows || sections[0].label !== null;
+    const sectionRow = (section: RecordSection, Cell: 'th' | 'td') => (
+        <tr>
+            <Cell className="bg-muted p-2 text-center font-bold text-foreground">
+                {section.letter}
+            </Cell>
+            <Cell
+                colSpan={totalColumns - 1}
+                className="bg-muted p-2 text-left! font-bold text-foreground uppercase"
             >
-                <thead>
-                    <tr className="bg-sky-100/70 text-slate-800 dark:bg-slate-900 dark:text-slate-200 [&>th]:border [&>th]:border-border [&>th]:p-2 [&>th]:text-center [&>th]:font-semibold">
-                        <th rowSpan={hasGroup ? 2 : 1} className="w-10">
-                            No
-                        </th>
-                        {top.map((cell) => (
-                            <th
-                                key={cell.label}
-                                colSpan={cell.colSpan}
-                                rowSpan={hasGroup ? cell.rowSpan : 1}
-                                style={
-                                    cell.width
-                                        ? { width: cell.width }
-                                        : undefined
-                                }
-                            >
-                                {cell.label}
+                {section.label}
+            </Cell>
+        </tr>
+    );
+
+    return (
+        <div>
+            <div className="overflow-x-auto">
+                <table className="excel-sheet w-full text-xs">
+                    <thead className="[&_th]:p-1.5 [&_th]:text-center [&_th]:leading-tight">
+                        {!showSectionRows &&
+                            withSectionRows &&
+                            sectionRow(sections[0], 'th')}
+                        <tr>
+                            <th rowSpan={hasGroup ? 2 : 1} className="w-9">
+                                No
                             </th>
-                        ))}
-                        {canWrite && (
-                            <th rowSpan={hasGroup ? 2 : 1} className="w-10">
-                                Aksi
-                            </th>
-                        )}
-                    </tr>
-                    {hasGroup && (
-                        <tr className="bg-sky-100/40 text-[11px] text-slate-800 dark:bg-slate-900 dark:text-slate-200 [&>th]:border [&>th]:border-border [&>th]:p-1.5 [&>th]:text-center [&>th]:font-semibold">
-                            {bottom.map((column) => (
-                                <th key={column.key}>{column.label}</th>
-                            ))}
-                        </tr>
-                    )}
-                </thead>
-                <tbody>
-                    {sections.map((section) => (
-                        <Fragment key={section.key}>
-                            {showSectionRows && section.label && (
-                                <tr className="bg-muted/50 font-bold">
-                                    <td className="border border-border p-2 text-center">
-                                        {section.letter}
-                                    </td>
-                                    <td
-                                        colSpan={totalColumns - 1}
-                                        className="border border-border p-2 uppercase"
-                                    >
-                                        {section.label}
-                                    </td>
-                                </tr>
-                            )}
-                            {(rows[section.key] ?? []).map((row, index) => (
-                                <tr
-                                    key={row._key}
-                                    className="transition-colors hover:bg-muted/30 [&>td]:border [&>td]:border-border [&>td]:p-1.5 [&>td]:align-middle"
+                            {top.map((cell) => (
+                                <th
+                                    key={cell.label}
+                                    colSpan={cell.colSpan}
+                                    rowSpan={hasGroup ? cell.rowSpan : 1}
+                                    style={{
+                                        width: cell.width,
+                                        minWidth: cell.minWidth,
+                                    }}
                                 >
-                                    <td className="text-center font-medium text-muted-foreground">
-                                        {index + 1}
-                                    </td>
-                                    {section.columns.map((column) => (
-                                        <td key={column.key}>
-                                            <RecordCell
-                                                column={column}
-                                                value={row[column.key] ?? ''}
-                                                canWrite={canWrite}
-                                                onChange={(value) =>
-                                                    onChange(
-                                                        section.key,
-                                                        row._key,
-                                                        column.key,
-                                                        value,
-                                                    )
-                                                }
-                                            />
-                                        </td>
-                                    ))}
-                                    {canWrite && (
-                                        <td className="text-center">
-                                            <Button
-                                                variant="ghost"
-                                                size="icon"
-                                                onClick={() =>
-                                                    onDelete(
-                                                        section.key,
-                                                        row._key,
-                                                    )
-                                                }
-                                                className="size-7 text-muted-foreground hover:text-destructive"
-                                                title="Hapus baris"
-                                            >
-                                                <Trash2 className="size-3.5" />
-                                            </Button>
-                                        </td>
-                                    )}
-                                </tr>
+                                    {cell.label}
+                                </th>
                             ))}
-                            {canWrite && section.addable && (
-                                <tr>
-                                    <td
-                                        colSpan={totalColumns}
-                                        className="border border-border bg-muted/10 p-1.5"
-                                    >
-                                        <Button
-                                            type="button"
-                                            size="sm"
-                                            variant="ghost"
-                                            onClick={() => onAdd(section)}
-                                            className="h-7 gap-1 text-[11px] text-primary"
-                                        >
-                                            <Plus className="size-3.5" />
-                                            Tambah Baris
-                                            {section.label
-                                                ? ` ${section.label}`
-                                                : ''}
-                                        </Button>
-                                    </td>
-                                </tr>
+                            {canWrite && (
+                                <th rowSpan={hasGroup ? 2 : 1} className="w-10">
+                                    Aksi
+                                </th>
                             )}
-                        </Fragment>
-                    ))}
-                </tbody>
-            </table>
+                        </tr>
+                        {hasGroup && (
+                            <tr>
+                                {bottom.map((column) => (
+                                    <th
+                                        key={column.key}
+                                        style={{
+                                            width: column.width,
+                                            minWidth: columnMinWidth(column),
+                                        }}
+                                    >
+                                        {column.label}
+                                    </th>
+                                ))}
+                            </tr>
+                        )}
+                    </thead>
+                    <tbody>
+                        {sections.map((section) => (
+                            <Fragment key={section.key}>
+                                {showSectionRows &&
+                                    section.label &&
+                                    sectionRow(section, 'td')}
+                                {(rows[section.key] ?? []).map((row, index) => (
+                                    <tr
+                                        key={row._key}
+                                        className="[&>td]:p-1 [&>td]:align-middle"
+                                    >
+                                        <td className="text-center text-muted-foreground">
+                                            {index + 1}
+                                        </td>
+                                        {section.columns.map((column) => (
+                                            <td key={column.key}>
+                                                <RecordCell
+                                                    column={column}
+                                                    value={
+                                                        row[column.key] ?? ''
+                                                    }
+                                                    canWrite={canWrite}
+                                                    onChange={(value) =>
+                                                        onChange(
+                                                            section.key,
+                                                            row._key,
+                                                            column.key,
+                                                            value,
+                                                        )
+                                                    }
+                                                />
+                                            </td>
+                                        ))}
+                                        {canWrite && (
+                                            <td className="text-center">
+                                                <Button
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    onClick={() =>
+                                                        onDelete(
+                                                            section.key,
+                                                            row._key,
+                                                        )
+                                                    }
+                                                    className="size-7 text-muted-foreground hover:text-destructive"
+                                                    title="Hapus baris"
+                                                >
+                                                    <Trash2 className="size-3.5" />
+                                                </Button>
+                                            </td>
+                                        )}
+                                    </tr>
+                                ))}
+                                {showSectionRows &&
+                                    canWrite &&
+                                    section.addable && (
+                                        <tr>
+                                            <td
+                                                colSpan={totalColumns}
+                                                className="p-1"
+                                            >
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="ghost"
+                                                    onClick={() =>
+                                                        onAdd(section)
+                                                    }
+                                                    className="h-7 gap-1.5 text-xs text-primary"
+                                                >
+                                                    <Plus className="size-3.5" />
+                                                    Tambah {section.label}
+                                                </Button>
+                                            </td>
+                                        </tr>
+                                    )}
+                            </Fragment>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+            {!showSectionRows && canWrite && sections[0].addable && (
+                <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => onAdd(sections[0])}
+                    className="mt-2 gap-1.5 text-primary"
+                >
+                    <Plus className="size-4" />
+                    Tambah Baris
+                </Button>
+            )}
         </div>
     );
 }
@@ -772,7 +992,11 @@ const WIDE_COLUMN_KEYS = new Set([
 
 function computeRecordSpans(columns: RecordColumn[]): (1 | 2)[] {
     const spans: (1 | 2)[] = columns.map((column) =>
-        column.item || WIDE_COLUMN_KEYS.has(column.key) ? 2 : 1,
+        column.item ||
+        column.type === 'select' ||
+        WIDE_COLUMN_KEYS.has(column.key)
+            ? 2
+            : 1,
     );
 
     // Balance any trailing odd half-row field before a full-width break or group heading.
@@ -854,6 +1078,18 @@ function SectionCards({
     onAdd: (section: RecordSection) => void;
     onDelete: (sectionKey: string, rowKey: string) => void;
 }) {
+    const openRow = (rowKey: string) => {
+        onToggleRow(rowKey);
+        // After the filled card closed, so the next one stands at the top.
+        window.setTimeout(
+            () =>
+                document
+                    .getElementById(`baris-${rowKey}`)
+                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+            60,
+        );
+    };
+
     return (
         <div className="flex flex-col gap-3">
             {sections.map((section) => {
@@ -877,6 +1113,7 @@ function SectionCards({
                         )}
                         {(rows[section.key] ?? []).map((row, index) => {
                             const isOpen = openRowKey === row._key;
+                            const next = rows[section.key][index + 1];
                             const hasAttention = section.columns.some(
                                 (c) =>
                                     c.type === 'select' &&
@@ -886,7 +1123,8 @@ function SectionCards({
                             return (
                                 <div
                                     key={row._key}
-                                    className="list-rise rounded-xl border border-border bg-card"
+                                    id={`baris-${row._key}`}
+                                    className="list-rise scroll-mt-20 rounded-xl border border-border bg-card"
                                 >
                                     <button
                                         type="button"
@@ -926,6 +1164,11 @@ function SectionCards({
                                         <div className="grid grid-cols-2 gap-x-2.5 gap-y-2 border-t border-border p-3">
                                             {section.columns.map(
                                                 (column, colIndex) => {
+                                                    // A label would press its first chip.
+                                                    const Field =
+                                                        column.type === 'select'
+                                                            ? 'div'
+                                                            : 'label';
                                                     const span =
                                                         spans[colIndex];
                                                     const showGroup =
@@ -946,7 +1189,7 @@ function SectionCards({
                                                                     }
                                                                 </p>
                                                             )}
-                                                            <label
+                                                            <Field
                                                                 className={cn(
                                                                     'flex min-w-0 flex-col gap-1 text-[11.5px] leading-tight font-medium text-muted-foreground',
                                                                     span === 2
@@ -983,13 +1226,13 @@ function SectionCards({
                                                                         )
                                                                     }
                                                                 />
-                                                            </label>
+                                                            </Field>
                                                         </Fragment>
                                                     );
                                                 },
                                             )}
                                             {canWrite && (
-                                                <div className="col-span-2 flex justify-end border-t border-border/60 pt-1.5">
+                                                <div className="col-span-2 flex items-center justify-between border-t border-border/60 pt-1.5">
                                                     <Button
                                                         type="button"
                                                         variant="ghost"
@@ -1005,6 +1248,22 @@ function SectionCards({
                                                         <Trash2 className="size-3.5" />
                                                         Hapus baris
                                                     </Button>
+                                                    {next && (
+                                                        <Button
+                                                            type="button"
+                                                            variant="outline"
+                                                            size="sm"
+                                                            onClick={() =>
+                                                                openRow(
+                                                                    next._key,
+                                                                )
+                                                            }
+                                                            className="h-9 gap-1 text-xs"
+                                                        >
+                                                            Berikutnya
+                                                            <ChevronDown className="size-3.5" />
+                                                        </Button>
+                                                    )}
                                                 </div>
                                             )}
                                         </div>
@@ -1062,6 +1321,21 @@ function RecordCell({
         const choices = column.options?.includes(current)
             ? column.options
             : [current, ...(column.options ?? [])];
+
+        // Phone: the answers stand open, one tap each; a second tap empties it.
+        if (compact) {
+            return (
+                <ChoiceChips
+                    options={choices.filter((choice) => choice !== '-')}
+                    value={current}
+                    onChange={(choice) => onChange(choice || '-')}
+                    tone={(choice) =>
+                        choiceTone(ATTENTION_VALUES.includes(choice))
+                    }
+                />
+            );
+        }
+
         const tone = ATTENTION_VALUES.includes(current)
             ? 'border-rose-300 bg-rose-50/80 text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300'
             : current === '-'
@@ -1069,10 +1343,16 @@ function RecordCell({
               : 'border-emerald-300 bg-emerald-50/80 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300';
 
         return (
-            <Select value={current} onValueChange={onChange}>
+            // `form` makes Radix keep a hidden <select> in the cell, which a block pasted from Excel fills (SheetClipboard).
+            <Select
+                value={current}
+                onValueChange={onChange}
+                form="isi-formulir"
+            >
                 <SelectTrigger
                     size="sm"
-                    className={`h-7 w-full justify-center text-xs ${compact ? '' : 'min-w-[90px]'} ${tone} ${touch}`}
+                    aria-label={column.label}
+                    className={`h-7 w-full justify-center gap-1 px-1 text-xs ${tone}`}
                 >
                     <SelectValue />
                 </SelectTrigger>
@@ -1097,7 +1377,18 @@ function RecordCell({
                 type="date"
                 value={ISO_DATE.test(value) ? value : ''}
                 onChange={(e) => onChange(e.target.value || '-')}
-                className={`h-7 text-xs ${compact ? 'px-2' : 'min-w-[130px]'} ${touch}`}
+                className={`h-7 text-xs ${compact ? 'px-2' : 'px-1 md:text-xs'} ${touch}`}
+            />
+        );
+    }
+
+    if (!compact) {
+        return (
+            <AutoWrapCellInput
+                value={value}
+                onChange={onChange}
+                ariaLabel={column.label}
+                className={`${align} ${column.item ? 'font-medium' : ''}`}
             />
         );
     }
@@ -1106,7 +1397,7 @@ function RecordCell({
         <Input
             value={value}
             onChange={(e) => onChange(e.target.value)}
-            className={`h-7 text-xs ${align} ${column.item ? `font-medium ${compact ? '' : 'min-w-[160px]'}` : compact ? '' : 'min-w-[80px]'} ${touch}`}
+            className={`h-7 text-xs ${align} ${column.item ? 'font-medium' : ''} ${touch}`}
         />
     );
 }

@@ -1,4 +1,5 @@
 import { FileClock, RotateCcw } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
 import type { InputDraft } from '@/hooks/use-input-draft';
@@ -18,9 +19,12 @@ const timeFormat = new Intl.DateTimeFormat('id-ID', {
 export function InputDraftNotice({
     draft,
     className = '',
+    children,
 }: {
     draft: InputDraft;
     className?: string;
+    /** Extra buttons after "Buang Draft", e.g. Simpan on a long page. */
+    children?: ReactNode;
 }) {
     if (!draft.isDirty) {
         return null;
@@ -57,6 +61,7 @@ export function InputDraftNotice({
                 <RotateCcw className="size-3.5" />
                 Buang Draft
             </Button>
+            {children}
         </div>
     );
 }

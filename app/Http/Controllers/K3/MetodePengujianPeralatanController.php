@@ -14,6 +14,7 @@ use App\Services\K3\K3FormulirDocumentBuilder;
 use App\Services\K3\PengusahaanProjectSync;
 use App\Support\K3MetodePengujianPeralatanForm;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
@@ -81,8 +82,10 @@ class MetodePengujianPeralatanController extends Controller
             ],
             'has_saved' => $hasSaved,
             'history' => $this->history($unit),
+            // Dimuat saat "Salin dari ..." ditekan; belum tersimpan sampai pengguna menekan Simpan.
+            'salinan' => Inertia::optional(fn (): ?array => $this->previousRows($unit, $month, $year)),
             'can_write' => $user->hasPermissionTo(PermissionName::K3InputWrite),
-            ...$this->documentBuilder->pageProps($unit, $data, $meta, $pdfUrl),
+            ...$this->documentBuilder->pageProps($data, $meta, $pdfUrl),
         ]);
     }
 
@@ -263,6 +266,32 @@ class MetodePengujianPeralatanController extends Controller
             'keterangan' => $r->keterangan ?? '',
             'sort_order' => $r->sort_order,
         ])->all(), true];
+    }
+
+    /**
+     * Daftar peralatan periode tersimpan terakhir sebelum periode ini. Hasil uji ikut
+     * tersalin karena mengikuti sertifikasi alat, bukan pemeriksaan bulanan.
+     *
+     * @return array{rows: list<array<string, mixed>>}|null
+     */
+    private function previousRows(Unit $unit, int $month, int $year): ?array
+    {
+        $previous = K3MetodePengujianPeralatan::query()
+            ->where('unit_id', $unit->id)
+            ->where(fn (Builder $query): Builder => $query
+                ->where('year', '<', $year)
+                ->orWhere(fn (Builder $query): Builder => $query->where('year', $year)->where('month', '<', $month)))
+            ->orderByDesc('year')
+            ->orderByDesc('month')
+            ->first(['year', 'month']);
+
+        if ($previous === null) {
+            return null;
+        }
+
+        [$rows] = $this->loadRows($unit, (int) $previous->month, (int) $previous->year);
+
+        return ['rows' => array_map(fn (array $row): array => [...$row, 'id' => null], $rows)];
     }
 
     private function findMeta(Unit $unit, int $month, int $year): ?K3MetodePengujianPeralatanMeta

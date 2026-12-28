@@ -1,5 +1,11 @@
-import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 
 export type StripItem = {
@@ -15,12 +21,12 @@ export type StripItem = {
 };
 
 /**
- * Date (or week / column) picker of the phone input layouts.
+ * Date (or week / column) picker of the phone input layouts: one slim row
+ * "‹ Sel, 22 ›" that steps to the previous / next item; a tap on the date
+ * opens the plain dropdown list to jump further.
  *
- * User (2026-12-22): the input is the focus, the date is rarely changed — so
- * this is one slim row "‹ Sel, 22 ›" (step to the previous / next item); a
- * tap on the date unfolds the full scrolling strip to jump further, and
- * folds it again once one is picked.
+ * User (2026-12-22, 2026-12-28): the input is the focus and the date is rarely
+ * changed, so no panel of day tiles, not even unfolded.
  */
 export function DayStrip({
     items,
@@ -31,134 +37,80 @@ export function DayStrip({
     value: string;
     onChange: (key: string) => void;
 }) {
-    const [open, setOpen] = useState(false);
-    const selectedRef = useRef<HTMLButtonElement>(null);
     const index = items.findIndex((item) => item.key === value);
     const current = index >= 0 ? items[index] : undefined;
     const previous = index > 0 ? items[index - 1] : undefined;
     const next =
         index >= 0 && index < items.length - 1 ? items[index + 1] : undefined;
 
-    useEffect(() => {
-        if (open) {
-            selectedRef.current?.scrollIntoView({
-                inline: 'center',
-                block: 'nearest',
-            });
-        }
-    }, [open, value]);
-
     const step =
         'flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition active:bg-muted disabled:opacity-30';
 
     return (
-        <div className="flex flex-col gap-2">
-            <div className="flex items-center gap-1 rounded-xl border border-border bg-card p-1">
-                <button
-                    type="button"
-                    className={step}
-                    disabled={!previous}
-                    onClick={() => previous && onChange(previous.key)}
-                    aria-label={
-                        previous
-                            ? `Sebelumnya: ${previous.sub ? `${previous.sub}, ` : ''}${previous.label}`
-                            : 'Sebelumnya'
-                    }
+        <div className="flex items-center gap-1 rounded-xl border border-border bg-card p-1">
+            <button
+                type="button"
+                className={step}
+                disabled={!previous}
+                onClick={() => previous && onChange(previous.key)}
+                aria-label={
+                    previous
+                        ? `Sebelumnya: ${stripText(previous)}`
+                        : 'Sebelumnya'
+                }
+            >
+                <ChevronLeft className="size-5" />
+            </button>
+            <Select
+                value={current?.key ?? ''}
+                onValueChange={(key) => key && onChange(key)}
+            >
+                <SelectTrigger
+                    aria-label="Pilih tanggal"
+                    className="h-9 min-w-0 flex-1 justify-center gap-1.5 rounded-lg border-0 px-2 text-[14px] font-semibold shadow-none active:bg-muted dark:bg-transparent"
                 >
-                    <ChevronLeft className="size-5" />
-                </button>
-                <button
-                    type="button"
-                    onClick={() => setOpen((shown) => !shown)}
-                    aria-expanded={open}
-                    className="flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg py-1.5 transition active:bg-muted"
-                >
-                    <span
-                        className={cn(
-                            'truncate text-[14px] font-semibold tabular-nums',
-                            current?.isRed
-                                ? 'text-red-600 dark:text-red-400'
-                                : 'text-foreground',
-                        )}
-                    >
-                        {current
-                            ? `${current.sub ? `${current.sub}, ` : ''}${current.label}`
-                            : 'Pilih'}
-                    </span>
-                    {current?.done && (
-                        <span
-                            className="size-1.5 shrink-0 rounded-full bg-emerald-500"
-                            title="Sudah terisi"
-                        />
-                    )}
-                    <ChevronDown
-                        className={cn(
-                            'size-4 shrink-0 text-muted-foreground transition-transform',
-                            open && 'rotate-180',
-                        )}
-                    />
-                </button>
-                <button
-                    type="button"
-                    className={step}
-                    disabled={!next}
-                    onClick={() => next && onChange(next.key)}
-                    aria-label={
-                        next
-                            ? `Berikutnya: ${next.sub ? `${next.sub}, ` : ''}${next.label}`
-                            : 'Berikutnya'
-                    }
-                >
-                    <ChevronRight className="size-5" />
-                </button>
-            </div>
-
-            {open && (
-                <div className="flex snap-x gap-1.5 overflow-x-auto pb-1">
-                    {items.map((item) => {
-                        const selected = item.key === value;
-
-                        return (
-                            <button
-                                key={item.key}
-                                ref={selected ? selectedRef : undefined}
-                                type="button"
-                                onClick={() => {
-                                    onChange(item.key);
-                                    setOpen(false);
-                                }}
+                    <SelectValue placeholder="Pilih" />
+                </SelectTrigger>
+                <SelectContent>
+                    {items.map((item) => (
+                        <SelectItem
+                            key={item.key}
+                            value={item.key}
+                            className="py-2.5"
+                        >
+                            <span
                                 className={cn(
-                                    'flex min-w-11 shrink-0 snap-center flex-col items-center gap-0.5 rounded-lg border px-1.5 py-1.5 transition',
-                                    selected
-                                        ? 'border-primary bg-primary text-primary-foreground shadow-sm'
-                                        : item.isRed
-                                          ? 'border-red-200 bg-red-50 text-red-700 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-300'
-                                          : 'border-border bg-card text-foreground',
+                                    'truncate tabular-nums',
+                                    item.isRed &&
+                                        'text-red-600 dark:text-red-400',
                                 )}
                             >
-                                {item.sub && (
-                                    <span className="text-[10px] font-medium opacity-80">
-                                        {item.sub}
-                                    </span>
-                                )}
-                                <span className="text-[14px] leading-none font-bold tabular-nums">
-                                    {item.label}
-                                </span>
+                                {stripText(item)}
+                            </span>
+                            {item.done && (
                                 <span
-                                    className={cn(
-                                        'size-1.5 rounded-full',
-                                        item.done
-                                            ? selected
-                                                ? 'bg-white'
-                                                : 'bg-emerald-500'
-                                            : 'bg-transparent',
-                                    )}
+                                    className="size-1.5 shrink-0 rounded-full bg-emerald-500"
+                                    title="Sudah terisi"
                                 />
-                            </button>
-                        );
-                    })}
-                </div>
-            )}
+                            )}
+                        </SelectItem>
+                    ))}
+                </SelectContent>
+            </Select>
+            <button
+                type="button"
+                className={step}
+                disabled={!next}
+                onClick={() => next && onChange(next.key)}
+                aria-label={
+                    next ? `Berikutnya: ${stripText(next)}` : 'Berikutnya'
+                }
+            >
+                <ChevronRight className="size-5" />
+            </button>
         </div>
     );
 }
+
+const stripText = (item: StripItem) =>
+    item.sub ? `${item.sub}, ${item.label}` : item.label;

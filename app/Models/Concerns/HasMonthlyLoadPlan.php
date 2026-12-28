@@ -7,8 +7,8 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 /**
  * Yearly load-test plan with one column per month (user, 2026-12-05):
  * beban_50 / beban_75 / beban_100 / realisasi hold month numbers ("1".."12").
- * A machine is tested once a month, so a month sits in one load only
- * (100% wins over 75% over 50%). Legacy "month-week" keys read as their month.
+ * By default a month sits in one load only (100% wins over 75% over 50%); see
+ * {@see oneLoadPerMonth()}. Legacy "month-week" keys read as their month.
  */
 trait HasMonthlyLoadPlan
 {
@@ -61,10 +61,21 @@ trait HasMonthlyLoadPlan
     }
 
     /**
+     * Whether a month keeps only its highest load. A model whose machines run
+     * through every load in the same month returns false.
+     */
+    protected function oneLoadPerMonth(): bool
+    {
+        return true;
+    }
+
+    /**
      * @param  list<string>  $higherLoads  loads whose months take precedence
      */
     private function loadMonths(string $column, array $higherLoads): Attribute
     {
+        $higherLoads = $this->oneLoadPerMonth() ? $higherLoads : [];
+
         return Attribute::make(
             get: function (mixed $value, array $attributes) use ($higherLoads): array {
                 $taken = [];

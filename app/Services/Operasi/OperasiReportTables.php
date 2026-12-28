@@ -263,7 +263,7 @@ class OperasiReportTables
         $savedRows = fn (string $key): array => $hasSaved($key) ? $rows($key) : [];
         $meeting = array_filter($savedRows('meeting_shift'), fn (array $r): bool => ($r['row_type'] ?? '') !== 'shift');
         $performanceRows = $hasSaved('performance_test') ? $rows('performance_test') : [];
-        // Performance test keys are month numbers since 2026-12-05 (once a month).
+        // Keys are month numbers since 2026-12-05; a machine tested at 50, 75 and 100% in a month is one target.
         $inMonth = fn (array $keys): bool => in_array((string) $month, OperasiPerformanceTestMesin::monthKeys($keys), true);
         $performanceTarget = $sum($performanceRows, fn (array $r): int => $inMonth([...($r['beban_50'] ?? []), ...($r['beban_75'] ?? []), ...($r['beban_100'] ?? [])]) ? 1 : 0);
         $performanceRealisasi = $sum($performanceRows, fn (array $r): int => $inMonth($r['realisasi'] ?? []) ? 1 : 0);

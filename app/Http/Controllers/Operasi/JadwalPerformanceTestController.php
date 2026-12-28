@@ -232,7 +232,7 @@ class JadwalPerformanceTestController extends Controller
             ])->all();
         }
 
-        // Total per month column ("1".."12"): tested once a month (user, 2026-12-05).
+        // Total per month column ("1".."12"): every load counts.
         $columnTotals = [];
         for ($m = 1; $m <= 12; $m++) {
             $key = (string) $m;

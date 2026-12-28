@@ -25,6 +25,9 @@ final class K3FormulirRegistry
 
     private const STATUS_TEMUAN = ['-', 'Open', 'On Progress', 'Close'];
 
+    /** Kolom hasil pemeriksaan satu periode: tidak ikut tersalin ke periode berikutnya. */
+    private const RESULT_COLUMNS = ['rencana_perbaikan', 'temuan', 'tindakan', 'tindak_lanjut', 'target', 'verifikasi'];
+
     /**
      * @return list<string>
      */
@@ -100,6 +103,47 @@ final class K3FormulirRegistry
         }
 
         return $clean;
+    }
+
+    /**
+     * Isi periode lama sebagai awal periode baru: daftar item dan data tetapnya
+     * tersalin; pilihan, tanggal dan hasil pemeriksaan kosong agar diisi dari
+     * pemeriksaan yang baru. Section tanpa kolom item (temuan) kembali ke default.
+     *
+     * @param  array<string, mixed>  $form
+     * @param  array<string, mixed>  $sections
+     * @return array<string, list<array<string, string>>>
+     */
+    public static function carryOver(array $form, array $sections): array
+    {
+        $copied = self::sanitizeSections($form, $sections);
+        $defaults = self::defaultSections($form);
+
+        foreach ($form['sections'] as $section) {
+            $columns = array_column($section['columns'], null, 'key');
+
+            if (! isset($columns['item']) || $copied[$section['key']] === []) {
+                $copied[$section['key']] = $defaults[$section['key']];
+
+                continue;
+            }
+
+            $results = $form['period'] === 'weekly' ? [...self::RESULT_COLUMNS, 'keterangan'] : self::RESULT_COLUMNS;
+
+            foreach ($copied[$section['key']] as $index => $row) {
+                foreach ($columns as $key => $column) {
+                    if (in_array($column['type'], ['select', 'date'], true)) {
+                        $row[$key] = '-';
+                    } elseif (in_array($key, $results, true)) {
+                        $row[$key] = '';
+                    }
+                }
+
+                $copied[$section['key']][$index] = $row;
+            }
+        }
+
+        return $copied;
     }
 
     /**

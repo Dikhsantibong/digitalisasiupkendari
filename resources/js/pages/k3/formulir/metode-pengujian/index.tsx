@@ -1,26 +1,25 @@
 import { Head, router } from '@inertiajs/react';
-import {
-    CheckCircle2,
-    ClipboardCheck,
-    Plus,
-    Trash2,
-    Wrench,
-    XCircle,
-} from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import {
     CompactSelect,
     FormulirDocumentLayout,
     MetaField,
+    savedDocumentDraft,
     useFormulirDocument,
 } from '@/components/k3/formulir-document';
 import type { FormulirDocumentProps } from '@/components/k3/formulir-document';
+import {
+    FormulirNotes,
+    FormulirPeriodFilters,
+} from '@/components/k3/formulir-sheet';
+import { choiceTone, FormulirTools } from '@/components/k3/formulir-tools';
+import { ChoiceChips } from '@/components/mobile/choice-chips';
 import { MobileRowEditor } from '@/components/mobile/row-editor';
 import { OPERASI_MONTHS } from '@/components/operasi/filter-select';
-import { Badge } from '@/components/ui/badge';
+import { AutoWrapCellInput } from '@/components/ui/auto-wrap-input';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -31,11 +30,10 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import {
-    useCompactLayout,
-    useSimplifiedMobileInput,
-} from '@/hooks/use-mobile-module';
-import { confirmDiscard, confirmReset } from '@/lib/confirm-dialog';
+import { useInputDraft } from '@/hooks/use-input-draft';
+import { useCompactLayout } from '@/hooks/use-mobile-module';
+import { confirmLeaveDraft, confirmReset } from '@/lib/confirm-dialog';
+import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import formulir from '@/routes/k3/formulir';
 import metodePengujianRoutes from '@/routes/k3/formulir/metode-pengujian';
@@ -98,6 +96,16 @@ const TEST_FIELDS = [
     { field: 'uji_ketahanan', label: 'Uji Ketahanan' },
 ] as const satisfies readonly { field: keyof ServerRow; label: string }[];
 
+/** Text colour of a test result, on the sheet and in the legend. */
+const TONES: Record<string, string> = {
+    Memenuhi: 'text-emerald-800 dark:text-emerald-300',
+    'Tidak Memenuhi': 'text-rose-800 dark:text-rose-300',
+    'N/A': 'text-amber-800 dark:text-amber-300',
+};
+
+const withKeys = (rows: ServerRow[]): Row[] =>
+    rows.map((row, index) => ({ ...row, _key: index + 1 }));
+
 export default function MetodePengujianPeralatanPage(props: Props) {
     const {
         unit,
@@ -113,14 +121,39 @@ export default function MetodePengujianPeralatanPage(props: Props) {
     const [keyCounter, setKeyCounter] = useState<number>(
         () => initialRows.length + 10,
     );
-    const [rows, setRows] = useState<Row[]>(() =>
-        initialRows.map((r, i) => ({ ...r, _key: i + 1 })),
-    );
+    const [rows, setRows] = useState<Row[]>(() => withKeys(initialRows));
     const [catatan, setCatatan] = useState<string>(() => meta.catatan ?? '');
     const [dirty, setDirty] = useState<boolean>(false);
     const [saving, setSaving] = useState<boolean>(false);
     const compact = useCompactLayout();
     const doc = useFormulirDocument(props, () => setDirty(true));
+
+    // Unsaved input stays a draft on this device, like the other input pages.
+    const saved = useMemo(
+        () => ({
+            rows: withKeys(initialRows),
+            catatan: meta.catatan ?? '',
+            document: savedDocumentDraft(props),
+        }),
+        [props, initialRows, meta.catatan],
+    );
+    const showRows = (next: Row[]) => {
+        setRows(next);
+        setKeyCounter(Math.max(0, ...next.map((row) => row._key)) + 10);
+    };
+    const draft = useInputDraft({
+        key: `k3-formulir:metode-pengujian:${filters.unit_id}:${filters.year}-${filters.month}`,
+        value: { rows, catatan, document: doc.draft },
+        pristine: saved,
+        onRestore: (value) => {
+            showRows(value.rows);
+            setCatatan(value.catatan);
+            doc.restore(value.document);
+            setDirty(value !== saved);
+        },
+        enabled: can_write,
+        dirty,
+    });
 
     const monthName =
         OPERASI_MONTHS[filters.month - 1] ?? `Bulan ${filters.month}`;
@@ -129,7 +162,7 @@ export default function MetodePengujianPeralatanPage(props: Props) {
         : DEFAULT_METODE_OPTIONS;
 
     const visit = async (patch: Partial<Props['filters']>) => {
-        if (dirty && !(await confirmDiscard())) {
+        if (dirty && !(await confirmLeaveDraft())) {
             return;
         }
 
@@ -141,7 +174,7 @@ export default function MetodePengujianPeralatanPage(props: Props) {
     };
 
     const goBack = async () => {
-        if (dirty && !(await confirmDiscard())) {
+        if (dirty && !(await confirmLeaveDraft())) {
             return;
         }
 
@@ -207,10 +240,7 @@ export default function MetodePengujianPeralatanPage(props: Props) {
 
     const resetChanges = async () => {
         if (await confirmReset()) {
-            setRows(initialRows.map((r, i) => ({ ...r, _key: i + 1 })));
-            setCatatan(meta.catatan ?? '');
-            doc.reset();
-            setDirty(false);
+            draft.discard();
             toast.info('Perubahan dibatalkan.');
         }
     };
@@ -256,6 +286,7 @@ export default function MetodePengujianPeralatanPage(props: Props) {
                 preserveState: true,
                 onSuccess: () => {
                     setDirty(false);
+                    draft.clear();
                     doc.refreshPreview();
                     onSuccess?.();
                 },
@@ -264,28 +295,29 @@ export default function MetodePengujianPeralatanPage(props: Props) {
         );
     };
 
-    const stats = useMemo(() => {
-        let totalMemenuhi = 0;
-        let totalTidakMemenuhi = 0;
+    const updateCatatan = (value: string) => {
+        setCatatan(value);
+        setDirty(true);
+    };
 
-        rows.forEach((r) => {
-            TEST_FIELDS.forEach(({ field }) => {
-                const val = r[field];
+    const results = useMemo(() => {
+        const values = rows.flatMap((r) =>
+            TEST_FIELDS.map(({ field }) => r[field]),
+        );
 
-                if (val === 'Memenuhi') {
-                    totalMemenuhi++;
-                } else if (val === 'Tidak Memenuhi') {
-                    totalTidakMemenuhi++;
-                }
-            });
-        });
-
-        return {
-            totalPeralatan: rows.length,
-            totalMemenuhi,
-            totalTidakMemenuhi,
-        };
+        return ['Memenuhi', 'Tidak Memenuhi', 'N/A'].map((answer) => ({
+            answer,
+            total: values.filter((value) => value === answer).length,
+        }));
     }, [rows]);
+
+    const previous = has_saved
+        ? undefined
+        : history.find(
+              (item) =>
+                  item.year * 100 + item.month <
+                  filters.year * 100 + filters.month,
+          );
 
     return (
         <>
@@ -295,16 +327,31 @@ export default function MetodePengujianPeralatanPage(props: Props) {
 
             <FormulirDocumentLayout
                 title="Formulir Metode Pengujian Peralatan"
-                description={`Metode pemeriksaan fisik, ketahanan, dan sertifikasi peralatan keselamatan kerja di ${unit.name}. Atur penandatangan & layout, lalu cetak PDF resmi.`}
                 unitName={unit.name}
-                serviceUnitName={unit.service_unit_name}
                 periodLabel={`${monthName} ${filters.year}`}
+                backHref={formulir.index({ query: filters })}
                 hasSaved={has_saved}
                 canWrite={can_write}
                 dirty={dirty}
                 saving={saving}
                 doc={doc}
                 documentProps={props}
+                draft={draft}
+                tools={
+                    <FormulirTools<{ rows: ServerRow[] }>
+                        filters={filters}
+                        copyFrom={
+                            previous
+                                ? `${OPERASI_MONTHS[previous.month - 1]} ${previous.year}`
+                                : null
+                        }
+                        dirty={dirty}
+                        onCopy={(copy) => {
+                            showRows(withKeys(copy.rows));
+                            setDirty(true);
+                        }}
+                    />
+                }
                 onSave={save}
                 onReset={resetChanges}
                 onBack={goBack}
@@ -315,107 +362,60 @@ export default function MetodePengujianPeralatanPage(props: Props) {
                     onOpen: () => visit({ month: item.month, year: item.year }),
                 }))}
                 periodControls={
-                    <>
-                        <MetaField label="Unit Pembangkit">
-                            <CompactSelect
-                                value={String(filters.unit_id)}
-                                onChange={(v) => visit({ unit_id: Number(v) })}
-                                options={options.units.map((u) => ({
-                                    value: String(u.id),
-                                    label: u.name,
-                                }))}
-                                disabled={options.units.length <= 1}
-                            />
-                        </MetaField>
-                        <div className="grid grid-cols-2 gap-2">
-                            <MetaField label="Bulan">
+                    !compact ? (
+                        <FormulirPeriodFilters
+                            filters={filters}
+                            units={options.units}
+                            years={options.years}
+                            onChange={visit}
+                        />
+                    ) : (
+                        <>
+                            <MetaField label="Unit Pembangkit">
                                 <CompactSelect
-                                    value={String(filters.month)}
+                                    value={String(filters.unit_id)}
                                     onChange={(v) =>
-                                        visit({ month: Number(v) })
+                                        visit({ unit_id: Number(v) })
                                     }
-                                    options={OPERASI_MONTHS.map(
-                                        (label, index) => ({
-                                            value: String(index + 1),
-                                            label,
-                                        }),
-                                    )}
-                                />
-                            </MetaField>
-                            <MetaField label="Tahun">
-                                <CompactSelect
-                                    value={String(filters.year)}
-                                    onChange={(v) => visit({ year: Number(v) })}
-                                    options={options.years.map((y) => ({
-                                        value: String(y),
-                                        label: String(y),
+                                    options={options.units.map((u) => ({
+                                        value: String(u.id),
+                                        label: u.name,
                                     }))}
+                                    disabled={options.units.length <= 1}
                                 />
                             </MetaField>
-                        </div>
-                    </>
+                            <div className="grid grid-cols-2 gap-2">
+                                <MetaField label="Bulan">
+                                    <CompactSelect
+                                        value={String(filters.month)}
+                                        onChange={(v) =>
+                                            visit({ month: Number(v) })
+                                        }
+                                        options={OPERASI_MONTHS.map(
+                                            (label, index) => ({
+                                                value: String(index + 1),
+                                                label,
+                                            }),
+                                        )}
+                                    />
+                                </MetaField>
+                                <MetaField label="Tahun">
+                                    <CompactSelect
+                                        value={String(filters.year)}
+                                        onChange={(v) =>
+                                            visit({ year: Number(v) })
+                                        }
+                                        options={options.years.map((y) => ({
+                                            value: String(y),
+                                            label: String(y),
+                                        }))}
+                                    />
+                                </MetaField>
+                            </div>
+                        </>
+                    )
                 }
             >
-                {/* KPI ringkas (desktop only) */}
-                {!compact && (
-                    <>
-                        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                            <StatTile
-                                icon={<Wrench className="size-4" />}
-                                tone="bg-primary/10 text-primary"
-                                label="Total Peralatan"
-                                value={`${stats.totalPeralatan} Alat`}
-                            />
-                            <StatTile
-                                icon={<CheckCircle2 className="size-4" />}
-                                tone="bg-emerald-500/10 text-emerald-600"
-                                label="Memenuhi"
-                                value={`${stats.totalMemenuhi} Uji`}
-                            />
-                            <StatTile
-                                icon={<XCircle className="size-4" />}
-                                tone="bg-rose-500/10 text-rose-600"
-                                label="Tidak Memenuhi"
-                                value={`${stats.totalTidakMemenuhi} Uji`}
-                            />
-                            <StatTile
-                                icon={<ClipboardCheck className="size-4" />}
-                                tone="bg-blue-500/10 text-blue-600"
-                                label="Periode"
-                                value={`${monthName} ${filters.year}`}
-                            />
-                        </div>
-
-                        {/* Toolbar */}
-                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-muted/20 p-2.5 text-xs">
-                            <div className="flex items-center gap-2">
-                                <Badge
-                                    variant="outline"
-                                    className="border-primary/20 bg-primary/5 text-[10px] font-semibold text-primary"
-                                >
-                                    MATRIKS METODE PEMERIKSAAN
-                                </Badge>
-                                <span className="text-muted-foreground">
-                                    {rows.length} baris peralatan
-                                </span>
-                            </div>
-                            {can_write && (
-                                <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={addRow}
-                                    className="h-7 gap-1 text-[11px]"
-                                >
-                                    <Plus className="size-3.5" />
-                                    Tambah Peralatan
-                                </Button>
-                            )}
-                        </div>
-                    </>
-                )}
-
-                {/* Matrix Table / Mobile Cards */}
                 {compact ? (
                     <div className="flex flex-col gap-3">
                         <MobileRowEditor<Row>
@@ -449,12 +449,21 @@ export default function MetodePengujianPeralatanPage(props: Props) {
                                 ...TEST_FIELDS.map(({ field, label }, i) => ({
                                     key: field,
                                     label,
-                                    type: 'dropdown' as const,
-                                    options: testingOptions,
-                                    span: (i === TEST_FIELDS.length - 1 &&
-                                    TEST_FIELDS.length % 2 === 1
-                                        ? 2
-                                        : 1) as 1 | 2,
+                                    type: 'custom' as const,
+                                    // One tap per answer; a second tap empties it.
+                                    render: (
+                                        row: Row,
+                                        set: (value: string) => void,
+                                        disabled: boolean,
+                                    ) => (
+                                        <TestChoices
+                                            value={row[field] || '-'}
+                                            options={testingOptions}
+                                            onChange={set}
+                                            disabled={disabled}
+                                        />
+                                    ),
+                                    span: 2 as const,
                                     group:
                                         i === 0
                                             ? 'Metode Pemeriksaan'
@@ -502,46 +511,26 @@ export default function MetodePengujianPeralatanPage(props: Props) {
                     </div>
                 ) : (
                     <div className="overflow-x-auto">
-                        <table className="excel-sheet w-full min-w-[1500px] border-collapse text-xs">
-                            <thead>
-                                <tr className="bg-slate-100 text-slate-800 dark:bg-slate-900 dark:text-slate-200 [&>th]:border [&>th]:border-border [&>th]:p-2 [&>th]:text-center [&>th]:font-bold">
-                                    <th rowSpan={2} className="w-12">
+                        <table className="excel-sheet w-full min-w-[1360px] text-xs">
+                            <thead className="[&_th]:p-1.5 [&_th]:text-center [&_th]:leading-tight">
+                                <tr>
+                                    <th rowSpan={2} className="w-10">
                                         No.
                                     </th>
-                                    <th
-                                        rowSpan={2}
-                                        className="min-w-[180px] text-left"
-                                    >
+                                    <th rowSpan={2} className="min-w-[140px]">
                                         Nama Peralatan
                                     </th>
-                                    <th
-                                        rowSpan={2}
-                                        className="min-w-[140px] text-left"
-                                    >
+                                    <th rowSpan={2} className="min-w-[185px]">
                                         No. Pengesahan
                                     </th>
-                                    <th
-                                        rowSpan={2}
-                                        className="min-w-[180px] text-left"
-                                    >
+                                    <th rowSpan={2} className="min-w-[130px]">
                                         Nama Kategori Alat
                                     </th>
-                                    <th
-                                        colSpan={TEST_FIELDS.length}
-                                        className="bg-blue-50/70 text-blue-900 dark:bg-blue-950/40 dark:text-blue-200"
-                                    >
+                                    <th colSpan={TEST_FIELDS.length}>
                                         Metode Pemeriksaan
                                     </th>
-                                    <th
-                                        colSpan={2}
-                                        className="bg-emerald-50/70 text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200"
-                                    >
-                                        Sertifikasi
-                                    </th>
-                                    <th
-                                        rowSpan={2}
-                                        className="min-w-[200px] text-left"
-                                    >
+                                    <th colSpan={2}>Sertifikasi</th>
+                                    <th rowSpan={2} className="min-w-[150px]">
                                         Keterangan
                                     </th>
                                     {can_write && (
@@ -550,30 +539,26 @@ export default function MetodePengujianPeralatanPage(props: Props) {
                                         </th>
                                     )}
                                 </tr>
-                                <tr className="bg-slate-100 text-slate-800 dark:bg-slate-900 dark:text-slate-200 [&>th]:border [&>th]:border-border [&>th]:p-2 [&>th]:text-center [&>th]:text-[11px] [&>th]:font-semibold">
+                                <tr>
                                     {TEST_FIELDS.map(({ field, label }) => (
                                         <th
                                             key={field}
-                                            className="min-w-[110px] bg-blue-50/40 dark:bg-blue-950/20"
+                                            className="min-w-[88px]"
                                         >
                                             {label}
                                         </th>
                                     ))}
-                                    <th className="min-w-[110px] bg-emerald-50/40 dark:bg-emerald-950/20">
-                                        Terakhir
-                                    </th>
-                                    <th className="min-w-[110px] bg-emerald-50/40 dark:bg-emerald-950/20">
-                                        Ulang
-                                    </th>
+                                    <th className="min-w-[90px]">Terakhir</th>
+                                    <th className="min-w-[90px]">Ulang</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {rows.map((row, idx) => (
                                     <tr
                                         key={row._key}
-                                        className="transition-colors hover:bg-muted/40 [&>td]:border [&>td]:border-border [&>td]:p-1.5 [&>td]:align-middle"
+                                        className="[&>td]:p-1 [&>td]:align-middle"
                                     >
-                                        <td className="text-center font-medium text-muted-foreground">
+                                        <td className="text-center text-muted-foreground">
                                             {can_write ? (
                                                 <Input
                                                     value={
@@ -587,7 +572,7 @@ export default function MetodePengujianPeralatanPage(props: Props) {
                                                             e.target.value,
                                                         )
                                                     }
-                                                    className="h-7 w-12 text-center text-xs"
+                                                    className="h-7 w-10 px-1 text-center text-xs md:text-xs"
                                                 />
                                             ) : (
                                                 (row.no_urut ?? idx + 1)
@@ -605,7 +590,7 @@ export default function MetodePengujianPeralatanPage(props: Props) {
                                                 }
                                                 placeholder="Nama peralatan..."
                                                 canWrite={can_write}
-                                                className="font-semibold"
+                                                className="font-medium"
                                             />
                                         </td>
                                         <td>
@@ -726,29 +711,35 @@ export default function MetodePengujianPeralatanPage(props: Props) {
                     </div>
                 )}
 
-                {/* Legenda & Catatan */}
-                <div className="grid gap-3 md:grid-cols-2">
-                    {!compact && (
-                        <div className="space-y-1.5 rounded-md border border-border bg-muted/20 p-3 text-xs">
-                            <span className="font-semibold text-foreground">
-                                Legenda Hasil Uji:
+                {!compact && (
+                    <div className="-mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
+                        {can_write && (
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={addRow}
+                                className="gap-1.5 text-primary"
+                            >
+                                <Plus className="size-4" />
+                                Tambah Peralatan
+                            </Button>
+                        )}
+                        {results.map(({ answer, total }) => (
+                            <span key={answer}>
+                                <span
+                                    className={cn('font-medium', TONES[answer])}
+                                >
+                                    {answer}
+                                </span>{' '}
+                                {total}
                             </span>
-                            <div className="flex flex-wrap gap-2 text-muted-foreground">
-                                <span className="rounded border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
-                                    Memenuhi
-                                </span>
-                                <span className="rounded border border-rose-300 bg-rose-50 px-2 py-0.5 text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300">
-                                    Tidak Memenuhi
-                                </span>
-                                <span className="rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
-                                    N/A
-                                </span>
-                                <span className="rounded border border-input px-2 py-0.5">
-                                    - = tidak diuji
-                                </span>
-                            </div>
-                        </div>
-                    )}
+                        ))}
+                        <span>- = tidak diuji</span>
+                    </div>
+                )}
+
+                {compact ? (
                     <div className="space-y-1.5 text-xs">
                         <Label htmlFor="catatan" className="font-semibold">
                             Catatan Tambahan &amp; Rekomendasi:
@@ -757,10 +748,7 @@ export default function MetodePengujianPeralatanPage(props: Props) {
                             <Textarea
                                 id="catatan"
                                 value={catatan}
-                                onChange={(e) => {
-                                    setCatatan(e.target.value);
-                                    setDirty(true);
-                                }}
+                                onChange={(e) => updateCatatan(e.target.value)}
                                 placeholder="Tuliskan catatan khusus atau rekomendasi pemeliharaan/sertifikasi ulang..."
                                 rows={3}
                                 className="text-xs"
@@ -771,44 +759,17 @@ export default function MetodePengujianPeralatanPage(props: Props) {
                             </p>
                         )}
                     </div>
-                </div>
+                ) : (
+                    <FormulirNotes
+                        label="Catatan Tambahan & Rekomendasi"
+                        value={catatan}
+                        onChange={updateCatatan}
+                        canWrite={can_write}
+                        placeholder="Tuliskan catatan khusus atau rekomendasi pemeliharaan/sertifikasi ulang..."
+                    />
+                )}
             </FormulirDocumentLayout>
         </>
-    );
-}
-
-function StatTile({
-    icon,
-    tone,
-    label,
-    value,
-}: {
-    icon: React.ReactNode;
-    tone: string;
-    label: string;
-    value: string;
-}) {
-    // Phone input pages go without summary tiles (a grid left empty is hidden by app.css).
-    if (useSimplifiedMobileInput()) {
-        return <span data-mobile-hidden hidden />;
-    }
-
-    return (
-        <Card className="flex flex-row items-center gap-3 p-3 py-3 shadow-none">
-            <div
-                className={`flex size-8 items-center justify-center rounded-lg ${tone}`}
-            >
-                {icon}
-            </div>
-            <div className="min-w-0">
-                <div className="text-[10px] font-medium text-muted-foreground uppercase">
-                    {label}
-                </div>
-                <div className="truncate text-sm font-bold text-foreground">
-                    {value}
-                </div>
-            </div>
-        </Card>
     );
 }
 
@@ -830,11 +791,42 @@ function CellText({
     }
 
     return (
-        <Input
+        <AutoWrapCellInput
             value={value}
-            onChange={(e) => onChange(e.target.value)}
+            onChange={onChange}
             placeholder={placeholder}
-            className={`h-7 text-xs ${className}`}
+            className={className}
+        />
+    );
+}
+
+/** The answers of one test on the phone, on one line. */
+function TestChoices({
+    value,
+    options,
+    onChange,
+    disabled,
+}: {
+    value: string;
+    options: string[];
+    onChange: (value: string) => void;
+    disabled: boolean;
+}) {
+    const choices = [...new Set([...options, value])].filter(
+        (option) => option !== '-',
+    );
+
+    return (
+        <ChoiceChips
+            options={choices}
+            labels={{ 'Tidak Memenuhi': 'Tidak' }}
+            columns={choices.length}
+            value={value}
+            onChange={(choice) => onChange(choice || '-')}
+            disabled={disabled}
+            tone={(option) =>
+                choiceTone(option === 'Tidak Memenuhi', option === 'N/A')
+            }
         />
     );
 }
@@ -853,28 +845,21 @@ function MetodeCellSelect({
     const val = value && value.trim() !== '' ? value : '-';
     const choices = options.includes(val) ? options : [val, ...options];
 
-    const getTriggerStyle = (v: string) => {
-        const base =
-            'h-7 w-full min-w-[95px] text-xs font-medium justify-center text-center transition-colors disabled:opacity-60';
-
-        if (v === 'Memenuhi') {
-            return `${base} border-emerald-300 bg-emerald-50/80 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300`;
-        }
-
-        if (v === 'Tidak Memenuhi') {
-            return `${base} border-rose-300 bg-rose-50/80 text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300`;
-        }
-
-        if (v === 'N/A') {
-            return `${base} border-amber-300 bg-amber-50/80 text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300`;
-        }
-
-        return `${base} border-input bg-background text-muted-foreground`;
-    };
-
     return (
-        <Select value={val} onValueChange={onChange} disabled={disabled}>
-            <SelectTrigger size="sm" className={getTriggerStyle(val)}>
+        // `form` keeps a hidden <select> in the cell for a block pasted from Excel (see RecordCell).
+        <Select
+            value={val}
+            onValueChange={onChange}
+            disabled={disabled}
+            form="isi-formulir"
+        >
+            <SelectTrigger
+                size="sm"
+                className={cn(
+                    'h-7 w-full justify-center gap-1 px-1 text-center text-xs font-medium disabled:opacity-60',
+                    TONES[val] ?? 'text-muted-foreground',
+                )}
+            >
                 <SelectValue placeholder="-" />
             </SelectTrigger>
             <SelectContent>

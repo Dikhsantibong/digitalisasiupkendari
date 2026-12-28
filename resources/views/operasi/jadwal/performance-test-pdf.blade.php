@@ -137,7 +137,7 @@
         </tr>
     </table>
 
-    <!-- Main Table: one column per month, tested once a month (user, 2026-12-05) -->
+    <!-- Main Table: one column per month (user, 2026-12-05) -->
     <table class="data-table">
         <thead>
             <tr>

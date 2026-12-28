@@ -907,9 +907,11 @@ Pelaksanaan Performance Test Mesin) · Program 5S 5R Pengoperasian KIT.
 
 - **Commissioning Test & Performance Test per bulan** (2026-12-05): kedua jadwal tetap tahunan
   tetapi **satu kolom per bulan** (12 kolom, bukan 48 minggu) — Commissioning: 1 rencana per
-  mesin per bulan, Performance Test: 1×/bulan; beban 50/75/100% dipilih di sel (memilih beban
-  lain pada bulan yang sama menggantikan beban sebelumnya; data ganda lama dibaca 100% > 75% >
-  50%). Kunci tersimpan berupa nomor bulan `"1".."12"`; data minggu lama (`"8-3"`) otomatis
+  mesin per bulan dengan satu beban (memilih beban lain pada bulan yang sama menggantikan beban
+  sebelumnya; data ganda lama dibaca 100% > 75% > 50%). **Performance Test** (2026-12-28): beban
+  50, 75, dan 100% boleh berada di bulan yang sama dan terisi sekaligus dengan satu klik; pilihan
+  *Satu beban* untuk mengisi satu kotak saja. Resume dan pengingat tetap menghitung satu mesin satu
+  kali per bulan. Kunci tersimpan berupa nomor bulan `"1".."12"`; data minggu lama (`"8-3"`) otomatis
   dibaca sebagai bulannya (trait `HasMonthlyLoadPlan`) dan tersimpan sebagai bulan saat disimpan
   ulang. PDF, Excel, HP (strip 12 bulan), Laporan Operasi, Resume Statistik dan pengingat
   (`ScheduleCatalog` match `month`, pengingat tanggal 1) mengikuti.
@@ -1254,7 +1256,18 @@ Divisi. *(Patrol Check Sistem Fire Fighting dan Daftar Inventaris APD dihapus 20
 
 **Formulir (5):** Atribut, Peralatan, Administrasi & Sarana Prasarana · Kontrol K3
 Mingguan · Metode Pengujian Peralatan · Pemeliharaan TPS LB3 · Pemeliharaan Oil
-Trap.
+Trap. Sejak 2026-12-28 kelimanya memakai lembar yang sama dengan Formulir K3 & Keamanan non project:
+
+- **Tanpa panel** Metadata Formulir, Penandatangan, dan Page Settings, di desktop maupun HP. **Penanda tangan statis**:
+  nama selalu dibaca dari Data Pegawai (delegasi mengikuti *Penanda Tangan Laporan*); jabatan yang belum terisi tercetak
+  tanpa nama. No. Dokumen, Revisi, dan Tgl. Efektif diketik langsung di kop (desktop); margin dan spasi baris ada di
+  *Pratinjau PDF*.
+- **Mengisi cepat:** *Salin dari {periode sebelumnya}* menyalin daftar, spesifikasi, jumlah, lokasi, dan PIC tanpa kondisi,
+  status, tanggal, dan tindak lanjut (Metode Pengujian menyalin semuanya karena mengikuti sertifikat); *Isi Tanggal Semua*
+  dan *Setel Semua Baik* hanya mengisi yang masih kosong.
+- **Mengetik seperti Excel:** Enter dan panah berpindah sel, blok sel bisa disalin dan ditempel dari Excel termasuk pilihan
+  dan tanggal, Ctrl+S menyimpan. Isian yang belum disimpan tersimpan sebagai draft di perangkat.
+- **HP:** pilihan berupa tombol satu sentuhan, dan *Berikutnya* membuka baris selanjutnya.
 
 **Monitoring K3** *(halaman `k3/monitoring` dihapus dari menu 2026-12-05; URL lama
 dialihkan ke hub K3; layanan `K3MonitoringService` tetap ada)*: badge status sertifikat & APAR — Aktif (hijau), Mendekati
@@ -1421,7 +1434,7 @@ Pembangkit · Maturity Level Logistik & Gudang (level 0–5) · Inventaris Lainn
   bila kosong), disimpan di `logistik_jadwal_rows.day_notes` (tanggal → keterangan; hanya untuk hari T)
   dan tampil sebagai tabel *Keterangan Tidak Normal* di PDF / Laporan Logistik.
 - **Layout HP** (2026-12-03): **Patrol Checklist** & **Inventaris Lainnya** memakai alur Patrol Check
-  operator (daftar tanggal terisi → layar form per tanggal, strip tanggal, *Semua Normal*, satu baris
+  operator (daftar tanggal terisi → layar form per tanggal, pemilih tanggal satu baris, *Semua Normal*, satu baris
   per item dengan pilihan N / T; detail item Inventaris dilipat di bawah namanya); **Inspeksi 5S5R**
   meniru Program 5S 5R operator (daftar pelaksanaan → layar per pelaksanaan, kartu ringkas + *Isi
   Standar*, satu kartu per Ringkas/Rapi/Resik/Rawat/Rajin dengan centang per item & foto eviden).
@@ -2835,6 +2848,9 @@ Aturan data:
 | 2026-12-28 | **Panel Isi Laporan PdM dan kartu Penentuan Kualitas Air (Fuel Facility) dihapus** (§8.9, §8.15) |
 | 2026-12-28 | **Laporan UL: data Operasi dari opname dan sampul baru** (§8.13). SFC, Pemakaian BBM 6 bulan, dan Pemakaian Pelumas sebelumnya hanya membaca isian yang diketik, dan sheet yang disimpan di unit induk tidak terbaca untuk unit lain; kini angkanya sama dengan Laporan Operasi non project (`OperasiDashboard::build(withOpname)`, `UlReportScope::withUlSheets`). Tabel per mesin terisi. Sampul ketiga Laporan UL memakai sampul laporan non project |
 | 2026-12-28 | **Hanya unit yang sudah disosialisasikan yang aktif** (§7.7): PLTD Poasia, PLTD Poasia Containerized, PLTD Wua-Wua, PLTD Langara. Unit lain ditutup: akunnya tidak bisa masuk dan datanya tidak tampil di mana pun sampai Super Admin menekan **Buka Akses** di Unit Pembangkit; tidak ada data yang dihapus. Jadwal, Formulir, dashboard, dan Laporan UP Kendari juga hanya memuat unit terbuka (sebelumnya unit nonaktif yang punya rencana tetap tampil) |
+| 2026-12-28 | **Formulir Project K3: lembar seperti formulir non project, tanpa panel, dan cepat diisi** (§8.6). Permintaan pengguna. Panel Metadata, Penandatangan, dan Page Settings dihapus di desktop dan HP; nama penanda tangan selalu dari Data Pegawai, sehingga nama yang dulu dipilih atau diketik tidak dipakai lagi (datanya tetap di tabel). Tambahan: salin dari periode sebelumnya, isi tanggal dan kondisi sekaligus, tempel dari Excel, Ctrl+S, dan draft otomatis. Tanpa migrasi |
+| 2026-12-28 | **Panel kotak tanggal dihapus di semua halaman** (§8.2, §8.4, §8.6). Panel *Pilih Tanggal Pelaksanaan* di desktop Program 5S 5R Operasi, Pemeliharaan, dan K3 diganti filter **Tanggal** di sebelah Tahun, dengan tombol hari sebelumnya/berikutnya dan tanda *Terisi*; pilihan shift Operasi tetap ada. Di HP, ketuk tanggal pada pemilih satu baris kini membuka daftar pilihan, bukan deretan kotak. Data dan cara menyimpan tidak berubah |
+| 2026-12-28 | **Jadwal Performance Test: 50, 75, dan 100% terisi sekaligus** (§8.2). Satu klik pada kotak bulan mengisi ketiga beban mesin itu, klik lagi menghapusnya; pilihan *Sekali klik mengisi* bisa diganti ke *Satu beban*. Di HP ada tombol *50, 75, 100% sekaligus*. Tiga beban tersimpan bersama (dulu hanya beban tertinggi yang terbaca), jadi rencana lama yang berisi beberapa beban di bulan yang sama tampil lengkap lagi. Commissioning Test tidak berubah. Tes `Operasi\JadwalPerformanceTestTest`, `Operasi\ResumeStatistikDataTest` |
 
 ## 17. Standar Teknis
 

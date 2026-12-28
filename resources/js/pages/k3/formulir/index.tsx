@@ -187,23 +187,14 @@ export default function K3FormulirIndex({ filters, options }: Props) {
                         return (
                             <div
                                 key={item.title}
-                                className="flex flex-col justify-between gap-4 rounded-md border border-border bg-card p-4 transition-all hover:border-primary/50"
+                                className="flex flex-col justify-between gap-4 rounded-md border border-border bg-card p-5 transition-all hover:border-primary/50"
                             >
                                 <div>
-                                    <div className="mb-2 flex items-center justify-between gap-2">
-                                        <div
-                                            className={`flex size-9 items-center justify-center rounded-lg ${item.active ? 'bg-primary text-primary-foreground' : 'bg-primary/10 text-primary'}`}
-                                        >
+                                    <div className="mb-3 flex items-center justify-between gap-2">
+                                        <div className="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
                                             <Icon className="size-5" />
                                         </div>
-                                        {item.active ? (
-                                            <Badge
-                                                variant="outline"
-                                                className="border-emerald-600/30 bg-emerald-50 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400"
-                                            >
-                                                Tersedia
-                                            </Badge>
-                                        ) : (
+                                        {!item.active && (
                                             <Badge
                                                 variant="outline"
                                                 className="text-[11px] font-normal text-muted-foreground"
@@ -222,26 +213,19 @@ export default function K3FormulirIndex({ filters, options }: Props) {
 
                                 <div className="space-y-1.5 pt-2">
                                     {item.active ? (
-                                        <>
-                                            <Button
-                                                onClick={() =>
-                                                    router.get(item.target, {
-                                                        unit_id:
-                                                            filters.unit_id,
-                                                        month: filters.month,
-                                                        year: filters.year,
-                                                    })
-                                                }
-                                                className="w-full justify-center gap-2"
-                                            >
-                                                <Icon className="size-4" />
-                                                Buka Formulir
-                                            </Button>
-                                            <p className="text-center text-[11px] text-muted-foreground">
-                                                Input data, atur layout, &amp;
-                                                cetak PDF
-                                            </p>
-                                        </>
+                                        <Button
+                                            onClick={() =>
+                                                router.get(item.target, {
+                                                    unit_id: filters.unit_id,
+                                                    month: filters.month,
+                                                    year: filters.year,
+                                                })
+                                            }
+                                            className="w-full justify-center gap-2"
+                                        >
+                                            <Icon className="size-4" />
+                                            Buka Formulir
+                                        </Button>
                                     ) : (
                                         <>
                                             <Button

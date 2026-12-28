@@ -105,7 +105,7 @@ class SignerNamesTest extends TestCase
         $this->holder(EmployeePosition::TeamLeaderK3, 'Muh Amin');
         $form = ['title' => 'Uji', 'body_view' => 'k3.formulir.pdf', 'orientation' => 'portrait', 'signers' => K3FormulirRegistry::defaultSigners()];
 
-        $data = app(K3FormulirDocumentBuilder::class)->buildData($this->unit, 10, 2026, $form, [], ['staff_k3_name' => 'Staff K3']);
+        $data = app(K3FormulirDocumentBuilder::class)->buildData($this->unit, 10, 2026, $form, []);
 
         $this->assertSame('Muh Amin', $data['tl_k3_name']);
         $this->assertSame('', $data['staff_k3_name']);

@@ -7,14 +7,14 @@ use App\Models\Employee;
 use App\Models\Unit;
 use App\Services\Reports\ReportSignatories;
 use App\Support\K3FormulirRegistry;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * Bagian bersama dokumen resmi Formulir K3 (kop PLN NP - MKP, No. Dokumen,
- * 3 penandatangan, layout halaman, mode editor teks) untuk pratinjau & PDF dompdf.
+ * penandatangan, layout halaman, mode editor teks) untuk pratinjau & PDF dompdf.
+ * Penandatangan selalu pemegang jabatan di Data Pegawai (ReportSignatories),
+ * tidak dipilih atau diketik pada formulir (user, 2026-12-28).
  * Isi tabel tiap formulir ada di view `k3/formulir/{form}/body.blade.php`.
  */
 class K3FormulirDocumentBuilder
@@ -24,24 +24,14 @@ class K3FormulirDocumentBuilder
      */
     public const DOCUMENT_FIELDS = [
         'document_number', 'revision', 'effective_date',
-        'manager_ul_id', 'manager_ul_name', 'manager_ul_title',
-        'tl_k3_id', 'tl_k3_name', 'tl_k3_title',
-        'staff_k3_id', 'staff_k3_name', 'staff_k3_title',
         'sign_place_date',
         'page_margin_top', 'page_margin_bottom', 'page_margin_left', 'page_margin_right', 'line_spacing',
         'format', 'content_html',
     ];
 
-    /**
-     * Kata kunci jabatan yang diurutkan paling atas pada pilihan penandatangan.
-     */
-    private const SIGNER_KEYWORDS = [
-        'manager_ul' => ['manager', 'project leader', 'koordinator project'],
-        'tl_k3' => ['team leader k3', 'tl k3', 'k3'],
-        'staff_k3' => ['office k3', 'officer k3', 'koordinator k3', 'staf', 'staff', 'k3'],
-    ];
-
     private const PAGE_OVERRIDES = ['page_margin_top', 'page_margin_bottom', 'page_margin_left', 'page_margin_right'];
+
+    public function __construct(private readonly ReportSignatories $signatories) {}
 
     /**
      * @param  array{title: string, body_view: string, orientation: string, signers?: list<array{key: string, label: string, title: string, positions: list<string>}>, sign_place?: bool, title_with_period?: bool}  $form
@@ -86,27 +76,24 @@ class K3FormulirDocumentBuilder
 
         foreach ($form['signers'] ?? K3FormulirRegistry::defaultSigners() as $signer) {
             $key = $signer['key'];
-            $employee = match (true) {
-                ! empty($input[$key.'_id']) => Employee::find($input[$key.'_id']),
-                $signer['positions'] !== [] => $this->unitEmployeeByPosition($unit, $signer['positions']),
-                $key === 'manager_ul' => $unit->manager(),
-                default => null,
-            };
-            $defaultTitle = $signer['title'] !== '' ? $signer['title'] : 'Manager '.$ulLabel;
+            $employee = $this->signerEmployee($unit, $signer['positions']);
+            $title = $signer['title'] !== '' ? $signer['title'] : 'Manager '.$ulLabel;
             // A TL jabatan held by someone else in this unit's TL structure (containerized: Project Leader).
             $first = EmployeePosition::tryFrom($signer['positions'][0] ?? '');
-            if ($first !== null && $this->effectivePosition($unit, $first) !== $first) {
-                $defaultTitle = $this->effectivePosition($unit, $first)->reportLabel();
+            if ($first !== null && $this->signatories->effectivePosition($unit, $first) !== $first) {
+                $title = $this->signatories->positionLabel($unit, $first);
             }
 
-            $data[$key.'_id'] = $employee?->id;
-            // A name typed on the form wins (e.g. a Plh.); the jabatan saved as a name by earlier versions does not.
-            $typedName = $this->filled($input, $key.'_name');
-            $typedName = in_array(EmployeePosition::reportText($typedName), [$defaultTitle, $signer['title']], true) ? null : $typedName;
-            $data[$key.'_name'] = $typedName ?? (string) ($employee?->name ?? '');
-            $data[$key.'_title'] = EmployeePosition::reportText($this->filled($input, $key.'_title')) ?? $defaultTitle;
-            $data[$key.'_signature'] = $this->signatureBase64($employee);
-            $data['signers'][] = ['key' => $key, 'label' => $signer['label']];
+            $data[$key.'_name'] = (string) ($employee?->name ?? '');
+            $data[$key.'_title'] = $title;
+            $data[$key.'_signature'] = $this->signatories->signatureImage($employee);
+            $data['signers'][] = [
+                'key' => $key,
+                'label' => $signer['label'],
+                'title' => $title,
+                'name' => $data[$key.'_name'],
+                'has_signature' => $data[$key.'_signature'] !== null,
+            ];
         }
 
         return $data;
@@ -183,15 +170,6 @@ class K3FormulirDocumentBuilder
             'document_number' => ['nullable', 'string', 'max:100'],
             'revision' => ['nullable', 'string', 'max:20'],
             'effective_date' => ['nullable', 'string', 'max:100'],
-            'manager_ul_id' => ['nullable', 'integer', 'exists:employees,id'],
-            'manager_ul_name' => ['nullable', 'string', 'max:150'],
-            'manager_ul_title' => ['nullable', 'string', 'max:150'],
-            'tl_k3_id' => ['nullable', 'integer', 'exists:employees,id'],
-            'tl_k3_name' => ['nullable', 'string', 'max:150'],
-            'tl_k3_title' => ['nullable', 'string', 'max:150'],
-            'staff_k3_id' => ['nullable', 'integer', 'exists:employees,id'],
-            'staff_k3_name' => ['nullable', 'string', 'max:150'],
-            'staff_k3_title' => ['nullable', 'string', 'max:150'],
             'sign_place_date' => ['nullable', 'string', 'max:150'],
             'page_margin_top' => ['nullable', 'integer', 'between:0,50'],
             'page_margin_bottom' => ['nullable', 'integer', 'between:0,50'],
@@ -228,12 +206,12 @@ class K3FormulirDocumentBuilder
     }
 
     /**
-     * Props Inertia bersama: pengaturan dokumen, isi editor HTML, opsi penandatangan & URL PDF.
+     * Props Inertia bersama: pengaturan dokumen, isi editor HTML, penandatangan & URL PDF.
      *
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
-    public function pageProps(Unit $unit, array $data, ?Model $meta, string $pdfUrl): array
+    public function pageProps(array $data, ?Model $meta, string $pdfUrl): array
     {
         $generatedHtml = $this->renderBody($data);
         $savedHtml = $meta?->getAttribute('format') === 'html' ? $meta->getAttribute('content_html') : null;
@@ -243,72 +221,36 @@ class K3FormulirDocumentBuilder
                 'format' => $savedHtml ? 'html' : 'form',
                 ...collect(self::DOCUMENT_FIELDS)
                     ->reject(fn (string $field): bool => in_array($field, ['format', 'content_html'], true))
-                    ->mapWithKeys(fn (string $field): array => [$field => $data[$field] ?? (str_ends_with($field, '_id') ? null : '')])
+                    ->mapWithKeys(fn (string $field): array => [$field => $data[$field] ?? ''])
                     ->all(),
             ],
             'signers' => $data['signers'],
             'rendered_html' => EmployeePosition::reportText($savedHtml) ?: $generatedHtml,
             'generated_html' => $generatedHtml,
             'document_styles' => $this->renderStyles($data),
-            'signer_options' => collect($data['signers'])->mapWithKeys(fn (array $signer): array => [
-                $signer['key'] => $this->signerOptions($unit, self::SIGNER_KEYWORDS[$signer['key']] ?? []),
-            ])->all(),
             'pdf_url' => $pdfUrl,
         ];
     }
 
     /**
-     * Pilihan penandatangan: pegawai aktif unit / UL, jabatan terkait diurutkan di atas.
+     * The holder of the first jabatan that has one in the unit (delegation-aware); no jabatan = the Manager UL.
      *
-     * @param  list<string>  $preferredKeywords
-     * @return list<array{id: int, name: string, nip: string|null, position: string|null, has_signature: bool}>
-     */
-    public function signerOptions(Unit $unit, array $preferredKeywords): array
-    {
-        $bindings = array_map(fn (string $keyword): string => '%'.strtolower($keyword).'%', $preferredKeywords);
-        $priority = implode(' OR ', array_fill(0, count($bindings), 'LOWER(position) LIKE ?'));
-
-        return Employee::query()
-            ->where('is_active', true)
-            ->where(function (Builder $query) use ($unit): void {
-                $query->where('unit_id', $unit->id);
-                if ($unit->service_unit_id) {
-                    $query->orWhere('service_unit_id', $unit->service_unit_id);
-                }
-            })
-            ->when($priority !== '', fn (Builder $query) => $query->orderByRaw("CASE WHEN {$priority} THEN 0 ELSE 1 END", $bindings))
-            ->orderBy('name')
-            ->get()
-            ->map(fn (Employee $employee): array => [
-                'id' => $employee->id,
-                'name' => $employee->name,
-                'nip' => $employee->nip,
-                'position' => EmployeePosition::reportText($employee->position),
-                'has_signature' => ! empty($employee->signature_path),
-            ])
-            ->values()
-            ->all();
-    }
-
-    private function effectivePosition(Unit $unit, EmployeePosition $position): EmployeePosition
-    {
-        return app(ReportSignatories::class)->effectivePosition($unit, $position);
-    }
-
-    /**
      * @param  list<string>  $positions
      */
-    private function unitEmployeeByPosition(Unit $unit, array $positions): ?Employee
+    private function signerEmployee(Unit $unit, array $positions): ?Employee
     {
-        $positions = array_map(fn (string $position): string => ($canonical = EmployeePosition::tryFrom($position)) !== null
-            ? $this->effectivePosition($unit, $canonical)->value
-            : $position, $positions);
+        if ($positions === []) {
+            return $this->signatories->holder($unit, EmployeePosition::ManagerUl) ?? $unit->manager();
+        }
 
-        return $unit->employees()
-            ->where('is_active', true)
-            ->whereIn('position', $positions)
-            ->orderByRaw('CASE WHEN position = ? THEN 0 ELSE 1 END', [$positions[0]])
-            ->first();
+        foreach ($positions as $position) {
+            $holder = $this->signatories->holder($unit, EmployeePosition::from($position));
+            if ($holder !== null) {
+                return $holder;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -319,15 +261,6 @@ class K3FormulirDocumentBuilder
         $value = $input[$key] ?? null;
 
         return is_string($value) && trim($value) !== '' ? $value : null;
-    }
-
-    private function signatureBase64(?Employee $employee): ?string
-    {
-        if (! $employee || empty($employee->signature_path) || ! Storage::disk('public')->exists($employee->signature_path)) {
-            return null;
-        }
-
-        return $this->fileToBase64(Storage::disk('public')->path($employee->signature_path));
     }
 
     private function fileToBase64(string $absolutePath): ?string

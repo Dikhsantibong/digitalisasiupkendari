@@ -27,6 +27,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useCompactLayout } from '@/hooks/use-mobile-module';
 import type { StyleSpec } from '@/lib/jadwal-excel';
 import {
@@ -82,12 +83,25 @@ type Props = {
     can_write: boolean;
 };
 
+type LoadColumn = 'beban_50' | 'beban_75' | 'beban_100';
+
+const LOAD_COLUMNS: LoadColumn[] = ['beban_50', 'beban_75', 'beban_100'];
+
+/** What a click marks: one load, the realisasi, or the three loads together ("semua"). */
+type CellType = '50' | '75' | '100' | 'real' | 'semua';
+
 /** Phone toggles of a month column: the three load tests and the realisasi. */
 const BEBAN_CATEGORIES = [
     { key: '50', label: 'Beban 50%', onClass: 'border-amber-500 bg-amber-300 text-black' },
     { key: '75', label: 'Beban 75%', onClass: 'border-orange-500 bg-orange-400 text-black' },
     { key: '100', label: 'Beban 100%', onClass: 'border-emerald-600 bg-emerald-500 text-black' },
     { key: 'real', label: 'Realisasi', onClass: 'border-emerald-700 bg-emerald-600 text-white' },
+];
+
+/** Phone input: one button fills the three loads of the month. */
+const BEBAN_INPUT_CATEGORIES = [
+    { key: 'semua', label: '50, 75, 100% sekaligus', onClass: 'border-primary bg-primary text-primary-foreground', wide: true },
+    ...BEBAN_CATEGORIES,
 ];
 
 const MONTH_NAMES = [
@@ -178,6 +192,8 @@ export default function JadwalPerformanceTestIndex({
     const [initialMonth] = useState(() => new Date().getMonth() + 1);
     const [dirty, setDirty] = useState(false);
     const [saving, setSaving] = useState(false);
+    // Desktop: a click on a load cell fills 50%, 75% and 100% of that month together (user, 2026-12-28).
+    const [fillAllLoads, setFillAllLoads] = useState(true);
 
     // Dialog state for adding new machine
     const [isAddOpen, setIsAddOpen] = useState(false);
@@ -194,50 +210,43 @@ export default function JadwalPerformanceTestIndex({
         );
     };
 
-    // Toggle cell for 50%, 75%, 100%
+    // Toggle a month for one load, the realisasi, or the three loads together
     const handleToggleCell = (
         rowIndex: number,
-        type: '50' | '75' | '100' | 'real',
+        type: CellType,
         monthKey: string,
     ) => {
         if (!can_write) {
-return;
-}
+            return;
+        }
 
-        setRows((prev) => {
-            const updated = [...prev];
-            const targetRow = { ...updated[rowIndex] };
-            const propName =
-                type === 'real' ? 'realisasi' : type === '50'
-                    ? 'beban_50'
-                    : type === '75'
-                      ? 'beban_75'
-                      // fallback
-                      : 'beban_100';
-            const currentArr = [...(targetRow[propName] || [])];
+        const columns: (LoadColumn | 'realisasi')[] =
+            type === 'semua'
+                ? LOAD_COLUMNS
+                : [type === 'real' ? 'realisasi' : `beban_${type}`];
 
-            const existsIdx = currentArr.indexOf(monthKey);
-
-            if (existsIdx >= 0) {
-                currentArr.splice(existsIdx, 1);
-            } else {
-                currentArr.push(monthKey);
-
-                // Once a month: the chosen load replaces the others for that month.
-                if (propName !== 'realisasi') {
-                    (['beban_50', 'beban_75', 'beban_100'] as const)
-                        .filter((load) => load !== propName)
-                        .forEach((load) => {
-                            targetRow[load] = (targetRow[load] || []).filter((key) => key !== monthKey);
-                        });
+        setRows((prev) =>
+            prev.map((row, index) => {
+                if (index !== rowIndex) {
+                    return row;
                 }
-            }
 
-            targetRow[propName] = currentArr;
-            updated[rowIndex] = targetRow;
+                // Only a month that is already complete is cleared; else what is missing is filled.
+                const filled = columns.every((column) =>
+                    row[column]?.includes(monthKey),
+                );
+                const updated = { ...row };
 
-            return updated;
-        });
+                columns.forEach((column) => {
+                    const others = (row[column] || []).filter(
+                        (key) => key !== monthKey,
+                    );
+                    updated[column] = filled ? others : [...others, monthKey];
+                });
+
+                return updated;
+            }),
+        );
         setDirty(true);
     };
 
@@ -336,7 +345,7 @@ return;
         );
     };
 
-    // Column totals per month (once a month since 2026-12-05)
+    // Column totals per month: every load counts
     const { columnTotals, grandTotal } = useMemo(() => {
         const totals: Record<string, number> = {};
 
@@ -787,6 +796,29 @@ return;
                             label: String(y),
                         }))}
                     />
+                    {!compact && can_write && (
+                        <div className="flex flex-col gap-1 text-[13px]">
+                            <span className="text-muted-foreground">
+                                Sekali klik mengisi
+                            </span>
+                            <ToggleGroup
+                                type="single"
+                                variant="outline"
+                                value={fillAllLoads ? 'semua' : 'satu'}
+                                onValueChange={(value) =>
+                                    value && setFillAllLoads(value === 'semua')
+                                }
+                                aria-label="Sekali klik mengisi"
+                            >
+                                <ToggleGroupItem value="semua" className="px-3">
+                                    50, 75, 100% sekaligus
+                                </ToggleGroupItem>
+                                <ToggleGroupItem value="satu" className="px-3">
+                                    Satu beban
+                                </ToggleGroupItem>
+                            </ToggleGroup>
+                        </div>
+                    )}
                     {/* Desktop how-to (click the cells); the phone form explains itself. */}
                     {compact ? (
                         <span data-mobile-hidden hidden />
@@ -794,9 +826,7 @@ return;
                         <div className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
                             <Info className="size-4" />
                             <span>
-                                Klik kotak bulan untuk menandai &apos;1&apos; pada uji
-                                beban (UJI BBN) 50%, 75%, atau 100% — satu kali per
-                                bulan; memilih beban lain menggantikan yang lama.
+                                Klik kotak bulan, klik lagi untuk menghapus.
                             </span>
                         </div>
                     )}
@@ -848,9 +878,13 @@ return;
                                 rows={rows}
                                 rowKey={(row, index) => row.id ?? `new-${index}`}
                                 title={(row) => row.nama_mesin || 'Baris baru'}
-                                categories={BEBAN_CATEGORIES}
-                                isOn={(row, category, month) => (category === 'real' ? row.realisasi || [] : row[`beban_${category}` as 'beban_50' | 'beban_75' | 'beban_100']).includes(String(month))}
-                                onToggle={(row, category, month) => handleToggleCell(rows.indexOf(row), category as '50' | '75' | '100' | 'real', String(month))}
+                                categories={mobileEditing && can_write ? BEBAN_INPUT_CATEGORIES : BEBAN_CATEGORIES}
+                                isOn={(row, category, month) =>
+                                    category === 'semua'
+                                        ? LOAD_COLUMNS.every((column) => row[column].includes(String(month)))
+                                        : (category === 'real' ? row.realisasi || [] : row[`beban_${category}` as LoadColumn]).includes(String(month))
+                                }
+                                onToggle={(row, category, month) => handleToggleCell(rows.indexOf(row), category as CellType, String(month))}
                                 details={(row, index) => <TimelineField label="Nama" value={row.nama_mesin} onChange={(v) => handleUpdateName(index, v)} readOnly={!can_write} />}
                                 summary={(row) => `50% · ${row.beban_50.length} — 75% · ${row.beban_75.length} — 100% · ${row.beban_100.length} — Realisasi · ${(row.realisasi || []).length} bulan`}
                                 onRemove={(_row, index) => handleRemoveRow(index)}
@@ -911,7 +945,7 @@ return;
                                     </th>
                                 </tr>
                                 <tr className="print-orange-header bg-[#ed7d31] font-bold text-black">
-                                    {/* One column per month: tested once a month (user, 2026-12-05). */}
+                                    {/* One column per month (user, 2026-12-05). */}
                                     {MONTH_NAMES.map((m) => (
                                         <th
                                             key={m}
@@ -993,7 +1027,7 @@ return;
                                                                         onClick={() =>
                                                                             handleToggleCell(
                                                                                 rIdx,
-                                                                                '50',
+                                                                                fillAllLoads ? 'semua' : '50',
                                                                                 key,
                                                                             )
                                                                         }
@@ -1002,7 +1036,7 @@ return;
                                                                                 ? 'print-marked-cell bg-amber-100 text-black dark:bg-amber-900/60 dark:text-amber-100'
                                                                                 : 'hover:bg-amber-50/50 dark:hover:bg-amber-950/20'
                                                                         }`}
-                                                                        title={`Klik untuk ubah 50% Bln ${mIdx + 1}`}
+                                                                        title={`Klik untuk ubah ${fillAllLoads ? '50, 75, 100' : '50'}% Bln ${mIdx + 1}`}
                                                                     >
                                                                         {isMarked
                                                                             ? '1'
@@ -1059,7 +1093,7 @@ return;
                                                                         onClick={() =>
                                                                             handleToggleCell(
                                                                                 rIdx,
-                                                                                '75',
+                                                                                fillAllLoads ? 'semua' : '75',
                                                                                 key,
                                                                             )
                                                                         }
@@ -1068,7 +1102,7 @@ return;
                                                                                 ? 'print-marked-cell bg-amber-100 text-black dark:bg-amber-900/60 dark:text-amber-100'
                                                                                 : 'hover:bg-amber-50/50 dark:hover:bg-amber-950/20'
                                                                         }`}
-                                                                        title={`Klik untuk ubah 75% Bln ${mIdx + 1}`}
+                                                                        title={`Klik untuk ubah ${fillAllLoads ? '50, 75, 100' : '75'}% Bln ${mIdx + 1}`}
                                                                     >
                                                                         {isMarked
                                                                             ? '1'
@@ -1105,7 +1139,7 @@ return;
                                                                         onClick={() =>
                                                                             handleToggleCell(
                                                                                 rIdx,
-                                                                                '100',
+                                                                                fillAllLoads ? 'semua' : '100',
                                                                                 key,
                                                                             )
                                                                         }
@@ -1114,7 +1148,7 @@ return;
                                                                                 ? 'print-marked-cell bg-amber-100 text-black dark:bg-amber-900/60 dark:text-amber-100'
                                                                                 : 'hover:bg-amber-50/50 dark:hover:bg-amber-950/20'
                                                                         }`}
-                                                                        title={`Klik untuk ubah 100% Bln ${mIdx + 1}`}
+                                                                        title={`Klik untuk ubah ${fillAllLoads ? '50, 75, 100' : '100'}% Bln ${mIdx + 1}`}
                                                                     >
                                                                         {isMarked
                                                                             ? '1'

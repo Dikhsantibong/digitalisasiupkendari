@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
  */
 export function InputPageHeader({
     back,
+    onBack,
     backLabel,
     title,
     unit,
@@ -25,6 +26,8 @@ export function InputPageHeader({
 }: {
     /** The hub this page belongs to; absent = no back button. */
     back?: InertiaLinkProps['href'];
+    /** Takes over a click on the back button, e.g. to ask about unsaved changes first. */
+    onBack?: () => void;
     backLabel: string;
     title: string;
     unit?: string;
@@ -50,7 +53,16 @@ export function InputPageHeader({
                             className="shrink-0 gap-2"
                             asChild
                         >
-                            <Link href={back}>
+                            <Link
+                                href={back}
+                                onClick={
+                                    onBack &&
+                                    ((event) => {
+                                        event.preventDefault();
+                                        onBack();
+                                    })
+                                }
+                            >
                                 <ArrowLeft className="size-4" />
                                 {backLabel}
                             </Link>

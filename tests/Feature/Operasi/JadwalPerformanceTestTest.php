@@ -132,8 +132,8 @@ class JadwalPerformanceTestTest extends TestCase
         ]);
 
         $record = OperasiPerformanceTestMesin::where('unit_id', $unit->id)->first();
-        // Once a month: month 4 is planned at 100%, so it leaves the 50% row.
-        $this->assertSame(['1'], $record->beban_50);
+        // The loads run one after another, so month 4 stays at 50% next to its 100%.
+        $this->assertSame(['1', '4'], $record->beban_50);
         $this->assertSame(['2'], $record->beban_75);
         $this->assertSame(['3', '4'], $record->beban_100);
         $this->assertSame(['1'], $record->realisasi);
@@ -141,9 +141,16 @@ class JadwalPerformanceTestTest extends TestCase
         $this->actingAs($superAdmin)
             ->get(route('operasi.jadwal.performance-test.index', ['unit_id' => $unit->id, 'year' => 2026]))
             ->assertInertia(fn ($page) => $page
-                ->where('rows.0.beban_50', ['1'])
+                ->where('rows.0.beban_50', ['1', '4'])
                 ->where('rows.0.beban_100', ['3', '4'])
+                ->where('rows.1.beban_50', ['2'])
+                ->where('rows.1.beban_75', ['2'])
                 ->where('rows.1.beban_100', ['2']));
+
+        // The PDF totals count every load: Jan 1, Feb 1 + 3, Mar 1, Apr 2.
+        [, $data] = app(JadwalPerformanceTestController::class)->pdfView($unit, 2026);
+        $this->assertSame([1, 4, 1, 2], array_slice(array_values($data['columnTotals']), 0, 4));
+        $this->assertSame(8, $data['grandTotal']);
     }
 
     public function test_can_download_pdf_jadwal_performance_test(): void

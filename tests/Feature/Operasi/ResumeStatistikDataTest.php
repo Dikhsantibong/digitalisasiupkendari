@@ -164,6 +164,24 @@ class ResumeStatistikDataTest extends TestCase
         $this->assertStringContainsString('MESIN TEST #1', $tables['tables']['performance_test']['body']);
     }
 
+    public function test_a_machine_tested_at_every_load_in_a_month_is_one_performance_test_target(): void
+    {
+        $unit = Unit::factory()->create();
+        OperasiPerformanceTestMesin::query()->create([
+            'unit_id' => $unit->id, 'year' => 2026, 'no_urut' => 1, 'nama_mesin' => 'MESIN A',
+            'beban_50' => ['1'], 'beban_75' => ['1'], 'beban_100' => ['1'], 'realisasi' => ['1'],
+        ]);
+        OperasiPerformanceTestMesin::query()->create([
+            'unit_id' => $unit->id, 'year' => 2026, 'no_urut' => 2, 'nama_mesin' => 'MESIN B',
+            'beban_50' => ['1'], 'beban_75' => ['1'], 'beban_100' => ['1'], 'realisasi' => [],
+        ]);
+
+        $row = collect(app(OperasiReportTables::class)->build($unit, 1, 2026, 0)['resume']['rows'])
+            ->keyBy('deskripsi')['Jadwal Pelaksanaan Performance Test Mesin Pembangkit'];
+
+        $this->assertSame([2, 1, '50%'], [$row['target'], $row['realisasi'], $row['analisa']]);
+    }
+
     public function test_controllers_persist_data_teknis_and_performance_test_realisasi_without_mirroring(): void
     {
         $unit = Unit::factory()->create();

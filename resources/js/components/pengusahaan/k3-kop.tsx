@@ -26,6 +26,8 @@ export function K3Kop({
     className,
     unitName,
     unitLine = serviceUnitLine(unitName),
+    lines = ['PT. PLN NUSANTARA POWER', 'UNIT PEMBANGKITAN KENDARI', unitLine],
+    emblem = { src: '/logo/k3.png', alt: 'Logo K3' },
     title,
     subtitle,
     canWrite = false,
@@ -37,6 +39,9 @@ export function K3Kop({
     className?: string;
     unitName: string;
     unitLine?: string;
+    /** The lines above the title; the Formulir Project prints its own. */
+    lines?: string[];
+    emblem?: { src: string; alt: string };
     title: ReactNode;
     subtitle?: ReactNode;
     canWrite?: boolean;
@@ -61,11 +66,7 @@ export function K3Kop({
             </div>
 
             <div className="flex flex-col text-center text-xs font-bold uppercase">
-                {[
-                    'PT. PLN NUSANTARA POWER',
-                    'UNIT PEMBANGKITAN KENDARI',
-                    unitLine,
-                ].map((line) => (
+                {lines.map((line) => (
                     <div
                         key={line}
                         className="border-b border-black px-2 py-1.5 dark:border-border"
@@ -81,7 +82,7 @@ export function K3Kop({
 
             <div className="flex flex-col border-l-2 border-black dark:border-border">
                 <div className="flex flex-1 items-center justify-center p-2">
-                    <KopLogo src="/logo/k3.png" alt="Logo K3" />
+                    <KopLogo {...emblem} />
                 </div>
                 {aside && (
                     <div className="border-t border-black px-2 py-1.5 text-center text-[11px] leading-tight dark:border-border">

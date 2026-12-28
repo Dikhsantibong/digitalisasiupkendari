@@ -23,3 +23,6 @@ Point V.4 (sec-5-4) is the Jadwal Kegiatan Harian, Mingguan, Bulanan & Non Rutin
 - Charts are `Reports\Chart3d` PNGs, like the Laporan Operasi resume. The gauge caps each line at 100 % so it equals the table average.
 - Check the PDF with an empty month and a full month: it must stay at two sheets (chart heights are tuned for that).
 - BODY_VERSION was NOT bumped for this: a bump discards the edits of saved reports. They get the new sheets after "Muat Ulang dari Data".
+
+## Formulir Project K3: `salinan` = the latest earlier period, without its results (2026-12-28)
+`FormulirRecordController::previousContent()` and `MetodePengujianPeralatanController::previousRows()` give the optional prop `salinan`, loaded only when the user presses "Salin dari …". `K3FormulirRegistry::carryOver()` decides what is copied: items and fixed text (spesifikasi, jumlah, lokasi, PIC, masa berlaku) stay, choices and dates return to "-", `RESULT_COLUMNS` (and `keterangan` of the weekly form) are emptied, and Temuan starts from its default rows, so nobody signs last period's inspection as this one. Metode Pengujian copies the test results too: they follow the certificate, not the month. Nothing is stored until the user saves.

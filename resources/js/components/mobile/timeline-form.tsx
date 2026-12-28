@@ -22,6 +22,8 @@ export type TimelineCategory = {
     label: string;
     /** Classes of the toggle / badge when it is on. */
     onClass: string;
+    /** The toggle takes the full width of the card (e.g. one that fills several others). */
+    wide?: boolean;
 };
 
 const DOW = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
@@ -212,7 +214,7 @@ export function MobileTimelineForm<R>({
                                             type="button"
                                             disabled={readOnly || locked || !day}
                                             onClick={() => day && onToggle(row, category.key, day.day)}
-                                            className={`min-h-11 rounded-lg border text-[13px] font-semibold transition active:scale-95 disabled:opacity-60 ${on ? category.onClass : 'border-border bg-background text-foreground'}`}
+                                            className={`min-h-11 rounded-lg border text-[13px] font-semibold transition active:scale-95 disabled:opacity-60 ${category.wide ? 'col-span-2' : ''} ${on ? category.onClass : 'border-border bg-background text-foreground'}`}
                                         >
                                             {on ? '✓ ' : ''}
                                             {category.label}

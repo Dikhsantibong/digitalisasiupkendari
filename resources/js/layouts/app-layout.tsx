@@ -24,9 +24,9 @@ import { syncAuthState } from '@/lib/session-guard';
 import type { Auth, BreadcrumbItem } from '@/types';
 
 /** Pages whose hand-built input tables become cards on a phone (MobileTableCards). */
-/** Pages whose input tables copy & paste like Excel on the desktop (Input Operasi Akses 2, Work Order, Service Request, Input Project Leader). */
+/** Pages whose input tables copy & paste like Excel on the desktop (Input Operasi Akses 2, Formulir Project K3, Work Order, Service Request, Input Project Leader). */
 const SHEET_CLIPBOARD_PAGES =
-    /^(pengusahaan\/operasi|har\/input\/(work-order|service-request)|project-leader\/input\/(?!jadwal-meeting)[\w-]+|operator\/(start-stop|opname-(bbm|pelumas|kwh)))\//;
+    /^(pengusahaan\/operasi|k3\/formulir\/[\w-]+|har\/input\/(work-order|service-request)|project-leader\/input\/(?!jadwal-meeting)[\w-]+|operator\/(start-stop|opname-(bbm|pelumas|kwh)))\//;
 
 const TABLE_CARD_PAGES =
     /^(k3|pengusahaan\/(k3|har|operasi)|operasi\/(jadwal|input)|har\/(jadwal|input|formulir)|pdm\/(jadwal|input)|logistik\/(jadwal|input))\//;

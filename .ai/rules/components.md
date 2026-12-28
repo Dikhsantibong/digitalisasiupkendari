@@ -19,3 +19,9 @@ User (2026-12-28), `resources/js/lib/required-mark.ts`. A label or `th` of a req
 
 ## Jadwal pages: what is typed must also go into `days_manual`
 A jadwal row has `days` / `realisasi` (shown: the typed values merged with the realisasi synced from the inputs) and `days_manual` / `realisasi_manual` (typed only). **The save sends the manual map.** An edit that patches only `days` looks right on screen and is gone after Simpan: that lost Waktu tentatif, the shift letters and the marks of the Jadwal FLM and the Maturity Level choice of Logistik (fixed 2026-12-28: `withDay()` in operasi/jadwal/flm, `updateRow()` in logistik/jadwal-sheet-page).
+
+## No panel of day tiles, on any page, desktop or phone (user, 2026-12-22, repeated 2026-12-28)
+User: "panel tanggal seperti ini harusnya sudah tidak ada, karena sebelumnya sudah saya minta untuk hilangkan di seluruh halaman". The first round only cleaned the phone; the desktop Program 5S5R of Operasi, Pemeliharaan and K3 still had "Pilih Tanggal Pelaksanaan". Never build a row or grid of day boxes to choose a date.
+- Desktop: `components/operasi/day-select.tsx` (`DaySelect`: ‹ Tanggal ›, filled days marked "Terisi") in the filter card, right after Tahun. It takes no row of its own.
+- Phone: the entry list names the day; a month sheet edited day by day uses `components/mobile/day-strip.tsx` (one row, tap = dropdown list).
+- When the user asks to remove something "di seluruh halaman", check the desktop and the phone branch.
